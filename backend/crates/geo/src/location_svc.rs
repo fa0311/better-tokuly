@@ -20,12 +20,6 @@ use crate::Geo;
 /// A `WatchFriendLocations` stream ends after this long; clients reopen it.
 const MAX_WATCH: Duration = Duration::from_secs(30 * 60);
 
-fn wants_japanese(ctx: &RequestContext) -> bool {
-    // Japanese first: only an explicit other language switches away from it.
-    let language = ctx.client().language;
-    language.is_empty() || language.starts_with("ja")
-}
-
 #[protovalidate_buffa::connect_impl]
 impl LocationService for Geo {
     async fn report_locations(
@@ -262,7 +256,8 @@ impl LocationService for Geo {
         handle(async {
             // Public: the token is the permission. A broken sign-in is still reported.
             ctx.maybe_user_id()?;
-            ok(Geo::get_live_share(self, request.token, &ctx.client().ip, wants_japanese(&ctx)).await?)
+            ok(Geo::get_live_share(self, request.token, &ctx.client().ip, self.replies_in_japanese(&ctx).await?)
+                .await?)
         })
         .await
     }
@@ -274,7 +269,9 @@ impl LocationService for Geo {
     ) -> ServiceResult<ServiceStream<WatchLiveShareResponse>> {
         handle(async {
             ctx.maybe_user_id()?;
-            let stream = Geo::watch_live_share(self, request.token, &ctx.client().ip, wants_japanese(&ctx)).await?;
+            let stream =
+                Geo::watch_live_share(self, request.token, &ctx.client().ip, self.replies_in_japanese(&ctx).await?)
+                    .await?;
             Ok(Response::new(stream))
         })
         .await

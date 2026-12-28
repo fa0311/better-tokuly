@@ -31,6 +31,7 @@ use crate::{
     cache::Cache,
     error::{AppError, AppResult},
     keys::Keys,
+    language::AskedLanguage,
     origins::AllowedOrigins,
     request_limits::{RequestGate, RequestLimits},
     session_state::{Refused, SessionSource, SessionStates, Standing},
@@ -428,8 +429,8 @@ pub struct ClientMeta {
     pub is_web: bool,
     /// Raw `Cookie` header, for RPCs that read the refresh cookie.
     pub cookies: String,
-    /// Preferred language from `Accept-Language` (first tag, lowercased).
-    pub language: String,
+    /// Read by [`crate::core::Core::reply_language`].
+    pub language: AskedLanguage,
 }
 
 /// What [`auth_middleware`] needs: the verifiers of session tokens and of
@@ -546,7 +547,7 @@ pub async fn auth_middleware(
         user_agent: text("user-agent"),
         is_web: !foreign && from_our_web(headers),
         cookies: if foreign { String::new() } else { cookie_header(headers) },
-        language: preferred_language(&text("accept-language")),
+        language: AskedLanguage(preferred_language(&text("accept-language"))),
     };
     let mut session_refused = foreign && access_for(req.uri().path()) == Some(Access::SessionOnly);
     let (state, admitted) = match bearer_token(headers.get(http::header::AUTHORIZATION)) {

@@ -787,7 +787,7 @@ impl FootprintService for Geo {
             let viewer = ctx.user_id()?;
             let req = request.to_owned_message();
             let owner = self.footprint_owner(viewer, &req.user_id).await?;
-            let ja = self.speaks_japanese(viewer).await?;
+            let ja = self.replies_in_japanese(&ctx).await?;
             let index = self.region_index().await?;
 
             let totals = self.footprint_totals(owner, owner == viewer).await?;
@@ -871,7 +871,7 @@ impl FootprintService for Geo {
             self.core.cache.rate_limit(limits::GEO_LEADERBOARD, viewer, 60, std::time::Duration::from_secs(60)).await?;
             let limit = if request.limit <= 0 { 20 } else { request.limit.min(100) } as i64;
             let global = request.scope.as_known() == Some(LeaderboardScope::LEADERBOARD_SCOPE_GLOBAL);
-            let ja = self.speaks_japanese(viewer).await?;
+            let ja = self.replies_in_japanese(&ctx).await?;
             let index = self.region_index().await?;
             let region = match request.region_id {
                 "" | WORLD_ID => None,
@@ -951,7 +951,7 @@ impl FootprintService for Geo {
             let user_id = ctx.user_id()?;
             let db = &self.core.db;
             self.settle_odometer(user_id).await?;
-            let ja = self.speaks_japanese(user_id).await?;
+            let ja = self.replies_in_japanese(&ctx).await?;
             let index = self.region_index().await?;
             let now = Utc::now();
             // Never looked before: everything since the first footprint.

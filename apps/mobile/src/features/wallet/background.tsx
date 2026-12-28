@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { applyWalletEvent, walletKeys } from "@tokuly/core/wallet";
 import { useEffect } from "react";
+import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 
 /**
@@ -16,7 +17,8 @@ export default function WalletBackground() {
   useEffect(() => {
     const client = realtime();
     const off = client.onFrame((frame) => {
-      if (frame.body.case === "wallet") applyWalletEvent(queryClient, frame.body.value);
+      if (frame.body.case === "wallet")
+        applyWalletEvent(queryClient, frame.body.value, i18n.language);
     });
     // Pushes sent before the connection was up, or while it was down, are lost: ask again.
     const offWelcome = rereadOnWelcome(queryClient, client, [walletKeys.all]);

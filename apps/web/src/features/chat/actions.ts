@@ -97,7 +97,7 @@ export function useConversationActions() {
       attempt(async () => {
         await conversationClient().leaveConversation({ conversationId: conversation.id });
         dropConversation(queryClient, conversation.id);
-      }, t("toast.left")),
+      }, t("common:people.left")),
     /** Answers a message request. Declining is silent for the sender. */
     respond: (conversation: chat.Conversation, accept: boolean) =>
       attempt(

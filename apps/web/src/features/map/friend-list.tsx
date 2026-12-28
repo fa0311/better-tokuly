@@ -2,7 +2,7 @@ import { type common, type geo, type social, toMillis } from "@tokuly/api";
 import { distanceTo, ghostRuleFor, isBlurred, seeEachOther } from "@tokuly/core/map";
 import { Search } from "lucide-react";
 import { useState } from "react";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { Nothing } from "#/features/create/nothing";
@@ -34,7 +34,6 @@ function FriendRow({
   now: number;
   onSelect(): void;
 }) {
-  const friendName = useFriendName();
   const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
   const online = useLocations((state) => state.online[entry.user.id]);
@@ -43,19 +42,17 @@ function FriendRow({
   const blurred = isBlurred(entry.location);
   return (
     <li>
-      <button
-        type="button"
+      <UserRow
         data-testid="friend-row"
+        user={entry.user}
+        nickname={entry.friend.nickname}
+        outlined
+        online={online}
+        hideHandle
+        detail={[placeText(entry.location), caption.text].filter(Boolean).join(" · ")}
         onClick={onSelect}
-        className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left hover:bg-surface-2"
+        className="px-2 py-2"
       >
-        <Avatar user={entry.user} size="md" outlined online={online} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-bold">{friendName(entry.friend, entry.user)}</span>
-          <span className="block truncate text-xs text-ink-soft">
-            {[placeText(entry.location), caption.text].filter(Boolean).join(" · ")}
-          </span>
-        </span>
         {entry.location.batteryPercent !== undefined && (
           <BatteryBadge
             percent={entry.location.batteryPercent}
@@ -70,7 +67,7 @@ function FriendRow({
               ? t("list.around")
               : "—"}
         </span>
-      </button>
+      </UserRow>
     </li>
   );
 }
@@ -186,16 +183,13 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
               <ul className="space-y-0.5">
                 {hidden.map((entry) => (
                   <li key={entry.user.id}>
-                    <button
-                      type="button"
+                    <UserRow
+                      user={entry.user}
+                      nickname={entry.friend.nickname}
+                      hideHandle
                       onClick={() => push({ kind: "friend", userId: entry.user.id })}
-                      className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left opacity-70 hover:bg-surface-2"
-                    >
-                      <Avatar user={entry.user} size="md" />
-                      <span className="min-w-0 flex-1 truncate font-bold">
-                        {friendName(entry.friend, entry.user)}
-                      </span>
-                    </button>
+                      className="px-2 py-2 opacity-70"
+                    />
                   </li>
                 ))}
               </ul>

@@ -8,6 +8,8 @@ import { UserLink } from "./link";
 import { BotMark, VerifiedMark } from "./marks";
 
 export interface UserNameProps extends IdentityProps {
+  /** What the viewer calls them, in place of their name. */
+  nickname?: string;
   /** Links to the page of who is shown (default). `false` inside a row that is one control. */
   link?: boolean;
   /** Runs before the page opens: the dialog or viewer the name is in closes first. */
@@ -22,7 +24,14 @@ export interface UserNameProps extends IdentityProps {
  * mark; a link to its page unless `link={false}`. A deleted account is plain text with the deleted
  * look.
  */
-export function UserName({ link = true, onOpen, className, textClassName, ...who }: UserNameProps) {
+export function UserName({
+  nickname,
+  link = true,
+  onOpen,
+  className,
+  textClassName,
+  ...who
+}: UserNameProps) {
   const { t } = useTranslation("common");
   const identity = useIdentity(who);
   if (!identity || identity.deleted)
@@ -34,7 +43,7 @@ export function UserName({ link = true, onOpen, className, textClassName, ...who
   const parts = (
     <>
       <span className={cn("min-w-0 truncate", textClassName)}>
-        <EmojiText text={identity.name} />
+        <EmojiText text={nickname || identity.name} />
       </span>
       {identity.verified && <VerifiedMark />}
       {identity.bot && <BotMark />}

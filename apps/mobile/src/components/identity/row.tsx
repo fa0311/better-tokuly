@@ -1,18 +1,38 @@
+import type { PersonRole } from "@tokuly/core/identity";
 import { router } from "expo-router";
-import type { ReactNode } from "react";
+import { MoreHorizontal } from "lucide-react-native";
+import { type ReactNode, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { IconButton } from "#/components/icon-button";
+import { useTheme } from "#/lib/theme";
 import { type FaceSize, UserFace } from "./face";
-import { useIdentity } from "./held";
+import { useIdentity, useNameOf } from "./held";
 import { type IdentityProps, profileHref } from "./identity";
 import { type NameSize, UserHandle, UserName } from "./name";
+import { RoleChip } from "./role";
 
 export interface UserRowProps extends IdentityProps {
+  /** What the viewer calls them: the name of the row, with their own name after the handle. */
+  nickname?: string;
+  /** The row is the viewer's own: 「（あなた）」 after the name. */
+  you?: boolean;
+  /** What they are in this room, as a chip after the name. */
+  personRole?: PersonRole;
+  /** After the name and the role, on their line (a status chip). */
+  badges?: ReactNode;
+  /** Leaves the handle out: `detail` stands in its place. */
+  hideHandle?: boolean;
+  outlined?: boolean;
   /** After the handle, on its line (「3日前」, 「ともだち」). */
   detail?: string;
   /** A line of its own under the handle, up to two lines long (text, or a line of its own make). */
   note?: ReactNode;
   online?: boolean;
   size?: FaceSize;
+  /** `false`: the row leads nowhere (a room that a tap must not leave). */
+  link?: boolean;
   /** What the row does instead of opening the profile (a choice in a picker, a conversation). */
   onPress?: () => void;
   onLongPress?: () => void;
@@ -22,6 +42,13 @@ export interface UserRowProps extends IdentityProps {
   leading?: ReactNode;
   /** Controls at the row's end (follow, remove), each a target of its own. */
   children?: ReactNode;
+  /**
+   * What can be done to or with this person here, behind one ⋯ at the very end and a long press; none
+   * when empty. A function opens a menu of the list's own.
+   */
+  menu?: SheetAction[] | (() => void);
+  /** Something asked for from the menu is on its way. */
+  menuBusy?: boolean;
   testID?: string;
   /**
    * A choice in a picker: the row is a radio button or a checkbox, drawn as a rounded tile. A row
@@ -38,10 +65,19 @@ export interface UserRowProps extends IdentityProps {
  * links of their own. A deleted account's row does nothing unless given `onPress`.
  */
 export function UserRow({
+  nickname,
+  you,
+  personRole,
+  badges,
+  hideHandle,
+  outlined,
+  menu,
+  menuBusy,
   detail,
   note,
   online,
   size = "md",
+  link = true,
   onPress,
   onLongPress,
   onOpen,
@@ -53,13 +89,25 @@ export function UserRow({
   disabled,
   ...who
 }: UserRowProps) {
+  const { t } = useTranslation("common");
+  const { colors } = useTheme();
+  const nameOf = useNameOf();
   const identity = useIdentity(who);
+  // The sheet stays once opened, so that it can close in its own time.
+  const [menuOpen, setMenuOpen] = useState<boolean>();
   if (!identity) return null;
-  const href = profileHref(identity);
+  const href = link ? profileHref(identity) : undefined;
+  const rowId = testID ?? (identity.handle ? `person-${identity.handle}` : undefined);
+  const called = nickname || nameOf(who);
+  const suffix = [nickname && nameOf(who), detail].filter(Boolean).join(" · ") || undefined;
+  const hasMenu = typeof menu === "function" || Boolean(menu?.length);
+  const openMenu = typeof menu === "function" ? menu : () => setMenuOpen(true);
   return (
     <Pressable
-      testID={testID ?? (identity.handle ? `person-${identity.handle}` : undefined)}
-      accessibilityRole={choice ?? (onPress ? "button" : "link")}
+      testID={rowId}
+      // A row that does nothing itself leaves its controls to be found one by one.
+      accessible={Boolean(choice || onPress || href)}
+      accessibilityRole={choice ?? (onPress ? "button" : href ? "link" : undefined)}
       accessibilityState={
         choice === "radio"
           ? { selected }
@@ -67,7 +115,7 @@ export function UserRow({
             ? { checked: selected }
             : undefined
       }
-      disabled={disabled || (!onPress && !href)}
+      disabled={disabled || (!onPress && !href && !hasMenu)}
       onPress={
         onPress ??
         (() => {
@@ -76,7 +124,7 @@ export function UserRow({
           router.push(href);
         })
       }
-      onLongPress={onLongPress}
+      onLongPress={onLongPress ?? (hasMenu && !menuBusy ? openMenu : undefined)}
       className={`min-h-[44px] flex-row items-center gap-3 ${
         choice
           ? `rounded-2xl px-3 py-2 ${selected ? "bg-brand-soft" : "active:bg-surface-2"}`
@@ -84,11 +132,16 @@ export function UserRow({
       } ${disabled ? "opacity-50" : ""}`}
     >
       {leading}
-      <UserFace {...who} size={size} online={online} link={false} />
+      <UserFace {...who} size={size} online={online} outlined={outlined} link={false} />
       <View className="min-w-0 flex-1">
-        <UserName {...who} link={false} />
-        <UserHandle {...who} suffix={detail} />
-        {(identity.deleted || identity.persona) && detail ? (
+        <View className="min-w-0 flex-row items-center gap-1.5">
+          <UserName {...who} nickname={nickname} link={false} />
+          {you && <Text className="text-xs font-bold text-ink-faint">{t("people.you")}</Text>}
+          <RoleChip personRole={personRole} />
+          {badges}
+        </View>
+        {!hideHandle && <UserHandle {...who} suffix={suffix} />}
+        {(hideHandle || identity.deleted || identity.persona || !identity.handle) && detail ? (
           <Text numberOfLines={1} className="text-sm text-ink-soft">
             {detail}
           </Text>
@@ -102,6 +155,24 @@ export function UserRow({
         )}
       </View>
       {children}
+      {hasMenu && (
+        <IconButton
+          testID={rowId && `${rowId}-menu`}
+          look="bar"
+          icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
+          label={t("people.menu", { name: called })}
+          disabled={menuBusy}
+          onPress={openMenu}
+        />
+      )}
+      {Array.isArray(menu) && menuOpen !== undefined && (
+        <ActionSheet
+          visible={menuOpen}
+          title={called}
+          actions={menu}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
     </Pressable>
   );
 }

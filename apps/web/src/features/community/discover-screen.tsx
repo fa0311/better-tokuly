@@ -2,10 +2,17 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { community } from "@tokuly/api";
-import { CATEGORIES, handleOfPath, inviteCodeOf, refreshMembership } from "@tokuly/core/community";
+import {
+  CATEGORIES,
+  handleOfPath,
+  inviteCodeOf,
+  ROLE_KEYS,
+  refreshMembership,
+} from "@tokuly/core/community";
 import { KeyRound, Plus, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { RoleChip } from "#/components/identity";
 import { PersonFilter } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -36,7 +43,7 @@ import {
 } from "./api";
 import type { DiscoverSearch, DiscoverSort } from "./discover-search";
 import { EventCard } from "./events";
-import { CommunityCard, CommunityRow, RoleChip, SectionTitle } from "./parts";
+import { CommunityCard, CommunityRow, SectionTitle } from "./parts";
 import { ThreadCard } from "./thread-card";
 
 const C = community.CommunityCategory;
@@ -212,7 +219,7 @@ function MyCommunities() {
             <CommunityRow
               key={c.id}
               community={c}
-              trailing={c.viewer && <RoleChip role={c.viewer.role} />}
+              trailing={c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />}
             />
           ))}
           <LoadMore query={mine} />

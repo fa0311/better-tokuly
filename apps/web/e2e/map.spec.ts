@@ -155,10 +155,16 @@ async function tapHappening(page: Page, account: Account): Promise<string | unde
   return drawn?.kind;
 }
 
-/** Opens one of the panels behind the "more" button. */
-async function openFromMore(page: Page, label: string) {
+/** Opens one's own sheet, by the 👻 button, at one of its parts. */
+async function openMine(page: Page, part: string) {
+  await page.getByRole("button", { name: "ゴーストモード" }).click();
+  await page.getByTestId("me-sheet").getByRole("tab", { name: part }).click();
+}
+
+/** What もっと has first. */
+async function openSos(page: Page) {
   await page.getByRole("button", { name: "もっと", exact: true }).click();
-  await page.getByRole("menuitem", { name: label }).click();
+  await page.getByRole("menuitem", { name: "SOS" }).click();
 }
 
 /** Horizontal distance in pixels from my own pin to a friend's. */
@@ -571,6 +577,49 @@ test("freezing ghost mode stops my pin for the friend and stays visible on the m
   await expect.poll(near(moved), { timeout: 20_000 }).toBeLessThan(0.0005);
 });
 
+test("everything about how I am seen is in one sheet", async ({ page, me: _me }, testInfo) => {
+  const sheet = page.getByTestId("me-sheet");
+  const height = async () => (await sheet.boundingBox())?.height;
+  await openMap(page);
+  await page.getByTestId("own-pin").click();
+  await expect(sheet.getByRole("tab", { name: "共有" })).toHaveAttribute("aria-selected", "true");
+  await expect(sheet.getByTestId("map-views")).toBeVisible();
+  await page.waitForTimeout(600);
+  const tall = await height();
+  for (const [tab, panel] of [
+    ["ゴースト", "ghost"],
+    ["みまもり", "safety"],
+    ["おでかけ", "trips"],
+    ["リンク", "shares"],
+  ] as const) {
+    await sheet.getByRole("tab", { name: tab }).click();
+    await expect(sheet.getByTestId(`${panel}-panel`)).toBeVisible();
+    expect(await height()).toBe(tall);
+    await page.screenshot({ path: testInfo.outputPath(`me-${panel}.png`) });
+  }
+  // One sheet: closing it from any part leaves the map.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+
+  // The address of a part opens the sheet at it.
+  await page.goto("/map?panel=shares");
+  await expect(sheet.getByTestId("shares-panel")).toBeVisible();
+});
+
+test("もっと has what changes the map, and SOS before it", async ({ page, me: _me }, testInfo) => {
+  await page.goto("/map?panel=sos");
+  await expect(page.getByTestId("sos-sheet").getByTestId("sos-hold")).toBeVisible();
+  await page.getByTestId("sos-sheet").getByRole("button", { name: "閉じる" }).click();
+  await page.getByRole("button", { name: "もっと", exact: true }).click();
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "SOS",
+    "1日をリプレイ",
+    "まんなかで集まる",
+    "みんなのなわばりを見る",
+  ]);
+  await page.screenshot({ path: testInfo.outputPath("more.png") });
+});
+
 test("ghost mode can be set for one friend only", async ({ page, me, request }) => {
   const aoi = await friendAt(request, me, "Aoi", 0.001, 0.001);
   const ren = await friendAt(request, me, "Ren", -0.001, 0.002);
@@ -806,16 +855,15 @@ test("a stack too big to fan out zooms in to where its pins part", async ({
   for (let index = 0; index < 9; index++)
     friends.push(await friendAt(request, me, `Crowd ${index}`, -0.0015 + index * 0.00012, -0.002));
   await openMap(page);
-  const stack = page.getByTestId("cluster-pin");
-  await expect(stack).toHaveAccessibleName(/9人がこのあたり/);
+  // The stack of all nine, not the smaller ones it splits into.
+  const stack = page.getByRole("button", { name: /^9人がこのあたり/ });
+  await expect(stack).toBeVisible();
 
   // Zoomed in to the stack's expansion zoom: the nine split into smaller stacks and pins. (A tap
   // during the map's opening camera move is taken over by it, so the tap is tried again.)
   await expect(async () => {
-    if (await stack.isVisible()) await stack.click();
-    await expect(page.getByRole("button", { name: /^9人がこのあたり/ })).toHaveCount(0, {
-      timeout: 2_000,
-    });
+    if (await stack.isVisible()) await stack.click({ timeout: 2_000 });
+    await expect(stack).toHaveCount(0, { timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
   await expect(
     page.getByRole("button", { name: /^[2-8]人がこのあたり|^Crowd \d$/ }).first(),
@@ -1049,7 +1097,7 @@ test("a place alert: I ask, the friend approves, it fires, I delete it", async (
   await dialog.getByRole("button", { name: "設定する" }).click();
   await expect(page.getByText("リクエストを送ったよ")).toBeVisible();
 
-  await openFromMore(page, "みまもり");
+  await openMine(page, "みまもり");
   const row = page.getByTestId("safety-panel").getByTestId("alert-row");
   await expect(row).toContainText("Aoiが待ち合わせ場所に着いたら教えてもらう");
   await expect(row).toContainText("承認待ち");
@@ -1142,7 +1190,7 @@ test("SOS: hold, count down, friends get the live position, resolve", async ({
     me,
   );
   await openMap(page);
-  await openFromMore(page, "みまもり");
+  await openSos(page);
 
   const hold = page.getByTestId("sos-hold");
   await hold.dispatchEvent("pointerdown");
@@ -1197,7 +1245,7 @@ test("no toast lies on the banner that ends an SOS, not even when a mouse opens 
 }) => {
   await friendAt(request, me, "Aoi", 0.02, 0.02);
   await openMap(page);
-  await openFromMore(page, "みまもり");
+  await openSos(page);
   const hold = page.getByTestId("sos-hold");
   await hold.dispatchEvent("pointerdown");
   await expect(page.getByTestId("sos-countdown")).toBeVisible({ timeout: 5000 });
@@ -1499,7 +1547,7 @@ test("a live share link shows my moving pin to someone signed out, until it is r
   me,
 }) => {
   await openMap(page);
-  await openFromMore(page, "リンクで共有");
+  await openMine(page, "リンク");
   const panel = page.getByTestId("shares-panel");
   await panel.getByPlaceholder("例：駅までむかえに来て").fill("むかえに来て");
   await panel.getByRole("button", { name: "リンクをつくる" }).click();
@@ -1813,7 +1861,7 @@ test("map controls work from the keyboard", async ({ page, me: _me }) => {
   await toolbar.getByRole("button", { name: "ゴーストモード" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("ghost-panel")).toBeVisible();
-  await page.getByTestId("ghost-panel").getByRole("button", { name: "閉じる" }).press("Enter");
+  await page.getByTestId("me-sheet").getByRole("button", { name: "閉じる" }).press("Enter");
   await expect(page.getByTestId("ghost-panel")).toHaveCount(0);
   await toolbar.getByRole("button", { name: "現在地へ" }).press("Enter");
   await expect(page.getByTestId("own-pin")).toBeVisible();
@@ -1826,7 +1874,7 @@ test("a sheet over the map closes by its control, Escape, back, a tap on the map
   const phone = testInfo.project.name === "phone";
   await page.goto("/notes");
   await openMap(page);
-  const panel = page.getByTestId("ghost-panel");
+  const panel = page.getByTestId("me-sheet");
   const open = async () => {
     await page.getByRole("button", { name: "ゴーストモード" }).click();
     await expect(panel).toBeVisible();
@@ -2037,7 +2085,7 @@ test("an old blurred pin is still drawn as an area, never as a point", async ({
 test("a failed SOS stays on screen with a retry", async ({ page, me, request }) => {
   const aoi = await friendAt(request, me, "Aoi", 0.02, 0.02);
   await openMap(page);
-  await openFromMore(page, "みまもり");
+  await openSos(page);
   await page.route("**/tokuly.geo.v1.SafetyService/TriggerSos", (route) => route.abort());
 
   const hold = page.getByTestId("sos-hold");
@@ -2356,7 +2404,7 @@ test("a friend's trip that ends while the map loads does not come back", async (
   await expect.poll(aboutTheTrip).toBeGreaterThan(0);
 
   await read.release();
-  await openFromMore(page, "おでかけ");
+  await openMine(page, "おでかけ");
   const cards = page.getByTestId("trips-panel").getByTestId("trip-card");
   // Ren's trip goes on, so the answer is in; Aoi's ended.
   await expect(cards.filter({ hasText: "Ren" })).toHaveCount(1);

@@ -36,7 +36,7 @@ env:
     element: { id: "${'member-' + output.mio}" }
 
 # The owner makes a member an admin from the row's menu.
-- tapOn: { id: "${'member-menu-' + output.ren}" }
+- tapOn: { id: "${'member-' + output.ren + '-menu'}" }
 - tapOn: { id: "sheet-make-admin" }
 - extendedWaitUntil:
     visible: "(管理者|Admin)"

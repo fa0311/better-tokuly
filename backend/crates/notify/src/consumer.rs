@@ -386,7 +386,7 @@ impl Notify {
         }
 
         if let Some(row) = stored.as_ref().filter(|_| !kept) {
-            self.announce(row, &recipient.locale, unread, !request.push).await;
+            self.announce(row, unread, !request.push).await;
         }
         Ok(RequestOutcome::Handled { notification_id: stored.map(|row| row.id), push })
     }
@@ -396,19 +396,13 @@ impl Notify {
     /// the event finds it the next time it lists the inbox. A `silent` entry
     /// is one its producer did not want pushed; clients do not announce it
     /// either.
-    async fn announce(&self, row: &NotificationRow, locale: &str, unread: UnreadCount, silent: bool) {
-        let notification = match inbox::to_protos(&self.core, row.user_id, std::slice::from_ref(row), locale).await {
-            Ok(mut notifications) => notifications.pop(),
+    async fn announce(&self, row: &NotificationRow, unread: UnreadCount, silent: bool) {
+        let received = match inbox::received(&self.core, row).await {
+            Ok(received) => NotificationReceived { unread: unread.into(), silent, ..received },
             Err(e) => {
                 tracing::warn!(notification = %row.id, error = %e, "could not announce a notification");
                 return;
             }
-        };
-        let received = NotificationReceived {
-            notification: notification.into(),
-            unread: unread.into(),
-            silent,
-            ..Default::default()
         };
         self.publish(row.user_id, NotifyEventKind::from(received)).await;
     }
@@ -490,7 +484,6 @@ mod tests {
 
     fn recipient() -> DeliveryContext {
         DeliveryContext {
-            locale: "ja".into(),
             time_zone: "Asia/Tokyo".into(),
             inbox: true,
             push: true,

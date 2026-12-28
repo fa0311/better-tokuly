@@ -70,6 +70,8 @@ export {
   partyExitFromReason,
   partyExitFromRevocation,
   partyMemberPowers,
+  partyPerson,
+  partyRole,
   partyRoomFromSession,
   partyRoomKey,
   withPartyMessage,

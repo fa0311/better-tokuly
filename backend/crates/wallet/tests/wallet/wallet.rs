@@ -97,13 +97,15 @@ async fn history_shows_each_side_its_own_view() {
 }
 
 #[tokio::test]
-async fn history_is_worded_in_the_users_language() {
+async fn history_is_worded_in_the_language_of_the_app_that_asks() {
     let (app, _) = app().await;
     let user = app.user("english").await;
-    sqlx::query("UPDATE users SET locale = 'en-US' WHERE id = $1").bind(user.id).execute(&app.core.db).await.unwrap();
     fund(&app, &user, 100).await;
     ledger::spend(&app.core, user.id, 40, "video.rental", &key("spend"), serde_json::json!({})).await.unwrap();
-    let entries = history(&app, &user).await;
+    let procedure = format!("{WALLET}/ListLedgerEntries");
+    let english: ListLedgerEntriesResponse =
+        app.call_in("en-US", &procedure, Some(&user), &ListLedgerEntriesRequest::default()).await.unwrap();
+    let entries = english.entries;
     assert_eq!(entries[0].description, "Coins spent", "unknown reasons fall back to the kind");
     assert_eq!(entries[1].description, "Coins received");
 }

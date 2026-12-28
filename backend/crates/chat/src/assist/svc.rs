@@ -329,7 +329,15 @@ impl AssistService for Chat {
         request: ServiceRequest<'_, SummarizeUnreadRequest>,
     ) -> ServiceResult<ServiceStream<SummarizeUnreadResponse>> {
         let summary = handle(async {
-            Chat::summarize_unread(self, ctx.user_id()?, parse_id(request.conversation_id)?, request.after_seq).await
+            let language = self.core.reply_language(&ctx).await?;
+            Chat::summarize_unread(
+                self,
+                ctx.user_id()?,
+                parse_id(request.conversation_id)?,
+                request.after_seq,
+                language,
+            )
+            .await
         })
         .await?;
         Response::stream_ok(summary)

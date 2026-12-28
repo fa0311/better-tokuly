@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { Code, ConnectError, community, create, toMillis } from "@tokuly/api";
 import type { Ownership } from "@tokuly/core/query";
 import { router } from "expo-router";
@@ -127,15 +127,23 @@ beforeEach(() => {
 });
 
 describe("a member's menu", () => {
+  it("marks the viewer's own row", async () => {
+    server();
+    await show("members");
+    const mine = await screen.findByTestId("member-h_me");
+    expect(within(mine).getByText("（あなた）")).toBeOnTheScreen();
+    expect(screen.getAllByText("（あなた）")).toHaveLength(1);
+  });
+
   it("offers the staff's actions only on those below them", async () => {
     server();
     await show("members");
-    await fireEvent.press(await screen.findByTestId("member-more-h_a"));
+    await fireEvent.press(await screen.findByTestId("member-h_a-menu"));
     expect(screen.getByTestId("sheet-ban")).toBeOnTheScreen();
     expect(screen.queryByTestId("sheet-role-moderator")).toBeNull();
     expect(screen.getByTestId("sheet-message")).toBeOnTheScreen();
     for (const who of ["boss", "me"]) {
-      await fireEvent.press(screen.getByTestId(`member-more-h_${who}`));
+      await fireEvent.press(screen.getByTestId(`member-h_${who}-menu`));
       expect(screen.getByTestId("sheet-profile")).toBeOnTheScreen();
       expect(screen.queryByTestId("sheet-ban")).toBeNull();
       expect(screen.queryByTestId("sheet-timeout")).toBeNull();
@@ -147,7 +155,7 @@ describe("a member's menu", () => {
   it("offers a plain member nothing of the staff's", async () => {
     server({}, { role: R.MEMBER, permissions: [P.POST] });
     await show("members");
-    await fireEvent.press(await screen.findByTestId("member-more-h_a"));
+    await fireEvent.press(await screen.findByTestId("member-h_a-menu"));
     expect(screen.getByTestId("sheet-message")).toBeOnTheScreen();
     expect(screen.queryByTestId("sheet-remove")).toBeNull();
   });
@@ -156,7 +164,7 @@ describe("a member's menu", () => {
     const banMember = jest.fn(async (_: community.BanMemberRequest) => ({}));
     server({ banMember });
     await show("members");
-    await choose("member-more-h_a", "ban");
+    await choose("member-h_a-menu", "ban");
     await fireEvent.press(screen.getByTestId("member-ban-ok"));
     expect(banMember).not.toHaveBeenCalled();
     await fireEvent.changeText(screen.getByTestId("member-ban-reason"), " spam ");
@@ -184,13 +192,13 @@ describe("a member's menu", () => {
     );
     let here = true;
     await show("members", () => ({ maySend: () => here, mayHear: () => here }));
-    await choose("member-more-h_boss", "transfer");
+    await choose("member-h_boss-menu", "transfer");
     here = false;
     await answerNextConfirm(true);
     await act(async () => {});
     expect(transferOwnership).not.toHaveBeenCalled();
     here = true;
-    await choose("member-more-h_boss", "transfer");
+    await choose("member-h_boss-menu", "transfer");
     await answerNextConfirm(true);
     await waitFor(() =>
       expect(transferOwnership).toHaveBeenCalledWith({ communityId: "c1", userId: "boss" }),

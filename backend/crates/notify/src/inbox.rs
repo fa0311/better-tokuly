@@ -17,18 +17,19 @@
 //! something happened, and the entry or a count that vanished would say that
 //! they were shut out. Whether they may is asked on every way out
 //! ([`without_places`], [`settle_place`]).
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use futures::{StreamExt as _, TryStreamExt as _};
 use sqlx::{PgExecutor, Postgres, Transaction};
 use tokuly_core::{
+    language::is_japanese,
     link_names::NamedLinks,
     outbound::{Emojis, Localized, TellsWhere},
     prelude::*,
 };
 use tokuly_proto::{
-    common::{Image, SubjectRef, UserSummary},
-    notify::{Notification, NotificationEmoji, UnreadCount},
+    common::{Image, LocalizedText, SubjectRef, UserSummary},
+    notify::{Notification, NotificationEmoji, NotificationReceived, UnreadCount},
 };
 
 use crate::warnings;
@@ -400,36 +401,66 @@ pub(crate) async fn without_places(core: &Core, recipient: Uuid, rows: &mut [Not
     Ok(())
 }
 
-/// The entries of `user_id` as API messages in `locale`, with their actors'
-/// summaries, and with the warning of what has one in place of its words.
+/// Entries as their recipient may see them now, with their actors' summaries
+/// and with the warning of what has one in place of its words.
+struct Shown {
+    rows: Vec<NotificationRow>,
+    actors: HashMap<Uuid, UserSummary>,
+    links: NamedLinks,
+}
+
+impl Shown {
+    /// The entries of `user_id`, to be said in `languages`.
+    async fn read(core: &Core, user_id: Uuid, rows: &[NotificationRow], languages: &[&str]) -> AppResult<Self> {
+        let mut rows = rows.to_vec();
+        warnings::cover(core, user_id, &mut rows).await?;
+        without_places(core, user_id, &mut rows).await?;
+        // An unnamed actor is not even looked up.
+        let mut actor_ids: Vec<Uuid> = rows.iter().filter_map(NotificationRow::shown_actor_id).collect();
+        actor_ids.sort_unstable();
+        actor_ids.dedup();
+        let actors = tokuly_identity::summaries(core, &actor_ids).await?;
+        let texts: Vec<Localized> = rows.iter().flat_map(|row| [row.title(), row.body()]).collect();
+        let mut said = Vec::with_capacity(texts.len() * languages.len());
+        for language in languages {
+            said.extend(texts.iter().map(|text| text.pick(language)));
+        }
+        let links = core.link_names.read(core.cfg.public_url(), Some(user_id), said).await;
+        Ok(Self { rows, actors, links })
+    }
+
+    fn in_language(&self, language: &str) -> Vec<Notification> {
+        let actor = |row: &NotificationRow| row.shown_actor_id().and_then(|id| self.actors.get(&id).cloned());
+        self.rows.iter().map(|row| row.to_proto(language, &self.links, actor(row))).collect()
+    }
+}
+
+/// The entries of `user_id` as API messages in `language`.
 pub async fn to_protos(
     core: &Core,
     user_id: Uuid,
     rows: &[NotificationRow],
-    locale: &str,
+    language: &str,
 ) -> AppResult<Vec<Notification>> {
-    let mut rows = rows.to_vec();
-    warnings::cover(core, user_id, &mut rows).await?;
-    without_places(core, user_id, &mut rows).await?;
-    // An unnamed actor is not even looked up.
-    let mut actor_ids: Vec<Uuid> = rows.iter().filter_map(NotificationRow::shown_actor_id).collect();
-    actor_ids.sort_unstable();
-    actor_ids.dedup();
-    let actors = tokuly_identity::summaries(core, &actor_ids).await?;
-    let texts: Vec<Localized> = rows.iter().flat_map(|row| [row.title(), row.body()]).collect();
-    let links = core.link_names.read(core.cfg.public_url(), Some(user_id), texts.iter().map(|text| text.pick(locale)));
-    let links = links.await;
-    Ok(rows
-        .iter()
-        .map(|row| row.to_proto(locale, &links, row.shown_actor_id().and_then(|id| actors.get(&id).cloned())))
-        .collect())
+    Ok(Shown::read(core, user_id, rows, &[language]).await?.in_language(language))
 }
 
-/// The language a user reads their notifications in.
-pub async fn locale_of(core: &Core, user_id: Uuid) -> AppResult<String> {
-    let locale: Option<String> =
-        sqlx::query_scalar("SELECT locale FROM users WHERE id = $1").bind(user_id).fetch_optional(&core.db).await?;
-    Ok(locale.unwrap_or_else(|| "ja".to_owned()))
+/// A new entry as its recipient's connections are told of it. None of them
+/// asked, and each shows it among entries in its own language: it says its
+/// words in both.
+pub async fn received(core: &Core, row: &NotificationRow) -> AppResult<NotificationReceived> {
+    let language = core.account_language(row.user_id).await?;
+    let shown = Shown::read(core, row.user_id, std::slice::from_ref(row), &["ja", "en"]).await?;
+    let one = |language: &str| shown.in_language(language).pop().unwrap_or_default();
+    let (ja, en) = (one("ja"), one("en"));
+    let title = LocalizedText { ja: ja.title.clone(), en: en.title.clone(), ..Default::default() };
+    let body = LocalizedText { ja: ja.body.clone(), en: en.body.clone(), ..Default::default() };
+    Ok(NotificationReceived {
+        notification: if is_japanese(&language) { ja } else { en }.into(),
+        title: title.into(),
+        body: body.into(),
+        ..Default::default()
+    })
 }
 
 #[cfg(test)]

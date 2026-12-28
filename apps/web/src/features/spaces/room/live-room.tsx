@@ -475,7 +475,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
                   onClick={() => (iAmHost ? setSheet("leave") : void leave())}
                   data-testid="leave-room"
                 >
-                  {t("room.leave")}
+                  {t("common:people.leave")}
                 </Button>
               </div>
             </>

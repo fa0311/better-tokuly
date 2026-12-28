@@ -12,7 +12,7 @@ import {
 import { Ghost, Search } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Choice, ChoiceChips, ChoiceGroup } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { Skeleton } from "#/components/ui/page";
@@ -30,49 +30,56 @@ import {
   useNow,
 } from "./data";
 import { GhostQuickPick } from "./friend-sheet";
-import { MapSheet, SheetSection } from "./sheet";
+import { SheetSection } from "./sheet";
 import { useMapUi } from "./ui-store";
+
+/** What ghost mode hides, from whom and for how much longer; `null` while it is off. */
+export function useGhostText(): { mode: string; text: string } | null {
+  const { t } = useTranslation("map");
+  const { data } = useGhostSettings();
+  const now = useNow(30_000);
+  const summary = ghostSummary(data, now);
+  if (!summary) return null;
+  const mode = ghostModeKey(summary.mode);
+  const text = [
+    t(`ghost.on.${mode}`),
+    summary.scope === "everyone"
+      ? t("ghost.scopeEveryone")
+      : t("ghost.scopeSome", { count: summary.hiddenCount }),
+    summary.until && summary.until > now
+      ? t("ghost.timeLeft", { time: compactDuration(summary.until - now) })
+      : "",
+  ];
+  return { mode, text: text.filter(Boolean).join(" · ") };
+}
 
 /**
  * Always on the map while ghost mode hides me from anyone: what is on, for
  * whom, and for how much longer. One tap opens the switch.
  */
 export function GhostIndicator() {
-  const { t } = useTranslation("map");
-  const { data } = useGhostSettings();
-  const now = useNow(30_000);
+  const ghost = useGhostText();
   const open = useMapUi((state) => state.open);
-  const summary = ghostSummary(data, now);
-  if (!summary) return null;
-  const mode = ghostModeKey(summary.mode);
+  if (!ghost) return null;
   return (
     <button
       type="button"
       data-testid="ghost-indicator"
-      data-mode={mode}
-      onClick={() => open({ kind: "ghost" })}
+      data-mode={ghost.mode}
+      onClick={() => open({ kind: "me", part: "ghost" })}
       className="sticker-sm pressable pointer-events-auto flex h-9 max-w-full items-center gap-1.5 rounded-full bg-ink px-3 text-xs font-black text-surface"
     >
       <Ghost className="size-4 shrink-0" />
-      <span className="truncate">
-        {t(`ghost.on.${mode}`)} ·{" "}
-        {summary.scope === "everyone"
-          ? t("ghost.scopeEveryone")
-          : t("ghost.scopeSome", { count: summary.hiddenCount })}
-        {summary.until && summary.until > now
-          ? ` · ${t("ghost.timeLeft", { time: compactDuration(summary.until - now) })}`
-          : ""}
-      </span>
+      <span className="truncate">{ghost.text}</span>
     </button>
   );
 }
 
 /** Ghost mode: how precisely friends see me — everyone, or one by one, with a timer. */
-export function GhostPanel() {
+export function GhostPart() {
   const friendName = useFriendName();
   const { t } = useTranslation("map");
   const queryClient = useQueryClient();
-  const { stack, back, close } = useMapUi();
   const { data: settings, isPending } = useGhostSettings();
   const friends = useFriendsById();
   const friendsKnown = useFriendsKnown();
@@ -97,14 +104,7 @@ export function GhostPanel() {
   );
 
   return (
-    <MapSheet
-      testId="ghost-panel"
-      title={t("ghost.title")}
-      subtitle={t("ghost.subtitle")}
-      leading={<span className="text-2xl">👻</span>}
-      onBack={stack.length > 1 ? back : undefined}
-      onClose={close}
-    >
+    <div data-testid="ghost-panel">
       {isPending ? (
         <Skeleton className="h-24" />
       ) : (
@@ -154,43 +154,47 @@ export function GhostPanel() {
             ) : (
               <ul className="space-y-1">
                 {rows.map(({ friend, userId, name, mode: rule, exception, until }) => (
-                  <li
-                    key={userId}
-                    className="flex items-center gap-2 rounded-2xl px-2 py-1.5"
-                    data-testid="ghost-friend-row"
-                  >
-                    <Avatar user={friend.user} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-bold">{name}</span>
-                      {exception && (
-                        <span className="block truncate text-[11px] font-bold text-brand">
-                          {t("ghost.exception")}
-                          {until > now &&
-                            ` · ${t("ghost.timeLeft", { time: compactDuration(until - now) })}`}
-                        </span>
-                      )}
-                    </span>
-                    <ChoiceGroup
-                      label={t("ghost.forThisFriend", { name })}
-                      value={rule}
-                      onChange={(mode) => setFor.mutate({ userId, mode })}
-                      className="flex gap-0.5 rounded-full bg-surface-2 p-0.5"
+                  <li key={userId}>
+                    <UserRow
+                      data-testid="ghost-friend-row"
+                      user={friend.user}
+                      nickname={friend.nickname}
+                      size="sm"
+                      link={false}
+                      hideHandle
+                      note={
+                        exception && (
+                          <span className="block truncate text-[11px] font-bold text-brand">
+                            {t("ghost.exception")}
+                            {until > now &&
+                              ` · ${t("ghost.timeLeft", { time: compactDuration(until - now) })}`}
+                          </span>
+                        )
+                      }
+                      className="rounded-2xl px-2 py-1.5"
                     >
-                      {GHOST_MODES.map(({ mode, key, emoji }) => (
-                        <Choice
-                          key={key}
-                          value={mode}
-                          aria-label={t(`ghost.mode.${key}`)}
-                          title={t(`ghost.mode.${key}`)}
-                          className={cn(
-                            "grid size-8 place-items-center rounded-full text-base",
-                            rule === mode && "sticker-sm bg-brand",
-                          )}
-                        >
-                          <span aria-hidden>{emoji}</span>
-                        </Choice>
-                      ))}
-                    </ChoiceGroup>
+                      <ChoiceGroup
+                        label={t("ghost.forThisFriend", { name })}
+                        value={rule}
+                        onChange={(mode) => setFor.mutate({ userId, mode })}
+                        className="flex gap-0.5 rounded-full bg-surface-2 p-0.5"
+                      >
+                        {GHOST_MODES.map(({ mode, key, emoji }) => (
+                          <Choice
+                            key={key}
+                            value={mode}
+                            aria-label={t(`ghost.mode.${key}`)}
+                            title={t(`ghost.mode.${key}`)}
+                            className={cn(
+                              "grid size-8 place-items-center rounded-full text-base",
+                              rule === mode && "sticker-sm bg-brand",
+                            )}
+                          >
+                            <span aria-hidden>{emoji}</span>
+                          </Choice>
+                        ))}
+                      </ChoiceGroup>
+                    </UserRow>
                   </li>
                 ))}
               </ul>
@@ -198,6 +202,6 @@ export function GhostPanel() {
           </SheetSection>
         </>
       )}
-    </MapSheet>
+    </div>
   );
 }

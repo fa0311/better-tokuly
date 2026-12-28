@@ -266,7 +266,7 @@ export default {
   CALL_UNAVAILABLE: "いま通話をつなげないよ。少ししてからためしてね",
   CANNOT_CHANGE_OWN_ROLE: "自分の役割は変えられないよ",
   CANNOT_MESSAGE_SELF: "自分にはメッセージを送れないよ",
-  CANNOT_REMOVE_SELF: "自分は外せないよ。「退出」を使ってね",
+  CANNOT_REMOVE_SELF: "自分は退出させられないよ。「退出する」を使ってね",
   CLIENT_ID_INVALID: "送信できなかったよ。もう一度ためしてね",
   CONVERSATION_NOT_FOUND: "このトークは見つからなかったよ",
   CONVERSATION_READ_ONLY: "このトークではメッセージを送れないよ",

@@ -73,6 +73,13 @@ impl Notify {
     }
 }
 
+impl Notify {
+    /// The caller's preferences, with the categories named in the language of the reply.
+    async fn preferences_of(&self, ctx: &RequestContext, user_id: Uuid) -> AppResult<Preferences> {
+        preferences::load(&self.core, user_id, &self.core.reply_language(ctx).await?).await
+    }
+}
+
 #[protovalidate_buffa::connect_impl]
 impl PreferencesService for Notify {
     async fn get_preferences(
@@ -83,7 +90,7 @@ impl PreferencesService for Notify {
         handle(async {
             let user_id = ctx.user_id()?;
             ok(GetPreferencesResponse {
-                preferences: preferences::load(&self.core, user_id).await?.into(),
+                preferences: self.preferences_of(&ctx, user_id).await?.into(),
                 ..Default::default()
             })
         })
@@ -162,7 +169,7 @@ impl PreferencesService for Notify {
             }
             tx.commit().await?;
             ok(UpdatePreferencesResponse {
-                preferences: preferences::load(&self.core, user_id).await?.into(),
+                preferences: self.preferences_of(&ctx, user_id).await?.into(),
                 ..Default::default()
             })
         })
@@ -186,7 +193,7 @@ impl PreferencesService for Notify {
             .bind(until)
             .execute(&self.core.db)
             .await?;
-            ok(PausePushResponse { preferences: preferences::load(&self.core, user_id).await?.into(), ..Default::default() })
+            ok(PausePushResponse { preferences: self.preferences_of(&ctx, user_id).await?.into(), ..Default::default() })
         })
         .await
     }
@@ -203,7 +210,7 @@ impl PreferencesService for Notify {
                 .execute(&self.core.db)
                 .await?;
             ok(ResumePushResponse {
-                preferences: preferences::load(&self.core, user_id).await?.into(),
+                preferences: self.preferences_of(&ctx, user_id).await?.into(),
                 ..Default::default()
             })
         })

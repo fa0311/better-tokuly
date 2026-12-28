@@ -133,7 +133,7 @@ function Sealed({ drop }: { drop: geo.Drop }) {
             block
             variant="secondary"
             icon={<MapPin className="size-5" />}
-            onClick={() => useMapUi.getState().push({ kind: "me" })}
+            onClick={() => useMapUi.getState().push({ kind: "me", part: "sharing" })}
           >
             {t("drops.toSharing")}
           </Button>

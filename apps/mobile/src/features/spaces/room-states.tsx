@@ -85,7 +85,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
           <UserFace user={space.host} outlined />
           <View>
             <UserName user={space.host} />
-            <Text className="text-xs text-ink-soft">{t("role.host")}</Text>
+            <Text className="text-xs text-ink-soft">{t("common:people.role.host")}</Text>
           </View>
         </View>
         <Text className="text-sm font-bold text-ink-soft">
