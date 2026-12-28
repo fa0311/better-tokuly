@@ -42,6 +42,8 @@ export function SectionSwitcher({
     else if (isNative(to) && !tabOf(current?.path ?? "")) router.replace(href as never);
     else router.push(href as never);
   };
+  // A section of one page has nowhere to go, as on the web.
+  if (pages.length < 2) return null;
   return (
     <SectionRail
       label={t("common:nav.sections", { name: t(parentLabel(parent)) })}
