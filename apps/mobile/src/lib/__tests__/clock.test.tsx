@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react-native";
 import { AppState, type AppStateStatus, Text } from "react-native";
-import { useAppActive, useAppInFront, useOnAppActive } from "../app-state";
+import { setFullScreenVideo, useAppActive, useAppInFront, useOnAppActive } from "../app-state";
 import { useNow } from "../clock";
 
 jest.spyOn(AppState, "addEventListener");
@@ -47,6 +47,11 @@ describe("the shared clock and the app's state", () => {
     await appBecomes("background");
     expect(screen.getByTestId("clock")).toHaveTextContent("1001000 away behind");
     expect(back).not.toHaveBeenCalled();
+    // Android's full-screen video is a window of its own: the app is called away, and is looked at.
+    await act(async () => setFullScreenVideo(true));
+    expect(screen.getByTestId("clock")).toHaveTextContent("1001000 away front");
+    await act(async () => setFullScreenVideo(false));
+    expect(screen.getByTestId("clock")).toHaveTextContent("1001000 away behind");
 
     // A night in the background: no tick ran, the label is right at once on return.
     jest.setSystemTime(9_000_000);

@@ -1,9 +1,25 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
+let fullScreenVideo = false;
+const watching = new Set<() => void>();
+
+/**
+ * A video is shown full screen, or no longer. Android does it in a window of its own over the app's
+ * and says the app is in the background meanwhile; it still is what the person looks at.
+ */
+export function setFullScreenVideo(shown: boolean): void {
+  fullScreenVideo = shown;
+  for (const changed of watching) changed();
+}
+
 const subscribe = (changed: () => void) => {
+  watching.add(changed);
   const subscription = AppState.addEventListener("change", changed);
-  return () => subscription.remove();
+  return () => {
+    watching.delete(changed);
+    subscription.remove();
+  };
 };
 
 /**
@@ -19,7 +35,10 @@ export function useAppActive(): boolean {
  * notification shade or a system dialog, and stops once the app is left.
  */
 export function useAppInFront(): boolean {
-  return useSyncExternalStore(subscribe, () => AppState.currentState !== "background");
+  return useSyncExternalStore(
+    subscribe,
+    () => fullScreenVideo || AppState.currentState !== "background",
+  );
 }
 
 /**
