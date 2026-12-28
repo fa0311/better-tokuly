@@ -42,6 +42,8 @@ export default {
   browse: {
     searchTitle: "検索結果",
     sections: { popular: "人気", new: "新着", featured: "おすすめ", official: "公式" },
+    sectionLabel: "たな",
+    priceLabel: "ねだん",
     prices: { all: "すべて", free: "無料", paid: "有料" },
     tags: "人気のタグ",
     clearTag: "#{{tag}} をはずす",
