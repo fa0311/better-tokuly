@@ -1,3 +1,5 @@
+import { SPANS, type Span } from "../span";
+
 /**
  * The recap of a month or a year and its chapters: what `/recap?p=…&chapter=…` says and how a
  * person goes back and forth in it. Apart from the reads, like `./address`, because routes read it.
@@ -14,14 +16,10 @@ export interface RecapPeriod {
   month: number;
 }
 
-/** What the numbers can also be of: the last days up to now, or everything. */
-export const RECAP_SPANS = ["7d", "30d", "all"] as const;
-export type RecapSpan = (typeof RECAP_SPANS)[number];
-
 export interface RecapSearch {
   /**
    * `2026-10` (a month), `2026` (a year; the web's router writes it as a number) or, of the
-   * numbers, a `RecapSpan`; this month without it.
+   * numbers, a `Span`; this month without it.
    */
   p?: string | number;
   /** The highlights without it. */
@@ -42,8 +40,8 @@ export function parseRecap(search: Readonly<Record<string, unknown>>): RecapSear
 }
 
 /** The span a `p` names, when it names no month and no year. */
-export const recapSpan = (p: RecapSearch["p"]): RecapSpan | undefined =>
-  RECAP_SPANS.find((span) => span === p);
+export const recapSpan = (p: RecapSearch["p"]): Span | undefined =>
+  SPANS.find((span) => span === p);
 
 /** The address of a chapter of a period, in both apps. */
 export function recapHref({ p, chapter }: RecapSearch): `/recap${string}` {

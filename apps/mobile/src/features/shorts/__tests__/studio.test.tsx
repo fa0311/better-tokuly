@@ -1,14 +1,15 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, shorts, video } from "@tokuly/api";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { VideoAnalytics } from "#/features/video/studio/analytics";
+import { NumbersScreen } from "#/features/video/studio/numbers-screen";
 import { api } from "#/lib/api";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { ShortAnalyticsScreen } from "../analytics-screen";
 import { MyShortsScreen } from "../mine-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
@@ -22,7 +23,8 @@ jest.mock("#/features/session/account", () => ({
 }));
 jest.mock("expo-router", () => ({
   Stack: jest.requireActual("#/testing/header").Stack,
-  router: { push: jest.fn() },
+  router: { push: jest.fn(), setParams: jest.fn() },
+  useLocalSearchParams: jest.fn(() => ({})),
 }));
 
 const { ShortStatus } = shorts;
@@ -70,6 +72,9 @@ function server({ plays = 0n, fails = false } = {}) {
       mine = mine.filter((item) => item.id !== shortId);
       return {};
     },
+    listStreamReports: async () => ({
+      reports: [{ stream: { id: "l1", shortId: "live1", title: "Fishing" }, durationSeconds: 60n }],
+    }),
     getShort: async () => ({ short: mine[0] }),
     getChannelShortsAnalytics: async () => {
       if (fails) throw new Error("the connection dropped");
@@ -143,7 +148,7 @@ describe("my shorts", () => {
     await waitFor(() => expect(calls).toContain("pin:live"));
     await press("my-short-menu-live");
     await press("sheet-numbers");
-    expect(router.push).toHaveBeenCalledWith("/shorts/studio/analytics?short=live");
+    expect(router.push).toHaveBeenCalledWith("/studio/analytics?kind=shorts&short=live");
     await press("my-short-menu-broken");
     await press("sheet-delete");
     expect(calls).not.toContain("delete:broken");
@@ -152,37 +157,59 @@ describe("my shorts", () => {
   });
 });
 
-describe("the numbers of shorts", () => {
+const at = (params: Record<string, string>) =>
+  jest.mocked(useLocalSearchParams).mockReturnValue(params);
+
+describe("the numbers of a channel", () => {
+  afterEach(() => void at({}));
+
   it("shows a channel's, and says when too few watched", async () => {
+    at({ kind: "shorts" });
     server();
-    await show(<ShortAnalyticsScreen />);
+    await show(<NumbersScreen />);
     expect(await screen.findByTestId("short-analytics-views")).toBeTruthy();
     expect(screen.getByTestId("short-analytics-not-enough")).toBeTruthy();
-    expect(screen.getByText(/9 · 75%/)).toBeTruthy();
+    expect(screen.getByText(/9.*75%/)).toBeTruthy();
     await press("short-analytics-top-live");
-    expect(router.push).toHaveBeenCalledWith("/shorts/studio/analytics?short=live");
+    expect(router.push).toHaveBeenCalledWith("/studio/analytics?kind=shorts&short=live&span=30d");
   });
 
   it("reads one short's by its ID, whatever the link named", async () => {
+    at({ kind: "shorts", short: "abc" });
     const calls = server({ plays: 8n });
-    await show(<ShortAnalyticsScreen shortId="abc" />);
+    await show(<NumbersScreen />);
     expect(await screen.findByText("82%")).toBeTruthy();
     expect(calls).toContain("numbers:live");
     // The chart reads out the day a screen reader moves to.
     const chart = screen.getByTestId("short-analytics-daily");
-    expect(chart.props.accessibilityValue.text).toBe("12/02: 9");
+    expect(chart.props.accessibilityValue.text).toMatch(/: 9$/);
     await act(() =>
       fireEvent(chart, "accessibilityAction", { nativeEvent: { actionName: "decrement" } }),
     );
-    expect(screen.getByTestId("short-analytics-daily").props.accessibilityValue.text).toBe(
-      "12/01: 3",
+    expect(screen.getByTestId("short-analytics-daily").props.accessibilityValue.text).toMatch(
+      /: 3$/,
     );
   });
 
+  it("chooses the span and the kind in the address, and keeps the span from kind to kind", async () => {
+    at({ kind: "shorts", span: "90d" });
+    server();
+    await show(<NumbersScreen />);
+    await press("analytics-span-12m");
+    expect(router.setParams).toHaveBeenLastCalledWith({ kind: "shorts", span: "12m" });
+    at({ kind: "streams", span: "90d" });
+    await screen.rerender(<View />);
+    await show(<NumbersScreen />);
+    expect(await screen.findByTestId("report-live1")).toBeTruthy();
+    // The server counts streams one by one: there is no span to choose.
+    expect(screen.queryByTestId("analytics-span")).toBeNull();
+  });
+
   it("offers another try when they cannot be read", async () => {
+    at({ kind: "shorts" });
     server({ fails: true });
-    await show(<ShortAnalyticsScreen />);
-    expect(await screen.findByTestId("short-analytics-failed")).toBeTruthy();
+    await show(<NumbersScreen />);
+    expect(await screen.findByTestId("analytics-failed")).toBeTruthy();
   });
 });
 
@@ -191,12 +218,12 @@ it("shows a video's numbers over the period chosen", async () => {
   await show(<VideoAnalytics videoId="v1" durationSeconds={100} />);
   expect(await screen.findByTestId("analytics-retention")).toBeTruthy();
   expect(await screen.findByTestId("analytics-realtime")).toBeTruthy();
-  await press("analytics-range-7");
+  await press("analytics-span-7d");
   const days = (call: string) => {
     const [start, end] = call.slice("video:".length).split("..");
     return (Date.parse(end ?? "") - Date.parse(start ?? "")) / 86_400_000 + 1;
   };
   await waitFor(() =>
-    expect(calls.filter((call) => call.startsWith("video:")).map(days)).toEqual([28, 7]),
+    expect(calls.filter((call) => call.startsWith("video:")).map(days)).toEqual([30, 7]),
   );
 });

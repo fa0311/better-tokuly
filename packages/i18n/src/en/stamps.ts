@@ -291,8 +291,6 @@ export default {
     sales: "Sales",
     earnings: "Earnings",
     likes: "Likes",
-    days_one: "{{count}} day",
-    days_other: "{{count}} days",
     chartTitle: "{{metric}} per day",
     periodTotal_one: "Total over {{count}} day",
     periodTotal_other: "Total over {{count}} days",

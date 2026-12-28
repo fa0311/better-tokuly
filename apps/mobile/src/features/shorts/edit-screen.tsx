@@ -12,6 +12,7 @@ import {
   soundTitle,
 } from "@tokuly/core/shorts";
 import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
+import { numbersHref } from "@tokuly/core/video/numbers";
 import { router } from "expo-router";
 import { ChartNoAxesColumn, Play, Trash2 } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -269,7 +270,7 @@ function StatusCard({ short }: { short: shorts.Short }) {
               size="sm"
               variant="secondary"
               icon={<ChartNoAxesColumn size={16} color={colors.ink} />}
-              onPress={() => router.push(`/shorts/studio/analytics?short=${short.shortId}`)}
+              onPress={() => router.push(numbersHref({ kind: "shorts", short: short.shortId }))}
             >
               {t("studio.numbers")}
             </Button>
