@@ -1141,7 +1141,10 @@ test("studio analytics show a channel's and a video's numbers", async ({ page, m
   await expect(page.getByRole("region", { name: "どこから見に来た？" })).toBeVisible();
   // The period is the one filter: it scopes every number below it.
   await page.getByRole("radio", { name: "過去7日" }).click();
-  await expect(page.getByRole("radio", { name: "過去7日" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radio", { name: "過去7日" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   await expect(page.getByTestId("trend-chart")).toBeVisible();
   // The chart can be read with the keyboard: its value text names a day and a number.
   const readout = page.getByTestId("trend-chart").getByRole("slider");
