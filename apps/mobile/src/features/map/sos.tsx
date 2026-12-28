@@ -35,6 +35,7 @@ import { errorMessage } from "#/lib/errors";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { safetyClient, useActiveSos, useFriendName } from "./data";
+import { useOverSheet } from "./map-sheet";
 import { countTo, endCountdown, startCountdown, useCountdown } from "./sos-store";
 
 /**
@@ -52,19 +53,21 @@ function SosHold() {
     vibrate("medium");
     startCountdown();
   };
-  const hold = Gesture.LongPress()
-    .withTestId("sos-hold")
-    .runOnJS(true)
-    .minDuration(SOS_HOLD_MS)
-    .maxDistance(80)
-    .onBegin(() => {
-      held.value = withTiming(1, { duration: SOS_HOLD_MS, easing: Easing.linear });
-    })
-    .onStart(start)
-    .onFinalize(() => {
-      cancelAnimation(held);
-      held.value = 0;
-    });
+  const hold = useOverSheet(
+    Gesture.LongPress()
+      .withTestId("sos-hold")
+      .runOnJS(true)
+      .minDuration(SOS_HOLD_MS)
+      .maxDistance(80)
+      .onBegin(() => {
+        held.value = withTiming(1, { duration: SOS_HOLD_MS, easing: Easing.linear });
+      })
+      .onStart(start)
+      .onFinalize(() => {
+        cancelAnimation(held);
+        held.value = 0;
+      }),
+  );
   return (
     <GestureDetector gesture={hold}>
       <View
