@@ -117,6 +117,7 @@ impl Community {
             Copied::json("community_replies", "community:reply:", &["images"]),
         ]);
         identity.add_profile_extension(Arc::new(community.clone()));
+        core.dated.register(Arc::new(community.clone()));
         core.exporters.register(Arc::new(export::CommunityExporter::new(community.clone())));
         community.register_jobs();
         Ok(community)

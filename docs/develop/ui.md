@@ -198,6 +198,13 @@ channel and a community.
 - **One search field** (`SearchField` in both apps): 48 px high, the glass at its start, and at its end a button that
   clears it while something is typed. A field that offers accounts or phrases as one types stands in the same box
   (`SearchFrame` on the web). It is above the chips and the list it searches.
+- **One calendar of what is coming** (`/plans/calendar`): whether a day is free is answered there and nowhere else.
+  Whatever a person has with a date stands in it on every day it lasts: plans, events they go to, exams, assignments,
+  booked rooms, planned streams, deadlines of polls, countdowns, milestones, birthdays. Each kind has one colour, the same as
+  its dot under the day, its mark in the row and its chip; the chips narrow the calendar to the kinds that are pressed,
+  and none pressed shows them all. A row opens the thing itself. The list a thing has in its own section stays. A new
+  kind of thing with a date joins the calendar in the same change
+  ([`plans.md`](../domains/plans.md#for-other-domains)).
 - **One month grid** (`MonthGrid` in both apps): the month's name between its two arrows, the weekdays from Sunday, and
   always six weeks, so that nothing under it moves from month to month. A screen says what a day holds (a picture, a
   count, a dot) and what pressing it does; the grid draws the rest: today outlined in the brand's colour, a chosen day in

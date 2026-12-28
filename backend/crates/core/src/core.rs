@@ -17,6 +17,7 @@ use crate::{
     config::Config,
     content_tables::ContentTables,
     copies::Copies,
+    dated::DatedSources,
     db,
     error::AppResult,
     events,
@@ -93,6 +94,8 @@ pub struct CoreInner {
     pub staff_changes: StaffChanges,
     pub topic_guards: TopicGuards,
     pub exporters: Exporters,
+    /// What the domains have with a date, for the calendar.
+    pub dated: DatedSources,
     /// Where things happened, which the geo domain records and shows.
     pub wheres: Wheres,
     /// How many comments a subject has for one reader.
@@ -185,6 +188,7 @@ impl Core {
             flags: Flags::new(db.clone()),
             view_events: ViewEvents::default(),
             exporters: Exporters::default(),
+            dated: DatedSources::default(),
             wheres: Wheres::default(),
             comment_counts: CommentCounts::default(),
             saves: Saves::default(),

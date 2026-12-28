@@ -24,6 +24,7 @@ const COLORS = [
   "sun",
   "coral",
   "mint",
+  "cobalt",
   "danger",
   "success",
   "live",

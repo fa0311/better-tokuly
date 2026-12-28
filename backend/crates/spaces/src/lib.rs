@@ -48,6 +48,7 @@ pub mod events;
 
 mod audio;
 mod cleanup;
+mod dated;
 mod discovery;
 mod hangout_svc;
 mod hangouts;
