@@ -7,6 +7,7 @@ import { keepAsIs } from "./media";
 import { holdAnswers, pushes } from "./races";
 import {
   type Account,
+  atRest,
   befriend,
   createAccount,
   expect,
@@ -1051,20 +1052,27 @@ test("a hint whose price changed shows the new one in place and waits to be agre
   await expect(dialog.getByTestId("hint-after").getByText(coins(80))).toBeVisible();
   const parts = [dialog, confirm, dialog.getByRole("button", { name: "キャンセル" })];
   const places = async () => Promise.all(parts.map((part) => part.boundingBox()));
-  // It has slid in to the end, and the button is raised under the mouse as it will be after the press.
+  // The button is raised under the mouse, as it will be after the press.
   await confirm.hover();
-  await expect(async () => {
-    const first = await places();
-    await page.waitForTimeout(100);
-    expect(await places()).toEqual(first);
-  }).toPass();
+  await atRest(dialog);
   const before = await places();
 
   shown = 30n;
+  const answer = Promise.withResolvers<void>();
+  await page.route("**/tokuly.ask.v1.ComplimentService/BuyHint", async (route) => {
+    await answer.promise;
+    await route.continue();
+  });
   await confirm.click();
+  // Busy it takes no other press, and stays where it was raised.
+  await expect(dialog.locator("button[aria-busy=true]")).toBeDisabled();
+  await atRest(dialog);
+  expect(await places()).toEqual(before);
+  answer.resolve();
   await expect(dialog.getByText("価格が変わったよ。もう一度たしかめてね")).toBeVisible();
   await expect(dialog.getByTestId("hint-price").getByText(coins(30))).toBeVisible();
   await expect(dialog.getByTestId("hint-after").getByText(coins(70))).toBeVisible();
+  await atRest(dialog);
   expect(await places()).toEqual(before);
   expect(await movementsOf(request, me, "ask.hint")).toEqual([]);
 
