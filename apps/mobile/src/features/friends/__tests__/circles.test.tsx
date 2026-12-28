@@ -3,18 +3,20 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { create, social } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { GroupsScreen } from "#/features/groups/groups-screen";
 import { hrefOf } from "#/features/navigation/destinations";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { CircleScreen } from "../circle-screen";
-import { CirclesScreen } from "../circles-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
+let mockParams: { kind?: string } = {};
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), back: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn() },
+  useLocalSearchParams: () => mockParams,
   // The header's buttons are drawn in place.
   Stack: {
     Screen: ({ options }: { options?: { headerRight?: () => React.ReactNode } }) =>
@@ -50,6 +52,7 @@ function serve() {
   const made = create(social.CircleSchema, { id: "c2", name: "クラス", memberCount: 0 });
   const client = {
     service: () => ({
+      listBestFriends: async () => ({ friends: [{ user: ren, bestFriendRank: 1 }] }),
       listCircles: async () => ({ circles: [closeFriends, club] }),
       getCircle: async () => ({ circle: club }),
       listCircleMembers: async () => ({
@@ -106,7 +109,7 @@ describe("the circles", () => {
 
   it("lists close friends and the viewer's lists, makes one and opens it", async () => {
     const sent = serve();
-    await show(<CirclesScreen />);
+    await show(<GroupsScreen own="circles" />);
     expect(await screen.findByText("親しいともだち")).toBeTruthy();
     expect(screen.getByText("部活")).toBeTruthy();
 
@@ -133,9 +136,23 @@ describe("the circles", () => {
     });
   });
 
+  it("has the other groups of people behind chips, 親友 with nothing to make", async () => {
+    serve();
+    await show(<GroupsScreen own="circles" />);
+    await fireEvent.press(await screen.findByTestId("group-kind-bestFriends"));
+    expect(router.setParams).toHaveBeenCalledWith({ kind: "bestFriends" });
+    await screen.unmount();
+
+    mockParams = { kind: "bestFriends" };
+    await show(<GroupsScreen own="circles" />);
+    expect(await screen.findByText("れん")).toBeOnTheScreen();
+    expect(screen.queryByTestId("circles-create")).toBeNull();
+    mockParams = {};
+  });
+
   it("deletes a list once the person said yes", async () => {
     const sent = serve();
-    await show(<CirclesScreen />);
+    await show(<GroupsScreen own="circles" />);
     await fireEvent.press(await screen.findByTestId("circle-delete-c1"));
     await answerNextConfirm(true);
     await waitFor(() => expect(sent).toEqual([{ delete: { circleId: "c1" } }]));

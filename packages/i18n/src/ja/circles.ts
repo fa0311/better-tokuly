@@ -28,6 +28,12 @@ export default {
     title: "まだだれもいないよ",
     body: "ともだちやフォロワーを追加してみよう！",
   },
+  /** 親友: whom one talks to and meets the most, ranked by the server. */
+  best: {
+    lead: "よく話したり会ったりするともだちが、自動でここに入るよ。ひまを見せる相手にえらべるよ！",
+    empty: "親友はまだいないよ",
+    emptyBody: "ともだちとたくさん話したり会ったりすると、ここに出てくるよ！",
+  },
   deleteConfirm: {
     title: "「{{name}}」を削除する？",
     body: "このリストにシェアしたものは、あなただけに見えるようになるよ。",

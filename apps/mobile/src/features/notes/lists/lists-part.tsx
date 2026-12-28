@@ -1,16 +1,12 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { listKeys } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Text } from "react-native";
 import { LoadMore } from "#/components/load-more";
-import { NewButton } from "#/components/new-button";
 import { NotRead } from "#/components/page";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { PullRefreshControl } from "#/lib/pull-refresh";
+import type { GroupPartProps } from "#/features/friends/circles-part";
 import { useFollowedLists, useLists, useListsContainingMe } from "./data";
 import { ListCard } from "./list-card";
 import { ListEditor } from "./list-editor";
@@ -19,57 +15,35 @@ type ListsTab = "mine" | "followed" | "containing";
 
 const NS = { namespace: "notelists" };
 
-/** `/notes/lists`: the viewer's lists, the lists they follow, and the public lists they are on. */
-export function ListsScreen() {
+/** The note lists of the page of groups: the viewer's, those they follow, and the public ones they are on. */
+export function NoteListsPart({ creating, onCreating: setCreating }: GroupPartProps) {
   const { t } = useTranslation("notelists");
-  const queryClient = useQueryClient();
   const [tab, setTab] = useState<ListsTab>("mine");
-  const [creating, setCreating] = useState(false);
   return (
-    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <NewButton testID="lists-new" onPress={() => setCreating(true)}>
-        {t("lists.new")}
-      </NewButton>
-      <ScrollView
-        testID="lists-screen"
-        contentContainerClassName="gap-3 px-4 pt-4 pb-12"
-        keyboardShouldPersistTaps="handled"
-        refreshControl={
-          <PullRefreshControl
-            refresh={() => queryClient.invalidateQueries({ queryKey: listKeys.all })}
-          />
-        }
-      >
-        <Text className="px-1 text-sm font-bold text-ink-soft">{t("lists.lead")}</Text>
-        <View className="flex-row items-center justify-between gap-2">
-          <Tabs
-            testID="lists-tab"
-            value={tab}
-            onChange={setTab}
-            items={[
-              { value: "mine", label: t("lists.tabs.mine") },
-              { value: "followed", label: t("lists.tabs.followed") },
-              { value: "containing", label: t("lists.tabs.containing") },
-            ]}
-          />
-        </View>
-        <TabSwipe
-          values={["mine", "followed", "containing"] as const}
-          value={tab}
-          onChange={setTab}
-        >
-          {tab === "mine" && <MyLists onCreate={() => setCreating(true)} />}
-          {tab === "followed" && <FollowedLists />}
-          {tab === "containing" && <ListsWithMe />}
-        </TabSwipe>
-      </ScrollView>
+    <>
+      <Text className="px-1 text-sm leading-5 text-ink-soft">{t("lists.lead")}</Text>
+      <Tabs
+        testID="lists-tab"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: "mine", label: t("lists.tabs.mine") },
+          { value: "followed", label: t("lists.tabs.followed") },
+          { value: "containing", label: t("lists.tabs.containing") },
+        ]}
+      />
+      <TabSwipe values={["mine", "followed", "containing"] as const} value={tab} onChange={setTab}>
+        {tab === "mine" && <MyLists onCreate={() => setCreating(true)} />}
+        {tab === "followed" && <FollowedLists />}
+        {tab === "containing" && <ListsWithMe />}
+      </TabSwipe>
       {creating && (
         <ListEditor
           onClose={() => setCreating(false)}
           onSaved={(list) => router.push(`/notes/lists/${list.id}`)}
         />
       )}
-    </SafeAreaView>
+    </>
   );
 }
 

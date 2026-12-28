@@ -1,5 +1,5 @@
-import { ListsScreen } from "#/features/notes/lists/lists-screen";
+import { GroupsScreen } from "#/features/groups/groups-screen";
 
-export default function Lists() {
-  return <ListsScreen />;
+export default function NoteLists() {
+  return <GroupsScreen own="noteLists" />;
 }

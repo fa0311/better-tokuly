@@ -14,11 +14,11 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
-import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
+import type { GroupPartProps } from "#/features/friends/circles-part";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -82,34 +82,28 @@ function RowsSkeleton() {
   );
 }
 
-/** `/notes/lists`: the viewer's lists, the lists they follow, and the public lists they are on. */
-export function ListsScreen() {
+/** The note lists of the page of groups: the viewer's, those they follow, and the public ones they are on. */
+export function NoteListsPart({ creating, onCreating: setCreating }: GroupPartProps) {
   const { t } = useTranslation("notelists");
   const [tab, setTab] = useState<ListsTab>("mine");
-  const [creating, setCreating] = useState(false);
   return (
-    <NotesPage
-      title={t("common:nav.notes")}
-      section="notes"
-      actions={<NewButton onClick={() => setCreating(true)}>{t("lists.new")}</NewButton>}
-      toolbar={
-        <Tabs<ListsTab>
-          value={tab}
-          onChange={setTab}
-          items={[
-            { value: "mine", label: t("lists.tabs.mine") },
-            { value: "followed", label: t("lists.tabs.followed") },
-            { value: "containing", label: t("lists.tabs.containing") },
-          ]}
-        />
-      }
-    >
+    <>
       <p className="mb-3 px-1 text-sm text-ink-soft">{t("lists.lead")}</p>
+      <Tabs<ListsTab>
+        className="mb-3"
+        value={tab}
+        onChange={setTab}
+        items={[
+          { value: "mine", label: t("lists.tabs.mine") },
+          { value: "followed", label: t("lists.tabs.followed") },
+          { value: "containing", label: t("lists.tabs.containing") },
+        ]}
+      />
       {tab === "mine" && <MyLists onCreate={() => setCreating(true)} />}
       {tab === "followed" && <FollowedLists />}
       {tab === "containing" && <ListsWithMe />}
       <ListEditor open={creating} onOpenChange={setCreating} />
-    </NotesPage>
+    </>
   );
 }
 
