@@ -72,7 +72,11 @@ export function ghostRuleFor(
   );
 }
 
-/** The strictest thing the settings do to anyone, for the indicator on the map. */
+/**
+ * The strictest thing the settings do to anyone, for the indicator on the map. What an account starts
+ * with (`everyoneByDefault`: friends see nothing until sharing is turned on) is no ghost mode anybody
+ * put on: that sharing is off is said by its own notice.
+ */
 export function ghostSummary(
   settings: geo.GetGhostSettingsResponse | undefined,
   now: number,
@@ -88,7 +92,7 @@ export function ghostSummary(
     "",
     now,
   );
-  if (everyone !== geo.GhostMode.PRECISE) {
+  if (everyone !== geo.GhostMode.PRECISE && !settings.everyoneByDefault) {
     return {
       mode: everyone,
       scope: "everyone",

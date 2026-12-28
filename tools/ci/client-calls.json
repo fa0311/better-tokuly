@@ -81,13 +81,6 @@
         "engagement.CommentService.unpinComment",
         "engagement.CommentService.updateComment"
       ]
-    },
-    {
-      "reason": "The map in the app: #3077, #3083.",
-      "calls": [
-        "social.InteractionService.ackMapReactions",
-        "social.InteractionService.listPendingMapReactions"
-      ]
     }
   ],
   "the web": [

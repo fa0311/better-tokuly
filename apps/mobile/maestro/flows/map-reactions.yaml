@@ -1,0 +1,38 @@
+appId: app.tokuly.mobile
+name: Reactions thrown while the app was closed play when the map opens, once, and one thrown now plays now
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/map-reactions.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- extendedWaitUntil:
+    visible: "(るすの間に.*2件.*|While you were away.*2.*)"
+    timeout: 30000
+- takeScreenshot: map-reactions-01-while-away
+# A new account chose no ghost mode, so none is said; turning sharing on is in the first view.
+- assertVisible: { id: "sharing-status-act" }
+- assertNotVisible: "(フリーズ.*|Frozen.*)"
+- runScript:
+    file: ../scripts/map-reactions-now.js
+    env:
+      ME_ID: ${output.meId}
+      ME_TOKEN: ${output.meToken}
+      FRIEND_TOKEN: ${output.friendToken}
+      SEND: "yes"
+- extendedWaitUntil:
+    visible: "(❤️ from .*|.*から ❤️)"
+    timeout: 15000
+- takeScreenshot: map-reactions-02-live
+- runScript:
+    file: ../scripts/map-reactions-now.js
+    env:
+      ME_ID: ${output.meId}
+      ME_TOKEN: ${output.meToken}
+      FRIEND_TOKEN: ${output.friendToken}
+      SEND: "no"

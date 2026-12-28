@@ -1,4 +1,6 @@
+import type { common } from "@tokuly/api";
 import { bumpFlight, type Flight, giftFlight, takeOff } from "@tokuly/core/happenings";
+import { reactionForce, reactionLook } from "@tokuly/core/map";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import Animated, {
@@ -11,9 +13,11 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { useMe } from "#/features/session/store";
 import { useHaptics, useLiveliness } from "#/features/settings/preferences";
+import { StampImage } from "#/features/stamps/stamp-image";
 import { realtime } from "#/lib/realtime";
 import { useLocations } from "../locations-store";
 import { FACE_POINTS, type MapView, projector } from "./geometry";
+import { useReactions } from "./reactions";
 import { useHappenings } from "./store";
 import { useWatched } from "./watched";
 
@@ -39,6 +43,8 @@ interface Launch {
   /** Whose pins it goes between: with one of them hidden it is gone. */
   people: readonly string[];
   glyphs: readonly string[];
+  /** A stamp that was thrown: every third of what flies is its picture. */
+  stamp?: common.StampRef;
   from: Point;
   to: Point;
 }
@@ -46,7 +52,8 @@ interface Launch {
 /**
  * What goes from one person to another: a gift the viewer gave or got, a bump
  * of two friends (`takeOff` says when, and whether at all); and the viewer's
- * own steps onto new ground, at their own pin. Over the map for a moment, and
+ * own steps onto new ground, at their own pin; and what friends throw at the
+ * viewer (`useReactions`). Over the map for a moment, and
  * not at all while it is calm, still or out of sight: the notification of
  * each tells it in words.
  */
@@ -62,7 +69,8 @@ export function HappeningFlights({
   const viewerId = useMe()?.user?.id ?? "";
   const calm = useHappenings((state) => state.calm);
   const still = useLiveliness() === 0;
-  const quiet = !useWatched() || calm || still;
+  const watched = useWatched();
+  const quiet = !watched || calm || still;
   const [launches, setLaunches] = useState<readonly Launch[]>([]);
   const vibrate = useHaptics();
   const there = useHappenings((state) => state.layer.people);
@@ -89,8 +97,9 @@ export function HappeningFlights({
     from: Point,
     to: Point,
     people: readonly string[] = [],
+    stamp?: common.StampRef,
   ) => {
-    setLaunches((all) => [...all, { id, glyphs, from, to, people }]);
+    setLaunches((all) => [...all, { id, glyphs, from, to, people, stamp }]);
   };
   const land = (id: string) => setLaunches((all) => all.filter((other) => other.id !== id));
   const latest = useRef({ placeOf, launch, vibrate });
@@ -145,6 +154,16 @@ export function HappeningFlights({
     };
   }, [viewerId, quiet]);
 
+  useReactions(viewerId, watched, (reaction) => {
+    if (quiet) return;
+    const { glyphs, stamp } = reactionLook(reaction);
+    const count = 5 + reactionForce(reaction) * 4;
+    const all = Array.from({ length: count }, (_, at) => glyphs[at % glyphs.length] as string);
+    // Someone who is not on the map throws from its top edge.
+    launch(reaction.id, all, placeOf(reaction.from?.id ?? null), placeOf(viewerId), [], stamp);
+    vibrate("medium");
+  });
+
   return (
     <View
       pointerEvents="none"
@@ -164,7 +183,13 @@ export function HappeningFlights({
  * each for so much at most: two pins that part keep a busy phone's screen
  * still for a moment, and by the wall's clock the flight would be over unseen.
  */
-function InTheAir({ launch: { glyphs, from, to }, onEnd }: { launch: Launch; onEnd: () => void }) {
+function InTheAir({
+  launch: { glyphs, stamp, from, to },
+  onEnd,
+}: {
+  launch: Launch;
+  onEnd: () => void;
+}) {
   const clock = useSharedValue(0);
   const whole = LASTS_MS + (glyphs.length - 1) * APART_MS;
   const end = useRef(onEnd);
@@ -175,19 +200,29 @@ function InTheAir({ launch: { glyphs, from, to }, onEnd }: { launch: Launch; onE
     if (clock.value >= whole) scheduleOnRN(ended);
   });
   return glyphs.map((glyph, index) => (
-    <Particle key={index} glyph={glyph} index={index} from={from} to={to} clock={clock} />
+    <Particle
+      key={index}
+      glyph={glyph}
+      stamp={index % 3 === 0 ? stamp : undefined}
+      index={index}
+      from={from}
+      to={to}
+      clock={clock}
+    />
   ));
 }
 
 /** One glyph on its way: up in an arc, down onto its end, and gone. */
 function Particle({
   glyph,
+  stamp,
   index,
   from,
   to,
   clock,
 }: {
   glyph: string;
+  stamp?: common.StampRef;
   index: number;
   from: Point;
   to: Point;
@@ -215,9 +250,13 @@ function Particle({
   });
   return (
     <Animated.View className="absolute size-12 items-center justify-center" style={style}>
-      <Text allowFontScaling={false} className="text-4xl">
-        {glyph}
-      </Text>
+      {stamp ? (
+        <StampImage stamp={stamp} size={48} />
+      ) : (
+        <Text allowFontScaling={false} className="text-4xl">
+          {glyph}
+        </Text>
+      )}
     </Animated.View>
   );
 }
