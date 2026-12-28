@@ -183,7 +183,9 @@ async fn pass(core: &Core, asset_ids: &[Uuid], audience: Audience, stop: Stop) -
     let mut refused = false;
     for (asset_id, scored) in stopped {
         if scored {
-            screening::stop(core, asset_id, audience, stop).await?;
+            // On the heap: it goes on into a case and what a case takes down, the longest way there is from here,
+            // and every future that shows a picture would hold all of it for the few that come this far.
+            Box::pin(screening::stop(core, asset_id, audience, stop)).await?;
         }
         refused |= !scored || stop == Stop::Refuse;
     }

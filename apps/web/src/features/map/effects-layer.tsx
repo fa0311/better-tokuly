@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type common, social } from "@tokuly/api";
+import type { common, social } from "@tokuly/api";
+import { reactionForce, reactionLook, reactionRecap } from "@tokuly/core/map";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -12,38 +13,10 @@ import { type MapEffect, motionFactor, onEffect, useMotion } from "./effects";
 import { useHappenings } from "./happenings-store";
 import { useMap } from "./map-view";
 
-const HEARTS = ["❤️", "💖", "💗", "💕"];
 const FLIGHTS = { gift: ["🎁", "🪙", "✨"], bump: ["🤝", "💥", "✨"] };
 /** By then every glyph of a flight has landed. */
 const FLIGHT_MS = 5_000;
 const CONFETTI = ["🎉", "✨", "🎊", "⭐", "💜", "💚"];
-/** A recap plays at most this many reactions as animations; the rest are only counted. */
-const RECAP_LIMIT = 12;
-
-/** What flies for a reaction: glyphs, or the stamp's picture. */
-function reactionGlyphs(reaction: social.MapReaction): {
-  glyphs: string[];
-  image?: string;
-  label: string;
-} {
-  switch (reaction.kind) {
-    case social.MapReactionKind.EYES:
-      return { glyphs: ["👀"], label: "👀" };
-    case social.MapReactionKind.DRINKS:
-      return { glyphs: ["🍻", "🥤", "🧋"], label: "🍻" };
-    case social.MapReactionKind.EMOJI:
-      return { glyphs: [reaction.emoji || "✨"], label: reaction.emoji || "✨" };
-    case social.MapReactionKind.STAMP:
-      return {
-        glyphs: ["✨"],
-        image: reaction.stamp?.imageUrl,
-        label: reaction.stamp?.name || "🖼️",
-      };
-    default:
-      return { glyphs: HEARTS, label: "❤️" };
-  }
-}
-
 interface Banner {
   id: number;
   user?: common.UserSummary;
@@ -97,7 +70,7 @@ export function EffectsLayer() {
   };
 
   const fly = (
-    glyphs: string[],
+    glyphs: readonly string[],
     image: string | undefined,
     from: { x: number; y: number },
     to: { x: number; y: number },
@@ -232,7 +205,7 @@ export function EffectsLayer() {
     direction: "incoming" | "outgoing",
     recap = false,
   ) => {
-    const { glyphs, image, label } = reactionGlyphs(reaction);
+    const { glyphs, stamp, label } = reactionLook(reaction);
     const other = direction === "incoming" ? reaction.from?.id : reaction.toUserId;
     const mine = screenPoint(me?.user?.id) ?? visibleCentre();
     const box = map.getContainer().getBoundingClientRect();
@@ -240,10 +213,10 @@ export function EffectsLayer() {
     const theirs = screenPoint(other) ?? { x: box.width / 2, y: -20 };
     fly(
       glyphs,
-      image,
+      stamp?.imageUrl,
       direction === "incoming" ? theirs : mine,
       direction === "incoming" ? mine : theirs,
-      Math.min(5, Math.max(1, reaction.intensity)),
+      reactionForce(reaction),
     );
     if (direction === "incoming" && !recap)
       say({
@@ -370,32 +343,14 @@ export function EffectsLayer() {
     gcTime: 0,
   });
   useEffect(() => {
-    const fresh = (pending ?? []).filter((reaction) => !played.current.has(reaction.id));
-    if (fresh.length === 0) return;
+    const recap = reactionRecap(pending ?? [], played.current, (user) => nameOf({ user }));
+    if (!recap) return;
+    const { fresh, plays, from, words } = recap;
     for (const reaction of fresh) played.current.add(reaction.id);
-    const senders = [
-      ...new Map(fresh.map((reaction) => [reaction.from?.id, reaction.from])).values(),
-    ].filter((user): user is common.UserSummary => Boolean(user));
-    say(
-      {
-        kind: "recap",
-        user: senders[0],
-        text:
-          senders.length > 1
-            ? t("reactions.recapMany", {
-                name: nameOf({ user: senders[0] }),
-                others: senders.length - 1,
-                count: fresh.length,
-              })
-            : t("reactions.recap", { name: nameOf({ user: senders[0] }), count: fresh.length }),
-      },
-      7000,
+    say({ kind: "recap", user: from, text: t(words.key, words.values) }, 7000);
+    const timers = plays.map((reaction, index) =>
+      setTimeout(() => playReaction(reaction, "incoming", true), 600 + index * 450),
     );
-    const timers = fresh
-      .slice(-RECAP_LIMIT)
-      .map((reaction, index) =>
-        setTimeout(() => playReaction(reaction, "incoming", true), 600 + index * 450),
-      );
     void interactionClient()
       .ackMapReactions({ reactionIds: fresh.map((reaction) => reaction.id) })
       .then(() => queryClient.removeQueries({ queryKey: ["social", "pendingMapReactions"] }))

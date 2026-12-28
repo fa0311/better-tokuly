@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { sample } from "./year-screen";
+import { spreadDays } from "./spread";
 
 const days = (count: number) =>
   Array.from({ length: count }, (_, index) => ({
@@ -7,7 +7,7 @@ const days = (count: number) =>
   }));
 
 test("a month with few days shows them all, in date order", () => {
-  expect(sample([...days(3)].reverse(), 4).map((day) => day.date)).toEqual([
+  expect(spreadDays([...days(3)].reverse(), 4).map((day) => day.date)).toEqual([
     "2026-03-01",
     "2026-03-02",
     "2026-03-03",
@@ -15,7 +15,7 @@ test("a month with few days shows them all, in date order", () => {
 });
 
 test("a full month shows four days spread from its first to its last", () => {
-  expect(sample(days(31), 4).map((day) => day.date)).toEqual([
+  expect(spreadDays(days(31), 4).map((day) => day.date)).toEqual([
     "2026-03-01",
     "2026-03-11",
     "2026-03-21",

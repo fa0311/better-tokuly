@@ -281,13 +281,14 @@ describe("the menu of a thread and its replies", () => {
     expect(screen.queryByTestId("sheet-pin")).toBeNull();
     expect(screen.queryByTestId("sheet-history")).toBeNull();
     await fireEvent.press(screen.getByTestId("sheet-edit"));
-    await fireEvent.changeText(screen.getByTestId("thread-edit-body"), "また明日");
+    const body = () => within(screen.getByTestId("thread-edit")).getByTestId("composer-input");
+    await fireEvent.changeText(body(), "また明日");
     updateThread.mockRejectedValueOnce(refused);
     await fireEvent.press(screen.getByTestId("thread-edit-save"));
     await screen.findByTestId("thread-edit-error");
-    expect(screen.getByTestId("thread-edit-body").props.value).toBe("また明日");
+    expect(body().props.value).toBe("また明日");
     await fireEvent.press(screen.getByTestId("thread-edit-save"));
-    await waitFor(() => expect(screen.queryByTestId("thread-edit-body")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("thread-edit")).toBeNull());
     expect(updateThread).toHaveBeenLastCalledWith({ threadId: "t1", body: "また明日" });
   });
 

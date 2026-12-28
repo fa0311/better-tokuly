@@ -40,6 +40,8 @@ export function useComposerField({
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const [text, setText] = useState(initial);
   const [caret, setCaret] = useState(text.length);
+  // Text that is there already is not being typed: nothing is offered for it until it changes.
+  const [touched, setTouched] = useState(false);
   /** Where the caret belongs once text that was put in is in the field. */
   const caretAfter = useRef<number | null>(null);
   useEffect(() => {
@@ -50,11 +52,12 @@ export function useComposerField({
   }, [text]);
 
   const at = Math.min(caret, text.length);
-  const typing = typingAt(text, at, completes);
+  const typing = touched ? typingAt(text, at, completes) : null;
   const replace = (next: { text: string; caret: number }) => {
     caretAfter.current = next.caret;
     setCaret(next.caret);
     setText(next.text);
+    setTouched(true);
     onChange?.(next.text);
   };
   return {
@@ -64,12 +67,14 @@ export function useComposerField({
     typing,
     typed: (next) => {
       setText(next);
+      setTouched(true);
       onChange?.(next);
     },
     moved: setCaret,
     put: (next) => {
       setText(next);
       setCaret(next.length);
+      setTouched(false);
     },
     replace,
     insert: (added) => replace(inserted(text, at, at, added)),

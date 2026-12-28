@@ -60,6 +60,7 @@
     "./invites": "./src/invites/index.ts",
     "./lookback": "./src/lookback/index.ts",
     "./lookback/address": "./src/lookback/address.ts",
+    "./lookback/recap": "./src/lookback/recap.ts",
     "./message": "./src/message/index.ts",
     "./map": "./src/map/index.ts",
     "./media": "./src/media/index.ts",

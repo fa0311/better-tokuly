@@ -42,7 +42,8 @@ export function useComposerField({
   const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(initial);
   const [caret, setCaret] = useState(text.length);
-  const [dismissed, setDismissed] = useState(false);
+  // Text that is there already is not being typed: nothing is offered for it until it changes.
+  const [dismissed, setDismissed] = useState(true);
   /** Where the caret belongs once text that was put in is in the field. */
   const caretAfter = useRef<number | null>(null);
 
@@ -77,7 +78,7 @@ export function useComposerField({
     put: (next, at = next.length) => {
       setText(next);
       setCaret(at);
-      setDismissed(false);
+      setDismissed(true);
     },
     replace: place,
     insert: (added) => {

@@ -86,10 +86,6 @@ export default {
     emptyAway: "おうち以外で泊まった夜はまだないよ",
   },
   stats: {
-    week: "7日間",
-    month: "30日間",
-    year: "今年",
-    all: "ぜんぶ",
     distance: "移動した距離",
     maxSpeed: "最高時速 {{speed}} km/h",
     visits: "立ち寄り",

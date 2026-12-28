@@ -1,8 +1,6 @@
 import type { LinkTarget } from "#/seams/links";
 
 export default [
-  // The year's page: `/moments/year` on the web, `/moments/recap` in older links.
-  { path: /^\/moments\/(recap|year)\/?$/, screen: () => "/moments/recap" },
   { path: /^\/moments\/friends\/?$/, screen: () => "/moments/friends" },
   // The web's capture screen is the app's first moments screen.
   { path: /^\/moments(\/camera)?\/?$/, screen: () => "/moments" },

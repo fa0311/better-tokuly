@@ -1,5 +1,5 @@
 import { geo } from "@tokuly/api";
-import { formatPercent, regionLevel } from "@tokuly/core/footprints";
+import { flagEmoji, formatPercent, regionLevel } from "@tokuly/core/footprints";
 import { Trophy } from "lucide-react";
 import { useState } from "react";
 import { Chip } from "#/components/ui/card";
@@ -7,7 +7,7 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { regionName } from "./api";
-import { flagEmoji, Meter } from "./meter";
+import { Meter } from "./meter";
 
 type Kind = "admin1" | "country";
 

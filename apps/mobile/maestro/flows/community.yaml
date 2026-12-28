@@ -52,9 +52,9 @@ env:
 - extendedWaitUntil:
     visible: { id: "thread-screen" }
     timeout: 15000
-- tapOn: { id: "reply-input" }
+- tapOn: { id: "composer-input" }
 - inputText: "e2e reply"
-- tapOn: { id: "reply-send" }
+- tapOn: { id: "composer-send" }
 - runFlow: ../subflows/done-writing.yaml
 - extendedWaitUntil:
     visible: "e2e reply"
@@ -74,7 +74,7 @@ env:
     timeout: 15000
 - tapOn: { id: "compose-title" }
 - inputText: "e2e thread"
-- tapOn: { id: "compose-body" }
+- tapOn: { id: "composer-input" }
 - inputText: "posted from the app"
 - runFlow: ../subflows/done-writing.yaml
 - takeScreenshot: 34-community-compose

@@ -22,6 +22,9 @@ export default {
   yearOfMoments: "瞬間の一年",
   film: "撮る",
   numbers: "移動のきろく",
+  recapOfMonth: "この月のまとめ",
+  chapter: { highlights: "ハイライト", numbers: "移動", moments: "瞬間" },
+  span: { "7d": "7日間", "30d": "30日間", all: "ぜんぶ" },
   visits: { all: "訪問", nights: "お泊まり" },
   day: {
     deleteOuting: "この日の移動と訪問を削除…",

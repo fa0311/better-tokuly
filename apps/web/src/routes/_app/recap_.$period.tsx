@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { parseRecapSearch } from "#/features/notes/feed/recap-search";
+import { parseRecap } from "@tokuly/core/lookback/recap";
 
 /**
  * `/recap/2026-10` (or `/recap/2026`): the address the "your recap is ready"
@@ -8,6 +8,6 @@ import { parseRecapSearch } from "#/features/notes/feed/recap-search";
  */
 export const Route = createFileRoute("/_app/recap_/$period")({
   beforeLoad: ({ params }) => {
-    throw redirect({ to: "/recap", search: parseRecapSearch({ p: params.period }), replace: true });
+    throw redirect({ to: "/recap", search: parseRecap({ p: params.period }), replace: true });
   },
 });

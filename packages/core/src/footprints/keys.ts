@@ -20,3 +20,11 @@ export const footprintKeys = {
 /** A region's name in the app's language. */
 export const regionName = (region: geo.Region | undefined, language: string): string =>
   localized(region?.name, language);
+
+/** The flag of a country code as an emoji ("JP" → 🇯🇵); a globe when there is none. */
+export function flagEmoji(countryCode: string): string {
+  if (!/^[A-Za-z]{2}$/.test(countryCode)) return "🌏";
+  return String.fromCodePoint(
+    ...[...countryCode.toUpperCase()].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65),
+  );
+}

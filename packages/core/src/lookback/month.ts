@@ -1,7 +1,8 @@
 import { type common, type feed, type geo, type moments, type notes, plans } from "@tokuly/api";
-import { monthOf } from "../format";
+import { monthOf, shiftDate, zonedMoment } from "../format";
 import { entriesByDay } from "../plans";
 import { LOOKBACK_KINDS, type LookbackKind } from "./address";
+import { type RecapSearch, recapPeriod, recapSpan, recapStart, shiftRecap } from "./recap";
 
 /** What the domains answered of one month, each as far as it was read. */
 export interface PastMonth {
@@ -127,4 +128,18 @@ export function pastCorner(day: PastDay, kind?: LookbackKind): number | "⚡" | 
     log: day.log,
   }[kind];
   return count > 1 ? count : undefined;
+}
+
+/** The stretch of time a `p` of the recap's numbers is about, on `zone`'s clock; all of time is no bounds. */
+export function recapRange(
+  p: RecapSearch["p"],
+  today: string,
+  zone: string,
+): { from?: Date; to?: Date } {
+  const midnight = (date: string) => new Date(zonedMoment(date, 0, zone));
+  const span = recapSpan(p);
+  if (span === "all") return {};
+  if (span) return { from: midnight(shiftDate(today, span === "7d" ? -6 : -29)) };
+  const period = recapPeriod(p, today);
+  return { from: midnight(recapStart(period)), to: midnight(recapStart(shiftRecap(period, 1))) };
 }
