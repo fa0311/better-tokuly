@@ -17,18 +17,9 @@ import {
 } from "@tokuly/core/video";
 import { useEffect, useRef, useState } from "react";
 import { api } from "#/lib/api";
-import { webLink } from "#/lib/config";
 import { realtime } from "#/lib/realtime";
 
 export const partyClient = () => api().service(video.WatchPartyService);
-
-/**
- * The link people join a party with: the web's page for anyone, which this
- * app opens as its own party screen for someone signed in.
- */
-export function partyLink(code: string): string {
-  return webLink(`/join/party/${code}`);
-}
 
 /** What an invite link shows before joining: the video, who hosts, how many are in. */
 export function usePartyPreview(code: string) {

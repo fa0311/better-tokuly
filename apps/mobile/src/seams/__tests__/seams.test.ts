@@ -108,8 +108,6 @@ describe("the features on the seams", () => {
       "c/[handle]",
       "chat/[id]/index",
       "chat/[id]/info",
-      "chat/[id]/invites/[invite]",
-      "chat/[id]/invites/index",
       "chat/[id]/media",
       "chat/[id]/pins",
       "chat/[id]/removed",

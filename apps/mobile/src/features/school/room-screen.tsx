@@ -44,7 +44,7 @@ import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { studiedSecondsAt, syncClock, timerAt } from "./clock";
 import { asAccount, NS, roomClient } from "./data";
 import { Block, SubjectPill } from "./parts";
-import { InviteSheet, RoomSettingsSheet } from "./room-sheets";
+import { InvitesSheet, RoomSettingsSheet } from "./room-sheets";
 import { takeSession, useStudyTimer } from "./session";
 import { SubjectChoice } from "./subject-choice";
 import { TimerFace } from "./timer-card";
@@ -524,7 +524,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
         visible={sheet === "settings"}
         onClose={() => setSheet(undefined)}
       />
-      <InviteSheet room={room} visible={sheet === "invite"} onClose={() => setSheet(undefined)} />
+      <InvitesSheet room={room} visible={sheet === "invite"} onClose={() => setSheet(undefined)} />
     </Page>
   );
 }

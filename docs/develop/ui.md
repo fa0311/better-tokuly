@@ -743,6 +743,26 @@ component rather than drawing its own; a video's dislike is an entry of its more
 - **Out of a collection is not out of what is saved.** Taking a thing out of 保存したもの takes it out of every collection.
 - **あとで見る and playlists are something else**: they are for playing in order, and stay entries of a video's save menu.
 
+### Inviting to a room
+
+- **Inviting somebody to a room is one sheet**, whatever the room is (a group, a community, a watch party, a hangout, a
+  space, a study room): its link with the QR code, the friends to ask in, and who was asked and has not come. It is
+  `InviteSheet` of `features/invites` in each app, and nothing else draws an invite link or its QR code. The room's
+  own feature hands it an `InviteRoom` (its name, its links, its friends); what the room does not have, or this
+  person may not do, is left out and everything else stays in its place.
+- **All the links of a room are one list** (`LinksPanel`), in the sheet and wherever its keepers have a page for them:
+  a new one with an end, how many it lets in and a note where the server keeps these, each one's terms, who came by it,
+  a new link in place of it, ending it. A link is made with `USUAL_TERMS` unless somebody chooses.
+- **An invite link opens one landing page** (`InviteLanding`): what the room is, who invites where the server says it,
+  and one button: 参加する！, 参加をリクエスト where somebody lets people in, or the way in for who is a member. Signed out
+  the button makes an account (or signs in) and comes back to the page. A room that is not for this person says so there
+  in its own words.
+- In the app an invite of another Tokuly server says whose it is and opens there (`/elsewhere`): the app is on one
+  server at a time.
+- The words are the namespace `invites`, the answers `INVITES_ANSWERS`, what a room's links can do `RoomLinks`
+  (`@tokuly/core/invites`). A new kind of room is a new `InviteRoom`, not a sheet or a page of its own. A friend's
+  invite to Tokuly itself is no room and has its own card (`features/friends`).
+
 ### Sharing
 
 - **"Share" is the same sheet on every thing, in both apps**: send to a chat, write in a note, put in a story, post to a

@@ -27,6 +27,14 @@ describe("a link that opens the app from outside", () => {
     expect(incomingRoute("https://tokuly.example/chat/abc", "")).toBe("/");
   });
 
+  it("says whose an invite of another server is, whatever server the app is on", () => {
+    for (const path of ["join/Ab12Cd34Ef", "join/group/Ab12", "join/party/Ab12"]) {
+      const url = `https://elsewhere.example/${path}`;
+      for (const origin of [ORIGIN, ""])
+        expect(incomingRoute(url, origin)).toBe(`/elsewhere?url=${encodeURIComponent(url)}`);
+    }
+  });
+
   it("knows a server under a Japanese name by either spelling", () => {
     const server = "https://xn--y8j6b9ett.xn--w8j2f.example";
     for (const link of [`${server}/chat/abc`, "https://とくりー.ゆき.example/chat/abc"]) {

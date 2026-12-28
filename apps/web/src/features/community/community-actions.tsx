@@ -5,13 +5,16 @@ import { isMember } from "@tokuly/core/community";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { ActionTiles, ReportDialog, useShareEntries } from "#/features/engagement";
+import { InviteSheet } from "#/features/invites";
 import { useChannels } from "./api";
 import { ThreadComposer } from "./composer";
 import { EventFormDialog } from "./events";
+import { useCommunityRoom } from "./invites";
 
 /** The form open over the community's page, from its tiles or from an empty tab. */
-const useForm = create<{ open?: "thread" | "event" | "report" }>(() => ({}));
-const openForm = (open: "thread" | "event" | "report") => () => useForm.setState({ open });
+const useForm = create<{ open?: "thread" | "event" | "report" | "invite" }>(() => ({}));
+const openForm = (open: "thread" | "event" | "report" | "invite") => () =>
+  useForm.setState({ open });
 
 const NEW = { thread: openForm("thread"), event: openForm("event") };
 
@@ -68,11 +71,7 @@ export function CommunityActions({
         about={c.name}
         runs={{
           ...NEW,
-          invite: () =>
-            void navigate({
-              to: "/g/$handle/manage/$section",
-              params: { handle: c.handle, section: "invites" },
-            }),
+          invite: openForm("invite"),
           share: share.actions,
           report: openForm("report"),
         }}
@@ -98,6 +97,11 @@ export function CommunityActions({
         open={open === "report"}
         onOpenChange={(next) => !next && done()}
         label={c.name}
+      />
+      <InviteSheet
+        room={useCommunityRoom(c)}
+        open={open === "invite"}
+        onOpenChange={(next) => !next && done()}
       />
       {open === "event" && <EventFormDialog community={c} onClose={done} />}
     </>

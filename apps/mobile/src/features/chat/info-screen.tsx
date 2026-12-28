@@ -82,7 +82,6 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
-import { useAddMembers } from "./add-members";
 import { AnonymousGroupSettings, ShownAs, SilenceSheet } from "./anonymous-group";
 import { InviteBotButton } from "./bot";
 import { BotInstructionsSection } from "./bot-instructions";
@@ -91,6 +90,7 @@ import { ConversationAvatar } from "./conversation-row";
 import { conversationClient, inviteClient, useCapabilities, useConversation, useWho } from "./data";
 import { DisappearingSection } from "./disappearing";
 import { useGroupActions } from "./group-actions";
+import { useGroupInvites } from "./invites";
 import { useMembers } from "./members";
 import { useCalled } from "./secret/held";
 import { afterMembersChanged, secretTalks } from "./secret/talk";
@@ -470,23 +470,24 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
  * who waits to be let in and who was removed, for its managers.
  */
 function GroupDoor({ conversation }: { conversation: chat.Conversation }) {
-  const { t } = useTranslation("chat");
+  const { t } = useTranslation(["chat", "invites"]);
   const { colors } = useTheme();
+  const inviting = useGroupInvites(conversation);
   const managing = manages(conversation.viewer?.role);
   const requests = useQuery({
     ...groupInviteQueries.requests(inviteClient, conversation.id),
     enabled: managing,
   });
   if (!canInvite(conversation)) return null;
-  const open = (screen: "invites" | "requests" | "removed") =>
+  const open = (screen: "requests" | "removed") =>
     router.push({ pathname: `/chat/[id]/${screen}`, params: { id: conversation.id } });
   return (
     <Section>
       <Row
         testID="info-invites"
         icon={<Link2 size={20} color={colors.ink} />}
-        label={t("invite.title")}
-        onPress={() => open("invites")}
+        label={t("invites:link.title")}
+        onPress={() => inviting.open("links")}
       />
       {managing && (
         <>
@@ -505,6 +506,7 @@ function GroupDoor({ conversation }: { conversation: chat.Conversation }) {
           />
         </>
       )}
+      {inviting.sheet}
     </Section>
   );
 }
@@ -519,7 +521,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
   const visible = seesMembers(conversation);
   const who = useWho(conversation.id);
   const members = useMembers(conversation.id, visible);
-  const adding = useAddMembers(conversation);
+  const inviting = useGroupInvites(conversation);
   const [silencing, setSilencing] = useState<chat.Person>();
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
   const memberIds = rows.flatMap((member) => personId(member.user) ?? []);
@@ -673,7 +675,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
               size="sm"
               variant="ghost"
               icon={<UserPlus size={16} color={colors.ink} />}
-              onPress={adding.open}
+              onPress={() => inviting.open("invite")}
             >
               {t("members.add")}
             </Button>
@@ -720,7 +722,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         onPick={(user, forMs) => void silence(user.id, true, forMs)}
         onClose={() => setSilencing(undefined)}
       />
-      {adding.sheet}
+      {inviting.sheet}
     </View>
   );
 }

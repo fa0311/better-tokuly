@@ -69,6 +69,7 @@ export {
   partyExited,
   partyExitFromReason,
   partyExitFromRevocation,
+  partyHref,
   partyMemberPowers,
   partyPerson,
   partyRole,

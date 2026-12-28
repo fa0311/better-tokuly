@@ -10,8 +10,6 @@ import {
   pinTextRule,
   pinUrlRule,
 } from "@tokuly/core/spaces/rules";
-import { UserPlus } from "lucide-react-native";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -19,14 +17,13 @@ import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
-import { PeoplePickerSheet } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
+import { InviteSheet } from "#/features/invites/sheet";
 import { useWrite } from "#/features/session/use-write";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { useTheme } from "#/lib/theme";
 import { spaceClient, useBans, useSpaceInvites } from "./data";
 
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
@@ -129,11 +126,7 @@ function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
   );
 }
 
-/**
- * Invites friends to the room (the web's `InvitesDialog`): moderators see who
- * holds an invitation and can take it back; anyone else goes straight to
- * choosing friends.
- */
+/** Inviting to the room (`#/features/invites`); moderators also see who was asked and can take it back. */
 export function InvitesSheet({
   space,
   moderator,
@@ -146,90 +139,44 @@ export function InvitesSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation("spaces");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [picking, setPicking] = useState(false);
   const invites = useSpaceInvites(space.id, visible && moderator);
-  const invited = invites.data?.pages.flatMap((page) => page.invites) ?? [];
-  const refresh = () =>
-    void queryClient.invalidateQueries({ queryKey: spacesKeys.invites(space.id) });
-
-  const invite = useMutation({
-    mutationFn: (userIds: string[]) => spaceClient().inviteToSpace({ spaceId: space.id, userIds }),
-    onSuccess: (response) => {
-      setPicking(false);
-      refresh();
-      say(SPACES_ANSWERS, response.invitedCount > 0 ? "toast.invited" : "toast.invitedNone", {
-        count: response.invitedCount,
-      });
-      if (!moderator) onClose();
-    },
-    onError: fail,
-  });
+  const invited =
+    invites.data?.pages.flatMap((page) => page.invites.flatMap(({ user }) => user ?? [])) ?? [];
+  const refresh = () => queryClient.invalidateQueries({ queryKey: spacesKeys.invites(space.id) });
   const revoke = useMutation({
     mutationFn: (userId: string) => spaceClient().revokeSpaceInvite({ spaceId: space.id, userId }),
     onSuccess: refresh,
     onError: fail,
   });
-
-  const picker = (
-    <PeoplePickerSheet
-      visible={moderator ? visible && picking : visible}
-      testID="space-invite"
-      title={t("invites.pick")}
-      description={t("invites.pickBody")}
-      taken={invited.flatMap((entry) => (entry.user ? [entry.user.id] : []))}
-      confirmLabel={t("invites.send")}
-      loading={invite.isPending}
-      onConfirm={(users) => {
-        if (users.length === 0) return moderator ? setPicking(false) : onClose();
-        invite.mutate(users.map((user) => user.id));
-      }}
-      onClose={() => (moderator ? setPicking(false) : onClose())}
-    />
-  );
-  if (!moderator) return picker;
-
   return (
-    <>
-      <Sheet visible={visible && !picking} onClose={onClose} testID="space-invites-sheet">
-        <View className="gap-3 px-3 pt-1 pb-2">
-          <Text className="text-xl font-black text-ink">{t("invites.title")}</Text>
-          {notRead(invites) ? (
-            <NotRead query={invites} compact />
-          ) : invited.length === 0 ? (
-            <Text className="py-6 text-center text-sm font-bold text-ink-faint">
-              {t("invites.empty")}
-            </Text>
-          ) : (
-            <ScrollView className="max-h-80">
-              {invited.map((entry) => (
-                <UserRow key={entry.user?.id} user={entry.user}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={revoke.isPending}
-                    onPress={() => entry.user && revoke.mutate(entry.user.id)}
-                  >
-                    {t("invites.revoke")}
-                  </Button>
-                </UserRow>
-              ))}
-              <LoadMore query={invites} />
-            </ScrollView>
-          )}
-          <Button
-            testID="space-invites-add"
-            block
-            icon={<UserPlus size={18} color={colors["on-brand"]} />}
-            onPress={() => setPicking(true)}
-          >
-            {t("invites.add")}
-          </Button>
-        </View>
-      </Sheet>
-      {picker}
-    </>
+    <InviteSheet
+      view={visible ? "invite" : undefined}
+      onView={(view) => !view && onClose()}
+      room={{
+        name: space.title,
+        lead: t("invites.pickBody"),
+        namespace: "spaces",
+        friends: {
+          taken: invited.map(({ id }) => id),
+          invite: async (userIds) => {
+            const { invitedCount } = await spaceClient().inviteToSpace({
+              spaceId: space.id,
+              userIds,
+            });
+            void refresh();
+            return invitedCount;
+          },
+        },
+        invited: moderator
+          ? {
+              people: invited,
+              takeBack: (userId) => revoke.mutate(userId),
+              more: <LoadMore query={invites} button />,
+            }
+          : undefined,
+      }}
+    />
   );
 }
 
