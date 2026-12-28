@@ -14,7 +14,7 @@ const RSVP_CHOICES = [
   { rsvp: plans.Rsvp.GOING, key: "going", emoji: "🙌", tone: "bg-lime text-[#17122b]" },
   { rsvp: plans.Rsvp.MAYBE, key: "maybe", emoji: "🤔", tone: "bg-sun text-[#17122b]" },
   { rsvp: plans.Rsvp.DECLINED, key: "declined", emoji: "🙏", tone: "bg-surface-3 text-ink" },
-  { rsvp: plans.Rsvp.INTERESTED, key: "interested", emoji: "⭐", tone: "bg-sky text-[#17122b]" },
+  { rsvp: plans.Rsvp.INTERESTED, key: "interested", emoji: "⭐", tone: "bg-mint text-[#17122b]" },
 ] as const;
 
 /** The caller among a plan's people. */

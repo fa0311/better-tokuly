@@ -12,7 +12,7 @@ const RSVP_CHOICES = [
   { rsvp: plans.Rsvp.GOING, key: "going", emoji: "🙌", box: "bg-lime" },
   { rsvp: plans.Rsvp.MAYBE, key: "maybe", emoji: "🤔", box: "bg-sun" },
   { rsvp: plans.Rsvp.DECLINED, key: "declined", emoji: "🙏", box: "bg-surface-3" },
-  { rsvp: plans.Rsvp.INTERESTED, key: "interested", emoji: "⭐", box: "bg-sky" },
+  { rsvp: plans.Rsvp.INTERESTED, key: "interested", emoji: "⭐", box: "bg-mint" },
 ] as const;
 
 /** The viewer among a plan's people. */

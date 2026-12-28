@@ -15,7 +15,7 @@ const RSVP_TONE: Record<number, { box: string; ink?: string }> = {
   [plans.Rsvp.DECLINED]: { box: "bg-surface-3" },
   [plans.Rsvp.INVITED]: { box: "bg-pink", ink: "#ffffff" },
   [plans.Rsvp.WAITLISTED]: { box: "bg-sky", ink: INK_ON_BRIGHT },
-  [plans.Rsvp.INTERESTED]: { box: "bg-sky", ink: INK_ON_BRIGHT },
+  [plans.Rsvp.INTERESTED]: { box: "bg-mint", ink: INK_ON_BRIGHT },
 };
 
 /** A small pill: a word on a colour ("中止", "あした"). */
