@@ -24,7 +24,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
-import { Gone, NotRead, notRead, Page, Row } from "#/components/page";
+import { Gone, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
@@ -230,7 +230,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
               <View className="px-1">
                 <Heading level={3}>{t("plans:anniv.milestones")}</Heading>
               </View>
-              <View className="rounded-card bg-surface p-1.5">
+              <Section>
                 {anniversary.upcoming.map((milestone) => (
                   <Row
                     key={`${milestone.kind}-${milestone.number}`}
@@ -250,7 +250,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                     }
                   />
                 ))}
-              </View>
+              </Section>
             </View>
           )}
 

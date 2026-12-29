@@ -81,21 +81,25 @@ export function Chip({
     // The bright papers are bright in the dark too.
     style: text === "" ? { color: INK_ON_BRIGHT } : undefined,
   };
+  // As wide as its word in a column, and level with what is taller beside it in a row: the outer box is
+  // what the page places.
   return (
-    <View
-      testID={testID}
-      className={`min-h-6 max-w-full flex-row items-center gap-1 self-start rounded-full px-2.5 ${box}`}
-    >
-      {icon}
-      {others ? (
-        <SteadyText single others={others} {...word}>
-          {children}
-        </SteadyText>
-      ) : (
-        <Text numberOfLines={1} {...word}>
-          {children}
-        </Text>
-      )}
+    <View className="max-w-full flex-row">
+      <View
+        testID={testID}
+        className={`min-h-6 max-w-full flex-row items-center gap-1 self-start rounded-full px-2.5 ${box}`}
+      >
+        {icon}
+        {others ? (
+          <SteadyText single others={others} {...word}>
+            {children}
+          </SteadyText>
+        ) : (
+          <Text numberOfLines={1} {...word}>
+            {children}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }

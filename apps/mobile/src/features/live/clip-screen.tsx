@@ -15,7 +15,7 @@ import { Button } from "#/components/button";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow } from "#/components/identity";
-import { NotRead, Page } from "#/components/page";
+import { NotRead, Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { VideoStage } from "#/components/video-stage";
 import { CommentThread, useCommentsPart } from "#/features/comments";
@@ -180,10 +180,12 @@ function ClipView({ clip }: { clip: live.Clip }) {
         />
       </ContentActions>
 
-      <View className="gap-1 rounded-2xl bg-surface-2 py-2">
-        {clip.creator && <UserRow user={clip.creator} detail={t("clip.cutBy")} />}
-        {clip.channel && <UserRow channel={clip.channel} detail={t("clip.cutFrom")} />}
-        <View className="flex-row flex-wrap gap-2 px-4 pt-1">
+      <View className="gap-2">
+        <Section>
+          {clip.creator && <UserRow user={clip.creator} detail={t("clip.cutBy")} />}
+          {clip.channel && <UserRow channel={clip.channel} detail={t("clip.cutFrom")} />}
+        </Section>
+        <View className="flex-row flex-wrap gap-2">
           {clip.videoId ? (
             <Button
               testID="clip-source"
@@ -212,7 +214,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
           ) : null}
         </View>
         {clip.sourceTitle ? (
-          <Text numberOfLines={1} className="px-4 pt-1 text-xs font-bold text-ink-faint">
+          <Text numberOfLines={1} className="px-1 text-xs font-bold text-ink-faint">
             {clip.sourceTitle}
           </Text>
         ) : null}

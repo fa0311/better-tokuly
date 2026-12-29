@@ -14,7 +14,7 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserRow, useNameOf } from "#/components/identity";
-import { notRead, Page } from "#/components/page";
+import { notRead, Page, Section } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { TextLinkCard } from "#/features/engagement/link-card";
 import { useMe } from "#/features/session/store";
@@ -292,7 +292,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
         <View className="px-1">
           <Heading level={3}>{t("plans:poll.people", { count: poll.participants.length })}</Heading>
         </View>
-        <View className="rounded-card bg-surface p-1.5">
+        <Section>
           {poll.participants.map((participant) => (
             <UserRow
               key={participant.user?.id}
@@ -333,7 +333,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
               )}
             </UserRow>
           ))}
-        </View>
+        </Section>
       </View>
 
       {sheet === "finalize" && <FinalizeSheet poll={poll} onClose={() => setSheet(null)} />}

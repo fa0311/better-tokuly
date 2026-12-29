@@ -19,6 +19,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { UserRow, useNameOf } from "#/components/identity";
+import { Section } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { useMe } from "#/features/session/store";
 import { useWrite } from "#/features/session/use-write";
@@ -162,46 +163,48 @@ export function Participants({ plan }: { plan: plans.Plan }) {
           <Text className="text-xs font-black text-ink-soft">
             {t(`rsvp.group.${rsvpKey(group.rsvp)}`)} · {group.people.length}
           </Text>
-          {group.people.map((participant) => {
-            const trip = trips.find(({ user }) => user?.id === participant.user?.id);
-            return (
-              <UserRow
-                key={participant.user?.id}
-                user={participant.user}
-                size="sm"
-                hideHandle
-                badges={
-                  // As high as the word of who is on their way, which stands here and not beside the
-                  // comment: there it would wrap that anew and move the rows below.
-                  <View className="h-7 grow flex-row items-center gap-1.5">
-                    {participant.role === plans.PlanRole.HOST && <Chip>{t("people.host")}</Chip>}
-                    {participant.role === plans.PlanRole.CO_HOST && (
-                      <Chip>{t("people.coHost")}</Chip>
-                    )}
-                    {participant.rsvp === plans.Rsvp.WAITLISTED && (
-                      <Text className="text-xs font-black text-ink-soft">
-                        #{participant.waitlistPosition}
-                      </Text>
-                    )}
-                    {trip && (
-                      <View className="ml-auto shrink-0">
-                        <OnTheWay trip={trip} />
-                      </View>
-                    )}
-                  </View>
-                }
-                note={
-                  participant.comment ? (
-                    <Text className="text-sm text-ink-soft">「{participant.comment}」</Text>
-                  ) : undefined
-                }
-                menu={entriesFor(participant)}
-                menuBusy={setRole.isPending || remove.isPending}
-              >
-                <CheckedIn plan={plan} participant={participant} />
-              </UserRow>
-            );
-          })}
+          <Section>
+            {group.people.map((participant) => {
+              const trip = trips.find(({ user }) => user?.id === participant.user?.id);
+              return (
+                <UserRow
+                  key={participant.user?.id}
+                  user={participant.user}
+                  size="sm"
+                  hideHandle
+                  badges={
+                    // As high as the word of who is on their way, which stands here and not beside the
+                    // comment: there it would wrap that anew and move the rows below.
+                    <View className="h-7 grow flex-row items-center gap-1.5">
+                      {participant.role === plans.PlanRole.HOST && <Chip>{t("people.host")}</Chip>}
+                      {participant.role === plans.PlanRole.CO_HOST && (
+                        <Chip>{t("people.coHost")}</Chip>
+                      )}
+                      {participant.rsvp === plans.Rsvp.WAITLISTED && (
+                        <Text className="text-xs font-black text-ink-soft">
+                          #{participant.waitlistPosition}
+                        </Text>
+                      )}
+                      {trip && (
+                        <View className="ml-auto shrink-0">
+                          <OnTheWay trip={trip} />
+                        </View>
+                      )}
+                    </View>
+                  }
+                  note={
+                    participant.comment ? (
+                      <Text className="text-sm text-ink-soft">「{participant.comment}」</Text>
+                    ) : undefined
+                  }
+                  menu={entriesFor(participant)}
+                  menuBusy={setRole.isPending || remove.isPending}
+                >
+                  <CheckedIn plan={plan} participant={participant} />
+                </UserRow>
+              );
+            })}
+          </Section>
         </View>
       ))}
       <PeoplePickerSheet
