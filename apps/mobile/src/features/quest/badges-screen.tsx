@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
+import { HeldBack, HeldScope, useHeld } from "#/components/held";
 import { NotRead, notRead, Page } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
 import { Sortable } from "#/components/sortable";
@@ -43,52 +44,64 @@ export function BadgesScreen() {
 
   return (
     <Page testID="quest-badges-screen">
-      <Card className="gap-2 p-4">
-        <Heading level={1} testID="quest-badge-count">
-          {t("badges.count", { owned: data.ownedCount, total: data.totalCount })}
-        </Heading>
-        <View className="flex-row items-center justify-between gap-3">
-          <Text className="shrink text-xs font-black text-ink-soft">{t("badges.showcase")}</Text>
-          <Pressable
-            testID="quest-badges-edit"
-            accessibilityRole="link"
-            hitSlop={8}
-            onPress={() => router.push("/quest/showcase")}
-          >
-            <Text className="text-sm font-black text-brand">{t("badges.editShowcase")}</Text>
-          </Pressable>
-        </View>
-        {mine.isLoadingError ? (
-          <NotRead query={mine} namespace="quest" compact />
-        ) : mine.data?.showcase.length ? (
-          // Held and dragged, the badges take the order the profile shows them in.
-          <Sortable
-            testID="quest-showcase"
-            items={mine.data.showcase}
-            getKey={(badge) => badge.key}
-            columns={SHOWCASE_SIZE}
-            onReorder={(badges) => showcase.mutate(badges.map((badge) => badge.key))}
-          >
-            {(badge) => (
-              <View accessibilityLabel={badgeName(badge)} className="items-center">
-                <BadgeMedal badge={badge} owned size="sm" />
-              </View>
-            )}
-          </Sortable>
-        ) : (
-          <Text className="text-sm font-bold text-ink-soft">{t("badges.showcaseEmpty")}</Text>
-        )}
-        {mine.data?.title && (
-          <View className="flex-row">
-            <TitlePill title={text(mine.data.title.text)} />
+      <HeldScope>
+        <Card className="gap-2 p-4">
+          <Heading level={1} testID="quest-badge-count">
+            {t("badges.count", { owned: data.ownedCount, total: data.totalCount })}
+          </Heading>
+          <View className="flex-row items-center justify-between gap-3">
+            <Text className="shrink text-xs font-black text-ink-soft">{t("badges.showcase")}</Text>
+            <Pressable
+              testID="quest-badges-edit"
+              accessibilityRole="link"
+              hitSlop={8}
+              onPress={() => router.push("/quest/showcase")}
+            >
+              <Text className="text-sm font-black text-brand">{t("badges.editShowcase")}</Text>
+            </Pressable>
           </View>
-        )}
-      </Card>
-      {data.families.map((family) => (
-        <Family key={family.key} family={family} />
-      ))}
+          {mine.isLoadingError ? (
+            <NotRead query={mine} namespace="quest" compact />
+          ) : mine.data?.showcase.length ? (
+            // Held and dragged, the badges take the order the profile shows them in.
+            <Sortable
+              testID="quest-showcase"
+              items={mine.data.showcase}
+              getKey={(badge) => badge.key}
+              columns={SHOWCASE_SIZE}
+              onReorder={(badges) => showcase.mutate(badges.map((badge) => badge.key))}
+            >
+              {(badge) => (
+                <View accessibilityLabel={badgeName(badge)} className="items-center">
+                  <BadgeMedal badge={badge} owned size="sm" />
+                </View>
+              )}
+            </Sortable>
+          ) : mine.data ? (
+            <Text className="text-sm font-bold text-ink-soft">{t("badges.showcaseEmpty")}</Text>
+          ) : (
+            <Waits for={mine} />
+          )}
+          {mine.data?.title && (
+            <View className="flex-row">
+              <TitlePill title={text(mine.data.title.text)} />
+            </View>
+          )}
+        </Card>
+        <HeldBack className="gap-4">
+          {data.families.map((family) => (
+            <Family key={family.key} family={family} />
+          ))}
+        </HeldBack>
+      </HeldScope>
     </Page>
   );
+}
+
+/** How many lines the badges shown and the title take is not known before they are read. */
+function Waits({ for: query }: { for: { isLoading: boolean } }) {
+  useHeld(query);
+  return null;
 }
 
 function Family({ family }: { family: quest.BadgeFamily }) {

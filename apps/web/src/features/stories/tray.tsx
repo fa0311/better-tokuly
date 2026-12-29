@@ -115,8 +115,9 @@ export function DayRow() {
           </li>
         ))}
         {!isPending && day.unread.length > 0 && (
-          <li className="min-w-56 flex-1">
-            <NotRead compact query={day.unread} namespace="stories" />
+          // As tall as the faces beside it: wide enough for its words, and no room kept for a waiting of its own.
+          <li className="min-w-72 flex-1">
+            <NotRead compact query={day.unread} namespace="stories" loading={null} />
           </li>
         )}
         {!isPending && day.unread.length === 0 && friends.length === 0 && (

@@ -53,9 +53,21 @@ export function BotMemoryScreen() {
   const [removing, setRemoving] = useState(false);
 
   const unread = notRead(query) ? query : notRead(settings) ? settings : undefined;
+  const on = settings.data?.botToolsAllowed.includes(chat.BotTool.MEMORY) ?? false;
+  // There from the start, so the title beside it keeps its size.
+  const add = (
+    <NewButton
+      testID="bot-memory-add"
+      disabled={!on || Boolean(unread)}
+      onPress={() => setEditing({ note: null, open: true })}
+    >
+      {t("bot.memory.add")}
+    </NewButton>
+  );
   if (unread || !query.data)
     return (
       <Page>
+        {add}
         <NotRead
           query={unread ?? query}
           namespace="chat"
@@ -64,7 +76,6 @@ export function BotMemoryScreen() {
       </Page>
     );
   const { memories, maxNotes, dropped } = query.data;
-  const on = settings.data?.botToolsAllowed.includes(chat.BotTool.MEMORY) ?? false;
 
   const remove = async () => {
     setRemoving(true);
@@ -88,13 +99,7 @@ export function BotMemoryScreen() {
 
   return (
     <Page testID="bot-memories" refresh={query.refetch}>
-      <NewButton
-        testID="bot-memory-add"
-        disabled={!on}
-        onPress={() => setEditing({ note: null, open: true })}
-      >
-        {t("bot.memory.add")}
-      </NewButton>
+      {add}
       <Text className="px-1 text-sm leading-5 text-ink-soft">
         {t("bot.memory.lead", { most: maxNotes })}
       </Text>
