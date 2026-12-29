@@ -1085,6 +1085,28 @@ test("a toast that rises over a button while it is pressed does not take the pre
   await expect(toasts(page).filter({ hasText: "コピーしたよ！" })).toBeVisible();
 });
 
+/** A request's toast, and its button. */
+const about = (page: Page, name: string) => toasts(page).filter({ hasText: `${name}さんから` });
+const itsButton = (page: Page, name: string) =>
+  about(page, name).getByRole("button", { name: /ともだちリクエスト/ });
+
+/** How far down the button of that toast rests, once nothing about it moves. */
+async function restsAt(page: Page, name: string): Promise<number | undefined> {
+  const toast = about(page, name);
+  await expect(toast).toHaveAttribute("data-mounted", "true");
+  await toast.evaluate((element) =>
+    Promise.all(element.getAnimations({ subtree: true }).map((each) => each.finished)),
+  );
+  return (await itsButton(page, name).boundingBox())?.y;
+}
+
+/** Moves the mouse onto the button of that toast. */
+async function pointAt(page: Page, name: string): Promise<void> {
+  const box = await itsButton(page, name).boundingBox();
+  if (!box) throw new Error("no button");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 test("a toast stays where it came while others come and go, and each one's button can be pressed", async ({
   page,
   request,
@@ -1095,44 +1117,82 @@ test("a toast stays where it came while others come and go, and each one's butto
   await live(page);
   await keepTheMouse(page);
   await expect(toasts(page)).toHaveCount(0);
-  const about = (name: string) => toasts(page).filter({ hasText: `${name}さんから` });
-  const button = (name: string) => about(name).getByRole("button", { name: /ともだちリクエスト/ });
-  /** Where its button rests, from the top of the screen. */
-  const stands = async (name: string) => {
-    const toast = about(name);
-    await expect(toast).toHaveAttribute("data-mounted", "true");
-    await toast.evaluate((element) =>
-      Promise.all(element.getAnimations({ subtree: true }).map((each) => each.finished)),
-    );
-    return (await button(name).boundingBox())?.y;
-  };
 
   const haru = await friendRequestFrom(request, "haru", me);
-  await expect(about("haru")).toBeVisible();
-  const first = await stands("haru");
+  await expect(about(page, "haru")).toBeVisible();
+  const first = await restsAt(page, "haru");
   // A finger on the button of the first while the others come: the clocks of all wait for it.
-  const box = await button("haru").boundingBox();
-  if (!box) throw new Error("no button");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await pointAt(page, "haru");
   await page.mouse.down();
   const natsu = await friendRequestFrom(request, "natsu", me);
-  await expect(about("natsu")).toBeVisible();
-  const second = await stands("natsu");
+  await expect(about(page, "natsu")).toBeVisible();
+  const second = await restsAt(page, "natsu");
   const aki = await friendRequestFrom(request, "aki", me);
-  await expect(about("aki")).toBeVisible();
-  const third = await stands("aki");
-  expect([await stands("haru"), await stands("natsu")]).toEqual([first, second]);
+  await expect(about(page, "aki")).toBeVisible();
+  const third = await restsAt(page, "aki");
+  // The fourth takes the place of the oldest, but not from under the finger.
+  await friendRequestFrom(request, "fuyu", me);
+  await expect(about(page, "fuyu")).toBeVisible();
+  const fourth = await restsAt(page, "fuyu");
+  expect([
+    await restsAt(page, "haru"),
+    await restsAt(page, "natsu"),
+    await restsAt(page, "aki"),
+  ]).toEqual([first, second, third]);
+  await expect(about(page, "haru")).toHaveAttribute("data-visible", "true");
 
   // Let go of, it does what it says, and goes: the others stay where they are, and so does the last.
-  const now = async (name: string) => (await button(name).boundingBox())?.y;
+  const now = async (name: string) => (await itsButton(page, name).boundingBox())?.y;
   await page.mouse.up();
-  await expect(about("haru")).toHaveCount(0);
-  expect([await now("natsu"), await now("aki")]).toEqual([second, third]);
+  await expect(about(page, "haru")).toHaveCount(0);
+  expect([await now("natsu"), await now("aki"), await now("fuyu")]).toEqual([
+    second,
+    third,
+    fourth,
+  ]);
   await expect(page).toHaveURL(new RegExp(`/u/${haru.handle}$`));
-  await button("natsu").click();
-  await expect(about("natsu")).toHaveCount(0);
+  await itsButton(page, "natsu").click();
+  await expect(about(page, "natsu")).toHaveCount(0);
   expect(await now("aki")).toBe(third);
   await expect(page).toHaveURL(new RegExp(`/u/${natsu.handle}$`));
-  await button("aki").click();
+  await itsButton(page, "aki").click();
   await expect(page).toHaveURL(new RegExp(`/u/${aki.handle}$`));
+});
+
+test("in a stack that a mouse holds open a toast stays under it while others come", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 768, "on phones they are spread from the start");
+  await page.goto("/me");
+  await live(page);
+  await keepTheMouse(page);
+  await expect(toasts(page)).toHaveCount(0);
+
+  await friendRequestFrom(request, "haru", me);
+  await expect(about(page, "haru")).toBeVisible();
+  await restsAt(page, "haru");
+  await pointAt(page, "haru");
+  const first = await restsAt(page, "haru");
+  const names = ["natsu", "aki", "fuyu"];
+  const places: Record<string, number | undefined> = {};
+  const handles: Record<string, string> = {};
+  for (const name of names) {
+    handles[name] = (await friendRequestFrom(request, name, me)).handle;
+    await expect(about(page, name)).toBeVisible();
+    places[name] = await restsAt(page, name);
+    expect(await restsAt(page, "haru")).toBe(first);
+  }
+  for (const name of names) expect(await restsAt(page, name)).toBe(places[name]);
+  expect(new Set([first, ...Object.values(places)]).size).toBe(4);
+
+  // The oldest of four is there for as long as the mouse is on it.
+  await expect(about(page, "haru")).toHaveAttribute("data-visible", "true");
+  await pointAt(page, "aki");
+  await expect(about(page, "haru")).toHaveAttribute("data-visible", "false");
+  expect(await restsAt(page, "aki")).toBe(places.aki);
+  await itsButton(page, "natsu").click();
+  await expect(about(page, "natsu")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/u/${handles.natsu}$`));
 });

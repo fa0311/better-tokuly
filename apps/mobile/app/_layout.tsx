@@ -1,6 +1,6 @@
 import "../global.css";
 import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
-import { LocaleProvider, SplashScreen, Stack } from "expo-router";
+import { LocaleProvider, SplashScreen, Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { I18nextProvider, useTranslation } from "react-i18next";
@@ -82,7 +82,7 @@ export default function RootLayout() {
                     </Stack>
                     <SheetHost />
                     <ConfirmHost />
-                    <Toaster />
+                    <ToastsOfScreen />
                     {/* Over everything: a version too old for the server blocks the screens below. */}
                     <AppUpdate />
                   </AccountScope>
@@ -94,6 +94,11 @@ export default function RootLayout() {
       </LocaleProvider>
     </GestureHandlerRootView>
   );
+}
+
+/** Of its own, so that a change of screen draws the toasts again and not the whole layout. */
+function ToastsOfScreen() {
+  return <Toaster screen={usePathname()} />;
 }
 
 /** What throws above the screens (this layout, a group's) shows `RootError` instead of a blank app. */

@@ -109,16 +109,16 @@ export const useToastEnd = () => Math.max(useTopEnd(), useUrgentEnd()) + UNDER +
  * Where toasts are drawn: once, in the root layout. They hang under what stands at the top of the
  * window in front, whatever that is, and lie on none of it: a screen's header and the controls under it
  * (`stands-on-top.tsx`) and what is urgent (`Urgent`); in a full-screen modal its bar; in a sheet's
- * window, where the sheet stands on the bottom, nothing but the status bar.
+ * window, where the sheet stands on the bottom, nothing but the status bar. `screen`: the one in front.
  */
-export function Toaster() {
+export function Toaster({ screen }: { screen?: string }) {
   const covered = useWindowOver();
   useEffect(() => {
     readLeast();
     const back = AppState.addEventListener("change", (state) => state === "active" && readLeast());
     return () => back.remove();
   }, []);
-  return covered ? null : <ToastsOfApp />;
+  return covered ? null : <ToastsOfApp page={screen} />;
 }
 
 /** The toasts of a window of its own (`Sheet`, `FullScreenModal`), while it is the one in front; `sheet`: how tall the sheet in it is. */
@@ -141,12 +141,19 @@ function InWindow({ sheet }: { sheet?: number }) {
 /** Where a header ends, on a screen that has none too. */
 const useBarEnd = () => (useContext(SafeAreaInsetsContext)?.top ?? 0) + BAR;
 
-function ToastsOfApp() {
+function ToastsOfApp({ page }: { page?: string }) {
   const bar = useBarEnd();
   const screen = useTopEnd();
   const urgent = useUrgentEnd();
   const floor = useBottoms(({ tops }) => Math.min(...Object.values(tops)));
-  return <Toasts under={Math.max(bar, screen, urgent)} floor={floor} beside={useTopSide()} />;
+  return (
+    <Toasts
+      under={Math.max(bar, screen, urgent)}
+      floor={floor}
+      beside={useTopSide()}
+      screen={page}
+    />
+  );
 }
 
 /**
@@ -171,14 +178,16 @@ const HANDLE = 48;
  * cannot rest on them to open a stack, and each may have a button. Over a sheet or a card so tall that three
  * of them would lie on it they stand behind each other instead, and spread when they are pulled down. Each
  * keeps its place for as long as it shows (the patch of `sonner-native`, as of the web's `sonner`): one that
- * comes takes the first free room, and nothing moves under a finger. A tap is for what lies under them
- * (`ToastArea`).
+ * comes takes the first free room, and nothing moves under a finger. The one a finger is on is there until it
+ * is up, also as one too many. A stack that was pulled down closes with the screen it was pulled down on. A tap
+ * is for what lies under them (`ToastArea`).
  */
 function Toasts({
   sheet,
   under,
   floor = Number.POSITIVE_INFINITY,
   beside = 0,
+  screen,
 }: {
   /** How tall the sheet is that stands on the bottom of this window. */
   sheet?: number;
@@ -188,6 +197,8 @@ function Toasts({
   floor?: number;
   /** How wide a column of controls on the right is, which they keep off. */
   beside?: number;
+  /** The screen they are over; a sheet or a modal is one by itself, with a list of its own. */
+  screen?: string;
 }) {
   const { colors, dark } = useTheme();
   const { height } = useWindowDimensions();
@@ -203,6 +214,7 @@ function Toasts({
         swipeToDismissDirection="up"
         visibleToasts={3}
         enableStacking={!spread}
+        screen={screen}
         gap={8}
         duration={STAYS_MS}
         offset={under === undefined ? undefined : under + UNDER}
