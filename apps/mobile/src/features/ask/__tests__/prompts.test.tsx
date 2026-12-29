@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { testQueryClient } from "#/testing/query";
 import { leavesAfterSending } from "#/testing/session";
 import { NewPromptScreen } from "../new-prompt-screen";
@@ -16,6 +17,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => mockParams,
@@ -127,7 +129,7 @@ describe("prompts", () => {
   it("makes a prompt for the chosen time, and opens it", async () => {
     const written = promptsOf();
     await show(<NewPromptScreen />);
-    await fireEvent.press(screen.getByText("私の好きなところは？"));
+    await firstChange(() => fireEvent.press(screen.getByText("私の好きなところは？")));
     await fireEvent.press(screen.getByTestId("prompt-duration-d3"));
     await fireEvent.press(screen.getByTestId("prompt-submit"));
     await waitFor(() =>

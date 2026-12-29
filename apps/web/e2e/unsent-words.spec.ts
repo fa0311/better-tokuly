@@ -1,8 +1,18 @@
 import { rmSync } from "node:fs";
-import type { Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { chooseFromLibrary, mediaEditor } from "./media";
-import { discPicture } from "./pictures";
-import { atRest, befriend, createAccount, dragDown, expect, make, rpc, test } from "./support";
+import { discPicture, uploadPicture } from "./pictures";
+import {
+  type Account,
+  atRest,
+  befriend,
+  createAccount,
+  dragDown,
+  expect,
+  make,
+  rpc,
+  test,
+} from "./support";
 import { makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
 
 // What the person closes over words they typed, or work they made, asks before it is lost, in the one place
@@ -49,9 +59,7 @@ for (const [way, close] of Object.entries(WAYS))
       await page.getByRole("main").getByRole("button", { name: "つくる" }).first().click();
       await expect(editor).toBeVisible();
       // Slid in: a press outside is one.
-      await editor.evaluate((element) =>
-        Promise.all(element.getAnimations().map((animation) => animation.finished)),
-      );
+      await atRest(editor);
     };
     const name = editor.getByRole("textbox").first();
 
@@ -440,3 +448,160 @@ test("subtitles from a file ask, an empty form does not", async ({ page, request
     expect(form.getByLabel("字幕の内容")).toHaveValue(line),
   );
 });
+
+const CHOICES: Record<
+  string,
+  {
+    path: (request: APIRequestContext, me: Account) => Promise<string>;
+    open: (page: Page) => Promise<void>;
+    title: string;
+    /** What is chosen in it, no word typed. */
+    choice: (dialog: Locator) => Locator;
+    /** A list that opens: what is taken in it. A choice in view is pressed and is on, or off, after it. */
+    option?: string;
+  }
+> = {
+  "a plan": {
+    path: async (request, me) => {
+      const { plan } = await rpc<{ plan: { id: string } }>(
+        request,
+        "tokuly.plans.v1.PlanService/CreatePlan",
+        { title: "カラオケ" },
+        me,
+      );
+      return `/plans/${plan.id}`;
+    },
+    open: async (page) => {
+      await page.getByRole("button", { name: "予定のメニュー" }).click();
+      await page.getByRole("menuitem", { name: "編集する" }).click();
+    },
+    title: "予定を編集",
+    choice: (dialog) => dialog.getByRole("radio", { name: "日にちだけ" }),
+  },
+  "a highlight": {
+    path: async (request, me) => {
+      const assetId = await uploadPicture(
+        request,
+        me,
+        discPicture("sora.png"),
+        "ASSET_PURPOSE_STORY",
+      );
+      await rpc(
+        request,
+        "tokuly.notes.v1.StoryService/CreateStory",
+        { title: "e2e 夏休み", items: [{ assetId, caption: "" }] },
+        me,
+      );
+      return `/u/${me.handle}`;
+    },
+    open: (page) =>
+      page
+        .getByTestId("highlights")
+        .getByRole("button", { name: /^(新規|ハイライト)$/ })
+        .click(),
+    title: "新しいハイライト",
+    choice: (dialog) => dialog.getByRole("checkbox").first(),
+  },
+  "a term": {
+    path: async () => "/school/timetable",
+    open: (page) => page.getByRole("button", { name: "時間割をつくる" }).click(),
+    title: "新しい学期",
+    choice: (dialog) => dialog.getByRole("switch", { name: /祝日は休みにする/ }),
+  },
+  "a playlist": {
+    path: async (request, me) => {
+      const { playlist } = await rpc<{ playlist: { id: string } }>(
+        request,
+        "tokuly.video.v1.PlaylistService/CreatePlaylist",
+        { title: "おさらい", visibility: "VISIBILITY_PRIVATE" },
+        me,
+      );
+      return `/playlist/${playlist.id}`;
+    },
+    open: (page) => page.getByRole("button", { name: "編集する" }).click(),
+    title: "再生リストを編集",
+    choice: (dialog) => dialog.getByTestId("audience-field").getByRole("combobox"),
+    option: "みんな",
+  },
+  "a list": {
+    path: async () => "/notes/lists",
+    open: (page) => page.getByRole("button", { name: "リストを作ろう！" }).click(),
+    title: "リストを作ろう！",
+    choice: (dialog) => dialog.getByRole("switch"),
+  },
+};
+
+for (const [what, { path, open, title, choice, option }] of Object.entries(CHOICES))
+  test(`${what} asks over what is only chosen in its editor, not over an untouched one`, async ({
+    page,
+    request,
+    me,
+  }) => {
+    await page.goto(await path(request, me));
+    const editor = page.getByRole("dialog", { name: title });
+    await open(page);
+    await expect(choice(editor)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    await expect(question(page)).toHaveCount(0);
+
+    await open(page);
+    const chosen = choice(editor);
+    const before = !option && (await chosen.isChecked());
+    await chosen.click();
+    if (option) await page.getByRole("option", { name: option }).click();
+    await asksOver(page, editor, () =>
+      option
+        ? expect(chosen).toContainText(option)
+        : expect(chosen).toBeChecked({ checked: !before }),
+    );
+  });
+
+// In a window as wide as a phone and a tablet it is a dialog, in a wider one a column beside the talk.
+for (const width of [390, 1000, 1280])
+  test(`a group's new name asks before its panel is closed over it, ${width} wide`, async ({
+    page,
+    request,
+    me,
+  }) => {
+    const friend = await createAccount(request, "friend");
+    await befriend(request, me, friend);
+    const { conversation } = await rpc<{ conversation: { id: string } }>(
+      request,
+      "tokuly.chat.v1.ConversationService/CreateGroup",
+      { name: "なかよし", memberIds: [friend.userId] },
+      me,
+    );
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/chat/${conversation.id}`);
+    const docked = width >= 1180;
+    const panel = docked ? page.getByTestId("side-panel") : page.getByRole("dialog").first();
+    const open = async () => {
+      await page.getByRole("button", { name: "なかよしのトーク情報" }).click();
+      await panel.getByRole("button", { name: "グループ名を変更" }).click();
+    };
+    const name = panel.getByRole("textbox", { name: "グループ名" });
+    const ways = docked
+      ? ["the X"]
+      : ["Escape", "the X", ...(width < 640 ? [] : ["a press outside"])];
+
+    // Not over the name as it was.
+    await open();
+    await expect(name).toHaveValue("なかよし");
+    await WAYS["the X"]!(page, panel);
+    await expect(panel).toBeHidden();
+    await expect(question(page)).toHaveCount(0);
+
+    await open();
+    await name.fill("なかよし3人組");
+    for (const way of ways) {
+      await atRest(panel);
+      await WAYS[way]!(page, panel);
+      await keep(page).click();
+      await expect(question(page)).toBeHidden();
+      await expect(name).toHaveValue("なかよし3人組");
+    }
+    await WAYS["the X"]!(page, panel);
+    await discard(page).click();
+    await expect(panel).toBeHidden();
+  });

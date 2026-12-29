@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { CommunityPlansScreen } from "#/features/community/plans-screen";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PlanEditScreen } from "../plan-edit-screen";
@@ -33,6 +34,7 @@ jest.mock("#/features/session/store", () => ({
   useMe: () => ({ user: { id: "me" }, timeZone: "Asia/Tokyo" }),
 }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   Stack: jest.requireActual("#/testing/header").Stack,
   useLocalSearchParams: () => ({}),
   useFocusEffect: () => undefined,
@@ -216,7 +218,8 @@ describe("a community's plans", () => {
     const updatePlan = jest.fn(async () => ({ plan: mine }));
     plansOf(mine, { updatePlan });
     await show(<PlanEditScreen planId="e1" />);
-    await fireEvent.changeText(await screen.findByTestId("plan-form-title"), "夕練");
+    const first = await screen.findByTestId("plan-form-title");
+    await firstChange(() => fireEvent.changeText(first, "夕練"));
     await fireEvent.press(screen.getByTestId("plan-save"));
     await waitFor(() => expect(router.back).toHaveBeenCalled());
     const [sent] = updatePlan.mock.calls[0] as unknown as [Record<string, unknown>];

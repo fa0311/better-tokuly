@@ -7,6 +7,7 @@ import { answerConfirm, pendingConfirms } from "#/components/confirm";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import type { LinkTarget } from "#/seams/links";
+import { firstChange } from "#/testing/leaving";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import links from "../../links";
@@ -15,7 +16,7 @@ import { VideoEditorScreen } from "../video-editor-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 let mockParams: Record<string, string> = { videoId: "s1" };
 jest.mock("expo-router", () => ({
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
   useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ setOptions: jest.fn() }),
@@ -154,7 +155,8 @@ describe("the video editor", () => {
       },
     });
     await show();
-    await fireEvent.changeText(await screen.findByTestId("editor-description"), "ながい");
+    const first = await screen.findByTestId("editor-description");
+    await firstChange(() => fireEvent.changeText(first, "ながい"));
     await fireEvent.press(screen.getByTestId("editor-save"));
     await waitFor(() =>
       expect(screen.getByTestId("editor-description").props.accessibilityHint).toBeTruthy(),

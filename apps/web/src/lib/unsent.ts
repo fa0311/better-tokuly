@@ -42,3 +42,9 @@ export function keepUnsent(element: Element | null): KeepUnsent | undefined {
 /** Whether closing `element` would lose words typed in it, or work made in it (`UnsentChoices`). */
 export const holdsUnsent = (element: Element | null): boolean =>
   element !== null && (element.querySelector(`[${MADE}]`) !== null || holdsWords(element));
+
+/** Goes on with `close`, which takes `element` away, after asking over what is unsent in it. */
+export function closeOver(element: Element | null, close: () => void): void {
+  if (holdsUnsent(element)) askUnsent(close, keepUnsent(element));
+  else close();
+}

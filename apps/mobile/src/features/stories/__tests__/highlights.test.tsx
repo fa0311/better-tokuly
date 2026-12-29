@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { HighlightEditorScreen } from "../highlight-editor-screen";
@@ -15,6 +16,7 @@ import { HighlightsScreen } from "../highlights-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn() },
   Stack: { Screen: () => null },
 }));
@@ -145,7 +147,8 @@ describe("the highlight editor", () => {
   it("says nothing to the next account when the save is answered after a switch", async () => {
     serve([], { switchFirst: true });
     await show(<HighlightEditorScreen storyId="a" />);
-    await fireEvent.changeText(await screen.findByTestId("highlight-name"), "夏休み");
+    const first = await screen.findByTestId("highlight-name");
+    await firstChange(() => fireEvent.changeText(first, "夏休み"));
     await fireEvent.press(screen.getByTestId("highlight-save"));
     await waitFor(() => expect(screen.getByTestId("highlight-save")).not.toBeDisabled());
     expect(said).not.toHaveBeenCalled();

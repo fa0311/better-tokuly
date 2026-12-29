@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { plans } from "@tokuly/api";
 import { answerPlan, formFromPlan, type PlanFormValue, toUpdateRequest } from "@tokuly/core/plans";
@@ -7,6 +8,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { showRefusal, useAppForm } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { say } from "#/lib/say";
 import { asViewer } from "./actions";
@@ -44,7 +46,7 @@ function EditForm({ plan }: { plan: plans.Plan }) {
     onSuccess: (response) => {
       if (!response) return;
       say(PLANS_ANSWERS, "plan.saved");
-      router.back();
+      guard.leave(() => router.back());
     },
   });
   const form = useAppForm({
@@ -57,6 +59,7 @@ function EditForm({ plan }: { plan: plans.Plan }) {
       }
     },
   });
+  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
 
   return (
     <Page testID="plan-edit">

@@ -13,6 +13,7 @@ import {
   pollTitleRule,
 } from "@tokuly/core/plans/rules";
 import { Plus, X } from "lucide-react";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { PeopleField } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -58,16 +59,19 @@ export function PollNewScreen() {
         rememberPoll(queryClient, poll);
         say(PLANS_ANSWERS, "poll.created");
         if (poll)
-          void navigate({
-            to: "/plans/polls/$pollId",
-            params: { pollId: poll.shortId || poll.id },
-            replace: true,
-          });
+          await guard.leave(() =>
+            navigate({
+              to: "/plans/polls/$pollId",
+              params: { pollId: poll.shortId || poll.id },
+              replace: true,
+            }),
+          );
       } catch (error) {
         showRefusal(formApi, error, POLL_FIELD_OF_REASON, "plans");
       }
     },
   });
+  const guard = useLeaveGuard(useStore(form.store, (state) => !state.isDefaultValue));
   const [days, timed, times] = useStore(form.store, (state) => [
     state.values.days,
     state.values.timed,
@@ -77,6 +81,7 @@ export function PollNewScreen() {
 
   return (
     <Page title={t("poll.newTitle")} back="/plans">
+      {guard.question}
       <form.AppForm>
         <form.Form className="flex flex-col gap-6">
           <form.AppField name="title" validators={{ onChange: pollTitleRule }}>

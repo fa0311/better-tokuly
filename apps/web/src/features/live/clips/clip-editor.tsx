@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type live, toMillis } from "@tokuly/api";
@@ -17,6 +18,7 @@ import { CLIP_FIELD_OF_REASON, clipTitleRule } from "@tokuly/core/live/rules";
 import { Play, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -97,26 +99,35 @@ function RangeTimeline({
 
 function ClipForm({
   defaultTitle,
-  duration,
+  range,
   onSubmit,
 }: {
   defaultTitle: string;
-  duration: number;
-  onSubmit(clip: { title: string; adultsOnly: boolean }): Promise<unknown>;
+  range: ClipRange;
+  onSubmit(clip: { title: string; adultsOnly: boolean }): Promise<live.CreateClipResponse>;
 }) {
   const { t } = useTranslation("live");
+  const navigate = useNavigate();
+  const [first] = useState(range);
   const form = useAppForm({
     defaultValues: { title: defaultTitle.slice(0, CLIP_TITLE_LENGTH), adultsOnly: false },
     onSubmit: async ({ value, formApi }) => {
       try {
-        await onSubmit(value);
+        const { clip } = await onSubmit(value);
+        if (clip)
+          await guard.leave(() =>
+            navigate({ to: "/clip/$clipId", params: { clipId: clip.shortId } }),
+          );
       } catch (error) {
         showRefusal(formApi, error, CLIP_FIELD_OF_REASON, "live");
       }
     },
   });
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useLeaveGuard(changed || range.start !== first.start || range.end !== first.end);
   return (
     <form.AppForm>
+      {guard.question}
       <form.Form className="mt-4 flex flex-col gap-3">
         <form.AppField name="title" validators={{ onChange: clipTitleRule }}>
           {(field) => (
@@ -141,7 +152,7 @@ function ClipForm({
 
         <form.SubmitButton
           size="lg"
-          disabled={duration <= 0}
+          disabled={range.end <= range.start}
           icon={<Scissors className="size-5" />}
         >
           {t("clip.publish")}
@@ -152,16 +163,12 @@ function ClipForm({
 }
 
 function useCreateClip() {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (request: ReturnType<typeof clipRequest>) => clipClient().createClip(request),
     onSuccess: ({ clip }) => {
       say(LIVE_ANSWERS, "clip.created");
-      if (clip) {
-        storeClip(queryClient, clip);
-        void navigate({ to: "/clip/$clipId", params: { clipId: clip.shortId } });
-      }
+      if (clip) storeClip(queryClient, clip);
     },
   });
 }
@@ -244,7 +251,7 @@ function VideoClipEditor({ videoId }: { videoId: string }) {
       </div>
       <ClipForm
         defaultTitle={video.summary?.title ?? ""}
-        duration={end - start}
+        range={{ start, end }}
         onSubmit={(clip) => create.mutateAsync(clipRequest({ videoId }, clip, { start, end }))}
       />
     </>
@@ -324,7 +331,7 @@ function StreamClipEditor({ stream, at }: { stream: live.Stream; at: number }) {
       </Button>
       <ClipForm
         defaultTitle={summary.title}
-        duration={range.end - range.start}
+        range={range}
         onSubmit={(clip) => create.mutateAsync(clipRequest({ streamId: summary.id }, clip, range))}
       />
     </>

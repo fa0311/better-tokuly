@@ -6,12 +6,14 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { testQueryClient } from "#/testing/query";
 import { CreateCommunityScreen } from "../create-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
 }));
 
@@ -61,7 +63,7 @@ describe("creating a community", () => {
   it("sends the draft and opens the community", async () => {
     const sent = communitiesOf();
     await show(<CreateCommunityScreen />);
-    await fireEvent.changeText(screen.getByTestId("community-name"), "2年B組");
+    await firstChange(() => fireEvent.changeText(screen.getByTestId("community-name"), "2年B組"));
     await fireEvent.changeText(screen.getByTestId("community-handle"), "Class2B");
     await fireEvent.press(screen.getByTestId("community-category-school"));
     await fireEvent.changeText(screen.getByTestId("community-school"), "さくら高校");

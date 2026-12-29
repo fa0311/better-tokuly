@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { admin, type Timestamp } from "@tokuly/api";
@@ -17,6 +18,7 @@ import {
   appealTextRule,
 } from "@tokuly/core/decisions/rules";
 import { type ReactNode, useState } from "react";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
 import { Fact, Facts } from "#/components/ui/facts";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
@@ -121,8 +123,10 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
       }
     },
   });
+  const guard = useLeaveGuard(useStore(form.store, (state) => !state.isDefaultValue));
   return (
     <section aria-label={t("appeal.title")} className="flex flex-col gap-3">
+      {guard.question}
       <Heading level={3}>{t("appeal.title")}</Heading>
       <p className="text-sm leading-relaxed text-ink-soft">
         {t("appeal.lead", { time: moment(decision.appealUntil) })}

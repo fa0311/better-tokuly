@@ -8,6 +8,7 @@ import {
 } from "@tokuly/core/admin/rules";
 import { useState } from "react";
 import { useNewest } from "#/components/identity";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { useAppForm } from "#/components/ui/form";
@@ -92,6 +93,7 @@ export function ResolvePanel({
   });
   const { action, removeContent, seconds } = useStore(form.store, (state) => state.values);
   const [confirming, setConfirming] = useState(false);
+  const guard = useLeaveGuard(useStore(form.store, (state) => !state.isDefaultValue));
 
   const aboutBirthdate = moderationCase.subject?.type === common.SubjectType.BIRTHDATE_REQUEST;
   const aboutAccount = moderationCase.subject?.type === common.SubjectType.USER;
@@ -140,6 +142,7 @@ export function ResolvePanel({
 
   return (
     <Section title={t("moderation.resolve.title")}>
+      {guard.question}
       <form.AppForm>
         <form.Form className="flex flex-col gap-4 p-4">
           <ChoiceGroup

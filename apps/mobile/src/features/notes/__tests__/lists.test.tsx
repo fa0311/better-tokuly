@@ -9,7 +9,7 @@ import { api, profileClient } from "#/lib/api";
 import "#/lib/i18n";
 
 import { GroupsScreen } from "#/features/groups/groups-screen";
-import { said } from "#/testing/overlays";
+import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { leavesAfterSending } from "#/testing/session";
 import { ListScreen } from "../lists/list-screen";
@@ -141,6 +141,25 @@ describe("note lists", () => {
       ]),
     );
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/notes/lists/l9"));
+  });
+
+  it("asks before a list that is only made public is closed over, not over an untouched one", async () => {
+    listsOf({ lists: [] });
+    await show(<GroupsScreen own="noteLists" />);
+    await fireEvent.press(await screen.findByTestId("fill-noteList"));
+    await screen.findByTestId("list-name");
+    await fireEvent.press(screen.getByTestId("sheet-outside"));
+    expect(pendingConfirms()).toHaveLength(0);
+    expect(screen.queryByTestId("list-name")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("fill-noteList"));
+    await fireEvent(await screen.findByTestId("list-public"), "valueChange", true);
+    await fireEvent.press(screen.getByTestId("sheet-outside"));
+    await answerNextConfirm(false);
+    expect(screen.getByTestId("list-public")).toHaveProp("value", true);
+    await fireEvent.press(screen.getByTestId("sheet-outside"));
+    await answerNextConfirm(true);
+    expect(screen.queryByTestId("list-name")).toBeNull();
   });
 
   it("opens nothing for an account that took over while the list was made", async () => {

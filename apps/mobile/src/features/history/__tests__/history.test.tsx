@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { openHref } from "#/features/navigation/tabs-under";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { LookbackDayScreen } from "../../lookback/day-screen";
@@ -36,7 +37,7 @@ jest.mock("#/features/settings/data", () => ({
 /** The screen is still in front when its answer comes. */
 let mockInFront = true;
 jest.mock("expo-router", () => ({
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useNavigation: () => ({ isFocused: () => mockInFront }),
   Stack: { Screen: () => null },
@@ -224,7 +225,8 @@ describe("a day", () => {
   it("saves the memo as the account, keeping its photos", async () => {
     const written = historyOf();
     await show(<LookbackDayScreen date="2026-11-22" />);
-    await fireEvent.changeText(await screen.findByTestId("history-memo"), "あめだった");
+    const first = await screen.findByTestId("history-memo");
+    await firstChange(() => fireEvent.changeText(first, "あめだった"));
     await fireEvent.press(screen.getByTestId("history-memo-save"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]?.request).toMatchObject({

@@ -9,6 +9,7 @@ import { pickFromLibrary } from "#/features/media/pick";
 import { uploadFile } from "#/features/media/upload";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ComposeThreadScreen } from "../compose-screen";
@@ -17,6 +18,7 @@ import { ThreadScreen } from "../thread-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   useFocusEffect: () => undefined,
   router: { push: jest.fn(), back: jest.fn() },
   Stack: { Screen: () => null },
@@ -123,7 +125,8 @@ describe("a new thread", () => {
   it("can be a title and a poll alone, sent once two different options are in", async () => {
     const { written } = boardsOf();
     await show(<ComposeThreadScreen handle="neko" />);
-    await fireEvent.changeText(await screen.findByTestId("compose-title"), "お昼なに食べる？");
+    const first = await screen.findByTestId("compose-title");
+    await firstChange(() => fireEvent.changeText(first, "お昼なに食べる？"));
     await fireEvent.press(screen.getByTestId("composer-add"));
     await fireEvent.press(screen.getByTestId("sheet-poll"));
     await fireEvent.changeText(screen.getByTestId("poll-input-0"), "カレー");

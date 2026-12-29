@@ -93,6 +93,7 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
   return (
     <form.AppForm>
       <form.Form className="flex flex-col gap-4">
+        <form.UnsentFields />
         <form.AppField name="name" validators={{ onChange: antennaNameRule }}>
           {(field) => (
             <field.TextField

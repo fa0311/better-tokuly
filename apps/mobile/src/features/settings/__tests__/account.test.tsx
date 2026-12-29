@@ -9,13 +9,14 @@ import { api } from "#/lib/api";
 import { reasonText } from "#/lib/errors";
 import i18n, { LANGUAGE_KEY } from "#/lib/i18n";
 import { readSecureNow, writeSecure } from "#/platform/secure-storage";
+import { firstChange } from "#/testing/leaving";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AccountScreen } from "../account/account-screen";
 
 jest.mock("expo-router", () => ({
   ...jest.requireActual("expo-router"),
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
 }));
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({
@@ -183,7 +184,9 @@ describe("account settings", () => {
     const main = account();
     await open(main, { hasPassword: false });
     expect(screen.queryByTestId("account-password-current")).toBeNull();
-    await fireEvent.changeText(screen.getByTestId("account-password-new"), "a-long-new-pass");
+    await firstChange(() =>
+      fireEvent.changeText(screen.getByTestId("account-password-new"), "a-long-new-pass"),
+    );
     await fireEvent.press(screen.getByTestId("account-password-submit"));
     await waitFor(() =>
       expect(main.calls[0]).toEqual({

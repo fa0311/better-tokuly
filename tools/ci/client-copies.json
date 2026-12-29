@@ -57,7 +57,8 @@
         "ProfileTabs",
         "RankingPicker",
         "SpanPicker",
-        "UnsavedForms"
+        "UnsavedForms",
+        "UnsentFields"
       ],
       "create": ["CreateHost", "Nothing"],
       "decisions": ["SentAppeal"],

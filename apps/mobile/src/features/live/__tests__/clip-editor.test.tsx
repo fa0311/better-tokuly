@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ClipEditorScreen } from "../clip-editor";
@@ -14,6 +15,7 @@ import { windowAround } from "../clip-range";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   Stack: { Screen: () => null },
 }));
@@ -127,7 +129,7 @@ describe("making a clip", () => {
     await show({ streamId: "s1", at: 500 });
     await screen.findByTestId("clip-editor");
     expect(screen.getByTestId("clip-preview-range")).toBeDisabled();
-    await fireEvent.press(screen.getByTestId("clip-start-earlier"));
+    await firstChange(() => fireEvent.press(screen.getByTestId("clip-start-earlier")));
     expect(screen.getByTestId("clip-preview-range")).toBeEnabled();
     expect(mockSources.at(-1)).toEqual({
       uri: expect.stringMatching(/\/live\/dvr\/s1\/index\.m3u8\?start=.+&duration=30$/),

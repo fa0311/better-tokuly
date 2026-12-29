@@ -65,6 +65,7 @@ export function ListEditor({
         submitLabel={list ? t("editor.save") : t("editor.create")}
         submitProps={{ block: true }}
       >
+        <form.UnsentFields />
         <form.AppField name="name" validators={{ onChange: listNameRule }}>
           {(field) => (
             <field.TextField

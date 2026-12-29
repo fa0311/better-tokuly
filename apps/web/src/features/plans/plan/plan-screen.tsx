@@ -625,6 +625,7 @@ function PlanEditDialog({
         }
       >
         <form.Form id="plan-edit-form">
+          <form.UnsentFields />
           <PlanFields
             form={form}
             withInvitees={false}

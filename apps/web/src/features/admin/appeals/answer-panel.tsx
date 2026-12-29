@@ -8,6 +8,7 @@ import {
 } from "@tokuly/core/admin/rules";
 import { contentReturnKey } from "@tokuly/core/decisions";
 import { useState } from "react";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { useAppForm } from "#/components/ui/form";
@@ -60,6 +61,7 @@ export function AnswerPanel({
   });
   const outcome = useStore(form.store, (state) => state.values.outcome);
   const [confirming, setConfirming] = useState(false);
+  const guard = useLeaveGuard(useStore(form.store, (state) => !state.isDefaultValue));
   const changes = changesOf(appeal);
   const hold = action.kind === Kind.HOLD;
   const content = contentReturnKey(appeal);
@@ -98,6 +100,7 @@ export function AnswerPanel({
 
   return (
     <Section title={t("appeals.answer.title")}>
+      {guard.question}
       <form.AppForm>
         <form.Form className="flex flex-col gap-4 p-4">
           {appeal.ownDecision && (

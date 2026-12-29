@@ -20,6 +20,7 @@ import { Film, RefreshCcw, Send } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
@@ -150,14 +151,16 @@ function Review({
         vlogsChanged(queryClient);
         say(MOMENTS_ANSWERS, "vlog.review.posted", {}, { ...(vlog && next(vlogThings(vlog))) });
         if (map.onMap && !vlog?.where) say(MOMENTS_ANSWERS, "vlog.review.locationFailed");
-        void navigate(
-          value.audience === "group"
-            ? {
-                to: "/vlog",
-                search: { tab: "groups", group: value.conversationId },
-                replace: true,
-              }
-            : { to: "/lookback/$date", params: { date: today }, replace: true },
+        await guard.leave(() =>
+          navigate(
+            value.audience === "group"
+              ? {
+                  to: "/vlog",
+                  search: { tab: "groups", group: value.conversationId },
+                  replace: true,
+                }
+              : { to: "/lookback/$date", params: { date: today }, replace: true },
+          ),
         );
       } catch (error) {
         say(
@@ -169,12 +172,15 @@ function Review({
       }
     },
   });
+  // The clip itself is what would be lost.
+  const guard = useLeaveGuard(true);
   const { audience, circleId } = useStore(form.store, (state) => state.values);
   const sending = useStore(form.store, (state) => state.isSubmitting);
   const groups = useVlogGroups(audience === "group");
 
   return (
     <form.AppForm>
+      {guard.question}
       <form.Form className="flex flex-col gap-4">
         <VlogLookEditor src={url} look={look} onChange={onLook} disabled={sending} />
         <form.AppField name="caption">

@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { admin } from "@tokuly/api";
 import {
@@ -21,6 +22,7 @@ import { Heading } from "#/components/block";
 import { Panel } from "#/components/card";
 import { Fact, Facts } from "#/components/facts";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { FormError } from "#/components/text-field";
 import { openLegal } from "#/lib/legal";
 import { say } from "#/lib/say";
@@ -121,6 +123,7 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
     },
   });
   const { submitting } = useSubmitting(form);
+  useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
   return (
     <View className="gap-3">
       <Heading level={3}>{t("appeal.title")}</Heading>

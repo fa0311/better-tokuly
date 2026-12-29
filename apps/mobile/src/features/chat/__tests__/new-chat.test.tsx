@@ -6,6 +6,7 @@ import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api, profileClient } from "#/lib/api";
+import { asksToLeave, firstChange } from "#/testing/leaving";
 import { testQueryClient } from "#/testing/query";
 import { NewTogetherGroup } from "../group-form";
 import { NewChatScreen } from "../new-chat-screen";
@@ -19,6 +20,7 @@ jest.mock("#/lib/api", () => ({
   profileClient: jest.fn(),
 }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
 }));
 jest.mock("../bot", () => ({ TalkToBotCard: () => null }));
@@ -120,7 +122,9 @@ test("a group without a name or members is not made: each field says so", async 
   expect(screen.getByText("メンバーを1人以上えらんでね")).toBeOnTheScreen();
   expect(createGroup).not.toHaveBeenCalled();
 
+  expect(asksToLeave()).toBe(false);
   await choosePeople("aoi", "ren");
+  expect(asksToLeave()).toBe(true);
   expect(screen.queryByText("メンバーを1人以上えらんでね")).toBeNull();
   await fireEvent.changeText(screen.getByTestId("group-name"), " 放課後 ");
   expect(screen.queryByText("グループ名は1〜50文字で入力してね")).toBeNull();
@@ -203,7 +207,8 @@ test("a secret group is its members, up to a limit of its own, and needs no name
 test("the name of a secret group is given by this phone, and never told to the server", async () => {
   const rename = jest.spyOn(secretTalks, "rename").mockResolvedValue();
   await show(<NewHiddenGroupScreen kind="secret" />);
-  await fireEvent.press(await screen.findByTestId("pick-aoi"));
+  const aoi = await screen.findByTestId("pick-aoi");
+  await firstChange(() => fireEvent.press(aoi));
   await fireEvent.changeText(screen.getByTestId("group-name"), " 旅 ");
   await fireEvent.press(screen.getByTestId("group-create"));
   await waitFor(() => expect(rename).toHaveBeenCalledWith("s1", "me", "旅"));

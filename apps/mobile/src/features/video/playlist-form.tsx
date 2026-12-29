@@ -169,6 +169,7 @@ export function PlaylistForm({
           </Section>
         </SentFields>
         <form.AppForm>
+          <form.UnsentFields />
           <form.SubmitButton testID="playlist-form-save" block>
             {playlist ? t("actions.save") : t("save.create")}
           </form.SubmitButton>

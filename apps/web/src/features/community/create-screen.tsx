@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { toast } from "sonner";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Page } from "#/components/ui/page";
 import { say } from "#/lib/say";
@@ -44,16 +46,20 @@ export function CreateCommunityScreen() {
         storeCommunity(queryClient, community);
         refreshMembership(queryClient);
         say(COMMUNITY_ANSWERS, "create.done");
-        void navigate({ to: "/g/$handle", params: { handle: community.handle } });
+        await guard.leave(() =>
+          navigate({ to: "/g/$handle", params: { handle: community.handle } }),
+        );
       } catch (error) {
         const text = refuseFields(formApi, error, FIELD_OF_REASON, NS);
         if (text) toast.error(text);
       }
     },
   });
+  const guard = useLeaveGuard(useStore(form.store, (state) => !state.isDefaultValue));
 
   return (
     <Page title={t("create.title")} back="/communities">
+      {guard.question}
       <p className="mb-4 px-1 text-sm leading-relaxed text-ink-soft">{t("create.lead")}</p>
       {atLimit && (
         <Notice tone="warn" className="mb-4">

@@ -22,6 +22,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { Sortable } from "#/components/ui/sortable";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { Nothing } from "#/features/create/nothing";
 import { charCount } from "#/features/notes";
 import { cn } from "#/lib/cn";
@@ -189,6 +190,9 @@ export function HighlightEditor({
   if (picked === undefined && current.data)
     setPicked(current.data.stories.map((story) => story.id));
   const selected = picked ?? [];
+  const opened = highlight
+    ? (current.data?.stories.map((story) => story.id) ?? [])
+    : (initialStoryIds ?? []);
   const stories = archive.data?.pages.flatMap((page) => page.stories) ?? [];
 
   const form = useAppForm({
@@ -226,6 +230,7 @@ export function HighlightEditor({
         submitProps={{ disabled: selected.length === 0 }}
         formClassName=""
       >
+        <UnsentChoices changed={picked !== undefined && picked.join() !== opened.join()} />
         <form.AppField
           name="title"
           validators={{

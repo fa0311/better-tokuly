@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fromDate, type school, toDate } from "@tokuly/api";
 import { formatClock } from "@tokuly/core/format";
@@ -20,6 +21,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { Page, Section } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { toast } from "#/components/toast";
@@ -59,7 +61,7 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
   const finish = (answer: unknown) => {
     if (!answer) return;
     refreshSchool(queryClient, "assignments");
-    router.back();
+    guard.leave(() => router.back());
   };
   const form = useAppForm({
     defaultValues: {
@@ -93,6 +95,7 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
     },
   });
   const { submitting } = useSubmitting(form);
+  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
   const remove = useMutation({
     mutationFn: () =>
       asAccount(() => assignmentClient().deleteAssignment({ assignmentId: assignment?.id ?? "" })),

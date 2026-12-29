@@ -73,6 +73,7 @@ export function CircleEditor({
         submitLabel={circle ? t("editor.save") : t("editor.create")}
         formClassName="flex flex-col gap-5"
       >
+        <form.UnsentFields />
         {!fixed && (
           <FieldRow className="flex items-end gap-3">
             <div className="flex flex-col items-center gap-1">

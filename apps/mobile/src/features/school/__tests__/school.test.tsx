@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AssignmentsScreen } from "../assignments-screen";
@@ -26,6 +27,7 @@ jest.mock("#/features/session/store", () => ({
 }));
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn() },
   Stack: { Screen: () => null },
   useLocalSearchParams: () => mockParams,
@@ -313,7 +315,9 @@ describe("assignments", () => {
   it("adds one with its memo and no reminder", async () => {
     schoolOf();
     await show(<NewAssignmentScreen />);
-    await fireEvent.changeText(screen.getByTestId("assignment-title"), "レポート");
+    await firstChange(() =>
+      fireEvent.changeText(screen.getByTestId("assignment-title"), "レポート"),
+    );
     await fireEvent.changeText(screen.getByTestId("assignment-memo"), "A4で2枚");
     await fireEvent(screen.getByTestId("assignment-remind"), "valueChange", false);
     await fireEvent.press(screen.getByTestId("assignment-save"));
@@ -431,7 +435,9 @@ describe("exams", () => {
     schoolOf();
     mockParams = {};
     await show(<ExamFormScreen />);
-    await fireEvent.changeText(screen.getByTestId("exam-name"), " 2学期 中間テスト ");
+    await firstChange(() =>
+      fireEvent.changeText(screen.getByTestId("exam-name"), " 2学期 中間テスト "),
+    );
     await fireEvent.press(screen.getByTestId("exam-save"));
     await waitFor(() => expect(examWrites.createExam).toHaveLength(1));
     expect(examWrites.createExam?.[0]).toMatchObject({ name: "2学期 中間テスト" });
@@ -447,7 +453,8 @@ describe("exams", () => {
     schoolOf();
     mockParams = { examId: "x1", examSubjectId: "es1" };
     await show(<ExamSubjectScreen />);
-    await fireEvent.changeText(await screen.findByTestId("exam-subject-period"), "3");
+    const first = await screen.findByTestId("exam-subject-period");
+    await firstChange(() => fireEvent.changeText(first, "3"));
     await fireEvent.changeText(screen.getByTestId("exam-subject-scope"), "ワーク 第3章");
     await fireEvent.press(screen.getByTestId("exam-subject-save"));
     await waitFor(() =>
@@ -469,7 +476,8 @@ describe("exams", () => {
     schoolOf();
     mockParams = { examId: "x1", examSubjectId: "es1" };
     await show(<ExamResultScreen />);
-    await fireEvent.changeText(await screen.findByTestId("exam-result-score"), "82");
+    const first = await screen.findByTestId("exam-result-score");
+    await firstChange(() => fireEvent.changeText(first, "82"));
     await fireEvent.changeText(screen.getByTestId("exam-result-average"), "64.5");
     await fireEvent.press(screen.getByTestId("exam-result-save"));
     await waitFor(() =>

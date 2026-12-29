@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live, type media, toMillis } from "@tokuly/api";
 import {
@@ -25,6 +26,7 @@ import { View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
 import { videoClient } from "#/features/video/data";
@@ -251,6 +253,7 @@ function Publish({
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
+  const [first] = useState(range);
   const create = useMutation({
     mutationFn: (asked: { title: string; adultsOnly: boolean }) =>
       asAccount((account) =>
@@ -261,7 +264,7 @@ function Publish({
       if (!clip) return;
       storeClip(queryClient, clip);
       say(LIVE_ANSWERS, "clip.created");
-      router.replace(`/clip/${clip.shortId}`);
+      guard.leave(() => router.replace(`/clip/${clip.shortId}`));
     },
   });
   const form = useAppForm({
@@ -274,6 +277,8 @@ function Publish({
       }
     },
   });
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useUnsavedGuard(changed || range.start !== first.start || range.end !== first.end);
   return (
     <View className="gap-3">
       <form.AppField name="title" validators={{ onChange: clipTitleRule }}>

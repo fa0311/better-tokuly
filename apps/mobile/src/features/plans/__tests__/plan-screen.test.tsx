@@ -11,6 +11,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { files } from "#/testing/files";
+import { firstChange } from "#/testing/leaving";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PlanNewScreen } from "../plan-new-screen";
@@ -19,6 +20,7 @@ import { PlanScreen } from "../plan-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-file-system", () => require("#/testing/files").fileSystem);
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   useLocalSearchParams: () => ({}),
   useFocusEffect: () => undefined,
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
@@ -309,7 +311,7 @@ describe("PlanNewScreen", () => {
     expect(screen.getByText("タイトルを書いてね")).toBeOnTheScreen();
     expect(sent).toEqual([]);
 
-    await act(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "映画"));
+    await firstChange(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "映画"));
     await act(() => fireEvent.press(screen.getByTestId("plan-when-time")));
     const day = addDays(todayYmd("Asia/Tokyo"), 1);
     await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));

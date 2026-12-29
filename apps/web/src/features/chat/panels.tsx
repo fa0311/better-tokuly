@@ -3,7 +3,7 @@ import { type chat, toMillis } from "@tokuly/api";
 import { groupAsSender, pinnedQuery, whoById } from "@tokuly/core/chat";
 import { type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
 import { MessageSquareShare, PinOff, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
@@ -15,6 +15,7 @@ import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { useMediaQuery } from "#/lib/media-query";
+import { closeOver } from "#/lib/unsent";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, messageClient } from "./api";
 import { useConversationContext } from "./conversation-context";
@@ -35,6 +36,7 @@ export function SidePanel({
   onClose,
   named,
   foot,
+  body,
   children,
 }: {
   title: ReactNode;
@@ -43,6 +45,8 @@ export function SidePanel({
   named: boolean;
   /** Below what scrolls, from edge to edge. */
   foot?: ReactNode;
+  /** What is in it: where words of the person may be (`lib/unsent.ts`). */
+  body: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }) {
   const { t } = useTranslation("chat");
@@ -57,7 +61,9 @@ export function SidePanel({
         foot={foot}
         className="h-[85dvh] sm:h-[min(44rem,calc(100dvh-4rem))]"
       >
-        {children}
+        <div ref={body} className="contents">
+          {children}
+        </div>
       </Dialog>
     );
   }
@@ -73,13 +79,15 @@ export function SidePanel({
         <button
           type="button"
           aria-label={t("actions.close")}
-          onClick={onClose}
+          onClick={() => closeOver(body.current, onClose)}
           className="grid size-9 place-items-center rounded-full hover:bg-surface-2"
         >
           <X className="size-5" />
         </button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
+      <div ref={body} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        {children}
+      </div>
       {foot}
     </aside>
   );

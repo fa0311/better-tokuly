@@ -261,6 +261,7 @@ export function AntennaEditor({
           </Section>
         </SentFields>
         <form.AppForm>
+          <form.UnsentFields />
           <form.SubmitButton testID="antenna-save" block>
             {antenna ? t("antennaEditor.save") : t("antennaEditor.create")}
           </form.SubmitButton>

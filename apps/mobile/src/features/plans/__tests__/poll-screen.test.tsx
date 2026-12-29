@@ -6,13 +6,14 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PollScreen } from "../polls/poll-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
   Stack: {
     Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>
@@ -100,7 +101,7 @@ describe("date polls", () => {
   it("answers ○ and △ per day and sends them together with a comment", async () => {
     const sent = signIn();
     await show();
-    await act(() => fireEvent.press(screen.getByTestId("poll-slot-0-yes")));
+    await firstChange(() => fireEvent.press(screen.getByTestId("poll-slot-0-yes")));
     await act(() => fireEvent.press(screen.getByTestId("poll-slot-1-maybe")));
     await act(() => fireEvent.changeText(screen.getByTestId("poll-comment"), " 夜なら "));
     await act(() => fireEvent.press(screen.getByTestId("poll-send")));

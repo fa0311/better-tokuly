@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   EMPTY_POLL_FORM,
@@ -10,6 +11,7 @@ import { POLL_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { showRefusal, useAppForm } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { Page } from "#/components/page";
 import { say } from "#/lib/say";
 import { asPollViewer } from "../actions";
@@ -29,7 +31,7 @@ export function PollNewScreen() {
       if (!poll) return;
       rememberPoll(queryClient, poll);
       say(PLANS_ANSWERS, "poll.created");
-      router.replace(`/plans/polls/${poll.shortId || poll.id}`);
+      guard.leave(() => router.replace(`/plans/polls/${poll.shortId || poll.id}`));
     },
   });
   const form = useAppForm({
@@ -42,6 +44,7 @@ export function PollNewScreen() {
       }
     },
   });
+  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
 
   return (
     <Page testID="poll-new">

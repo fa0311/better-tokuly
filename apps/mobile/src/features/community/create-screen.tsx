@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import {
@@ -16,6 +17,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
 import { SentFields, showRefusal, useAppForm } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { Page } from "#/components/page";
 import { say } from "#/lib/say";
 import { CommunityFields, useCommunityArt } from "./community-fields";
@@ -51,7 +53,7 @@ export function CreateCommunityScreen() {
       storeCommunity(queryClient, made);
       refreshMembership(queryClient);
       say(COMMUNITY_ANSWERS, "create.done");
-      router.replace(`/g/${made.handle}`);
+      guard.leave(() => router.replace(`/g/${made.handle}`));
     },
   );
   const form = useAppForm({
@@ -64,6 +66,8 @@ export function CreateCommunityScreen() {
       }
     },
   });
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useUnsavedGuard(changed);
   return (
     <Page testID="create-community">
       <Text className="px-1 text-sm text-ink-soft">{t("create.lead")}</Text>

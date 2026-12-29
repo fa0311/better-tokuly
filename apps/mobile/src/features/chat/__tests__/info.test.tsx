@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { asksToLeave } from "#/testing/leaving";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
@@ -18,7 +19,7 @@ jest.mock("#/features/session/store", () => ({
   useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
 }));
 jest.mock("expo-router", () => ({
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn() },
   useIsFocused: () => true,
 }));
@@ -192,6 +193,7 @@ describe("a group's info", () => {
     expect(await screen.findByText("グループ名は1〜50文字で入力してね")).toBeTruthy();
     expect(sent).toEqual([]);
     await fireEvent.changeText(screen.getByTestId("group-rename"), " 部活 ");
+    expect(asksToLeave()).toBe(true);
     await fireEvent.press(screen.getByTestId("group-rename-save"));
     await waitFor(() =>
       expect(sent).toEqual(['updateGroup {"conversationId":"g1","name":"部活"}']),

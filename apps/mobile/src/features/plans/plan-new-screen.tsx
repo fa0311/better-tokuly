@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, common, community, engagement } from "@tokuly/api";
 import { storeCreated } from "@tokuly/core/chat";
@@ -23,6 +24,7 @@ import { Text } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { useCommunity } from "#/features/community/data";
 import { noteMade } from "#/features/engagement/next-step";
@@ -114,7 +116,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
       noteMade(plan.id);
       // Whoever was picked on the map for it is asked now.
       endMeet();
-      router.replace(`/plans/${plan.id}`);
+      guard.leave(() => router.replace(`/plans/${plan.id}`));
     },
   });
   const form = useAppForm({
@@ -127,6 +129,8 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
       }
     },
   });
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useUnsavedGuard(changed || toGroup);
 
   // The form opens with what it was started from in it: nothing comes in under the finger.
   if ((start.inviteeIds.length > 0 && friends.isLoading) || place.isLoading || people.isLoading)

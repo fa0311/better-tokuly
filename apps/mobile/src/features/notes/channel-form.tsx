@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { media, notes } from "@tokuly/api";
 import {
@@ -16,6 +17,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ColorSwatches } from "#/components/color-swatches";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { type ArtDraft, ArtField } from "#/features/media/art-field";
 import { useWrite } from "#/features/session/use-write";
 import { BANNER_FRAME } from "#/features/settings/profile-image";
@@ -37,7 +39,8 @@ export function ChannelForm({
 }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [banner, setBanner] = useState<ArtDraft>(() => ({ uri: pictureUrl(channel?.banner, 640) }));
+  const [opened] = useState<ArtDraft>(() => ({ uri: pictureUrl(channel?.banner, 640) }));
+  const [banner, setBanner] = useState(opened);
   const save = useWrite({
     scope: `channel-${channel?.id ?? "new"}`,
     namespace: NS,
@@ -54,7 +57,7 @@ export function ChannelForm({
       if (!saved) return;
       storeChannel(queryClient, saved);
       say(NOTES_ANSWERS, channel ? "channels:form.saved" : "channels:form.created");
-      onSaved(saved);
+      guard.leave(() => onSaved(saved));
     },
   });
   const form = useAppForm({
@@ -78,6 +81,8 @@ export function ChannelForm({
     },
   });
   const { submitting } = useSubmitting(form);
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useUnsavedGuard(changed || banner !== opened);
   return (
     <>
       <SentFields sending={submitting}>

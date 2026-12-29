@@ -29,6 +29,7 @@ import { Button, type ButtonProps } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { focusAgain } from "#/components/keyboard";
 import { type Part, Reveal } from "#/components/reveal";
+import { UnsentChoices } from "#/components/sheet-text";
 import { Switch } from "#/components/switch";
 import { Field, FieldMessage, TextField, type TextFieldProps } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -428,6 +429,15 @@ function SubmitButton({
   );
 }
 
+/**
+ * In a form whose dialog or sheet would lose what is chosen in it: it asks before it closes over any field that
+ * differs from what the form was opened with, a choice as well as words.
+ */
+function UnsentFields() {
+  const form = useFormContext();
+  return <UnsentChoices changed={useStore(form.store, (state) => !state.isDefaultValue)} />;
+}
+
 const hook = createFormHook({
   fieldContext,
   formContext,
@@ -440,7 +450,7 @@ const hook = createFormHook({
     Checkbox: FormCheckbox,
     Control: FormControl,
   },
-  formComponents: { SubmitButton },
+  formComponents: { SubmitButton, UnsentFields },
 });
 
 export const useAppForm: typeof hook.useAppForm = (options) =>

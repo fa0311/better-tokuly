@@ -97,6 +97,7 @@ export function ListEditor({
           </Section>
         </SentFields>
         <form.AppForm>
+          <form.UnsentFields />
           <form.SubmitButton testID="list-save" block>
             {list ? t("editor.save") : t("editor.create")}
           </form.SubmitButton>
