@@ -86,6 +86,8 @@ pub struct StreamRow {
     pub encoder_connected: bool,
     pub encoder_protocol: String,
     pub encoder_lost_at: Option<Time>,
+    /// Another encoder was refused while this one sends.
+    pub encoder_refused_at: Option<Time>,
     pub started_at: Option<Time>,
     pub ended_at: Option<Time>,
     pub end_reason: i32,
@@ -139,7 +141,7 @@ macro_rules! stream_columns {
         "s.id, s.short_id, s.channel_id, s.owner_id, s.title, s.description, s.tags, s.category, s.game, s.thumbnail, \
          s.thumbnail_asset_id, s.visibility, s.status, s.scheduled_at, s.on_map, s.low_latency, s.dvr_enabled, s.auto_archive, \
          s.auto_start, s.gifts_enabled, s.chat, \
-         s.encoder_connected, s.encoder_protocol, s.encoder_lost_at, s.started_at, s.ended_at, s.end_reason, \
+         s.encoder_connected, s.encoder_protocol, s.encoder_lost_at, s.encoder_refused_at, s.started_at, s.ended_at, s.end_reason, \
          s.viewer_count, s.ranked_viewer_count, s.peak_viewer_count, s.like_count, s.chat_message_count, s.gift_coins, s.gift_net_coins, \
          s.gift_count, s.new_subscribers, s.pinned_message_id, s.archive_status, s.archive_asset_id, \
          s.archive_video_id, s.archive_error, s.raid_target_id, s.announced_at, s.suspended, s.circle_id, s.owner_locked, \

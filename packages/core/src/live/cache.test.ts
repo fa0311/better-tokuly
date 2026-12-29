@@ -295,10 +295,19 @@ describe("the encoder of one's own stream", () => {
     await vi.waitFor(() => expect(queryClient.getQueryData(query.queryKey)).toBeDefined());
     pushedEncoder(
       queryClient,
-      create(live.EncoderStateSchema, { streamId: "s1", connected: true, protocol: "rtmp" }),
+      create(live.EncoderStateSchema, {
+        streamId: "s1",
+        connected: true,
+        protocol: "rtmp",
+        refusedAt: { seconds: 7n },
+      }),
     );
     expect(queryClient.getQueryData(query.queryKey)).toMatchObject({
-      studio: { encoderConnected: true, encoderProtocol: "rtmp" },
+      studio: {
+        encoderConnected: true,
+        encoderProtocol: "rtmp",
+        encoderRefusedAt: { seconds: 7n },
+      },
     });
     await vi.waitFor(() => expect(reads).toBe(2));
     close();

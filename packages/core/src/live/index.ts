@@ -137,6 +137,7 @@ export {
   type StageSource,
   type StageView,
   saveStage,
+  secondEncoderUntil,
   settledEdits,
   stageChanged,
   stageView,

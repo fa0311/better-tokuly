@@ -118,7 +118,9 @@ const STREAM = create(live.StreamSchema, {
 });
 
 /** The stream as it is on air. */
-function onAirStream(studio: { encoderConnected?: boolean }) {
+function onAirStream(
+  studio: Pick<Partial<live.StreamStudioInfo>, "encoderConnected" | "encoderRefusedAt">,
+) {
   return create(live.StreamSchema, {
     ...STREAM,
     summary: create(live.StreamSummarySchema, {
@@ -557,6 +559,14 @@ describe("the control room", () => {
     await fireEvent.press(await screen.findByTestId("sheet-ingest-open"));
     expect(await screen.findByTestId("ingest-panel")).toBeOnTheScreen();
     expect(a.calls).toEqual(["a:start", "a:ingest"]);
+  });
+
+  it("says that another encoder was refused, where it says what is happening", async () => {
+    const refusedAt = timestampFromMs(Date.now());
+    signIn(account("a", onAirStream({ encoderConnected: true, encoderRefusedAt: refusedAt })), "s");
+    await show(<ControlRoomScreen streamId="abc" />);
+    await reads("stage-note", i18n.t("live:stage.note.encoderSecond"));
+    expect(screen.getByTestId("stage-action")).toBeEnabled();
   });
 
   it("ends the stream as the account that pressed it, once confirmed", async () => {

@@ -280,6 +280,7 @@ async fn who_knows_another_key_does_not_push_out_the_encoder_on_air() {
     };
     assert!(refused(&of_app).await, "the application pushes the person out");
     assert_eq!(publisher().await.as_deref(), Some(&*first));
+    assert!(ctx.row(&stream).await.encoder_refused_at.is_some(), "the control room does not learn of it");
 
     // A second encoder with the same key, as one that comes back while its old connection is still there.
     let again = Process(encoder(&own_url, 120).spawn().expect("ffmpeg starts"));

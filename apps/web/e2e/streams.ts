@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { chromeArgs, fakeDevices } from "./machine-gate";
@@ -101,28 +101,36 @@ export async function goLiveFromBrowser(
 }
 
 /**
- * Puts the stream on air with an encoder, as OBS does it: a moving test pattern and a tone over RTMP.
- * Returns what stops the encoder.
+ * Sends to the stream as OBS does it, with the key of `who`: a moving test pattern and a tone over RTMP.
  */
+export async function startEncoder(
+  request: APIRequestContext,
+  who: Account,
+  stream: Stream,
+): Promise<ChildProcess> {
+  const { ingest } = await rpc<{ ingest: { rtmpUrl: string } }>(
+    request,
+    `${STREAMS}/GetIngestInfo`,
+    { streamId: stream.id },
+    who,
+  );
+  const picture = ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30"];
+  const sound = ["-f", "lavfi", "-i", "sine"];
+  const codecs = "-c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 60 -c:a aac";
+  return spawn(
+    "ffmpeg",
+    ["-re", ...picture, ...sound, ...codecs.split(" "), "-f", "flv", ingest.rtmpUrl],
+    { stdio: "ignore" },
+  );
+}
+
+/** Puts the stream on air with an encoder. Returns what stops the encoder. */
 export async function goLiveFromEncoder(
   request: APIRequestContext,
   owner: Account,
   stream: Stream,
 ): Promise<() => void> {
-  const { ingest } = await rpc<{ ingest: { rtmpUrl: string } }>(
-    request,
-    `${STREAMS}/GetIngestInfo`,
-    { streamId: stream.id },
-    owner,
-  );
-  const picture = ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30"];
-  const sound = ["-f", "lavfi", "-i", "sine"];
-  const codecs = "-c:v libx264 -preset veryfast -tune zerolatency -pix_fmt yuv420p -g 60 -c:a aac";
-  const encoder = spawn(
-    "ffmpeg",
-    ["-re", ...picture, ...sound, ...codecs.split(" "), "-f", "flv", ingest.rtmpUrl],
-    { stdio: "ignore" },
-  );
+  const encoder = await startEncoder(request, owner, stream);
   const stop = () => void encoder.kill("SIGKILL");
   try {
     await expect(async () => {

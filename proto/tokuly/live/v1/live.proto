@@ -333,6 +333,10 @@ message StreamStudioInfo {
   // VISIBILITY_CIRCLE: the caller's circle the stream is shared with (the
   // summary shows the stream's own visibility to its owner).
   string circle_id = 10;
+  // When another encoder, with another key of the stream, was last refused
+  // because this one is already sending. Unset once the one that sends is gone.
+  // Noted at most once a minute.
+  google.protobuf.Timestamp encoder_refused_at = 12;
 }
 
 // A stream page.
@@ -1779,11 +1783,14 @@ message Raid {
   int64 viewer_count = 3;
 }
 
-// The encoder of the recipient's stream connected or disconnected.
+// The encoder of the recipient's stream connected or disconnected, or another
+// one was refused while it sends.
 message EncoderState {
   string stream_id = 1;
   bool connected = 2;
   string protocol = 3;
+  // `StreamStudioInfo.encoder_refused_at`.
+  google.protobuf.Timestamp refused_at = 4;
 }
 
 // The widget's configuration changed (or its token was rotated: `revoked`):

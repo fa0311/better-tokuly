@@ -436,6 +436,8 @@ export default {
       encoderReady: "Your picture is arriving. Nobody sees it until you press “Go live”.",
       encoderStarting: "Your picture is arriving. Going on air any moment…",
       encoderOnAir: "You're live! Your viewers can see you. Have fun!",
+      encoderSecond:
+        "Another encoder is already sending to this stream, so the one that connected later was refused.",
       encoderLost: "You are on air, but no picture is arriving. Check your encoder.",
       over: "This stream is over. Nice work!",
       calledOff: "This stream was called off.",

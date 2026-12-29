@@ -21,6 +21,7 @@ import {
   type StageEdits,
   type StageSource,
   saveStage,
+  secondEncoderUntil,
   settledEdits,
   stageChanged,
   stageView,
@@ -68,6 +69,7 @@ import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
+import { useNowUntil } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -331,12 +333,14 @@ export function Stage({
     });
 
   // ── The one button ──
+  const clock = useNowUntil(secondEncoderUntil(stream));
   const view = stageView({
     stream,
     source,
     phase: phase === "connecting" ? "connecting" : sending ? "sending" : "idle",
     picture: phase === "ready",
     scheduled: form.scheduled,
+    now: clock,
   });
   const press = () => {
     if (view.action === "goLive" || view.action === "resume") void goLive();
