@@ -1,4 +1,3 @@
-import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { act, render, screen } from "@testing-library/react-native";
 import { colors } from "@tokuly/core/tokens";
 import { lightFormat } from "date-fns";
@@ -6,12 +5,21 @@ import { StageTheme } from "#/lib/theme";
 import type { PickerSheetProps } from "../picker-sheet";
 import { PickerSheet } from "../picker-sheet.android";
 
-jest.mock("@react-native-community/datetimepicker", () => require("../datetimepicker.mock"));
+const mockWheels = { ask: jest.fn(), dismiss: jest.fn().mockResolvedValue(undefined) };
+jest.mock("#/platform/day-wheels", () => ({
+  get dayWheels() {
+    return mockWheels;
+  },
+}));
 jest.mock("@expo/ui/jetpack-compose", () => require("../compose-picker.mock"));
 
 const onSelect = jest.fn();
 const onClose = jest.fn();
-beforeEach(() => jest.clearAllMocks());
+let answer: (day: string | null) => void;
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockWheels.ask.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+});
 
 const picker = (props: Partial<PickerSheetProps>) => (
   <PickerSheet
@@ -87,19 +95,46 @@ describe("Android's pickers", () => {
         onSurface: colors[scheme].ink,
       },
     });
-    expect(DateTimePickerAndroid.open).toHaveBeenCalledWith(
+    expect(mockWheels.ask).toHaveBeenCalledWith(
       expect.objectContaining({
-        display: "spinner",
-        positiveButton: { label: "OK", textColor: colors[scheme].brand },
+        dark: scheme === "dark",
+        surface: colors[scheme].surface,
+        ink: colors[scheme].ink,
+        brand: colors[scheme].brand,
       }),
     );
+  });
+
+  it("asks for a day of the zone on the wheels, and keeps the time of day", async () => {
+    await render(
+      picker({
+        wheels: true,
+        minimumDate: new Date("1999-12-31T10:00:00Z"),
+        maximumDate: undefined,
+      }),
+    );
+    expect(mockWheels.ask).toHaveBeenCalledWith(
+      expect.objectContaining({ day: "2026-08-02", earliest: "2000-01-01", latest: undefined }),
+    );
+    await act(async () => answer("2001-02-03"));
+    expect(onSelect).toHaveBeenCalledWith(new Date("2001-02-02T11:30:00Z"));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes nothing when the wheels are put away", async () => {
+    await render(picker({ wheels: true }));
+    await act(async () => answer(null));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("opens the wheels once, however often the page around them is drawn", async () => {
     const page = await render(picker({ wheels: true }));
     await page.rerender(picker({ wheels: true, value: new Date("2026-08-05T00:00:00Z") }));
-    expect(DateTimePickerAndroid.open).toHaveBeenCalledTimes(1);
+    expect(mockWheels.ask).toHaveBeenCalledTimes(1);
     await page.rerender(picker({ wheels: true, visible: false }));
-    expect(DateTimePickerAndroid.dismiss).toHaveBeenCalledWith("date");
+    expect(mockWheels.dismiss).toHaveBeenCalled();
+    await act(async () => answer(null));
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
