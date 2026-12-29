@@ -215,6 +215,16 @@ pub struct Renamed {
     pub now: (&'static str, &'static str),
 }
 
+/// A setting that is gone: its section, key and environment variable. A `tokuly.toml` (the
+/// console's export writes one) or an environment that still sets it is read without it, with a
+/// warning, so an update does not stop the server over a line the release before wanted.
+#[derive(Debug, Clone, Copy)]
+pub struct Retired {
+    pub section: &'static str,
+    pub key: &'static str,
+    pub env: &'static str,
+}
+
 /// Every setting of every section.
 pub struct Registry {
     sections: Vec<SectionSpec>,
@@ -222,6 +232,7 @@ pub struct Registry {
     by_name: HashMap<(String, String), usize>,
     by_id: HashMap<String, usize>,
     renamed: Vec<Renamed>,
+    retired: Vec<Retired>,
 }
 
 impl Registry {
@@ -333,7 +344,7 @@ impl Registry {
                 );
             }
         }
-        Ok(Self { sections, defs, by_name, by_id, renamed: Vec::new() })
+        Ok(Self { sections, defs, by_name, by_id, renamed: Vec::new(), retired: Vec::new() })
     }
 
     /// Settings that moved (see [`Renamed`]). Fails when one names a setting that does not exist,
@@ -358,6 +369,29 @@ impl Registry {
         }
         self.renamed = renamed.to_vec();
         Ok(self)
+    }
+
+    /// Settings that are gone (see [`Retired`]). Fails when one is a setting again.
+    pub fn with_retired(mut self, retired: &[Retired]) -> anyhow::Result<Self> {
+        for r in retired {
+            anyhow::ensure!(
+                self.get(r.section, r.key).is_none() && !self.defs.iter().any(|d| d.env == r.env),
+                "[{}] {} ({}) is a setting again: take it off the retired ones",
+                r.section,
+                r.key,
+                r.env
+            );
+        }
+        self.retired = retired.to_vec();
+        Ok(self)
+    }
+
+    pub fn retired(&self) -> &[Retired] {
+        &self.retired
+    }
+
+    pub fn is_retired(&self, section: &str, key: &str) -> bool {
+        self.retired.iter().any(|r| r.section == section && r.key == key)
     }
 
     pub fn renamed(&self) -> &[Renamed] {

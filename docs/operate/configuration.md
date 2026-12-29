@@ -22,7 +22,10 @@ Settings live in three places. The higher one wins; a setting none of them sets 
 - `docker compose run --rm api config show` prints what is set and where it comes from.
 - A renamed setting keeps working under its old key and variable, with a warning at start and in `config show`
   until it is renamed: `[stamp] cutout_device`, `onnxruntime` and `cutout_models` (`TOKULY_STAMP_CUTOUT_DEVICE`,
-  `TOKULY_STAMP_ONNXRUNTIME`, `TOKULY_STAMP_CUTOUT_MODELS`) are now `[media] cutout_*` (`TOKULY_MEDIA_CUTOUT_*`).
+  `TOKULY_STAMP_ONNXRUNTIME`, `TOKULY_STAMP_CUTOUT_MODELS`) are now `[media] cutout_*` (`TOKULY_MEDIA_CUTOUT_*`),
+  and `[community] check_in_code_seconds` (`TOKULY_COMMUNITY_CHECK_IN_CODE_SECONDS`) is now under `[plans]`.
+- A setting that is gone is ignored, with the same kind of warning, until its line is deleted: `[live] playback_url`
+  and `[shorts] max_saves` (`TOKULY_LIVE_PLAYBACK_URL`, `TOKULY_SHORTS_MAX_SAVES`).
 
 Adding a setting: [`docs/develop/backend/settings.md`](../develop/backend/settings.md). Metrics and dashboards:
 [`monitoring.md`](monitoring.md). Memory and GPU: [`hardware.md`](hardware.md).
