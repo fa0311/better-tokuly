@@ -209,6 +209,38 @@ stop_one() {
   fi
   rm -f "$RUN/$1.pid" "$RUN/$1.start"
 }
+# The emulators' forwards (`adb reverse`) to the ports the server <name> listens on, as "<serial> <from> <to>",
+# taken away: once the port is closed, the app's next connection to it can hang adb for every agent (WSL's
+# mirrored networking). They are this server's alone, so nobody's lock is waited for: the program beside
+# `emulator-lock` is called. Not when no adb server runs, which a call would start, and for ten seconds at
+# most, should adb hang already.
+take_forwards() { # <name>
+  local adb=${ANDROID_HOME:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android}/platform-tools/adb.real group serial from to pid
+  group=$(cat "$RUN/$1.pid" 2>/dev/null) && [ -x "$adb" ] && [ -n "$(listeners 5037)" ] || return 0
+  soon() { perl -e 'alarm shift; exec @ARGV' 10 "$adb" "$@" 2>/dev/null </dev/null | tr -d '\r'; }
+  soon devices | awk '$1 ~ /^emulator-/ && $2 == "device" { print $1 }' | while read -r serial; do
+    # A line for each, `<host> tcp:<port of the device> tcp:<port here>`, and an empty one.
+    soon -s "$serial" reverse --list | grep -E ' tcp:[0-9]+$' | while read -r _ from to; do
+      for pid in $(listeners "${to#tcp:}"); do
+        [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$group" ] || continue
+        soon -s "$serial" reverse --remove "$from"
+        echo "$serial $from $to"
+        break
+      done
+    done
+  done || true
+}
+# The processes that listen on a port of this machine.
+listeners() { # <port>
+  if command -v ss >/dev/null; then ss -Hltnp "sport = :$1" | grep -o 'pid=[0-9]*' | cut -d= -f2; else lsof -tnP -iTCP:"$1" -sTCP:LISTEN; fi | sort -u || true
+}
+# Stops an extra server for good: its forwards first.
+stop_here() { # <name>
+  local taken
+  taken=$(take_forwards "$1")
+  [ -z "$taken" ] || echo "adb reverse taken away: ${taken//$'\n'/, }"
+  stop_one "$1"
+}
 # The name of a pair or an extra server belongs to the checkout that started it: its PID file, log,
 # settings and database carry the name, so a second checkout that picked the same one would stop the
 # first one's server and take its database. Refused while a server of that name runs for another checkout.
@@ -318,12 +350,18 @@ case "${1:-}" in
     name=${2:?name}; port=${3:?port}; watch=${4:-}; claim "$name"
     case "$watch" in "" | --watch) ;; *) echo "dev.sh metro-here <name> <port> [--watch]" >&2; exit 2 ;; esac
     app_server
+    taken=$(take_forwards "metro-$name")
     stop_one "metro-$name"
     extra_server_gate metro "$name"
     top=$(git rev-parse --show-toplevel); metro_settings "$top" "$watch"
     "$DETACHED" pnpm exec expo start --dev-client --port "$port" --host localhost 7>&- >"$LOGS/metro-$name.log" 2>&1 & record_pid "metro-$name"
-    keep_tsconfig "$top" "$LOGS/metro-$name.log" 0 ;;
-  metro-here-stop) stop_one "metro-${2:?name}" ;;
+    keep_tsconfig "$top" "$LOGS/metro-$name.log" 0
+    # Whoever had the app on it before goes on with the new one; not on another port than the one they had.
+    while read -r serial from to; do
+      [ "$to" = "tcp:$port" ] && "$REPO/tools/dev/port-open" "$port" || continue
+      "${ANDROID_HOME:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android}/platform-tools/adb.real" -s "$serial" reverse "$from" "$to" >/dev/null
+    done <<<"$taken" ;;
+  metro-here-stop) stop_here "metro-${2:?name}" ;;
   api-here)
     # A complete, separate backend for the checkout you are in: its own database, cache, event
     # streams, analytics database, search indexes and buckets (own-server.sh), so it can run next to the
@@ -359,7 +397,7 @@ case "${1:-}" in
     #   dev.sh api-here-stop <name>            stops it; what it made stays for the next start
     #   dev.sh api-here-stop <name> --drop     stops every server of the name and removes what they made
     case "${3:-}" in
-      '') stop_one "api-${2:?name}"; stop_one "mediamtx-$2" ;;
+      '') stop_here "api-${2:?name}"; stop_one "mediamtx-$2" ;;
       --drop) own_drop "${2:?name}" ;;
       *) echo "usage: dev.sh api-here-stop <name> [--drop]" >&2; exit 2 ;;
     esac ;;
@@ -385,6 +423,6 @@ case "${1:-}" in
     build_gate pnpm build >"$LOGS/web-$name-build.log" 2>&1 || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
     PORT=$port HOST=127.0.0.1 "$DETACHED" node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
     record_pid "web-$name" ;;
-  web-here-stop) stop_one "web-${2:?name}" ;;
+  web-here-stop) stop_here "web-${2:?name}" ;;
   *) echo "usage: dev.sh api [fresh] | web | metro | stop | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-here <name> <api port> <web port> | api-here-stop <name> [--drop] | api-here-list | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name>"; exit 1 ;;
 esac
