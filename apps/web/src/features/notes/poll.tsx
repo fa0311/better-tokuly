@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type notes, toMillis } from "@tokuly/api";
-import { castVote, patchNote, pollOfNote } from "@tokuly/core/notes";
+import { patchNote, pollOfNote, voteInNote } from "@tokuly/core/notes";
 import { RemoteEmojiText } from "#/features/federation/remote-emoji-text";
 import { PollCard } from "#/features/polls";
 import { compactAge } from "#/lib/format";
@@ -33,7 +33,7 @@ export function NotePoll({
       vote={
         me?.user && !disabled
           ? async (choices) => {
-              const { poll: now, refused } = await castVote(noteClient(), note.id, poll, choices);
+              const { poll: now, refused } = await voteInNote(noteClient(), note.id, poll, choices);
               if (now) patchNote(queryClient, note.id, (current) => ({ ...current, poll: now }));
               if (refused) throw refused;
             }

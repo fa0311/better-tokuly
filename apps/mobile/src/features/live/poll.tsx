@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
-import { pollOfStream, storePoll } from "@tokuly/core/live";
+import { pollOfStream, storePoll, voteInStream } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { STREAM_POLL } from "@tokuly/core/polls";
 import { useTranslation } from "react-i18next";
@@ -23,8 +23,9 @@ export function StreamPoll({
 }) {
   const queryClient = useQueryClient();
   const pollId = poll.id;
-  const store = (answer: { poll?: live.Poll } | undefined): boolean => {
+  const store = (answer: { poll?: live.Poll; refused?: unknown } | undefined): boolean => {
     storePoll(queryClient, answer?.poll);
+    if (answer?.refused) throw answer.refused;
     return answer !== undefined;
   };
   return (
@@ -34,11 +35,7 @@ export function StreamPoll({
       vote={
         canVote
           ? async ([index = 0]) =>
-              store(
-                await asAccount((account) =>
-                  polls(account).votePoll({ pollId, option: index + 1 }),
-                ),
-              )
+              store(await asAccount((account) => voteInStream(polls(account), poll, index)))
           : undefined
       }
       end={

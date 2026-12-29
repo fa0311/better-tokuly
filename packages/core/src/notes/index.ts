@@ -73,7 +73,7 @@ export {
   type NotesEventEffect,
 } from "./live";
 export { type NotePlace, placeTag } from "./place";
-export { castVote, pollDraftOf, pollInput, pollOfNote } from "./poll";
+export { pollDraftOf, pollInput, pollOfNote, voteInNote } from "./poll";
 export { noteQueries } from "./queries";
 export { recountNotes } from "./recount";
 export {

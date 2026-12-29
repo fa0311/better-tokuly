@@ -1,5 +1,6 @@
-import type { live } from "@tokuly/api";
-import { type PollView, pollEnd } from "../polls";
+import type { Client } from "@connectrpc/connect";
+import { fromDate, type live } from "@tokuly/api";
+import { castVote, type PollView, pollEnd } from "../polls";
 
 /** A stream's poll; to somebody who can still vote its counts come with their vote. */
 export function pollOfStream(poll: live.Poll, canVote: boolean): PollView {
@@ -17,3 +18,18 @@ export function pollOfStream(poll: live.Poll, canVote: boolean): PollView {
     voters: Number(poll.totalVotes),
   };
 }
+
+/** Votes for the choice at `index` of a stream's poll as the viewer sees it (`castVote`). */
+export const voteInStream = (
+  client: Pick<Client<typeof live.LivePollService>, "votePoll" | "listPolls">,
+  poll: live.Poll,
+  index: number,
+) =>
+  castVote<live.Poll>({
+    vote: () => client.votePoll({ pollId: poll.id, option: index + 1 }),
+    read: async () =>
+      (await client.listPolls({ streamId: poll.streamId, page: { limit: 30 } })).polls.find(
+        ({ id }) => id === poll.id,
+      ),
+    closed: { ...poll, endedAt: fromDate(new Date()) },
+  });

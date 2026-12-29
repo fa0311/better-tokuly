@@ -89,11 +89,7 @@
     },
     {
       "reason": "The same thing read by its id, where the web has it from the thread or the list it stands in.",
-      "calls": [
-        "chat.MessageService.getMessage",
-        "notes.NoteDraftService.getDraft",
-        "notes.NoteService.getNote"
-      ]
+      "calls": ["notes.NoteDraftService.getDraft", "notes.NoteService.getNote"]
     }
   ]
 }

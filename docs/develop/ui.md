@@ -1007,6 +1007,8 @@ screens `/share-chat` and `/share-thread` for picking where, and `/stories/new?t
   its height too: the room for its buttons is there from the start, and one that goes leaves its place (`pollRoom`).
 - **A vote is answered in words, in every place alike**, as an answer to a plan is: 投票したよ！, and 投票を取り消したよ when it
   is taken back (`POLLS_ANSWERS`).
+- **A vote refused because the poll is over closes the card**, as the news of its end would: the poll is read again, and
+  closed all the same where it cannot be (`castVote`; each place has its own vote around it).
 - **The card says how it stands** in one line: how many voted, until when, whether several can be chosen, and why there are no
   numbers yet where the place holds them back. Votes come in by themselves. Who voted for what is shown to nobody.
 - **Whoever may end it finds 締め切る on the card**, not in a menu. A place that asks first keeps asking.
