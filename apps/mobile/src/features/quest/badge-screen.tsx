@@ -47,7 +47,15 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
   if (notRead(query) || !badge)
     return (
       <Page>
-        <NotRead query={query} namespace="quest" />
+        <NotRead
+          query={query}
+          namespace="quest"
+          gone={
+            <Button onPress={() => router.replace("/quest/badges")}>
+              {t("badge.toCollection")}
+            </Button>
+          }
+        />
       </Page>
     );
 

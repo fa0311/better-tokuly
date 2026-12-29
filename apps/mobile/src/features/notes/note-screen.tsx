@@ -6,12 +6,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Button } from "#/components/button";
 import { useNewest } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { CommentsSheet, CommentThread } from "#/features/comments";
 import { useEngagement } from "#/features/engagement/data";
+import { openTab } from "#/features/navigation/tabs-under";
 import { useMe } from "#/features/session/store";
 import { usePullRefresh } from "#/lib/pull-refresh";
 
@@ -51,11 +53,12 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const engagement = useEngagement(noteSubject(noteId));
   const earlierComments = engagement.data?.commentCount ?? 0;
 
-  if (notRead(thread)) return <NotRead query={thread} />;
+  const onward = <Button onPress={() => openTab("notes")}>{t("thread.toTimeline")}</Button>;
+  if (notRead(thread)) return <NotRead query={thread} gone={onward} namespace="notes" />;
   if (!note || deleted.has(note.id))
     return (
       <View className="flex-1 bg-bg" testID="note-not-found">
-        <Gone />
+        <Gone action={onward} />
       </View>
     );
 

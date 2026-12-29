@@ -1,7 +1,9 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, spaces } from "@tokuly/api";
 import { applySpacesEvent, onStage } from "@tokuly/core/spaces";
+import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
@@ -13,7 +15,7 @@ import { SpaceScreen } from "../room-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
-  router: { push: jest.fn(), back: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   Stack: { Screen: () => null },
 }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "nonce-1" }));
@@ -144,6 +146,19 @@ describe("SpaceScreen", () => {
 
     await fireEvent.press(screen.getByTestId("space-hand"));
     expect(me.calls).toContain("setHandRaised:true");
+  });
+
+  it("leads from a room that is gone to the list of rooms", async () => {
+    const me = account();
+    signIn(me, "me");
+    Object.assign(me.object.service(), {
+      getSpace: async () => {
+        throw new ConnectError("no", Code.NotFound);
+      },
+    });
+    await open();
+    await fireEvent.press(await screen.findByText("ルーム一覧へ"));
+    expect(router.replace).toHaveBeenCalledWith("/spaces");
   });
 
   it("leaves the room as the account that entered when it leaves the device", async () => {
