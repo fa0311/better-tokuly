@@ -2519,6 +2519,49 @@ test("only what was on screen counts as read", async ({ page, request, me }) => 
   await expect(chatBadge(page)).not.toContainText(/\d/);
 });
 
+test("what arrives under a full-screen viewer is read once the viewer is closed; under a dialog at once", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  /** How far the friend sees it read. */
+  const readUpTo = async () =>
+    Number(
+      (
+        await rpc<{ readCursors?: { userId: string; readSeq?: string }[] }>(
+          request,
+          `${CONVERSATIONS}/GetConversation`,
+          { conversationId },
+          friend,
+        )
+      ).readCursors?.find((cursor) => cursor.userId === me.userId)?.readSeq ?? 0,
+    );
+  await openConversation(page, conversationId);
+  await page.getByTestId("photo-input").setInputFiles(picture("sunset.png"));
+  await keepAsIs(page);
+  await send(page, "きれいだった！");
+  const message = bubble(page, "きれいだった！");
+  await expect(message).not.toHaveAttribute("data-pending", /.+/, { timeout: 60_000 });
+  const before = await readUpTo();
+
+  await message.getByRole("button", { name: "写真をひらく" }).click();
+  const viewer = page.getByRole("dialog", { name: "写真・動画ビューア" });
+  await expect(viewer).toBeVisible();
+  await sendText(request, friend, conversationId, "みたよ");
+  // It is in the list behind the viewer, and stays unread there.
+  await expect(bubble(page, "みたよ")).toBeAttached();
+  await page.waitForTimeout(1000);
+  expect(await readUpTo()).toBe(before);
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect.poll(readUpTo).toBeGreaterThan(before);
+
+  const seen = await readUpTo();
+  await page.getByRole("button", { name: "トークのメニュー" }).click();
+  await sendText(request, friend, conversationId, "またね");
+  await expect.poll(readUpTo).toBeGreaterThan(seen);
+});
+
 test("a long conversation opens at the first unread message, and stays there as older ones load", async ({
   page,
   request,

@@ -9,6 +9,7 @@ import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/captions.css";
 import "yet-another-react-lightbox/plugins/counter.css";
 import { OwnBackdrop } from "#/components/being-checked";
+import { useCoversScreen } from "#/lib/covers-screen";
 import { attachVideo, useVideoSource } from "#/lib/hls";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
@@ -33,6 +34,7 @@ export function LightboxView({
 }: LightboxProps) {
   const { t } = useTranslation("chat");
   const open = index !== null && items.length > 0;
+  useCoversScreen(open);
   // The last one stays up while the viewer fades out.
   const [current, setCurrent] = useState(index ?? 0);
   if (index !== null && index !== current) setCurrent(index);

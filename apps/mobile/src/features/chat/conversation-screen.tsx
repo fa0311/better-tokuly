@@ -60,10 +60,10 @@ import { useFriendsById, useFriendsKnown } from "#/features/map/data";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { useAppActive } from "#/lib/app-state";
 import { useNowUntil } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
 import { useJoinAsked } from "#/lib/join-asked";
+import { useLookedAt } from "#/lib/looked-at";
 import { realtime } from "#/lib/realtime";
 import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -510,7 +510,7 @@ function Open({
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const active = useAppActive();
+  const lookedAt = useLookedAt();
   const { editWindowSeconds } = useCapabilities();
   const { has: assists } = useFeature("assistEnabled");
   const secret = isSecret(conversation);
@@ -593,9 +593,9 @@ function Open({
   const requestPov = canAskPov ? () => setAskingPov(true) : undefined;
   const adds = useChatAdds(conversation, me?.id ?? "", canAskPov);
 
-  // Co-presence: "has the conversation open", repeated while it is on screen.
+  // Co-presence: "has the conversation open", repeated while it is looked at.
   useEffect(() => {
-    if (!active) return;
+    if (!lookedAt) return;
     const client = realtime();
     const announce = () => client.sendConversationPresence(id, true);
     announce();
@@ -606,7 +606,7 @@ function Open({
       off();
       client.sendConversationPresence(id, false);
     };
-  }, [id, active]);
+  }, [id, lookedAt]);
 
   // The message asked for is marked for a moment; the list scrolls to it, unless it opened there.
   const [marked, setMarked] = useState<string | null>(null);
@@ -630,8 +630,8 @@ function Open({
     return () => clearTimeout(timer);
   }, [marked]);
 
-  // Reading: at the bottom of a conversation on screen, what arrives is read as it comes.
-  const reading = active && placed && atEnd && !window.hasNewer && !window.unread;
+  // Reading: at the bottom of a conversation that is looked at, what arrives is read as it comes.
+  const reading = lookedAt && placed && atEnd && !window.hasNewer && !window.unread;
   useEffect(() => {
     if (!reading) return;
     useLive.getState().startReading(id);
@@ -639,7 +639,7 @@ function Open({
   }, [reading, id]);
   const newest = window.newest;
   const { readSeq } = useUnreadOf(conversation);
-  useOpened(id, active);
+  useOpened(id, lookedAt);
   useEffect(() => {
     if (!reading || !newest || newest.seq <= readSeq) return;
     // A burst of arrivals is one request.

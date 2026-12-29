@@ -11,6 +11,7 @@ import { VoiceBar, VoiceButton } from "#/features/voice/bar";
 import { useCamera } from "#/features/voice/camera";
 import { voice } from "#/features/voice/session";
 import { SmallPlayer } from "#/features/voice/small-player";
+import { useCoversScreen } from "#/lib/looked-at";
 import { useConversation } from "../data";
 import { useLive } from "../live";
 import { useTitleOf } from "../text";
@@ -47,6 +48,7 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
   const front = useCamera((state) => state.front);
   const [view, setView] = useState<CallView>("speaker");
   const connected = active.phase === "connected" || active.phase === "reconnecting";
+  useCoversScreen(!active.minimized);
   const tiles = callTiles<Track>({
     room: (connected && voice.connection()) || undefined,
     call,

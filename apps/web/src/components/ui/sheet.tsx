@@ -10,6 +10,7 @@ import {
   useRef,
 } from "react";
 import { cn } from "#/lib/cn";
+import { useCoversScreen } from "#/lib/covers-screen";
 import { useBackToClose } from "#/lib/overlay-history";
 import { setRef, useStandsOnBottom } from "#/lib/toast-room";
 
@@ -121,6 +122,7 @@ export function Sheet({
     named,
     element: panel,
   });
+  useCoversScreen(open && fullScreen === true);
   const snapProps =
     snapPoints === undefined
       ? {}
