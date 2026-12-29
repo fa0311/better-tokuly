@@ -4,9 +4,11 @@ import { videoIdFromInput } from "@tokuly/core/video";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Text, useWindowDimensions, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { NotRead, Skeleton } from "#/components/page";
+import { Row } from "#/components/row";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
@@ -104,10 +106,9 @@ export function ChangeVideoSheet({
   return (
     <Sheet visible={visible} onClose={onClose} testID="party-change-sheet">
       <View className="gap-3 px-2 pt-1">
-        <View className="gap-1">
-          <Text className="text-center text-lg font-black text-ink">{t("party.change.title")}</Text>
-          <Text className="text-center text-sm text-ink-soft">{t("party.change.lead")}</Text>
-        </View>
+        <Heading centered lead={t("party.change.lead")}>
+          {t("party.change.title")}
+        </Heading>
         <Tabs<Source>
           testID="party-change-source"
           value={source}
@@ -164,18 +165,13 @@ export function ChangeVideoSheet({
                 </View>
               }
               renderItem={({ item: summary }) => (
-                <View testID="party-pick" className="flex-row items-center gap-3 p-1.5">
-                  <Thumbnail summary={summary} width={112} />
-                  <View className="min-w-0 flex-1">
-                    <Text numberOfLines={2} className="text-sm leading-snug font-bold text-ink">
-                      {summary.title}
-                    </Text>
-                    {summary.channel && (
-                      <Text numberOfLines={1} className="text-xs text-ink-soft">
-                        {nameOf({ channel: summary.channel })}
-                      </Text>
-                    )}
-                  </View>
+                <Row
+                  testID="party-pick"
+                  leading={<Thumbnail summary={summary} width={112} />}
+                  title={summary.title}
+                  twoLines
+                  note={summary.channel && nameOf({ channel: summary.channel })}
+                >
                   <Button
                     testID={`party-pick-${summary.id}`}
                     size="sm"
@@ -186,7 +182,7 @@ export function ChangeVideoSheet({
                   >
                     {t("party.change.play")}
                   </Button>
-                </View>
+                </Row>
               )}
             />
           )}

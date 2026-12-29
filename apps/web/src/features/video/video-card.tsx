@@ -251,6 +251,7 @@ export function VideoCard({
           <UserFace channel={channel} size="sm" className="self-start" />
         )}
         <div className="min-w-0 flex-1">
+          {/* Drawn by hand: the title of a card, itself the link to what the card shows. */}
           <h3
             className={cn(
               "line-clamp-2 leading-snug font-black break-words",

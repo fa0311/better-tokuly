@@ -23,6 +23,7 @@ import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { useFilePicker } from "#/features/media";
@@ -103,58 +104,46 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
       ) : (
         <ul className="flex flex-col gap-3">
           {tracks.data.map((track) => (
-            <li
-              key={track.id}
-              data-testid="subtitle-track"
-              className="sticker flex flex-wrap items-center gap-3 rounded-card bg-surface p-4"
-            >
-              <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 font-black">
-                  <span lang={track.language}>{track.label || track.language}</span>
-                  {track.isDefault && (
-                    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-sun px-2.5 text-xs font-black text-[#17122b]">
+            <li key={track.id}>
+              <Row
+                card
+                data-testid="subtitle-track"
+                title={<span lang={track.language}>{track.label || track.language}</span>}
+                name={track.label || track.language}
+                badges={
+                  track.isDefault && (
+                    <span className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full bg-sun px-2.5 text-xs font-black text-[#17122b]">
                       <Star className="size-3.5 fill-current" />
                       {t("studio.subtitles.default")}
                     </span>
-                  )}
-                </p>
-                <p className="text-sm text-ink-soft">
-                  {track.language}・{t("studio.subtitles.cues", { count: track.cueCount })}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<Star className="size-4" />}
-                  loading={setDefault.isPending && setDefault.variables?.track.id === track.id}
-                  onClick={() => setDefault.mutate({ track, isDefault: !track.isDefault })}
-                  labels={[t("studio.subtitles.clearDefault"), t("studio.subtitles.makeDefault")]}
-                >
-                  {track.isDefault
-                    ? t("studio.subtitles.clearDefault")
-                    : t("studio.subtitles.makeDefault")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<Pencil className="size-4" />}
-                  onClick={() => setEditing({ track })}
-                >
-                  {t("actions.edit")}
-                </Button>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  className="text-danger"
-                  aria-label={t("studio.subtitles.delete", {
-                    label: track.label || track.language,
-                  })}
-                  onClick={() => setDeleting(track)}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
+                  )
+                }
+                note={`${track.language}・${t("studio.subtitles.cues", { count: track.cueCount })}`}
+                menu={[
+                  {
+                    id: "default",
+                    label: track.isDefault
+                      ? t("studio.subtitles.clearDefault")
+                      : t("studio.subtitles.makeDefault"),
+                    icon: <Star />,
+                    disabled: setDefault.isPending,
+                    onSelect: () => setDefault.mutate({ track, isDefault: !track.isDefault }),
+                  },
+                  {
+                    id: "edit",
+                    label: t("actions.edit"),
+                    icon: <Pencil />,
+                    onSelect: () => setEditing({ track }),
+                  },
+                  {
+                    id: "delete",
+                    label: t("actions.delete"),
+                    icon: <Trash2 />,
+                    danger: true,
+                    onSelect: () => setDeleting(track),
+                  },
+                ]}
+              />
             </li>
           ))}
         </ul>

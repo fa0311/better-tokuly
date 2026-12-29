@@ -17,6 +17,7 @@ import { BeingChecked } from "#/components/being-checked";
 import { useNameOf } from "#/components/identity";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { SoundLink } from "#/components/named-links";
+import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead } from "#/components/ui/not-read";
@@ -37,7 +38,6 @@ import {
 } from "../api";
 import { CaptionField } from "./caption-field";
 import { type CoverChoice, CoverPicker, type SavedImage } from "./cover-picker";
-import { FormSection } from "./form-section";
 import { useProcessingWatch } from "./my-shorts-screen";
 import { SettingsFields } from "./settings-fields";
 
@@ -151,6 +151,7 @@ function EditForm({
   return (
     <div className="flex flex-col gap-4">
       {guard.question}
+      {/* Drawn by hand: the short itself, and in full how it stands. */}
       <section className="sticker flex items-center gap-4 rounded-card bg-surface p-4">
         <span
           className="relative block aspect-[9/16] w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-ink bg-surface-3"
@@ -226,7 +227,7 @@ function EditForm({
         </div>
       </section>
 
-      <FormSection title={t("create.details")}>
+      <Block card title={t("create.details")}>
         <CaptionField
           value={form.caption}
           onChange={(caption) => setForm((current) => ({ ...current, caption }))}
@@ -244,10 +245,10 @@ function EditForm({
             </span>
           </SoundLink>
         )}
-      </FormSection>
+      </Block>
 
       {published && (
-        <FormSection title={t("form.cover.title")}>
+        <Block card title={t("form.cover.title")}>
           <CoverPicker
             src={videoUrl}
             from={0}
@@ -256,15 +257,15 @@ function EditForm({
             value={cover ?? current}
             onChange={setCover}
           />
-        </FormSection>
+        </Block>
       )}
 
-      <FormSection title={t("form.audience")}>
+      <Block card title={t("form.audience")}>
         <SettingsFields
           value={form}
           onChange={(settings) => setForm((current) => ({ ...current, ...settings }))}
         />
-      </FormSection>
+      </Block>
 
       <div className="flex flex-wrap justify-between gap-2">
         <Button

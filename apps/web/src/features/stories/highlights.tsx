@@ -19,6 +19,7 @@ import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Sortable } from "#/components/ui/sortable";
 import { Nothing } from "#/features/create/nothing";
 import { charCount } from "#/features/notes";
@@ -324,6 +325,17 @@ export function HighlightEditor({
   );
 }
 
+/** A highlight's round picture in a list. */
+function HighlightFace({ highlight }: { highlight: notes.Highlight }) {
+  return (
+    <span className="block size-12 shrink-0 overflow-hidden rounded-full border-2 border-ink bg-surface-3">
+      {highlight.cover?.url && (
+        <img src={pictureUrl(highlight.cover, 48)} alt="" className="size-full object-cover" />
+      )}
+    </span>
+  );
+}
+
 /** Adds one story to a highlight: an existing one, or a new one made on the spot. */
 export function HighlightPicker({ storyId, onClose }: { storyId: string; onClose(): void }) {
   const { t } = useTranslation("stories");
@@ -357,16 +369,15 @@ export function HighlightPicker({ storyId, onClose }: { storyId: string; onClose
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("highlights.addTitle")}>
       <ul className="flex flex-col gap-1">
         <li>
-          <button
-            type="button"
+          <Row
+            leading={
+              <span className="grid size-12 shrink-0 place-items-center rounded-full border-2 border-dashed border-line">
+                <Plus className="size-5" />
+              </span>
+            }
+            title={t("highlights.new")}
             onClick={() => setCreating(true)}
-            className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left font-black hover:bg-surface-2"
-          >
-            <span className="grid size-12 place-items-center rounded-full border-2 border-dashed border-line">
-              <Plus className="size-5" />
-            </span>
-            {t("highlights.new")}
-          </button>
+          />
         </li>
         {notRead(highlights) && (
           <li>
@@ -380,29 +391,14 @@ export function HighlightPicker({ storyId, onClose }: { storyId: string; onClose
         )}
         {highlights.data?.map((highlight) => (
           <li key={highlight.id}>
-            <button
-              type="button"
+            <Row
+              leading={<HighlightFace highlight={highlight} />}
+              title={highlight.title}
+              note={t("highlights.count", { count: highlight.storyCount })}
+              trailing={<Check className="size-5 shrink-0 text-ink-faint" />}
               disabled={add.isPending}
               onClick={() => add.mutate(highlight)}
-              className="flex w-full items-center gap-3 rounded-2xl px-2 py-2 text-left hover:bg-surface-2 disabled:opacity-60"
-            >
-              <span className="block size-12 shrink-0 overflow-hidden rounded-full border-2 border-ink bg-surface-3">
-                {highlight.cover?.url && (
-                  <img
-                    src={pictureUrl(highlight.cover, 48)}
-                    alt=""
-                    className="size-full object-cover"
-                  />
-                )}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-black">{highlight.title}</span>
-                <span className="block text-sm text-ink-soft">
-                  {t("highlights.count", { count: highlight.storyCount })}
-                </span>
-              </span>
-              <Check className="size-5 text-ink-faint" />
-            </button>
+            />
           </li>
         ))}
       </ul>
@@ -446,33 +442,25 @@ function ManageHighlights({ userId, onClose }: { userId: string; onClose(): void
         className="flex flex-col gap-1.5"
       >
         {(highlight, { grip }) => (
-          <div
-            className="flex items-center gap-2 rounded-2xl bg-surface-2 p-2"
+          <Row
             data-testid="highlight-row"
+            className="bg-surface-2"
+            leading={
+              <>
+                <button
+                  type="button"
+                  aria-label={t("highlights.move", { title: highlight.title })}
+                  className="grid h-12 w-6 shrink-0 place-items-center text-ink-faint hover:text-ink"
+                  {...grip}
+                >
+                  <GripVertical className="size-5" />
+                </button>
+                <HighlightFace highlight={highlight} />
+              </>
+            }
+            title={highlight.title}
+            note={t("highlights.count", { count: highlight.storyCount })}
           >
-            <button
-              type="button"
-              aria-label={t("highlights.move", { title: highlight.title })}
-              className="grid h-12 w-6 shrink-0 place-items-center text-ink-faint hover:text-ink"
-              {...grip}
-            >
-              <GripVertical className="size-5" />
-            </button>
-            <span className="block size-12 shrink-0 overflow-hidden rounded-full border-2 border-ink bg-surface-3">
-              {highlight.cover?.url && (
-                <img
-                  src={pictureUrl(highlight.cover, 48)}
-                  alt=""
-                  className="size-full object-cover"
-                />
-              )}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-black">{highlight.title}</span>
-              <span className="block text-sm text-ink-soft">
-                {t("highlights.count", { count: highlight.storyCount })}
-              </span>
-            </span>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -490,7 +478,7 @@ function ManageHighlights({ userId, onClose }: { userId: string; onClose(): void
             >
               <Trash2 className="size-4" />
             </Button>
-          </div>
+          </Row>
         )}
       </Sortable>
       <ConfirmDialog

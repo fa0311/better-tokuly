@@ -167,7 +167,7 @@ test("a creator posts a vertical video with a caption; a subscribed friend finds
   await expect(page.getByTestId("trim-summary")).toContainText("まるごと使うよ");
 
   // The caption: text, a hashtag, and a track by name.
-  await page.getByLabel("キャプション").fill(`${caption} #${tag}`);
+  await page.getByRole("textbox", { name: "キャプション" }).fill(`${caption} #${tag}`);
   await page.getByRole("radio", { name: "曲名を書く" }).click();
   await page.getByLabel("曲名").fill("青春アンセム");
   await page.getByLabel("アーティスト").fill("Tokuly Band");
@@ -549,7 +549,7 @@ test("the creator edits, pins and deletes a short; it shows on the channel and t
 
   await row.getByRole("link", { name: "編集する" }).click();
   await expect(page.getByTestId("edit-status")).toHaveText("公開中だよ！");
-  await page.getByLabel("キャプション").fill(edited);
+  await page.getByRole("textbox", { name: "キャプション" }).fill(edited);
   // Back asks first: staying keeps what was typed.
   await page
     .getByRole("link", { name: "もどる" })
@@ -559,7 +559,7 @@ test("the creator edits, pins and deletes a short; it shows on the channel and t
   const question = page.getByRole("dialog", { name: "保存していない変更があるよ" });
   await question.getByRole("button", { name: "つづける" }).click();
   await expect(question).toBeHidden();
-  await expect(page.getByLabel("キャプション")).toHaveValue(edited);
+  await expect(page.getByRole("textbox", { name: "キャプション" })).toHaveValue(edited);
   await page.getByRole("combobox", { name: "見られる人" }).click();
   await page.getByRole("option", { name: /リンク限定/ }).click();
   await page.getByRole("button", { name: "保存する" }).click();
@@ -736,7 +736,7 @@ test("posting can be cancelled, and a failed upload or post is tried again witho
 
   await page.goto("/shorts/new");
   await page.getByTestId("short-file").setInputFiles(testVideo);
-  await page.getByLabel("キャプション").fill(caption);
+  await page.getByRole("textbox", { name: "キャプション" }).fill(caption);
   const post = page.getByRole("button", { name: "投稿する" });
 
   // 1. The upload hangs; cancelling stops it and nothing is posted.

@@ -20,12 +20,15 @@ import { Plus, Scissors, Shuffle, UploadCloud, X } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useHandleOf, useNameOf } from "#/components/identity";
+import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
@@ -48,7 +51,6 @@ import { shortClient, shortKeys, useShort } from "../api";
 import { useSound } from "../sound-screen";
 import { CaptionField } from "./caption-field";
 import { type CoverChoice, CoverPicker } from "./cover-picker";
-import { FormSection } from "./form-section";
 import { SettingsFields } from "./settings-fields";
 import { SoundField } from "./sound-field";
 import { probeVideo } from "./video-tools";
@@ -360,17 +362,11 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
     <Page title={t("create.title")} back="/shorts" wide>
       {input.node}
       {search.remix && remixOf.data && (
-        <p
-          className="mb-4 flex items-center gap-2 rounded-2xl border-2 border-ink bg-brand-soft px-4 py-3 text-sm font-bold"
-          data-testid="remix-banner"
-        >
-          <Shuffle className="size-5 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1">
-            {t(search.kind === "duet" ? "create.duetOf" : "create.remixOf", {
-              name: nameOf({ channel: remixOf.data.channel }),
-            })}
-          </span>
-        </p>
+        <Notice tone="good" icon={<Shuffle />} className="mb-4" data-testid="remix-banner">
+          {t(search.kind === "duet" ? "create.duetOf" : "create.remixOf", {
+            name: nameOf({ channel: remixOf.data.channel }),
+          })}
+        </Notice>
       )}
 
       {!source ? (
@@ -448,7 +444,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
 
           <div className="flex min-w-0 flex-col gap-4">
             {source.kind === "file" && source.duration > 0 && (
-              <FormSection title={t("create.trim.title")} lead={t("create.trim.lead")}>
+              <Block card title={t("create.trim.title")} lead={t("create.trim.lead")}>
                 <Slider
                   label={t("create.trim.start")}
                   valueText={clock(from)}
@@ -490,10 +486,10 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                         })
                       : t("create.trim.whole", { length: clock(to - from) })}
                 </p>
-              </FormSection>
+              </Block>
             )}
 
-            <FormSection title={t("create.details")}>
+            <Block card title={t("create.details")}>
               {channels.length > 1 && (
                 <SelectField
                   label={t("form.channel")}
@@ -507,10 +503,10 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                 />
               )}
               <CaptionField value={caption} onChange={setCaption} />
-            </FormSection>
+            </Block>
 
             {source.url && source.duration > 0 && (
-              <FormSection title={t("form.cover.title")}>
+              <Block card title={t("form.cover.title")}>
                 <CoverPicker
                   src={source.url}
                   from={from}
@@ -519,14 +515,14 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                   value={cover}
                   onChange={setCover}
                 />
-              </FormSection>
+              </Block>
             )}
 
-            <FormSection title={t("form.sound.title")} lead={t("form.sound.lead")}>
+            <Block card title={t("form.sound.title")} lead={t("form.sound.lead")}>
               <SoundField value={sound} onChange={setSound} />
-            </FormSection>
+            </Block>
 
-            <FormSection title={t("form.audience")}>
+            <Block card title={t("form.audience")}>
               <SettingsFields value={settings} onChange={setSettings} />
               <SwitchRow
                 label={t("form.notify")}
@@ -534,7 +530,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                 checked={notify}
                 onChange={setNotify}
               />
-            </FormSection>
+            </Block>
 
             {busy && (
               <section
@@ -550,19 +546,12 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
                         ? t("create.coverUploading")
                         : t("create.creating")}
                 </p>
-                <div
-                  className="mt-3 h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-                  role="progressbar"
-                  aria-label={t("create.progress")}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={percent}
-                >
-                  <div
-                    className="h-full bg-lime transition-[width] duration-200"
-                    style={{ width: `${percent}%` }}
-                  />
-                </div>
+                <ProgressBar
+                  value={percent / 100}
+                  label={t("create.progress")}
+                  tone="lime"
+                  className="mt-3"
+                />
               </section>
             )}
 

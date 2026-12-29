@@ -7,8 +7,10 @@ import { Check, Plus, Settings2 } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { useHeld } from "#/components/held";
 import { NotRead, notRead, Spinner } from "#/components/page";
+import { Row } from "#/components/row";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -220,44 +222,34 @@ export function HighlightPickerSheet({
   return (
     <Sheet visible={visible} onClose={onClose} testID="highlight-picker">
       <View className="gap-1 px-4 pb-6">
-        <Text accessibilityRole="header" className="pb-2 text-lg font-black text-ink">
-          {t("highlights.addTitle")}
-        </Text>
-        <Pressable
+        <View className="pb-2">
+          <Heading>{t("highlights.addTitle")}</Heading>
+        </View>
+        <Row
           testID="highlight-picker-new"
-          accessibilityRole="button"
+          leading={
+            <View className="size-12 items-center justify-center rounded-full border-2 border-dashed border-line">
+              <Plus size={20} color={colors.ink} />
+            </View>
+          }
+          title={t("highlights.new")}
           onPress={() => {
             onClose();
             router.push({ pathname: "/stories/highlights/edit", params: { storyId } });
           }}
-          className="min-h-14 flex-row items-center gap-3 rounded-2xl px-2 py-2 active:bg-surface-2"
-        >
-          <View className="size-12 items-center justify-center rounded-full border-2 border-dashed border-line">
-            <Plus size={20} color={colors.ink} />
-          </View>
-          <Text className="font-black text-ink">{t("highlights.new")}</Text>
-        </Pressable>
+        />
         {notRead(highlights) && <NotRead query={highlights} compact />}
         {highlights.data?.map((highlight) => (
-          <Pressable
+          <Row
             key={highlight.id}
             testID={`highlight-picker-${highlight.id}`}
-            accessibilityRole="button"
+            leading={<HighlightFace cover={highlight.cover} />}
+            title={highlight.title}
+            note={t("highlights.count", { count: highlight.storyCount })}
+            trailing={<Check size={20} color={colors["ink-faint"]} />}
             disabled={add.isPending}
             onPress={() => add.mutate(highlight)}
-            className={`min-h-14 flex-row items-center gap-3 rounded-2xl px-2 py-2 active:bg-surface-2 ${add.isPending ? "opacity-60" : ""}`}
-          >
-            <HighlightFace cover={highlight.cover} />
-            <View className="min-w-0 flex-1">
-              <Text numberOfLines={1} className="font-black text-ink">
-                {highlight.title}
-              </Text>
-              <Text className="text-sm text-ink-soft">
-                {t("highlights.count", { count: highlight.storyCount })}
-              </Text>
-            </View>
-            <Check size={20} color={colors["ink-faint"]} />
-          </Pressable>
+          />
         ))}
       </View>
     </Sheet>

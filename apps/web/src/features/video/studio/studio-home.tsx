@@ -19,6 +19,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { CountBadge } from "#/components/ui/badge";
+import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
@@ -268,7 +269,7 @@ function VideoList({ channelId }: { channelId: string }) {
   return (
     <section className="mt-8" aria-label={t("studio.videos.title")}>
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="text-xl font-black">{t("studio.videos.title")}</h2>
+        <Heading>{t("studio.videos.title")}</Heading>
         <span className="flex-1" />
         <ChoiceChips<Filter>
           label={t("common:choose.show")}

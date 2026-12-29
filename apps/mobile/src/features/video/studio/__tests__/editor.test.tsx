@@ -311,7 +311,7 @@ describe("the video editor", () => {
     });
     await show();
 
-    expect(await screen.findByTestId("subtitle-track")).toBeOnTheScreen();
+    expect(await screen.findByTestId("subtitle-track-ja")).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("subtitle-add"));
     // Without text there is nothing to add.
     expect(await screen.findByTestId("subtitle-save")).toBeDisabled();
@@ -329,17 +329,19 @@ describe("the video editor", () => {
       label: "English",
       isDefault: false,
     });
-    await waitFor(() => expect(screen.getAllByTestId("subtitle-track")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByTestId(/^subtitle-track-[a-z]+$/)).toHaveLength(2));
 
-    await fireEvent.press(screen.getByTestId("subtitle-default-en"));
+    await fireEvent.press(screen.getByTestId("subtitle-track-en-menu"));
+    await fireEvent.press(await screen.findByTestId("sheet-default"));
     await waitFor(() =>
       expect(calls).toContainEqual(["updateSubtitle", { subtitleId: "t2", isDefault: true }]),
     );
 
-    await fireEvent.press(screen.getByTestId("subtitle-delete-en"));
+    await fireEvent.press(screen.getByTestId("subtitle-track-en-menu"));
+    await fireEvent.press(await screen.findByTestId("sheet-delete"));
     await answerNextConfirm(true);
     await waitFor(() => expect(calls).toContainEqual(["deleteSubtitle", { subtitleId: "t2" }]));
-    await waitFor(() => expect(screen.getAllByTestId("subtitle-track")).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByTestId(/^subtitle-track-[a-z]+$/)).toHaveLength(1));
   });
 
   it("says a video that is not the person's cannot be edited, and offers a retry when the read fails", async () => {

@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { common, video } from "@tokuly/api";
 import { formatCount, videoKeys } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Heading } from "#/components/block";
 import { UserRow, useHeldChannel } from "#/components/identity";
 import { channelClient } from "./data";
 import { SubscribeButton } from "./subscribe-button";
@@ -52,9 +53,9 @@ export function RecommendedChannels() {
   if (!data?.channels.length) return null;
   return (
     <View testID="recommended-channels" className="gap-2 pt-6">
-      <Text accessibilityRole="header" className="px-4 text-lg font-black text-ink">
-        {t("subscriptions.recommended")}
-      </Text>
+      <View className="px-4">
+        <Heading>{t("subscriptions.recommended")}</Heading>
+      </View>
       <View>
         {data.channels.map((channel) => (
           <ChannelRow

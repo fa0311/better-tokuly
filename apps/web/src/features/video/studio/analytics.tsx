@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { video } from "@tokuly/api";
 import { relativeTime } from "@tokuly/core/format";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
@@ -17,6 +16,7 @@ import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SpanPicker } from "#/components/ui/span-picker";
 import { NoReport, reportDay, TopCard, useSpanDays } from "#/features/creator-studio/report";
 import { useAccountTimeZone } from "#/lib/account-time";
@@ -208,27 +208,27 @@ function TopVideo({
   if (!summary) return null;
   return (
     <li>
-      <Link
-        to="/studio/videos/$videoId"
-        params={{ videoId: summary.shortId }}
-        search={{ tab: "analytics" }}
-        className="flex items-center gap-3 rounded-2xl p-1.5 hover:bg-surface-2"
-      >
-        <span className="w-5 shrink-0 text-center text-sm font-black text-ink-faint tabular-nums">
-          {rank}
-        </span>
-        <Thumbnail video={summary} sizes={96} className="w-24 shrink-0 rounded-lg" />
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-sm leading-snug font-bold">{summary.title}</span>
-          <span className="block truncate text-xs text-ink-soft">
-            {t("card.views", {
-              count: Number(entry.views),
-              formatted: Number(entry.views).toLocaleString(language),
-            })}
-            ・{formatWatchTime(entry.watchTimeSeconds)}
-          </span>
-        </span>
-      </Link>
+      <Row
+        leading={
+          <>
+            <span className="w-5 shrink-0 text-center text-sm font-black text-ink-faint tabular-nums">
+              {rank}
+            </span>
+            <Thumbnail video={summary} sizes={96} className="w-24 shrink-0 rounded-lg" />
+          </>
+        }
+        title={summary.title}
+        twoLines
+        note={`${t("card.views", {
+          count: Number(entry.views),
+          formatted: Number(entry.views).toLocaleString(language),
+        })}・${formatWatchTime(entry.watchTimeSeconds)}`}
+        link={{
+          to: "/studio/videos/$videoId",
+          params: { videoId: summary.shortId },
+          search: { tab: "analytics" },
+        }}
+      />
     </li>
   );
 }
