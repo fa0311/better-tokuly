@@ -6,6 +6,7 @@ import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { Check, GripVertical, X } from "lucide-react";
 import { toast } from "sonner";
 import { UserLink } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -17,7 +18,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { badgeClient, useLocalized, useUserBadges } from "./api";
-import { BadgeMedal, SectionTitle, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, TitlePill, useBadgeName } from "./parts";
 
 const SHOWCASE = ["quest", "showcase"];
 
@@ -117,9 +118,9 @@ export function ShowcaseScreen() {
       }
     >
       <section aria-label={t("showcase.shown")}>
-        <SectionTitle aside={t("showcase.slots", { count: showcase.length, max: SHOWCASE_SIZE })}>
+        <Heading action={t("showcase.slots", { count: showcase.length, max: SHOWCASE_SIZE })}>
           {t("showcase.shown")}
-        </SectionTitle>
+        </Heading>
         <p className="mt-1 text-sm text-ink-soft">{t("showcase.shownHint")}</p>
         {showcase.length === 0 ? (
           <div className="mt-3 rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
@@ -164,7 +165,7 @@ export function ShowcaseScreen() {
       </section>
 
       <section aria-label={t("showcase.owned")} className="mt-7">
-        <SectionTitle>{t("showcase.owned")}</SectionTitle>
+        <Heading>{t("showcase.owned")}</Heading>
         {data.badges.length === 0 ? (
           <Nothing of="badges" />
         ) : (
@@ -209,7 +210,7 @@ export function ShowcaseScreen() {
       </section>
 
       <section aria-label={t("showcase.titles")} className="mt-7">
-        <SectionTitle>{t("showcase.titles")}</SectionTitle>
+        <Heading>{t("showcase.titles")}</Heading>
         <p className="mt-1 text-sm text-ink-soft">{t("showcase.titlesHint")}</p>
         <ChoiceGroup
           label={t("showcase.titles")}

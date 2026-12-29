@@ -191,8 +191,8 @@ function TheLink({
       <Section>
         <Row
           testID="invite-all"
-          icon={<Link2 size={20} color={colors.ink} />}
-          label={t("link.all")}
+          leading={<Link2 size={20} color={colors.ink} />}
+          title={t("link.all")}
           onPress={onAll}
         />
       </Section>

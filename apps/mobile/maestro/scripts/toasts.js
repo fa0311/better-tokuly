@@ -23,16 +23,25 @@ function signUp(prefix) {
   return { handle, token: response.accessToken, id: response.me.user.id };
 }
 
-// `me` (who the app signs in as) and four people who asked to be friends: each one accepted is a
-// toast with a button, and stays eight seconds.
+function askToBeFriends(from, to) {
+  const request = { userId: to.id, source: "FRIEND_SOURCE_HANDLE" };
+  call("tokuly.social.v1.FriendService/SendFriendRequest", request, from.token);
+}
+
+// `me` (who the app signs in as). Three friends made here have the first missions done before the app
+// is opened: what it says of those would lie over the buttons the flow presses.
 const me = signUp("me");
 output.me = me.handle;
+for (let i = 0; i < 3; i++) {
+  const friend = signUp("fr");
+  askToBeFriends(friend, me);
+  askToBeFriends(me, friend); // asking back accepts
+}
+
+// Four people who asked to be friends: each one accepted is a toast with a button, and stays
+// eight seconds.
 for (const name of ["flicked", "pulled", "pressed", "beside"]) {
   const person = signUp("fr");
-  call(
-    "tokuly.social.v1.FriendService/SendFriendRequest",
-    { userId: me.id, source: "FRIEND_SOURCE_HANDLE" },
-    person.token,
-  );
+  askToBeFriends(person, me);
   output[name] = person.handle;
 }

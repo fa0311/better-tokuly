@@ -1,6 +1,5 @@
 //! Finding rooms: live among friends, public rooms by listeners, upcoming
-//! rooms, the caller's own, popular tags, and which friends are inside
-//! something the caller could enter.
+//! rooms, the caller's own and popular tags.
 //!
 //! Nothing here shows a room its viewer may not enter: rooms of hosts on
 //! either side of a block and rooms the viewer is banned from are left
@@ -15,7 +14,7 @@ use tokuly_social::graph;
 
 use crate::{
     Spaces,
-    model::{SPACE, SpaceRow, Venue, audience, member, role, state},
+    model::{SPACE, SpaceRow, audience, state},
     render::Detail,
     rules,
 };
@@ -23,20 +22,6 @@ use crate::{
 /// Most tags [`Spaces::popular_tags`] returns.
 const MAX_POPULAR_TAGS: i64 = 50;
 const DEFAULT_POPULAR_TAGS: i64 = 20;
-
-/// A friend who is inside a room or hangout the viewer could enter.
-#[derive(Debug, Clone, PartialEq)]
-pub struct FriendInRoom {
-    pub user_id: Uuid,
-    pub venue: Venue,
-    /// The room's title or the hangout's name.
-    pub title: String,
-    /// The hangout's emoji; empty for rooms.
-    pub emoji: String,
-    /// `tokuly.spaces.v1.SpaceRole` as its number; 0 for hangouts.
-    pub role: i16,
-    pub since: Time,
-}
 
 /// The ranked position a page starts at. Rankings move while people page
 /// through them, so pages are cut by position, not by key.
@@ -50,7 +35,7 @@ impl Spaces {
     ///
     /// A friend counts when they are on stage (which everyone in the room
     /// sees anyway) or share their online status.
-    async fn rooms_with_friends(
+    pub(crate) async fn rooms_with_friends(
         &self,
         viewer: Uuid,
     ) -> AppResult<(Vec<SpaceRow>, HashMap<Uuid, Vec<(Uuid, i16, Time)>>)> {
@@ -273,77 +258,6 @@ impl Spaces {
                 space_count: spaces.min(i64::from(i32::MAX)) as i32,
                 listener_count: listeners.min(i64::from(i32::MAX)) as i32,
                 ..Default::default()
-            })
-            .collect())
-    }
-
-    /// Friends of `viewer` who are inside a room or hangout `viewer` could
-    /// enter right now: rooms first (most listeners first), then hangouts.
-    ///
-    /// In a room, a friend who hides their online status only shows while
-    /// on stage. In a hangout everyone inside shows: its members see that
-    /// anyway.
-    pub async fn friends_in_rooms(&self, viewer: Uuid) -> AppResult<Vec<FriendInRoom>> {
-        let core = &self.core;
-        let (rooms, mut friends) = self.rooms_with_friends(viewer).await?;
-        let mut found = Vec::new();
-        for room in &rooms {
-            for (user_id, role, since) in friends.remove(&room.id).unwrap_or_default() {
-                found.push(FriendInRoom {
-                    user_id,
-                    venue: Venue::Space(room.id),
-                    title: room.title.clone(),
-                    emoji: String::new(),
-                    role,
-                    since,
-                });
-            }
-        }
-        let friend_ids = graph::friend_ids(core, viewer).await?;
-        if friend_ids.is_empty() {
-            return Ok(found);
-        }
-        let in_hangouts: Vec<(Uuid, Uuid, String, String, Time)> = sqlx::query_as(
-            "SELECT pr.user_id, h.id, h.name, h.emoji, pr.joined_at
-             FROM hangout_presence pr
-             JOIN hangouts h ON h.id = pr.hangout_id
-             JOIN hangout_members mine ON mine.hangout_id = h.id AND mine.user_id = $1 AND mine.state = $2
-             WHERE pr.user_id = ANY($3)
-             ORDER BY h.inside_count DESC, h.id, pr.joined_at",
-        )
-        .bind(viewer)
-        .bind(member::MEMBER)
-        .bind(&friend_ids)
-        .fetch_all(&core.db)
-        .await?;
-        for (user_id, hangout_id, name, emoji, since) in in_hangouts {
-            found.push(FriendInRoom { user_id, venue: Venue::Hangout(hangout_id), title: name, emoji, role: 0, since });
-        }
-        Ok(found)
-    }
-
-    /// [`Self::friends_in_rooms`] as the API shows it.
-    pub(crate) async fn list_friends_in_rooms(&self, viewer: Uuid) -> AppResult<Vec<pb::FriendInRoom>> {
-        let found = self.friends_in_rooms(viewer).await?;
-        let ids: Vec<Uuid> = found.iter().map(|friend| friend.user_id).collect();
-        let people = tokuly_identity::summaries(&self.core, &ids).await?;
-        Ok(found
-            .into_iter()
-            .map(|friend| {
-                let (space_id, hangout_id) = match friend.venue {
-                    Venue::Space(id) => (id.to_string(), String::new()),
-                    Venue::Hangout(id) => (String::new(), id.to_string()),
-                };
-                pb::FriendInRoom {
-                    user: tokuly_identity::users::pick(&people, friend.user_id).into(),
-                    space_id,
-                    hangout_id,
-                    title: friend.title,
-                    emoji: friend.emoji,
-                    role: i32::from(friend.role.clamp(0, role::HOST)).into(),
-                    since: ts(friend.since),
-                    ..Default::default()
-                }
             })
             .collect())
     }

@@ -75,6 +75,12 @@ jobs:
       # No screen says "nothing here" of what it could not read.
       - run: node --test tools/ci/failed-reads-test.mjs
       - run: tools/ci/failed-reads.mjs
+      # Nobody is shown the key of a text that is in no catalogue.
+      - run: node --test tools/ci/translation-keys-test.mjs
+      - run: tools/ci/translation-keys.mjs
+      # The inside of a page is drawn with the shared row, heading, notice and progress bar.
+      - run: node --test tools/ci/page-kit-test.mjs
+      - run: tools/ci/page-kit.mjs
       # What one client can do on the server the other can, or the list says why not.
       - run: node --test tools/ci/client-calls-test.mjs
       - run: tools/ci/client-calls.mjs

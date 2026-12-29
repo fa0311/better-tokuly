@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import {
+  AccessibilityInfo,
+  AppState,
   type HostInstance,
   Platform,
   useWindowDimensions,
@@ -27,6 +29,20 @@ export { toast } from "sonner-native";
  * above all of these.
  */
 const useWindows = create<{ open: string[] }>(() => ({ open: [] }));
+
+/** How long a toast stays when nobody says otherwise. */
+const STAYS_MS = 4000;
+/**
+ * The least time the person asked the device to leave something up that waits for a press: Android's
+ * "Time to take action", in its accessibility settings. 0 where nothing is asked, and on iOS, which has
+ * no such setting.
+ */
+const useLeast = create<{ ms: number }>(() => ({ ms: 0 }));
+const readLeast = () =>
+  void AccessibilityInfo.getRecommendedTimeoutMillis(0).then((ms) => useLeast.setState({ ms }));
+
+/** How long a toast with a button stays: no shorter than the device is asked for. */
+export const staysFor = (ms = STAYS_MS) => Math.max(ms, useLeast.getState().ms);
 
 /** How far down the window what is urgent reaches, by who says so. */
 const useUrgent = create<{ ends: Record<string, number> }>(() => ({ ends: {} }));
@@ -65,6 +81,11 @@ export const windowOver = () => useWindows.getState().open.length > 0;
 /** Where toasts are drawn: once, in the root layout, clear of the status bar. */
 export function Toaster() {
   const covered = useWindowOver();
+  useEffect(() => {
+    readLeast();
+    const back = AppState.addEventListener("change", (state) => state === "active" && readLeast());
+    return () => back.remove();
+  }, []);
   return covered ? null : <Toasts />;
 }
 
@@ -116,7 +137,7 @@ function Toasts({ inSheet = false }: { inSheet?: boolean }) {
         // as on the web, and spread when tapped.
         enableStacking={inSheet}
         gap={inSheet ? 8 : undefined}
-        duration={4000}
+        duration={STAYS_MS}
         offset={!inSheet && urgent > 0 ? urgent + URGENT_GAP : undefined}
         // The toasts are laid out over this box, which has no height of its own: Android leaves
         // what lies outside its parent out of the accessibility tree. Touches pass through it.

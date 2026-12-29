@@ -113,7 +113,7 @@ async function show(item: MediaItem) {
           first
           last
           group={false}
-          onLongPress={() => {}}
+          menu={() => ({ actions: [] })}
           onReact={() => {}}
           onUnsent={() => {}}
         />

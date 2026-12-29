@@ -8,7 +8,7 @@ import {
 } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { Check, ChevronRight, Plus } from "lucide-react-native";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
@@ -70,10 +70,10 @@ function useFreeNow() {
 /**
  * The strip where it is a guest, above the conversations: one row of one height, whatever it holds
  * and while it is read, so the list under it never moves. While nobody is free it is the way to
- * say so oneself; else pills that scroll sideways, the person's own first, each friend's with its
- * "あそぼ！".
+ * say so oneself; else pills that scroll sideways, the person's own first, then what its host has to
+ * say about now (`children`), then each friend's with its "あそぼ！".
  */
-export function FreeRow() {
+export function FreeRow({ children }: { children?: ReactNode }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
@@ -83,7 +83,7 @@ export function FreeRow() {
   const { mine, statuses, now } = free;
   // One height for either state, as tall as the text the person asked for needs.
   const height = 48 * Math.max(1, useWindowDimensions().fontScale);
-  const quiet = !mine && statuses.length === 0;
+  const quiet = !mine && statuses.length === 0 && !children;
   const own = (
     <Pressable
       testID={mine ? "free-mine" : "free-set"}
@@ -128,6 +128,7 @@ export function FreeRow() {
           contentContainerClassName="gap-2 px-4"
         >
           {own}
+          {children}
           {statuses.map((status) => (
             <View
               key={status.user?.id}

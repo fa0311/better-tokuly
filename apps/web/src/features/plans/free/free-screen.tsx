@@ -14,7 +14,8 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { ListRow, Page, Skeleton } from "#/components/ui/page";
+import { Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { openDirectChat } from "#/features/chat";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -372,20 +373,16 @@ function Alerts() {
         <ul className="rounded-card bg-surface p-1.5">
           {alerts.users.map((user) => (
             <li key={user.id}>
-              <ListRow
-                leading={<Avatar user={user} size="sm" />}
-                title={nameOf({ user })}
-                trailing={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("free.alerts.remove", { name: nameOf({ user }) })}
-                    onClick={() => alerts.set.mutate({ userIds: [user.id], enabled: false })}
-                  >
-                    <X className="size-4" />
-                  </Button>
-                }
-              />
+              <Row leading={<Avatar user={user} size="sm" />} title={nameOf({ user })}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("free.alerts.remove", { name: nameOf({ user }) })}
+                  onClick={() => alerts.set.mutate({ userIds: [user.id], enabled: false })}
+                >
+                  <X className="size-4" />
+                </Button>
+              </Row>
             </li>
           ))}
         </ul>

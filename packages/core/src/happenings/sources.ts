@@ -8,7 +8,7 @@ import {
   type notes,
   plans,
   type social,
-  type spaces,
+  spaces,
   toMillis,
   wallet,
 } from "@tokuly/api";
@@ -18,6 +18,7 @@ import { kindEmoji } from "../feed/activity";
 import type { Newest } from "../identity/held";
 import { imageUrl } from "../media/image";
 import { addDays, combine } from "../plans/dates";
+import type { FriendInRoom } from "../spaces/together";
 import { storyCover } from "../stories/cache";
 import type { VoiceRoom } from "../voice";
 import { BUBBLE_POINTS } from "./layout";
@@ -268,12 +269,14 @@ export function callHappenings(call: chat.Call | undefined, viewerId: string): H
 /** A room somebody is in, by its kind and id. */
 export type Venue = Pick<VoiceRoom, "kind" | "id">;
 
-const venueOf = ({ spaceId, hangoutId }: spaces.FriendInRoom): Venue =>
-  spaceId ? { kind: "space", id: spaceId } : { kind: "hangout", id: hangoutId };
+const venueOf = ({ place }: FriendInRoom): Venue => ({
+  kind: place.kind === spaces.TogetherKind.HANGOUT ? "hangout" : "space",
+  id: place.id,
+});
 
 /** Friends inside a room or hangout the viewer is in (`inside`) or could enter: a tap leads there. */
 export function roomHappenings(
-  friends: readonly spaces.FriendInRoom[],
+  friends: readonly FriendInRoom[],
   inside: Venue | null,
 ): Happening[] {
   return friends.map((friend) => {
@@ -284,9 +287,9 @@ export function roomHappenings(
       user: friend.user,
       at: "pin",
       startedAt: toMillis(friend.since),
-      path: venue.kind === "space" ? `/spaces/${venue.id}` : `/spaces/hangouts/${venue.id}`,
-      emoji: friend.emoji || "🎧",
-      title: friend.title,
+      path: friend.place.path,
+      emoji: friend.place.emoji || "🎧",
+      title: friend.place.title,
       room: `${venue.kind}:${venue.id}`,
     };
   });
@@ -317,7 +320,7 @@ export function musicHappenings(friends: readonly social.FriendPlaying[]): Happe
 /** The calls and rooms the viewer is told of now (`LayerInput.rooms`). */
 export function openRooms(
   call: chat.Call | undefined,
-  friends: readonly spaces.FriendInRoom[],
+  friends: readonly FriendInRoom[],
   inside: Venue | null,
 ): ReadonlySet<string> {
   return new Set([

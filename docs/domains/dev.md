@@ -35,7 +35,8 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   coins in a drop ([gifts](geo.md#a-gift-in-a-drop)). Who had agreed to it is not asked again.
 - **Second scopes.** What carries location (map stories, the activity feed, `GetProfile`, nearby discovery) also needs
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
-  `ListFriendStreams` and `ListFriendsInRooms` also `social:read`; `ListFriendsPlaying` also `identity:read`, as the
+  `ListFriendStreams` and `ListTogether` also `social:read`, and `ListTogether` shows a token study rooms, watch
+  parties and group calls only with `school:read`, `video:read` and `chat:read`; `ListFriendsPlaying` also `identity:read`, as the
   profile that shows the same song.
 - **Either scope.** Leaving a space or a hangout takes `spaces:write` or `spaces:join`: whoever may enter may leave. The
   reference says that one is enough.

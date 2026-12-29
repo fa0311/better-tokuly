@@ -14,8 +14,42 @@ export default {
     friendInside: "{{name}} is in here",
     friendsInside: "{{name}} and friends are in here ({{count}})",
   },
+  start: {
+    title: "What will you do together?",
+    kind: "What will you do?",
+    action: "Start",
+    kinds: {
+      room: "Talk",
+      hangout: "Hang out",
+      study: "Study",
+      party: "Watch",
+    },
+  },
+  together: {
+    title: "Where everyone is now",
+    now: "Right now",
+    filter: "What kind of place?",
+    all: "All",
+    kinds: {
+      room: "Rooms",
+      hangout: "Hangouts",
+      study: "Study rooms",
+      party: "Watch parties",
+      call: "Group calls",
+    },
+    inside: "{{name}} is here",
+    insideMore: "{{name}} and {{count}} more are here",
+    join: "Join",
+    joinLabel: "Join “{{title}}”",
+    open: "Go back",
+    openLabel: "Go back to “{{title}}”",
+    nobody: "Nobody is together right now",
+    chip: "{{kind}}: {{name}} is there",
+    chipMore: "{{kind}}: {{name}} and {{count}} more are there",
+    threads: "Threads",
+    threadsNew: "New replies",
+  },
   discover: {
-    friends: "Rooms with your friends",
     trending: "Buzzing right now",
     upcoming: "Coming up",
     filters: "Filters",
@@ -38,7 +72,6 @@ export default {
   },
   form: {
     audienceNote: "Whoever sees it can come in, and so can anyone you invite",
-    createTitle: "Open a room",
     editTitle: "Room settings",
     title: "What's the talk about?",
     titlePlaceholder: "e.g. Pre-exam venting session",
@@ -239,7 +272,6 @@ export default {
     invitedBody: "As a member you can drop by whenever someone's in.",
   },
   hangoutForm: {
-    createTitle: "New hangout",
     editTitle: "Hangout settings",
     body: "An always-open voice room for your crew.",
     name: "Name",
@@ -252,7 +284,6 @@ export default {
     create: "Create!",
   },
   presence: {
-    title: "Friends in a room right now",
     label: "{{name}} is in “{{title}}”",
   },
   mini: {

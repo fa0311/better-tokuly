@@ -1,12 +1,10 @@
 import type { PersonRole } from "@tokuly/core/identity";
 import { router } from "expo-router";
-import { MoreHorizontal } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { IconButton } from "#/components/icon-button";
-import { useTheme } from "#/lib/theme";
+import type { SheetAction } from "#/components/action-sheet";
+import { useRowMenu } from "#/components/row";
 import { type FaceSize, UserFace } from "./face";
 import { useIdentity, useNameOf } from "./held";
 import { type IdentityProps, profileHref } from "./identity";
@@ -33,6 +31,8 @@ export interface UserRowProps extends IdentityProps {
   size?: FaceSize;
   /** `false`: the row leads nowhere (a room that a tap must not leave). */
   link?: boolean;
+  /** What a press does, for screen readers, where the row alone does not tell. */
+  hint?: string;
   /** What the row does instead of opening the profile (a choice in a picker, a conversation). */
   onPress?: () => void;
   onLongPress?: () => void;
@@ -78,6 +78,7 @@ export function UserRow({
   online,
   size = "md",
   link = true,
+  hint,
   onPress,
   onLongPress,
   onOpen,
@@ -90,24 +91,21 @@ export function UserRow({
   ...who
 }: UserRowProps) {
   const { t } = useTranslation("common");
-  const { colors } = useTheme();
   const nameOf = useNameOf();
   const identity = useIdentity(who);
-  // The sheet stays once opened, so that it can close in its own time.
-  const [menuOpen, setMenuOpen] = useState<boolean>();
+  const called = nickname || nameOf(who);
+  const rowId = testID ?? (identity?.handle ? `person-${identity.handle}` : undefined);
+  const { open, more } = useRowMenu({ menu, name: called, busy: menuBusy, testID: rowId });
   if (!identity) return null;
   const href = link ? profileHref(identity) : undefined;
-  const rowId = testID ?? (identity.handle ? `person-${identity.handle}` : undefined);
-  const called = nickname || nameOf(who);
   const suffix = [nickname && nameOf(who), detail].filter(Boolean).join(" · ") || undefined;
-  const hasMenu = typeof menu === "function" || Boolean(menu?.length);
-  const openMenu = typeof menu === "function" ? menu : () => setMenuOpen(true);
   return (
     <Pressable
       testID={rowId}
       // A row that does nothing itself leaves its controls to be found one by one.
       accessible={Boolean(choice || onPress || href)}
       accessibilityRole={choice ?? (onPress ? "button" : href ? "link" : undefined)}
+      accessibilityHint={hint}
       accessibilityState={
         choice === "radio"
           ? { selected }
@@ -115,7 +113,7 @@ export function UserRow({
             ? { checked: selected }
             : undefined
       }
-      disabled={disabled || (!onPress && !href && !hasMenu)}
+      disabled={disabled || (!onPress && !href && !more)}
       onPress={
         onPress ??
         (() => {
@@ -124,7 +122,7 @@ export function UserRow({
           router.push(href);
         })
       }
-      onLongPress={onLongPress ?? (hasMenu && !menuBusy ? openMenu : undefined)}
+      onLongPress={onLongPress ?? open}
       className={`min-h-[44px] flex-row items-center gap-3 ${
         choice
           ? `rounded-2xl px-3 py-2 ${selected ? "bg-brand-soft" : "active:bg-surface-2"}`
@@ -134,7 +132,8 @@ export function UserRow({
       {leading}
       <UserFace {...who} size={size} online={online} outlined={outlined} link={false} />
       <View className="min-w-0 flex-1">
-        <View className="min-w-0 flex-row items-center gap-1.5">
+        {/* One's own mark goes under a name it has no room beside, so that the name is not cut for it. */}
+        <View className={`min-w-0 flex-row items-center gap-x-1.5 ${you ? "flex-wrap" : ""}`}>
           <UserName {...who} nickname={nickname} link={false} />
           {you && <Text className="text-xs font-bold text-ink-faint">{t("people.you")}</Text>}
           <RoleChip personRole={personRole} />
@@ -155,24 +154,7 @@ export function UserRow({
         )}
       </View>
       {children}
-      {hasMenu && (
-        <IconButton
-          testID={rowId && `${rowId}-menu`}
-          look="bar"
-          icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
-          label={t("people.menu", { name: called })}
-          disabled={menuBusy}
-          onPress={openMenu}
-        />
-      )}
-      {Array.isArray(menu) && menuOpen !== undefined && (
-        <ActionSheet
-          visible={menuOpen}
-          title={called}
-          actions={menu}
-          onClose={() => setMenuOpen(false)}
-        />
-      )}
+      {more}
     </Pressable>
   );
 }

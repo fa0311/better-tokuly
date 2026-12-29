@@ -7,7 +7,8 @@ import { Avatar } from "#/components/ui/avatar";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { ListRow, Skeleton } from "#/components/ui/page";
+import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, messageClient } from "./api";
@@ -77,7 +78,7 @@ export function ReactionsSheet({
       ) : (
         <div className="-mx-3" data-testid="reaction-list">
           {rows.map((reaction) => (
-            <ListRow
+            <Row
               key={`${personId(reaction.user)}:${reaction.emoji}`}
               leading={<Avatar user={who(reaction.user)} size="sm" />}
               title={nameOf({ user: who(reaction.user) })}
@@ -132,11 +133,11 @@ export function ReceiptsSheet({
       ) : receipts.data && receipts.data.receipts.length > 0 ? (
         <div className="-mx-3" data-testid="receipt-list">
           {receipts.data.receipts.map((receipt) => (
-            <ListRow
+            <Row
               key={receipt.user?.id}
               leading={<Avatar user={receipt.user} size="sm" />}
               title={nameOf({ user: receipt.user })}
-              subtitle={dateTime(toMillis(receipt.readAt))}
+              note={dateTime(toMillis(receipt.readAt))}
             />
           ))}
         </div>

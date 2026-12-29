@@ -174,25 +174,23 @@ async fn rooms_with_friends_inside_are_found() {
     assert_eq!(spaces[1].friends_inside[0].id, hosting.id.to_string());
     assert!(!spaces[0].viewer.inside);
 
-    let friends_in_rooms = || async {
-        let listed: ListFriendsInRoomsResponse =
-            ctx.call("Space", "ListFriendsInRooms", &viewer, &ListFriendsInRoomsRequest::default()).await.unwrap();
-        listed.friends
+    let together = || async {
+        let listed: ListTogetherResponse =
+            ctx.call("Space", "ListTogether", &viewer, &ListTogetherRequest::default()).await.unwrap();
+        listed.places
     };
-    let friends = friends_in_rooms().await;
-    let seen: Vec<(&str, &str, Option<SpaceRole>)> = friends
+    let places = together().await;
+    let seen: Vec<(&str, &str, i32)> = places
         .iter()
-        .map(|friend| (friend.user.display_name.as_str(), friend.title.as_str(), friend.role.as_known()))
+        .map(|place| (place.people[0].user.display_name.as_str(), place.title.as_str(), place.count))
         .collect();
+    assert_eq!(seen, [("listening", "ひろば", 2), ("hosting", "なかよし", 1)], "where somebody came last leads");
     assert_eq!(
-        seen,
-        [
-            ("listening", "ひろば", Some(SpaceRole::SPACE_ROLE_LISTENER)),
-            ("hosting", "なかよし", Some(SpaceRole::SPACE_ROLE_HOST)),
-        ]
+        (places[0].id.as_str(), places[0].path.as_str()),
+        (&*public_room.id, &*format!("/spaces/{}", public_room.id))
     );
-    assert_eq!(friends[0].space_id, public_room.id);
-    assert!(friends[0].hangout_id.is_empty() && friends[0].since.is_set());
+    assert_eq!(places[0].people.len(), 1, "the host is no friend, and only friends are named");
+    assert!(places[0].people[0].friend && places[0].people[0].since.is_set() && !places[0].joined);
 
     // On stage, everyone in the room sees them anyway: no secret left to keep.
     ctx.bring_on_stage(&other_host, &hiding, &quiet_room.id).await;
@@ -201,7 +199,7 @@ async fn rooms_with_friends_inside_are_found() {
         ["しずかな部屋", "ひろば", "なかよし"],
         "equally full: the newer room leads"
     );
-    assert_eq!(friends_in_rooms().await.len(), 3);
+    assert_eq!(together().await.len(), 3);
 
     // A room the viewer cannot enter is not advertised: invited-only, or banned from.
     let _: EndSpaceResponse = ctx
@@ -230,7 +228,7 @@ async fn rooms_with_friends_inside_are_found() {
     };
     let _: RemoveParticipantResponse = ctx.call("Space", "RemoveParticipant", &other_host, &ban).await.unwrap();
     assert_eq!(titles(&among_friends().await), ["なかよし"]);
-    assert_eq!(friends_in_rooms().await.len(), 1);
+    assert_eq!(together().await.len(), 1);
 }
 
 #[tokio::test]

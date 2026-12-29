@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { Code, ConnectError, chat, create, media } from "@tokuly/api";
 import { Image } from "expo-image";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import type { LineMenuContent } from "#/components/message";
 import { said } from "#/testing/overlays";
 import { person } from "#/testing/person";
 import { testQueryClient } from "#/testing/query";
@@ -48,7 +49,7 @@ const photo = create(media.AttachmentSchema, {
   url: "https://media.test/until/1/a.webp",
 });
 
-function Talk({ shown, onMenu }: { shown: chat.Message; onMenu(): void }) {
+function Talk({ shown, onMenu }: { shown: chat.Message; onMenu(): LineMenuContent }) {
   const once = useOnceViewer();
   return (
     <>
@@ -59,7 +60,7 @@ function Talk({ shown, onMenu }: { shown: chat.Message; onMenu(): void }) {
         last
         group={false}
         once={once}
-        onLongPress={onMenu}
+        menu={onMenu}
         onReact={() => {}}
         onUnsent={() => {}}
       />
@@ -69,7 +70,7 @@ function Talk({ shown, onMenu }: { shown: chat.Message; onMenu(): void }) {
 }
 
 async function show(shown: chat.Message) {
-  const onMenu = jest.fn();
+  const onMenu = jest.fn(() => ({ actions: [] }));
   const client = testQueryClient();
   const tree = (next: chat.Message) => (
     <SafeAreaProvider

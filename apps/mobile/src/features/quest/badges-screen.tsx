@@ -9,12 +9,14 @@ import {
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { NotRead, notRead, Page } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { Sortable } from "#/components/sortable";
 import { useBadgeChoices } from "./actions";
 import { useBadgeCatalog, useLocalized, useUserBadges } from "./data";
-import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, RarityChip, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/badges`: the whole collection by family, with what the caller
@@ -41,9 +43,9 @@ export function BadgesScreen() {
   return (
     <Page testID="quest-badges-screen">
       <Card className="gap-2 p-4">
-        <Text testID="quest-badge-count" className="text-2xl font-black text-ink">
+        <Heading level={1} testID="quest-badge-count">
           {t("badges.count", { owned: data.ownedCount, total: data.totalCount })}
-        </Text>
+        </Heading>
         <View className="flex-row items-center justify-between gap-3">
           <Text className="shrink text-xs font-black text-ink-soft">{t("badges.showcase")}</Text>
           <Pressable
@@ -93,14 +95,11 @@ function Family({ family }: { family: quest.BadgeFamily }) {
   const text = useLocalized();
   return (
     <Card className="gap-1 p-4">
-      <View className="flex-row items-center justify-between gap-3">
-        <Text className="text-lg font-black text-ink">
-          {family.emoji} {text(family.name)}
-        </Text>
-        <Text className="text-sm font-black text-ink-soft">
-          {t("badges.familyCount", { owned: family.ownedCount, total: family.badges.length })}
-        </Text>
-      </View>
+      <Heading
+        action={t("badges.familyCount", { owned: family.ownedCount, total: family.badges.length })}
+      >
+        {`${family.emoji} ${text(family.name)}`}
+      </Heading>
       {badgeLines(family.badges).map((line) => (
         <Line key={line[0]?.key} line={line} />
       ))}
@@ -120,6 +119,7 @@ function Line({ line }: { line: quest.Badge[] }) {
   const counted = next.target > 0n && !next.owned;
   const name = text(next.name) || t("badges.secretName");
   return (
+    // Drawn by hand: every tier in it is a control of its own.
     <View className="flex-row items-center gap-3 py-2">
       <View className="flex-row gap-1.5">
         {line.map((badge) => (

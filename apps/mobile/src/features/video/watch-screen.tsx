@@ -9,6 +9,7 @@ import {
   positionAfterReplacement,
   startPosition,
   UpNextCountdown,
+  videoChoice,
   videoKeys,
 } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
@@ -26,6 +27,7 @@ import { UserFace, UserName, useHeldChannel, useNameOf } from "#/components/iden
 import { Gone, NotRead, notRead } from "#/components/page";
 import { VideoStage } from "#/components/video-stage";
 import { CommentsSheet } from "#/features/comments";
+import { startTogether } from "#/features/create/store";
 import {
   CommentAction,
   ContentActions,
@@ -44,8 +46,7 @@ import { useTheme } from "#/lib/theme";
 import { useBeingChecked } from "#/lib/withheld";
 import { useCaptions, useStreams } from "./captions";
 import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./data";
-import { Chapters, Description, LinkedText } from "./description";
-import { StartPartySheet } from "./party/start-sheet";
+import { Chapters, Description } from "./description";
 import { usePlaybackReport } from "./playback";
 import { useReplacedFile } from "./replaced";
 import { openSaveSheet } from "./save-sheet";
@@ -107,7 +108,6 @@ function Watch({
   const [time, setTime] = useState(0);
   const [ended, setEnded] = useState(false);
   const [comments, setComments] = useState(false);
-  const [party, setParty] = useState(false);
   const [source] = useState(() => (params.list ? TrafficSource.PLAYLIST : sourceOf(params.via)));
 
   // The owner may replace the file while it plays: the new one goes on from where this one was.
@@ -255,7 +255,22 @@ function Watch({
           item={item}
           videoId={videoId}
           onComments={() => setComments(true)}
-          onParty={() => setParty(true)}
+          onParty={() =>
+            startTogether({
+              kind: "party",
+              party: {
+                video: videoChoice(summary),
+                playlistId: params.list,
+                position: () => {
+                  try {
+                    return Math.min(player.currentTime, Math.max(0, summary.durationSeconds - 1));
+                  } catch {
+                    return 0;
+                  }
+                },
+              },
+            })
+          }
         />
 
         <Description item={item} onSeek={seek} />
@@ -289,32 +304,16 @@ function Watch({
         subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
         visible={comments}
         onClose={() => setComments(false)}
-        playing={{ currentTime: () => player.currentTime, seekTo: seek }}
-        defaultChannelId={isOwner ? summary.channel?.id : undefined}
-        // A time in a comment (`3:15`) jumps the player there.
-        renderText={(text) => (
-          <LinkedText
-            text={text}
-            onSeek={(seconds) => {
-              setComments(false);
-              seek(seconds);
-            }}
-            className="text-base text-ink"
-          />
-        )}
-      />
-      <StartPartySheet
-        visible={party}
-        onClose={() => setParty(false)}
-        video={summary}
-        playlistId={params.list}
-        position={() => {
-          try {
-            return player.currentTime;
-          } catch {
-            return 0;
-          }
+        subjectAuthor={{ channel: summary.channel }}
+        // A time in a comment (`3:15`) jumps the player there, with the comments out of its way.
+        playing={{
+          currentTime: () => player.currentTime,
+          seekTo: (seconds) => {
+            setComments(false);
+            seek(seconds);
+          },
         }}
+        defaultChannelId={isOwner ? summary.channel?.id : undefined}
       />
     </SafeAreaView>
   );

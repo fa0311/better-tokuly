@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
-import { toast } from "#/components/toast";
+import { staysFor, toast } from "#/components/toast";
 import { reportFreshFix } from "#/features/map/fresh-fix";
 import { useLocations } from "#/features/map/locations-store";
 import { errorMessage } from "#/lib/errors";
@@ -33,6 +33,7 @@ export function NearbyCard() {
 
   const offerRetry = (message: string) =>
     toast.error(message, {
+      duration: staysFor(),
       action: { label: t("common:actions.retry"), onClick: () => void start() },
     });
   const unverified = (problem: ClaimProblem) => offerRetry(te(problem));

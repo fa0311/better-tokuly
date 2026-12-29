@@ -77,7 +77,7 @@ const row = (text: string, kind = chat.ConversationKind.DIRECT) =>
     />,
   );
 
-const onMenu = jest.fn();
+const onMenu = jest.fn(() => ({ actions: [] }));
 const bubble = (message: chat.Message) =>
   show(
     <MessageBubble
@@ -86,7 +86,7 @@ const bubble = (message: chat.Message) =>
       first
       last
       group={false}
-      onLongPress={onMenu}
+      menu={onMenu}
       onReact={() => {}}
       onUnsent={() => {}}
     />,

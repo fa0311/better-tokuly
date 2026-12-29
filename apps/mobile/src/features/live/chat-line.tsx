@@ -4,8 +4,9 @@ import { canMention, chatTextParts, tierByLevel } from "@tokuly/core/live";
 import { router } from "expo-router";
 import { Swords } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { profileHref, UserFace, UserName, useIdentity, useNameOf } from "#/components/identity";
+import { type LineMenuContent, MessageLine } from "#/components/message";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 
 const { ChatMessageKind, ChatRole } = live;
@@ -142,7 +143,7 @@ function MessageText({ text, selfHandle }: { text: string; selfHandle?: string }
 
 /**
  * One line of the live chat: a message, a stamp, a gift or something the
- * server announces. A long press opens what can be done with it; a tap on
+ * server announces. A tap on
  * the name starts a reply, a long press on it or a tap on the face opens the profile.
  */
 export function ChatLine({
@@ -150,14 +151,15 @@ export function ChatLine({
   tiers,
   selfHandle,
   onMention,
-  onMore,
+  menu,
 }: {
   message: live.ChatMessage;
   tiers: live.GiftTier[];
   /** The reader's handle in lower case, to mark lines that mention them. */
   selfHandle?: string;
   onMention?(message: live.ChatMessage): void;
-  onMore?(message: live.ChatMessage): void;
+  /** What can be done with it; unset where nothing can (a replay). */
+  menu?(): LineMenuContent;
 }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
@@ -181,37 +183,30 @@ export function ChatLine({
     );
   }
 
-  if (message.kind === ChatMessageKind.GIFT)
-    return (
-      <Pressable
-        testID="chat-line"
-        onLongPress={onMore && (() => onMore(message))}
-        className="px-3 py-1.5"
-      >
-        <GiftBubble message={message} tiers={tiers} />
-      </Pressable>
-    );
-
-  const stamp = message.stamp;
+  const { stamp } = message;
+  // A gift is a card of its own, with who gave it on it.
+  const gift = message.kind === ChatMessageKind.GIFT;
   return (
-    <Pressable
+    <MessageLine
+      look="stream"
       testID="chat-line"
-      onLongPress={onMore && (() => onMore(message))}
-      className="flex-row items-start gap-2 px-3 py-1"
+      menuTestID="chat-line-more"
+      className={gift ? "py-1.5" : undefined}
+      face={!gift && <UserFace testID="chat-author-face" author={message.author} size="xs" />}
+      name={!gift && <AuthorName message={message} onMention={onMention} />}
+      menu={menu}
     >
-      <UserFace testID="chat-author-face" author={message.author} size="xs" />
-      <View className="min-w-0 flex-1">
-        <AuthorName message={message} onMention={onMention} />
-        {message.kind === ChatMessageKind.STAMP ? (
-          stamp && (stamp.imageUrl || stamp.animationUrl) ? (
-            <SentStamp stamp={stamp} size={72} onLongPress={onMore && (() => onMore(message))} />
-          ) : (
-            <Text className="text-sm text-ink-faint">{t("chat.stampGone")}</Text>
-          )
-        ) : (
+      {(press) =>
+        gift ? (
+          <GiftBubble message={message} tiers={tiers} />
+        ) : message.kind !== ChatMessageKind.STAMP ? (
           <MessageText text={message.text} selfHandle={selfHandle} />
-        )}
-      </View>
-    </Pressable>
+        ) : stamp && (stamp.imageUrl || stamp.animationUrl) ? (
+          <SentStamp stamp={stamp} size={72} onLongPress={press} />
+        ) : (
+          <Text className="text-sm text-ink-faint">{t("chat.stampGone")}</Text>
+        )
+      }
+    </MessageLine>
   );
 }

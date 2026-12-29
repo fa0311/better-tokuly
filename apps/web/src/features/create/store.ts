@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useEffectEvent } from "react";
 import { create } from "zustand";
 import { openHere } from "#/features/here";
 import { type ComposeContext, openCompose } from "#/features/notes/compose-store";
+import type { Starting } from "./start";
 
 /** What a page is about, for what is made from it: at most one of these. */
 export interface PageSubject extends Pick<MeNow, "here" | "group" | "community"> {
@@ -26,6 +27,8 @@ interface CreateStore {
   anchor: HTMLElement | null;
   /** The form that is open. */
   form?: FormOver;
+  /** The form that starts being together is open, with this chosen. */
+  starting?: Starting;
   /** What the page was about when it was pressed. */
   subject: PageSubject;
 }

@@ -28,6 +28,10 @@ describe("list previews", () => {
     expect(previewText(message({ text: "おはよ", sender: account(ME) }), TO, true)).toBe(
       "あなた: おはよ",
     );
+    const gone = account("aoi", "", { deleted: true });
+    expect(previewText(message({ text: "おはよ", sender: gone }), TO, true)).toBe(
+      "退会したユーザー: おはよ",
+    );
     expect(previewText(undefined, TO, false)).toBe("");
   });
 

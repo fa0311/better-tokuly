@@ -43,9 +43,9 @@ export function SecurityScreen() {
       <Section>
         <Row
           testID="security-device"
-          icon={<MonitorSmartphone size={20} color={colors.ink} />}
-          label={t("security.device.linkTitle")}
-          hint={t("security.device.linkHint")}
+          leading={<MonitorSmartphone size={20} color={colors.ink} />}
+          title={t("security.device.linkTitle")}
+          note={t("security.device.linkHint")}
           onPress={() => router.push("/settings/device-login")}
         />
       </Section>

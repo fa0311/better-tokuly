@@ -165,6 +165,9 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
 - CI's emulator has its animations off, so the app runs as for somebody who wants reduced motion: nothing plays by
   itself. A flow about something that moves is run both ways before it is merged; without animations, inside
   `android.sh use`: `adb shell settings put global animator_duration_scale 0` (and back to `1` after).
+- A development build is too slow for a flow about a toast while it stays (`toasts.yaml`). The app leaves a toast with a
+  button up as long as the device is asked to (Android's "Time to take action"), so such a flow is run with that raised; its header
+  has the command.
 - The CI build logs every tap the app takes (`EXPO_PUBLIC_TOUCH_LOG=1`, `src/lib/touch-log.ts`)
   and keeps the device's logcat, so a tap that seems lost shows how far it got.
 - Against the development client (`DEV_CLIENT_URL`, [`linux.md`](../agents/environments/linux.md#emulator-vm-gpu))
@@ -344,7 +347,7 @@ repository; jobs stay isolated per runner.
 
 | Workflow | Triggers | Checks |
 |---|---|---|
-| `quick.yml` | every pull request | `tools/ci/doc-links.py`, the format and lint of the web, the packages and the app, `tools/ci/client-calls.mjs` (and its test), the tests of the shared strings (`packages/i18n`: one nobody reads fails), the backend's format and lock file, `tools/ci/unified-features.sh`, the lists of API packages (`crates/proto/tests/proto/features.rs`, compiled alone), `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/api-version.py` (and its test), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`, `tools/ci/backend-image-files.py`, `tools/ci/npx-versions.sh`: seconds, the checks that catch a broken tree |
+| `quick.yml` | every pull request | `tools/ci/doc-links.py`, the format and lint of the web, the packages and the app, `tools/ci/client-calls.mjs`, `tools/ci/failed-reads.mjs` and `tools/ci/translation-keys.mjs` (each with its test), the tests of the shared strings (`packages/i18n`: one nobody reads fails), the backend's format and lock file, `tools/ci/unified-features.sh`, the lists of API packages (`crates/proto/tests/proto/features.rs`, compiled alone), `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/api-version.py` (and its test), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`, `tools/ci/backend-image-files.py`, `tools/ci/npx-versions.sh`: seconds, the checks that catch a broken tree |
 | `quick-web.yml` | pull requests that touch what the web is built from | the type check of the web and the client packages, the packages' unit tests, the web's build, startup size and unit tests: about two minutes |
 | `quick-mobile.yml` | pull requests that touch what the app is built from | the app's type check and component tests: under five minutes |
 | `ci.yml` | nightly, push to `rc/**`, manual (the SDK jobs only when asked) | everything: `buf lint`/`build`, `cargo fmt`/`clippy`/`check`, backend tests (binaries built once, split across runners; our libraries come from sccache where their inputs did not change, written by `main`, read by other branches), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/doc-links.py`, `tools/ci/env-example.sh`, the migration upgrade check, web, packages, mobile and Studio lint, typecheck, tests and build, workflow lint (zizmor) |

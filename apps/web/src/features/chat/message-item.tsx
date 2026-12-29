@@ -10,30 +10,13 @@ import {
   type MessageAbilities,
   personId,
 } from "@tokuly/core/chat";
-import {
-  CircleAlert,
-  Copy,
-  CornerUpLeft,
-  CornerUpRight,
-  Eye,
-  Flag,
-  Languages,
-  MoreHorizontal,
-  Pencil,
-  Pin,
-  PinOff,
-  RotateCw,
-  SmilePlus,
-  Square,
-  Trash2,
-} from "lucide-react";
+import { CircleAlert, Pin, RotateCw, SmilePlus, Square } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { ContextActions, Menu, type MenuAction } from "#/components/ui/menu";
+import { copyLine, type LineAction, MessageLine } from "#/components/message";
 import { Spinner } from "#/components/ui/spinner";
 import { StampImage } from "#/features/stamps";
-import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -54,11 +37,10 @@ import {
   ReplyQuote,
   TextMessage,
 } from "./message-content";
-import { MessageLine } from "./message-line";
+import { MessageWords } from "./message-words";
 import { useMessageActions } from "./messages";
 import { CallCard, SystemLine } from "./notice-rows";
 import { discard, retry, send, useOutgoing } from "./outbox";
-import { useHover } from "./parts";
 import { MessagePoll } from "./poll";
 import { PovReplyFooter, PovRequestCard } from "./pov";
 import { clock } from "./text";
@@ -106,12 +88,12 @@ function useReaders(conversation: chat.Conversation, message: chat.Message, myId
   });
 }
 
-/** The actions on a message, as menu entries (the same in the hover bar's menu and the long-press menu). */
-function useMessageMenu(
+/** What this talk lets the viewer do to the message. */
+function useMessageActionsOf(
   message: chat.Message,
   can: MessageAbilities,
   pending: PendingState | undefined,
-): MenuAction[] {
+): LineAction[] {
   const { t } = useTranslation("chat");
   const context = useConversationContext();
   const actions = useMessageActions();
@@ -120,91 +102,45 @@ function useMessageMenu(
   const { has: assists } = useFeature("assistEnabled");
   if (pending) return [];
   const own = personId(message.sender) === context.me.id;
-  const entries: MenuAction[] = [];
-  const guarded = (work: () => Promise<void>) => () =>
-    void work().catch((error) => toast.error(errorMessage(error)));
-
-  if (can.reply)
-    entries.push({
-      label: t("message.reply"),
-      icon: <CornerUpLeft />,
-      onSelect: () => context.reply(message),
-    });
-  if (can.copy)
-    entries.push({
-      label: t("message.copy"),
-      icon: <Copy />,
-      onSelect: guarded(async () => {
-        await copyAndSay(message.text);
-      }),
-    });
-  if (can.edit)
-    entries.push({
-      label: t("message.edit"),
-      icon: <Pencil />,
-      onSelect: () => context.edit(message),
-    });
-  if (can.forward)
-    entries.push({
-      label: t("message.forward"),
-      icon: <CornerUpRight />,
-      onSelect: () => context.forward(message),
-    });
-  if (can.pin)
-    entries.push(
-      message.pinned
-        ? {
-            label: t("message.unpin"),
-            icon: <PinOff />,
-            onSelect: guarded(() => actions.pin(message, false)),
-          }
-        : {
-            label: t("message.pin"),
-            icon: <Pin />,
-            onSelect: guarded(() => actions.pin(message, true)),
-          },
-    );
-  if (can.translate && assists) {
-    const notYet = assists === "unknown" && !translated ? t("toast.featureUnknown") : undefined;
-    entries.push({
-      label: translated ? t("assist.hideTranslation") : t("assist.translate"),
-      icon: <Languages />,
-      refused: notYet,
-      onSelect: () => (notYet ? void explain(notYet) : toggleTranslation(message)),
-    });
-  }
-  if (
+  const pin = (pinned: boolean) => () =>
+    void actions.pin(message, pinned).catch((error) => toast.error(errorMessage(error)));
+  const notYet = assists === "unknown" && !translated ? t("toast.featureUnknown") : undefined;
+  const offered: (LineAction | false)[] = [
+    can.reply && { key: "reply", onSelect: () => context.reply(message) },
+    ...(can.copy ? copyLine(message.text) : []),
+    can.edit && { key: "edit", onSelect: () => context.edit(message) },
+    can.forward && { key: "forward", onSelect: () => context.forward(message) },
+    can.pin && {
+      key: message.pinned ? "unpin" : "pin",
+      onSelect: pin(!message.pinned),
+    },
+    can.translate &&
+      Boolean(assists) && {
+        key: translated ? "hideTranslation" : "translate",
+        refused: notYet,
+        onSelect: () => (notYet ? void explain(notYet) : toggleTranslation(message)),
+      },
     own &&
-    isGroup(context.conversation) &&
-    !isAnonymous(context.conversation) &&
-    !message.deleted
-  )
-    entries.push({
-      label: t("message.readBy"),
-      icon: <Eye />,
-      onSelect: () => context.showReceipts(message),
-    });
-  // Who reacted in a secret talk is only on the devices; the server's list is empty.
-  if (message.reactions.length > 0 && !message.encrypted)
-    entries.push({
-      label: t("message.reactions"),
-      icon: <SmilePlus />,
-      onSelect: () => context.showReactions(message),
-    });
-  if (!own && !message.deleted && message.sender && message.kind !== chat.MessageKind.ENCRYPTED)
-    entries.push({
-      label: t("message.report"),
-      icon: <Flag />,
-      onSelect: () => context.report(message),
-    });
-  if (can.delete)
-    entries.push({
+      isGroup(context.conversation) &&
+      !isAnonymous(context.conversation) &&
+      !message.deleted && { key: "readBy", onSelect: () => context.showReceipts(message) },
+    // Who reacted in a secret talk is only on the devices; the server's list is empty.
+    message.reactions.length > 0 &&
+      !message.encrypted && { key: "reactions", onSelect: () => context.showReactions(message) },
+    !own &&
+      !message.deleted &&
+      Boolean(message.sender) &&
+      message.kind !== chat.MessageKind.ENCRYPTED && {
+        key: "report",
+        onSelect: () => context.report(message),
+      },
+    can.delete && {
+      key: "delete",
       label: t("message.delete"),
-      icon: <Trash2 />,
-      danger: true,
       onSelect: () => context.remove(message),
-    });
-  return entries;
+    },
+  ];
+  return offered.filter((action) => action !== false);
 }
 
 function BubbleRow({
@@ -222,18 +158,17 @@ function BubbleRow({
   const context = useConversationContext();
   const { conversation, me, who } = context;
   const sender = who(message.sender);
-  const actions = useMessageActions();
-  const hover = useHover();
+  const reactions = useMessageActions();
   const own = personId(message.sender) === me.id;
   const tone = own ? "own" : "other";
   const group = isGroup(conversation);
   const can = useAbilities(message);
-  const menu = useMessageMenu(message, can, pending);
+  const actions = useMessageActionsOf(message, can, pending);
   const readers = useReaders(conversation, message, me.id);
   const canReact = !pending && can.react;
 
   const react = (emoji: string) => {
-    actions.react(message, emoji).catch((error) => toast.error(errorMessage(error)));
+    reactions.react(message, emoji).catch((error) => toast.error(errorMessage(error)));
   };
   const quick = canReact
     ? {
@@ -255,139 +190,54 @@ function BubbleRow({
       }
     : undefined;
 
-  const about = {
-    title: own ? t("people.you") : nameOf({ user: sender }),
-    description: <MessageLine message={message} />,
-  };
-
   return (
-    <div
-      className={cn(
-        "flex gap-2 px-3 transition-colors duration-700",
-        own && "flex-row-reverse",
-        row.first ? "pt-2.5" : "pt-0.5",
-        highlighted && "bg-brand-soft",
-      )}
+    <MessageLine
+      look="bubble"
+      own={own}
+      lit={highlighted}
+      className={cn("px-3", row.first ? "pt-2.5" : "pt-0.5")}
       data-message-id={message.id}
       data-testid="message"
       data-own={own || undefined}
       data-pending={pending?.status}
-    >
-      {!own && (
-        <div className="w-8 shrink-0">
-          {/* Own layout, not UserRow or UserByline: a chat bubble keeps a column for the face and names the sender only on a group's first message. */}
-          {row.first && sender && <UserFace user={sender} size="sm" />}
-        </div>
-      )}
-      <div
-        className={cn(
-          "flex min-w-0 max-w-[80%] flex-col md:max-w-[70%]",
-          own ? "items-end" : "items-start",
-        )}
-      >
-        {group && !own && row.first && (
-          <span className="flex max-w-full items-center gap-1 px-1 pb-0.5 text-xs font-bold text-ink-soft">
-            <UserName user={sender} />
-          </span>
-        )}
-        <div
-          className={cn(
-            "group/bubble relative flex max-w-full items-end gap-1.5",
-            own && "flex-row-reverse",
-          )}
-        >
-          <ContextActions {...about} actions={menu} quick={quick}>
-            <div className="min-w-0 max-w-full" aria-busy={isBeingWritten(message) || undefined}>
-              <Bubble
-                message={message}
-                tone={tone}
-                last={row.last}
-                onOpenLocation={onOpenLocation}
-              />
-            </div>
-          </ContextActions>
-          <Meta
-            message={message}
-            pending={pending}
-            own={own}
-            group={group}
-            readers={readers}
-            show={row.last}
-          />
-          {hover && (quick || menu.length > 0) && (
-            <div
-              className={cn(
-                // Just above the bubble (touching it, so the pointer can travel there), never over its text.
-                // Hidden but laid out, and kept while its menu is open: the menu is placed at its button,
-                // which a `display: none` would put at the corner of the screen once the pointer is in the menu.
-                "sticker-sm invisible absolute bottom-[calc(100%-0.25rem)] z-10 flex items-center rounded-full bg-surface p-0.5 group-focus-within/bubble:visible group-hover/bubble:visible has-[[data-popup-open]]:visible",
-                own ? "right-2" : "left-2",
-              )}
-            >
-              {canReact &&
-                context.quickReactions.slice(0, 3).map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    aria-label={t("message.reactWith", { emoji })}
-                    onClick={() => react(emoji)}
-                    className="grid size-8 place-items-center rounded-full text-lg transition-transform hover:scale-125"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              {canReact && (
-                <button
-                  type="button"
-                  aria-label={t("message.moreReactions")}
-                  onClick={() => context.pickReaction(message)}
-                  className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-                >
-                  <SmilePlus className="size-[18px]" />
-                </button>
-              )}
-              {!pending && can.reply && (
-                <button
-                  type="button"
-                  aria-label={t("message.reply")}
-                  onClick={() => context.reply(message)}
-                  className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-                >
-                  <CornerUpLeft className="size-[18px]" />
-                </button>
-              )}
-              {menu.length > 0 && (
-                <Menu
-                  {...about}
-                  align={own ? "end" : "start"}
-                  actions={menu}
-                  trigger={
-                    <button
-                      type="button"
-                      aria-label={t("message.more")}
-                      className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-                    >
-                      <MoreHorizontal className="size-[18px]" />
-                    </button>
-                  }
-                />
-              )}
-            </div>
-          )}
-        </div>
-        {message.reactions.length > 0 && (
+      face={own ? undefined : row.first && sender ? <UserFace user={sender} size="sm" /> : null}
+      name={group && !own && row.first && <UserName user={sender} />}
+      actions={actions}
+      quick={quick}
+      menuTitle={own ? t("people.you") : nameOf({ user: sender })}
+      menuDescription={<MessageWords message={message} />}
+      beside={
+        <Meta
+          message={message}
+          pending={pending}
+          own={own}
+          group={group}
+          readers={readers}
+          show={row.last}
+        />
+      }
+      foot={
+        message.reactions.length > 0 && (
           <Reactions message={message} canReact={canReact} onReact={react} />
-        )}
-        {message.aiMessagesLeftOut && (
-          <p className="mt-1 px-1 text-xs text-ink-soft" data-testid="bot-left-out">
-            {t("bot.leftOut")}
-          </p>
-        )}
-        <BotMemoryLine message={message} />
-        {!isBeingWritten(message) && <TranslationBlock message={message} tone={tone} />}
-        {pending?.status === "failed" && <FailedLine message={message} error={pending.error} />}
+        )
+      }
+      under={
+        <>
+          {message.aiMessagesLeftOut && (
+            <p className="mt-1 px-1 text-xs text-ink-soft" data-testid="bot-left-out">
+              {t("bot.leftOut")}
+            </p>
+          )}
+          <BotMemoryLine message={message} />
+          {!isBeingWritten(message) && <TranslationBlock message={message} tone={tone} />}
+          {pending?.status === "failed" && <FailedLine message={message} error={pending.error} />}
+        </>
+      }
+    >
+      <div aria-busy={isBeingWritten(message) || undefined}>
+        <Bubble message={message} tone={tone} last={row.last} onOpenLocation={onOpenLocation} />
       </div>
-    </div>
+    </MessageLine>
   );
 }
 

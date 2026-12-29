@@ -14,8 +14,6 @@
 //!
 //! # For other domains
 //!
-//! - [`Spaces::friends_in_rooms`] — friends of a user who are inside a room
-//!   or hangout that user could enter (friend lists, the map).
 //! - [`events`] — the payloads of the `spaces.*` domain events.
 //! - [`Spaces::http_routes`] — the LiveKit webhook endpoint, to be merged
 //!   into the API's HTTP router.
@@ -66,11 +64,11 @@ mod rooms;
 mod rules;
 mod space_svc;
 mod subjects;
+mod together;
 mod webhook;
 mod workers;
 
 pub use config::SpacesConfig;
-pub use discovery::FriendInRoom;
 pub use model::Venue;
 pub use notices::{KIND_HANGOUT_JOINED, KIND_INVITED, KIND_REMINDER, KIND_STARTED};
 pub use presence::Reconciled;

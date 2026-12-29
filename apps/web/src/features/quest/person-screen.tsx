@@ -1,21 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { identity, type quest, toMillis } from "@tokuly/api";
-import { messageTo } from "@tokuly/core/actions";
 import { profileQuery } from "@tokuly/core/profile";
-import { formatDay, streakRuns, streakStatus } from "@tokuly/core/quest";
-import { EyeOff, MessageCircle } from "lucide-react";
+import { formatDay, streakRuns } from "@tokuly/core/quest";
+import { EyeOff } from "lucide-react";
 import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
+import { Heading } from "#/components/ui/block";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { type BackTarget, Page, Skeleton } from "#/components/ui/page";
-import { openDirectChat } from "#/features/chat";
 import { useAccountNow, useAccountTimeZone, zonedDate } from "#/lib/account-time";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized, useQuestProfile, useUserBadges } from "./api";
-import { BadgeMedal, LevelPill, SectionTitle, TitlePill, useBadgeName } from "./parts";
+import { FriendStreak } from "./friend-streak";
+import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
 
 /**
  * The page is opened from rankings, badges, profiles and leaderboards alike: "back" returns to
@@ -32,7 +32,6 @@ export function PersonScreen({ handle }: { handle: string }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("quest");
   const text = useLocalized();
-  const zone = useAccountTimeZone();
   const { ms: now } = useAccountNow(60_000);
   // The same query the profile page uses: coming from there, the person is already known.
   const person = useQuery(profileQuery(profileClient, handle));
@@ -62,7 +61,6 @@ export function PersonScreen({ handle }: { handle: string }) {
 
   const title = text(shown.title?.text);
   const streak = shown.streak;
-  const status = streak ? streakStatus(streak, now, zone) : "none";
   const showcaseKeys = new Set(shown.showcase.map((badge) => badge.key));
   const others = (badges.data?.badges ?? []).filter((badge) => !showcaseKeys.has(badge.key));
   const seesAll = isSelf || isFriend;
@@ -89,10 +87,9 @@ export function PersonScreen({ handle }: { handle: string }) {
         </div>
 
         {shown.hidden ? (
-          <p className="mt-4 flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
-            <EyeOff className="size-4 shrink-0" />
+          <Notice icon={<EyeOff />} className="mt-4">
             {t("person.hidden", { name: nameOf({ user }) })}
-          </p>
+          </Notice>
         ) : (
           <p className="mt-4 text-sm font-bold text-ink-soft">
             {t("person.badgeCount", { count: shown.badgeCount })}
@@ -117,38 +114,12 @@ export function PersonScreen({ handle }: { handle: string }) {
         )}
       </section>
 
-      {streak && streakRuns(streak) && (
-        <section
-          aria-label={t("person.streak")}
-          className="sticker mt-5 flex items-center gap-3 rounded-card bg-surface p-4"
-        >
-          <span className="text-4xl leading-none" aria-hidden>
-            {status === "expiring" ? "⌛" : "🔥"}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="font-black">{t("person.streakDays", { count: streak.days })}</p>
-            <p className="text-sm font-bold text-ink-soft">
-              {t(`streaks.status.${status === "expiring" ? "expiringSoon" : status}`, {
-                name: nameOf({ user }),
-              })}
-            </p>
-          </div>
-          {messageTo(user, streak.reach, "web") && (
-            <Button
-              size="sm"
-              icon={<MessageCircle className="size-4" />}
-              onClick={() => void openDirectChat(user.id)}
-            >
-              {t("streaks.message")}
-            </Button>
-          )}
-        </section>
-      )}
+      {streakRuns(streak) && <FriendStreak className="mt-5" streak={streak} now={now} />}
 
       {!shown.hidden && (
         <>
           <section aria-label={t("person.showcase")} className="mt-7">
-            <SectionTitle>{t("person.showcase")}</SectionTitle>
+            <Heading>{t("person.showcase")}</Heading>
             {shown.showcase.length === 0 ? (
               <p className="mt-2 text-sm font-bold text-ink-soft">
                 {isSelf ? t("badges.showcaseEmpty") : t("person.showcaseEmpty")}
@@ -160,7 +131,7 @@ export function PersonScreen({ handle }: { handle: string }) {
 
           {seesAll && badges.isLoadingError && (
             <section aria-label={t("person.allBadges")} className="mt-7">
-              <SectionTitle aside={t("person.onlyFriends")}>{t("person.allBadges")}</SectionTitle>
+              <Heading action={t("person.onlyFriends")}>{t("person.allBadges")}</Heading>
               <div className="mt-3">
                 <NotRead query={badges} namespace="quest" compact />
               </div>
@@ -168,7 +139,7 @@ export function PersonScreen({ handle }: { handle: string }) {
           )}
           {seesAll && others.length > 0 && (
             <section aria-label={t("person.allBadges")} className="mt-7">
-              <SectionTitle aside={t("person.onlyFriends")}>{t("person.allBadges")}</SectionTitle>
+              <Heading action={t("person.onlyFriends")}>{t("person.allBadges")}</Heading>
               <BadgeGrid badges={others} dated />
             </section>
           )}

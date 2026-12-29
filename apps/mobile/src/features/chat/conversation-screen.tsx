@@ -23,22 +23,14 @@ import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { router } from "expo-router";
 import {
   Camera,
-  Copy,
   Eye,
-  Flag,
-  Forward,
   Images,
   Info,
-  Languages,
   MoreVertical,
-  Pencil,
   Phone,
   Pin,
-  PinOff,
-  Reply,
   RotateCw,
   Search,
-  SmilePlus,
   Timer,
   Trash2,
   Video,
@@ -54,6 +46,7 @@ import { IconButton } from "#/components/icon-button";
 import { UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { ListRow } from "#/components/list-row";
+import { copyLine, type LineAction, type LineMenuContent, LineMenus } from "#/components/message";
 import { OfflineLine, useOnline } from "#/components/offline-note";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
@@ -69,9 +62,9 @@ import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppActive } from "#/lib/app-state";
-import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { useNowUntil } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
+import { useJoinAsked } from "#/lib/join-asked";
 import { realtime } from "#/lib/realtime";
 import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -452,6 +445,9 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
   const [choosing, setChoosing] = useState(false);
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
   const uncallable = isSecret(conversation) || isAnonymous(conversation);
+  useJoinAsked(running?.id ?? "", accepted && !inCall, () => {
+    if (running) void joinCall(queryClient, running);
+  });
   if (!calls || !canWrite(conversation) || !accepted || uncallable) return null;
   return (
     <>
@@ -588,7 +584,6 @@ function Open({
     rows.findIndex((row) => row.type === "message" && row.message.id === messageId);
   const [replyTo, setReplyTo] = useState<chat.Message | null>(null);
   const [editing, setEditing] = useState<chat.Message | null>(null);
-  const [menuFor, setMenuFor] = useState<chat.Message | null>(null);
   const [unsent, setUnsent] = useState<Outgoing | null>(null);
   // What the message sheet opens: each is a sheet of its own, about one message.
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
@@ -747,61 +742,29 @@ function Open({
       accepted,
       editWindowSeconds,
     });
-  const abilities = menuFor ? abilitiesFor(menuFor) : null;
-  const icon = (Icon: typeof Pin, danger = false) => (
-    <Icon size={20} color={danger ? colors.danger : colors.ink} />
-  );
-  const actions: SheetAction[] = [];
-  if (menuFor && abilities) {
-    const message = menuFor;
-    if (abilities.reply)
-      actions.push({
-        key: "reply",
-        label: t("message.reply"),
-        icon: icon(Reply),
-        onPress: () => setReplyTo(message),
-      });
-    if (abilities.copy && canCopy())
-      actions.push({
-        key: "copy",
-        label: t("message.copy"),
-        icon: icon(Copy),
-        onPress: () => void copyAndSay(message.text),
-      });
-    if (abilities.translate && assists) {
-      const shown = translated.has(message.id);
-      const notYet = assists === "unknown" && !shown ? t("toast.featureUnknown") : undefined;
-      actions.push({
-        key: "translate",
-        label: shown ? t("assist.hideTranslation") : t("assist.translate"),
-        icon: icon(Languages),
-        refused: notYet,
-        onPress: () => {
-          if (notYet) explain(notYet);
-          else if (shown) showTranslation(message.id, false);
-          else void translate(message);
+  /** What this talk lets the viewer do to a message. */
+  const menuOf = (message: chat.Message): LineMenuContent => {
+    const can = abilitiesFor(message);
+    const own = personId(message.sender) === me.id;
+    const shown = translated.has(message.id);
+    const notYet = assists === "unknown" && !shown ? t("toast.featureUnknown") : undefined;
+    const offered: (LineAction | false)[] = [
+      can.reply && { key: "reply", onPress: () => setReplyTo(message) },
+      ...(can.copy ? copyLine(message.text) : []),
+      can.translate &&
+        Boolean(assists) && {
+          key: shown ? "hideTranslation" : "translate",
+          refused: notYet,
+          onPress: () => {
+            if (notYet) explain(notYet);
+            else if (shown) showTranslation(message.id, false);
+            else void translate(message);
+          },
         },
-      });
-    }
-    if (abilities.edit)
-      actions.push({
-        key: "edit",
-        label: t("message.edit"),
-        icon: icon(Pencil),
-        onPress: () => setEditing(message),
-      });
-    if (abilities.forward)
-      actions.push({
-        key: "forward",
-        label: t("message.forward"),
-        icon: icon(Forward),
-        onPress: () => setForwarding(message),
-      });
-    if (abilities.pin)
-      actions.push({
-        key: "pin",
-        label: message.pinned ? t("message.unpin") : t("message.pin"),
-        icon: icon(message.pinned ? PinOff : Pin),
+      can.edit && { key: "edit", onPress: () => setEditing(message) },
+      can.forward && { key: "forward", onPress: () => setForwarding(message) },
+      can.pin && {
+        key: message.pinned ? "unpin" : "pin",
         onPress: () =>
           void run(
             asAccount(() => pinMessage(queryClient, message, !message.pinned)).then((answer) => {
@@ -809,49 +772,56 @@ function Open({
                 say(CHAT_ANSWERS, message.pinned ? "toast.unpinned" : "toast.pinned");
             }),
           ),
-      });
-    const own = personId(message.sender) === me.id;
-    if (own && group && !anonymous && !message.deleted)
-      actions.push({
-        key: "read-by",
-        label: t("message.readBy"),
-        icon: icon(Eye),
-        onPress: () => setReceiptsOf(message),
-      });
-    // Who reacted in a secret talk is only on the devices; the server's list is empty.
-    if (message.reactions.length > 0 && !message.encrypted)
-      actions.push({
-        key: "reactions",
-        label: t("message.reactions"),
-        icon: icon(SmilePlus),
-        onPress: () => setReactionsOf(message),
-      });
-    if (!own && !message.deleted && message.sender && message.kind !== chat.MessageKind.ENCRYPTED)
-      actions.push({
-        key: "report",
-        label: t("message.report"),
-        icon: icon(Flag),
-        onPress: () => setReporting(message),
-      });
-    if (abilities.delete)
-      actions.push({
+      },
+      own &&
+        group &&
+        !anonymous &&
+        !message.deleted && { key: "readBy", onPress: () => setReceiptsOf(message) },
+      // Who reacted in a secret talk is only on the devices; the server's list is empty.
+      message.reactions.length > 0 &&
+        !message.encrypted && { key: "reactions", onPress: () => setReactionsOf(message) },
+      !own &&
+        !message.deleted &&
+        Boolean(message.sender) &&
+        message.kind !== chat.MessageKind.ENCRYPTED && {
+          key: "report",
+          onPress: () => setReporting(message),
+        },
+      can.delete && {
         key: "delete",
         label: t("message.delete"),
-        icon: icon(Trash2, true),
-        destructive: true,
         onPress: () =>
           void confirm({
             title: t("message.deleteTitle"),
-            description:
-              personId(message.sender) === me.id
-                ? t("message.deleteLead")
-                : t("message.deleteOthersLead"),
+            description: own ? t("message.deleteLead") : t("message.deleteOthersLead"),
             confirmLabel: t("message.delete"),
             danger: true,
             onConfirm: () => void run(deleteMessage(queryClient, message)),
           }),
-      });
-  }
+      },
+    ];
+    return {
+      actions: offered.filter((action) => action !== false),
+      quick: can.react
+        ? (close) => (
+            <QuickReactions
+              offer={MESSAGE_EMOJI}
+              selected={ownReactions(message)}
+              label={(emoji) => t("message.reactWith", { emoji })}
+              onPick={(emoji) => {
+                close();
+                recordEmojiUse([emoji]);
+                void run(toggleReaction(queryClient, message, emoji));
+              }}
+              onMore={() => {
+                setReactingTo(message);
+                close();
+              }}
+            />
+          )
+        : undefined,
+    };
+  };
 
   const renderRow = ({ item }: { item: Row }) => {
     switch (item.type) {
@@ -892,7 +862,7 @@ function Open({
               canCallAgain={
                 canCall && (isGroup(conversation) || Boolean(conversation.viewer?.reach?.calls))
               }
-              onLongPress={() => setMenuFor(item.message)}
+              menu={() => menuOf(item.message)}
               onReact={(emoji) => void run(toggleReaction(queryClient, item.message, emoji))}
               onShowReactions={
                 item.message.encrypted ? undefined : () => setReactionsOf(item.message)
@@ -963,36 +933,38 @@ function Open({
               />
             ) : (
               <>
-                <FlashList
-                  ref={list}
-                  testID="message-list"
-                  inverted
-                  // Android turns an inverted list all the way round, its bar to the left edge.
-                  showsVerticalScrollIndicator={Platform.OS !== "android"}
-                  // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
-                  keyboardShouldPersistTaps="handled"
-                  data={rows}
-                  CellRendererComponent={ListRow}
-                  keyExtractor={(row) => row.key}
-                  getItemType={(row) => row.type}
-                  renderItem={renderRow}
-                  // Rows are drawn anew when these change.
-                  extraData={`${marked ?? ""} ${once.opening ?? ""}`}
-                  // At the newest message what arrives pushes the others up; further up, and on the
-                  // way back from the history, what is on screen stays where it is.
-                  maintainVisibleContentPosition={{ disabled: atEnd && !window.hasNewer }}
-                  onLoad={() => void opening.place()}
-                  onStartReached={placed ? window.loadNewer : undefined}
-                  onStartReachedThreshold={0.5}
-                  onEndReached={placed ? window.loadOlder : undefined}
-                  onEndReachedThreshold={0.5}
-                  onScroll={(event) => setAtEnd(event.nativeEvent.contentOffset.y <= AT_END_PX)}
-                  scrollEventThrottle={100}
-                  onScrollEndDrag={closeRooms}
-                  onMomentumScrollEnd={closeRooms}
-                  ListHeaderComponent={<View className="h-3" />}
-                  ListFooterComponent={window.hasOlder ? <Spinner /> : <View className="h-3" />}
-                />
+                <LineMenus>
+                  <FlashList
+                    ref={list}
+                    testID="message-list"
+                    inverted
+                    // Android turns an inverted list all the way round, its bar to the left edge.
+                    showsVerticalScrollIndicator={Platform.OS !== "android"}
+                    // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
+                    keyboardShouldPersistTaps="handled"
+                    data={rows}
+                    CellRendererComponent={ListRow}
+                    keyExtractor={(row) => row.key}
+                    getItemType={(row) => row.type}
+                    renderItem={renderRow}
+                    // Rows are drawn anew when these change.
+                    extraData={`${marked ?? ""} ${once.opening ?? ""}`}
+                    // At the newest message what arrives pushes the others up; further up, and on the
+                    // way back from the history, what is on screen stays where it is.
+                    maintainVisibleContentPosition={{ disabled: atEnd && !window.hasNewer }}
+                    onLoad={() => void opening.place()}
+                    onStartReached={placed ? window.loadNewer : undefined}
+                    onStartReachedThreshold={0.5}
+                    onEndReached={placed ? window.loadOlder : undefined}
+                    onEndReachedThreshold={0.5}
+                    onScroll={(event) => setAtEnd(event.nativeEvent.contentOffset.y <= AT_END_PX)}
+                    scrollEventThrottle={100}
+                    onScrollEndDrag={closeRooms}
+                    onMomentumScrollEnd={closeRooms}
+                    ListHeaderComponent={<View className="h-3" />}
+                    ListFooterComponent={window.hasOlder ? <Spinner /> : <View className="h-3" />}
+                  />
+                </LineMenus>
                 {!placed && (
                   <View className="absolute inset-0 bg-bg">
                     <Spinner />
@@ -1069,13 +1041,13 @@ function Open({
             {
               key: "retry",
               label: t("message.retry"),
-              icon: icon(RotateCw),
+              icon: <RotateCw size={20} color={colors.ink} />,
               onPress: () => unsent && retry(queryClient, unsent),
             },
             {
               key: "discard",
               label: t("message.discard"),
-              icon: icon(Trash2, true),
+              icon: <Trash2 size={20} color={colors.danger} />,
               destructive: true,
               onPress: () => unsent && discard(unsent),
             },
@@ -1084,25 +1056,6 @@ function Open({
         />
         {summary.sheet}
         {once.node}
-        <ActionSheet visible={menuFor !== null} actions={actions} onClose={() => setMenuFor(null)}>
-          {abilities?.react && menuFor && (
-            <QuickReactions
-              offer={MESSAGE_EMOJI}
-              selected={ownReactions(menuFor)}
-              label={(emoji) => t("message.reactWith", { emoji })}
-              onPick={(emoji) => {
-                const message = menuFor;
-                setMenuFor(null);
-                recordEmojiUse([emoji]);
-                void run(toggleReaction(queryClient, message, emoji));
-              }}
-              onMore={() => {
-                setReactingTo(menuFor);
-                setMenuFor(null);
-              }}
-            />
-          )}
-        </ActionSheet>
         <EmojiPicker
           visible={reactingTo !== null}
           once

@@ -86,6 +86,7 @@ mod shown;
 mod signals;
 mod state;
 mod subjects;
+mod together;
 mod view_once;
 mod workers;
 
@@ -167,6 +168,7 @@ impl Chat {
         chat.register_texts();
         chat.register_lookups_before();
         chat.register_jobs();
+        chat.core.together.register(Arc::new(chat.clone()));
         Ok(chat)
     }
 

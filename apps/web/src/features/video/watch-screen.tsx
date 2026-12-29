@@ -9,6 +9,7 @@ import {
   rateVideo,
   startPosition,
   UpNextCountdown,
+  videoChoice,
   type WatchSearch,
 } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
@@ -21,6 +22,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { BackRow, FloatingBack, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { CommentThread } from "#/features/comments";
+import { startTogether } from "#/features/create/start";
 import {
   CommentAction,
   ContentActions,
@@ -37,7 +39,6 @@ import { useBeingChecked } from "#/lib/withheld";
 import { feedClient, playbackAgain, playlistClient, useVideo, videoClient, videoKeys } from "./api";
 import { audienceNote, Description } from "./description";
 import { formatCount } from "./format";
-import { StartPartyDialog } from "./party/start-party";
 import { takeTrafficSource, usePlaybackSession } from "./playback-session";
 import { type PlayerHandle, VideoPlayer } from "./player/player";
 import { PlaylistQueue, usePlaylistQueue } from "./playlists/queue";
@@ -80,7 +81,6 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
     () => typeof window !== "undefined" && window.localStorage.getItem(THEATRE_KEY) === "1",
   );
   const checking = useBeingChecked(item?.studio?.assetId, Boolean(item?.studio));
-  const [partyOpen, setPartyOpen] = useState(false);
   const [source] = useState(takeTrafficSource);
   const currentTime = useCurrentTime(player);
 
@@ -268,7 +268,20 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
               <Actions
                 item={item}
                 videoId={videoId}
-                onParty={() => setPartyOpen(true)}
+                onParty={() =>
+                  startTogether({
+                    kind: "party",
+                    party: {
+                      video: videoChoice(summary),
+                      playlistId: search.list,
+                      position: () =>
+                        Math.min(
+                          player.current?.currentTime() ?? 0,
+                          Math.max(0, summary.durationSeconds - 1),
+                        ),
+                    },
+                  })
+                }
                 onComments={() =>
                   document
                     .getElementById("video-comments")
@@ -338,14 +351,6 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
           )}
         </aside>
       </div>
-
-      <StartPartyDialog
-        open={partyOpen}
-        onOpenChange={setPartyOpen}
-        video={summary}
-        playlistId={search.list}
-        position={() => player.current?.currentTime() ?? 0}
-      />
     </Scroller>
   );
 }

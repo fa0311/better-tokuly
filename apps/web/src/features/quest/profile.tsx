@@ -3,6 +3,7 @@ import { localized, profileQuest } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
+import { Heading } from "#/components/ui/block";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
@@ -42,7 +43,7 @@ function QuestStatus({ profile, user, isSelf }: ProfileSectionProps) {
           className="sticker-sm inline-flex h-7 items-center gap-1 rounded-full bg-surface px-2.5 text-xs font-black"
         >
           <span aria-hidden>{expiring ? "⌛" : "🔥"}</span>
-          {t(expiring ? "profile.streakExpiring" : "profile.streak", { count: days })}
+          {t(expiring ? "profile.streakExpiring" : "common:streak.days", { count: days })}
         </Link>
       )}
     </div>
@@ -61,17 +62,20 @@ function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
       aria-label={t("profile.showcase")}
       className="sticker mt-5 rounded-card bg-surface p-4"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="font-black">{t("profile.showcase")}</h2>
-        <Link
-          to={isSelf ? "/quest/showcase" : "/quest/u/$handle"}
-          params={isSelf ? undefined : { handle: user.handle }}
-          className="inline-flex items-center text-sm font-black text-brand"
-        >
-          {isSelf ? t("profile.edit") : t("profile.more")}
-          <ChevronRight className="size-4" />
-        </Link>
-      </div>
+      <Heading
+        action={
+          <Link
+            to={isSelf ? "/quest/showcase" : "/quest/u/$handle"}
+            params={isSelf ? undefined : { handle: user.handle }}
+            className="inline-flex items-center text-sm font-black text-brand"
+          >
+            {isSelf ? t("profile.edit") : t("profile.more")}
+            <ChevronRight className="size-4" />
+          </Link>
+        }
+      >
+        {t("profile.showcase")}
+      </Heading>
       {/* The empty one has the room of a row: the first badge, which arrives by itself, moves nothing. */}
       {badges.length === 0 ? (
         <p className="mt-3 flex min-h-25 items-center text-sm font-bold text-ink-soft">

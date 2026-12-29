@@ -90,6 +90,30 @@ export default {
   choose: { order: "並び順", show: "しぼりこみ", period: "期間" },
   /** The spans numbers are read over, in the same words wherever there are numbers (docs/develop/ui.md). */
   span: { "7d": "7日間", "30d": "30日間", "90d": "90日間", "12m": "12か月", all: "ぜんぶ" },
+  /** How long is left until something ends. */
+  remaining: { days: "あと{{count}}日", hours: "あと{{count}}時間", minutes: "あと{{count}}分" },
+  /** Rankings of people, in the same words wherever there is one (docs/develop/ui.md). */
+  ranking: {
+    among: "だれと",
+    circles: { friends: "ともだち", everyone: "みんな" },
+    periods: { week: "今週", season: "シーズン", allTime: "ぜんぶ" },
+    dates: "{{from}} 〜 {{to}}",
+    datesOf: "{{period}}（{{dates}}）",
+    earlier: "前の期間",
+    later: "次の期間",
+    place: "{{rank}}位",
+    all: "ぜんぶの順位を見る",
+    addFriends: "ともだちを追加",
+  },
+  /** Days in a row, in the same words wherever they are counted (docs/develop/ui.md). */
+  streak: {
+    days: "{{count}}日連続",
+    daysUnit: "日連続",
+    best: "さいこう記録 {{count}}日",
+    done: "きょうのぶんはOK!",
+    ends: "とぎれるまで{{left}}",
+    endsSoon: "もうすぐ消えちゃう！{{left}}",
+  },
   /** Writing a message, in the same words in every kind of room (docs/develop/ui.md). */
   composer: {
     add: "追加する",

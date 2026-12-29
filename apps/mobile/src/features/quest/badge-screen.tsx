@@ -12,16 +12,18 @@ import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { router, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserRow } from "#/components/identity";
 import { NotRead, notRead, Page } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useBadgeChoices } from "./actions";
 import { useBadge, useLocalized, useUserBadges } from "./data";
-import { BadgeMedal, ProgressBar, RarityChip, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, RarityChip, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/badges/<key>`: one badge — how it is earned, how rare it is, how
@@ -67,9 +69,9 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
       <Stack.Screen options={{ title: name }} />
       <Card className="items-center gap-3 px-5 pt-8 pb-6">
         <BadgeMedal badge={badge} size="xl" />
-        <Text testID="quest-badge-name" className="text-center text-2xl font-black text-ink">
+        <Heading level={1} centered testID="quest-badge-name">
           {name}
-        </Text>
+        </Heading>
         <View className="flex-row flex-wrap items-center justify-center gap-2">
           {tier && (
             <View className="rounded-full bg-surface-2 px-2.5 py-0.5">
@@ -164,7 +166,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
       </Card>
 
       <View className="gap-2">
-        <Text className="px-1 text-lg font-black text-ink">{t("badge.friends")}</Text>
+        <Heading>{t("badge.friends")}</Heading>
         {data.friendOwnerCount === 0 ? (
           <Text className="px-1 text-sm font-bold text-ink-soft">
             {badge.owned ? t("badge.friendsNoneOwned") : t("badge.friendsNone")}

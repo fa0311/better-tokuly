@@ -8,6 +8,7 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("#/lib/realtime", () => ({ realtime: jest.fn() }));
 jest.mock("#/components/toast", () => ({
   toast: Object.assign(jest.fn(), { success: jest.fn(), error: jest.fn() }),
+  staysFor: (ms: number) => ms,
 }));
 
 const clip = (status: live.ClipStatus) =>

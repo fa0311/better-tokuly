@@ -11,7 +11,7 @@ import {
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useLocalSearchParams, useNavigation } from "expo-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { toast } from "#/components/toast";
+import { staysFor, toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -90,7 +90,7 @@ export function useMapSubject({
         (error) => {
           if (asked.current !== subject) return;
           toast.error(errorMessage(error, { namespace: "map" }), {
-            duration: STEP_SHOWN_MS,
+            duration: staysFor(STEP_SHOWN_MS),
             action: {
               label: i18n.t("common:actions.retry"),
               // Unless another was asked for, or the map was left, since.

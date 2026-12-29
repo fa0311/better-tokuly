@@ -40,6 +40,7 @@ import { roomInviteClient } from "#/features/invites/client";
 import { DevicesDialog, unblockAudio, useVoice, useVoices, voice } from "#/features/voice";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -112,6 +113,12 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [entering, setEntering] = useState(false);
+  const enter = async () => {
+    setEntering(true);
+    await enterHangout(queryClient, hangout);
+    setEntering(false);
+  };
+  useJoinAsked(hangoutId, viewer?.state === State.MEMBER && !active, () => void enter());
 
   const next = useNextStep(AFTER.hangoutMade, { invite: () => setSheet("invite") });
   useJustMade(
@@ -348,11 +355,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
                 size="lg"
                 icon={<DoorOpen className="size-5" />}
                 loading={entering}
-                onClick={async () => {
-                  setEntering(true);
-                  await enterHangout(queryClient, hangout);
-                  setEntering(false);
-                }}
+                onClick={() => void enter()}
                 data-testid="join-hangout"
               >
                 {t(inside.length > 0 ? "hangout.join" : "hangout.joinFirst")}

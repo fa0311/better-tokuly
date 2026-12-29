@@ -2,15 +2,17 @@ import { Link } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
 import { fraction, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized, useProgress } from "./api";
 import { Missions } from "./missions";
-import { ProgressBar, SectionTitle, TitlePill } from "./parts";
+import { TitlePill } from "./parts";
 
 /**
  * `/quest`: where a player stands (level, XP, title), what gives XP today
@@ -154,8 +156,8 @@ function TodaySources() {
   );
   return (
     <section aria-label={t("sources.title")}>
-      <SectionTitle
-        aside={
+      <Heading
+        action={
           <Link to="/quest/xp" className="inline-flex items-center text-brand">
             {t("sources.howTo")}
             <ChevronRight className="size-4" />
@@ -163,7 +165,7 @@ function TodaySources() {
         }
       >
         {t("sources.title")}
-      </SectionTitle>
+      </Heading>
       <ul className="sticker mt-3 grid gap-x-5 gap-y-3 rounded-card bg-surface p-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
         {sources.map((item) => (
           <SourceRow key={item.source?.key} item={item} />
@@ -200,7 +202,8 @@ function SourceRow({ item }: { item: quest.SourceProgress }) {
       </div>
       {cap > 0 && (
         <ProgressBar
-          className="mt-1 h-2 border-0 bg-surface-3"
+          thin
+          className="mt-1"
           value={fraction(item.xpToday, cap)}
           label={t("sources.bar", { name })}
           valueText={value}

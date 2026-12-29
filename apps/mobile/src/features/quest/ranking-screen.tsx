@@ -1,33 +1,37 @@
-import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { type quest, toMillis } from "@tokuly/api";
 import {
-  boardRows,
   chosenBoard,
   formatDay,
   PERIOD_KEY,
   type PeriodKey,
   questKeys,
   rankingQueries,
-  rankMark,
   seasonStanding,
 } from "@tokuly/core/quest";
+import { rankingDates } from "@tokuly/core/ranking";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button } from "#/components/button";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
-import { ChoiceChips } from "#/components/choice-chips";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
+import { type RankedPerson, RankingList, RankingPicker } from "#/components/ranking";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
-import { sticker, useTheme } from "#/lib/theme";
+import { useRemainingText } from "#/lib/remaining";
 import { leaderboardClient, useLocalized } from "./data";
-import { BadgeMedal, LevelPill, TitlePill, useBadgeName, useRemainingText } from "./parts";
+import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/ranking`: the running season (a calendar month of XP among
@@ -63,7 +67,7 @@ export function RankingScreen() {
       >
         <SeasonCard />
         <View className="gap-3">
-          <Text className="px-1 text-lg font-black text-ink">{t("ranking.boards")}</Text>
+          <Heading>{t("ranking.boards")}</Heading>
           {notRead(boards) ? (
             <NotRead query={boards} namespace="quest" />
           ) : !chosen ? (
@@ -82,18 +86,13 @@ export function RankingScreen() {
                   setPeriodKey(undefined);
                 }}
               />
-              {chosen.board.periods.length > 1 && (
-                <ChoiceChips
-                  testID="ranking-period"
-                  label={t("common:choose.period")}
-                  options={chosen.board.periods.map((item) => ({
-                    value: PERIOD_KEY[item],
-                    label: t(`ranking.periods.${PERIOD_KEY[item]}`),
-                  }))}
-                  value={PERIOD_KEY[chosen.period]}
-                  onChange={setPeriodKey}
-                />
-              )}
+              <RankingPicker
+                periods={{
+                  of: chosen.board.periods.map((item) => PERIOD_KEY[item]),
+                  value: PERIOD_KEY[chosen.period],
+                  onChange: setPeriodKey,
+                }}
+              />
               <Board board={chosen.board} period={chosen.period} />
             </>
           )}
@@ -106,92 +105,58 @@ export function RankingScreen() {
 
 /** One board for one period: the player and their friends, and the player below the top when they are not in it. */
 function Board({ board, period }: { board: quest.Leaderboard; period: quest.LeaderboardPeriod }) {
-  const { t, i18n } = useTranslation("quest");
-  const { colors } = useTheme();
-  const text = useLocalized();
-  const query = useQuery(rankingQueries.board(leaderboardClient, board.key, period));
-  const data = query.data;
-  const unit = text(board.unit);
-  const { rows, gap, lonely } = boardRows(data);
-  return (
-    <View
-      testID="ranking-board"
-      className="gap-1 rounded-card bg-surface p-2"
-      style={sticker(colors, "sm")}
-    >
-      {data?.periodStart && data.periodEnd && (
-        <Text className="px-3 pt-1.5 pb-1 text-xs font-bold text-ink-faint">
-          {t("ranking.range", {
-            from: formatDay(data.periodStart, i18n.language),
-            to: formatDay(data.periodEnd, i18n.language),
-          })}
-        </Text>
-      )}
-      {notRead(query) ? (
-        <NotRead query={query} namespace="quest" compact />
-      ) : rows.length === 0 ? (
-        <Nothing of="questRanking" />
-      ) : (
-        rows.map((entry, index) => (
-          <View key={entry.user?.id ?? entry.rank}>
-            {gap && index === rows.length - 1 && (
-              <Text className="py-1 text-center text-ink-faint">⋯</Text>
-            )}
-            <EntryRow entry={entry} unit={unit} />
-          </View>
-        ))
-      )}
-      {lonely && (
-        <View className="m-1 flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3">
-          <Text className="text-2xl">👯</Text>
-          <Text className="flex-1 text-sm font-bold text-ink-soft">{t("ranking.lonely")}</Text>
-          <Button size="sm" variant="lime" onPress={() => router.push("/add-friend")}>
-            {t("ranking.addFriends")}
-          </Button>
-        </View>
-      )}
-    </View>
-  );
-}
-
-function EntryRow({ entry, unit }: { entry: quest.LeaderboardEntry; unit: string }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("quest");
+  const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
-  const title = text(entry.title?.text);
-  const ranked = entry.rank > 0;
-  const user = entry.user;
-  return (
-    <Pressable
-      testID={entry.me ? "ranking-me" : `ranking-${user?.handle}`}
-      accessibilityLabel={t("ranking.rowLabel", {
-        name: nameOf({ user }),
-        rank: entry.rank,
-        value: Number(entry.value).toLocaleString(),
-        unit,
-      })}
-      disabled={!user}
-      onPress={() => user && router.push(`/quest/u/${user.handle}`)}
-      className={`flex-row items-center gap-3 rounded-2xl px-2 py-2 ${entry.me ? "bg-brand-soft" : ""}`}
-    >
-      <Text className="w-8 text-center text-lg font-black text-ink">{rankMark(entry.rank)}</Text>
-      <UserFace link={false} user={user} size="sm" />
-      <View className="flex-1 gap-1">
-        <UserName link={false} user={user} />
-        <View className="flex-row flex-wrap items-center gap-1">
+  const read = useQuery({
+    ...rankingQueries.board(leaderboardClient, board.key, period),
+    placeholderData: keepPreviousData,
+  });
+  const { data } = read;
+  const person = (entry: quest.LeaderboardEntry): RankedPerson => {
+    const { user, rank, me } = entry;
+    const title = text(entry.title?.text);
+    return {
+      user,
+      rank,
+      me,
+      value: rank > 0 ? Number(entry.value).toLocaleString() : t("ranking.unranked"),
+      unit: rank > 0 ? text(board.unit) : undefined,
+      note: (
+        <View className="flex-row flex-wrap items-center gap-1 pt-0.5">
           <LevelPill level={entry.level} />
           {title ? <TitlePill title={title} /> : null}
-          {entry.me && (
-            <Text className="overflow-hidden rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-black text-on-brand">
-              {t("ranking.you")}
-            </Text>
-          )}
         </View>
-      </View>
-      <Text className="font-black text-ink">
-        {ranked ? `${Number(entry.value).toLocaleString()} ${unit}` : t("ranking.unranked")}
-      </Text>
-    </Pressable>
+      ),
+      ...(user && !user.deleted
+        ? {
+            onOpen: () => router.push(`/quest/u/${user.handle}`),
+            opens: t("profile.open", { name: nameOf({ user }) }),
+          }
+        : {}),
+    };
+  };
+  return (
+    <RankingList
+      label={text(board.name)}
+      read={read}
+      namespace="quest"
+      entries={data?.entries.map(person)}
+      mine={data?.me && person(data.me)}
+      waiting={read.isPlaceholderData}
+      dates={
+        data?.periodStart && data.periodEnd
+          ? {
+              text: t(
+                "common:ranking.dates",
+                rankingDates(data.periodStart, data.periodEnd, i18n.language),
+              ),
+            }
+          : undefined
+      }
+      empty={<Nothing of="questRanking" />}
+      invite={t("ranking.lonely")}
+    />
   );
 }
 
@@ -221,6 +186,7 @@ function SeasonCard() {
   ];
   return (
     <Card testID="quest-season" className="overflow-hidden">
+      {/* Drawn by hand: the head of the season's card, on its colour. */}
       <View className="flex-row items-center gap-4 bg-brand p-5">
         {season.badge && (
           <Pressable
@@ -272,49 +238,44 @@ function SeasonCard() {
 /** How earlier seasons ended. */
 function SeasonResults() {
   const { t } = useTranslation("quest");
-  const { colors } = useTheme();
   const text = useLocalized();
   const query = useInfiniteQuery(rankingQueries.seasonResults(leaderboardClient));
   const seasons = query.data?.pages.flatMap((page) => page.seasons) ?? [];
   if (query.isLoadingError)
     return (
       <View className="gap-3">
-        <Text className="px-1 text-lg font-black text-ink">{t("season.past")}</Text>
+        <Heading>{t("season.past")}</Heading>
         <NotRead query={query} namespace="quest" compact />
       </View>
     );
   if (seasons.length === 0) return null;
   return (
     <View className="gap-3">
-      <Text className="px-1 text-lg font-black text-ink">{t("season.past")}</Text>
-      <View className="rounded-card bg-surface px-4" style={sticker(colors, "sm")}>
-        {seasons.map((season, index) => (
-          <View
+      <Heading>{t("season.past")}</Heading>
+      <Section>
+        {seasons.map((season) => (
+          <Row
             key={season.id}
-            className={`flex-row items-center gap-3 py-3 ${index > 0 ? "border-t-2 border-line" : ""}`}
-          >
-            {season.badge && <BadgeMedal badge={season.badge} owned={season.badgeWon} size="sm" />}
-            <View className="flex-1">
-              <Text numberOfLines={1} className="font-black text-ink">
-                {text(season.name)}
+            leading={
+              season.badge && <BadgeMedal badge={season.badge} owned={season.badgeWon} size="sm" />
+            }
+            title={text(season.name)}
+            note={[
+              t("xp.amount", { xp: Number(season.xp).toLocaleString() }),
+              season.badgeWon ? t("season.won") : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            trailing={
+              <Text className="font-black text-ink">
+                {season.rank > 0
+                  ? t("season.rankOf", { rank: season.rank, size: season.groupSize })
+                  : "–"}
               </Text>
-              <Text className="text-xs font-bold text-ink-faint">
-                {[
-                  t("xp.amount", { xp: Number(season.xp).toLocaleString() }),
-                  season.badgeWon ? t("season.won") : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </Text>
-            </View>
-            <Text className="font-black text-ink">
-              {season.rank > 0
-                ? t("season.rankOf", { rank: season.rank, size: season.groupSize })
-                : "–"}
-            </Text>
-          </View>
+            }
+          />
         ))}
-      </View>
+      </Section>
       <LoadMore button query={query} />
     </View>
   );

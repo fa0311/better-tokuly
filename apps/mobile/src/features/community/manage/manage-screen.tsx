@@ -108,9 +108,9 @@ function Menu({ community: c }: { community: community.Community }) {
           <Row
             key={id}
             testID={`manage-${id}`}
-            icon={<Icon size={20} color={colors.ink} />}
-            label={t(`manage.${id}.title`)}
-            hint={t(`manage.${id}.lead`)}
+            leading={<Icon size={20} color={colors.ink} />}
+            title={t(`manage.${id}.title`)}
+            note={t(`manage.${id}.lead`)}
             badge={count && c.viewer ? count(c.viewer) : undefined}
             onPress={() => router.push(`/g/${c.handle}/manage/${id}` as never)}
           />

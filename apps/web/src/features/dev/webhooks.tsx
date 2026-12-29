@@ -15,7 +15,8 @@ import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -248,10 +249,10 @@ export function WebhooksScreen({ botId }: { botId: string }) {
           <ul>
             {webhooks.data.map((webhook) => (
               <li key={webhook.id}>
-                <ListRow
+                <Row
                   onClick={() => open(webhook.id)}
                   title={<span className="font-mono text-sm">{shownAddress(webhook.url)}</span>}
-                  subtitle={
+                  note={
                     webhook.description ||
                     t("webhooks.eventCount", { count: webhook.eventTypes.length })
                   }
@@ -632,10 +633,10 @@ function DeliveryLog({ webhookId, onOpen }: { webhookId: string; onOpen(id: stri
               const last = delivery.attempts.at(-1);
               return (
                 <li key={delivery.id}>
-                  <ListRow
+                  <Row
                     onClick={() => onOpen(delivery.id)}
                     title={<span className="font-mono text-sm">{delivery.eventType}</span>}
-                    subtitle={
+                    note={
                       <>
                         <Ago at={delivery.createdAt} />
                         {last && ` · ${attemptText(last)}`}

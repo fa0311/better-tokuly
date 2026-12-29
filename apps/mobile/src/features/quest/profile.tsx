@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
@@ -46,7 +47,7 @@ function QuestCard({ profile, user, isSelf }: ProfileSectionProps) {
         <View className="rounded-full bg-surface-2 px-2.5 py-0.5">
           <Text className="text-xs font-black text-ink">
             {read.streakExpiring ? "⌛ " : "🔥 "}
-            {t(read.streakExpiring ? "profile.streakExpiring" : "profile.streak", {
+            {t(read.streakExpiring ? "profile.streakExpiring" : "common:streak.days", {
               count: read.streakDays,
             })}
           </Text>
@@ -70,15 +71,20 @@ function QuestCard({ profile, user, isSelf }: ProfileSectionProps) {
             testID="quest-profile-badges"
             accessibilityRole="button"
             onPress={() => router.push(isSelf ? "/quest/showcase" : `/quest/u/${user.handle}`)}
-            className="flex-row items-center justify-between"
           >
-            <Text className="font-black text-ink">{t("profile.showcase")}</Text>
-            <View className="flex-row items-center">
-              <Text className="text-sm font-black text-brand">
-                {isSelf ? t("profile.edit") : t("profile.more")}
-              </Text>
-              <ChevronRight size={16} color={colors.brand} />
-            </View>
+            <Heading
+              level={3}
+              action={
+                <View className="flex-row items-center">
+                  <Text className="text-sm font-black text-brand">
+                    {isSelf ? t("profile.edit") : t("profile.more")}
+                  </Text>
+                  <ChevronRight size={16} color={colors.brand} />
+                </View>
+              }
+            >
+              {t("profile.showcase")}
+            </Heading>
           </Pressable>
           {/* The empty one has the room of a row: the first badge, which arrives by itself, moves nothing. */}
           {read.showcase.length === 0 ? (

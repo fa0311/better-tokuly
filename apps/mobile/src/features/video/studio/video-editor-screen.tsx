@@ -591,11 +591,11 @@ function PublishSheet({
                   <Section lead={t("studio.publish.atHint")}>
                     <Row
                       testID="publish-date"
-                      label={t("studio.publish.at")}
-                      hint={day}
+                      title={t("studio.publish.at")}
+                      note={day}
                       onPress={() => setPicking("date")}
                     />
-                    <Row testID="publish-time" label={time} onPress={() => setPicking("time")} />
+                    <Row testID="publish-time" title={time} onPress={() => setPicking("time")} />
                   </Section>
                   <field.Errors live namespace="video" />
                   <PickerSheet
