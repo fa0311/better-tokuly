@@ -203,6 +203,11 @@ if [ ! -d /proc/self ]; then
   is "three emulators and the app's tests fit; with a web build they do not, and it says so" \
     "$(room "$three metro" app-tests; room "$three metro app-tests" web-build)" "app-tests fits
 a web build (2.3 GB) does not fit beside a run of the app's tests (6.3 GB), 3 emulators (18.5 GB), a Metro (1.2 GB): together more than the 28.0 GB there are for us"
+  fits_beside() { [ "$(room "metro vite $1" "$2")" = "$2 fits" ] || echo "$2 does not fit beside $1"; }
+  is "the combinations mac.md names fit beside the shared web and Metro" "$(
+    fits_beside "$three metro metro metro" web-build; fits_beside "$three metro metro metro" browser-tests
+    fits_beside "emulator emulator metro metro app-tests" browser-tests; fits_beside "emulator emulator metro metro" android-build
+    fits_beside "emulator metro android-build app-tests" web-build)" ""
   is "alone everything fits" "$(room "" android-build emulator)" "android-build fits
 emulator fits"
   # The jobs by what they are called with, and only ours.
@@ -226,7 +231,7 @@ emulator fits"
      (sleep 1; room_wanted && echo wanted) &
      TOKULY_ROOM_LOOK=0.3 TOKULY_ROOM_SETTLE=0 wait_for_room "$2" 2>&1; wait; room_wanted || echo "no longer")
   }
-  is "a start that does not fit waits, says for what, and starts when it does" "$(waits "$three app-tests" android-build | sed 's/beside.*waiting/…/')" "room: an Android build (7.8 GB) does not fit …
+  is "a start that does not fit waits, says for what, and starts when it does" "$(waits "$three app-tests" android-build | sed 's/beside.*waiting/…/')" "room: an Android build (9.2 GB) does not fit …
 wanted
 room: there is room now, starting
 no longer"
