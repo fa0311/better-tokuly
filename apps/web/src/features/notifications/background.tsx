@@ -9,6 +9,7 @@ import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { onDemand } from "#/components/on-demand";
+import { mapPlays } from "#/features/map/effects";
 import { announcementId, dismissAnnounced, noteAnnounced } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -269,6 +270,9 @@ function openNotification(
  */
 const CELEBRATED_BY_ITS_AREA = new Set(["quest.badge"]);
 
+/** What an open map says itself, with what it plays (`socialEffect` of `@tokuly/core/map`). */
+const SAID_BY_THE_MAP = new Set(["social.knock", "social.buzz", "social.map_reaction"]);
+
 /**
  * Whether a new notification deserves a toast: not when its producer asked
  * for no push (`silent`), not while the inbox itself is on screen (the entry
@@ -279,10 +283,12 @@ export function shouldAnnounce(
   received: notify.NotificationReceived,
   pathname: string,
   visible: boolean = document.visibilityState === "visible",
+  onMap: boolean = mapPlays(),
 ): boolean {
   const entry = received.notification;
   if (received.silent || !entry || entry.read || !visible) return false;
   if (CELEBRATED_BY_ITS_AREA.has(entry.kind)) return false;
+  if (onMap && SAID_BY_THE_MAP.has(entry.kind)) return false;
   return pathname.replace(/\/+$/, "") !== INBOX_PATH;
 }
 

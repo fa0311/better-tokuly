@@ -21,4 +21,12 @@ describe("a toast for a new notification", () => {
   it("leaves a new badge to the quest's own celebration", () => {
     expect(shouldAnnounce(received("quest.badge"), "/map", true)).toBe(false);
   });
+
+  it("leaves a knock, a buzz and a reaction to a map that is open, and tells them elsewhere", () => {
+    for (const kind of ["social.knock", "social.buzz", "social.map_reaction"]) {
+      expect(shouldAnnounce(received(kind), "/map", true, true)).toBe(false);
+      expect(shouldAnnounce(received(kind), "/notes", true, false)).toBe(true);
+    }
+    expect(shouldAnnounce(received("social.friends_bumped"), "/map", true, true)).toBe(true);
+  });
 });

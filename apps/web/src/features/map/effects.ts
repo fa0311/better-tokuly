@@ -1,6 +1,9 @@
-import type { MapEffect } from "@tokuly/core/map";
+import { effectWords, type MapEffect } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
+import { nameAsGiven } from "#/components/identity";
 import { dopamineFactor } from "#/lib/appearance";
 import { useMediaQuery } from "#/lib/media-query";
+import { say } from "#/lib/say";
 import { useHappenings } from "./happenings-store";
 import { isReplaying } from "./replay-store";
 
@@ -24,8 +27,19 @@ export function useMotion(): number {
 type Listener = (effect: MapEffect) => void;
 const listeners = new Set<Listener>();
 
-export function emitEffect(effect: MapEffect): void {
+/** Whether a map is open that plays them, and says them in its pills. */
+export const mapPlays = (): boolean => listeners.size > 0;
+
+/** Answers whether an open map took it: what the person did elsewhere is then said there (`sayEffect`). */
+export function emitEffect(effect: MapEffect): boolean {
   for (const listener of listeners) listener(effect);
+  return mapPlays();
+}
+
+/** What it is in words, on a page without the map. */
+export function sayEffect(effect: MapEffect): void {
+  const words = effectWords(effect, (user) => nameAsGiven({ user }));
+  if (words) say(MAP_ANSWERS, words.line, words.values);
 }
 
 export function onEffect(listener: Listener): () => void {
