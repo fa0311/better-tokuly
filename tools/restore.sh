@@ -81,8 +81,14 @@ if [ -n "$media_dir" ]; then
 fi
 
 differs() { [ -e "$1" ] && ! diff -rq "$1" "$2" >/dev/null 2>&1; }
+# What a restore would overwrite in config/: a file that the backup has otherwise, or not at all. The kit
+# of a new machine has the README alone there, which is ours.
 config_differs=no
-[ -d "$settings/config" ] && differs config "$settings/config" && config_differs=yes
+if [ -d config ] && [ -d "$settings/config" ]; then
+  while IFS= read -r file; do
+    cmp -s "$file" "$settings/$file" || config_differs=yes
+  done < <(find config -type f ! -path config/README.md)
+fi
 if [ "$replace" = no ]; then
   [ ${#existing[@]} -eq 0 ] || { echo "this stack already has data (${existing[*]}); add --replace to throw it away" >&2; exit 1; }
   differs .env "$settings/env" && { echo ".env differs from the backup's; add --replace to use the backup's" >&2; exit 1; }

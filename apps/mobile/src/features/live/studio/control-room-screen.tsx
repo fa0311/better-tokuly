@@ -4,6 +4,7 @@ import { compactCount } from "@tokuly/core/engagement";
 import { lastStreamQuery, liveKeys } from "@tokuly/core/live";
 import { useKeepAwake } from "expo-keep-awake";
 import { router, useFocusEffect } from "expo-router";
+import { Settings2 } from "lucide-react-native";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -11,13 +12,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { StatTile, StatTiles } from "#/components/charts";
 import { SelectField } from "#/components/form-rows";
+import { IconButton } from "#/components/icon-button";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMyChannels } from "#/features/video/studio/data";
 import { useNow } from "#/lib/clock";
 import { useScreenInFront } from "#/lib/screen-in-front";
+import { useTheme } from "#/lib/theme";
 import { LiveChat } from "../chat-panel";
+import { ChatSettingsSheet } from "../chat-settings";
 import { analyticsClient, streamClient, useStream } from "../data";
 import { ReceivedGifts } from "../gift-list";
 import { clock } from "../parts";
@@ -185,7 +189,14 @@ function ControlRoom({
         </ScrollView>
       </View>
       <View className={pane === "chat" ? "flex-1" : "hidden"}>
-        {stream ? <LiveChat stream={stream} /> : notYet}
+        {stream ? (
+          <>
+            <ChatHeader stream={stream} />
+            <LiveChat stream={stream} />
+          </>
+        ) : (
+          notYet
+        )}
       </View>
       {pane === "viewers" && (stream ? <ViewersPane stream={stream} /> : notYet)}
       {pane === "polls" && (stream ? <PollsPane stream={stream} /> : notYet)}
@@ -198,6 +209,35 @@ function ControlRoom({
         ) : (
           notYet
         ))}
+    </View>
+  );
+}
+
+/** Over the chat of the control room: slow mode while it is on, and the chat's rules. */
+function ChatHeader({ stream }: { stream: live.Stream }) {
+  const { t } = useTranslation("live");
+  const { colors } = useTheme();
+  const [ruling, setRuling] = useState(false);
+  const slow = stream.chat?.slowModeSeconds ?? 0;
+  if (stream.summary?.status === StreamStatus.ENDED) return null;
+  return (
+    <View className="flex-row items-center gap-2 border-b-2 border-line pr-2 pl-4">
+      <Text accessibilityRole="header" className="min-w-0 flex-1 font-black text-ink">
+        {t("chat.title")}
+      </Text>
+      {slow > 0 && (
+        <Text className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">
+          {t("chat.slowBadge", { count: slow })}
+        </Text>
+      )}
+      <IconButton
+        testID="chat-settings"
+        look="bar"
+        label={t("chatSettings.open")}
+        icon={<Settings2 size={20} color={colors.ink} />}
+        onPress={() => setRuling(true)}
+      />
+      {ruling && <ChatSettingsSheet stream={stream} onClose={() => setRuling(false)} />}
     </View>
   );
 }
