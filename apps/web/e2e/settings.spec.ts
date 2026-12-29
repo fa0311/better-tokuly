@@ -537,6 +537,41 @@ test("the language switches at once, survives a reload and is stored on the acco
   await expect(page.getByRole("combobox", { name: "Language" })).toContainText("English");
 });
 
+test("the language already shown is kept once it is picked, until the device's is followed again", async ({
+  page,
+  me,
+  browser,
+}) => {
+  await page.goto("/settings/account");
+  const field = page.getByRole("combobox", { name: "ことば" });
+  await expect(field).toContainText("デバイスに合わせる（日本語）");
+  await field.click();
+  await page.getByRole("option", { name: "日本語", exact: true }).click();
+  await expect(field).toHaveText("日本語");
+  await expect.poll(async () => (await getMe(page.request, me)).locale).toBe("ja");
+
+  // The same browser once its own language is English.
+  const english = await browser.newContext({
+    locale: "en-US",
+    storageState: await page.context().storageState(),
+  });
+  try {
+    const other = await english.newPage();
+    await other.goto("/settings/account");
+    const kept = other.getByRole("combobox", { name: "ことば" });
+    await expect(kept).toHaveText("日本語");
+    await kept.click();
+    await other.getByRole("option", { name: "デバイスに合わせる（English）" }).click();
+    const followed = other.getByRole("combobox", { name: "Language" });
+    await expect(followed).toHaveText("Same as this device (English)");
+    await expect.poll(async () => (await getMe(page.request, me)).locale).toBe("en");
+    await other.reload();
+    await expect(followed).toHaveText("Same as this device (English)");
+  } finally {
+    await english.close();
+  }
+});
+
 test("the time zone is picked from a searchable list, or set back to the device's", async ({
   page,
   me,

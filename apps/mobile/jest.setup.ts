@@ -53,7 +53,7 @@ jest.mock("expo-secure-store", () => {
 
 // A Japanese phone: the app's first language.
 jest.mock("expo-localization", () => ({
-  getLocales: () => [{ languageTag: "ja-JP" }],
+  getLocales: jest.fn(() => [{ languageTag: "ja-JP" }]),
   getCalendars: () => [{ timeZone: "Asia/Tokyo" }],
 }));
 

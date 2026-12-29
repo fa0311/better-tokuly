@@ -1,12 +1,14 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, identity } from "@tokuly/api";
+import { getLocales } from "expo-localization";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { reasonText } from "#/lib/errors";
-import i18n from "#/lib/i18n";
+import i18n, { LANGUAGE_KEY } from "#/lib/i18n";
+import { readSecureNow, writeSecure } from "#/platform/secure-storage";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AccountScreen } from "../account/account-screen";
@@ -224,6 +226,32 @@ describe("account settings", () => {
     expect(screen.getByText("日本語")).toBeTruthy();
     // What the server had worded in English is asked for again.
     expect(queryClient.getQueryState(["recap"])?.isInvalidated).toBe(true);
+  });
+
+  it("keeps the language already shown once it is picked, until the device's is followed again", async () => {
+    await writeSecure(LANGUAGE_KEY, null);
+    await act(() => i18n.changeLanguage("ja"));
+    const main = account();
+    await open(main);
+    expect(screen.getByText("デバイスに合わせる（日本語）")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("account-language"));
+    await fireEvent.press(await screen.findByTestId("account-language-ja"));
+    await waitFor(() => expect(readSecureNow(LANGUAGE_KEY)).toBe("ja"));
+    expect(await screen.findByText("日本語")).toBeTruthy();
+
+    jest.mocked(getLocales).mockReturnValue([{ languageTag: "en-US" }] as never);
+    await fireEvent.press(screen.getByTestId("account-language"));
+    await fireEvent.press(await screen.findByTestId("account-language-device"));
+    expect(await screen.findByText("Same as this device (English)")).toBeTruthy();
+    expect(readSecureNow(LANGUAGE_KEY)).toBeNull();
+    await waitFor(() =>
+      expect(main.calls).toEqual([
+        { method: "updateProfile", request: { locale: "ja" } },
+        { method: "updateProfile", request: { locale: "en" } },
+      ]),
+    );
+    jest.mocked(getLocales).mockReturnValue([{ languageTag: "ja-JP" }] as never);
+    await act(() => i18n.changeLanguage("ja"));
   });
 
   it("sends a change as the account that made it, and shows nothing once another is active", async () => {

@@ -3,7 +3,7 @@ import {
   applyDocumentLanguage,
   type Language,
   normalizeLanguage,
-  SUPPORTED_LANGUAGES,
+  preferredLanguage,
 } from "@tokuly/i18n/language";
 import {
   loadNamespace as loadShared,
@@ -316,21 +316,29 @@ export function namespacesOf(keys: readonly string[]): string[] {
   return [...new Set(keys.map((key) => key.slice(0, key.indexOf(":"))))];
 }
 
-export function setLanguage(language: Language): void {
-  if (!SUPPORTED_LANGUAGES.includes(language)) return;
+/** The language this browser asks for, which a page without a chosen one is shown in. */
+export const deviceLanguage = (): Language => preferredLanguage(navigator.languages);
+
+/**
+ * Shows the app in the language chosen, from now on also where the browser asks for another;
+ * `null` chooses none, and it follows the browser again. Returns the language shown.
+ */
+export function setLanguage(chosen: Language | null): Language {
+  const language = chosen ?? deviceLanguage();
   // Remembered for the next page the server renders; the page itself changes at once.
   void loadNow(() => import("./cookies")).then(
     ({ writeCookie }) =>
       writeCookie({
         name: LANGUAGE_COOKIE,
-        value: language,
+        value: chosen ?? "",
         path: "/",
-        maxAge: 31_536_000,
+        maxAge: chosen ? 31_536_000 : 0,
         sameSite: "lax",
       }),
     () => {},
   );
   void i18n.changeLanguage(language);
+  return language;
 }
 
 export default i18n;

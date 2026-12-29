@@ -2,7 +2,6 @@ import { clip, common, maxLength, notify } from "@tokuly/api";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { listOf } from "@tokuly/core/stored";
 import * as Device from "expo-device";
-import { getLocales } from "expo-localization";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import * as v from "valibot";
@@ -11,6 +10,7 @@ import { giveUpForParked } from "#/features/session/parked";
 import { useMe, useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { APNS_SANDBOX } from "#/lib/config";
+import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { onVoipTokenChange, voipDeviceToken } from "#/platform/call-screen";
 import { platform } from "#/platform/device";
@@ -106,7 +106,7 @@ async function sendRegistration(userId: string): Promise<void> {
     if (!stillFor(userId)) return;
     const registration = {
       platform,
-      locale: getLocales()[0]?.languageTag ?? "",
+      locale: i18n.language,
       // A phone's name is the owner's to choose, and may be longer than the API takes.
       deviceName: clip(
         Device.deviceName ?? Device.modelName ?? "",
