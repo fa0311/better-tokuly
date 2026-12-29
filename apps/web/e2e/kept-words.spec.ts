@@ -18,6 +18,10 @@ interface Place {
   open?(page: Page): Promise<void>;
   /** Sends the words; without one the case ends with them kept. */
   send?(page: Page): Promise<void>;
+  /** Says that they were sent and goes to where they stand then, where that is not the page itself. */
+  sent?(page: Page): Promise<void>;
+  /** What was sent stands in the field from then on, or there is no field any more. */
+  once?: true;
 }
 
 const comments = (page: Page) => page.getByTestId("comment-thread");
@@ -97,6 +101,7 @@ const PLACES: Record<string, Place> = {
     at: (request, me) => commented(request, me),
     field: (page) => comments(page).getByLabel("編集する"),
     open: (page) => change(page, comments(page).getByTestId("comment").first(), "その他"),
+    once: true,
     send: (page) => comments(page).getByRole("button", { name: "保存する", exact: true }).click(),
   },
   "new words for one's own answer in a thread": {
@@ -107,6 +112,7 @@ const PLACES: Record<string, Place> = {
     },
     field: (page) => page.getByTestId("community-reply").getByRole("textbox"),
     open: (page) => change(page, page.getByTestId("community-reply"), /メニュー/),
+    once: true,
     send: (page) =>
       page
         .getByTestId("community-reply")
@@ -167,6 +173,10 @@ const PLACES: Record<string, Place> = {
     },
     field: (page) => page.getByLabel("質問を書いてね"),
     send: (page) => page.getByRole("button", { name: "質問を送る" }).click(),
+    sent: async (page) => {
+      await expect(page.getByTestId("ask-sent")).toBeVisible();
+      await page.goto("/ask/sent");
+    },
   },
   "the answer to a question": {
     at: async (request, me, other) => {
@@ -193,6 +203,11 @@ const PLACES: Record<string, Place> = {
     field: (page) => page.getByLabel("回答を書いてね"),
     send: (page) =>
       page.getByRole("dialog").getByRole("button", { name: "回答する", exact: true }).click(),
+    sent: async (page) => {
+      await expect(page.getByRole("dialog")).toBeHidden();
+      await page.goto("/ask/inbox?tab=answered");
+    },
+    once: true,
   },
   "what is said to a friend's prompt": {
     at: async (request, me, other) => {
@@ -219,7 +234,7 @@ const PLACES: Record<string, Place> = {
 const question = (page: Page) =>
   page.getByRole("dialog", { name: /とちゅうのまま閉じる？|保存していない変更があるよ/ });
 
-for (const [what, { at, field, open, send }] of Object.entries(PLACES))
+for (const [what, { at, field, open, send, sent, once }] of Object.entries(PLACES))
   test(`${what} is kept until it is sent, and nothing asks about it`, async ({
     page,
     me,
@@ -243,7 +258,34 @@ for (const [what, { at, field, open, send }] of Object.entries(PLACES))
     await expect(field(page)).toHaveValue("まだとちゅう");
     if (!send) return;
     await send(page);
-    await expect(page.getByText("まだとちゅう").first()).toBeVisible();
+    await sent?.(page);
+    // Outside the field, whose first words are its text in the page as well.
+    await expect(
+      page.getByText("まだとちゅう").and(page.locator(":not(textarea)")).first(),
+    ).toBeVisible();
+    if (once) return;
+    await come();
+    await expect(field(page)).toHaveValue("");
+  });
+
+const BOX = "tokuly.ask.v1.QuestionBoxService";
+for (const [what, method] of [
+  ["a question to somebody's box", "AskQuestion"],
+  ["the answer to a question", "AnswerQuestion"],
+] as const)
+  test(`${what} that could not be sent is kept`, async ({ page, me, request }) => {
+    const { at, field, open, send } = PLACES[what]!;
+    await page.goto(await at(request, me, await createAccount(request, "other")));
+    await open?.(page);
+    await field(page).fill("まだとちゅう");
+    await page.route(`**/${BOX}/${method}`, (route) => route.abort());
+    const refused = page.waitForEvent("requestfailed", (it) => it.url().endsWith(method));
+    await send!(page);
+    await refused;
+    await expect(field(page)).toHaveValue("まだとちゅう");
+    await page.reload();
+    await open?.(page);
+    await expect(field(page)).toHaveValue("まだとちゅう");
   });
 
 /** What is written, and what then stands beside it: kept nowhere, so leaving asks once. */
