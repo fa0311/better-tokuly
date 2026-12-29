@@ -10,6 +10,7 @@ import {
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { isAccountTooYoung, isNoAnswer, isStaleToken } from "./errors.js";
 import { AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
+import { outliving } from "./outlive.js";
 import { ServerReach } from "./reach.js";
 import { type OwedSignOut, type RefreshTokenStore, Session } from "./session.js";
 import { API_VERSION, API_VERSION_HEADER } from "./version.js";
@@ -78,7 +79,8 @@ export interface Api {
  * (`Session.noticeTooYoung`) has the session learn so.
  */
 export function createApi(options: ApiOptions): Api {
-  const baseFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const plainFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
+  const baseFetch = options.client === "web" ? outliving(plainFetch) : plainFetch;
   const withCredentials: typeof globalThis.fetch = (input, init) =>
     baseFetch(input, { ...init, credentials: "include" });
 
