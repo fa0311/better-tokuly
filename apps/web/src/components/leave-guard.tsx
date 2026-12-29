@@ -10,6 +10,8 @@ import {
   useState,
 } from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { UnsentChoices } from "#/components/unsent-choices";
+import { InOverlay } from "#/lib/overlay-history";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -27,10 +29,14 @@ export interface LeaveGuard {
  * asks first, as the app's `useLeaveGuard`. A change of the address that stays on the page (a tab
  * in `?tab=`) loses nothing and is let through. A save that leaves the page navigates in `leave`:
  * the form still counts as changed in the moment the answer arrives.
+ *
+ * In something open over the page (a dialog, a sheet) that one asks, however it is closed, and closes before the page
+ * is left: here it is only told what is unsaved, so that one press gets one question.
  */
 export function useLeaveGuard(unsaved: boolean): LeaveGuard {
   const { t } = useTranslation("common");
   useHoldPage(unsaved);
+  const inOverlay = useContext(InOverlay);
   const latest = useRef(unsaved);
   useLayoutEffect(() => {
     latest.current = unsaved;
@@ -40,7 +46,7 @@ export function useLeaveGuard(unsaved: boolean): LeaveGuard {
   const [shouldBlockFn] = useState(
     () =>
       ({ current, next }: { current: { pathname: string }; next: { pathname: string } }) =>
-        held() && next.pathname !== current.pathname,
+        !inOverlay && held() && next.pathname !== current.pathname,
   );
   const [leave] = useState(() => async (go: () => Promise<void> | void) => {
     leaving.current = true;
@@ -59,23 +65,26 @@ export function useLeaveGuard(unsaved: boolean): LeaveGuard {
     ask: (go) => (held() ? setWaiting({ go }) : go()),
     leave,
     question: (
-      <ConfirmDialog
-        open={blocker.status === "blocked" || waiting !== null}
-        onOpenChange={(open) => {
-          if (open) return;
-          setWaiting(null);
-          blocker.reset?.();
-        }}
-        title={t("unsaved.title")}
-        confirmLabel={t("unsaved.leave")}
-        cancelLabel={t("unsaved.keep")}
-        danger
-        onConfirm={() => {
-          setWaiting(null);
-          waiting?.go();
-          blocker.proceed?.();
-        }}
-      />
+      <>
+        {inOverlay && <UnsentChoices changed={unsaved} />}
+        <ConfirmDialog
+          open={blocker.status === "blocked" || waiting !== null}
+          onOpenChange={(open) => {
+            if (open) return;
+            setWaiting(null);
+            blocker.reset?.();
+          }}
+          title={t("unsaved.title")}
+          confirmLabel={t("unsaved.leave")}
+          cancelLabel={t("unsaved.keep")}
+          danger
+          onConfirm={() => {
+            setWaiting(null);
+            waiting?.go();
+            blocker.proceed?.();
+          }}
+        />
+      </>
     ),
   };
 }

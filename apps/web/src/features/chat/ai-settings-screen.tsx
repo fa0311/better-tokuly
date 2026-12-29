@@ -92,7 +92,7 @@ export function AiSettingsScreen() {
                   key={option.provider}
                   checked={data.chosenProvider === option.provider}
                   onChoose={() => choose.mutate({ provider: option.provider, off: false })}
-                  title={providerName(option.provider)}
+                  title={providerName(option.provider, t)}
                   lines={[
                     t("aiSettings.recipient", { recipient: shownName(option.recipient) }),
                     t("aiSettings.model", { model: option.model }),
@@ -204,7 +204,7 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
   });
   const typed = useStore(form.store, (state) => state.values.key.trim() !== "");
   useUnsavedForm(typed);
-  const name = providerName(provider);
+  const name = providerName(provider, t);
   return (
     <form.AppForm>
       <form.Form className="flex flex-col gap-2">
