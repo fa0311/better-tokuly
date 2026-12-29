@@ -12,7 +12,14 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { type HostInstance, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
+import {
+  type HostInstance,
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  Text,
+  View,
+} from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import PagerView from "react-native-pager-view";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -29,6 +36,8 @@ export interface TabItem<T extends string> {
    * (0 for nothing): its room is kept from the start.
    */
   badge?: number;
+  /** A mark before the label. */
+  icon?: ReactNode;
 }
 
 /**
@@ -83,34 +92,139 @@ function Fade({ side, color }: { side: "left" | "right"; color: string }) {
   );
 }
 
-/**
- * The views of one screen (the web's `Tabs`), on the platform's segmented
- * control: UISegmentedControl on iOS, the package's own on Android, with the
- * platform's accessibility. A count that waits in a view is part of its
- * label. All segments are equally wide, each with room for the longest label as measured;
- * when they do not fit, the rail scrolls sideways, its edges fade where there
- * is more, and the chosen view is scrolled into sight. A tab's test ID is `<testID>-<value>`.
- */
-export function Tabs<T extends string>({
-  items,
-  value,
-  onChange,
-  testID,
-}: {
+interface TabsProps<T extends string> {
   items: TabItem<NoInfer<T>>[];
   value: T;
   onChange(value: NoInfer<T>): void;
   testID: string;
+}
+
+/**
+ * The views of one screen (the web's `Tabs`): one tray, the open view raised on it. A count that
+ * waits in a view is part of its label. When they do not fit, the rail scrolls sideways, its edges
+ * fade where there is more, and the chosen view is scrolled into sight. A tab's test ID is
+ * `<testID>-<value>`.
+ */
+export function Tabs<T extends string>(props: TabsProps<T>) {
+  // The platforms' control draws words or a picture, never both.
+  return props.items.some((item) => item.icon) ? (
+    <MarkedTabs {...props} />
+  ) : (
+    <PlainTabs {...props} />
+  );
+}
+
+const labelOf = (item: TabItem<string>) =>
+  item.badge ? `${item.label} ${item.badge}` : item.label;
+
+/** What both kinds of tabs lie in: `width` of them, of which `open` is kept in sight. */
+function Rail({
+  width,
+  open,
+  children,
+}: {
+  width: number;
+  open: { x: number; width: number } | undefined;
+  children: ReactNode;
 }) {
   const { colors } = useTheme();
   const box = useRef<HostInstance>(null);
   const onLayout = useStandsOnTop(box);
   const rail = useRef<ScrollViewInstance>(null);
   const [shown, setShown] = useState({ width: 0, x: 0 });
-  const labels = items.map((item) => (item.badge ? `${item.label} ${item.badge}` : item.label));
+  const overflows = shown.width > 0 && width > shown.width + 1;
+  const start = open?.x ?? 0;
+  const end = start + (open?.width ?? 0);
+
+  // When the chosen view or the room changes, not on every scroll.
+  useEffect(() => {
+    if (!overflows) return;
+    if (start < shown.x) rail.current?.scrollTo({ x: start });
+    else if (end > shown.x + shown.width) rail.current?.scrollTo({ x: end - shown.width });
+  }, [start, end, shown.width, overflows]);
+
+  return (
+    <View ref={box} onLayout={onLayout} className="shrink grow-0">
+      <ScrollView
+        ref={rail}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={32}
+        onLayout={(event) => {
+          const measured = event.nativeEvent.layout.width;
+          setShown((now) => (now.width === measured ? now : { ...now, width: measured }));
+        }}
+        onScroll={(event) => {
+          const x = event.nativeEvent.contentOffset.x;
+          setShown((now) => (now.x === x ? now : { ...now, x }));
+        }}
+      >
+        {children}
+      </ScrollView>
+      {overflows && shown.x > 1 && <Fade side="left" color={colors.bg} />}
+      {overflows && shown.x + shown.width < width - 1 && <Fade side="right" color={colors.bg} />}
+    </View>
+  );
+}
+
+/** Tabs with a mark each, every one as wide as its words. */
+function MarkedTabs<T extends string>({ items, value, onChange, testID }: TabsProps<T>) {
+  const [width, setWidth] = useState(0);
+  const [places, setPlaces] = useState<Record<string, { x: number; width: number }>>({});
+  return (
+    <Rail width={width} open={places[value]}>
+      <View
+        testID={testID}
+        accessibilityRole="tablist"
+        className="h-9 flex-row rounded-lg bg-surface-3 p-0.5"
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      >
+        {items.map((item) => {
+          const chosen = item.value === value;
+          return (
+            <Pressable
+              key={item.value}
+              testID={`${testID}-${item.value}`}
+              accessibilityRole="tab"
+              accessibilityLabel={labelOf(item)}
+              accessibilityState={{ selected: chosen }}
+              onPress={() => {
+                if (!chosen) onChange(item.value);
+              }}
+              onLayout={({ nativeEvent: { layout } }) =>
+                setPlaces((now) => ({
+                  ...now,
+                  [item.value]: { x: layout.x, width: layout.width },
+                }))
+              }
+              className={`flex-row items-center gap-1.5 rounded-md px-3 active:opacity-60 ${chosen ? "bg-surface" : ""}`}
+            >
+              {item.icon}
+              <Text
+                numberOfLines={1}
+                className={`text-sm font-extrabold ${chosen ? "text-ink" : "text-ink-soft"}`}
+              >
+                {labelOf(item)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Rail>
+  );
+}
+
+/**
+ * Tabs of words, on the platform's segmented control: UISegmentedControl on iOS, the package's own
+ * on Android, with the platform's accessibility. All segments are equally wide, each with room for
+ * the longest label as measured.
+ */
+function PlainTabs<T extends string>({ items, value, onChange, testID }: TabsProps<T>) {
+  const { colors } = useTheme();
+  const labels = items.map(labelOf);
   // The widest each may become: a count that arrives late changes no segment's width.
-  const widest = items.map((item, index) =>
-    item.badge === undefined || item.badge > 9 ? (labels[index] ?? "") : `${item.label} 9`,
+  const widest = items.map((item) =>
+    item.badge === undefined || item.badge > 9 ? labelOf(item) : `${item.label} 9`,
   );
   // How wide each label is drawn, by the label: measured below in the control's own type, so a
   // long word, a narrow script or a larger system font gets the room it takes.
@@ -126,20 +240,9 @@ export function Tabs<T extends string>({
     0,
     items.findIndex((item) => item.value === value),
   );
-  const overflows = shown.width > 0 && width > shown.width + 1;
-
-  // When the chosen view or the room changes, not on every scroll.
-  useEffect(() => {
-    if (!overflows) return;
-    const start = selected * segment;
-    if (start < shown.x) rail.current?.scrollTo({ x: start });
-    else if (start + segment > shown.x + shown.width) {
-      rail.current?.scrollTo({ x: start + segment - shown.width });
-    }
-  }, [selected, segment, shown.width, overflows]);
 
   return (
-    <View ref={box} onLayout={onLayout} className="shrink grow-0">
+    <Rail width={width} open={{ x: selected * segment, width: segment }}>
       {/* The labels as the chosen segment draws them, out of sight: only their widths are used. */}
       <View
         pointerEvents="none"
@@ -161,41 +264,24 @@ export function Tabs<T extends string>({
           </Text>
         ))}
       </View>
-      <ScrollView
-        ref={rail}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        scrollEventThrottle={32}
-        onLayout={(event) => {
-          const measured = event.nativeEvent.layout.width;
-          setShown((now) => (now.width === measured ? now : { ...now, width: measured }));
+      <SegmentedControl
+        testID={testID}
+        testIDS={items.map((item) => `${testID}-${item.value}`)}
+        // Read as "1 / 3" in every language, not the package's "1 out of 3".
+        accessibilityHintSeperator="/"
+        values={labels}
+        selectedIndex={selected}
+        onChange={(event) => {
+          const chosen = items[event.nativeEvent.selectedSegmentIndex];
+          if (chosen && chosen.value !== value) onChange(chosen.value);
         }}
-        onScroll={(event) => {
-          const x = event.nativeEvent.contentOffset.x;
-          setShown((now) => (now.x === x ? now : { ...now, x }));
-        }}
-      >
-        <SegmentedControl
-          testID={testID}
-          testIDS={items.map((item) => `${testID}-${item.value}`)}
-          // Read as "1 / 3" in every language, not the package's "1 out of 3".
-          accessibilityHintSeperator="/"
-          values={labels}
-          selectedIndex={selected}
-          onChange={(event) => {
-            const chosen = items[event.nativeEvent.selectedSegmentIndex];
-            if (chosen && chosen.value !== value) onChange(chosen.value);
-          }}
-          backgroundColor={colors["surface-3"]}
-          tintColor={colors.surface}
-          fontStyle={{ color: colors["ink-soft"], fontSize: 14, fontWeight: "800" }}
-          activeFontStyle={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}
-          style={{ width, height: 36 }}
-        />
-      </ScrollView>
-      {overflows && shown.x > 1 && <Fade side="left" color={colors.bg} />}
-      {overflows && shown.x + shown.width < width - 1 && <Fade side="right" color={colors.bg} />}
-    </View>
+        backgroundColor={colors["surface-3"]}
+        tintColor={colors.surface}
+        fontStyle={{ color: colors["ink-soft"], fontSize: 14, fontWeight: "800" }}
+        activeFontStyle={{ color: colors.ink, fontSize: 14, fontWeight: "900" }}
+        style={{ width, height: 36 }}
+      />
+    </Rail>
   );
 }
 

@@ -20,6 +20,8 @@ const ON_CLASS = {
 const SIZES = {
   /** Corner badge on an avatar. */
   xs: { box: "size-5 rounded-full border-2 border-surface", icon: "size-3" },
+  /** Before the word of a tab. */
+  tab: { box: "size-5 rounded-md", icon: "size-3" },
   sm: { box: "size-8 rounded-[0.6rem]", icon: "size-4" },
   /** Stands in for the avatar when nobody caused the notification. */
   md: { box: "size-11 rounded-[0.85rem]", icon: "size-5" },

@@ -4,6 +4,14 @@ import { Button } from "./button";
 import { Dialog } from "./dialog";
 
 /**
+ * The foot of a dialog with three answers, each a `block` button: a line each, in every language and
+ * width, never two on one and one under it. What acts comes first, the way out last.
+ */
+export function ThreeAnswers({ children }: { children: ReactNode }) {
+  return <div className="flex w-full flex-col gap-2">{children}</div>;
+}
+
+/**
  * Asks before doing something that cannot be undone (or costs coins).
  * The caller owns `open` and closes it when `onConfirm` has finished; while `loading`, nothing
  * else closes it.
@@ -75,14 +83,13 @@ export function ConfirmDialog({
       layer={layer}
       footer={
         instead ? (
-          // Three answers have a line each, in every language and width: never two on one and one under it.
-          <div className="flex w-full flex-col gap-2">
+          <ThreeAnswers>
             {go}
             <Button variant="secondary" block onClick={instead.onClick} disabled={loading}>
               {instead.label}
             </Button>
             {leave}
-          </div>
+          </ThreeAnswers>
         ) : (
           <>
             {leave}

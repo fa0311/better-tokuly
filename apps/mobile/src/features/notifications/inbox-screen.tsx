@@ -3,7 +3,7 @@ import { type notify, toMillis } from "@tokuly/api";
 import { ageOrDay } from "@tokuly/core/format";
 import { type DayBucket, dayBucket, entriesOf, type InboxFilter } from "@tokuly/core/notifications";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
-import { Ellipsis, MailCheck, Trash2 } from "lucide-react-native";
+import { Ellipsis, Inbox, MailCheck, MailOpen, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -23,6 +23,7 @@ import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
+import { CategoryIcon } from "./category";
 import { clearNotifications, markRead, removeNotifications, useInbox, useUnread } from "./data";
 import { EntryFace } from "./entry-face";
 import { EntryText } from "./entry-text";
@@ -118,6 +119,14 @@ export function InboxScreen() {
             const id = filterOf(key).category;
             return {
               value: key,
+              icon:
+                key === "all" ? (
+                  <Inbox size={16} color={colors["ink-soft"]} />
+                ) : key === "unread" ? (
+                  <MailOpen size={16} color={colors["ink-soft"]} />
+                ) : (
+                  <CategoryIcon category={id} size="tab" />
+                ),
               label: key === "all" || key === "unread" ? t(`tabs.${key}`) : labelOf(id),
               badge:
                 key === "unread" ? unread.total : id ? (unread.byCategory[id] ?? 0) : undefined,

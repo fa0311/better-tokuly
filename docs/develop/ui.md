@@ -236,7 +236,8 @@ channel and a community.
   to another page:
   - the **section switcher** goes to another page of the section: names alone on the header's lower edge, the open
     one inked with a bar of the brand's colour under it (`SectionSwitcher`);
-  - **tabs** show another view of this page: one tray, the open view raised on it (`Tabs`);
+  - **tabs** show another view of this page: one tray, the open view raised on it (`Tabs`). Where
+    each has a mark of its own (the inbox's categories), it stands before the word (`icon`);
   - **chips** sort or filter a list, or choose its period: outlined one by one, a chosen one in the brand's colour and
     no other (`ChoiceChips` for one of a few, `FilterChip` for those that may be on together).
 
@@ -749,7 +750,8 @@ The app's are its own `MapSheet` (`apps/mobile/src/features/map/map-sheet.tsx`).
 they open, and at a lower one, and are dragged between the two and on down to close.
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls; the form an
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
-A question with a third answer (`instead` of `ConfirmDialog`) has the three one under the other, the confirmed one first.
+A question with a third answer (`instead` of `ConfirmDialog`) has the three one under the other, the confirmed one first;
+a dialog of its own with three answers lays them in the same `ThreeAnswers`.
 A link that is followed (an `<a>` that is pressed, a notification, a path the server handed out: `followLink` of
 `#/lib/followed-link`) closes what lies over the page it opens, and nothing has to be done for it; what the link
 itself opens stays, and so does what waits for its answer. Over something unsent it asks
