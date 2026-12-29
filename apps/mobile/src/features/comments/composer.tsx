@@ -13,6 +13,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { create } from "zustand";
+import { useHeld } from "#/components/held";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import {
   type ComposerAdd,
@@ -90,12 +91,15 @@ export function CommentComposer({
   const pictured = photos.photos.length > 0;
 
   // Unread is quiet: the comment is written as oneself without the channels.
+  const identities = useQuery({
+    queryKey: videoKeys.myChannels,
+    queryFn: () => api().service(video.ChannelService).listMyChannels({}),
+    staleTime: 60_000,
+  });
+  // Only people with channels have the choice: until that is known the box and what is under it wait.
+  useHeld(identities);
   const channels =
-    useQuery({
-      queryKey: videoKeys.myChannels,
-      queryFn: () => api().service(video.ChannelService).listMyChannels({}),
-      staleTime: 60_000,
-    }).data?.channels.flatMap(({ summary }) => (summary ? [summary] : [])) ?? [];
+    identities.data?.channels.flatMap(({ summary }) => (summary ? [summary] : [])) ?? [];
   const last = useLastSpeaker(({ channelId }) => channelId);
   const channel = channels.find(({ id }) => id === (last ?? defaultChannelId));
 

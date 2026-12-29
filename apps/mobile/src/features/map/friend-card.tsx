@@ -21,6 +21,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
+import { FillsDown, useHeld } from "#/components/held";
 import { NotRead, notRead, Skeleton } from "#/components/page";
 import { Row } from "#/components/row";
 import { ActionTiles } from "#/features/engagement/action-tiles";
@@ -150,26 +151,28 @@ export function FriendCard({
         </View>
       )}
       <FriendActions key={user.id} friend={friend} user={user} mode={mode} onReel={onReel} />
-      <BumpHistory userId={user.id} now={now} />
-      <View className="gap-1.5">
-        <Heading
-          level={4}
-          action={
-            <Pressable
-              testID="friend-ghost-settings"
-              accessibilityRole="button"
-              hitSlop={12}
-              onPress={onGhost}
-              className="rounded-full px-2 py-1 active:bg-surface-2"
-            >
-              <Text className="text-xs font-bold text-ink-soft">{t("ghost.openSettings")}</Text>
-            </Pressable>
-          }
-        >
-          {t("ghost.forThisFriend", { name: friendName(friend) })}
-        </Heading>
-        <GhostForFriend userId={user.id} name={friendName(friend)} />
-      </View>
+      <FillsDown>
+        <BumpHistory userId={user.id} now={now} />
+        <View className="gap-1.5">
+          <Heading
+            level={4}
+            action={
+              <Pressable
+                testID="friend-ghost-settings"
+                accessibilityRole="button"
+                hitSlop={12}
+                onPress={onGhost}
+                className="rounded-full px-2 py-1 active:bg-surface-2"
+              >
+                <Text className="text-xs font-bold text-ink-soft">{t("ghost.openSettings")}</Text>
+              </Pressable>
+            }
+          >
+            {t("ghost.forThisFriend", { name: friendName(friend) })}
+          </Heading>
+          <GhostForFriend userId={user.id} name={friendName(friend)} />
+        </View>
+      </FillsDown>
     </View>
   );
 }
@@ -184,6 +187,7 @@ const FACT_TONES = {
 function BumpHistory({ userId, now }: { userId: string; now: number }) {
   const { t, i18n } = useTranslation("map");
   const bumps = useQuery(bumpsQuery(interactionClient, userId));
+  useHeld(bumps);
   if (notRead(bumps)) return <NotRead compact query={bumps} namespace="map" loading={null} />;
   const { data } = bumps;
   if (data.length === 0) return null;

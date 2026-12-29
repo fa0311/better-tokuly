@@ -215,6 +215,7 @@ const PROFILE = [
   "profile",
   "follows",
   "notes",
+  "polls",
   "engagement",
   "stories",
   "ask",
@@ -231,6 +232,8 @@ const PROFILE = [
 /** The words of an area whose address is not the name of its namespace. */
 const AREAS: Record<string, readonly string[]> = {
   lookback: ["history", "stories", "moments", "notes", "plans"],
+  // A note with a poll, and a post of another server.
+  notes: ["polls", "federation"],
   notifications: ["permissions"],
   friends: ["follows", "circles"],
   "share-in": ["pwa", "chat"],
@@ -245,14 +248,16 @@ const AREAS: Record<string, readonly string[]> = {
   login: ["legal"],
   signup: ["legal"],
   "reset-password": ["legal"],
-  settings: ["legal", "map", "permissions"],
+  settings: ["audience", "legal", "map", "permissions"],
   watch: ["video"],
   c: ["video", "live", "shorts"],
   studio: ["video", "media", "permissions"],
   live: ["media", "permissions"],
   u: PROFILE,
-  g: ["community"],
-  communities: ["community"],
+  g: ["community", "plans"],
+  communities: ["community", "plans"],
+  // What a group does together: its rooms, a watch party, a study room, its plans and polls.
+  chat: ["spaces", "video", "school", "plans", "polls"],
   me: PROFILE,
 };
 

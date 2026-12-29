@@ -57,12 +57,8 @@ export function DayPlayer({
     pause: () => onState((state) => ({ ...state, playing: false })),
   });
   // The end of a day is its last minute, not the next day's first.
-  const time = formatDate(
-    i18n.language,
-    replay ? Math.min(at, span.to - 1) : span.from,
-    "time",
-    zone,
-  );
+  // Before the day was read nobody knows where in it one is.
+  const time = replay && formatDate(i18n.language, Math.min(at, span.to - 1), "time", zone);
   const ready = replay !== null && !isEmptyDay(replay);
   const minutes = Math.ceil((span.to - span.from) / MINUTE / STEP_MINUTES) * STEP_MINUTES;
   const move = (value: number) =>
@@ -113,10 +109,14 @@ export function DayPlayer({
         <Slider
           className="min-w-0 flex-1"
           label={t("replay.scrub")}
-          valueText={time}
+          valueText={time ?? ""}
           disabled={!ready}
           value={
-            !replay ? 0 : still ? markIndex(replay, at) : Math.max(0, (at - span.from) / MINUTE)
+            !replay
+              ? undefined
+              : still
+                ? markIndex(replay, at)
+                : Math.max(0, (at - span.from) / MINUTE)
           }
           max={still && replay ? replay.marks.length - 1 : minutes}
           step={still ? 1 : STEP_MINUTES}

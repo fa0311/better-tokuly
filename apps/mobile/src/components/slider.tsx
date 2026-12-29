@@ -22,7 +22,8 @@ export function Slider({
   disabled,
   testID,
 }: {
-  value: number;
+  /** `undefined`: nobody knows it yet. The track stands there alone, as on the web. */
+  value: number | undefined;
   onChange(value: number): void;
   min?: number;
   max?: number;
@@ -35,7 +36,7 @@ export function Slider({
   testID?: string;
 }) {
   const { colors } = useTheme();
-  const shown = valueText ?? String(value);
+  const shown = valueText ?? String(value ?? "");
   return (
     <View className="gap-1">
       {!bare && (
@@ -52,13 +53,13 @@ export function Slider({
       )}
       <ExpoSlider
         testID={testID}
-        value={value}
+        value={value ?? min}
         minimumValue={min}
         maximumValue={max}
         step={(max - min) / step > MARKS ? undefined : step}
         disabled={disabled}
         minimumTrackTintColor={colors.brand}
-        thumbTintColor={colors.brand}
+        thumbTintColor={value === undefined ? "transparent" : colors.brand}
         accessibilityLabel={`${label} ${shown}`}
         onValueChange={(next) => onChange(Math.round(next / step) * step)}
         style={{ height: 44 }}

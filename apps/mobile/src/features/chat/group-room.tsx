@@ -51,6 +51,8 @@ export function GroupRooms({
   const { colors } = useTheme();
   const myId = useMe()?.user?.id;
   const room = useVoiceRoom(conversation.id);
+  // With people inside its card is as much taller as there are.
+  useHeld(room);
   const together = useTogether();
   useHeld(together);
   const voices = useVoices("hangout", conversation.id);
@@ -99,12 +101,12 @@ export function GroupRooms({
           </Card>
         )
       )}
-      {notRead(together)
-        ? !together.isLoading && <NotRead compact query={together} namespace="spaces" />
-        : startedFrom(together.data ?? [], conversation.id).map((entry) => (
-            <TogetherCard key={entry.place.id} entry={entry} />
-          ))}
       <HeldBack className="gap-2">
+        {notRead(together)
+          ? !together.isLoading && <NotRead compact query={together} namespace="spaces" />
+          : startedFrom(together.data ?? [], conversation.id).map((entry) => (
+              <TogetherCard key={entry.place.id} entry={entry} />
+            ))}
         {starts.map(({ id, label, icon }) => {
           const Icon = ACTION_ICONS[icon];
           const run = runs[id];

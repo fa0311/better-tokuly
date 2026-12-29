@@ -12,6 +12,7 @@ import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
+import { HeldBack, HeldScope } from "#/components/held";
 import { type IdentityProps, UserFace, UserName, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import {
@@ -302,7 +303,9 @@ export function Thread({
             />
           </LineMenus>
         </Reveal>
-        {composer}
+        <HeldScope>
+          <HeldBack>{composer}</HeldBack>
+        </HeldScope>
         {sheets}
       </View>
     );
@@ -310,15 +313,19 @@ export function Thread({
   return (
     <View testID="comment-thread" className="gap-4">
       {header}
-      {composer}
-      <LineMenus holds={holds}>
-        {state ?? (
-          <View className="gap-1">
-            {comments.map(row)}
-            <LoadMore query={thread} button />
-          </View>
-        )}
-      </LineMenus>
+      <HeldScope>
+        <HeldBack className="gap-4">
+          {composer}
+          <LineMenus holds={holds}>
+            {state ?? (
+              <View className="gap-1">
+                {comments.map(row)}
+                <LoadMore query={thread} button />
+              </View>
+            )}
+          </LineMenus>
+        </HeldBack>
+      </HeldScope>
       {sheets}
     </View>
   );
