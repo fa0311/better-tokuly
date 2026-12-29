@@ -1,45 +1,21 @@
+import { drawn } from "@tokuly/core/icons";
 import {
-  Bell,
-  Clapperboard,
-  Coins,
-  Heart,
-  MapPin,
-  MessageCircle,
-  Newspaper,
-  Radio,
-  ShieldCheck,
-  Smile,
-  StickyNote,
-  UserPlus,
-  Zap,
-} from "lucide-react";
-import type { ComponentType } from "react";
+  CATEGORY_FILLS,
+  CATEGORY_ICON_SHAPES,
+  categoryLook,
+} from "@tokuly/core/notifications/looks";
+import { FILL_CLASS, ON_FILL } from "@tokuly/core/tokens/tints";
+import { createLucideIcon } from "lucide-react";
 import { cn } from "#/lib/cn";
 
-interface CategoryLook {
-  icon: ComponentType<{ className?: string }>;
-  /** Background and text colour of the icon bubble. */
-  tint: string;
-}
+const ICONS = drawn(createLucideIcon, CATEGORY_ICON_SHAPES);
 
-/** How each preference category (`CategoryPreference.category`) looks. */
-const LOOKS: Record<string, CategoryLook> = {
-  social: { icon: UserPlus, tint: "bg-sky text-[#17122b]" },
-  chat: { icon: MessageCircle, tint: "bg-brand text-on-brand" },
-  geo: { icon: MapPin, tint: "bg-lime text-[#17122b]" },
-  notes: { icon: StickyNote, tint: "bg-sun text-[#17122b]" },
-  video: { icon: Clapperboard, tint: "bg-coral text-white" },
-  live: { icon: Radio, tint: "bg-live text-white" },
-  shorts: { icon: Zap, tint: "bg-pink text-white" },
-  engagement: { icon: Heart, tint: "bg-pink text-white" },
-  stamp: { icon: Smile, tint: "bg-sun text-[#17122b]" },
-  wallet: { icon: Coins, tint: "bg-lime text-[#17122b]" },
-  feed: { icon: Newspaper, tint: "bg-mint text-[#17122b]" },
-  system: { icon: ShieldCheck, tint: "bg-surface-3 text-ink" },
+const ON_CLASS = {
+  white: "text-white",
+  "ink-on-bright": "text-[#17122b]",
+  "on-brand": "text-on-brand",
+  ink: "text-ink",
 };
-
-/** Categories this version of the app has no look for still get a bell. */
-const FALLBACK: CategoryLook = { icon: Bell, tint: "bg-surface-3 text-ink" };
 
 const SIZES = {
   /** Corner badge on an avatar. */
@@ -59,12 +35,19 @@ export function CategoryIcon({
   size?: keyof typeof SIZES;
   className?: string;
 }) {
-  const look = LOOKS[category] ?? FALLBACK;
-  const Icon = look.icon;
+  const look = categoryLook(category);
+  const fill = CATEGORY_FILLS[look];
+  const Icon = ICONS[look];
   return (
     <span
       aria-hidden
-      className={cn("grid shrink-0 place-items-center", SIZES[size].box, look.tint, className)}
+      className={cn(
+        "grid shrink-0 place-items-center",
+        SIZES[size].box,
+        FILL_CLASS[fill],
+        ON_CLASS[ON_FILL[fill]],
+        className,
+      )}
     >
       <Icon className={SIZES[size].icon} />
     </span>
