@@ -82,18 +82,20 @@ function ReceivedTab() {
       channelId={channelId}
       header={
         channels.length > 1 && (
-          <Section>
-            <SelectField
-              testID="gifts-channel"
-              label={t("giftHistory.channel")}
-              value={channelId}
-              onChange={setChosen}
-              options={channels.map((channel) => ({
-                value: channel.id,
-                label: nameOf({ channel }),
-              }))}
-            />
-          </Section>
+          <View className="px-4 pb-2">
+            <Section>
+              <SelectField
+                testID="gifts-channel"
+                label={t("giftHistory.channel")}
+                value={channelId}
+                onChange={setChosen}
+                options={channels.map((channel) => ({
+                  value: channel.id,
+                  label: nameOf({ channel }),
+                }))}
+              />
+            </Section>
+          </View>
         )
       }
     />
