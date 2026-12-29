@@ -1,4 +1,5 @@
 import {
+  insideWords,
   isTogetherKind,
   TOGETHER_KINDS,
   type TogetherEntry,
@@ -76,15 +77,12 @@ export function TogetherList({
 }
 
 /** One place, the same card for every kind: what it is, who is in it, one button to join. */
-export function TogetherCard({
-  entry: { place, kind, emoji, people, more },
-}: {
-  entry: TogetherEntry;
-}) {
+export function TogetherCard({ entry }: { entry: TogetherEntry }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const { colors } = useTheme();
-  const name = nameOf({ user: people[0] });
+  const { place, kind, emoji, people } = entry;
+  const inside = insideWords(entry);
   const title = place.title || t(`together.kinds.${kind}`);
   const open = () => router.push(hrefOf(place.path) as Href);
   return (
@@ -110,9 +108,7 @@ export function TogetherCard({
       <View className="flex-row items-center gap-2">
         <Faces users={people} max={3} />
         <Text numberOfLines={1} className="flex-1 text-xs font-bold text-ink-soft">
-          {more > 0
-            ? t("together.insideMore", { name, count: more })
-            : t("together.inside", { name })}
+          {t(inside.key, { name: nameOf({ user: people[0] }), count: inside.count })}
         </Text>
         <Button
           testID={`together-join-${kind}`}

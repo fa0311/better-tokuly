@@ -1,5 +1,5 @@
 import type { common } from "@tokuly/api";
-import { type TogetherKindId, togetherChips, togetherEntries } from "@tokuly/core/spaces";
+import { nowChips, type TogetherKindId } from "@tokuly/core/spaces";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
@@ -20,7 +20,7 @@ export function NowRow() {
   const together = useTogether();
   // Unread is quiet: as above.
   const followed = useFollowedThreads();
-  const chips = togetherChips(togetherEntries(together.data ?? []));
+  const chips = nowChips(together.data ?? []);
   const threads = itemsOf(followed.data).filter((thread) => thread.viewer?.unread);
   const pill = ({
     id,

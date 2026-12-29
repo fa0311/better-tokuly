@@ -14,43 +14,58 @@ use crate::{
     videos,
 };
 
+#[derive(sqlx::FromRow)]
+struct Found {
+    #[sqlx(flatten)]
+    party: PartyRow,
+    /// The person started it, or was invited to it.
+    theirs: bool,
+}
+
 #[async_trait::async_trait]
 impl TogetherSource for Video {
     fn scope(&self) -> &'static str {
         "video:read"
     }
 
-    /// Parties `user_id` is in, with everybody in them, and those somebody in
-    /// one invited them to: of these they are told the host, as the page of the
-    /// invitation does ([`WatchPartyService::preview_party`]). A party nobody told
-    /// them of is not listed, whoever is in it: its link is what lets people in.
+    /// Parties `user_id` is in, with everybody in them, and those they started and
+    /// left or somebody in one invited them to: of these they are told the host, as
+    /// the page of the invitation does ([`WatchPartyService::preview_party`]). A
+    /// party nobody told them of is not listed, whoever is in it: its link is what
+    /// lets people in. Alone in one, they find it when it is theirs or they were
+    /// invited.
     ///
     /// [`WatchPartyService::preview_party`]: tokuly_proto::video::WatchPartyService::preview_party
     async fn together(&self, user_id: Uuid) -> AppResult<Vec<Together>> {
         let core = &self.core;
-        let parties: Vec<PartyRow> = sqlx::query_as(concat!(
+        let found: Vec<Found> = sqlx::query_as(concat!(
             "SELECT ",
             party_columns!(),
-            " FROM watch_parties p WHERE p.ended_at IS NULL
+            ", p.created_by = $1 OR EXISTS (SELECT 1 FROM watch_party_invites i
+                                            WHERE i.party_id = p.id AND i.user_id = $1) AS theirs
+             FROM watch_parties p WHERE p.ended_at IS NULL
                AND p.id IN (SELECT party_id FROM watch_party_members WHERE user_id = $1
-                            UNION SELECT party_id FROM watch_party_invites WHERE user_id = $1)
+                            UNION SELECT party_id FROM watch_party_invites WHERE user_id = $1
+                            UNION SELECT id FROM watch_parties WHERE created_by = $1 AND ended_at IS NULL)
                AND NOT EXISTS (SELECT 1 FROM watch_party_bans b WHERE b.party_id = p.id AND b.user_id = $1)"
         ))
         .bind(user_id)
         .fetch_all(&core.db)
         .await?;
-        if parties.is_empty() {
+        if found.is_empty() {
             return Ok(Vec::new());
         }
         let viewer = Viewer::load(core, Some(user_id)).await?;
-        let ids: Vec<Uuid> = parties.iter().map(|party| party.id).collect();
+        let ids: Vec<Uuid> = found.iter().map(|Found { party, .. }| party.id).collect();
         let mut seats: HashMap<Uuid, Vec<MemberRow>> = HashMap::new();
         for seat in party::members_of(core, &ids).await? {
             seats.entry(seat.party_id).or_default().push(seat);
         }
-        let videos = videos::find_many(core, &parties.iter().map(|party| party.video_id).collect::<Vec<_>>()).await?;
+        let videos =
+            videos::find_many(core, &found.iter().map(|Found { party, .. }| party.video_id).collect::<Vec<_>>())
+                .await?;
         let mut places = Vec::new();
-        for party in parties {
+        for Found { party, theirs } in found {
             let seats = seats.remove(&party.id).unwrap_or_default();
             let joined = seats.iter().any(|seat| seat.user_id == Some(user_id));
             let people: Vec<(Uuid, Time)> = seats
@@ -68,7 +83,7 @@ impl TogetherSource for Video {
             if !joined && (people.iter().any(|(host, _)| viewer.hides(*host)) || video.is_none()) {
                 continue;
             }
-            if people.is_empty() {
+            if people.is_empty() && !theirs {
                 continue;
             }
             places.push(Together {
