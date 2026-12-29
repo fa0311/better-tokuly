@@ -14,6 +14,7 @@ import { Target } from "lucide-react";
 import { useState } from "react";
 import { Block } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -25,7 +26,7 @@ import { useStreakEnds } from "#/lib/remaining";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, useProgress } from "./api";
 import { Heatmap } from "./heatmap";
-import { Figure, SchoolPage, SubjectPill } from "./parts";
+import { SchoolPage, SubjectPill } from "./parts";
 import { StudyLog } from "./study-log";
 import { Ranking, StudyingFriends } from "./study-social";
 import { TimerCard } from "./timer-card";
@@ -88,7 +89,9 @@ export function ProgressCard({ className }: { className?: string }) {
       aria-label={t("study.progress")}
       className={cn("mt-4 rounded-card bg-surface p-4", className)}
     >
-      <Figure value={studyTime(data.todaySeconds, i18n.language)} label={t("study.today")} />
+      <StatTiles>
+        <StatTile value={studyTime(data.todaySeconds, i18n.language)} label={t("study.today")} />
+      </StatTiles>
       {goalSeconds > 0 ? (
         <div className="mt-3">
           <ProgressBar
@@ -115,13 +118,13 @@ export function ProgressCard({ className }: { className?: string }) {
           {t("study.setGoal")}
         </Link>
       )}
-      <div className="mt-3 grid grid-cols-2 gap-3 border-t-2 border-line pt-3">
-        <Figure value={studyTime(data.weekSeconds, i18n.language)} label={t("study.thisWeek")} />
-        <Figure
+      <StatTiles className="mt-3">
+        <StatTile value={studyTime(data.weekSeconds, i18n.language)} label={t("study.thisWeek")} />
+        <StatTile
           value={studyTime(Number(data.totalSeconds), i18n.language)}
           label={t("study.allTime")}
         />
-      </div>
+      </StatTiles>
     </section>
   );
 }
@@ -199,24 +202,16 @@ function Summary() {
         </div>
       ) : (
         <>
-          <div className="mt-4 flex items-end gap-3">
-            <Figure
-              className="flex-1"
+          <StatTiles className="mt-4">
+            <StatTile
               value={studyTime(data.totalSeconds, i18n.language)}
               label={t(`study.periodTotal.${tab}`)}
+              detail={
+                (data.previousTotalSeconds > 0 || data.totalSeconds > 0) &&
+                `${t(`study.versus.${tab}`)} ${difference >= 0 ? "+" : "−"}${studyTime(Math.abs(difference), i18n.language)}`
+              }
             />
-            {data.previousTotalSeconds > 0 || data.totalSeconds > 0 ? (
-              <p
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-xs font-black",
-                  difference >= 0 ? "bg-lime text-[#17122b]" : "bg-surface-3 text-ink-soft",
-                )}
-              >
-                {t(`study.versus.${tab}`)} {difference >= 0 ? "+" : "−"}
-                {studyTime(Math.abs(difference), i18n.language)}
-              </p>
-            ) : null}
-          </div>
+          </StatTiles>
           {data.days.length > 1 && (
             <ol className="mt-4 flex h-28 items-end gap-1" aria-label={t("study.byDay")}>
               {summaryBars(data.days).map((day) => (

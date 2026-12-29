@@ -80,24 +80,6 @@ export function SubjectPill({
 /** A row of choices where exactly one is on (week patterns, timer modes, audiences). */
 export { Segmented } from "#/components/ui/choice-chips";
 
-/** A big number with a caption: study time, a streak, days left. */
-export function Figure({
-  value,
-  label,
-  className,
-}: {
-  value: ReactNode;
-  label: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("min-w-0", className)}>
-      <div className="truncate text-2xl font-black leading-tight">{value}</div>
-      <div className="truncate text-xs font-bold text-ink-soft">{label}</div>
-    </div>
-  );
-}
-
 export function RowsSkeleton({
   rows = 3,
   className = "h-16",
