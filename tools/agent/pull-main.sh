@@ -18,6 +18,7 @@
 # that brings nothing: a step that failed, was stopped or was never run is made up for at the next pull.
 # A generated API that is not of proto/VERSION is said in a line starting "pull-main: FAIL", whatever else
 # happened, also when nothing could be pulled.
+# The machine's adb and maestro are wrapped by a copy of machine/emulator-lock: a pull puts the current one there.
 # The app's own generated files (src/generated) are written by `dev.sh metro` as it starts.
 # The shared web (`dev.sh web`) starts again after a change of pnpm-lock.yaml: a running one mixes the
 # packages it loaded before with their new versions (two copies of React: every page is a 500). The app
@@ -164,6 +165,7 @@ status=0
 # A pull that fails leaves the files as they are, and what they need is made all the same.
 git pull -q --ff-only "$@" || status=$?
 refresh || status=1
+wrap_emulator_programs "$repo/tools/agent/machine" >&2 || status=1
 restart_servers "$old" "$made_up" || status=1
 check_client || status=1
 exit "$status"
