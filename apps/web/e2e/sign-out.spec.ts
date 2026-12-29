@@ -1,6 +1,7 @@
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import {
   type Account,
+  answerSignOut,
   createAccount,
   expect,
   OF_THE_WEB,
@@ -68,6 +69,7 @@ test("signing out after the access token ran out ends the session on the server"
   const before = await sessions(request, me);
   const told = answered(page);
   await page.getByRole("button", { name: "このデバイスからログアウト" }).click();
+  await answerSignOut(page);
   expect((await told).ok()).toBe(true);
   await expect(page).toHaveURL(/\/$/);
 
@@ -125,6 +127,7 @@ test("a sign-in after such a sign-out ends the session before, and stays", async
   const cookie = await signedInForLong(page, context, me);
   await page.route("**/SignOut", (route) => route.abort());
   await page.getByRole("button", { name: "このデバイスからログアウト" }).click();
+  await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/);
 
   await page.unroute("**/SignOut");

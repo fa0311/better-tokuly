@@ -8,6 +8,7 @@ import { uploadPicture } from "./pictures";
 import { realtimeLine } from "./races";
 import {
   type Account,
+  answerSignOut,
   backOnline,
   expect as baseExpect,
   befriend,
@@ -2413,6 +2414,7 @@ for (const blocked of [false, true])
         )
       : undefined;
     await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
+    await answerSignOut(page);
     await expect(page).toHaveURL(/\/$/);
     expect(
       await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes("draft"))),

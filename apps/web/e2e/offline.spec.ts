@@ -1,6 +1,7 @@
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
 import {
   type Account,
+  answerSignOut,
   expect as baseExpect,
   befriend,
   createAccount,
@@ -390,6 +391,7 @@ test("after a sign-out nothing of the account is left on the device", async ({
 
   await page.goto("/settings");
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
+  await answerSignOut(page);
   await page.waitForURL(/\/(login)?(\?.*)?$/);
   // The next screen waits two seconds for it, then it goes on (`forgetKept`).
   await expect.poll(() => kept(page)).toBe("");

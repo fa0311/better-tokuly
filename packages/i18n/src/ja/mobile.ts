@@ -78,12 +78,6 @@ export default {
   },
   settings: {
     webNote: "アプリのアカウントのまま、Webでひらくよ！",
-    signOut: "ログアウト",
-    signOutAll: "すべての端末からログアウト",
-    signOutDevice: "この端末のすべてのアカウントからログアウト",
-    signOutDeviceConfirm:
-      "この端末のすべてのアカウントからログアウトする？切り替えで入っているほかのアカウントもログアウトするよ。ほかの端末はそのまま！",
-    signOutConfirm: "このアカウントをこの端末からログアウトする？ほかのアカウントはそのままだよ。",
     version: "バージョン {{version}}",
     server: "サーバー {{url}}",
   },

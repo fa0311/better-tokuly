@@ -80,12 +80,6 @@ export default {
   },
   settings: {
     webNote: "Opens on the web, signed in as this account!",
-    signOut: "Sign out",
-    signOutAll: "Sign out everywhere",
-    signOutDevice: "Sign every account out of this device",
-    signOutDeviceConfirm:
-      "Sign every account out of this device? Accounts you switch between are signed out too. Your other devices stay signed in.",
-    signOutConfirm: "Sign this account out of this device? Your other accounts stay.",
     version: "Version {{version}}",
     server: "Server {{url}}",
   },

@@ -1,5 +1,6 @@
 import { ownAddress } from "@tokuly/core/hosts";
 import { SETTINGS_GROUPS, type SettingsGroup } from "@tokuly/core/navigation";
+import { SIGN_OUT } from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { router } from "expo-router";
 import { LogOut } from "lucide-react-native";
@@ -43,6 +44,7 @@ function GroupRow({ group }: { group: SettingsGroup }) {
  */
 export function SettingsScreen() {
   const { t } = useTranslation("mobile");
+  const { t: ts } = useTranslation("settings");
   const { t: tc } = useTranslation("common");
   const { colors } = useTheme();
   // Offline, the other devices are signed out later: the person is told, not left to assume.
@@ -63,24 +65,24 @@ export function SettingsScreen() {
         <Row
           testID="settings-sign-out"
           leading={<LogOut size={20} color={colors.danger} />}
-          title={t("settings.signOut")}
+          title={ts("home.signOut")}
           danger
           onPress={confirmSignOut}
         />
       </Section>
       <ActionSheet
         visible={askingSignOut}
-        title={t("settings.signOutConfirm")}
+        title={ts(SIGN_OUT.ask)}
         actions={[
           {
             key: "sign-out",
-            label: t("settings.signOut"),
+            label: ts(SIGN_OUT.choices.here.label),
             destructive: true,
             onPress: () => void signOut(),
           },
           {
             key: "sign-out-all",
-            label: t("settings.signOutAll"),
+            label: ts(SIGN_OUT.choices.everywhere.label),
             destructive: true,
             onPress: () => void signOutEverywhere(),
           },

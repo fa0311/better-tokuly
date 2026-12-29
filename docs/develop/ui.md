@@ -143,7 +143,8 @@ the code (addresses, RPCs, enums, keys) are older and stay.
   empty. A channel's tabs (ホーム and the areas') are the same rail.
 - **One way in to editing**: プロフィールを編集 opens `/settings/profile`, and プロフ帳 is a part of that page,
   not a page of its own. A channel's and a community's editors keep their own place.
-- Signing out is in the settings, not on the own profile.
+- Signing out is in the settings, not on the own profile. Both apps ask first, with the same choices (`SIGN_OUT` of
+  `packages/core/src/settings`): this account here, or everywhere.
 
 On the web these are `#/components/profile` (`ProfileLayout`, `ProfileCounts` and `ProfileCount`,
 `ProfileMoreButton`, `ProfileOwnerOnly`, `ProfileLinks` and `ProfileLink`, `ProfileActionLink`, `ProfileTab`

@@ -12,6 +12,7 @@ export {
 } from "./preferences";
 export { type ProfileValues, profileChanges } from "./profile";
 export { birthdateQuery, settingsKey, settingsQuery } from "./query";
+export { SIGN_OUT } from "./sign-out";
 
 /**
  * Changing the account's settings: a save names the settings the person
