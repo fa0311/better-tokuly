@@ -79,9 +79,9 @@ describe("where an effect is told", () => {
     expect(hub.emitEffect(knock(2))).toBe(false);
     const heard: unknown[] = [];
     const off = hub.onEffect((effect) => heard.push(effect));
-    expect([hub.mapPlays(), hub.emitEffect(knock(2)), heard.length]).toEqual([true, true, 1]);
+    expect([hub.emitEffect(knock(2)), heard.length]).toEqual([true, 1]);
     off();
-    expect(hub.mapPlays()).toBe(false);
+    expect(hub.emitEffect(knock(2))).toBe(false);
     hub.sayEffect(knock(2));
     expect(said).toEqual([["reactions.knocked", { name: "Aoi", count: 2 }]]);
   });

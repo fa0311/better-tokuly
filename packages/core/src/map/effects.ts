@@ -124,13 +124,10 @@ export function effectHub(
   say: (line: AnswerKey<typeof MAP_ANSWERS>, values: Values) => void,
 ) {
   const listeners = new Set<(effect: MapEffect) => void>();
-  const mapPlays = () => listeners.size > 0;
   return {
-    /** Whether a map is open that plays them. */
-    mapPlays,
     emitEffect(effect: MapEffect): boolean {
       for (const listener of listeners) listener(effect);
-      return mapPlays();
+      return listeners.size > 0;
     },
     onEffect(listener: (effect: MapEffect) => void): () => void {
       listeners.add(listener);

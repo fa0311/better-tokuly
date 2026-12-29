@@ -21,7 +21,7 @@ export function useMotion(): number {
 }
 
 /** What happens on the map for a moment (`effectHub` of `@tokuly/core/map`). */
-export const { mapPlays, emitEffect, onEffect, sayEffect } = effectHub(
+export const { emitEffect, onEffect, sayEffect } = effectHub(
   (user) => nameAsGiven({ user }),
   (line, values) => say(MAP_ANSWERS, line, values),
 );
