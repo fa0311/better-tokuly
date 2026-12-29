@@ -25,7 +25,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
-import { NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -35,7 +35,7 @@ import { sticker, useTheme } from "#/lib/theme";
 import { tripClient, useActiveTrips, words } from "./data";
 import { LAYERS } from "./happenings";
 import { useLocations } from "./locations-store";
-import { PanelEmpty, PanelLoading, PanelSection } from "./panel-parts";
+import { PanelLoading, PanelSection } from "./panel-parts";
 import { StatusPill } from "./status-pill";
 import { TripSheet } from "./trip-sheet";
 import { useEta } from "./use-eta";
@@ -214,7 +214,12 @@ export function TripsPanel({
             <TripCard key={trip.id} trip={trip} now={now} onShow={() => show(trip)} />
           ))
         ) : (
-          <PanelEmpty emoji="🧭" title={t("trips.emptyTitle")} body={t("trips.emptyBody")} />
+          <EmptyState
+            compact
+            emoji="🧭"
+            title={t("trips.emptyTitle")}
+            body={t("trips.emptyBody")}
+          />
         )}
       </PanelSection>
       <TripSheet visible={starting} onClose={() => setStarting(false)} />

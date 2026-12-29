@@ -21,6 +21,8 @@
 //! - a video marked for adults only is for its owner and for accounts of 18 and
 //!   over (`tokuly_core::adults_only`), in every one of these; its address
 //!   says so to somebody whom the age alone keeps out ([`Viewer::ensure_watches`]);
+//! - a video that waits for nothing but its upload to be processed says so at
+//!   its address to those it will be published to (`videos::ensure_watches`);
 //! - being *listed* is narrower: a channel page lists PUBLIC and NO_FEED
 //!   videos plus those of the audiences above the viewer is in; the
 //!   subscriptions feed PUBLIC ones plus the same audiences; directories

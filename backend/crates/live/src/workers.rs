@@ -45,8 +45,8 @@ use crate::{
         ClipJob, ContentRemoved, CutClip, FOLLOW_REMOVED, FOLLOW_SETTINGS_CHANGED, FRIEND_REMOVED, FollowRemoved,
         FriendRemoved, GIFT_SENT, GiftSent, Ladder, LadderJob, OVERLAY_ADDRESS_ENDED, OWNER_SUSPENDED,
         OverlayAddressEnded, OwnerSuspended, STREAM_KEY_ENDED, STREAM_STARTED, StreamEvent, StreamKeyEnded,
-        USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PUBLISHED,
-        VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
+        USER_BANNED, USER_BLOCKED, USER_DELETED, USER_UNBANNED, UserBlocked, UserRef, VIDEO_DELETED, VIDEO_PROCESSED,
+        VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED,
     },
     overlay_addresses, overlays, search,
     streams::{self, ARCHIVE_FAILED, ARCHIVE_NONE, Aftermath, StreamRow, stream_columns},
@@ -227,6 +227,7 @@ impl Live {
                     VIDEO_PUBLISHED,
                     VIDEO_UNPUBLISHED,
                     VIDEO_VISIBILITY_CHANGED,
+                    VIDEO_PROCESSED,
                     VIDEO_DELETED,
                     STREAM_STARTED,
                     GIFT_SENT,
@@ -298,8 +299,11 @@ impl Live {
             }
             CHANNEL_SUBSCRIBED => self.on_channel_subscribed(event.data()?).await,
             VIDEO_PUBLISHED | VIDEO_UNPUBLISHED | VIDEO_VISIBILITY_CHANGED => {
-                self.reindex_clips_of_video(event.data::<VideoEvent>()?.video_id).await
+                let video_id = event.data::<VideoEvent>()?.video_id;
+                self.reindex_clips_of_video(video_id).await?;
+                self.on_archive_changed(video_id).await
             }
+            VIDEO_PROCESSED => self.on_archive_changed(event.data::<VideoEvent>()?.video_id).await,
             VIDEO_DELETED => {
                 let video = event.data::<VideoEvent>()?;
                 self.on_video_deleted(video.video_id, event.actor_id, video.taken_down).await
@@ -776,15 +780,36 @@ impl Live {
     /// removed it. Its clips show the same footage, so they go as taken down:
     /// their media whatever holds it, and what was posted from them without
     /// the payout a deletion by the creator leaves standing.
+    /// The page of a stream says how far its archive is (`recordings::archive_for`): it changed with the video.
+    async fn on_archive_changed(&self, video_id: Uuid) -> AppResult<()> {
+        let stream_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM live_streams WHERE archive_video_id = $1 AND deleted_at IS NULL")
+                .bind(video_id)
+                .fetch_optional(&self.core.db)
+                .await?;
+        self.tell_stream_changed(stream_id).await
+    }
+
+    async fn tell_stream_changed(&self, stream_id: Option<Uuid>) -> AppResult<()> {
+        if let Some(stream_id) = stream_id
+            && let Some(stream) = streams::find_by_id(&self.core, stream_id).await?
+        {
+            self.push_stream_updated(&stream).await;
+        }
+        Ok(())
+    }
+
     async fn on_video_deleted(&self, video_id: Uuid, actor: Option<Uuid>, taken_down: bool) -> AppResult<()> {
-        sqlx::query(
+        let stream_id: Option<Uuid> = sqlx::query_scalar(
             "UPDATE live_streams SET archive_video_id = NULL, archive_asset_id = NULL, archive_status = $2, archive_changed_at = now()
-             WHERE archive_video_id = $1",
+             WHERE archive_video_id = $1
+             RETURNING id",
         )
         .bind(video_id)
         .bind(ARCHIVE_NONE)
-        .execute(&self.core.db)
+        .fetch_optional(&self.core.db)
         .await?;
+        self.tell_stream_changed(stream_id).await?;
         self.delete_clips_where("c.video_id = $1", video_id, actor, taken_down).await
     }
 }

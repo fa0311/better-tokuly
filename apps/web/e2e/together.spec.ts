@@ -381,3 +381,70 @@ test("a study room and a watch party start from a group's page with everybody in
   await expect(rooms.getByTestId("together-party")).toHaveCount(0);
   await theirs.context().close();
 });
+
+test("what one started or was asked into is found with no friend inside, alone and after leaving", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  test.slow();
+  // `rio` is in the group by the friend of both: no friend of mine.
+  const [mate, rio] = [await createAccount(request, "mate"), await createAccount(request, "rio")];
+  await befriend(request, me, mate);
+  await befriend(request, mate, rio);
+  const video = await videoOf(request, me, `みんなで見る ${Date.now()}`);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name: "放課後メンバー", memberIds: [mate.userId] },
+    me,
+  );
+  await rpc(
+    request,
+    "tokuly.chat.v1.ConversationService/AddMembers",
+    { conversationId: conversation.id, userIds: [rio.userId] },
+    mate,
+  );
+  const groupId = conversation.id;
+  await rpc(
+    request,
+    `${STUDY}/CreateStudyRoom`,
+    { title: "もくもく", audience: "ROOM_AUDIENCE_INVITED", groupId },
+    me,
+  );
+  const { session } = await rpc<{ session: { party: { id: string; code: string } } }>(
+    request,
+    `${PARTIES}/CreateParty`,
+    { videoId: video.id, groupId },
+    me,
+  );
+
+  // Alone in both, on ルーム and on the group's page; no chip over the talks says somebody is there.
+  await page.goto("/spaces");
+  for (const kind of ["study", "party"] as const)
+    await expect(card(page, kind)).toContainText("今はひとり");
+  await page.screenshot({ path: testInfo.outputPath("alone.png") });
+  await page.goto("/chat");
+  await expect(page.getByTestId("free-row")).toBeVisible();
+  await expect(page.getByTestId("now-study")).toHaveCount(0);
+  const theirs = await browserOf(browser, testInfo, rio, "/spaces");
+  for (const kind of ["study", "party"] as const)
+    await expect(card(theirs, kind)).toContainText(me.displayName);
+
+  // Left to somebody else, and left to nobody: both are found, and entered again from the card.
+  await rpc(request, `${PARTIES}/JoinParty`, { code: session.party.code }, rio);
+  await rpc(request, `${PARTIES}/LeaveParty`, { partyId: session.party.id }, me);
+  await rpc(request, `${STUDY}/LeaveStudyRoom`, {}, me);
+  await page.goto(`/chat/${groupId}?panel=info`);
+  const rooms = page.getByTestId("group-rooms");
+  await expect(rooms.getByTestId("together-study")).toContainText("今はだれもいない");
+  await expect(rooms.getByTestId("together-party")).toContainText(rio.displayName);
+  await rooms.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("left.png") });
+  await theirs.reload();
+  await expect(card(theirs, "study")).toContainText("今はだれもいない");
+  await rooms.getByTestId("together-study").getByTestId("together-join").click();
+  await expect(page).toHaveURL(/\/school\/rooms\/.+/);
+  await theirs.context().close();
+});

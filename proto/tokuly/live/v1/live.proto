@@ -171,16 +171,16 @@ enum StreamStatus {
 // What became of the recording of an ended stream.
 enum ArchiveStatus {
   ARCHIVE_STATUS_UNSPECIFIED = 0;
-  // No archive: `auto_archive` is off, nothing was recorded, or the stream
-  // has not ended.
+  // No archive for the caller: `auto_archive` is off, nothing was recorded,
+  // the stream has not ended, or they may not watch its video.
   ARCHIVE_STATUS_NONE = 1;
   // Waiting for the archive job.
   ARCHIVE_STATUS_PENDING = 2;
-  // The job is assembling the recording.
+  // The recording is being assembled, or its video is being processed.
   ARCHIVE_STATUS_PROCESSING = 3;
-  // The archive video exists (`archive_video_id`); it may still be
-  // transcoding, which the video itself reports.
+  // The archive plays: it is the video `archive_video_id`.
   ARCHIVE_STATUS_READY = 4;
+  // The recording could not be assembled, or its video not be processed.
   ARCHIVE_STATUS_FAILED = 5;
 }
 
@@ -354,8 +354,9 @@ message Stream {
   repeated ChatMessage highlighted_gifts = 10;
   // The poll that is open, if any.
   Poll active_poll = 11;
+  // Every change of it is pushed as `stream_updated` on `realtime_topic`.
   ArchiveStatus archive_status = 12;
-  // Short ID of the archive video once it exists.
+  // Short ID of the archive video. Only with ARCHIVE_STATUS_READY.
   string archive_video_id = 13;
   // The stream this one raided at its end.
   string raid_target_stream_id = 14;

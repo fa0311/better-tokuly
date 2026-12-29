@@ -1141,6 +1141,7 @@ export default {
   SUBTITLE_SOURCE_REQUIRED: "字幕の内容を入力してね",
   SUBTITLE_TOO_LARGE: "字幕ファイルは1MBまでだよ",
   TRAILER_NOT_FOUND: "イチオシ動画には、このチャンネルの公開中の動画をえらんでね",
+  VIDEO_PROCESSING: "動画を準備しているところだよ。もう少し待ってね",
   VIDEO_PROCESSING_FAILED: "処理に失敗した動画は公開できないよ",
   VIDEO_NOT_REPLACEABLE: "ライブのアーカイブは差し替えられないよ",
   REPLACEMENT_NOT_FOUND: "差し替え中のファイルはないよ",

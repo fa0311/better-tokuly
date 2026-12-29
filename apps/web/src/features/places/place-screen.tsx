@@ -10,7 +10,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { UserLink, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Heading } from "#/components/ui/block";
+import { Block, Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -18,6 +18,7 @@ import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { CommentThread } from "#/features/comments";
 import {
   ActionTiles,
@@ -233,35 +234,36 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
 
           <FriendsHere place={place} />
 
-          <section className="sticker rounded-card bg-surface p-5" aria-label={t("place.myVisits")}>
-            <Heading level={3}>{t("place.myVisits")}</Heading>
-            {place.myVisitCount === 0 ? (
-              <p className="mt-2 text-sm text-ink-soft">{t("place.noVisits")}</p>
-            ) : (
-              <>
-                <p className="mt-1 text-sm font-bold text-ink-soft">
+          <Block
+            card
+            level={3}
+            title={t("place.myVisits")}
+            lead={
+              place.myVisitCount === 0 ? (
+                t("place.noVisits")
+              ) : (
+                <>
                   {t("place.visitCount", { count: place.myVisitCount })}
                   {lastVisit > 0 && ` · ${t("row.lastVisit", { age: compactAge(lastVisit) })}`}
-                </p>
-                {notRead(visits) ? (
-                  <NotRead compact query={visits} namespace="places" loading={<Held />} />
-                ) : (
-                  <ul className="mt-3 flex flex-col gap-1">
-                    {visits.data.visits.map((visit) => {
-                      const arrived = toDate(visit.arrivedAt);
-                      if (!arrived) return null;
-                      return (
-                        <li key={visit.id}>
-                          <Link
-                            to="/lookback/$date"
-                            params={{ date: localDate(arrived) }}
-                            className="flex items-center gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-surface-2"
-                          >
-                            <span aria-hidden>{visit.checkIn ? "✅" : "👣"}</span>
-                            <span className="min-w-0 flex-1 truncate font-bold">
-                              {formatDate(i18n.language, arrived, "dayWeekday", accountTimeZone())}{" "}
-                              {formatDate(i18n.language, arrived, "time", accountTimeZone())}
-                            </span>
+                </>
+              )
+            }
+          >
+            {place.myVisitCount > 0 &&
+              (notRead(visits) ? (
+                <NotRead compact query={visits} namespace="places" loading={<Held />} />
+              ) : (
+                <ul className="flex flex-col gap-1">
+                  {visits.data.visits.map((visit) => {
+                    const arrived = toDate(visit.arrivedAt);
+                    if (!arrived) return null;
+                    return (
+                      <li key={visit.id}>
+                        <Row
+                          link={{ to: "/lookback/$date", params: { date: localDate(arrived) } }}
+                          leading={<span aria-hidden>{visit.checkIn ? "✅" : "👣"}</span>}
+                          title={`${formatDate(i18n.language, arrived, "dayWeekday", accountTimeZone())} ${formatDate(i18n.language, arrived, "time", accountTimeZone())}`}
+                          trailing={
                             <span className="shrink-0 text-sm text-ink-soft">
                               {visit.departedAt
                                 ? compactDuration(Number(visit.durationSeconds) * 1000)
@@ -269,38 +271,35 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                                   ? t("place.checkedIn")
                                   : t("place.now")}
                             </span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </>
-            )}
-          </section>
+                          }
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              ))}
+          </Block>
 
           {((data?.regulars.length ?? 0) > 0 || (data?.friendsVisited.length ?? 0) > 0) && (
-            <section
-              className="sticker rounded-card bg-surface p-5"
-              aria-label={t("place.regulars")}
+            <Block
+              card
+              level={3}
+              title={t("place.regulars")}
+              lead={t("place.totalVisits", { count: data?.totalVisitCount ?? 0 })}
             >
-              <Heading level={3}>{t("place.regulars")}</Heading>
-              <p className="text-sm font-bold text-ink-soft">
-                {t("place.totalVisits", { count: data?.totalVisitCount ?? 0 })}
-              </p>
-              <ol className="mt-3 flex flex-col gap-1">
+              <ol className="flex flex-col gap-1">
                 {data!.regulars.map((regular) =>
                   regular.user ? (
                     <li key={regular.user.id}>
                       <UserRow
                         user={regular.user}
                         size="sm"
+                        hideHandle
                         leading={
                           <span className="w-6 text-center font-black tabular-nums">
                             {regular.rank}
                           </span>
                         }
-                        hideHandle
                       >
                         <span className="shrink-0 text-sm text-ink-soft">
                           {t("row.visits", { count: regular.visitCount })}
@@ -311,7 +310,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 )}
               </ol>
               {(data?.friendsVisited.length ?? 0) > 0 && (
-                <div className="mt-3 flex items-center gap-2 text-sm font-bold text-ink-soft">
+                <div className="flex items-center gap-2 text-sm font-bold text-ink-soft">
                   <span className="flex -space-x-2">
                     {data!.friendsVisited.slice(0, 6).map((friend) => (
                       <Avatar key={friend.id} user={friend} size="xs" />
@@ -320,7 +319,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                   {t("place.friendsVisited", { count: data!.friendsVisited.length })}
                 </div>
               )}
-            </section>
+            </Block>
           )}
 
           {shared && <PlaceEngagement subject={subject} name={place.name} mine={mine} />}

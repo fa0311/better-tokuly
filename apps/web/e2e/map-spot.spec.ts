@@ -185,6 +185,13 @@ test("a place on the map opens its sheet: what friends did there, and what can b
   await expect(happened.getByTestId("happening-row")).toHaveCount(2);
   expect((await tiles.first().boundingBox())?.y).toBe(top);
 
+  // Only mine has a menu, and it takes mine off the map.
+  await happened.getByRole("button", { name: /のメニュー$/ }).click();
+  await page.getByRole("menuitem", { name: "地図から外す" }).click();
+  await expect(page.getByText("地図から外したよ")).toBeVisible();
+  await expect(happened.getByTestId("happening-row")).toHaveCount(1);
+  await expect(happened).toContainText("Hina");
+
   await sheet.getByRole("button", { name: "閉じる" }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page).toHaveURL(/\/map$/);

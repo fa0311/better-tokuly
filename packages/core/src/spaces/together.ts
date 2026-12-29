@@ -56,6 +56,7 @@ export interface TogetherEntry {
   kind: TogetherKindId;
   /** Its own emoji, or that of its kind. */
   emoji: string;
+  /** Who is inside beside the viewer. Nobody in what they started or were asked into, for now. */
   people: common.UserSummary[];
   /** How many are inside beside the first of `people` and the viewer. */
   more: number;
@@ -65,15 +66,24 @@ export function togetherEntries(places: readonly spaces.TogetherPlace[]): Togeth
   return places.flatMap((place) => {
     const of = TOGETHER_KINDS.find(({ kind }) => kind === place.kind);
     const people = place.people.flatMap(({ user }) => user ?? []);
-    if (!of || people.length === 0) return [];
-    const more = Math.max(0, place.count - 1 - (place.joined ? 1 : 0));
+    if (!of) return [];
+    const more = Math.max(0, place.count - (people.length > 0 ? 1 : 0) - (place.joined ? 1 : 0));
     return [{ place, kind: of.id, emoji: place.emoji || of.emoji, people, more }];
   });
 }
 
+/** Who is inside, in the words of a card: the first by name, how many, only the viewer, or nobody. */
+export function insideWords({ place, people, more }: TogetherEntry) {
+  if (people.length > 0) {
+    return { key: more > 0 ? "together.insideMore" : "together.inside", count: more } as const;
+  }
+  if (more > 0) return { key: "together.insideCount", count: place.count } as const;
+  return { key: place.joined ? "together.onlyYou" : "together.empty", count: 0 } as const;
+}
+
 /**
  * What was started from a group and runs now: its watch parties and study rooms, out of every place
- * somebody is in. Its voice room and its call are places of it too, and shown by themselves.
+ * the list has. Its voice room and its call are places of it too, and shown by themselves.
  */
 export const startedFrom = (
   places: readonly spaces.TogetherPlace[],
@@ -98,3 +108,7 @@ export function togetherChips(entries: readonly TogetherEntry[]): TogetherChip[]
     return of.length > 0 ? [{ id, emoji, count: of.length, people: [...people.values()] }] : [];
   });
 }
+
+/** The chips of what goes on with others now, over the conversations: places somebody else is in. */
+export const nowChips = (places: readonly spaces.TogetherPlace[]): TogetherChip[] =>
+  togetherChips(togetherEntries(places).filter(({ people }) => people.length > 0));

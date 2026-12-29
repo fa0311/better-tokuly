@@ -41,11 +41,13 @@ use tokuly_media::{
 };
 use tokuly_proto::{
     common::{SubjectType, Visibility},
-    live::live_event::Event,
     media::AssetPurpose,
     video::VideoOrigin,
 };
-use tokuly_video::videos::{self, NewVideo};
+use tokuly_video::{
+    access::Viewer,
+    videos::{self, NewVideo, Stage},
+};
 
 use crate::{
     Live, LiveConfig, clips,
@@ -171,6 +173,31 @@ pub fn concat_list(segments: &[Segment], durations: &[f64], from: Time, to: Time
         covered += (end.min(to) - segment.start.max(from)).num_milliseconds() as f64 / 1000.0;
     }
     (lines, covered)
+}
+
+/// What the page of a stream says about its archive.
+pub(crate) struct ArchiveShown {
+    pub status: i32,
+    /// Short ID of the video, once `viewer` can watch it there.
+    pub video_id: String,
+    pub error: String,
+}
+
+/// The archive of `stream` as `viewer` finds it. The stream knows how the
+/// recording became a video; from there on the video is asked, so that an
+/// archive is READY exactly while its page plays.
+pub(crate) async fn archive_for(core: &Core, viewer: &Viewer, stream: &StreamRow) -> AppResult<ArchiveShown> {
+    let shown = |status, error: &str| ArchiveShown { status, video_id: String::new(), error: error.to_owned() };
+    let Some(video_id) = stream.archive_video_id else {
+        return Ok(shown(stream.archive_status, &stream.archive_error));
+    };
+    let Some(video) = videos::find_by_id(core, video_id).await? else { return Ok(shown(ARCHIVE_NONE, "")) };
+    Ok(match videos::stage_for(core, viewer, &video).await? {
+        Stage::Plays => ArchiveShown { status: ARCHIVE_READY, video_id: video.short_id, error: String::new() },
+        Stage::Preparing => shown(ARCHIVE_PROCESSING, ""),
+        Stage::Failed => shown(ARCHIVE_FAILED, &video.processing_error),
+        Stage::Withheld => shown(ARCHIVE_NONE, ""),
+    })
 }
 
 /// The hold of one attempt on a stream: `archive_changed_at` as this attempt
@@ -313,10 +340,8 @@ impl Live {
                 Err(error)
             }
         };
-        if let Some(updated) = streams::find_by_id(core, stream.id).await?
-            && let Ok(summary) = streams::summary(core, &updated).await
-        {
-            self.push_to_user(updated.owner_id, Event::StreamUpdated(Box::new(summary))).await;
+        if let Some(updated) = streams::find_by_id(core, stream.id).await? {
+            self.push_stream_updated(&updated).await;
         }
         result
     }

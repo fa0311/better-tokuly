@@ -32,7 +32,6 @@ export default {
   pin: { around: "Around here", paused: "Sharing off" },
   happenings: {
     title: "Happening now",
-    menu: "More for {{what}}",
     takeOff: "Hide on map",
     takenOff: "It's off the map. The post itself stays",
     calm: "Calm map",

@@ -18,19 +18,24 @@ impl TogetherSource for School {
         "school:read"
     }
 
-    /// Rooms with a friend inside that `user_id` may enter and finds today: their
-    /// own, a friend's, one they are invited to (`ListStudyRooms`), or one a
-    /// friend who shows their studying is in (`ListStudyingFriends`). Who is
-    /// inside is what the room itself says. A friend who hides their studying in
-    /// a public room of somebody else's leads nobody there.
+    /// Rooms that `user_id` may enter and finds today: those they opened or are
+    /// invited to, whoever is inside; and with a friend inside those of a friend
+    /// (`ListStudyRooms`), or one a friend who shows their studying is in
+    /// (`ListStudyingFriends`). Who is inside is what the room itself says. A
+    /// friend who hides their studying in a public room of somebody else's leads
+    /// nobody there.
     async fn together(&self, user_id: Uuid) -> AppResult<Vec<Together>> {
         let at = self.now();
         let friends = graph::friend_ids(&self.core, user_id).await?;
         let found: Vec<Uuid> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT DISTINCT room_id FROM school_study_sessions
-             WHERE user_id = ANY($1) AND state <> {ENDED} AND room_id IS NOT NULL"
+            "SELECT room_id FROM school_study_sessions
+             WHERE user_id = ANY($1) AND state <> {ENDED} AND room_id IS NOT NULL
+             UNION SELECT id FROM school_rooms WHERE host_id = $2 AND closed_at IS NULL
+             UNION SELECT i.room_id FROM school_room_invites i JOIN school_rooms r ON r.id = i.room_id
+             WHERE i.user_id = $2 AND i.withdrawn_at IS NULL AND r.closed_at IS NULL"
         )))
         .bind(&friends)
+        .bind(user_id)
         .fetch_all(&self.core.db)
         .await?;
         if found.is_empty() {

@@ -8,7 +8,7 @@ use tokuly_proto::{
     common::Visibility,
     live::{live_event::Event, *},
 };
-use tokuly_video::{channels, validate as video_validate, videos};
+use tokuly_video::{channels, validate as video_validate};
 
 use crate::{
     Live,
@@ -16,7 +16,7 @@ use crate::{
     audience::{self, ViewerKey},
     chat::{self, NewMessage},
     events::{STREAM_VIEWED, StreamViewed},
-    polls, raids,
+    polls, raids, recordings,
     streams::{self, StreamEdit, StreamRow, stream_columns},
 };
 
@@ -74,10 +74,7 @@ impl Live {
             Some(poll) => Some(polls::to_proto_for(core, &poll, viewer.user_id).await?),
             None => None,
         };
-        let archive_video = match row.archive_video_id {
-            Some(video_id) => videos::find_by_id(core, video_id).await?.map(|video| video.short_id),
-            None => None,
-        };
+        let archive = recordings::archive_for(core, viewer, row).await?;
         let viewer_state = match viewer.user_id {
             None => None,
             Some(user_id) => {
@@ -110,7 +107,7 @@ impl Live {
             gift_count: row.gift_count,
             chat_message_count: row.chat_message_count,
             new_subscribers: row.new_subscribers,
-            archive_error: row.archive_error.clone(),
+            archive_error: archive.error,
             end_reason: row.end_reason.into(),
             circle_id: row.circle_id.map(|id| id.to_string()).unwrap_or_default(),
             ..Default::default()
@@ -133,8 +130,8 @@ impl Live {
             pinned_message: pinned.into(),
             highlighted_gifts: highlighted,
             active_poll: poll.into(),
-            archive_status: row.archive_status.into(),
-            archive_video_id: archive_video.unwrap_or_default(),
+            archive_status: archive.status.into(),
+            archive_video_id: archive.video_id,
             raid_target_stream_id: row.raid_target_id.map(|id| id.to_string()).unwrap_or_default(),
             viewer: viewer_state.into(),
             studio: studio.into(),

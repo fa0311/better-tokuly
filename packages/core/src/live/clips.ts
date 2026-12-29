@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { live } from "@tokuly/api";
+import { archiveState } from "./archive";
 import { isOpenStreamVisibility } from "./details";
 import { liveKeys } from "./keys";
 import { recordingUrl } from "./player";
@@ -98,9 +99,7 @@ export function clipSourceOf(stream: live.Stream): ClipSource | undefined {
   if (!summary || !isOpenStreamVisibility(summary.visibility)) return undefined;
   if (summary.status === live.StreamStatus.LIVE)
     return stream.playback?.dvrUrl ? { streamId: summary.id } : undefined;
-  return stream.archiveStatus === live.ArchiveStatus.READY && stream.archiveVideoId
-    ? { videoId: stream.archiveVideoId }
-    : undefined;
+  return archiveState(stream) === "ready" ? { videoId: stream.archiveVideoId } : undefined;
 }
 
 /** What `CreateClip` takes for a range somebody chose. */

@@ -2,13 +2,16 @@
 """Spreads the Maestro flows over the emulator jobs of .github/workflows/e2e.yml and the
 simulator jobs of .github/workflows/ios-e2e.yml.
 
+  maestro-shards.py count <minutes>        how many shards it takes for each to have at most that
+                                           many minutes of flows
   maestro-shards.py plan <count> <shard>   the flows of one shard (1-based), one per line
   maestro-shards.py durations <junit…>     a new tools/ci/maestro-durations.txt from runs' results
   maestro-shards.py report <junit…>        the shards' results as one Markdown table
 
 The shards are balanced by how long each flow took on CI (maestro-durations.txt): the longest
 flow goes to the shard with the least so far. A flow not measured yet counts as the average.
-A flow tagged `stand-in` is in no shard, as config.yaml leaves it out of a run of them all.
+`durations` keeps the time of a flow the results do not have (its shard was cancelled), or that did
+nothing in them. A flow tagged `stand-in` is in no shard, as config.yaml leaves it out of a run of them all.
 """
 import sys
 import xml.etree.ElementTree as ET
@@ -49,8 +52,8 @@ def needs_stand_in(path):
     return "\n  - stand-in\n" in path.read_text().split("\n---\n")[0] + "\n"
 
 
-def plan(count, shard):
-    check_names()
+def shared_out(count):
+    """The flows of each of `count` shards, and the seconds each has."""
     seconds = measured()
     flows = sorted(path.name for path in FLOWS.glob("*.yaml") if not needs_stand_in(path))
     average = sum(seconds.values()) / len(seconds) if seconds else 60
@@ -61,6 +64,23 @@ def plan(count, shard):
         lightest = load.index(min(load))
         shards[lightest].append(flow)
         load[lightest] += cost[flow]
+    return shards, load
+
+
+def count(minutes):
+    needed = 1
+    while True:
+        shards, load = shared_out(needed)
+        # One flow a shard is as far as it goes, however long that flow takes.
+        if max(load) <= minutes * 60 or max(len(flows) for flows in shards) <= 1:
+            print(needed)
+            return
+        needed += 1
+
+
+def plan(count, shard):
+    check_names()
+    shards, load = shared_out(count)
     for flow in sorted(shards[shard - 1]):
         print(f"flows/{flow}")
     print(f"shard {shard}/{count}: about {load[shard - 1] / 60:.0f} min of flows", file=sys.stderr)
@@ -75,10 +95,13 @@ def testcases(paths):
 def durations(paths):
     times = {}
     for _, case in testcases(paths):
-        times.setdefault(Path(case.get("file")).name, []).append(float(case.get("time")))
+        if float(case.get("time")) >= 1:
+            times.setdefault(Path(case.get("file")).name, []).append(float(case.get("time")))
+    for name, seconds in measured().items():
+        times.setdefault(name, [seconds])
     print("# Seconds each Maestro flow took on CI, for balancing the shards (maestro-shards.py).")
     print("# Refresh: maestro-shards.py durations <the maestro.xml of a few runs>")
-    for name in sorted(times):
+    for name in sorted(name for name in times if (FLOWS / name).is_file() and not needs_stand_in(FLOWS / name)):
         print(f"{sum(times[name]) / len(times[name]):7.0f} {name}")
 
 
@@ -103,7 +126,9 @@ def report(paths):
 
 if __name__ == "__main__":
     command, *args = sys.argv[1:]
-    if command == "plan":
+    if command == "count":
+        count(float(args[0]))
+    elif command == "plan":
         plan(int(args[0]), int(args[1]))
     elif command == "durations":
         durations(args)

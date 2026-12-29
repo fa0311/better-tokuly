@@ -403,7 +403,8 @@ service VideoService {
   // A video for the watch page. Public. An age-restricted video is returned
   // without `playback` to callers who may not watch it (`playback_block`
   // says why).
-  // Errors: VIDEO_NOT_FOUND.
+  // Errors: VIDEO_NOT_FOUND, ADULTS_ONLY, VIDEO_PROCESSING (it is published
+  // to the caller as soon as its upload is processed).
   rpc GetVideo(GetVideoRequest) returns (GetVideoResponse);
   // Cards for up to 100 videos, in request order (e.g. to render activity
   // feed entries or chat embeds). Videos that do not exist or that the

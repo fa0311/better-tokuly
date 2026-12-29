@@ -1,7 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, engagement, live, toMillis } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
-import { addChatMessages, isOpenStreamVisibility, refreshStream } from "@tokuly/core/live";
+import {
+  ARCHIVE_NOTES,
+  addChatMessages,
+  archiveState,
+  isOpenStreamVisibility,
+  refreshStream,
+} from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -69,7 +75,7 @@ import { StreamPollSheet } from "./poll";
 import { useLiveRoom, useWatchingReport } from "./room";
 import { ViewersSheet } from "./viewers";
 
-const { StreamStatus, ArchiveStatus } = live;
+const { StreamStatus } = live;
 
 const openWeb = (path: string) => router.push(webScreenHref(path) as never);
 
@@ -108,17 +114,6 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   useWatchingReport(stream, inFront);
   // One player for the archive and the chat replay that follows its position.
   const replay = useArchivePlayback(status === StreamStatus.ENDED ? stream.archiveVideoId : "");
-
-  // The recording becomes a video a little after the end.
-  const archivePending =
-    status === StreamStatus.ENDED &&
-    (stream.archiveStatus === ArchiveStatus.PENDING ||
-      stream.archiveStatus === ArchiveStatus.PROCESSING);
-  useEffect(() => {
-    if (!archivePending) return;
-    const timer = setInterval(() => refreshStream(queryClient, streamId), 6000);
-    return () => clearInterval(timer);
-  }, [archivePending, queryClient, streamId]);
 
   if (!summary) return null;
   const stage =
@@ -252,7 +247,7 @@ function EndedStage({
   const { t } = useTranslation("live");
   const summary = stream.summary;
   const poster = summary ? thumbnailOf(summary, 640) : undefined;
-  const archive = stream.archiveStatus;
+  const state = archiveState(stream);
   if (replay.source || replay.loading) {
     return (
       <VideoStage testID="archive-player">
@@ -280,14 +275,14 @@ function EndedStage({
       <View className="items-center gap-2 p-4">
         {/* Drawn by hand: words on the dark stage. */}
         <Text className="text-lg font-black text-white">{t("ended.title")}</Text>
-        {stream.archiveVideoId ? (
+        {state === "ready" ? (
           <Button center size="sm" onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}>
             {t("app.archive")}
           </Button>
-        ) : archive === ArchiveStatus.PENDING || archive === ArchiveStatus.PROCESSING ? (
-          <Text className="text-sm font-bold text-white/85">{t("archive.processing")}</Text>
         ) : (
-          <Text className="text-sm font-bold text-white/85">{t("ended.noArchive")}</Text>
+          <Text testID={`archive-${state}`} className="text-sm font-bold text-white/85">
+            {t(ARCHIVE_NOTES[state])}
+          </Text>
         )}
       </View>
     </VideoStage>
