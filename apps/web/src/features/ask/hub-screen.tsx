@@ -266,7 +266,7 @@ function HubTile({
       <Link
         to={to}
         params={params}
-        className="pressable sticker flex h-32 flex-col justify-between rounded-card bg-surface p-4"
+        className="pressable sticker flex h-full min-h-32 flex-col justify-between gap-1 rounded-card bg-surface p-4"
       >
         <span className="flex items-start justify-between">
           <span
