@@ -38,6 +38,43 @@ const inOrder = (kinds: Iterable<HereKind>): HereKind[] => {
 export const withKind = (kinds: readonly HereKind[], kind: HereKind): HereKind[] =>
   inOrder(kinds.includes(kind) ? kinds.filter((each) => each !== kind) : [...kinds, kind]);
 
+/** The kinds kept with words that were not sent; none when nothing of the kind was kept. */
+export function keptKinds(kept: readonly string[] | undefined): HereKind[] | undefined {
+  const kinds = HERE_KINDS.filter((kind) => kept?.includes(kind));
+  return kinds.length > 0 ? kinds : undefined;
+}
+
+// ── Leaving it ──
+
+/** What was put into the form besides its words and what is set by one tap. */
+export interface HereBesides {
+  pictures: number;
+  stamp: unknown;
+  /** Who is there, and who a drop is for. */
+  people: number;
+  /** A place that was looked for, for all of it or for the note. */
+  placeFound: boolean;
+  poll: unknown;
+  scheduleAt: unknown;
+}
+
+/**
+ * Whether leaving loses something. The words come back with the kinds chosen for them, so they are
+ * not asked about; the rest is kept nowhere. Once one kind is made the words are not kept either:
+ * what is left to make would go with them.
+ */
+export const losesOnLeaving = (
+  { pictures, stamp, people, placeFound, poll, scheduleAt }: HereBesides,
+  words: { text: string; kept: boolean },
+): boolean =>
+  pictures > 0 ||
+  people > 0 ||
+  placeFound ||
+  stamp !== undefined ||
+  poll !== undefined ||
+  scheduleAt !== undefined ||
+  (!words.kept && words.text.trim() !== "");
+
 // ── The one text ──
 
 /** How much of a text each takes, counted as its own server rule counts. */

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { befriend, createAccount, expect, rpc, test } from "./support";
+import { befriend, createAccount, expect, make, rpc, test } from "./support";
 
 // What the person closes over words they typed, or work they made, asks before it is lost, in the one place
 // a followed link asks too (`src/lib/unsent.ts`).
@@ -100,4 +100,47 @@ test("a place that was looked for is work too: closing over it asks, a map only 
   await page.keyboard.press("Escape");
   await discard(page).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("what is left at a place keeps its words with what they become, and asks over the rest", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  await page.goto("/map");
+  const form = page.getByTestId("here-form");
+  const words = form.getByRole("textbox", { name: "ひとこと" });
+  const kind = (name: string) => form.getByRole("button", { name, exact: true });
+
+  // The rules of notes are not agreed to: the words wait for the next opening all the same.
+  await make(page, "チェックイン");
+  await kind("ノート").click();
+  await words.fill("ベンチの裏");
+  await page.keyboard.press("Escape");
+  await expect(form).toBeHidden();
+  await expect(question(page)).toHaveCount(0);
+
+  await make(page, "チェックイン");
+  await expect(words).toHaveValue("ベンチの裏");
+  await expect(kind("ノート")).toHaveAttribute("aria-pressed", "true");
+
+  // People are kept nowhere.
+  await form.getByRole("button", { name: "えらぶ" }).first().click();
+  const picker = page.getByRole("dialog", { name: "いっしょにいる人" });
+  await picker.getByText(`@${friend.handle}`).click();
+  await picker.getByRole("button", { name: "これでOK" }).click();
+  await expect(picker).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await keep(page).click();
+  await expect(words).toHaveValue("ベンチの裏");
+  await page.keyboard.press("Escape");
+  await discard(page).click();
+  await expect(form).toBeHidden();
+
+  // Given up, nothing of it comes back.
+  await make(page, "チェックイン");
+  await expect(words).toHaveValue("");
+  await expect(kind("ノート")).toHaveAttribute("aria-pressed", "false");
 });

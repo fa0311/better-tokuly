@@ -2,8 +2,10 @@ import { expect, it, vi } from "vitest";
 import {
   carriedBy,
   HERE_TEXT_MAX,
+  keptKinds,
   kindsAt,
   leftToMake,
+  losesOnLeaving,
   makeHere,
   notePlaceAt,
   textMaxOf,
@@ -16,6 +18,36 @@ const SPOT = { lat: 35.66, lng: 139.7 };
 it("keeps the kinds in their one order as they are put in and taken out", () => {
   expect(withKind(["drop"], "checkIn")).toEqual(["checkIn", "drop"]);
   expect(withKind(["checkIn", "drop"], "checkIn")).toEqual(["drop"]);
+});
+
+it("takes back the kinds that were kept, and none it does not know", () => {
+  expect(keptKinds(["drop", "note", "letter"])).toEqual(["note", "drop"]);
+  expect(keptKinds([])).toBeUndefined();
+  expect(keptKinds(undefined)).toBeUndefined();
+});
+
+it("loses on leaving all that was put in, but not the words that are kept", () => {
+  const nothing = {
+    pictures: 0,
+    stamp: undefined,
+    people: 0,
+    placeFound: false,
+    poll: undefined,
+    scheduleAt: undefined,
+  };
+  const kept = { text: "ベンチの裏", kept: true };
+  expect(losesOnLeaving(nothing, kept)).toBe(false);
+  expect(losesOnLeaving(nothing, { text: " ", kept: false })).toBe(false);
+  expect(losesOnLeaving(nothing, { ...kept, kept: false })).toBe(true);
+  for (const put of [
+    { pictures: 1 },
+    { stamp: {} },
+    { people: 1 },
+    { placeFound: true },
+    { poll: {} },
+    { scheduleAt: 1 },
+  ])
+    expect(losesOnLeaving({ ...nothing, ...put }, kept)).toBe(true);
 });
 
 it("offers a place that is not passed on for a check-in only, as its sheet does", () => {

@@ -20,8 +20,10 @@ import {
   type HereKind,
   type HereOutcome,
   isMade,
+  keptKinds,
   kindsAt,
   leftToMake,
+  losesOnLeaving,
   makeHere,
   notePlaceAt,
   textMaxOf,
@@ -45,6 +47,7 @@ import { FilterChip } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldMessage } from "#/components/ui/field";
 import { Notice } from "#/components/ui/notice";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { useNextStep } from "#/features/engagement/next-step";
 import { dropClient } from "#/features/map/data";
 import { GiftFields, useGiftChoice } from "#/features/map/drops/gift";
@@ -114,7 +117,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
   const place = useHerePlace(context.spot);
   const spot = place.current?.spot;
 
-  const [wanted, setWanted] = useState<HereKind[]>([context.kind]);
+  const [wanted, setWanted] = useState<HereKind[]>(() => keptKinds(draft?.kinds) ?? [context.kind]);
   const offered = kindsAt(spot);
   const kinds = wanted.filter((kind) => offered.includes(kind));
   const [outcome, setOutcome] = useState<HereOutcome>({});
@@ -173,7 +176,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
 
   const keep = () => {
     const { chosen: audience, contentWarning, adultsOnly } = options;
-    saveDraft(user.id, UNSENT, { text, audience, contentWarning, adultsOnly });
+    saveDraft(user.id, UNSENT, { text, audience, contentWarning, adultsOnly, kinds: wanted });
   };
   // The words are kept as people type, a moment after they pause.
   useEffect(() => {
@@ -181,8 +184,22 @@ export function HereForm({ context, user }: { context: HereContext; user: common
     const timer = setTimeout(keep, 500);
     return () => clearTimeout(timer);
   });
+  // Once a kind is made the words are no draft of the next opening.
+  const wordsKept = left.length === kinds.length;
+  const loses = losesOnLeaving(
+    {
+      pictures: attached,
+      stamp,
+      people: people.length + dropPeople.length,
+      placeFound: place.found || notePlaceSet?.place !== undefined,
+      poll: options.poll,
+      scheduleAt: options.scheduleAt,
+    },
+    { text, kept: wordsKept },
+  );
   const close = () => {
-    if (left.length < kinds.length) discardDraft(user.id, UNSENT);
+    // Asked about and given up (`UnsentChoices`), or made already.
+    if (loses || !wordsKept) discardDraft(user.id, UNSENT);
     else if (touched) {
       keep();
       if (text.trim()) say(NOTES_ANSWERS, "compose.draftSaved");
@@ -377,7 +394,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
       className="sm:w-[min(36rem,calc(100vw-2rem))]"
       footer={
         short ? (
-          <Link to="/wallet/buy" onClick={close} className={buttonLook({ variant: "lime" })}>
+          <Link to="/wallet/buy" className={buttonLook({ variant: "lime" })}>
             {t("map:drops.gift.buy")}
           </Link>
         ) : (
@@ -396,6 +413,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
           adding.add(event.dataTransfer.files);
         }}
       >
+        <UnsentChoices changed={loses} />
         {restored && (
           <Notice
             tone="good"
@@ -406,6 +424,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
                 onClick={() => {
                   setText("");
                   setRestored(false);
+                  setWanted([context.kind]);
                   discardDraft(user.id, UNSENT);
                 }}
               >
@@ -516,7 +535,10 @@ export function HereForm({ context, user }: { context: HereContext; user: common
                 data-testid={`here-kind-${kind}`}
                 active={chosen(kind)}
                 disabled={sending || !offered.includes(kind) || isMade(outcome, kind)}
-                onClick={() => setWanted(withKind(wanted, kind))}
+                onClick={() => {
+                  setWanted(withKind(wanted, kind));
+                  setTouched(true);
+                }}
                 className="disabled:cursor-default disabled:opacity-50"
               >
                 <Check
