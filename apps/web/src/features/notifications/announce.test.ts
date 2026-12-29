@@ -1,6 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { notify } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
+import { saysItself } from "#/lib/announced";
 import { shouldAnnounce } from "./background";
 
 const received = (kind: string, more: Partial<{ silent: boolean; read: boolean }> = {}) =>
@@ -20,5 +21,13 @@ describe("a toast for a new notification", () => {
 
   it("leaves a new badge to the quest's own celebration", () => {
     expect(shouldAnnounce(received("quest.badge"), "/map", true)).toBe(false);
+  });
+
+  it("leaves what the open page says itself to it, and tells it elsewhere", () => {
+    const off = saysItself(["social.knock"]);
+    expect(shouldAnnounce(received("social.knock"), "/map", true)).toBe(false);
+    expect(shouldAnnounce(received("social.friends_bumped"), "/map", true)).toBe(true);
+    off();
+    expect(shouldAnnounce(received("social.knock"), "/notes", true)).toBe(true);
   });
 });
