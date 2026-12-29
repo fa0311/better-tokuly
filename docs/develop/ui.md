@@ -796,7 +796,8 @@ third choice.
   the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing
   stands at the top: there they are above the sheet, not on what it asks. No screen does anything for it: every
   screen of a navigator is in a `ScreenTop` (`components/screen-top.tsx`), and `Tabs`, `SectionRail`, `SearchField`
-  and `ChoiceChips` say where they stand. Other controls that stand there are put in `StandsOnTop` of `components/stands-on-top.tsx` (the map's;
+  and `ChoiceChips` say where they stand. Where no header has the page's title (the first run, the gates, signing in
+  and up), the page's own does: `Heading` of level 1, with its lead, stands there as a header would. Other controls that stand there are put in `StandsOnTop` of `components/stands-on-top.tsx` (the map's;
   `beside` for a column of them down the right side, which the toasts keep to the left of). What scrolls can be
   scrolled out from under a toast. **Several stand one under
   the other from the start on a phone, on the web and in the app**, so that each one's own button can be pressed: a

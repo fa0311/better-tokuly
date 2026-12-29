@@ -58,14 +58,26 @@ export const OnNoScreen = ({ children }: { children: ReactNode }) => (
   <InFrame.Provider value={null}>{children}</InFrame.Provider>
 );
 
+/** The page has no header, or one without a title: its own title is what a header would say (`Page`, `Heading`). */
+export const TitlesItself = createContext(false);
+
 /**
  * For a control that may stand at the top of a screen: give what comes back to the `onLayout` of the
  * view in `ref`. In what scrolls it stands nowhere: it can be scrolled out from under a toast.
+ * `as` a page's title it does stand there where no header has it (`TitlesItself`), and nowhere else.
  */
-export function useStandsOnTop(ref: Ref, beside = false): () => void {
+export function useStandsOnTop(
+  ref: Ref,
+  {
+    beside = false,
+    as = "control",
+  }: { beside?: boolean; as?: "control" | "title" | "nothing" } = {},
+): () => void {
   const frame = useContext(InFrame);
   const scrolls = useContext(ScrollView.Context) !== null;
-  const stands = scrolls ? null : frame;
+  const titles = useContext(TitlesItself);
+  const there = { control: !scrolls, title: titles, nothing: false }[as];
+  const stands = there ? frame : null;
   useEffect(() => {
     if (!stands) return;
     stands.parts.set(ref, { beside });
@@ -87,6 +99,6 @@ export function StandsOnTop({
   ...view
 }: Omit<ViewProps, "onLayout"> & { beside?: boolean }) {
   const ref = useRef<HostInstance>(null);
-  const onLayout = useStandsOnTop(ref, beside);
+  const onLayout = useStandsOnTop(ref, { beside });
   return <View ref={ref} collapsable={false} {...view} onLayout={onLayout} />;
 }

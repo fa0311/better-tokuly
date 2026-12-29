@@ -2,7 +2,9 @@ import { act, render, screen } from "@testing-library/react-native";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { Heading } from "../block";
 import { ChoiceChips } from "../choice-chips";
+import { Page } from "../page";
 import { ScreenTop } from "../screen-top";
 import { SearchField } from "../search-field";
 import { Sheet } from "../sheet";
@@ -124,6 +126,26 @@ describe("toasts", () => {
       </>,
     );
     expect(toasts().now ?? 88).toBe(88);
+  });
+
+  it("hang under the title of a page without a header, and by no title under one", async () => {
+    const page = (
+      <Page>
+        <Text>Step 1 of 4</Text>
+        <Heading level={1} lead="Friends find you by it">
+          Your profile
+        </Heading>
+        <Heading level={2}>A part of it</Heading>
+      </Page>
+    );
+    // The heading has no test ID of its own.
+    places[""] = [0, 60, 100];
+    await at(page, 0);
+    expect(toasts().now).toBe(60 + 100 + 8);
+    await screen.unmount();
+    await at(page);
+    expect(toasts().now).toBe(88);
+    delete places[""];
   });
 
   it("keep to the left of a column of controls", async () => {
