@@ -467,6 +467,18 @@ export default {
     bySite: "{{name}} (site moderation)",
     automatic: "Automatic",
     reason: "Reason: {{reason}}",
+    detail: {
+      pair: "{{label}}: {{value}}",
+      comma: ", ",
+      changed: "Changed",
+      before: "{{label}} before",
+      added: "Added",
+      removed: "Removed",
+      language: "Language",
+      accountDeleted: "The owner's account was deleted",
+      planCancelled: "Called off",
+      planDeleted: "Deleted",
+    },
     action: {
       other: "Other",
       memberRemoved: "Removed a member",

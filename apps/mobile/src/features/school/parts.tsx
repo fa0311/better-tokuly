@@ -1,10 +1,9 @@
 import { school, toMillis } from "@tokuly/api";
-import { rangeMark } from "@tokuly/core/format";
+import { formatMinute, rangeMark } from "@tokuly/core/format";
 import {
   classColor,
   classStatusKey,
   classWhen,
-  clock,
   currentClass,
   dayLabel,
   inkOn,
@@ -85,7 +84,7 @@ export function ClassNowCard() {
             </Text>
             <Text className="text-xs font-black" style={{ color: ink }}>
               {t("day.period", { period: current.period })} · {rangeMark(i18n.language)}
-              {clock(current.endMinute)}
+              {formatMinute(i18n.language, current.endMinute)}
             </Text>
           </View>
           <Text numberOfLines={1} className="text-3xl font-black" style={{ color: ink }}>
@@ -239,7 +238,7 @@ export function DayClasses({
                 {period.label || t("day.period", { period: period.number })}
               </Text>
               <Text className="text-[11px] font-bold text-ink-faint">
-                {clock(period.startMinute)}
+                {formatMinute(i18n.language, period.startMinute)}
               </Text>
             </View>
             <View className="flex-1 gap-1">

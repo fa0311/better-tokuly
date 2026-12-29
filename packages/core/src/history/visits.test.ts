@@ -22,7 +22,7 @@ describe("visits", () => {
       durationSeconds: 540n,
     });
     expect(visitTimes(ja, stay, "Asia/Tokyo")).toBe("17:16–17:25・9分");
-    expect(visitTimes(ja, stay, "UTC")).toBe("08:16–08:25・9分");
+    expect(visitTimes(ja, stay, "UTC")).toBe("8:16–8:25・9分");
     const ongoing = create(geo.VisitSchema, { arrivedAt: at("2026-11-22T08:33:00Z") });
     expect(visitTimes(ja, ongoing, "Asia/Tokyo")).toBe(
       ja.t("history:visit.ongoing", { time: "17:33" }),
@@ -35,6 +35,6 @@ describe("visits", () => {
       departedAt: at("2026-11-21T23:00:00Z"),
       durationSeconds: 36_000n,
     });
-    expect(visitTimes(ja, night, "Asia/Tokyo")).toBe("11/21 22:00–08:00・10時間");
+    expect(visitTimes(ja, night, "Asia/Tokyo")).toBe("11/21 22:00–8:00・10時間");
   });
 });

@@ -50,6 +50,7 @@ export {
   THREAD_TAGS_MAX,
   THREAD_TITLE_LENGTH,
 } from "./limits";
+export { logDetails } from "./log-details";
 export {
   AUTO_HIDE_REPORTS,
   channelChanges,

@@ -3,6 +3,7 @@ import {
   can,
   LOG_ACTION_KEYS,
   LOG_ACTIONS,
+  logDetails,
   loggedContent,
   pseudonymName,
 } from "@tokuly/core/community";
@@ -16,7 +17,7 @@ import { useHandleOf, useNameOf } from "#/components/identity";
 import { Section } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { NS, useModerationLog } from "../data";
-import { useWhen } from "../parts";
+import { useDurationLabel, useWhen } from "../parts";
 import { StaffList } from "./list";
 import { HistorySheet } from "./sheets";
 
@@ -69,6 +70,7 @@ function Entry({
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const when = useWhen();
+  const duration = useDurationLabel();
   const content = loggedContent(entry);
   const target = entry.targetPseudonym
     ? pseudonymName(entry.targetPseudonym, i18n.language)
@@ -78,7 +80,7 @@ function Entry({
   const by = entry.actor
     ? t(entry.siteModeration ? "log.bySite" : "log.by", { name: nameOf({ user: entry.actor }) })
     : t("log.automatic");
-  const details = Object.entries(entry.details);
+  const details = logDetails(i18n, entry, { when, duration });
   return (
     <View testID="log-entry" className="gap-1 rounded-card bg-surface p-4">
       <Text className="font-bold text-ink">
@@ -88,11 +90,7 @@ function Entry({
       {entry.reason !== "" && (
         <Text className="text-sm text-ink">{t("log.reason", { reason: entry.reason })}</Text>
       )}
-      {details.length > 0 && (
-        <Text className="text-xs text-ink-faint">
-          {details.map(([key, value]) => `${key}: ${value}`).join(" · ")}
-        </Text>
-      )}
+      {details.length > 0 && <Text className="text-xs text-ink-faint">{details.join(" · ")}</Text>}
       <View className="min-h-8 flex-row items-center gap-2">
         <Text className="flex-1 text-xs text-ink-faint">
           {entry.createdAt ? when(toMillis(entry.createdAt)) : ""}

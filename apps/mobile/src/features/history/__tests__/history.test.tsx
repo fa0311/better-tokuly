@@ -193,7 +193,7 @@ describe("a day", () => {
     expect(await screen.findByTestId("history-day-map")).toBeTruthy();
     expect(screen.getByText("がっこう")).toBeTruthy();
     // 08:00 to 09:30 Tokyo time, then the café.
-    expect(screen.getByText(/08:00–09:30/)).toBeTruthy();
+    expect(screen.getByText(/8:00–9:30/)).toBeTruthy();
     expect(screen.getByText(/10:00–11:00/)).toBeTruthy();
     expect(screen.getByText("1人のともだちと会ったよ！")).toBeTruthy();
   });
@@ -212,7 +212,7 @@ describe("a day", () => {
     expect(time).toHaveTextContent(/11:59|12:00/);
     expect(screen.getByLabelText("再生")).toBeTruthy();
     await fireEvent(screen.getByTestId("replay-slider"), "valueChange", 9 * 60 + 45);
-    expect(time).toHaveTextContent("09:45");
+    expect(time).toHaveTextContent("9:45");
     expect(screen.getByTestId("history-day-me")).toBeTruthy();
     await fireEvent.press(screen.getByLabelText("再生"));
     expect(screen.getByLabelText("一時停止")).toBeTruthy();

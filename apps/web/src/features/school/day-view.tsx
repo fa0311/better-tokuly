@@ -1,13 +1,13 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school, toMillis } from "@tokuly/api";
+import { formatMinute } from "@tokuly/core/format";
 import {
   changeKindKey,
   changeKinds,
   changeRequest,
   classColor,
   classStatusKey,
-  clock,
   dayLabel,
   inkOn,
   newChangeDraft,
@@ -106,12 +106,12 @@ export function DayView({
             );
           const body = (
             <>
-              <span className="flex w-11 shrink-0 flex-col items-center leading-tight">
+              <span className="flex w-[4.75rem] shrink-0 flex-col items-center text-center leading-tight">
                 <span className="font-black">
                   {period.label || t("day.period", { period: period.number })}
                 </span>
                 <span className="text-[11px] font-bold text-ink-faint">
-                  {clock(period.startMinute)}
+                  {formatMinute(i18n.language, period.startMinute)}
                 </span>
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-1">

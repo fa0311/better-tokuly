@@ -1,7 +1,7 @@
 import type { school } from "@tokuly/api";
+import { formatMinute } from "@tokuly/core/format";
 import {
   cellName,
-  clock,
   entryColor,
   type GridEntry,
   inkOn,
@@ -34,7 +34,7 @@ export function TimetableGrid({
   editing?: boolean;
   highlightToday?: boolean;
 }) {
-  const { t } = useTranslation("school");
+  const { t, i18n } = useTranslation("school");
   const weekdays = layoutWeekdays(layout);
   const periods = layout?.periods ?? [];
   const bySlot = slots(entries);
@@ -73,7 +73,7 @@ export function TimetableGrid({
             <th scope="row" className="p-0 text-center leading-tight">
               <span className="block text-sm font-black">{period.label || period.number}</span>
               <span className="block text-[10px] font-bold text-ink-faint">
-                {clock(period.startMinute)}
+                {formatMinute(i18n.language, period.startMinute)}
               </span>
             </th>
             {weekdays.map((weekday) => {

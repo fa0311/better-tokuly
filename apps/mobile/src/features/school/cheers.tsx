@@ -37,7 +37,7 @@ export function Cheers({ sessionId }: { sessionId: string }) {
           </Text>
           <Text className="text-xs text-ink-faint">
             {/* The account's clock, like every other time of the school day. */}
-            {formatDate(i18n.language, toDate(cheer.createdAt), "timeShort", zone)}
+            {formatDate(i18n.language, toDate(cheer.createdAt), "time", zone)}
           </Text>
         </View>
       ))}

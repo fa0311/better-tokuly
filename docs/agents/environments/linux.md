@@ -136,7 +136,8 @@ and a ClickHouse database, the event streams in NATS, the search indexes, two bu
 - `dev.sh api-here-list` shows every name that has something here, whether it runs and whose it is: how to find what
   earlier servers left.
 - `web-here` and `web-build-here` do not start while the generated API client is of another version than
-  `proto/VERSION`, and name the command that generates it.
+  `proto/VERSION`, and name the command that generates it. Nor for an API that is not there yet: its media bucket is
+  known once `api-here` has started it.
 
 ## After the container is recreated
 

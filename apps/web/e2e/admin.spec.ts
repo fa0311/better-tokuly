@@ -682,7 +682,7 @@ test.describe("announcements", () => {
       await publishing.getByLabel("公開する日時").fill("2099-01-02T09:30");
       await publishing.getByRole("button", { name: "この日時に予約" }).click();
       const confirm = page.getByRole("dialog");
-      await expect(confirm.getByText(/2099\/01\/02 09:30 に公開されるよ/)).toBeVisible();
+      await expect(confirm.getByText(/2099\/01\/02 9:30 に公開されるよ/)).toBeVisible();
       await confirm.getByRole("button", { name: "この日時に予約" }).click();
       // More than a year ahead is refused by the server, and said so.
       await expect(page.getByText("公開日時は1年以内にしてね")).toBeVisible();

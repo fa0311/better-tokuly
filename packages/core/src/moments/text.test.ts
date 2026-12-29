@@ -55,5 +55,8 @@ describe("vlogHourLabel", () => {
     expect(at("2026-12-10")).toBe("きょう 14時");
     expect(at("2026-12-09")).toBe("きのう 14時");
     expect(at("2026-12-01")).toBe("2026年12月1日 14時");
+    const en = testI18n("en");
+    expect(vlogHourLabel(en, { date: "2026-12-10", hour: 14 }, "2026-12-10")).toBe("Today, 2 PM");
+    expect(vlogHourLabel(en, { date: "2026-12-10", hour: 0 })).toBe("12 AM");
   });
 });

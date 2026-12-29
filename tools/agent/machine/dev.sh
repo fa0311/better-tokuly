@@ -415,7 +415,7 @@ case "${1:-}" in
     # A dev server for the checkout you are in (a git worktree):
     #   dev.sh web-here <name> <port> [<api port>]     default API: the shared one on 58081
     # logs: $TOKULY_DEV_HOME/logs/web-<name>.log
-    name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; claim "$name"
+    name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; own_api_known "$api"; claim "$name"
     stop_one "web-$name"
     extra_server_gate web "$name"
     vite_settings "$api" "$(git rev-parse --show-toplevel)"
@@ -426,7 +426,7 @@ case "${1:-}" in
     # one on its first visit, which often takes longer than the tests wait.
     #   dev.sh web-build-here <name> <port> [<api port>]     builds, then serves; stop: web-here-stop
     # logs: $TOKULY_DEV_HOME/logs/web-<name>-build.log, web-<name>.log
-    name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; claim "$name"
+    name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; own_api_known "$api"; claim "$name"
     stop_one "web-$name"
     vite_settings "$api" "$(git rev-parse --show-toplevel)"
     build_gate pnpm build >"$LOGS/web-$name-build.log" 2>&1 || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }

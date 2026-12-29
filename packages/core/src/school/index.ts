@@ -17,7 +17,6 @@ export {
 } from "./changes";
 export {
   addDays,
-  clock,
   clockInput,
   dayLabel,
   daysBetween,
