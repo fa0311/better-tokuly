@@ -775,7 +775,8 @@ third choice.
   takes the first free room, and the others do not close up when one goes, so nothing moves under a finger or in a
   stack that a mouse holds open; where a fourth takes the oldest's place, one that is pressed or pointed at goes only once that is
   over (the patches of `sonner` and `sonner-native`). They lie behind each other where a sheet or the map's card leaves no room for
-  three (in the app they spread when pulled down, until the screen changes) and on wide screens, where they spread when a mouse rests on them. One that
+  three (in the app they spread when pulled down, until the screen changes) and on wide screens, where they spread when a mouse rests on them. There the newest is
+  in front, but one that comes goes behind the one under a finger until that is up. One that
   waits behind is no taller than the one in front, so it never sticks out over the header.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this

@@ -1114,9 +1114,10 @@ const itsButton = (page: Page, name: string) =>
 async function restsAt(page: Page, name: string): Promise<number | undefined> {
   const toast = about(page, name);
   await expect(toast).toHaveAttribute("data-mounted", "true");
-  await toast.evaluate((element) =>
-    Promise.all(element.getAnimations({ subtree: true }).map((each) => each.finished)),
-  );
+  // One movement may take the place of another: until there is none.
+  await expect
+    .poll(() => toast.evaluate((element) => element.getAnimations({ subtree: true }).length))
+    .toBe(0);
   return (await itsButton(page, name).boundingBox())?.y;
 }
 
@@ -1215,4 +1216,46 @@ test("in a stack that a mouse holds open a toast stays under it while others com
   await itsButton(page, "natsu").click();
   await expect(about(page, "natsu")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/u/${handles.natsu}$`));
+});
+
+test("over a tall sheet, where they lie behind each other, a new toast goes behind the one under a finger", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 768, "on wide screens a mouse opens the stack");
+  await page.goto("/map");
+  await live(page);
+  await page.getByRole("button", { name: "ともだち", exact: true }).click();
+  await expect(page.getByTestId("friend-list")).toBeVisible();
+  // A phone has no mouse: the one that pressed the button is not left where the toasts come.
+  await keepTheMouse(page);
+  await page.mouse.move(0, 0);
+  await expect(toasts(page)).toHaveCount(0);
+
+  await friendRequestFrom(request, "haru", me);
+  await expect(about(page, "haru")).toBeVisible();
+  const natsu = await friendRequestFrom(request, "natsu", me);
+  await expect(about(page, "natsu")).toHaveAttribute("data-front", "true");
+  const front = await restsAt(page, "natsu");
+  const box = await itsButton(page, "natsu").boundingBox();
+  if (!box) throw new Error("no button");
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const under = () =>
+    page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest("[data-sonner-toast]")?.textContent,
+      at,
+    );
+  const finger = await page.context().newCDPSession(page);
+  await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+  for (const name of ["aki", "fuyu"]) {
+    await friendRequestFrom(request, name, me);
+    await expect(about(page, name)).toBeAttached();
+    expect(await restsAt(page, "natsu")).toBe(front);
+    expect(await under()).toContain("natsuさんから");
+  }
+  await expect(about(page, "natsu")).toHaveAttribute("data-front", "true");
+  await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(page).toHaveURL(new RegExp(`/u/${natsu.handle}$`));
+  await expect(about(page, "natsu")).toHaveCount(0);
 });
