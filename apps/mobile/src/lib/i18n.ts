@@ -4,7 +4,8 @@ import { resources } from "@tokuly/i18n/native";
 import { getLocales } from "expo-localization";
 import { createInstance } from "i18next";
 import { initReactI18next } from "react-i18next";
-import { readSecureNow } from "#/platform/secure-storage";
+import { appLanguage } from "#/platform/app-language";
+import { readSecureNow, writeSecure } from "#/platform/secure-storage";
 
 /**
  * The app's i18next instance: the shared namespaces of `@tokuly/i18n`
@@ -15,10 +16,30 @@ export const LANGUAGE_KEY = "tokuly.language";
 
 /** The language of the device, among those the app has. */
 export const deviceLanguage = (): Language =>
-  preferredLanguage(getLocales().map(({ languageTag }) => languageTag));
+  preferredLanguage(appLanguage?.device() ?? getLocales().map(({ languageTag }) => languageTag));
+
+/**
+ * The language chosen for the app; `null` while it follows the device's. Where the platform remembers
+ * it, that is the one place: its own settings change it too.
+ */
+export const chosenLanguage = (): Language | null =>
+  matchLanguage(appLanguage?.remembered ? appLanguage.chosen() : readSecureNow(LANGUAGE_KEY)) ??
+  null;
+
+export async function keepLanguage(chosen: Language | null): Promise<void> {
+  appLanguage?.choose(chosen);
+  if (!appLanguage?.remembered) await writeSecure(LANGUAGE_KEY, chosen);
+}
+
+// What the app remembered itself: the platform is told at each start, or takes it over for good.
+const kept = appLanguage && matchLanguage(readSecureNow(LANGUAGE_KEY));
+if (kept) {
+  appLanguage?.choose(kept);
+  if (appLanguage?.remembered) void writeSecure(LANGUAGE_KEY, null);
+}
 
 const i18n = createInstance();
-const language = matchLanguage(readSecureNow(LANGUAGE_KEY)) ?? deviceLanguage();
+const language = chosenLanguage() ?? deviceLanguage();
 void i18n
   .use(i18nextPluralLocales)
   .use(initReactI18next)

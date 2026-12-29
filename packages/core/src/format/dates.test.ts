@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDate, formatMinute, formatNearDate } from "./index";
+import { formatClock, formatDate, formatMinute, formatNearDate, writes24Hours } from "./index";
 
 const at = Date.UTC(2026, 11, 26, 15, 30);
 
@@ -35,6 +35,10 @@ describe("a time of day", () => {
     expect(formatDate("en", early, "dayTime", "UTC")).toBe("Dec 26, 9:05 AM");
     expect(formatDate("en", early, "hour", "UTC")).toBe("9 AM");
     expect(formatDate("ja", early, "hour", "UTC")).toBe("9時");
+  });
+
+  it("says whether a language counts 24 hours", () => {
+    expect([writes24Hours("ja"), writes24Hours("en")]).toEqual([true, false]);
   });
 
   it("reads the same from minutes after midnight and from a form's field", () => {

@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 import {
   AndroidConfig,
@@ -6,6 +8,12 @@ import {
   withAndroidStyles,
   withAppBuildGradle,
 } from "expo/config-plugins";
+
+/** The app's languages (`packages/i18n`): each is a file, and says whether the app is offered in it. */
+const locales = join(__dirname, "../../packages/i18n/src/locales");
+const languages = readdirSync(locales)
+  .filter((file) => JSON.parse(readFileSync(join(locales, file), "utf8")).active)
+  .map((file) => file.replace(/\.json$/, ""));
 
 /**
  * The open-source notices the app shows (Settings → licences), written from
@@ -148,7 +156,7 @@ const withoutFocusMarkOnText: ConfigPlugin = (config) =>
     return config;
   });
 
-/** What Android itself says for the app (the widget's picker, the notice of a shared screen), in the phone's language. */
+/** What Android itself says for the app (the widget's picker, the notice of a shared screen), in the language chosen for it or the phone's. */
 const { withAndroidWords } = require("./scripts/android-words.js") as {
   withAndroidWords: ConfigPlugin;
 };
@@ -269,7 +277,8 @@ export default ({ config }: ConfigContext): ExpoConfig =>
       "react-native-quick-crypto",
       // What they keep lies in an encrypted database (SQLCipher); no text search in it.
       ["expo-sqlite", { useSQLCipher: true, enableFTS: false }],
-      "expo-localization",
+      // The languages Android offers for the app in its own settings (`modules/tokuly-app-language`).
+      ["expo-localization", { supportedLocales: { android: languages } }],
       "expo-web-browser",
       [
         "expo-splash-screen",

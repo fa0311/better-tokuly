@@ -1,6 +1,7 @@
 import { act, render, screen } from "@testing-library/react-native";
 import { colors } from "@tokuly/core/tokens";
 import { lightFormat } from "date-fns";
+import i18n from "#/lib/i18n";
 import { StageTheme } from "#/lib/theme";
 import type { PickerSheetProps } from "../picker-sheet";
 import { PickerSheet } from "../picker-sheet.android";
@@ -69,6 +70,15 @@ describe("Android's pickers", () => {
     expect(lightFormat(new Date(initialDate), "HH:mm")).toBe("01:30");
     await act(() => onDateSelected(new Date(2001, 0, 2, 18, 5)));
     expect(onSelect).toHaveBeenCalledWith(new Date("2026-08-02T04:05:00Z"));
+  });
+
+  it("counts the hours as the language shown writes them", async () => {
+    const clock = () => screen.getByTestId("compose-time-dialog").props.is24Hour;
+    await render(picker({ mode: "time" }));
+    expect(clock()).toBe(true);
+    await act(() => i18n.changeLanguage("en"));
+    expect(clock()).toBe(false);
+    await act(() => i18n.changeLanguage("ja"));
   });
 
   it("changes nothing when it is put away", async () => {
