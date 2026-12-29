@@ -1,5 +1,6 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import childProcess, { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -186,6 +187,7 @@ export function plainArgs(...more: string[]): string[] {
 }
 
 const DISABLED = "--disable-features=";
+const SHARED_NOTIFICATIONS = "NativeNotifications";
 
 /**
  * On a Mac every Chrome shares the system's notification centre, and one that closes empties it: the
@@ -197,12 +199,40 @@ const DISABLED = "--disable-features=";
  */
 function withNotificationsApart(args: string[]): string[] {
   if (process.platform !== "darwin") return args;
-  const features = [process.env.TOKULY_E2E_DISABLED_FEATURES, "NativeNotifications"];
+  const features = [process.env.TOKULY_E2E_DISABLED_FEATURES, SHARED_NOTIFICATIONS];
   for (const arg of args) if (arg.startsWith(DISABLED)) features.push(arg.slice(DISABLED.length));
   return [
     ...args.filter((arg) => !arg.startsWith(DISABLED)),
     DISABLED + features.filter(Boolean).join(","),
   ];
+}
+
+/** Why `command` does not start: a Chrome on a Mac that would not keep its notifications to itself. */
+export function refusal(
+  command: string,
+  args: readonly string[],
+  platform: string = process.platform,
+): string | undefined {
+  if (platform !== "darwin" || !/\/(Google Chrome|Chromium)[^/]*$/.test(command)) return undefined;
+  // Chrome hears only the last one.
+  const features = args.findLast((arg) => arg.startsWith(DISABLED))?.slice(DISABLED.length);
+  if (features?.split(",").includes(SHARED_NOTIFICATIONS)) return undefined;
+  return (
+    "This Chrome would share the Mac's notification centre, and empty it for whoever sits there when it " +
+    "closes: give it the arguments of chromeArgs() or plainArgs() (apps/web/e2e/machine-gate.ts)."
+  );
+}
+
+// Whoever loads this file (every Playwright configuration, in the runner and in each of its workers, and
+// every script that opens a browser) starts no other Chrome, however it asks for one.
+if (process.platform === "darwin") {
+  const start = childProcess.spawn;
+  childProcess.spawn = ((command: string, ...rest: unknown[]) => {
+    const why = refusal(command, Array.isArray(rest[0]) ? rest[0] : []);
+    if (why) throw new Error(why);
+    return Reflect.apply(start, childProcess, [command, ...rest]);
+  }) as typeof spawn;
+  syncBuiltinESMExports();
 }
 
 /**

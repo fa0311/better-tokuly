@@ -155,7 +155,7 @@ test("Escape and then a link, or a new address, end on the new page", async ({ p
   await trigger.click();
   await expect(page.getByRole("menu")).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "チャット" }).first().click();
+  await page.getByRole("link", { name: "チャット", exact: true }).click();
   await expect(page).toHaveURL(/\/chat$/);
   await page.goBack();
   await expect(page).toHaveURL(/\/watch$/);

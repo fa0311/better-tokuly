@@ -81,6 +81,8 @@ jobs:
       # The inside of a page is drawn with the shared row, heading, notice and progress bar.
       - run: node --test tools/ci/page-kit-test.mjs
       - run: tools/ci/page-kit.mjs
+      # On a Mac no Chrome of ours touches the notifications of whoever sits there.
+      - run: node --test tools/ci/chrome-apart-test.mjs
       # What one client can do on the server the other can, or the list says why not.
       - run: node --test tools/ci/client-calls-test.mjs
       - run: tools/ci/client-calls.mjs

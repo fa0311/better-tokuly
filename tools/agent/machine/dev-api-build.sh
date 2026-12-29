@@ -32,6 +32,9 @@ flock -n 8 || { say "another build is running; nothing to do"; exit 0; }
 git -C "$repo" fetch -q origin main
 sha=$(git -C "$repo" rev-parse origin/main)
 last=$(git -C "$repo" log -1 --format=%H "$sha" -- backend proto ':!*.md')
+# On main also when there is nothing to build: no checkout with old tools is left behind.
+wt="$home/wt/dev-api"
+if [ -e "$wt/.git" ]; then git -C "$wt" checkout -q --detach -f "$sha"; else git -C "$repo" worktree add -q --detach "$wt" "$sha"; fi
 bin="$home/target/main/debug/tokuly"
 built=$(cat "$run/dev-api.sha" 2>/dev/null || true)
 if [ "${1:-}" != --force ] && [ -x "$bin" ] && [ -n "$built" ] \
@@ -41,8 +44,6 @@ if [ "${1:-}" != --force ] && [ -x "$bin" ] && [ -n "$built" ] \
   exit 0
 fi
 
-wt="$home/wt/dev-api"
-if [ -e "$wt/.git" ]; then git -C "$wt" checkout -q --detach -f "$sha"; else git -C "$repo" worktree add -q --detach "$wt" "$sha"; fi
 say "building ${sha:0:8}"
 (cd "$wt/backend" && CARGO_TARGET_DIR="$home/target/dev-api" CARGO_INCREMENTAL=0 cargo build -p tokuly-server --bin tokuly)
 
