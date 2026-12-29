@@ -141,7 +141,8 @@ which has all of these settings but the name. `scratch.sh env` then says where t
 the window the thing does not exist at, and for a server whose address is another web's (`needsOwnOrigin`).
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
-`VITE_TOKULY_URL`; see [`apps/studio/README.md`](../../apps/studio/README.md)); its Tauri shell
+`VITE_TOKULY_URL`; see [`apps/studio/README.md`](../../apps/studio/README.md)), and runs in `e2e.yml` as the job
+`Playwright studio`, beside the web's; its Tauri shell
 has Rust unit tests (`cargo test` in `apps/studio/src-tauri`).
 
 ## Mobile
@@ -374,7 +375,7 @@ repository; jobs stay isolated per runner.
 | `audit.yml` | weekly, push to `rc/**`, manual | `cargo-deny`, third-party notices, `pnpm audit` |
 | `stack.yml` | nightly, push to `rc/**`, manual | calls `images.yml` to publish the `edge` images (from `main`) and `sha-<commit>`; run by hand with `rehearse-release`, it does what a release does and publishes under `rehearsal` |
 | `images.yml` | reusable: called by `stack.yml` and `release.yml` | builds the images for amd64 and arm64, brings the Compose stack up as a self-hoster would, `tools/ci/smoke.sh` and the backup round trip; publishes under the caller's tags. A commit that leaves the backend's files alone takes the backend image `main` published for them (`tools/ci/registry-image.sh`) instead of compiling it again, except at night; when it is built, only the layers that change rarely (third-party crates, the generated API) go to the build cache. For a release it takes the images that already passed on `main` for the same sources (`tools/ci/image-source.sh`) instead of building and checking them again, runs the previous-release and demo-data checks on them, and publishes those very images under the version; it builds only when none are found |
-| `e2e.yml` | nightly, push to `rc/**`, manual | Playwright shards and Maestro shards on Android emulators, each against its own Compose stack from images built once per commit |
+| `e2e.yml` | nightly, push to `rc/**`, manual | Playwright shards, the Studio's browser tests and Maestro shards on Android emulators, each against its own Compose stack from images built once per commit |
 | `ios-e2e.yml` | nightly, push to `rc/**`, manual | the same Maestro flows on an iPhone simulator against a native stack (`tools/ci/native-stack.sh`) |
 | `ios.yml` | nightly, push to `rc/**`, manual | builds the app for the iOS simulator: Xcode project, config plugins, pods and Swift modules; no flows |
 | `release.yml` | version tags, manual dry run | images, previous-release and upgrade checks, the Android APK and Studio bundles, the GitHub Release |
