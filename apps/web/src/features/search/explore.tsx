@@ -109,7 +109,7 @@ function PeopleYouMayKnow() {
       }
     >
       {/* A row to swipe through on phones; a grid of the first six where a mouse cannot swipe. */}
-      <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-2 md:mx-0 md:px-1 lg:grid lg:grid-cols-3 lg:overflow-visible lg:[&>li:nth-child(n+7)]:hidden">
+      <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-2 md:mx-0 md:px-1 lg:grid lg:grid-cols-2 lg:overflow-visible lg:[&>li:nth-child(n+7)]:hidden">
         {people.map(
           (suggestion) =>
             suggestion.user && <PersonCard key={suggestion.user.id} suggestion={suggestion} />,
