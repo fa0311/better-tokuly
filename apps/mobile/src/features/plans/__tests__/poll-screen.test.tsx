@@ -12,6 +12,7 @@ import { PollScreen } from "../polls/poll-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.fn(),
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
   Stack: {
     Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>

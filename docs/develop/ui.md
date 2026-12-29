@@ -499,6 +499,17 @@ written in a screen.
   with the kinds chosen for them, in place of the kind it is opened with. People are kept nowhere either.
 - **A check-in has the brand's colour**, on the tile, the button and the badge.
 
+## Leaving a page with changes that are not saved
+
+- **A page that saves with a button and stays asks before a change is lost** (「保存していない変更があるよ」), in the same
+  way everywhere: `components/leave-guard.tsx` of each app. It asks while what is in the fields differs from what is
+  saved, so not over a page that was only opened, nor over a change that was taken back or saved. A new password counts,
+  the current one beside it does not: a password manager fills that in unasked.
+- **A page of several forms asks once**: `UnsavedForms` around them, `useUnsavedForm` in each (the profile with its
+  プロフ帳, the AI keys).
+- **What is saved at once asks nothing**: switches, choices, and a list a word or a person is added to by its own button.
+- **A page whose thing was deleted or left goes without a question** (`leave` of the guard).
+
 ## Leaving a note that is not posted
 
 - **One rule for the composer and for "I'm here"**, `losesOnLeaving` of `@tokuly/core/notes`, whichever kinds are chosen

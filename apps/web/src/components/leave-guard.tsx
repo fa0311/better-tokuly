@@ -1,5 +1,13 @@
 import { useBlocker } from "@tanstack/react-router";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
@@ -70,3 +78,45 @@ export function useLeaveGuard(unsaved: boolean): LeaveGuard {
     ),
   };
 }
+
+interface Unsaved {
+  hold(form: string, unsaved: boolean): void;
+  leave: LeaveGuard["leave"];
+}
+const UnsavedContext = createContext<Unsaved | null>(null);
+
+function useUnsavedForms(): Unsaved {
+  const forms = useContext(UnsavedContext);
+  if (!forms) throw new Error("a form of several is outside <UnsavedForms>");
+  return forms;
+}
+
+/** Around a page of several forms, each saved by itself: leaving it asks once for all of them. */
+export function UnsavedForms({ children }: { children: ReactNode }) {
+  const [forms, setForms] = useState<readonly string[]>([]);
+  const { leave, question } = useLeaveGuard(forms.length > 0);
+  const [hold] = useState(
+    () => (form: string, unsaved: boolean) =>
+      setForms((held) => [...held.filter((other) => other !== form), ...(unsaved ? [form] : [])]),
+  );
+  return (
+    <UnsavedContext.Provider value={{ hold, leave }}>
+      {children}
+      {question}
+    </UnsavedContext.Provider>
+  );
+}
+
+/** One form of an `UnsavedForms`: whether it holds what was not saved. */
+export function useUnsavedForm(unsaved: boolean): void {
+  const form = useId();
+  const { hold } = useUnsavedForms();
+  useLayoutEffect(() => {
+    if (!unsaved) return;
+    hold(form, true);
+    return () => hold(form, false);
+  }, [form, hold, unsaved]);
+}
+
+/** `leave` of the guard of the `UnsavedForms` around. */
+export const useLeaveForms = () => useUnsavedForms().leave;

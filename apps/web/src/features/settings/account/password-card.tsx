@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { accountOwner } from "@tokuly/core/session/password-strength";
@@ -8,6 +9,7 @@ import {
 } from "@tokuly/core/session/rules";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { toast } from "sonner";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { NewPasswordHint } from "#/components/new-password-hint";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { accountClient } from "#/lib/api";
@@ -46,6 +48,8 @@ export function PasswordCard({ me }: { me: identity.Me }) {
     },
   });
 
+  // The current one may come from a password manager, unasked.
+  const guard = useLeaveGuard(useStore(form.store, (state) => state.values.next !== ""));
   return (
     <Group
       title={t("account.password.title")}
@@ -88,6 +92,7 @@ export function PasswordCard({ me }: { me: identity.Me }) {
           </form.SubmitButton>
         </form.Form>
       </form.AppForm>
+      {guard.question}
     </Group>
   );
 }

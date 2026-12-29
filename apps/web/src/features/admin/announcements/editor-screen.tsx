@@ -13,6 +13,7 @@ import {
 import { CalendarClock, ExternalLink, ImagePlus, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -173,11 +174,13 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
         // The server trims texts: carry on from exactly what it stored.
         formApi.reset(draftOf(next), { keepDefaultValues: true });
         if (!announcement)
-          await navigate({
-            to: "/admin/announcements/$announcementId",
-            params: { announcementId: next.id },
-            replace: true,
-          });
+          await guard.leave(() =>
+            navigate({
+              to: "/admin/announcements/$announcementId",
+              params: { announcementId: next.id },
+              replace: true,
+            }),
+          );
       } catch (error) {
         showRefusal(
           formApi,
@@ -190,6 +193,7 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
   });
   const draft = useStore(form.store, (state) => state.values);
   const dirty = !sameDraft(draft, base);
+  const guard = useLeaveGuard(dirty);
 
   const headerUpload = usePictureUpload({
     purpose: media.AssetPurpose.THUMBNAIL,
@@ -211,6 +215,7 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
 
   return (
     <form.AppForm>
+      {guard.question}
       <ConsolePage
         title={
           announcement ? draft.title.ja || t("announcements.untitled") : t("announcements.create")
@@ -328,7 +333,12 @@ function Editor({ announcement }: { announcement?: admin.ManagedAnnouncement }) 
             {/* Beside the form when there is room for a third column; otherwise under it, publishing next to the preview. */}
             <div className="grid min-w-0 items-start gap-4 @3xl:grid-cols-[20rem_minmax(0,1fr)] @5xl:grid-cols-1">
               {announcement ? (
-                <PublishPanel announcement={announcement} dirty={dirty} onStored={stored} />
+                <PublishPanel
+                  announcement={announcement}
+                  dirty={dirty}
+                  leave={guard.leave}
+                  onStored={stored}
+                />
               ) : (
                 <p className="rounded-2xl border-2 border-dashed border-line px-4 py-3 text-sm text-ink-soft">
                   {t("announcements.publish.saveFirst")}
@@ -435,10 +445,12 @@ function HeaderImage({
 function PublishPanel({
   announcement,
   dirty,
+  leave,
   onStored,
 }: {
   announcement: admin.ManagedAnnouncement;
   dirty: boolean;
+  leave: LeaveGuard["leave"];
   onStored(next: admin.ManagedAnnouncement | undefined): Promise<void>;
 }) {
   const { t } = useTranslation("admin");
@@ -488,7 +500,7 @@ function PublishPanel({
     onSuccess: async () => {
       toast.success(t("announcements.toast.deleted"));
       setConfirming(null);
-      await navigate({ to: "/admin/announcements" });
+      await leave(() => navigate({ to: "/admin/announcements" }));
       await onStored(undefined);
     },
     onError,

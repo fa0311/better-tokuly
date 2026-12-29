@@ -24,6 +24,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { say } from "#/lib/say";
@@ -185,6 +186,7 @@ function PromptField({
   });
   const { submitting } = useSubmitting(form);
   const typed = useStore(form.store, (state) => state.values.prompt.trim());
+  useUnsavedGuard(typed !== saved);
   return (
     <View className="gap-2 border-b border-line px-4 py-3">
       <SentFields sending={submitting}>

@@ -59,7 +59,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
-import { useLeaveGuard } from "#/components/leave-guard";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { PermissionNote, usePermission } from "#/components/permission";
 import { DarkStage } from "#/components/stage";
 import { useNextStep } from "#/features/engagement/next-step";
@@ -149,17 +149,7 @@ export function Stage({
       );
   const form = editedForm(before, edits);
   const chat = edits.chat ?? stream?.chat ?? newStreamChat(fresh.last);
-  useLeaveGuard(
-    stageChanged(stream, before, edits, zone),
-    (leave) =>
-      void confirm({
-        title: t("common:unsaved.title"),
-        confirmLabel: t("common:unsaved.leave"),
-        cancelLabel: t("common:unsaved.keep"),
-        danger: true,
-        onConfirm: leave,
-      }),
-  );
+  useUnsavedGuard(stageChanged(stream, before, edits, zone));
 
   /** Why the last thing that was tried did not work, in the line above the button. */
   const [problem, setProblem] = useState("");

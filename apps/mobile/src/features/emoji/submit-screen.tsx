@@ -14,9 +14,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { confirm } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
-import { useLeaveGuard } from "#/components/leave-guard";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
 import { mediaUrl } from "#/lib/config";
@@ -30,17 +29,7 @@ import { EmojiFields } from "./emoji-form";
 function useLeaving(unsaved: boolean) {
   const { t } = useTranslation(NS);
   const [next, setNext] = useState<Href>();
-  useLeaveGuard(
-    unsaved && !next,
-    (leave) =>
-      void confirm({
-        title: t("common:unsaved.title"),
-        confirmLabel: t("common:unsaved.leave"),
-        cancelLabel: t("common:unsaved.keep"),
-        danger: true,
-        onConfirm: leave,
-      }),
-  );
+  useUnsavedGuard(unsaved && !next);
   // In an effect: the guard above has to be off by then.
   useEffect(() => {
     if (next) router.dismissTo(next);

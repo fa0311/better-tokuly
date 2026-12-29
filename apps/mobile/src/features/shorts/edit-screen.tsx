@@ -21,10 +21,9 @@ import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { confirm } from "#/components/confirm";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
-import { useLeaveGuard } from "#/components/leave-guard";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { SoundLink } from "#/components/named-links";
 import { NotRead, Page, Section } from "#/components/page";
 import { ProcessingWords } from "#/components/processing-words";
@@ -92,17 +91,7 @@ function EditForm({ short }: { short: shorts.Short }) {
         ? { kind: "saved", uri: pictureUrl(short.cover, 200) }
         : { kind: "poster" };
 
-  useLeaveGuard(
-    dirty && !deleted,
-    (leave) =>
-      void confirm({
-        title: t("common:unsaved.title"),
-        confirmLabel: t("common:unsaved.leave"),
-        cancelLabel: t("common:unsaved.keep"),
-        danger: true,
-        onConfirm: leave,
-      }),
-  );
+  useUnsavedGuard(dirty && !deleted);
   // Left in an effect: the guard above has to be off by then.
   useEffect(() => {
     if (!deleted) return;

@@ -25,6 +25,7 @@ import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
+import { useUnsavedForm } from "#/components/leave-guard";
 import { Section } from "#/components/page";
 import { useCircles } from "#/features/friends/circles";
 import { profileClient } from "#/lib/api";
@@ -63,6 +64,7 @@ export function CardsPart({ extras }: PartProps) {
     },
   });
   const { submitting } = useSubmitting(form);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const cards = useStore(form.store, (state) => state.values.cards);
 
   const promptText = (id: string) => {

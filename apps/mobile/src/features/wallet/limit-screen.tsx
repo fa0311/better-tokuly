@@ -17,6 +17,7 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
@@ -111,6 +112,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
   });
   const { submitting } = useSubmitting(form);
   const empty = useStore(form.store, (state) => state.values.amount === "");
+  useUnsavedGuard(!empty);
   const canClear = mayClearLimit(limit);
 
   return (

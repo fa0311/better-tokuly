@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { useUnsavedForm } from "#/components/leave-guard";
 import { Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -24,6 +25,7 @@ export function SongPart({ extras }: PartProps) {
   const { t } = useTranslation(NS);
   const query = useQueryClient();
   const [track, setTrack] = useState("");
+  useUnsavedForm(track.trim() !== "");
   const pin = useMutation({
     mutationFn: (request: { track?: string; clear?: boolean }) =>
       asAccount(async (account) => {

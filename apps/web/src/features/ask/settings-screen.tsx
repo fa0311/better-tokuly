@@ -11,6 +11,7 @@ import {
   mutedWordsRule,
 } from "@tokuly/core/ask/rules";
 import { Plus, X } from "lucide-react";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -181,6 +182,7 @@ function PromptField({
     },
   });
   const typed = useStore(form.store, (state) => state.values.prompt.trim());
+  const guard = useLeaveGuard(typed !== saved);
   return (
     <form.AppForm>
       <form.Form className="flex items-start gap-2 px-3">
@@ -205,6 +207,7 @@ function PromptField({
           {t("actions.save", { ns: "common" })}
         </form.SubmitButton>
       </form.Form>
+      {guard.question}
     </form.AppForm>
   );
 }

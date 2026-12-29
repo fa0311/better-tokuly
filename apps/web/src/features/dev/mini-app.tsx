@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, media } from "@tokuly/api";
 import { shownAddress } from "@tokuly/core/hosts";
@@ -5,6 +6,7 @@ import { miniAppHref, miniAppKeys, miniAppQueries, reachesApi } from "@tokuly/co
 import { ExternalLink, Hammer, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useUnsavedForm } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -147,6 +149,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
           iconAssetId: value.iconAssetId,
         });
         store(response.review);
+        formApi.reset({ ...value, iconAssetId: undefined }, { keepDefaultValues: true });
         toast.success(t("miniApp.saved"));
       } catch (error) {
         showRefusal(
@@ -162,6 +165,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
       }
     },
   });
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const submit = useMutation({
     mutationFn: () => miniAppClient().submitMiniApp({ appId: app.id }),
     onSuccess: (response) => {

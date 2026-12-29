@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { accountOwner } from "@tokuly/core/session/password-strength";
@@ -10,6 +11,7 @@ import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { Section } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
 import { NewPasswordField } from "#/features/session/new-password-field";
@@ -50,6 +52,8 @@ export function PasswordSection({ me }: { me: identity.Me }) {
       }
     },
   });
+  // The current one may come from a password manager, unasked.
+  useUnsavedGuard(useStore(form.store, (state) => state.values.next !== ""));
   return (
     <Section
       title={t("account.password.title")}

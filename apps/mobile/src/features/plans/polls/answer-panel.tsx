@@ -14,6 +14,7 @@ import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
+import { useUnsavedForm } from "#/components/leave-guard";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -85,6 +86,7 @@ export function AnswerPanel({
   });
   const answers = useStore(form.store, (state) => state.values.answers);
   const changed = useStore(form.store, (state) => state.isTouched);
+  useUnsavedForm(useStore(form.store, (state) => state.isTouched && !state.isDefaultValue));
   const answeredAll = poll.slots.every((slot) => answers[slot.id]);
 
   const pick = (slotId: string, answer: plans.PollAnswer) => {

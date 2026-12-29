@@ -14,6 +14,7 @@ import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserRow, useNameOf } from "#/components/identity";
+import { UnsavedForms, useLeaveForms } from "#/components/leave-guard";
 import { notRead, Page, Section } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { TextLinkCard } from "#/features/engagement/link-card";
@@ -40,7 +41,11 @@ export function PollScreen({ pollId }: { pollId: string }) {
   const query = usePoll(pollId);
   const poll = query.data;
   if (notRead(query) || !poll) return <PlanMissing query={query} />;
-  return <LoadedPoll poll={poll} />;
+  return (
+    <UnsavedForms>
+      <LoadedPoll poll={poll} />
+    </UnsavedForms>
+  );
 }
 
 function LoadedPoll({ poll }: { poll: plans.Poll }) {
@@ -49,6 +54,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
   const { colors } = useTheme();
   const zone = usePlanZone();
   const queryClient = useQueryClient();
+  const leaveForms = useLeaveForms();
   const now = useNow(30_000);
   const myId = useMe()?.user?.id ?? "";
   const [menu, setMenu] = useState(false);
@@ -68,8 +74,10 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
     queryClient.removeQueries({ queryKey: planKeys.poll(poll.id) });
     queryClient.removeQueries({ queryKey: planKeys.poll(poll.shortId) });
     void queryClient.invalidateQueries({ queryKey: planKeys.polls });
-    if (router.canGoBack()) router.back();
-    else router.replace("/plans");
+    leaveForms(() => {
+      if (router.canGoBack()) router.back();
+      else router.replace("/plans");
+    });
   };
   const close = useMutation({
     mutationFn: () => asPollViewer((service) => answered(service.closePoll({ pollId: poll.id }))),

@@ -5,6 +5,7 @@ import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { API_KEY_FIELD_OF_REASON, API_KEY_MAX, apiKeyRule } from "@tokuly/core/chat/rules";
 import { shownName } from "@tokuly/core/hosts";
 import { KeyRound, Send, Trash2 } from "lucide-react";
+import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
@@ -166,15 +167,17 @@ function OwnKeys({ settings }: { settings: chat.AssistSettings }) {
       </Heading>
       <p className="mt-1 text-sm text-ink-soft">{t("aiSettings.keysHint")}</p>
       <div className="mt-3 flex flex-col gap-4">
-        {settings.providers
-          .filter((option) => option.acceptsOwnKey)
-          .map((option) => (
-            <OwnKey
-              key={option.provider}
-              provider={option.provider}
-              stored={settings.ownKeys.find((key) => key.provider === option.provider)}
-            />
-          ))}
+        <UnsavedForms>
+          {settings.providers
+            .filter((option) => option.acceptsOwnKey)
+            .map((option) => (
+              <OwnKey
+                key={option.provider}
+                provider={option.provider}
+                stored={settings.ownKeys.find((key) => key.provider === option.provider)}
+              />
+            ))}
+        </UnsavedForms>
       </div>
     </section>
   );
@@ -200,6 +203,7 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
     },
   });
   const typed = useStore(form.store, (state) => state.values.key.trim() !== "");
+  useUnsavedForm(typed);
   const name = providerName(provider);
   return (
     <form.AppForm>

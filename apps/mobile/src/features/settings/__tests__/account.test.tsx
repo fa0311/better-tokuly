@@ -13,6 +13,10 @@ import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AccountScreen } from "../account/account-screen";
 
+jest.mock("expo-router", () => ({
+  ...jest.requireActual("expo-router"),
+  usePreventRemove: jest.fn(),
+}));
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({
   currentAccount: jest.fn(),

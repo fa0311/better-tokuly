@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { pictureUrl } from "#/lib/picture";
@@ -64,6 +65,7 @@ export function DayMemo({ date, memo }: { date: string; memo: geo.DayMemo | unde
     useStore(form.store, ({ values }) => values.text.trim() !== saved.trim()) ||
     photos.photos.length !== savedPhotos.length ||
     photos.assetIds.join() !== savedPhotos.join();
+  useUnsavedGuard(changed || photos.busy);
   return (
     <View className="gap-2">
       <SentFields sending={submitting}>

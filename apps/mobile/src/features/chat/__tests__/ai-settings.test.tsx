@@ -8,7 +8,7 @@ import { testQueryClient } from "#/testing/query";
 import { AiSettingsScreen } from "../ai-settings-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn() }, usePreventRemove: jest.fn() }));
 jest.mock("#/features/session/account", () => ({
   ...jest.requireActual<object>("#/features/session/account"),
   currentAccount: () => ({ sessionId: "main", userId: "u1", api: {} }),

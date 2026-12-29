@@ -9,7 +9,10 @@ import links from "../links";
 import { SettingsScreen } from "../settings-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn(), back: jest.fn() },
+  usePreventRemove: jest.fn(),
+}));
 jest.mock("#/features/session/account", () => {
   const { api } = jest.requireMock("#/lib/api");
   return {
