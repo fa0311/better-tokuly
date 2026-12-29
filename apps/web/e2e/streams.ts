@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import type { APIRequestContext, Page } from "@playwright/test";
+import { chromeArgs, fakeDevices } from "./machine-gate";
 import { type Account, expect as check, rpc } from "./support";
 
 /** Live streams for the tests: made over the API, and put on air from the browser. */
@@ -15,25 +16,18 @@ const suffix = () =>
   `${Date.now().toString(36).slice(-5)}${Math.random().toString(36).slice(2, 5)}`;
 
 // Publishing from the browser uses the camera and the microphone. Chrome's fake devices stand in for
-// them (a test pattern, a beep) and no permission prompt appears. Launch options replace the ones of
-// the configuration as a whole, so its flags are repeated here.
+// them (a test pattern, a beep) and no permission prompt appears.
 export const FAKE_CAMERA = {
   permissions: ["geolocation", "notifications", "camera", "microphone"],
   launchOptions: {
-    args: [
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-      "--ignore-gpu-blocklist",
-      "--enable-webgl",
-      "--disable-dev-shm-usage",
-      "--use-fake-device-for-media-stream",
-      "--use-fake-ui-for-media-stream",
+    args: chromeArgs(
+      ...fakeDevices,
       // The media server of a test stack listens on the loopback, which Chrome otherwise reaches from
       // the machine's other addresses only: under WSL's mirrored networking no answer comes back.
       "--allow-loopback-in-peer-connection",
       // The encoder of a graphics card can take ten seconds to give its first picture on a busy machine.
       "--disable-accelerated-video-encode",
-    ],
+    ),
   },
 };
 

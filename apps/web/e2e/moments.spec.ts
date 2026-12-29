@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { chromeArgs, fakeDevices } from "./machine-gate";
 import { promptNotSentToday, promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
 import { droppableConnection } from "./races";
@@ -19,17 +20,7 @@ test.describe.configure({ timeout: 120_000 });
 // Chrome's fake camera stands in for the device's: the browser takes the pictures itself.
 test.use({
   permissions: ["geolocation", "notifications", "camera"],
-  launchOptions: {
-    args: [
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-      "--ignore-gpu-blocklist",
-      "--enable-webgl",
-      "--disable-dev-shm-usage",
-      "--use-fake-device-for-media-stream",
-      "--use-fake-ui-for-media-stream",
-    ],
-  },
+  launchOptions: { args: chromeArgs(...fakeDevices) },
 });
 
 const MOMENTS = "tokuly.moments.v1.MomentService";

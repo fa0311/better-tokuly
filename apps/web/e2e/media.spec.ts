@@ -1,23 +1,14 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { chromeArgs, fakeDevices } from "./machine-gate";
 import { addMediaSheet, chooseFromLibrary, mediaEditor } from "./media";
 import { discPicture } from "./pictures";
 import { type Account, befriend, createAccount, expect, make, rpc, test } from "./support";
 
 // Adding media is the same on every surface: one sheet (撮る, ライブラリから選ぶ, ファイル), the
-// general camera and the editor. Chrome's fake camera stands in for the device's. Launch options
-// replace the configuration's as a whole, so its flags are repeated here.
-const CAMERA_FLAGS = [
-  "--use-angle=swiftshader",
-  "--enable-unsafe-swiftshader",
-  "--ignore-gpu-blocklist",
-  "--enable-webgl",
-  "--disable-dev-shm-usage",
-  "--use-fake-device-for-media-stream",
-  "--use-fake-ui-for-media-stream",
-];
+// general camera and the editor. Chrome's fake camera stands in for the device's.
 test.use({
   permissions: ["geolocation", "notifications", "camera", "microphone"],
-  launchOptions: { args: CAMERA_FLAGS },
+  launchOptions: { args: chromeArgs(...fakeDevices) },
 });
 
 const NOTES = "tokuly.notes.v1.NoteService";

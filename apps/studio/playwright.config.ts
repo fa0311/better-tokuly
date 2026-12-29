@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { e2eWorkers } from "../web/e2e/machine-gate";
+import { e2eWorkers, plainArgs } from "../web/e2e/machine-gate";
 
 /**
  * The studio's front end in Chrome, against a running stack
@@ -38,7 +38,7 @@ export default defineConfig({
     viewport: { width: 1280, height: 800 },
     permissions: ["clipboard-read", "clipboard-write"],
     trace: "retain-on-failure",
-    launchOptions: { args: ["--disable-dev-shm-usage"] },
+    launchOptions: { args: plainArgs() },
   },
   // Built, not from the dev server: that one finds the page's dependencies while the first test already
   // loads it, and answers 504 until it has them all. A development build, which knows its server without asking.

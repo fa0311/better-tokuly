@@ -1,4 +1,5 @@
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
+import { chromeArgs, fakeDevices } from "./machine-gate";
 import { droppableConnection, holdAnswers, pushes } from "./races";
 import {
   type Account,
@@ -13,22 +14,12 @@ import {
 
 // Rooms and hangouts carry sound over LiveKit. Chrome's fake microphone (a beep) stands in for a
 // real one and no permission prompt appears; the browser reports it as allowed, as it does once
-// someone has allowed it (our explanation comes only before that). Launch options replace the ones
-// of the configuration as a whole, so its flags are repeated here.
+// someone has allowed it (our explanation comes only before that).
 test.use({
   permissions: ["microphone"],
   launchOptions: {
-    args: [
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-      "--ignore-gpu-blocklist",
-      "--enable-webgl",
-      "--disable-dev-shm-usage",
-      "--use-fake-device-for-media-stream",
-      "--use-fake-ui-for-media-stream",
-      // Rooms play as soon as someone enters, also in a browser nobody has tapped in yet.
-      "--autoplay-policy=no-user-gesture-required",
-    ],
+    // Rooms play as soon as someone enters, also in a browser nobody has tapped in yet.
+    args: chromeArgs(...fakeDevices, "--autoplay-policy=no-user-gesture-required"),
   },
 });
 
