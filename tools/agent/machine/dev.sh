@@ -215,20 +215,29 @@ stop_one() {
 # `emulator-lock` is called. Not when no adb server runs, which a call would start, and for ten seconds at
 # most, should adb hang already.
 take_forwards() { # <name>
-  local adb=${ANDROID_HOME:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android}/platform-tools/adb.real group serial from to pid
-  group=$(cat "$RUN/$1.pid" 2>/dev/null) && [ -x "$adb" ] && [ -n "$(listeners 5037)" ] || return 0
+  local adb=${ANDROID_HOME:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android}/platform-tools/adb.real root serial from to pid
+  root=$(cat "$RUN/$1.pid" 2>/dev/null) && [ -x "$adb" ] && [ -n "$(listeners 5037)" ] || return 0
   soon() { perl -e 'alarm shift; exec @ARGV' 10 "$adb" "$@" 2>/dev/null </dev/null | tr -d '\r'; }
   soon devices | awk '$1 ~ /^emulator-/ && $2 == "device" { print $1 }' | while read -r serial; do
     # A line for each, `<host> tcp:<port of the device> tcp:<port here>`, and an empty one.
     soon -s "$serial" reverse --list | grep -E ' tcp:[0-9]+$' | while read -r _ from to; do
       for pid in $(listeners "${to#tcp:}"); do
-        [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$group" ] || continue
+        started_by "$pid" "$root" || continue
         soon -s "$serial" reverse --remove "$from"
         echo "$serial $from $to"
         break
       done
     done
   done || true
+}
+# Whether a process is another or comes from it. Not by the group: pnpm gives what it runs one of its own.
+started_by() { # <pid> <pid it may come from>
+  local pid=$1
+  while [ "${pid:-0}" -gt 1 ]; do
+    [ "$pid" != "$2" ] || return 0
+    pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+  done
+  return 1
 }
 # The processes that listen on a port of this machine.
 listeners() { # <port>
