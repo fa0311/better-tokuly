@@ -1,6 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
+import { onLateSent } from "#/lib/late-writes";
 import { useTranslation } from "#/lib/use-translation";
 import { useAppBadge } from "./app-badge";
 import { useInstall } from "./install";
@@ -37,6 +39,10 @@ export default function PwaBackground() {
   useAppBadge();
   useThemeColor();
   useUpdateToast();
+
+  // What this page read may be from before a write of the page before it, which went out only now.
+  const queryClient = useQueryClient();
+  useEffect(() => onLateSent(() => void queryClient.invalidateQueries()), [queryClient]);
 
   // Said once, when it happens: not again when the language changes.
   useEffect(() => {

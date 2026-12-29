@@ -19,7 +19,8 @@
  *   { type: "SKIP_WAITING" }                 sent to a waiting worker: take over now
  *   { type: "tokuly:keep-app", ...KeepApp }  answered through the message port with { ok }
  *   { type: "tokuly:clear-offline-data" }    answered through the message port with { ok }
- *   { type: "tokuly:send-late", ...LateWrites }   from a page that goes: nobody waits for an answer
+ *   { type: "tokuly:send-late", ...LateWrites }   from a page that goes: nobody waits for an answer;
+ *                                            every page hears { type: "tokuly:late-sent" } once they went out
  */
 import { API_MAJOR } from "@tokuly/api/version";
 import { hasEnded } from "@tokuly/core/notifications/ended";
@@ -427,6 +428,12 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 
 // ── 6. Messages from pages ──────────────────────────────────────────
 
+async function sendForPageGone(late: LateWrites): Promise<void> {
+  if (!(await sendLate(late, (input, init) => fetch(input, init)))) return;
+  for (const page of await self.clients.matchAll({ type: "window" }))
+    page.postMessage({ type: "tokuly:late-sent" });
+}
+
 self.addEventListener("message", (event) => {
   const type = event.data?.type;
   if (type === "SKIP_WAITING") {
@@ -440,7 +447,7 @@ self.addEventListener("message", (event) => {
       : type === "tokuly:clear-offline-data"
         ? clearOfflineData(event)
         : type === "tokuly:send-late"
-          ? sendLate(event.data as LateWrites, (input, init) => fetch(input, init))
+          ? sendForPageGone(event.data as LateWrites)
           : undefined;
   if (!work) return;
   const reply = (ok: boolean) => event.ports[0]?.postMessage({ ok });

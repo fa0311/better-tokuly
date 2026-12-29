@@ -26,7 +26,7 @@ const RENEWAL = "/api/tokuly.identity.v1.AuthService/RefreshToken";
 
 it("asks for a token and sends each write with it", async () => {
   const { asked, fetch } = server({ accessToken: "at", sessionId: "s1" });
-  await sendLate(late, fetch);
+  expect(await sendLate(late, fetch)).toBe(true);
   expect(asked).toEqual([
     [RENEWAL, null],
     ["/api/tokuly.engagement.v1.EngagementService/Like", "Bearer at"],
@@ -41,7 +41,7 @@ it("sends nothing as another account, nor once the session is over", async () =>
     [{ code: "unauthenticated" }, 401],
   ] as const) {
     const { asked, fetch } = server(answer, status);
-    await sendLate(late, fetch);
+    expect(await sendLate(late, fetch)).toBe(false);
     expect(asked).toEqual([[RENEWAL, null]]);
   }
 });
