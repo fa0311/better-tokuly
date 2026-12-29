@@ -292,8 +292,12 @@ function PersonActions({
     {
       user,
       name: friend?.nickname || undefined,
-      // Until the friends are read the buttons of one keep their room, unseen.
-      relationship: friend || !known ? identity.Relationship.FRIENDS : identity.Relationship.NONE,
+      // Until the friends are read, what only one has keeps its place: unseen in the bar, dimmed in the menu.
+      relationship: friend
+        ? identity.Relationship.FRIENDS
+        : known
+          ? identity.Relationship.NONE
+          : "unknown",
       // Who takes no calls from the viewer still has theirs joined.
       reach: {
         messages: Boolean(conversation.viewer?.reach?.messages),
@@ -322,11 +326,7 @@ function PersonActions({
       <ActionButtons slots={offers.front} runs={runs} hidden={!known || reading} />
       <Menu
         title={title}
-        actions={[
-          ...(calling ? [videoCall(reasonOf(calling))] : []),
-          ...(known ? more : []),
-          ...entries,
-        ]}
+        actions={[...(calling ? [videoCall(reasonOf(calling))] : []), ...more, ...entries]}
         trigger={
           <HeaderButton label={t("menu.conversation")} tone="soft">
             <MoreVertical className="size-5" />

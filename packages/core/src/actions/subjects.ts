@@ -96,8 +96,11 @@ export type Told = boolean | "unknown";
 /** The server's answers each subject's actions are decided by. */
 export interface Said {
   friend: {
-    /** `identity.Profile.relationship`; an entry of `FriendService/ListFriends` is `FRIENDS`. */
-    relationship: identity.Relationship;
+    /**
+     * `identity.Profile.relationship`; an entry of `FriendService/ListFriends` is `FRIENDS`. `unknown`
+     * while that list has not been read: what only friends have keeps its place, and says so.
+     */
+    relationship: identity.Relationship | "unknown";
     /**
      * What this person takes from the viewer: `Friend.reach`, `Profile.reach`,
      * `UserSearchResult.reach` or, in a direct conversation, `ViewerState.reach`. It is what
@@ -260,7 +263,18 @@ type FriendSaid = Said["friend"];
 // The API's enums are read as `identity.X.Y` here, never taken apart at the top of the module: that
 // keeps every message of the package in the web's first load.
 
-const friendsOnly = (said: FriendSaid) => when(said.relationship === identity.Relationship.FRIENDS);
+const friendsOnly = ({ relationship }: FriendSaid): Answer =>
+  relationship === "unknown"
+    ? { key: "friends:unread" }
+    : when(relationship === identity.Relationship.FRIENDS);
+
+/** What only friends have, and even they not always: `now` says why not at the moment. */
+const amongFriends =
+  (now: (said: FriendSaid, subject: Subjects["friend"]) => Answer) =>
+  (said: FriendSaid, subject: Subjects["friend"]): Answer => {
+    const friends = friendsOnly(said);
+    return friends === true ? now(said, subject) : friends;
+  };
 
 const notSelf = (said: FriendSaid) => when(said.relationship !== identity.Relationship.SELF);
 
@@ -278,15 +292,13 @@ const hiding = ({ location, ghost, now }: FriendSaid, userId: string) =>
   ghostRuleFor(ghost, userId, now) !== geo.GhostMode.PRECISE;
 
 /** Within `radius` of each other. */
-const near =
-  (radius: number) =>
-  (said: FriendSaid, { id }: Subjects["friend"]): Answer => {
-    if (friendsOnly(said) === "never") return "never";
+const near = (radius: number) =>
+  amongFriends((said, { id }) => {
     const hidden = unseen(said, id, "map:rules.needPrecise");
     if (hidden) return hidden;
     const distance = distanceTo(said.own, said.location) ?? 0;
     return distance <= radius || { key: "map:rules.tooFar", distanceMeters: distance };
-  };
+  });
 
 /** Calling where calls are taken: their place is kept while the server has not said whether it has any. */
 const calling = (calls: Told | undefined): Answer => {
@@ -302,11 +314,10 @@ const FRIEND: readonly Action<"friend">[] = [
   {
     // `TripService/StartTrip`
     id: "wayThere",
-    allowed: (said, { id }) =>
-      friendsOnly(said) === "never"
-        ? "never"
-        : (unseen(said, id, hiding(said, id) ? "map:rules.hiddenFromThem" : "map:rules.trip") ??
-          true),
+    allowed: amongFriends(
+      (said, { id }) =>
+        unseen(said, id, hiding(said, id) ? "map:rules.hiddenFromThem" : "map:rules.trip") ?? true,
+    ),
   },
   // `social.InteractionService/SendMapReaction`, `Bump`, `Buzz`, `Knock`
   { id: "react", allowed: friendsOnly },
@@ -323,24 +334,16 @@ const FRIEND: readonly Action<"friend">[] = [
     // Picked on the map, with others, for a place in the middle (`../meet`).
     id: "meet",
     path: ({ id }) => address("/map", { meet: id }),
-    allowed: (said) =>
-      friendsOnly(said) === "never"
-        ? "never"
-        : said.location?.position
-          ? true
-          : { key: "map:rules.needPin" },
+    allowed: amongFriends(({ location }) =>
+      location?.position ? true : { key: "map:rules.needPin" },
+    ),
   },
   // `ConversationService/CreateGroup`
   { id: "hangout", allowed: friendsOnly },
   {
     // `MapStoryService/ListMapStories`
     id: "reel",
-    allowed: (said) =>
-      friendsOnly(said) === "never"
-        ? "never"
-        : said.reel === false
-          ? { key: "map:stories.empty" }
-          : true,
+    allowed: amongFriends(({ reel }) => (reel === false ? { key: "map:stories.empty" } : true)),
   },
   {
     id: "showOnMap",
