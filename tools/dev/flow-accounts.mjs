@@ -22,7 +22,11 @@ const proxy = http.createServer((request, response) => {
   const got = [];
   const onward = http.request(
     url,
-    { method: request.method, headers: request.headers },
+    // What is read here must not come compressed, as Maestro offers to take it.
+    {
+      method: request.method,
+      headers: made ? { ...request.headers, "accept-encoding": "identity" } : request.headers,
+    },
     (answer) => {
       response.writeHead(answer.statusCode ?? 502, answer.headers);
       answer.pipe(response);

@@ -34,7 +34,8 @@ starter() {
   [ -p "$door" ] || mkfifo -m 600 "$door"
   exec 3<>"$door"
   while read -r request <&3; do
-    [ ! -f "$RUN/start/$request" ] || "$DETACHED" bash "$OWN_START" "$RUN/start/$request" >/dev/null 2>>"$LOGS/keepalive-start.log" </dev/null &
+    [ -f "$RUN/start/$request" ] || continue
+    "$DETACHED" bash "$OWN_START" "$RUN/start/$request" >/dev/null 2>>"$LOGS/keepalive-start.log" </dev/null &
   done
 }
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0

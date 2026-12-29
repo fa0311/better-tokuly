@@ -67,7 +67,9 @@ machine restarts. `keepalive.sh --stop` ends it and the guards; `dev.sh stop` th
 
 Run `--start` in a terminal of your own, not from an agent: T3 Code ends every process that came from an agent's command
 line when its turn is over ([`linux.md`](linux.md#after-the-container-is-recreated)), and D-Bus, which starts keepalive
-in the Linux container, is not here. Under a keepalive of yours the servers an agent asks for (`dev.sh …-here`) stay.
+in the Linux container, is not here. Under a keepalive of yours the servers an agent asks for (`dev.sh …-here`), the
+emulators and the adb server stay. While one runs, `--start` hands over to a new one that it starts itself, so an agent
+may restart it.
 
 `keepalive.sh --at-login` also starts it at every login, as the launchd agent `app.tokuly.keepalive`; `--no-login` takes
 that back. It is for a Mac that is there for development: on one that someone also uses for other things, all of this

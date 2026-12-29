@@ -130,6 +130,19 @@ case "${1:-}" in
     exit 0 ;;
   # Starts this script in the background, for good, in place of one that runs.
   --start)
+    # One that runs starts its successor: from an agent's shell the new one would end with the agent.
+    if [ -z "${TOKULY_SUCCESSOR:-}" ]; then
+      old=$(cat "$RUN/keepalive.pid" 2>/dev/null)
+      if TOKULY_SUCCESSOR=1 start_outside keepalive-successor "$LOGS/keepalive-successor.log" "$HERE/keepalive.sh" --start >/dev/null; then
+        for _ in $(seq 150); do
+          new=$(cat "$RUN/keepalive.pid" 2>/dev/null)
+          [ "$new" = "$old" ] || ! kill -0 "$new" 2>/dev/null || { echo "keepalive (pid $old) handed over to pid $new: $LOGS/keepalive.log"; exit 0; }
+          sleep 0.2
+        done
+        echo "keepalive did not hand over, see $LOGS/keepalive-successor.log" >&2; exit 1
+      fi
+    fi
+    unset TOKULY_SUCCESSOR
     stop_running
     if [ -e "$agent" ]; then
       write_agent && load_agent || exit 1
@@ -194,7 +207,7 @@ watched_pids() { # name pid, one per line
   pid=$(postmaster_pid); [ -n "$pid" ] && echo "postgres $pid"
   for p in "$RUN"/*.pid; do
     n=${p##*/}; n=${n%.pid}
-    case "$n" in web-build | rustc-* | emulator* | keepalive*) continue ;; esac
+    case "$n" in web-build | rustc-* | keepalive*) continue ;; esac
     pid=$(cat "$p" 2>/dev/null) && [ -n "$pid" ] && echo "$n $pid"
   done
 }
@@ -219,7 +232,7 @@ deathwatch() {
       { echo "$name pid $pid vanished at $(date '+%F %T.%N')"; echo "load $(load_now)"; echo "--- memory"; memory_report
         echo "--- processes (pid ppid session or group, age, state, command)"; process_report | cut -c1-400; } >"$file" 2>&1
       say "$name (pid $pid) vanished: everything running then is in $file"
-      case "$name" in web-* | api-* | metro-* | mediamtx-*)
+      case "$name" in web-* | api-* | metro-* | mediamtx-* | emulator*)
         echo "$(date '+%F %T') this server (pid $pid) is gone, and none of the machine's tools stopped it. What ran then: $file" >>"$LOGS/$name.log" ;;
       esac
     done
@@ -282,8 +295,10 @@ start_servers() {
 
 say "$NAME started (pid $$) from $HERE: looks every ${INTERVAL}s ($(context))"
 prev_oom=$(oom_kills); prev_big=$(big_processes)
-deathwatch 9>&- &
-[ -n "$DRY" ] || starter 9>&- &
+# The lock is let go in a step of its own: with `… || starter 9>&- &` bash 3.2 keeps a copy of it for the helper and
+# for what waits on each server, and no keepalive could take the place of this one while a server of an agent's runs.
+(exec 9>&-; deathwatch) &
+if [ -z "$DRY" ]; then (exec 9>&-; starter) & fi
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 # The next one has a watch of its own, and takes the lock again.
 before_renewal() { kill $(jobs -p) 2>/dev/null; wait; }
