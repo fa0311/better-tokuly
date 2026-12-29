@@ -459,7 +459,9 @@ mkdir -p "$D/logs"
 cat >"$T/keepalive.sh" <<K
 exec 9>"$D/run/keepalive.lock"; flock 9
 RUN=$D/run LOGS=$D/logs DETACHED=$here/../../dev/detached
-. "$here/own-start.sh"; starter 9>&-
+. "$here/own-start.sh"; DRY=
+$(grep 'starter) &' "$here/keepalive.sh")
+wait
 K
 "$here/../../dev/detached" bash "$T/keepalive.sh" >/dev/null 2>&1 & door=$!; made+=("$door"); disown
 within 5 test -p "$D/run/start/door"
@@ -483,7 +485,14 @@ kill -9 "$out"
 is "one that was killed says so last" "$(within 5 grep -q 'by the signal KILL' "$D/logs/web-out.log" && echo said)" said
 ended=$(. "$here/own-start.sh"; start_outside web-ends "$D/logs/web-ends.log" sh -c 'exit 3')
 is "one that ended by itself says its code" "$(within 5 grep -q "(pid $ended) is gone: it ended by itself, with the code 3" "$D/logs/web-ends.log" && echo said)" said
-kill_tree "$door"; within 5 flock -n "$D/run/keepalive.lock" true
+# An emulator is everyone's: it outlives the agent that needed it first, by the function that starts it.
+sed -n '/^outlives() {/,/^}/p' "$here/../android.sh" >"$T/outlives.sh"
+runs=$(SELF=$here/../android.sh; . "$here/own-start.sh"; . "$T/outlives.sh"; outlives emulator-9 "$D/logs/emulator-9.log" sleep 301); made+=("$runs")
+is "an emulator is started by keepalive" "$(below "$door" | grep -cx "$runs")" 1
+# Killed alone, as `--start` ends the one before: what it started runs on and does not hold its lock.
+helpers=$(pgrep -P "$door"); kill -9 "$door" $helpers
+is "a keepalive that ends leaves its lock to the next, also while what it started runs" \
+  "$(within 3 flock -n "$D/run/keepalive.lock" true && kill -0 "$runs" && echo free)" free
 is "without keepalive nothing is started" "$(. "$here/own-start.sh"; start_outside web-none "$D/logs/none" true || echo no)" no
 
 # --- keepalive: a dry run leaves the lock that others look at, and starts nothing

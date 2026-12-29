@@ -40,6 +40,8 @@ D=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
 . "${SELF%/*}/machine/emulators.sh"
 # shellcheck source=tools/agent/machine/machine.sh
 . "${SELF%/*}/machine/machine.sh"
+# shellcheck source=tools/agent/machine/own-start.sh
+. "${SELF%/*}/machine/own-start.sh"
 A=$D/android
 M=$D/maestro; [ -x "$M/bin/maestro" ] || M=$HOME/.maestro
 G=$D/gradle; [ -d "$G" ] || G=$HOME/.gradle
@@ -211,6 +213,14 @@ accelerated() { [ -w /dev/kvm ] || [ "$(sysctl -n kern.hv_support 2>/dev/null)" 
 adb_server() {
   if command -v ss >/dev/null; then [ -n "$(ss -Hltn 'sport = :5037')" ]; else lsof -nP -iTCP:5037 -sTCP:LISTEN >/dev/null 2>&1; fi
 }
+# Starts what everyone uses out of reach of the agent that needed it first, whose end takes everything it ever
+# started (machine/own-start.sh): an emulator would go in the middle of another agent's flow. Prints the PID.
+outlives() { # <name> <log> <command…>
+  start_outside "$@" && return
+  local log=$2; shift 2
+  "${SELF%/*}/../dev/detached" "$@" >"$log" 2>&1 </dev/null 7>&- 8>&- 9>&- &
+  echo $!
+}
 boot() { # <avd>
   wait_for_room emulator
   [ -d "$A/avd/$1.avd" ] || { echo "no AVD $1: run tools/agent/machine/setup-android.sh" >&2; exit 1; }
@@ -229,9 +239,8 @@ boot() { # <avd>
   # Both outlive the agent that starts them (the adb server holds everyone's `adb reverse`). The server is
   # run as itself: a client that has to start one first asks a port nobody listens on, and where WSL
   # shares the loopback with Windows ("mirrored" networking) that is not refused but hangs for minutes.
-  local detached=${SELF%/*}/../dev/detached
   if ! adb_server; then
-    "$detached" adb nodaemon server >"${LOG%/*}/adb.log" 2>&1 7>&- 9>&- &
+    outlives adb "${LOG%/*}/adb.log" adb nodaemon server >/dev/null
     for _ in $(seq 50); do adb_server && break; sleep 0.2; done
   fi
   # An emulator this script did not start (someone's own) is not ours to use. adb takes a moment to
@@ -241,9 +250,8 @@ boot() { # <avd>
     [ $((i += 1)) -le 10 ] || { echo "an emulator this script did not start already runs as $ANDROID_SERIAL: stop it first" >&2; exit 1; }
     sleep 1
   done
-  "$detached" emulator -avd "$1" -port "$(emulator_port "$N")" -no-window -no-audio -no-boot-anim -gpu "$gpu" \
-    -camera-front emulated -camera-back emulated -no-snapshot-save >"$LOG" 2>&1 7>&- 9>&- &
-  echo $! >"$PID"
+  outlives "$(emulator_name "$N")" "$LOG" emulator -avd "$1" -port "$(emulator_port "$N")" -no-window -no-audio \
+    -no-boot-anim -gpu "$gpu" -camera-front emulated -camera-back emulated -no-snapshot-save >"$PID"
   watch_idle
   booted || exit 1
   settle; echo "$ANDROID_SERIAL ready ($1)"
@@ -266,6 +274,8 @@ answers() {
 }
 halt() {
   if running; then
+    echo "$(date '+%F %T') android.sh stop $ANDROID_SERIAL: pid $(cat "$PID") , asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" |
+      tee -a "$D/logs/kills.log" >>"$LOG"
     adb emu kill >/dev/null 2>&1 || kill "$(cat "$PID")"
     while kill -0 "$(cat "$PID")" 2>/dev/null; do sleep 1; done
   fi
@@ -290,7 +300,8 @@ watch_idle() {
   tools=$(git -C "${SELF%/*}" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p' || true)/tools
   [ -x "$tools/agent/android.sh" ] && [ -x "$tools/dev/detached" ] || tools=${SELF%/agent/*}
   # The locks are let go in a step of their own: with `exec <command> 9>&-` bash 3.2 hands a copy down.
-  (exec 7>&- 8>&- 9>&- && cd / && exec "$tools/dev/detached" "$tools/agent/android.sh" stop-when-idle "$N" >>"$D/logs/emulator-idle.log" 2>&1 </dev/null) &
+  (exec 7>&- 8>&- 9>&- && cd / && outlives "idle-$N" /dev/null \
+    sh -c 'exec "$1" stop-when-idle "$2" >>"$3" 2>&1' _ "$tools/agent/android.sh" "$N" "$D/logs/emulator-idle.log" >/dev/null)
 }
 stop_when_idle() {
   local limit=$((${TOKULY_EMULATOR_IDLE_MIN:-20} * 60)) idle=0 look=${TOKULY_EMULATOR_LOOK:-15} seen='' now
