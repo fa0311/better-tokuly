@@ -1,7 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { common, type community } from "@tokuly/api";
-import { type ActionId, offers } from "@tokuly/core/actions";
+import type { ActionId } from "@tokuly/core/actions";
 import { isMember } from "@tokuly/core/community";
+import { communityOffers } from "@tokuly/core/community/boards";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { ActionTiles, ReportDialog, useShareEntries } from "#/features/engagement";
@@ -18,18 +19,7 @@ const NEW = { thread: openForm("thread") };
 
 function useCommunityOffers(c: community.Community) {
   const channels = useChannels(c.id, isMember(c)).data;
-  const shown = offers(
-    "community",
-    { handle: c.handle },
-    {
-      viewer: c.viewer,
-      visibility: c.visibility,
-      posts: channels ? channels.some((channel) => channel.canPost) : "unknown",
-      now: Date.now(),
-    },
-    { surface: "page", client: "web" },
-  );
-  return { shown, channels };
+  return { shown: communityOffers(c, channels, "web"), channels };
 }
 
 /**

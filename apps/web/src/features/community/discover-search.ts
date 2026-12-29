@@ -1,13 +1,12 @@
+import type { DirectorySortKey } from "@tokuly/core/community/boards";
 import { CATEGORY_KEYS } from "@tokuly/core/community/categories";
-
-export type DiscoverSort = "members" | "new" | "active";
 
 export interface DiscoverSearch {
   tab?: "discover";
   q?: string;
   category?: string;
   tag?: string;
-  sort?: DiscoverSort;
+  sort?: DirectorySortKey;
   /** Only the communities this user shows on their profile (where the profile's card leads). */
   member?: string;
 }

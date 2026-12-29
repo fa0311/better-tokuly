@@ -1,12 +1,8 @@
-import {
-  type InfiniteData,
-  useInfiniteQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { social } from "@tokuly/api";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
+import { dropFollowRequest, followRequestsQuery } from "@tokuly/core/friends/follow-lists";
 import { Check, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
@@ -20,36 +16,10 @@ import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { followClient, followKeys, refreshFollows, useFollowPushes } from "./follow-data";
+import { followClient, refreshFollows, useFollowPushes } from "./follow-data";
 import { RowsSkeleton, SectionTitle } from "./parts";
 
 const NS = { namespace: "follows" };
-
-function useRequestList(direction: social.FollowRequestDirection) {
-  return useInfiniteQuery({
-    queryKey: followKeys.requestList(direction),
-    queryFn: ({ pageParam }) =>
-      followClient().listFollowRequests({ direction, page: { limit: 30, cursor: pageParam } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
-}
-
-/** Takes one request out of a loaded list at once (the lists re-read behind it). */
-function dropRequest(
-  data: InfiniteData<social.ListFollowRequestsResponse> | undefined,
-  requestId: string,
-) {
-  return data
-    ? {
-        ...data,
-        pages: data.pages.map((page) => ({
-          ...page,
-          requests: page.requests.filter((request) => request.id !== requestId),
-        })),
-      }
-    : data;
-}
 
 /**
  * Follow requests: people asking to follow the viewer's locked account
@@ -60,9 +30,13 @@ export function FollowRequests() {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
   useFollowPushes();
-  const incoming = useRequestList(social.FollowRequestDirection.INCOMING);
+  const incoming = useInfiniteQuery(
+    followRequestsQuery(followClient, social.FollowRequestDirection.INCOMING),
+  );
   const elsewhere = useRemoteFollowRequests();
-  const outgoing = useRequestList(social.FollowRequestDirection.OUTGOING);
+  const outgoing = useInfiniteQuery(
+    followRequestsQuery(followClient, social.FollowRequestDirection.OUTGOING),
+  );
   // The second list stands under the first.
 
   const respond = useMutation({
@@ -70,11 +44,7 @@ export function FollowRequests() {
       followClient().respondFollowRequest({ requestId: request.id, approve }),
     onSuccess: (_, input) => {
       requestAnswered("follow", input.request.from?.id);
-      queryClient.setQueryData(
-        followKeys.requestList(social.FollowRequestDirection.INCOMING),
-        (data: InfiniteData<social.ListFollowRequestsResponse> | undefined) =>
-          dropRequest(data, input.request.id),
-      );
+      dropFollowRequest(queryClient, social.FollowRequestDirection.INCOMING, input.request.id);
       say(FRIENDS_ANSWERS, input.approve ? "requests.approved" : "requests.declined");
       return refreshFollows(queryClient);
     },
@@ -83,11 +53,7 @@ export function FollowRequests() {
   const cancel = useMutation({
     mutationFn: (requestId: string) => followClient().cancelFollowRequest({ requestId }),
     onSuccess: (_, requestId) => {
-      queryClient.setQueryData(
-        followKeys.requestList(social.FollowRequestDirection.OUTGOING),
-        (data: InfiniteData<social.ListFollowRequestsResponse> | undefined) =>
-          dropRequest(data, requestId),
-      );
+      dropFollowRequest(queryClient, social.FollowRequestDirection.OUTGOING, requestId);
       say(FRIENDS_ANSWERS, "toast.withdrawn");
       return refreshFollows(queryClient);
     },

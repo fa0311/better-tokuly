@@ -1,5 +1,13 @@
-import { common, create, media } from "@tokuly/api";
-import type { MediaItem } from "@tokuly/secret-talk/client";
+import { create, media } from "@tokuly/api";
+import {
+  type DrawnFile,
+  drawnFile,
+  fileOf,
+  itemOf,
+  previewOf,
+  type SealedIn,
+  withPicture,
+} from "@tokuly/secret-talk/drawn";
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,86 +30,37 @@ import { secretTalks, useSecret } from "./talk";
  * takes the room the file has.
  */
 
-/** The message the files are in. */
-export interface SealedIn {
-  conversationId: string;
-  id: string;
-}
-
-/** What a message says of the file that is `attachment`. */
-function useItem(sealed: SealedIn, attachment: media.Attachment): MediaItem | undefined {
-  return useSecret((state) => {
-    const said = state.plain[sealed.conversationId]?.[sealed.id];
-    return said?.kind === "message" && said.payload.t === "media"
-      ? said.payload.items.find((item) => item.file.url === attachment.assetId)
-      : undefined;
-  });
-}
-
-interface Opened {
-  /** Where this phone has the file; "" until then. */
-  address: string;
-  busy: boolean;
+interface Opened extends Pick<DrawnFile, "address" | "busy"> {
+  /** What is said in place of a file that is not there. */
   problem?: string;
+  /** Only where trying again may help. */
   retry?(): void;
 }
 
 /** A file of a message, opened while the component is there; none without `assetId`. */
 function useSecretFile(sealed: SealedIn, assetId: string | undefined): Opened {
   const { t } = useTranslation("chat");
+  const myId = currentAccount()?.userId;
   const { conversationId, id: messageId } = sealed;
-  const file = useSecret((state) => (assetId ? state.files[`${messageId}/${assetId}`] : undefined));
+  const file = useSecret((state) => fileOf(state, sealed, assetId));
   useEffect(() => {
-    const myId = currentAccount()?.userId;
     if (!assetId || !myId) return;
     const ref = { conversationId, messageId, assetId };
     void secretTalks.showFile(ref, myId).catch(() => {});
     return () => secretTalks.hideFile(ref);
-  }, [conversationId, messageId, assetId]);
-  const failed = file?.state === "failed";
-  return {
-    address: file?.state === "shown" ? file.address : "",
-    busy: assetId !== undefined && (!file || file.state === "loading"),
-    problem: failed
-      ? t("secret.fileFailed")
-      : file?.state === "damaged"
-        ? t("secret.damaged")
-        : file?.state === "gone"
-          ? t("secret.cannotShow")
-          : undefined,
-    retry:
-      failed && assetId
-        ? () => {
-            const myId = currentAccount()?.userId;
-            if (myId)
-              void secretTalks
-                .retryFile({ conversationId, messageId, assetId }, myId)
-                .catch(() => {});
-          }
-        : undefined,
+  }, [conversationId, messageId, assetId, myId]);
+  const { address, busy, problem, mayRetry } = drawnFile(file, assetId !== undefined);
+  const again = () => {
+    if (!assetId || !myId) return;
+    const ref = { conversationId, messageId, assetId };
+    void secretTalks.retryFile(ref, myId).catch(() => {});
   };
-}
-
-/** The upload a photo or a video is shown by before it is opened: its preview, or a photo itself. */
-const previewOf = (item: MediaItem | undefined) =>
-  item?.preview?.url ?? (item?.kind === "image" ? item.file.url : undefined);
-
-/** `attachment` with its picture at an address of this phone. */
-function withPicture(attachment: media.Attachment, url: string): media.Attachment {
-  if (attachment.image)
-    return { ...attachment, image: url ? { ...attachment.image, url } : attachment.image };
-  const { video } = attachment;
-  if (!video || !url) return attachment;
-  const { width, height } = video;
-  return {
-    ...attachment,
-    video: { ...video, poster: create(common.ImageSchema, { url, width, height }) },
-  };
+  return { address, busy, problem: problem && t(problem), retry: mayRetry ? again : undefined };
 }
 
 /** A photo or a video as a tile. */
 export function SecretTile({ sealed, ...tile }: TileProps & { sealed: SealedIn }) {
-  const item = useItem(sealed, tile.attachment);
+  const item = useSecret((state) => itemOf(state, sealed, tile.attachment.assetId));
   const picture = useSecretFile(sealed, previewOf(item));
   return (
     <VisualTile
@@ -201,7 +160,7 @@ export function SecretViewer({
 
 /** One photo of the viewer: its preview at the size it has, then itself. */
 function SecretPhoto({ sealed, attachment, mine }: Row) {
-  const item = useItem(sealed, attachment);
+  const item = useSecret((state) => itemOf(state, sealed, attachment.assetId));
   const preview = useSecretFile(sealed, previewOf(item));
   const file = useSecretFile(sealed, attachment.assetId);
   const url = file.address || preview.address;
@@ -226,7 +185,7 @@ function SecretVideo({
 }) {
   const { t } = useTranslation("chat");
   const note = t("secret.leaves");
-  const item = useItem(sealed, attachment);
+  const item = useSecret((state) => itemOf(state, sealed, attachment.assetId));
   const poster = useSecretFile(sealed, item?.preview?.url);
   const file = useSecretFile(sealed, attachment.assetId);
   const { height } = useWindowDimensions();

@@ -10,6 +10,7 @@ import {
   refreshMembership,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
+import { DIRECTORY_SORTS } from "@tokuly/core/community/boards";
 import { KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -46,18 +47,11 @@ import {
   useTrending,
   useUserCommunities,
 } from "./api";
-import type { DiscoverSearch, DiscoverSort } from "./discover-search";
+import type { DiscoverSearch } from "./discover-search";
 import { CommunityCard, CommunityRow, SectionTitle } from "./parts";
 import { ThreadCard } from "./thread-card";
 
 const C = community.CommunityCategory;
-const D = community.DirectorySort;
-
-const SORTS: Record<DiscoverSort, community.DirectorySort> = {
-  members: D.MEMBERS,
-  new: D.NEW,
-  active: D.ACTIVE,
-};
 
 /** `/communities`: the person's own communities, and the directory to find more. */
 export function DiscoverScreen({
@@ -315,7 +309,7 @@ function Directory({
     category,
     tag: search.tag ?? "",
     query: search.q ?? "",
-    sort: SORTS[search.sort ?? "members"],
+    sort: DIRECTORY_SORTS[search.sort ?? "members"],
   });
   // Unread is quiet: a filter less over the directory, which says itself when it was not read.
   const tags = usePopularTags(category);

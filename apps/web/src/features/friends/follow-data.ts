@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { create, social } from "@tokuly/api";
+import { social } from "@tokuly/api";
 import {
   FOLLOW_PUSHES,
-  followKeys,
   followRequestCount,
+  followSummaryQuery,
   refreshFollows,
 } from "@tokuly/core/friends";
 import { orHeld } from "@tokuly/core/query";
@@ -35,10 +35,7 @@ export function useFollowSummary(userId: string | undefined, card?: social.Follo
   // A guest has no relation to anyone: the numbers come from the profile (`card`).
   const guest = useGuest();
   const read = useQuery({
-    queryKey: followKeys.summary(userId ?? ""),
-    queryFn: async () =>
-      (await followClient().getFollowSummary({ userId: userId! })).summary ??
-      create(social.FollowSummarySchema, { userId }),
+    ...followSummaryQuery(followClient, userId ?? ""),
     enabled: !!userId && !guest,
   });
   return { data: orHeld(read, () => card), isReading: read.isLoading };

@@ -1,21 +1,10 @@
+import { waitingInCommunities } from "@tokuly/core/community";
 import type { BadgeSources } from "#/seams/badges";
 import { useMyCommunities } from "./data";
 
-/**
- * What waits in the caller's communities: one per community with something
- * unread, plus — for the staff — join requests and hidden posts to decide
- * about.
- */
+/** What waits in the person's communities; one query that the realtime listener keeps current. */
 function useCommunityBadge(): number {
-  const mine = useMyCommunities();
-  return (mine.communities ?? []).reduce(
-    (sum, c) =>
-      sum +
-      (c.viewer?.hasUnread ? 1 : 0) +
-      (c.viewer?.pendingRequestCount ?? 0) +
-      (c.viewer?.reviewQueueCount ?? 0),
-    0,
-  );
+  return waitingInCommunities(useMyCommunities().communities);
 }
 
 export default { community: useCommunityBadge } satisfies BadgeSources;

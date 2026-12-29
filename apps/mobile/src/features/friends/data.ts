@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type common, create, identity, social } from "@tokuly/api";
+import { type common, identity, social } from "@tokuly/api";
 import {
   FOLLOW_PUSHES,
   FRIEND_PUSHES,
   followKeys,
+  followSummaryQuery,
   friendKeys,
   friendQueries,
   isStarred,
@@ -44,10 +45,7 @@ export function useAccountLocked(): boolean {
  */
 export function useFollowSummary(userId: string | undefined, card?: social.FollowSummary) {
   const read = useQuery({
-    queryKey: followKeys.summary(userId ?? ""),
-    queryFn: async () =>
-      (await followClient().getFollowSummary({ userId: userId! })).summary ??
-      create(social.FollowSummarySchema, { userId }),
+    ...followSummaryQuery(followClient, userId ?? ""),
     enabled: !!userId,
   });
   return { data: orHeld(read, () => card), isReading: read.isLoading };
