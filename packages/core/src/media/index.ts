@@ -6,7 +6,7 @@
  * over its own `put` (XMLHttpRequest, for its progress events). And which
  * pictures of other sites may be loaded at all: only through the instance.
  */
-export { beingChecked, chosenPeopleOnly, LONG_CHECK_MS } from "./check";
+export { beingChecked, checkedQuery, chosenPeopleOnly, LONG_CHECK_MS } from "./check";
 export { type MediaFile, mediaFile } from "./file";
 export { imageUrl } from "./image";
 export { learnRecordingLimit, onRecordingLimits, recordingLimit } from "./limits";
@@ -18,6 +18,21 @@ export {
   startBandwidth,
 } from "./playback";
 export { remoteFileQuery, remoteFileShown, remoteFileState } from "./remote-file";
+export {
+  assetState,
+  followedUpload,
+  sentState,
+  UPLOAD_START,
+  type UploadProgress,
+  type UploadStage,
+} from "./stage";
+export {
+  type EditTool,
+  limitsText,
+  type MediaKind,
+  type SurfaceRules,
+  toolsFor,
+} from "./surface";
 export {
   abandonUpload,
   type Bytes,

@@ -107,7 +107,8 @@ start. Try a change to one that way first, beside the ones that run.
 - **After a `brew` upgrade** of a library, a program built against the old one can fail to start (`Library not
   loaded`): `node`, or `ffmpeg`. `brew upgrade` that program.
 - **ffmpeg** is Homebrew's `ffmpeg-full`: the plain `ffmpeg` has no WebP encoder, and every upload of a video fails.
-  Homebrew does not link it, so its directory goes on `PATH` before the API starts.
+  Homebrew does not link it, so its directory goes on `PATH` before the API or the tests of
+  `tokuly-media` start.
 - **Signed commits**: where the owner's git configuration signs commits, the key must be unlocked first, and only
   the owner can type its passphrase. Ask before the work is ready to commit; do not switch signing off.
 - Docker, the VM, the GPU models and `apps/studio`'s Linux packages stay on the Linux box.

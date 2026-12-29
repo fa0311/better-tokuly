@@ -5,6 +5,7 @@
  * and the rules of levels, missions, badges and streaks. The realtime
  * subscription, the hooks, the celebrations and the screens stay in each app.
  */
+export { badgeName } from "./badge";
 export {
   applyQuestEvent,
   badgesChanged,

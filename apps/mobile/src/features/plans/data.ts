@@ -62,13 +62,7 @@ export function useCalendar(month: string) {
 }
 
 /** The viewer's countdowns and the ones friends shared with them, nearest day first. */
-export function useCountdowns() {
-  return useQuery({
-    queryKey: planKeys.countdowns,
-    queryFn: async () =>
-      (await anniversaryClient().listCountdowns({ page: { limit: 100, cursor: "" } })).countdowns,
-  });
-}
+export const useCountdowns = () => useQuery(planQueries.countdowns(anniversaryClient));
 
 /** One countdown; `null` when the viewer may not see it (any more). */
 export function useCountdown(countdownId: string) {
@@ -81,20 +75,10 @@ export function useCountdown(countdownId: string) {
 }
 
 /** The viewer's "days since" counters, and couple invitations sent and received. */
-export function useAnniversaries() {
-  return useQuery({
-    queryKey: planKeys.anniversaries,
-    queryFn: async () => (await anniversaryClient().listAnniversaries({})).anniversaries,
-  });
-}
+export const useAnniversaries = () => useQuery(planQueries.anniversaries(anniversaryClient));
 
 /** Birthdays of the friends who share theirs, next one first. */
-export function useBirthdays() {
-  return useQuery({
-    queryKey: planKeys.birthdays,
-    queryFn: async () => (await anniversaryClient().listBirthdays({})).birthdays,
-  });
-}
+export const useBirthdays = () => useQuery(planQueries.birthdays(anniversaryClient));
 
 /** The viewer's plans settings: whether friends see their birthday. */
 export function usePlansSettings() {

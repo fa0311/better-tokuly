@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { emojiKeys, type UnicodeTable, unicodeTable } from "@tokuly/core/emoji";
+import { emojiKeys, type UnicodeTable, UnicodeTables, unicodeTable } from "@tokuly/core/emoji";
 import { useEffect, useState } from "react";
 import { type Language, normalizeLanguage } from "#/lib/i18n";
 import { loadModule, loadNow } from "#/lib/load-module";
@@ -70,27 +70,8 @@ function loadData(language: Language) {
   );
 }
 
-const tables = new Map<Language, UnicodeTable>();
-const loading = new Map<Language, Promise<UnicodeTable>>();
-
-/** Loads the language's table once; a load that failed is forgotten, so the next call loads again. */
-export function loadUnicodeTable(language: Language): Promise<UnicodeTable> {
-  let pending = loading.get(language);
-  if (!pending) {
-    pending = loadData(language).then(
-      (table) => {
-        tables.set(language, table);
-        return table;
-      },
-      (error: unknown) => {
-        loading.delete(language);
-        throw error;
-      },
-    );
-    loading.set(language, pending);
-  }
-  return pending;
-}
+const tables = new UnicodeTables(loadData);
+export const loadUnicodeTable = tables.get;
 
 /**
  * The Unicode emoji with their search words, in the shown language;
@@ -100,8 +81,8 @@ export function loadUnicodeTable(language: Language): Promise<UnicodeTable> {
 export function useUnicodeTable(enabled = true): UnicodeTable | undefined {
   const { i18n } = useTranslation();
   const language = normalizeLanguage(i18n.language);
-  // Held in state, not read from `tables` on render: a render must see the table arrive.
-  const [loaded, setLoaded] = useState(() => tables.get(language));
+  // Held in state, not read on render: a render must see the table arrive.
+  const [loaded, setLoaded] = useState(() => tables.held(language));
   useEffect(() => {
     if (!enabled) return;
     return loadModule(() => loadUnicodeTable(language), setLoaded);

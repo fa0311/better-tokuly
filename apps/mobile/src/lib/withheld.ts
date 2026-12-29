@@ -1,11 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, media } from "@tokuly/api";
-import { beingChecked, LONG_CHECK_MS, waitForAsset } from "@tokuly/core/media";
+import { checkedQuery, LONG_CHECK_MS, waitForAsset } from "@tokuly/core/media";
 import { useEffect, useEffectEvent, useState } from "react";
 import { api } from "./api";
-
-/** How often a withheld upload is asked for again: it comes back without a push. */
-const ASK_AGAIN_MS = 60_000;
 
 /**
  * Whether one of the viewer's own uploads is being checked, and so not shown
@@ -13,19 +10,9 @@ const ASK_AGAIN_MS = 60_000;
  * there is a reason to.
  */
 export function useBeingChecked(assetId: string | undefined, ask: boolean): boolean {
-  const { data } = useQuery({
-    queryKey: ["media", "checked", assetId],
-    queryFn: async ({ signal }) =>
-      beingChecked(
-        (
-          await api()
-            .service(media.MediaService)
-            .getAsset({ assetId: assetId ?? "" }, { signal })
-        ).asset,
-      ),
-    enabled: ask && Boolean(assetId),
-    refetchInterval: (query) => (query.state.data ? ASK_AGAIN_MS : false),
-  });
+  const { data } = useQuery(
+    checkedQuery(() => api().service(media.MediaService), ask ? assetId : undefined),
+  );
   return ask && data === true;
 }
 

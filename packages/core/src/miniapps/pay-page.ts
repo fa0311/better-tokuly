@@ -8,6 +8,14 @@ import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 
 export type PaymentOutcome = "paid" | "declined" | "expired" | "refunded";
 
+/** Stands over how a payment ended. */
+export const OUTCOME_EMOJI: Record<PaymentOutcome, string> = {
+  paid: "🎉",
+  declined: "🙅",
+  expired: "⌛",
+  refunded: "↩️",
+};
+
 const OUTCOMES: Partial<Record<dev.AppPaymentState, PaymentOutcome>> = {
   [dev.AppPaymentState.PAID]: "paid",
   [dev.AppPaymentState.DECLINED]: "declined",

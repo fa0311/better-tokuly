@@ -928,13 +928,15 @@ async fn the_recording_of_an_ended_stream_becomes_a_video() {
     assert_eq!(ended.archive_status, ArchiveStatus::ARCHIVE_STATUS_PENDING);
     assert!(ctx.app.job_waits(Archive::KIND, row.id).await);
     ctx.live.archive(ArchiveJob { stream_id: row.id }).await.unwrap();
-    let archived = ctx.get_stream(Some(&bob), &card(&stream).id).await.unwrap();
-    assert_eq!(archived.archive_status, ArchiveStatus::ARCHIVE_STATUS_READY);
-    assert_eq!(archived.archive_video_id.len(), 11);
-    let video = tokuly_video::videos::find_ref(&ctx.app.core, &archived.archive_video_id)
-        .await
-        .unwrap()
-        .expect("the archive video");
+    let video_id = ctx.row(&stream).await.archive_video_id.expect("the archive video");
+    let find_video = || async { tokuly_video::videos::find_by_id(&ctx.app.core, video_id).await.unwrap().unwrap() };
+    let video = find_video().await;
+    // The video is there but does not play: the stream says so to everybody, and offers no address.
+    for viewer in [Some(&alice), Some(&bob), None] {
+        let preparing = ctx.get_stream(viewer, &card(&stream).id).await.unwrap();
+        assert_eq!(preparing.archive_status, ArchiveStatus::ARCHIVE_STATUS_PROCESSING);
+        assert_eq!(preparing.archive_video_id, "");
+    }
     assert_eq!(
         (video.title.as_str(), video.description.as_str(), video.channel_id),
         ("のこる配信", "アーカイブされます", row.channel_id)
@@ -949,6 +951,11 @@ async fn the_recording_of_an_ended_stream_becomes_a_video() {
     let asset = tokuly_media::assets::find(&ctx.app.core, video.asset_id).await.unwrap().unwrap();
     let duration = asset.video().expect("a processed video").duration_seconds;
     assert!((6.0..=8.5).contains(&duration), "the archive is {duration} s long");
+    // Now it plays, and the stream says so.
+    tokuly_video::videos::catch_up_created(&ctx.app.core, video.id).await.unwrap();
+    let archived = ctx.get_stream(Some(&bob), &card(&stream).id).await.unwrap();
+    assert_eq!(archived.archive_status, ArchiveStatus::ARCHIVE_STATUS_READY);
+    assert_eq!(archived.archive_video_id, video.short_id);
     // The segments are gone, the clip now also belongs to the video, and the job is safe to run again.
     assert!(!dir.exists());
     assert_eq!(tokuly_live::clips::find_by_id(&ctx.app.core, clip_id).await.unwrap().unwrap().video_id, Some(video.id));
@@ -959,7 +966,7 @@ async fn the_recording_of_an_ended_stream_becomes_a_video() {
         .await
         .unwrap();
     assert_eq!(made, 1, "one archive, however often the job runs");
-    // The archive's chat replays by video (for its owner already while the video is being processed).
+    // The archive's chat replays by video.
     let replay: ListChatReplayResponse = ctx
         .call(
             CHAT,

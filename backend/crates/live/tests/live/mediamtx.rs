@@ -573,17 +573,9 @@ async fn a_stream_goes_from_encoder_to_archive_through_the_real_media_server() {
 
     // The archive job turns the recording into a video on the channel and removes the segments.
     ctx.live.archive(ArchiveJob { stream_id: row.id }).await.unwrap();
-    let archived = ctx.get_stream(Some(&alice), &card(&stream).id).await.unwrap();
-    assert_eq!(
-        archived.archive_status,
-        ArchiveStatus::ARCHIVE_STATUS_READY,
-        "{}",
-        archived.studio.as_option().unwrap().archive_error
-    );
-    let video = tokuly_video::videos::find_ref(&ctx.app.core, &archived.archive_video_id)
-        .await
-        .unwrap()
-        .expect("the archive video");
+    let archived = ctx.row(&stream).await;
+    let video_id = archived.archive_video_id.unwrap_or_else(|| panic!("no archive: {}", archived.archive_error));
+    let video = tokuly_video::videos::find_by_id(&ctx.app.core, video_id).await.unwrap().expect("the archive video");
     ctx.media.process_now(video.asset_id).await.unwrap();
     let asset = tokuly_media::assets::find(&ctx.app.core, video.asset_id).await.unwrap().unwrap();
     assert!(asset.is_ready(), "the archive could not be processed: {}", asset.error);

@@ -8,7 +8,7 @@ import {
   HIGHLIGHT_TITLE_MAX,
   highlightTitleRule,
 } from "@tokuly/core/notes/rules";
-import { storyCover } from "@tokuly/core/stories";
+import { rereadHighlights, storyCover } from "@tokuly/core/stories";
 import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { router, Stack } from "expo-router";
 import { useMemo, useRef, useState } from "react";
@@ -26,7 +26,7 @@ import { asAccount } from "#/features/session/as-account";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { StoryCover } from "./cover";
-import { refreshHighlights, useArchivedStories, useHighlight } from "./data";
+import { useArchivedStories, useHighlight } from "./data";
 import { HIGHLIGHT_MAX_STORIES } from "./highlights";
 
 const COLUMNS = 3;
@@ -78,7 +78,7 @@ export function HighlightEditorScreen({
           return true;
         });
         if (!done) return;
-        await refreshHighlights(queryClient);
+        await rereadHighlights(queryClient);
         say(STORIES_ANSWERS, highlightId ? "highlights.saved" : "highlights.created");
         router.back();
       } catch (error) {

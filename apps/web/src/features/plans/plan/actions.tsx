@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { common, type community, type plans } from "@tokuly/api";
-import { type Offers, offers, type Subjects, type Surface } from "@tokuly/core/actions";
+import type { Offers, Surface } from "@tokuly/core/actions";
 import { communityQueries } from "@tokuly/core/community";
-import { wayToPlan } from "@tokuly/core/plans";
+import { planOffers, wayToPlan } from "@tokuly/core/plans";
 import type { ReactNode } from "react";
 import { commentsAt } from "#/features/comments";
 import { communityClient } from "#/features/community/api";
@@ -11,31 +11,6 @@ import { useJoin } from "#/features/community/join";
 import { ActionRow, type ActionRuns, useShareEntries, useWayThere } from "#/features/engagement";
 import { openInMaps } from "#/lib/maps";
 import { useMyAnswer } from "./respond";
-
-/** A plan as the subject of `@tokuly/core/actions`. */
-export const planSubject = (plan: plans.Plan): Subjects["plan"] => ({
-  id: plan.id,
-  at: plan.place?.location,
-  called: plan.place?.name,
-});
-
-/** `c`: the community whose plan it is, which says who answers it. */
-export const planOffers = (
-  plan: plans.Plan,
-  surface: Surface,
-  c: community.Community | undefined,
-): Offers =>
-  offers(
-    "plan",
-    planSubject(plan),
-    {
-      myRole: plan.myRole,
-      status: plan.status,
-      over: plan.over,
-      community: c && { viewer: c.viewer, visibility: c.visibility, now: Date.now() },
-    },
-    { surface, client: "web" },
-  );
 
 /** The community whose plan it is; nothing is asked for one among friends. */
 export function usePlanCommunity(plan: plans.Plan | null | undefined) {
@@ -119,7 +94,7 @@ function Actions({
   const { runs, sheets } = usePlanRuns(plan, { join });
   return (
     <>
-      {children(planOffers(plan, surface, c), runs)}
+      {children(planOffers(plan, c, { surface, client: "web" }), runs)}
       {sheets}
     </>
   );

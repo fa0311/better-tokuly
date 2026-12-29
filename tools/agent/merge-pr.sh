@@ -132,7 +132,7 @@ if [ -n "$(git -C "$top" diff --name-only "origin/main...$head" -- proto)" ]; th
   merged=$(git -C "$top" merge-tree --write-tree origin/main "$head")
   (cd "$top" && tools/ci/api-version.py origin/main "$merged") || { echo "nothing was changed" >&2; exit 1; }
 fi
-# Brings this checkout up to date, saying only what is wrong with it.
+# Brings the main checkout up to date (from a worktree too), saying only what is wrong with it.
 pull_checkout() { "$(dirname "$(readlink -f "$0")")/pull-main.sh" 2>&1 >/dev/null | grep '^pull-main: FAIL' >&2 || true; }
 named=()
 [ "$method" = squash ] && named=(-f commit_title="$title (#$pr)")

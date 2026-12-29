@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError, type common, media, type notes } from "@tokuly/api";
 import { AFTER, noteThings } from "@tokuly/core/actions";
 import { withSharedLink } from "@tokuly/core/engagement";
+import { sentState } from "@tokuly/core/media";
 import {
   charCount,
   NOTE_MAX_CHARS,
@@ -35,7 +36,6 @@ import { EmojiPicker } from "#/features/emoji/picker";
 import { useNextStep } from "#/features/engagement/next-step";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
-import { sentState } from "#/features/media/upload-stage";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useHanded } from "#/features/share/shared";

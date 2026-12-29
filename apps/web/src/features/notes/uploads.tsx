@@ -1,16 +1,12 @@
 import type { media } from "@tokuly/api";
 import { AssetFailedError } from "@tokuly/core/errors";
+import type { UploadStage } from "@tokuly/core/media";
 import { beingChecked, chosenPeopleOnly } from "@tokuly/core/media";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Film, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import {
-  type ForEveryone,
-  NotForEveryone,
-  type UploadStage,
-  UploadVeil,
-} from "#/components/being-checked";
+import { type ForEveryone, NotForEveryone, UploadVeil } from "#/components/being-checked";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";

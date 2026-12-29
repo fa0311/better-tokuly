@@ -1,10 +1,11 @@
+import type { EditTool } from "@tokuly/core/media";
 import { Crop, Scissors, Sparkles } from "lucide-react";
 import { type ComponentType, useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
-import { type EditTool, kindOf, type MediaRules, toolsFor } from "../rules";
+import { kindOf, type MediaRules, toolsFor } from "../rules";
 import { CropTool } from "./crop-tool";
 import { CutoutEditor } from "./cutout-editor";
 import { videoDuration } from "./trim";

@@ -1,4 +1,5 @@
 import { durationLimit } from "@tokuly/core/errors";
+import { limitsText, toolsFor } from "@tokuly/core/media";
 import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import { Camera, Images } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import { CameraScreen } from "./camera-screen";
 import { PictureEditor } from "./editor-screen";
 import { pickFromLibrary } from "./pick";
 import type { LocalMedia } from "./posts";
-import { aspectShape, type MediaRules, toolsFor } from "./rules";
+import type { MediaRules } from "./rules";
 import { useTrimmer } from "./trim-screen";
 
 export interface AddMediaOptions {
@@ -208,17 +209,8 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
   };
 }
 
-/** The surface's limits in one line: what, how many, how long, which frame (as on the web). */
+/** The surface's limits in one line. */
 export function useLimitsText(rules: MediaRules): string {
   const { t, i18n } = useTranslation("media");
-  const kinds = rules.kinds.includes("video")
-    ? rules.kinds.includes("image")
-      ? t("add.limits.media")
-      : t("add.limits.video")
-    : t("add.limits.photo");
-  const parts = [kinds, t("add.limits.count", { count: rules.max })];
-  if (rules.kinds.includes("video") && rules.maxVideoSeconds)
-    parts.push(t("add.limits.length", { limit: durationLimit(i18n, rules.maxVideoSeconds) }));
-  if (rules.aspect) parts.push(t(`add.limits.${aspectShape(rules.aspect)}`));
-  return parts.join(" · ");
+  return limitsText(t, i18n, rules);
 }

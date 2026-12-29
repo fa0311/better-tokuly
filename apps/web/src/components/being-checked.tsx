@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import type { UploadStage } from "@tokuly/core/media";
 import { Clock3 } from "lucide-react";
 import { Fragment, type ImgHTMLAttributes, type ReactNode } from "react";
 import { cn } from "#/lib/cn";
@@ -7,7 +8,6 @@ import { useOwnPicture, useTakesLong } from "#/lib/withheld";
 import { Spinner } from "./ui/spinner";
 
 /** How far an upload is: its bytes, its processing, and the check before others may see it. */
-export type UploadStage = "uploading" | "processing" | "checking";
 
 /**
  * Stands in the box of the viewer's own picture while the server withholds it

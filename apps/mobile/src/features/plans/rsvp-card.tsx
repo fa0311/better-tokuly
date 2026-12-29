@@ -1,5 +1,6 @@
 import { type community, plans } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
+import { planOffers } from "@tokuly/core/plans";
 import { ANSWER_COMMENT_MAX } from "@tokuly/core/plans/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +12,6 @@ import { useJoin } from "#/features/community/membership";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { Chip } from "./parts";
-import { planOffers } from "./plan-actions";
 import { useMyAnswer, useMyPart } from "./respond";
 
 /**
@@ -26,7 +26,7 @@ export function RsvpCard({
   plan: plans.Plan;
   community: community.Community | undefined;
 }) {
-  const [slot] = planOffers(plan, "page", c).own;
+  const [slot] = planOffers(plan, c, { surface: "page", client: "app" }).own;
   if (c && slot?.id === "joinCommunity") return <JoinFirst community={c} slot={slot} />;
   // Put out of the community: nobody asks them.
   if (c && !slot) return null;
@@ -82,7 +82,9 @@ function Answer({
 
   // A plan that is off or over keeps its card: nobody answers any more, and it says why.
   const closed = plan.status !== plans.PlanStatus.ACTIVE || plan.over;
-  const refused = planOffers(plan, "page", c).own.find(({ dimmed }) => dimmed)?.dimmed;
+  const refused = planOffers(plan, c, { surface: "page", client: "app" }).own.find(
+    ({ dimmed }) => dimmed,
+  )?.dimmed;
   const answers = useMyAnswer(plan, () => setComment(null));
 
   const current = plan.myRsvp === plans.Rsvp.WAITLISTED ? plans.Rsvp.GOING : plan.myRsvp;

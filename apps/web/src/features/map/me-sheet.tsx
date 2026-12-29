@@ -9,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -121,24 +122,27 @@ function SharingPart() {
         {notRead(views) ? (
           <NotRead compact query={views} namespace="map" loading={<Skeleton className="h-14" />} />
         ) : (
-          <div
-            className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3"
+          <Row
             data-testid="map-views"
-          >
-            <span className="text-2xl" aria-hidden>
-              👀
-            </span>
-            <p className="min-w-0 flex-1 text-sm font-bold">
-              {views.data.viewerCount
+            leading={
+              <span className="text-2xl" aria-hidden>
+                👀
+              </span>
+            }
+            title={
+              views.data.viewerCount
                 ? t("me.viewers", { count: views.data.viewerCount })
-                : t("me.noViewers")}
-            </p>
-            <span className="flex -space-x-2">
-              {views.data.viewers.slice(0, 5).map((viewer) => (
-                <Avatar key={viewer.id} user={viewer} size="xs" outlined />
-              ))}
-            </span>
-          </div>
+                : t("me.noViewers")
+            }
+            twoLines
+            trailing={
+              <span className="flex -space-x-2">
+                {views.data.viewers.slice(0, 5).map((viewer) => (
+                  <Avatar key={viewer.id} user={viewer} size="xs" outlined />
+                ))}
+              </span>
+            }
+          />
         )}
       </SheetSection>
 

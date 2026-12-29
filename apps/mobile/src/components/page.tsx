@@ -8,7 +8,7 @@ import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { Notice } from "#/components/notice";
 import { useOnline } from "#/components/offline-note";
-import { errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
+import { beingPrepared, errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 
@@ -146,6 +146,8 @@ export function LoadFailed({
   const body = online ? undefined : t("common:state.offlineBody");
   // For adults only: nothing went wrong, and trying again shows nothing else.
   const refused = online && forAdults(error);
+  // Not yet: the screen that shows it asks again by itself.
+  const waits = online && beingPrepared(error);
   if (online && notThere(error))
     return <Gone error={error} namespace={namespace} compact={compact} />;
   if (compact)
@@ -171,11 +173,12 @@ export function LoadFailed({
     <View testID={testID}>
       <EmptyState
         alert
-        emoji={refused ? "🔞" : online ? "😵‍💫" : "📡"}
+        emoji={refused ? "🔞" : waits ? "⏳" : online ? "😵‍💫" : "📡"}
         title={message}
         body={body}
         action={
-          !refused && (
+          !refused &&
+          !waits && (
             <Button
               variant="secondary"
               testID={testID ? `${testID}-retry` : undefined}

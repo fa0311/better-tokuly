@@ -231,3 +231,125 @@ async fn what_was_started_from_a_group_says_so_to_its_members() {
     done(&app, &host, "social.v1.FriendService/BlockUser", json!({ "userId": member.id })).await;
     assert_eq!(of_group(&app, &member, &group).await, [place("CALL", "班"), place("HANGOUT", "班")]);
 }
+
+/// Of each place `user` is shown: its title, who else is named in it, and whether they are inside.
+async fn found(app: &TestApp, user: &TestUser) -> Vec<(String, Vec<String>, bool)> {
+    let answer = done(app, user, "spaces.v1.SpaceService/ListTogether", json!({})).await;
+    let mut found: Vec<_> = answer["places"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|place| {
+            let people = place["people"].as_array().into_iter().flatten();
+            let names = people.map(|person| person["user"]["displayName"].as_str().unwrap().to_owned()).collect();
+            (place["title"].as_str().unwrap_or_default().to_owned(), names, place["joined"] == true)
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+fn at(title: &str, names: &[&str], joined: bool) -> (String, Vec<String>, bool) {
+    (title.to_owned(), names.iter().map(|name| (*name).to_owned()).collect(), joined)
+}
+
+/// A group of `host`'s with `member` in it, who is no friend of theirs, and `late`, a friend who is not in it yet.
+async fn circle(app: &TestApp, host: &TestUser, member: &TestUser, late: &TestUser) -> String {
+    let mate = app.user("mate").await;
+    for (a, b) in [(host, &mate), (&mate, member), (host, late)] {
+        befriend(app, a, b).await;
+    }
+    let group = json!({ "name": "班", "memberIds": [mate.id] });
+    let group = made(app, host, "chat.v1.ConversationService/CreateGroup", "/conversation/id", group).await;
+    let add = json!({ "conversationId": group, "userIds": [member.id] });
+    done(app, &mate, "chat.v1.ConversationService/AddMembers", add).await;
+    group
+}
+
+#[tokio::test]
+async fn a_study_room_is_found_by_whoever_opened_it_or_was_asked_whoever_is_inside() {
+    let (app, _domains) = every_domain().await;
+    let (host, member, late) = (app.user("host").await, app.user("member").await, app.user("late").await);
+    let stranger = app.user("stranger").await;
+    let group = circle(&app, &host, &member, &late).await;
+    let study = json!({ "title": "英語", "audience": "ROOM_AUDIENCE_INVITED", "groupId": group });
+    let study = made(&app, &host, "school.v1.StudyRoomService/CreateStudyRoom", "/room/id", study).await;
+    let add = json!({ "conversationId": group, "userIds": [late.id] });
+    done(&app, &host, "chat.v1.ConversationService/AddMembers", add).await;
+
+    // Alone in what they opened, and asked with no friend inside.
+    assert_eq!(found(&app, &host).await, [at("英語", &[], true)]);
+    assert_eq!(found(&app, &member).await, [at("英語", &["host"], false)]);
+    // In the group only since, or nobody to it.
+    assert_eq!(found(&app, &late).await, []);
+    assert_eq!(found(&app, &stranger).await, []);
+
+    // Left, it is found for as long as it is open.
+    let room = json!({ "roomId": study });
+    done(&app, &host, "school.v1.StudyRoomService/LeaveStudyRoom", json!({})).await;
+    assert_eq!(found(&app, &host).await, [at("英語", &[], false)]);
+    assert_eq!(found(&app, &member).await, [at("英語", &[], false)]);
+    assert_eq!(found(&app, &late).await, []);
+    done(&app, &member, "school.v1.StudyRoomService/JoinStudyRoom", room.clone()).await;
+    assert_eq!(found(&app, &host).await, [at("英語", &["member"], false)]);
+    assert_eq!(found(&app, &member).await, [at("英語", &[], true)]);
+    done(&app, &member, "school.v1.StudyRoomService/LeaveStudyRoom", json!({})).await;
+
+    // Behind a block an invitation leads nowhere, and closed it is gone for everybody.
+    done(&app, &member, "social.v1.FriendService/BlockUser", json!({ "userId": host.id })).await;
+    assert_eq!(found(&app, &member).await, []);
+    assert_eq!(found(&app, &host).await, [at("英語", &[], false)]);
+    done(&app, &host, "school.v1.StudyRoomService/CloseStudyRoom", room).await;
+    assert_eq!(found(&app, &host).await, []);
+
+    // A public room of somebody unknown is as it was: open to all, and in nobody's list.
+    let open = json!({ "title": "ひろば", "audience": "ROOM_AUDIENCE_PUBLIC" });
+    let open = made(&app, &stranger, "school.v1.StudyRoomService/CreateStudyRoom", "/room/id", open).await;
+    assert_eq!(found(&app, &host).await, []);
+    let room = json!({ "roomId": open });
+    done(&app, &host, "school.v1.StudyRoomService/JoinStudyRoom", room.clone()).await;
+    done(&app, &stranger, "school.v1.StudyRoomService/LeaveStudyRoom", json!({})).await;
+    assert_eq!(found(&app, &host).await, [], "neither theirs nor asked");
+}
+
+#[tokio::test]
+async fn a_party_is_found_by_whoever_started_it_while_it_runs() {
+    let (app, _domains) = every_domain().await;
+    let (host, member, late) = (app.user("host").await, app.user("member").await, app.user("late").await);
+    let stranger = app.user("stranger").await;
+    let group = circle(&app, &host, &member, &late).await;
+    let video = video_of(&app, &stranger, "文化祭").await;
+    let party = json!({ "videoId": video, "groupId": group });
+    let answer = done(&app, &host, "video.v1.WatchPartyService/CreateParty", party).await;
+    let party = answer["session"]["party"]["id"].as_str().unwrap().to_owned();
+    let code = answer["session"]["party"]["code"].as_str().unwrap().to_owned();
+    let add = json!({ "conversationId": group, "userIds": [late.id] });
+    done(&app, &host, "chat.v1.ConversationService/AddMembers", add).await;
+
+    // Alone in what they started.
+    assert_eq!(found(&app, &host).await, [at("文化祭", &[], true)]);
+    assert_eq!(found(&app, &member).await, [at("文化祭", &["host"], false)]);
+    assert_eq!(found(&app, &late).await, []);
+    assert_eq!(found(&app, &stranger).await, []);
+
+    // They leave, and another hosts it: they are told that one, as an invited person is.
+    let (enter, leave) = (json!({ "code": code }), json!({ "partyId": party }));
+    for guest in [&member, &stranger] {
+        done(&app, guest, "video.v1.WatchPartyService/JoinParty", enter.clone()).await;
+    }
+    done(&app, &host, "video.v1.WatchPartyService/LeaveParty", leave.clone()).await;
+    assert_eq!(found(&app, &host).await, [at("文化祭", &["member"], false)]);
+    assert_eq!(found(&app, &late).await, []);
+
+    // Whoever came by its link and is alone in it is not told of it, as before; the two others are.
+    done(&app, &member, "video.v1.WatchPartyService/LeaveParty", leave.clone()).await;
+    assert_eq!(found(&app, &stranger).await, []);
+    assert_eq!(found(&app, &host).await, [at("文化祭", &["stranger"], false)]);
+    assert_eq!(found(&app, &member).await, [at("文化祭", &["stranger"], false)]);
+
+    // Hidden from the one who hosts it now, they find nothing, though they started it.
+    done(&app, &stranger, "social.v1.FriendService/BlockUser", json!({ "userId": host.id })).await;
+    assert_eq!(found(&app, &host).await, []);
+    done(&app, &stranger, "video.v1.WatchPartyService/EndParty", leave).await;
+    assert_eq!(found(&app, &member).await, []);
+}

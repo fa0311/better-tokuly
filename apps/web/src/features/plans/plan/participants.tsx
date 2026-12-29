@@ -1,6 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
-import { canInvite, type ParticipantAction, participantActions, rsvpKey } from "@tokuly/core/plans";
+import {
+  canInvite,
+  type ParticipantAction,
+  participantActions,
+  RSVP_ORDER,
+  rsvpKey,
+} from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { Crown, ShieldCheck, ShieldMinus, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
@@ -19,15 +25,6 @@ import { useMe } from "#/stores/session";
 import { answerPlan, planClient } from "../api";
 import { CheckedIn } from "./checked-in";
 import { OnTheWay, usePlanTrips } from "./on-the-way";
-
-const ORDER = [
-  plans.Rsvp.GOING,
-  plans.Rsvp.MAYBE,
-  plans.Rsvp.WAITLISTED,
-  plans.Rsvp.INTERESTED,
-  plans.Rsvp.INVITED,
-  plans.Rsvp.DECLINED,
-];
 
 /** Everyone in a plan among friends by answer, with what a host can do about each of them. */
 export function Participants({ plan }: { plan: plans.Plan }) {
@@ -105,7 +102,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
     return participantActions(plan, participant, me?.user?.id).map((action) => entries[action]);
   };
 
-  const groups = ORDER.map((rsvp) => ({
+  const groups = RSVP_ORDER.map((rsvp) => ({
     rsvp,
     people: plan.participants.filter((participant) => participant.rsvp === rsvp),
   })).filter((group) => group.people.length > 0);

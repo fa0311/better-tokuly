@@ -20,7 +20,9 @@ import { Bike, Car, Footprints, TrainFront } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { NotRead, notRead, Skeleton } from "#/components/page";
+import { Row } from "#/components/row";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { GhostForFriend, useFriendActions } from "#/features/friends/actions";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -150,20 +152,22 @@ export function FriendCard({
       <FriendActions key={user.id} friend={friend} user={user} mode={mode} onReel={onReel} />
       <BumpHistory userId={user.id} now={now} />
       <View className="gap-1.5">
-        <View className="flex-row items-center gap-2">
-          <Text className="min-w-0 flex-1 text-xs font-black text-ink-soft">
-            {t("ghost.forThisFriend", { name: friendName(friend) })}
-          </Text>
-          <Pressable
-            testID="friend-ghost-settings"
-            accessibilityRole="button"
-            hitSlop={12}
-            onPress={onGhost}
-            className="rounded-full px-2 py-1 active:bg-surface-2"
-          >
-            <Text className="text-xs font-bold text-ink-soft">{t("ghost.openSettings")}</Text>
-          </Pressable>
-        </View>
+        <Heading
+          level={4}
+          action={
+            <Pressable
+              testID="friend-ghost-settings"
+              accessibilityRole="button"
+              hitSlop={12}
+              onPress={onGhost}
+              className="rounded-full px-2 py-1 active:bg-surface-2"
+            >
+              <Text className="text-xs font-bold text-ink-soft">{t("ghost.openSettings")}</Text>
+            </Pressable>
+          }
+        >
+          {t("ghost.forThisFriend", { name: friendName(friend) })}
+        </Heading>
         <GhostForFriend userId={user.id} name={friendName(friend)} />
       </View>
     </View>
@@ -185,22 +189,18 @@ function BumpHistory({ userId, now }: { userId: string; now: number }) {
   if (data.length === 0) return null;
   return (
     <View testID="friend-bumps" className="gap-1.5">
-      <Text className="text-xs font-black text-ink-soft">
-        {t("bump.history", { count: data[0]?.pairCount ?? data.length })}
-      </Text>
+      <Heading level={4}>{t("bump.history", { count: data[0]?.pairCount ?? data.length })}</Heading>
       {data.map((bump) => (
-        <View
+        <Row
           key={bump.id}
-          className="flex-row items-center gap-2 rounded-xl bg-surface-2 px-3 py-1.5"
-        >
-          <Text className="text-xs">⚡</Text>
-          <Text numberOfLines={1} className="min-w-0 flex-1 text-xs font-bold text-ink">
-            {bump.placeName || t("bump.somewhere")}
-          </Text>
-          <Text className="text-xs font-bold text-ink-soft">
-            {compactAge(i18n, toMillis(bump.createdAt), now)}
-          </Text>
-        </View>
+          leading={<Text>⚡</Text>}
+          title={bump.placeName || t("bump.somewhere")}
+          trailing={
+            <Text className="text-sm text-ink-soft">
+              {compactAge(i18n, toMillis(bump.createdAt), now)}
+            </Text>
+          }
+        />
       ))}
     </View>
   );
@@ -232,7 +232,7 @@ function FriendActions({
     <>
       <ActionTiles about={name} offers={offers} runs={runs} />
       <View className="gap-1.5">
-        <Text className="text-xs font-black text-ink-soft">{t("reactions.title")}</Text>
+        <Heading level={4}>{t("reactions.title")}</Heading>
         <ReactionBar userIds={[user.id]} />
       </View>
       <NudgeRow user={user} name={name} slots={offers.own} runs={runs} />

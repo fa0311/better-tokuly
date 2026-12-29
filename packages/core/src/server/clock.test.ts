@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { noteServerTime, onClockCorrected, serverNow } from "./clock";
+import { noteFrameTime, noteServerTime, onClockCorrected, serverNow } from "./clock";
 
 afterEach(() => noteServerTime(1, 1));
 
@@ -32,4 +32,14 @@ it("tells of a clock that is off, not of a slow answer", () => {
   off();
   noteServerTime(1_000_000, 1_000_000);
   expect(corrected).toHaveBeenCalledTimes(1);
+});
+
+it("takes the time from a welcome and a pong, not from other frames", () => {
+  const frame = (of: string) => ({
+    body: { case: of, value: { serverTime: { seconds: 5_000n, nanos: 0 } } },
+  });
+  noteFrameTime(frame("chat"));
+  expect(serverNow(1)).toBe(1);
+  noteFrameTime(frame("welcome"));
+  expect(Math.abs(serverNow() - 5_000_000)).toBeLessThan(1_000);
 });

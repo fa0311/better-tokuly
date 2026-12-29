@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { askToJoin, takeJoin } from "./joining";
 import {
   friendsInRooms,
+  insideWords,
+  nowChips,
   placesWithout,
   startedFrom,
   togetherChips,
@@ -45,6 +47,24 @@ describe("who is together", () => {
       ["study", 1],
     ]);
     expect(chips[1]?.people.map(({ id }) => id)).toEqual(["mei", "ren"]);
+  });
+
+  it("has a place with nobody else inside too, and a chip over the talks only for people", () => {
+    const quiet = [
+      place(STUDY, "left", []),
+      place(PARTY, "alone", [], { joined: true, count: 1 }),
+      place(PARTY, "with guests", [], { joined: true, count: 3 }),
+      place(PARTY, "of a friend", ["aoi"]),
+      place(PARTY, "of more", ["aoi", "mei"], { joined: true, count: 3 }),
+    ];
+    expect(togetherEntries(quiet).map((entry) => insideWords(entry))).toEqual([
+      { key: "together.empty", count: 0 },
+      { key: "together.onlyYou", count: 0 },
+      { key: "together.insideCount", count: 3 },
+      { key: "together.inside", count: 0 },
+      { key: "together.insideMore", count: 1 },
+    ]);
+    expect(nowChips(quiet).map(({ id, count }) => [id, count])).toEqual([["party", 2]]);
   });
 
   it("says of a friend which room or hangout they are in", () => {

@@ -1,4 +1,5 @@
 import { type emoji, toMillis } from "@tokuly/api";
+import type { ReactionPicture } from "../engagement";
 import type { ClientSource } from "../query";
 
 /**
@@ -64,6 +65,25 @@ export function toCatalogEmoji(message: emoji.CustomEmoji): CatalogEmoji {
     sensitive: message.sensitive,
     localOnly: message.localOnly,
     addedAt: message.addedAt ? toMillis(message.addedAt) : 0,
+  };
+}
+
+/** The picture the server described with a reaction, in the shape an emoji is drawn from. */
+export function describedEmoji(picture: ReactionPicture): CatalogEmoji {
+  const { name, url, staticUrl, ratio, animated, sensitive } = picture;
+  const still = staticUrl ? [{ size: Number.MAX_SAFE_INTEGER, url: staticUrl }] : [];
+  return {
+    id: name,
+    name,
+    url,
+    stills: picture.stills.length > 0 ? picture.stills : still,
+    ratio,
+    animated,
+    category: "",
+    aliases: [],
+    sensitive,
+    localOnly: false,
+    addedAt: 0,
   };
 }
 

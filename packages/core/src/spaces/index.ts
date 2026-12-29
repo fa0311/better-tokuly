@@ -62,6 +62,8 @@ export {
 export {
   type FriendInRoom,
   friendsInRooms,
+  insideWords,
+  nowChips,
   placesWithout,
   startedFrom,
   TOGETHER_EVERY_MS,

@@ -2,7 +2,13 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
-import { addDays, dayLabel, refreshSchool, schoolKeys } from "@tokuly/core/school";
+import {
+  ASSIGNMENT_FILTERS,
+  addDays,
+  dayLabel,
+  refreshSchool,
+  schoolKeys,
+} from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
   averageRule,
@@ -703,12 +709,7 @@ function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): 
   );
 }
 
-type AssignmentTab = "open" | "done" | "all";
-const FILTERS: Record<AssignmentTab, school.AssignmentFilter> = {
-  open: school.AssignmentFilter.OPEN,
-  done: school.AssignmentFilter.DONE,
-  all: school.AssignmentFilter.ALL,
-};
+type AssignmentTab = keyof typeof ASSIGNMENT_FILTERS;
 
 /** Every assignment: the open ones by urgency, the finished ones, adding and changing them. */
 export function AssignmentsScreen({
@@ -722,7 +723,7 @@ export function AssignmentsScreen({
   const { t } = useTranslation("school");
   const [tab, setTab] = useState<AssignmentTab>("open");
   const [opened, setOpened] = useState<school.Assignment | "new" | undefined>(undefined);
-  const assignments = useAssignments(FILTERS[tab]);
+  const assignments = useAssignments(ASSIGNMENT_FILTERS[tab]);
   const list = assignments.data?.assignments ?? [];
   const add = <NewButton onClick={() => setOpened("new")}>{t("assignments.add")}</NewButton>;
   return (

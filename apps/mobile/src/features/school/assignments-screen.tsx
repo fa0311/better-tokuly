@@ -1,5 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
-import { school } from "@tokuly/api";
+import { ASSIGNMENT_FILTERS } from "@tokuly/core/school";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,19 +13,13 @@ import { PullRefreshControl } from "#/lib/pull-refresh";
 import { NS, useAssignments } from "./data";
 import { AssignmentRow } from "./due";
 
-type Tab = "open" | "done" | "all";
-
-const FILTERS: Record<Tab, school.AssignmentFilter> = {
-  open: school.AssignmentFilter.OPEN,
-  done: school.AssignmentFilter.DONE,
-  all: school.AssignmentFilter.ALL,
-};
+type Tab = keyof typeof ASSIGNMENT_FILTERS;
 
 /** `/school/assignments`: the caller's assignments, still to do or done, and adding one. */
 export function AssignmentsScreen() {
   const { t } = useTranslation(NS);
   const [tab, setTab] = useState<Tab>("open");
-  const counts = useAssignments(FILTERS[tab]).data;
+  const counts = useAssignments(ASSIGNMENT_FILTERS[tab]).data;
   const add = () => router.push("/school/new-assignment");
   return (
     <View className="flex-1 bg-bg" testID="school-assignments-screen">
@@ -73,7 +67,7 @@ export function AssignmentsScreen() {
 /** One tab of the assignments, scrolling by itself. */
 function Assignments({ tab, onAdd: add }: { tab: Tab; onAdd(): void }) {
   const { t } = useTranslation(NS);
-  const list = useAssignments(FILTERS[tab]);
+  const list = useAssignments(ASSIGNMENT_FILTERS[tab]);
   const assignments = list.data?.assignments ?? [];
   return notRead(list) ? (
     <View className="px-4">

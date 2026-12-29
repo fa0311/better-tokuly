@@ -7,6 +7,8 @@ export const engagementKeys = {
   subject: (subject: Subject) => ["engagement", "subject", subject.type, subject.id] as const,
   /** Who reacted, to every subject. */
   reactorLists: ["engagement", "reactors"] as const,
+  /** Who reacted to one, all of them and by emoji. */
+  reactorsOf: (subject: Subject) => ["engagement", "reactors", subject.type, subject.id] as const,
   reactors: (subject: Subject, emoji: string) =>
     ["engagement", "reactors", subject.type, subject.id, emoji] as const,
   myReactions: ["engagement", "my-reactions"] as const,

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, notes } from "@tokuly/api";
+import { rereadHighlights } from "@tokuly/core/stories";
 import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -20,7 +21,7 @@ import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { StoryCover } from "./cover";
-import { refreshHighlights, useHighlights } from "./data";
+import { useHighlights } from "./data";
 
 /** A highlight holds at most this many stories. */
 export const HIGHLIGHT_MAX_STORIES = 100;
@@ -38,7 +39,7 @@ export function useDeleteHighlight(): (highlight: notes.Highlight) => Promise<bo
       );
       // Another account took over meanwhile: nothing of this is said to it.
       if (!done) return true;
-      await refreshHighlights(queryClient);
+      await rereadHighlights(queryClient);
       say(STORIES_ANSWERS, "highlights.deleted");
       return true;
     } catch (error) {
@@ -212,7 +213,7 @@ export function HighlightPickerSheet({
       }),
     onSuccess: async (answer) => {
       if (!answer) return;
-      await refreshHighlights(queryClient);
+      await rereadHighlights(queryClient);
       say(STORIES_ANSWERS, answer.added ? "highlights.added" : "highlights.alreadyIn");
       onClose();
     },

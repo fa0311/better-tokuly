@@ -25,7 +25,7 @@ test.describe("paying in a mini app", () => {
     await sample.close();
   });
 
-  test("a person pays, finds it in their history, and gets the coins back from the developer", async ({
+  test("a person pays, finds it in their history, and gets the coins back from the developer @stand-in", async ({
     page,
     request,
     me,
@@ -122,7 +122,7 @@ test.describe("paying in a mini app", () => {
     await page.screenshot({ path: testInfo.outputPath("history-refunded.png") });
   });
 
-  test("a developer tries a payment in their own draft, and no coins move", async ({
+  test("a developer tries a payment in their own draft, and no coins move @stand-in", async ({
     page,
     request,
   }, testInfo) => {
@@ -165,7 +165,7 @@ test.describe("paying in a mini app", () => {
     await expect(page.getByText("まだ履歴がないよ")).toBeVisible();
   });
 
-  test("nothing is paid by a no, with too few coins, over the person's limit, or once the page is gone", async ({
+  test("nothing is paid by a no, with too few coins, over the person's limit, or once the page is gone @stand-in", async ({
     page,
     request,
     me,

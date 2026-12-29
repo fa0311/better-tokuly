@@ -1,5 +1,5 @@
 import { useStore } from "@tanstack/react-form";
-import { type emoji as emojiApi, media } from "@tokuly/api";
+import { media } from "@tokuly/api";
 import {
   addAliases,
   DEFAULT_MAX_ALIASES,
@@ -7,6 +7,7 @@ import {
   EMOJI_IMAGE_TYPES,
   EMOJI_LICENSE_MAX,
   EMOJI_NAME_MAX,
+  EMPTY_DRAFT,
   type EmojiPicture,
   emojiLicenseRule,
   emojiNameInput,
@@ -34,41 +35,6 @@ import { useCatalog } from "./catalog";
 import { ThemePreview } from "./parts";
 
 const PICTURE: MediaRules = { kinds: ["image"], types: EMOJI_IMAGE_TYPES, max: 1 };
-
-/** What an emoji form edits. */
-export interface EmojiDraft {
-  name: string;
-  picture: EmojiPicture;
-  category: string;
-  aliases: string[];
-  license: string;
-  sensitive: boolean;
-  adultsOnly: boolean;
-  localOnly: boolean;
-}
-
-export const EMPTY_DRAFT: EmojiDraft = {
-  name: "",
-  picture: {},
-  category: "",
-  aliases: [],
-  license: "",
-  sensitive: false,
-  adultsOnly: false,
-  localOnly: false,
-};
-
-/** What a form starts from that changes an emoji. */
-export const draftOf = (emoji: emojiApi.CustomEmoji, license: string): EmojiDraft => ({
-  name: emoji.name,
-  picture: { url: emoji.image?.url },
-  category: emoji.category,
-  aliases: [...emoji.aliases],
-  license,
-  sensitive: emoji.sensitive,
-  adultsOnly: emoji.adultsOnly,
-  localOnly: emoji.localOnly,
-});
 
 /** A name wrong as typed: said once there is enough of it to be one. */
 const NAME_LONG_ENOUGH = 2;

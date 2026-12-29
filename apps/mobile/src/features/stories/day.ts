@@ -22,19 +22,14 @@ export function useDayRow() {
   const moreVlogs = useWhole(vlogs);
   const lists = [stories, today, moments, vlogs, myVlogs];
 
-  const mine = today.data?.mine;
   return {
     reels: dayReels(
       {
         stories: stories.data,
-        moments: [
-          ...(mine ? [mine] : []),
-          ...(moments.data?.pages.flatMap((page) => page.moments) ?? []),
-        ],
-        vlogs: [
-          ...(myVlogs.data ?? []),
-          ...(vlogs.data?.pages.flatMap((page) => page.vlogs) ?? []),
-        ],
+        moment: today.data?.mine,
+        moments: moments.data,
+        myVlogs: myVlogs.data,
+        vlogs: vlogs.data,
       },
       myId,
     ),

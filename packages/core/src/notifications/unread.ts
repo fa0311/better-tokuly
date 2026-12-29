@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/query-core";
-import type { notify } from "@tokuly/api";
+import { create, notify } from "@tokuly/api";
 import { type ClientSource, journal, pushAfter } from "../query";
 import type { InboxFilter } from "./inbox-cache";
 import { PAGE_SIZE } from "./inbox-cache";
@@ -66,3 +66,10 @@ export function inboxQuery(
       last.page?.nextCursor || undefined,
   };
 }
+
+/** The account's notification preferences: categories, quiet hours, the pause, what pushes show. */
+export const preferencesQuery = (client: ClientSource<typeof notify.PreferencesService>) => ({
+  queryKey: notifyKeys.preferences,
+  queryFn: async () =>
+    (await client().getPreferences({})).preferences ?? create(notify.PreferencesSchema),
+});

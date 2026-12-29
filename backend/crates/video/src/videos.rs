@@ -54,7 +54,9 @@ use crate::{
     access::{self, PUBLIC, PUBLISHED, VideoFacts, Viewer},
     captioned,
     channels::{self, ChannelRow},
-    events::{VIDEO_DELETED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED, VideoEvent},
+    events::{
+        VIDEO_DELETED, VIDEO_PROCESSED, VIDEO_PUBLISHED, VIDEO_UNPUBLISHED, VIDEO_VISIBILITY_CHANGED, VideoEvent,
+    },
     games, locks, party, playlists, search, subtitles, validate,
 };
 
@@ -235,6 +237,18 @@ impl VideoRow {
         self.processing == READY
     }
 
+    /// Whether nothing but its upload, still being processed, keeps it from
+    /// being published ([`apply_ready`] publishes it then).
+    fn is_on_its_way(&self) -> bool {
+        self.processing == PROCESSING && self.is_due()
+    }
+
+    /// [`Self::facts`] of the video once it is through, when it is on its way.
+    fn facts_when_through(&self) -> VideoFacts {
+        let status = if self.is_on_its_way() { PUBLISHED } else { self.status };
+        VideoFacts { status, ..self.facts() }
+    }
+
     /// Published for everyone and listed everywhere (search, feeds): public,
     /// and its owner neither suspended nor locked.
     pub fn is_public(&self) -> bool {
@@ -378,11 +392,48 @@ pub async fn find_ref(core: &Core, reference: &str) -> AppResult<Option<VideoRow
     }
 }
 
-/// The video a client named, if `viewer` may watch it
-/// ([`Viewer::ensure_watches`]).
+/// The answer at the address of `video` ([`Viewer::ensure_watches`]). Whom it
+/// will be published to as soon as its upload is processed is told that it is
+/// being prepared (`VIDEO_PROCESSING`), not that there is nothing.
+pub(crate) async fn ensure_watches(core: &Core, viewer: &Viewer, video: &VideoRow) -> AppResult<()> {
+    viewer.ensure_watches(core, &video.facts_when_through()).await?;
+    ensure!(
+        viewer.can_watch(&video.facts()) || !video.is_on_its_way(),
+        precondition,
+        "VIDEO_PROCESSING",
+        "the video is being prepared"
+    );
+    Ok(())
+}
+
+/// How far a video is for one viewer ([`stage_for`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stage {
+    /// It plays, and they may watch it.
+    Plays,
+    /// Its upload is being processed, and they may watch it after that.
+    Preparing,
+    /// Its upload could not be processed.
+    Failed,
+    /// Not for them, or not published.
+    Withheld,
+}
+
+/// What may be said to `viewer` about a video that something else of theirs
+/// names (the archive of a stream).
+pub async fn stage_for(core: &Core, viewer: &Viewer, video: &VideoRow) -> AppResult<Stage> {
+    Ok(match video.processing {
+        FAILED => Stage::Failed,
+        _ if !viewer.can_watch_now(core, &video.facts_when_through()).await? => Stage::Withheld,
+        READY => Stage::Plays,
+        _ => Stage::Preparing,
+    })
+}
+
+/// The video a client named, if `viewer` may watch it ([`ensure_watches`]).
 pub async fn find_watchable(core: &Core, viewer: &Viewer, reference: &str) -> AppResult<VideoRow> {
     let video = find_ref(core, reference).await?.ok_or_else(not_found)?;
-    viewer.ensure_watches(core, &video.facts()).await?;
+    ensure_watches(core, viewer, &video).await?;
     Ok(video)
 }
 
@@ -1163,6 +1214,13 @@ pub(crate) async fn fit_chapters_in(
     Ok(())
 }
 
+/// Tells the other domains that the upload of a video is through, one way or the other.
+async fn emit_processed_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, row: &VideoRow) -> AppResult<()> {
+    core_events::emit(&mut **tx, VIDEO_PROCESSED, Key::of("video", row.id), Some(row.owner_id), &row.event(false))
+        .await?;
+    Ok(())
+}
+
 async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResult<()> {
     let duration = asset.video().map(|info| info.duration_seconds).unwrap_or(0.0);
     let mut tx = core.db.begin().await?;
@@ -1214,6 +1272,7 @@ async fn apply_ready(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppResu
         request = request.image(url);
     }
     outbound::notify(&mut *tx, &request).await?;
+    emit_processed_in(&mut tx, &row).await?;
     tx.commit().await?;
     push_updated(core, &row).await;
     Ok(())
@@ -1259,6 +1318,7 @@ async fn apply_failed(core: &Core, video: &VideoRow, asset: &AssetRow) -> AppRes
     .collapse(format!("video.processing:{}", row.id))
     .data(serde_json::json!({ "video_id": row.id, "short_id": row.short_id, "error": row.processing_error }));
     outbound::notify(&mut *tx, &request).await?;
+    emit_processed_in(&mut tx, &row).await?;
     tx.commit().await?;
     push_updated(core, &row).await;
     Ok(())

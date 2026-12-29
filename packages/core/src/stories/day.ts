@@ -14,10 +14,14 @@ export interface DayReel {
 export interface DayPosts {
   /** The story tray: the viewer's own reel and their friends'. */
   stories?: readonly notes.StoryReel[];
-  /** Friends' moments of their day, and the viewer's own. */
-  moments?: readonly moments.Moment[];
-  /** Friends' vlogs of the last 24 hours, and the viewer's own of today. */
-  vlogs?: readonly moments.Vlog[];
+  /** The viewer's own moment of today. */
+  moment?: moments.Moment;
+  /** Friends' moments of their day, as they are read. */
+  moments?: { pages: readonly { moments: readonly moments.Moment[] }[] };
+  /** The viewer's own vlogs of today. */
+  myVlogs?: readonly moments.Vlog[];
+  /** Friends' vlogs of the last 24 hours, as they are read. */
+  vlogs?: { pages: readonly { vlogs: readonly moments.Vlog[] }[] };
 }
 
 /**
@@ -26,7 +30,7 @@ export interface DayPosts {
  * first. Who may see a post was decided by its domain; nothing is decided here.
  */
 export function dayReels(
-  { stories = [], moments = [], vlogs = [] }: DayPosts,
+  { stories = [], moment, moments, myVlogs = [], vlogs }: DayPosts,
   myId: string,
 ): DayReel[] {
   const people = new Map<string, { user: common.UserSummary; posts: Map<string, DayPost> }>();
@@ -41,8 +45,11 @@ export function dayReels(
       reel.user,
       storyPosts(reel.stories).filter((post) => post.kind === "story" && post.story.items.length),
     );
-  for (const moment of moments) add(moment.author, [{ kind: "moment", moment }]);
-  for (const vlog of vlogs) add(vlog.author, [{ kind: "vlog", vlog }]);
+  const ofFriends = moments?.pages.flatMap((page) => page.moments) ?? [];
+  for (const shown of moment ? [moment, ...ofFriends] : ofFriends)
+    add(shown.author, [{ kind: "moment", moment: shown }]);
+  for (const vlog of [...myVlogs, ...(vlogs?.pages.flatMap((page) => page.vlogs) ?? [])])
+    add(vlog.author, [{ kind: "vlog", vlog }]);
 
   return [...people.values()]
     .map(({ user, posts }) => {

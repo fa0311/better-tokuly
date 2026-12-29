@@ -1,5 +1,6 @@
 import { admin, Code, ConnectError } from "@tokuly/api";
 import {
+  CLIENT_ERROR_KIND,
   CLIENT_ERRORS_KEY,
   type ClientErrorKind,
   type ClientErrorReport,
@@ -21,13 +22,6 @@ import { readSecureNow, writeSecure } from "#/platform/secure-storage";
  * told at the next start. What a report carries, and what it never does, is
  * `@tokuly/core/client-errors`. A person turns it off in the privacy settings, for this phone.
  */
-
-const KIND: Record<ClientErrorKind, admin.ClientErrorKind> = {
-  uncaught: admin.ClientErrorKind.UNCAUGHT,
-  unhandledRejection: admin.ClientErrorKind.UNHANDLED_REJECTION,
-  render: admin.ClientErrorKind.RENDER,
-  nativeCrash: admin.ClientErrorKind.NATIVE_CRASH,
-};
 
 /** The choice as this run of the app knows it; before that, as the phone kept it. */
 const useChoice = create<{ enabled?: boolean }>(() => ({}));
@@ -60,7 +54,7 @@ async function send(report: ClientErrorReport): Promise<void> {
       .service(admin.ClientReportService)
       .reportClientError({
         ...report,
-        kind: KIND[report.kind],
+        kind: CLIENT_ERROR_KIND[report.kind],
         platform: osKind === "ios" ? admin.ClientPlatform.IOS : admin.ClientPlatform.ANDROID,
       });
   } catch (error) {
