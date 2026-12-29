@@ -197,7 +197,8 @@ function MovedLine({ account }: { account: federation.RemoteAccount }) {
 /**
  * An account elsewhere in a row of a list: its name beside the row's buttons, and its address below
  * both, over the whole width, since an address does not fit beside a button on a phone. One its own
- * server suspended says so before the address: the row is as high as the others, and nothing in it
+ * server suspended says so before the address. That is one line, whose end is cut when it is too long
+ * (the profile has the address whole): the row is as high as the others, and nothing in it
  * moves when a suspension begins or ends. `link`: the row leads to the profile.
  */
 export function RemoteRow({
@@ -245,7 +246,7 @@ export function RemoteRow({
         )}
         <div className="relative z-1 flex shrink-0 items-center gap-3">{children}</div>
       </div>
-      <p className="mt-1 text-sm wrap-anywhere text-ink-soft">
+      <p className="mt-1 truncate text-sm text-ink-soft" title={address}>
         {suspended && (
           <span data-testid="remote-suspended" className="font-bold">
             {t("account.suspendedThere")}

@@ -104,7 +104,8 @@ function MovedLine({ account: { moved, movedTo } }: { account: RowAccount }) {
 /**
  * An account elsewhere in a row of a list, which opens its profile: its name beside the row's
  * buttons (`children`) and its address below both, over the whole width, since it does not fit beside
- * a button. One its own server suspended says so before the address: the row is as high as the others,
+ * a button. One its own server suspended says so before the address. That is one line, whose end is
+ * cut when it is too long (the profile has the address whole): the row is as high as the others,
  * and nothing in it moves when a suspension begins or ends.
  */
 export function RemoteAccountRow({
@@ -135,7 +136,7 @@ export function RemoteAccountRow({
             </View>
             {children}
           </View>
-          <Text className="mt-1 text-sm text-ink-soft">
+          <Text numberOfLines={1} className="mt-1 text-sm text-ink-soft">
             {suspended ? (
               <Text testID="remote-suspended" className="font-bold">
                 {t("account.suspendedThere")}
