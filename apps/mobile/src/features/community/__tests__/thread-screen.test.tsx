@@ -1,6 +1,8 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, community, create } from "@tokuly/api";
+import { coverScreen } from "@tokuly/core/attention";
+import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -23,6 +25,7 @@ jest.mock("expo-router", () => ({
 function server(member: boolean, pages = 1) {
   const orders: boolean[] = [];
   const reacted: unknown[] = [];
+  const read: unknown[] = [];
   const written: { threadId: string; body: string; replyToId: string }[] = [];
   const replies = [
     create(community.ReplySchema, { id: "r1", threadId: "t1", number: 1, body: "よろしく！" }),
@@ -46,7 +49,7 @@ function server(member: boolean, pages = 1) {
         title: "はじめまして！",
         body: "ねこ好き集まれ",
         replyCount: replies.length,
-        viewer: { canReply: member },
+        viewer: { canReply: member, unread: member },
       }),
     }),
     listReplies: async ({
@@ -81,6 +84,10 @@ function server(member: boolean, pages = 1) {
       replies.push(reply);
       return { reply };
     },
+    markRead: async ({ target }: { target: unknown }) => {
+      read.push(target);
+      return {};
+    },
     setReaction: async (request: unknown) => {
       reacted.push(request);
       return {};
@@ -94,7 +101,7 @@ function server(member: boolean, pages = 1) {
     }),
   });
   jest.mocked(api).mockReturnValue(mockClient as never);
-  return { written, orders, reacted };
+  return { written, orders, reacted, read };
 }
 
 async function show(linkedReplyId?: string) {
@@ -127,6 +134,17 @@ describe("ThreadScreen", () => {
       ]),
     );
     expect(await screen.findByText("こちらこそ！")).toBeOnTheScreen();
+  });
+
+  it("is read once the person looks at it", async () => {
+    (AppState as { currentState: string }).currentState = "active";
+    const { read } = server(true);
+    const uncover = coverScreen();
+    await show();
+    await screen.findByText("よろしく！");
+    expect(read).toEqual([]);
+    await act(async () => uncover());
+    await waitFor(() => expect(read).toEqual([{ case: "threadId", value: "t1" }]));
   });
 
   it("likes a reply, and turns the replies' order round", async () => {

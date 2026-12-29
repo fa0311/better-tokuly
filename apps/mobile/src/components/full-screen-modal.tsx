@@ -10,6 +10,7 @@ import {
 } from "react-native-safe-area-context";
 import { useClosedByLink } from "#/lib/followed-link";
 import { Room } from "#/lib/layout";
+import { useCoversScreen } from "#/lib/looked-at";
 import { useTheme } from "#/lib/theme";
 import { discardsUnsent } from "./confirm";
 import { ModalSheetHost } from "./sheet";
@@ -98,6 +99,7 @@ export function FullScreenModal({
     for (const putBack of [...typed.values()]) putBack();
     now.current.onClose();
   };
+  useCoversScreen(visible);
   useClosedByLink(visible && dismissible && !stays, () => void leave());
   return (
     <Modal visible={visible} animationType={animation} onRequestClose={() => void leave()}>

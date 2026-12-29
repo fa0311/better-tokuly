@@ -170,6 +170,13 @@ writing assistant and Tokuly Bot.
   export lists theirs.
 - Blocks make the direct conversation read-only for both sides (a live call fails, an open POV request is
   cancelled) and hide typing and presence between the two; groups are not touched.
+- **Looked at**: what counts as read, "being read on screen" and "has the conversation open" all go by one rule on
+  both clients, `isLookedAt` (`@tokuly/core/attention`; each app's `useLookedAt`): the app or the tab is the one
+  in use, no other page lies over the conversation (on the web's deck: its column is in view), and nothing covers it
+  whole (a photo viewer, the camera, a call that is not shrunk: each app's shared full-screen layers say so with
+  `useCoversScreen`). A sheet, a menu or a dialog over it does not count: the person is still in the talk. Of a
+  conversation that is looked at, the messages that were in view are read, not those further down. A community's
+  thread is read by the same rule.
 - Co-presence: who has the conversation open. Everyone with it open suppresses their own message notifications;
   only members who share their online status are shown as present.
 - POV request (from Bump): ask a friend for a live photo or video of where they are. One open request per

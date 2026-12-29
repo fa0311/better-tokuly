@@ -40,6 +40,7 @@ import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { errorMessage } from "#/lib/errors";
+import { useLookedAt } from "#/lib/looked-at";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -113,9 +114,10 @@ export function ThreadScreen({
   const threadUuid = thread?.id;
   const unread = thread?.viewer?.unread ?? false;
 
-  // Opening a thread reads it.
+  // Opening a thread reads it, and so does looking at it as a reply comes.
+  const lookedAt = useLookedAt();
   useEffect(() => {
-    if (!threadUuid || !member || !unread) return;
+    if (!lookedAt || !threadUuid || !member || !unread) return;
     boardClient()
       .markRead({ target: { case: "threadId", value: threadUuid } })
       .then(() => {
@@ -128,7 +130,7 @@ export function ThreadScreen({
         void queryClient.invalidateQueries({ queryKey: communityKeys.my });
       })
       .catch(() => {});
-  }, [threadUuid, member, unread, queryClient]);
+  }, [lookedAt, threadUuid, member, unread, queryClient]);
 
   // Taken down while it was open: what was read of it does not stay.
   if (notRead(query) || !thread || (c && thread.communityId !== c.id))

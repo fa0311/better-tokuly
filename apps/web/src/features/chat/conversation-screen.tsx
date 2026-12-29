@@ -47,9 +47,9 @@ import { useFriendsById } from "#/features/map/data";
 import { useInvitations } from "#/features/spaces/hangout/data";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
+import { useLookedAt } from "#/lib/looked-at";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
-import { useOnScreenInDeck } from "#/seams/deck";
 import { useMe } from "#/stores/session";
 import { useHideTabBar } from "#/stores/shell";
 import { AiLeftOutBanner } from "./ai-consent-switch";
@@ -117,17 +117,6 @@ import {
 } from "./secret/talk";
 import { type Missed, useSummary } from "./summary";
 import { useOnceViewer } from "./view-once";
-
-/** Whether the page is on screen (and not a background tab). */
-function useVisible(): boolean {
-  const [visible, setVisible] = useState(() => document.visibilityState === "visible");
-  useEffect(() => {
-    const update = () => setVisible(document.visibilityState === "visible");
-    document.addEventListener("visibilitychange", update);
-    return () => document.removeEventListener("visibilitychange", update);
-  }, []);
-  return visible;
-}
 
 /**
  * One conversation: its messages, the composer, and everything that can be
@@ -212,9 +201,7 @@ function OpenConversation({
   // Unread is quiet: what this server offers is only waited for, and the conversation is whole without it.
   const capabilitiesRead = useCapabilitiesRead();
   const actions = useMessageActions();
-  // Looked at: the page is in front, and on the deck the column is in view.
-  const pageVisible = useVisible();
-  const visible = useOnScreenInDeck() && pageVisible;
+  const lookedAt = useLookedAt();
   const conversationId = conversation.id;
   const timeline = useTimeline(conversationId, opening.messageId);
   const outgoing = useOutgoing(conversationId);
@@ -351,22 +338,22 @@ function OpenConversation({
       })
     : signed(messages, conversation);
 
-  // ── Co-presence: "has the conversation open", while it is on screen (in any of the deck's columns) ──
+  // ── Co-presence: "has the conversation open", while it is looked at (in any of the deck's columns) ──
   useEffect(() => {
-    if (!visible) return;
+    if (!lookedAt) return;
     return showConversation(conversationId);
-  }, [conversationId, visible]);
+  }, [conversationId, lookedAt]);
 
   // ── Reading ──
   const unread = useUnreadOf(conversation);
-  useOpened(conversationId, visible);
+  useOpened(conversationId, lookedAt);
   // "Unread from here" marks where the viewer had read to when the conversation opened. It is settled
   // before the first messages are drawn, so the list can open on it.
   if (missed === undefined && loaded && viewer)
     setMissed(unread.count > 0 ? { after: unread.readSeq, count: unread.count } : null);
 
   // "Read" means it was on screen: the read position follows the newest message the reader has actually
-  // had in view while the page was visible, and moves on as they scroll.
+  // had in view while they looked at the page, and moves on as they scroll.
   const [seen, setSeen] = useState<chat.Message>();
   const noteSeen = (message: chat.Message) =>
     setSeen((current) => (!current || message.seq > current.seq ? message : current));
@@ -374,19 +361,19 @@ function OpenConversation({
   const seenId = seen?.id;
   const seenUpTo = seen?.seq;
   useEffect(() => {
-    if (!visible || !seenId || seenUpTo === undefined || seenUpTo <= readSeq) return;
+    if (!lookedAt || !seenId || seenUpTo === undefined || seenUpTo <= readSeq) return;
     // A moment of scrolling is one request, not one per message passed.
     const timer = setTimeout(
       () => void markRead(queryClient, conversationId, seenId).catch(() => {}),
       150,
     );
     return () => clearTimeout(timer);
-  }, [visible, seenId, seenUpTo, readSeq, conversationId, queryClient]);
+  }, [lookedAt, seenId, seenUpTo, readSeq, conversationId, queryClient]);
 
-  // While the reader is at the bottom of a visible page, messages that arrive are on screen at once:
+  // While the reader is at the bottom of a page they look at, messages that arrive are on screen at once:
   // they do not count as unread in the meantime.
   // (Several may be on screen at once, on the deck: each lets go only of its own.)
-  const reading = visible && atEnd && !hasNewer && loaded !== undefined;
+  const reading = lookedAt && atEnd && !hasNewer && loaded !== undefined;
   useEffect(() => {
     if (!reading) return;
     useLive.getState().startReading(conversationId);
