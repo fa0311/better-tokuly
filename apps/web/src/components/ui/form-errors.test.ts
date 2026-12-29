@@ -36,7 +36,6 @@ const NO_FORM: Record<string, number> = {
   "features/polls/poll-card.tsx": 1,
   "features/search/admin/indexes.tsx": 1,
   "features/shorts/studio/my-shorts-screen.tsx": 1,
-  "features/wallet/admin/payout-queue.tsx": 1,
   // The whole dialog becomes another.
   "features/map/sos-countdown.tsx": 1,
   // Known when the form opens: an address that could not be read, what closes the fields.
@@ -44,12 +43,13 @@ const NO_FORM: Record<string, number> = {
   "features/spaces/space-form.tsx": 1,
 };
 
-/** The developer console's notices: a list that did not load, or what became of an app or a bot. */
+/** Notices that are no form's: a list that did not load, what became of an app or a bot, the state of a card. */
 const NO_FORM_NOTICES: Record<string, number> = {
   "features/dev/apps.tsx": 1,
   "features/dev/bots.tsx": 1,
   "features/dev/mini-app.tsx": 2,
   "features/dev/webhooks.tsx": 1,
+  "features/wallet/admin/payout-queue.tsx": 1,
 };
 
 // docs/develop/ui.md: an error has its room from the start, so no condition decides that it is there.

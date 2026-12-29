@@ -25,6 +25,7 @@ import { randomUUID } from "expo-crypto";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { reasonOf, refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
@@ -145,9 +146,9 @@ export function PayoutForm({
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="payout-form">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <View className="gap-1">
-          <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+          <Heading level={3} centered>
             {t("payout.form.title")}
-          </Text>
+          </Heading>
           <Text className="text-center text-sm text-ink-soft">{t("payout.form.lead")}</Text>
         </View>
         {/* What is typed while a request is on its way would go with the form: the fields wait. */}

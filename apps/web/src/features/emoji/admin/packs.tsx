@@ -9,12 +9,15 @@ import { Download, FileArchive, Upload } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useHandleOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { useFilePicker } from "#/features/media";
 import { cn } from "#/lib/cn";
@@ -108,13 +111,13 @@ function ImportForm({ onStarted }: { onStarted(importId: string): void }) {
       aria-label={t("admin.importTitle")}
       className="rounded-2xl border-2 border-line bg-surface p-4"
     >
-      <h2 className="flex items-center gap-2 font-black">
-        <Upload className="size-5 text-brand" />
+      <Heading level={3} icon={<Upload className="text-brand" />}>
         {t("admin.importTitle")}
-      </h2>
+      </Heading>
       <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("admin.importLead")}</p>
       <form.AppForm>
         <form.Form>
+          {/* Drawn by hand: where the file is dropped or chosen. */}
           <button
             type="button"
             onClick={input.open}
@@ -246,7 +249,9 @@ function ImportReport({ importId }: { importId: string }) {
       className="rounded-2xl border-2 border-line bg-surface p-4"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto font-black">{t("admin.reportTitle")}</h2>
+        <Heading level={3} className="mr-auto">
+          {t("admin.reportTitle")}
+        </Heading>
         <Chip
           className={cn(
             pack.status === emojiApi.ImportStatus.COMPLETED && "bg-lime text-[#17122b]",
@@ -261,24 +266,12 @@ function ImportReport({ importId }: { importId: string }) {
           {t("admin.importFrom", { host: pack.sourceHost })}
         </p>
       )}
-      <div
-        role="progressbar"
-        aria-label={t("admin.reportProgress")}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(1, pack.totalCount)}
-        aria-valuenow={settled}
-        className="mt-3 h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-2"
-      >
-        <div
-          className={cn(
-            "h-full bg-lime transition-[width] duration-500",
-            running && pack.totalCount === 0 && "w-1/3 animate-pulse",
-          )}
-          style={
-            pack.totalCount > 0 ? { width: `${(settled / pack.totalCount) * 100}%` } : undefined
-          }
-        />
-      </div>
+      <ProgressBar
+        className="mt-3"
+        tone="lime"
+        label={t("admin.reportProgress")}
+        value={pack.totalCount > 0 ? settled / pack.totalCount : running ? undefined : 0}
+      />
       <p className="mt-2 text-sm font-bold" data-testid="import-summary">
         {pack.status === emojiApi.ImportStatus.FAILED
           ? t(`admin.importErrors.${pack.error}`, {
@@ -359,32 +352,27 @@ function ImportHistory({
       aria-label={t("admin.importHistory")}
       className="rounded-2xl border-2 border-line bg-surface p-2"
     >
-      <h2 className="px-2 pt-1.5 pb-1 text-sm font-black">{t("admin.importHistory")}</h2>
+      <Heading level={4} className="px-2 pt-1.5 pb-1">
+        {t("admin.importHistory")}
+      </Heading>
       <ul>
         {imports.map((pack) => (
           <li key={pack.id}>
-            <button
-              type="button"
+            <Row
               onClick={() => onOpen(pack.id)}
-              aria-current={pack.id === current || undefined}
-              className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left text-sm hover:bg-surface-2 aria-[current]:bg-brand-soft"
-            >
-              <span className="min-w-0 flex-1 truncate">
-                <span className="font-bold">{dateTime(pack.createdAt)}</span>
-                <span className="text-ink-soft">
-                  {" "}
-                  ·{" "}
+              selected={pack.id === current}
+              title={dateTime(pack.createdAt)}
+              note={
+                <>
                   {t("admin.importCounts", {
                     imported: pack.importedCount,
                     total: pack.totalCount,
                   })}
-                </span>
-                {pack.requestedBy && (
-                  <span className="text-ink-faint"> · {handleOf({ user: pack.requestedBy })}</span>
-                )}
-              </span>
-              <Chip>{t(`admin.importStatus.${IMPORT_STATUS[pack.status]}`)}</Chip>
-            </button>
+                  {pack.requestedBy && ` · ${handleOf({ user: pack.requestedBy })}`}
+                </>
+              }
+              trailing={<Chip>{t(`admin.importStatus.${IMPORT_STATUS[pack.status]}`)}</Chip>}
+            />
           </li>
         ))}
       </ul>
@@ -462,10 +450,9 @@ function Exports() {
       aria-label={t("admin.exportTitle")}
       className="rounded-2xl border-2 border-line bg-surface p-4"
     >
-      <h2 className="flex items-center gap-2 font-black">
-        <Download className="size-5 text-brand" />
+      <Heading level={3} icon={<Download className="text-brand" />}>
         {t("admin.exportTitle")}
-      </h2>
+      </Heading>
       <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("admin.exportLead")}</p>
       <form.AppForm>
         <form.Form className="mt-3 flex flex-wrap items-end gap-2">
@@ -505,44 +492,42 @@ function Exports() {
           {exports.map((file) => {
             const key = EXPORT_STATUS[file.status];
             return (
-              <li
-                key={file.id}
-                data-testid="export-row"
-                data-status={key}
-                className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold">
-                    {file.byCategory
+              <li key={file.id} data-testid="export-row" data-status={key}>
+                <Row
+                  title={
+                    file.byCategory
                       ? file.category || t("browse.uncategorized")
-                      : t("admin.exportWhole")}
-                  </span>
-                  <span className="block truncate text-xs text-ink-soft">
-                    {dateTime(file.createdAt)}
-                    {file.status === emojiApi.ExportStatus.READY &&
-                      ` · ${t("admin.exportMeta", { count: file.emojiCount, size: byteSize(file.sizeBytes) })}`}
-                    {file.requestedBy && ` · ${handleOf({ user: file.requestedBy })}`}
-                  </span>
-                </span>
-                {file.status === emojiApi.ExportStatus.READY ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    icon={<Download className="size-4" />}
-                    loading={download.isPending && download.variables === file.id}
-                    onClick={() => download.mutate(file.id)}
-                  >
-                    {t("admin.download")}
-                  </Button>
-                ) : (
-                  <Chip
-                    className={cn(
-                      file.status === emojiApi.ExportStatus.FAILED && "bg-danger text-white",
-                    )}
-                  >
-                    {t(`admin.exportStatus.${key}`)}
-                  </Chip>
-                )}
+                      : t("admin.exportWhole")
+                  }
+                  note={
+                    <>
+                      {dateTime(file.createdAt)}
+                      {file.status === emojiApi.ExportStatus.READY &&
+                        ` · ${t("admin.exportMeta", { count: file.emojiCount, size: byteSize(file.sizeBytes) })}`}
+                      {file.requestedBy && ` · ${handleOf({ user: file.requestedBy })}`}
+                    </>
+                  }
+                >
+                  {file.status === emojiApi.ExportStatus.READY ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={<Download className="size-4" />}
+                      loading={download.isPending && download.variables === file.id}
+                      onClick={() => download.mutate(file.id)}
+                    >
+                      {t("admin.download")}
+                    </Button>
+                  ) : (
+                    <Chip
+                      className={cn(
+                        file.status === emojiApi.ExportStatus.FAILED && "bg-danger text-white",
+                      )}
+                    >
+                      {t(`admin.exportStatus.${key}`)}
+                    </Chip>
+                  )}
+                </Row>
               </li>
             );
           })}

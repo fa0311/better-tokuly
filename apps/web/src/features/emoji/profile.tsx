@@ -1,7 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import { findEmoji } from "@tokuly/core/emoji";
 import { localized } from "@tokuly/core/quest";
-import { ChevronRight } from "lucide-react";
+import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useCatalog } from "./catalog";
@@ -19,30 +18,26 @@ function ProfileEmoji({ profile, user }: ProfileSectionProps) {
   if (!card) return null;
   const newest = card.data.newest?.split(" ") ?? [];
   return (
-    <Link
-      to="/emoji"
-      search={{ author: user.id }}
+    <Row
+      card
+      link={{ to: "/emoji", search: { author: user.id } }}
       data-testid="profile-emoji"
-      className="pressable sticker mt-5 flex min-h-18 items-center gap-3 rounded-card bg-surface p-3"
-    >
-      <span className="min-w-0 flex-1 px-1">
-        <span className="block truncate text-sm font-bold text-ink-soft">
-          {localized(card.title, i18n.language)}
+      className="mt-5"
+      title={localized(card.title, i18n.language)}
+      note={localized(card.text, i18n.language)}
+      trailing={
+        <span aria-hidden className="flex shrink-0 gap-1.5">
+          {newest.map((code) => {
+            const emoji = findEmoji(catalog, code);
+            return (
+              <span key={code} className="grid size-8 place-items-center">
+                {emoji && <EmojiImage emoji={emoji} size={32} className="size-8 align-middle" />}
+              </span>
+            );
+          })}
         </span>
-        <span className="block truncate font-black">{localized(card.text, i18n.language)}</span>
-      </span>
-      <span aria-hidden className="flex shrink-0 gap-1.5">
-        {newest.map((code) => {
-          const emoji = findEmoji(catalog, code);
-          return (
-            <span key={code} className="grid size-8 place-items-center">
-              {emoji && <EmojiImage emoji={emoji} size={32} className="size-8 align-middle" />}
-            </span>
-          );
-        })}
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-ink-soft" aria-hidden />
-    </Link>
+      }
+    />
   );
 }
 

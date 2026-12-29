@@ -12,9 +12,12 @@ import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead, Page, Section } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -52,25 +55,18 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
   const line = limitSummary(limit, i18n.language);
   return (
     <View className="gap-3 rounded-card bg-surface p-5" style={sticker(colors)}>
-      <Text testID="wallet-limit-summary" className="text-lg font-black text-ink">
-        {t(line.key, line.values)}
-      </Text>
+      <Heading testID="wallet-limit-summary">{t(line.key, line.values)}</Heading>
       <View className="flex-row items-baseline justify-between">
         <Text className="text-sm font-bold text-ink-soft">{t("limit.spent")}</Text>
         <Text className="text-2xl font-black text-ink">{yen(limit.spentYen, i18n.language)}</Text>
       </View>
       {share !== null && limit.limitYen !== undefined && (
         <>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityValue={{ min: 0, max: 100, now: Math.round(share * 100) }}
-            className="h-4 overflow-hidden rounded-full border-2 border-ink bg-surface-2"
-          >
-            <View
-              className={`h-full ${share >= 1 ? "bg-coral" : share >= 0.8 ? "bg-sun" : "bg-lime"}`}
-              style={{ width: `${share * 100}%` }}
-            />
-          </View>
+          <ProgressBar
+            tone={share >= 1 ? "danger" : share >= 0.8 ? "sun" : "lime"}
+            value={share}
+            label={t("limit.spent")}
+          />
           <View className="flex-row justify-between">
             <Text className="text-xs font-bold text-ink-soft">
               {t("limit.of", { amount: yen(limit.limitYen, i18n.language) })}
@@ -82,9 +78,7 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
         </>
       )}
       {limit.ceilingYen !== undefined && (
-        <Text className="rounded-2xl bg-surface-2 p-3 text-sm font-bold text-ink">
-          {t("limit.ceiling", { amount: yen(limit.ceilingYen, i18n.language) })}
-        </Text>
+        <Notice>{t("limit.ceiling", { amount: yen(limit.ceilingYen, i18n.language) })}</Notice>
       )}
       <Text className="text-xs text-ink-faint">{t("limit.counts")}</Text>
     </View>

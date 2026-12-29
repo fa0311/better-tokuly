@@ -4,6 +4,7 @@ import { axisTop, valueScale } from "@tokuly/core/chart";
 import { DEFAULT_SPAN, daysOf, SPANS_OF_DAYS, type SpanOfDays } from "@tokuly/core/span";
 import { contextKey, stampKeys } from "@tokuly/core/stamps";
 import { type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { NotRead } from "#/components/ui/not-read";
@@ -81,7 +82,9 @@ export function PackStats({
 
       <div className="grid gap-4 md:grid-cols-2">
         <section className="rounded-2xl border-2 border-line p-4">
-          <h3 className="pb-3 font-black">{t("stats.contexts")}</h3>
+          <Heading level={3} className="pb-3">
+            {t("stats.contexts")}
+          </Heading>
           {contexts.length === 0 ? (
             <p className="py-4 text-center text-sm font-bold text-ink-faint">
               {t("stats.noSends")}
@@ -100,7 +103,9 @@ export function PackStats({
           )}
         </section>
         <section className="rounded-2xl border-2 border-line p-4">
-          <h3 className="pb-3 font-black">{t("stats.topStamps")}</h3>
+          <Heading level={3} className="pb-3">
+            {t("stats.topStamps")}
+          </Heading>
           {data.topStamps.length === 0 || mostSent === 0 ? (
             <p className="py-4 text-center text-sm font-bold text-ink-faint">
               {t("stats.noSends")}

@@ -6,6 +6,7 @@ import { CircleCheck, CircleX, Clock3, FlaskConical, Hourglass } from "lucide-re
 import { type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { toast } from "#/components/toast";
 import { useOnAppActive } from "#/lib/app-state";
@@ -134,7 +135,7 @@ export function PurchaseProgress({
           >
             <CircleCheck size={40} color={INK_ON_BRIGHT} />
           </View>
-          <Text className="text-xl font-black text-ink">{t("purchase.completed.title")}</Text>
+          <Heading>{t("purchase.completed.title")}</Heading>
           <Text testID="wallet-purchase-total" className="text-3xl font-black text-ink">
             {coinText(total, true)}
           </Text>
@@ -150,9 +151,9 @@ export function PurchaseProgress({
           >
             <Hourglass size={36} color={INK_ON_BRIGHT} />
           </View>
-          <Text className="text-xl font-black text-ink">
+          <Heading>
             {t(step === "redirect" ? "purchase.redirect.title" : "purchase.waiting.title")}
-          </Text>
+          </Heading>
           <Text className="px-2 text-center text-sm leading-5 text-ink-soft">
             {t(step === "redirect" ? "purchase.redirect.body" : "purchase.waiting.body", {
               provider: providerName(purchase.provider, t),
@@ -202,7 +203,7 @@ export function PurchaseProgress({
               <CircleX size={36} color={colors.ink} />
             )}
           </View>
-          <Text className="text-xl font-black text-ink">{t(`purchase.${step}.title`)}</Text>
+          <Heading>{t(`purchase.${step}.title`)}</Heading>
           <Text className="px-2 text-center text-sm leading-5 text-ink-soft">
             {t(`purchase.${step}.body`)}
           </Text>

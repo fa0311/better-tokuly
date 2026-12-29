@@ -12,6 +12,7 @@ import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { emojiAdminClient, useAdminRefresh } from "./shared";
@@ -81,36 +82,37 @@ export function TrustedSubmitters() {
               const at = toDate(entry.trustedAt);
               return (
                 entry.user && (
-                  <li
-                    key={entry.user.id}
-                    data-testid="trusted-row"
-                    className="flex items-center gap-3 px-3 py-2.5"
-                  >
-                    <Avatar user={entry.user} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-bold">
-                        <UserName user={entry.user} link={false} />{" "}
-                        <UserHandle user={entry.user} className="font-normal text-ink-faint" />
-                      </p>
-                      <p className="truncate text-xs text-ink-soft">
-                        {t("admin.trustedMeta", { count: entry.approvedCount })}
-                        {at && ` · ${format.format(at)}`}
-                        {entry.trustedBy && ` · ${handleOf({ user: entry.trustedBy })}`}
-                      </p>
-                    </div>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() =>
-                        setTrusted.mutate({
-                          userId: entry.user?.id ?? "",
-                          trusted: false,
-                          name: nameOf({ user: entry.user }),
-                        })
+                  <li key={entry.user.id} data-testid="trusted-row">
+                    <Row
+                      leading={<Avatar user={entry.user} size="sm" />}
+                      title={
+                        <>
+                          <UserName user={entry.user} link={false} />{" "}
+                          <UserHandle user={entry.user} className="font-normal text-ink-faint" />
+                        </>
+                      }
+                      note={
+                        <>
+                          {t("admin.trustedMeta", { count: entry.approvedCount })}
+                          {at && ` · ${format.format(at)}`}
+                          {entry.trustedBy && ` · ${handleOf({ user: entry.trustedBy })}`}
+                        </>
                       }
                     >
-                      {t("admin.untrust")}
-                    </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() =>
+                          setTrusted.mutate({
+                            userId: entry.user?.id ?? "",
+                            trusted: false,
+                            name: nameOf({ user: entry.user }),
+                          })
+                        }
+                      >
+                        {t("admin.untrust")}
+                      </Button>
+                    </Row>
                   </li>
                 )
               );

@@ -8,6 +8,7 @@ import { AdultsRating } from "#/components/adults-rating";
 import { UserName } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { CoinIcon } from "#/components/ui/coins";
@@ -24,15 +25,7 @@ import {
 } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount, storeClient, useInstallPack, usePack, useUninstallPack } from "./api";
-import {
-  AnimatedMark,
-  PackCard,
-  PackCover,
-  SectionHeading,
-  StampGrid,
-  StampTile,
-  StatusChip,
-} from "./parts";
+import { AnimatedMark, PackCard, PackCover, StampGrid, StampTile, StatusChip } from "./parts";
 import { PurchaseDialog } from "./purchase";
 import { StampSheet } from "./stamp-sheet";
 
@@ -81,7 +74,7 @@ export function PackScreen({ packId }: { packId: string }) {
           <div className="flex items-center gap-4 md:flex-col md:items-stretch">
             <PackCover pack={summary} className="size-28 shrink-0 md:size-auto" />
             <div className="min-w-0 flex-1">
-              <h2 className="text-xl leading-tight font-black break-words">{summary.name}</h2>
+              <Heading>{summary.name}</Heading>
               <Maker summary={summary} />
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {summary.status !== stamp.PackStatus.PUBLISHED && (
@@ -158,10 +151,12 @@ export function PackScreen({ packId }: { packId: string }) {
 
         <div className="flex min-w-0 flex-col gap-6">
           <section aria-label={t("pack.stamps")}>
-            <SectionHeading
-              title={t("pack.stamps")}
+            <Heading
+              className="px-1 pb-2"
               action={<span className="text-xs font-bold text-ink-faint">{t("pack.tapHint")}</span>}
-            />
+            >
+              {t("pack.stamps")}
+            </Heading>
             {pack.stamps.length === 0 ? (
               <EmptyState emoji="🫙" title={t("pack.noStamps")} />
             ) : (
@@ -305,8 +300,8 @@ function MoreByCreator({ creatorId, exceptPackId }: { creatorId: string; exceptP
   if (others.length === 0) return null;
   return (
     <section aria-label={t("pack.moreByCreator")}>
-      <SectionHeading
-        title={t("pack.moreByCreator")}
+      <Heading
+        className="px-1 pb-2"
         action={
           <Link
             to="/stamps/creator/$userId"
@@ -316,7 +311,9 @@ function MoreByCreator({ creatorId, exceptPackId }: { creatorId: string; exceptP
             {t("store.more")}
           </Link>
         }
-      />
+      >
+        {t("pack.moreByCreator")}
+      </Heading>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         {others.map((pack) => (
           <PackCard key={pack.id} pack={pack} />

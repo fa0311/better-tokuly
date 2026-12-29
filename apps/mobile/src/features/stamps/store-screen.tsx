@@ -8,19 +8,20 @@ import {
   type Section,
 } from "@tokuly/core/stamps";
 import { router } from "expo-router";
-import { BadgeCheck, ChevronRight, LibraryBig, Palette } from "lucide-react-native";
+import { BadgeCheck, LibraryBig, Palette } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
+import { Heading } from "#/components/block";
 import { ChoiceChips, FilterChip } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { useTheme } from "#/lib/theme";
 import { NS, useShelf, useStoreHome, useStoreTags } from "./data";
-import { PackRow, Shelf } from "./parts";
+import { PackRow, PackShelf } from "./parts";
 
 /**
  * The stamp store: the team's picks, the ranking, what is new and what Tokuly
@@ -102,30 +103,31 @@ function Home() {
     return <EmptyState emoji="🧸" title={t("store.empty")} body={t("store.emptyBody")} />;
   return (
     <ScrollView contentContainerClassName="gap-6 pt-2 pb-12">
-      <Shelf title={t("store.featured")} packs={featured} onMore={() => openShelf("featured")} />
-      <Shelf
+      <PackShelf
+        title={t("store.featured")}
+        packs={featured}
+        onMore={() => openShelf("featured")}
+      />
+      <PackShelf
         title={t("store.popular")}
         packs={popular}
         ranked
         onMore={() => openShelf("popular")}
       />
-      <Shelf title={t("store.new")} packs={newest} onMore={() => openShelf("new")} />
-      <Pressable
-        testID="stamps-official"
-        accessibilityRole="link"
-        onPress={() => openShelf("official")}
-        className="mx-4 flex-row items-center gap-3 rounded-2xl bg-surface p-4 active:bg-surface-2"
-      >
-        <BadgeCheck size={24} color={colors.brand} />
-        <View className="min-w-0 flex-1">
-          <Text className="font-black text-ink">{t("store.official")}</Text>
-          <Text className="text-xs text-ink-soft">{t("store.officialHint")}</Text>
-        </View>
-        <ChevronRight size={20} color={colors["ink-faint"]} />
-      </Pressable>
+      <PackShelf title={t("store.new")} packs={newest} onMore={() => openShelf("new")} />
+      <View className="px-4">
+        <Row
+          card
+          testID="stamps-official"
+          onPress={() => openShelf("official")}
+          leading={<BadgeCheck size={24} color={colors.brand} />}
+          title={t("store.official")}
+          note={t("store.officialHint")}
+        />
+      </View>
       {tags.length > 0 && (
         <View className="gap-2 px-4">
-          <Text className="text-lg font-black text-ink">{t("browse.tags")}</Text>
+          <Heading>{t("browse.tags")}</Heading>
           <View className="flex-row flex-wrap gap-2">
             {tags.map((item) => (
               <TagChip key={item.tag} tag={item.tag} onPress={() => openTag(item.tag)} />

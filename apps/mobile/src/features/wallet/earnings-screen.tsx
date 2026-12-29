@@ -14,11 +14,13 @@ import { Send } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChartCard, ColumnChart, RankedBars, StatTile, StatTiles } from "#/components/charts";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { SpanPicker } from "#/components/span-picker";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -88,14 +90,6 @@ export function EarningsScreen() {
         <Skeleton className="h-96 w-full" />
       )}
     </Page>
-  );
-}
-
-function Heading({ children }: { children: string }) {
-  return (
-    <Text accessibilityRole="header" className="px-1 text-lg font-black text-ink">
-      {children}
-    </Text>
   );
 }
 
@@ -170,15 +164,7 @@ function Available({
         </Text>
       ) : short > 0n ? (
         <View className="gap-2">
-          <View
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityLabel={t("earnings.progress")}
-            accessibilityValue={{ min: 0, max: 100, now: share }}
-            className="h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-2"
-          >
-            <View className="h-full bg-lime" style={{ width: `${share}%` }} />
-          </View>
+          <ProgressBar tone="lime" value={share / 100} label={t("earnings.progress")} />
           <Text testID="payout-blocked" className="text-center text-sm font-bold text-ink-soft">
             {t("earnings.blockedMinimum", { count: Number(short), coins: formatCoins(short) })}
           </Text>

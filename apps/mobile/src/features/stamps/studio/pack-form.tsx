@@ -22,6 +22,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { Heading } from "#/components/block";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { FormScrollView } from "#/components/reveal";
@@ -89,9 +90,9 @@ export function PackForm({
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="pack-form">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {title}
-        </Text>
+        </Heading>
         {/* The sheet closes with the answer: nothing is typed into it meanwhile. */}
         <SentFields sending={submitting}>
           <form.AppField name="name" validators={{ onChange: packNameRule }}>
