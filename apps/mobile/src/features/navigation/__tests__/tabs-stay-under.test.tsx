@@ -21,11 +21,15 @@ jest.mock("#/features/session/store", () => ({
 }));
 
 const { RoomKind } = roomInvites;
+const space = { kind: RoomKind.SPACE, id: "s1" };
+/** Whether the person is in the space: they are once they stand in it, not at the press. */
+let inside = true;
 let client: QueryClient;
 const asked = (children: ReactNode) => () => (
   <QueryClientProvider client={client}>{children}</QueryClientProvider>
 );
 beforeEach(() => {
+  inside = true;
   client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
   useSessionStore.setState({ state: { status: "signedIn" } as never });
   jest.mocked(api).mockReturnValue({
@@ -41,8 +45,10 @@ beforeEach(() => {
         create(roomInvites.PreviewRoomInviteResponseSchema, {
           kind: RoomKind.SPACE,
           title: "放課後",
-          room: { kind: RoomKind.SPACE, id: "s1" },
+          room: inside ? space : undefined,
         }),
+      joinRoomByInvite: async () =>
+        create(roomInvites.JoinRoomByInviteResponseSchema, { room: space }),
     }),
   } as never);
 });
@@ -88,4 +94,21 @@ it.each([
   await fireEvent.press(screen.getByText("yes"));
   expect(getPathname()).toBe("/map");
   expect(router.canGoBack()).toBe(false);
+});
+
+it("says at the invitation to a space whether they are in it, each time they are back", async () => {
+  inside = false;
+  await renderApp({
+    "(app)/(pages)/room-invite/[code]": asked(<RoomInviteScreen code="abc" />),
+    "(app)/spaces/[id]": page("a space"),
+  });
+  await follow("tokuly://room-invite/abc");
+  await fireEvent.press(await screen.findByTestId("invitation-join"));
+  await screen.findByText("a space");
+  inside = true;
+  await act(async () => router.back());
+  await fireEvent.press(await screen.findByTestId("invitation-open"));
+  inside = false;
+  await act(async () => router.back());
+  expect(await screen.findByTestId("invitation-join")).toBeOnTheScreen();
 });
