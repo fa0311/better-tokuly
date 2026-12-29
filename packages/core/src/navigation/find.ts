@@ -127,18 +127,32 @@ function folded(text: string): string {
     .trim();
 }
 
+const foldedNames = new Map<string, string>();
+
+/** A name or a word of the lists, folded once: every letter typed is compared with all of them. */
+function foldedName(name: string): string {
+  let known = foldedNames.get(name);
+  if (known === undefined) {
+    known = folded(name);
+    foldedNames.set(name, known);
+  }
+  return known;
+}
+
 /** Written with spaces between its words: a match starts at a word, "in" is not in "clips in". */
 const SPACED = /^[\p{Script=Latin}\p{Number}\p{Punctuation}\s]+$/u;
 
-/** How well a name or a word answers a query: 0 is the word itself, `undefined` not at all. */
-function closeness(word: string, query: string): number | undefined {
-  if (word === query) return 0;
-  if (word.startsWith(query)) return 1;
+/** How well a name or a word answers `query`: 0 is the word itself, `undefined` not at all. */
+function answering(query: string): (word: string) => number | undefined {
   // One letter starts many words and is inside nearly all of them.
-  if ([...query].length < 2) return undefined;
-  return (SPACED.test(query) ? ` ${word}`.includes(` ${query}`) : word.includes(query))
-    ? 2
-    : undefined;
+  const inside = [...query].length > 1;
+  const spaced = SPACED.test(query);
+  return (word) => {
+    if (word === query) return 0;
+    if (word.startsWith(query)) return 1;
+    if (!inside) return undefined;
+    return (spaced ? ` ${word}`.includes(` ${query}`) : word.includes(query)) ? 2 : undefined;
+  };
 }
 
 /** A name counts more than another word for it, and both more than the line under it. */
@@ -158,15 +172,16 @@ export function findInApp<Entry extends Findable>(
 ): Entry[] {
   const query = folded(text);
   if (!query) return [];
+  const closeness = answering(query);
   const rank = (entry: Entry): number | undefined => {
     const ranks = [
       ...[entry.label, ...(entry.alsoNamed ?? [])].map(
-        (key) => [NAME, closeness(folded(translate(key)), query)] as const,
+        (key) => [NAME, closeness(foldedName(translate(key)))] as const,
       ),
       ...Object.values(entry.keywords)
         .flat()
-        .map((word) => [KEYWORD, closeness(folded(word), query)] as const),
-      [HINT, entry.hint && closeness(folded(translate(entry.hint)), query)] as const,
+        .map((word) => [KEYWORD, closeness(foldedName(word))] as const),
+      [HINT, entry.hint && closeness(foldedName(translate(entry.hint)))] as const,
     ].flatMap(([weight, close]) =>
       typeof close === "number" ? [weight === HINT ? HINT : close * 2 + weight] : [],
     );
