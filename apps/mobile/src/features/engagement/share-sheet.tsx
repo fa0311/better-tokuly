@@ -4,6 +4,7 @@ import {
   embedCode,
   engagementKeys,
   LINK_SURFACES,
+  SHARE_LABELS,
   SHARE_TARGET,
   type SharedKind,
   type ShareSurface,
@@ -12,17 +13,10 @@ import {
   subjectTypeKey,
 } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
+import { SHARE_ICON_SHAPES } from "@tokuly/core/engagement/share-icons";
+import { drawn } from "@tokuly/core/icons";
 import { router } from "expo-router";
-import {
-  CodeXml,
-  GalleryVerticalEnd,
-  Link2,
-  type LucideIcon,
-  MessagesSquare,
-  PenLine,
-  Send,
-  Upload,
-} from "lucide-react-native";
+import { createLucideIcon } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share } from "react-native";
@@ -54,25 +48,7 @@ export interface ShareSheet {
   sheet: ReactNode;
 }
 
-const ICONS: Record<ShareSurface, LucideIcon> = {
-  chat: Send,
-  note: PenLine,
-  story: GalleryVerticalEnd,
-  thread: MessagesSquare,
-  copy: Link2,
-  embed: CodeXml,
-  system: Upload,
-};
-
-const LABELS = {
-  chat: "share.chat",
-  note: "share.note",
-  story: "share.story",
-  thread: "share.thread",
-  copy: "share.copy",
-  embed: "share.embed",
-  system: "share.other",
-} as const satisfies Record<ShareSurface, string>;
+const ICONS = drawn(createLucideIcon, SHARE_ICON_SHAPES);
 
 const query = (params: Record<string, string | undefined>) =>
   Object.entries(params)
@@ -109,7 +85,7 @@ function useWaysSheet(
     const Icon = ICONS[surface];
     return {
       key: surface,
-      label: t(LABELS[surface]),
+      label: t(SHARE_LABELS[surface]),
       icon: <Icon size={20} color={colors.ink} />,
       onPress: () =>
         void share(surface).catch((error: unknown) => {

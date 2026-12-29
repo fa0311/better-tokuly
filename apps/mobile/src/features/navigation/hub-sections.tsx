@@ -1,4 +1,5 @@
 import type { HubEntry } from "@tokuly/core/navigation";
+import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -7,7 +8,7 @@ import { sticker, useTheme } from "#/lib/theme";
 import { useBadges } from "#/seams/badges";
 import { HUB } from "#/seams/hub";
 import { hrefOf } from "./destinations";
-import { NAV_ICONS, TINT_CLASS } from "./nav-icon";
+import { NAV_ICONS } from "./nav-icon";
 
 /**
  * The hub: the entries of `@tokuly/core/navigation` in their titled sections, as tiles two

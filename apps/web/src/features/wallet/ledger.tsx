@@ -1,22 +1,16 @@
 import { Link } from "@tanstack/react-router";
-import { toDate, toMillis, wallet } from "@tokuly/api";
+import { toDate, toMillis, type wallet } from "@tokuly/api";
 import { groupByDay } from "@tokuly/core/format";
-import { daysAgo, parseMemo } from "@tokuly/core/wallet";
+import { drawn } from "@tokuly/core/icons";
+import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import {
-  ArrowLeftRight,
-  CircleDollarSign,
-  Gift,
-  Landmark,
-  LayoutGrid,
-  type LucideIcon,
-  Package,
-  Radio,
-  ShoppingBag,
-  ShoppingCart,
-  Smile,
-  Undo2,
-  Wrench,
-} from "lucide-react";
+  daysAgo,
+  ENTRY_ICON_SHAPES,
+  entryKindKey,
+  entryLook,
+  parseMemo,
+} from "@tokuly/core/wallet";
+import { createLucideIcon } from "lucide-react";
 import { useState } from "react";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -30,43 +24,7 @@ import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { StatusChip } from "./parts";
 
-/** The icon and colour of a movement: by what it was for when we know it, by its kind otherwise. */
-function entryVisual(entry: wallet.LedgerEntry): { icon: LucideIcon; tint: string } {
-  const topic = entry.reason.split(".")[0];
-  if (entry.kind === wallet.EntryKind.REFUND) return { icon: Undo2, tint: "bg-coral" };
-  if (topic === "purchase") return { icon: ShoppingBag, tint: "bg-lime" };
-  if (topic === "daily_bonus") return { icon: Gift, tint: "bg-sun" };
-  if (topic === "live") return { icon: Radio, tint: "bg-pink" };
-  if (topic === "geo") return { icon: Package, tint: "bg-lime" };
-  if (topic === "stamp") return { icon: Smile, tint: "bg-sky" };
-  if (topic === "payout") return { icon: Landmark, tint: "bg-mint" };
-  if (topic === "dev") return { icon: LayoutGrid, tint: "bg-sky" };
-  if (entry.kind === wallet.EntryKind.ADJUSTMENT)
-    return { icon: Wrench, tint: "bg-surface-3 text-ink" };
-  if (entry.kind === wallet.EntryKind.TRANSFER) return { icon: ArrowLeftRight, tint: "bg-pink" };
-  if (entry.kind === wallet.EntryKind.SPEND) return { icon: ShoppingCart, tint: "bg-sky" };
-  return { icon: CircleDollarSign, tint: "bg-sun" };
-}
-
-/** i18n key of the word for an entry's kind; a transfer reads differently for its two sides. */
-function kindKey(entry: wallet.LedgerEntry): string {
-  switch (entry.kind) {
-    case wallet.EntryKind.GRANT:
-      return "kind.grant";
-    case wallet.EntryKind.SPEND:
-      return "kind.spend";
-    case wallet.EntryKind.TRANSFER:
-      return entry.coinsDelta < 0n ? "kind.sent" : "kind.received";
-    case wallet.EntryKind.REFUND:
-      return "kind.refund";
-    case wallet.EntryKind.PAYOUT:
-      return "kind.payout";
-    case wallet.EntryKind.ADJUSTMENT:
-      return "kind.adjustment";
-    default:
-      return "kind.other";
-  }
-}
+const ENTRY_ICONS = drawn(createLucideIcon, ENTRY_ICON_SHAPES);
 
 /** A signed amount; gains sit on a lime pill so they stand out without relying on colour alone. */
 function Delta({ amount }: { amount: bigint }) {
@@ -90,7 +48,8 @@ export function LedgerRow({
   onOpen(): void;
 }) {
   const { t, i18n } = useTranslation("wallet");
-  const { icon: Icon, tint } = entryVisual(entry);
+  const { icon, tint } = entryLook(entry);
+  const Icon = ENTRY_ICONS[icon];
   const created = toDate(entry.createdAt);
   const time =
     when === "age"
@@ -103,8 +62,8 @@ export function LedgerRow({
       leading={
         <span
           className={cn(
-            "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink text-[#17122b]",
-            tint,
+            "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink ",
+            tint === "plain" ? "bg-surface-3 text-ink" : `${TINT_CLASS[tint]} text-[#17122b]`,
           )}
         >
           <Icon className="size-5" />
@@ -112,7 +71,7 @@ export function LedgerRow({
       }
       title={
         <span className={cn(entry.refunded && "text-ink-soft line-through")}>
-          {entry.description || t(kindKey(entry))}
+          {entry.description || t(entryKindKey(entry))}
         </span>
       }
       twoLines
@@ -127,7 +86,7 @@ export function LedgerRow({
               </span>
             </>
           ) : (
-            <span className="truncate">{t(kindKey(entry))}</span>
+            <span className="truncate">{t(entryKindKey(entry))}</span>
           )}
           <span aria-hidden>·</span>
           <span className="shrink-0">{time}</span>
@@ -177,8 +136,8 @@ function EntryDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={entry.description || t(kindKey(entry))}
-      description={t(kindKey(entry))}
+      title={entry.description || t(entryKindKey(entry))}
+      description={t(entryKindKey(entry))}
     >
       <Facts>
         {entry.coinsDelta !== 0n && (

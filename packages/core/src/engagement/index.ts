@@ -46,6 +46,7 @@ export { readSavedKind, SAVED_KINDS, type SavedKind } from "./saved-kinds";
 export {
   embedCode,
   LINK_SURFACES,
+  SHARE_LABELS,
   SHARE_SURFACES,
   SHARE_TARGET,
   type SharedKind,

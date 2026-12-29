@@ -25,10 +25,8 @@
         "FormControl",
         "hook",
         "ICONS",
-        "NAV_ICONS",
         "refuseFields",
         "showRefusal",
-        "TINT_CLASS",
         "TONE",
         "useAccountLocked",
         "useFieldError",
@@ -53,8 +51,6 @@
       ],
       "engagement": [
         "asCatalogEmoji",
-        "ICONS",
-        "LABELS",
         "useCardTopic",
         "useJustMade",
         "useLinkCardLive",
@@ -64,7 +60,6 @@
         "useReason"
       ],
       "friends": [
-        "CIRCLE_COLORS",
         "LISTS",
         "REASONS",
         "useCircleName",
@@ -137,7 +132,6 @@
         "deleteNote",
         "EMPTY",
         "FILTERS",
-        "HIGHLIGHT_EMOJI",
         "linkText",
         "noteAge",
         "noteSubject",
@@ -162,7 +156,7 @@
         "useSetVisibility",
         "useThread"
       ],
-      "notifications": ["formatUntil", "useInbox", "useNow", "usePreferences"],
+      "notifications": ["useInbox", "useNow", "usePreferences"],
       "plans": [
         "FILTERS",
         "ORDER",
@@ -183,7 +177,7 @@
       "school": ["FILTERS", "PERIODS", "STYLE", "useAssignments", "useTerm"],
       "seams": ["forgetUser"],
       "search": ["useHistoryActions", "useInApp"],
-      "settings": ["CATEGORIES", "changesOf", "useBirthdate", "useFormatDistance", "useOnTheMap"],
+      "settings": ["changesOf", "useBirthdate", "useFormatDistance", "useOnTheMap"],
       "shorts": ["reportStay", "useReport", "useShort", "useSound"],
       "stories": [
         "refreshHighlights",
@@ -203,7 +197,7 @@
         "useReplacedFile",
         "useVideo"
       ],
-      "wallet": ["ACCOUNTS", "kindKey", "providerName", "useNow"]
+      "wallet": ["ACCOUNTS", "providerName", "useNow"]
     }
   },
   {
