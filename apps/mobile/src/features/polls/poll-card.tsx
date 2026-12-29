@@ -50,8 +50,11 @@ export function PollCard({
   className = "",
 }: {
   poll: PollView;
-  /** Sends the vote (no choice: takes it back) and stores what came back; left out for who may not vote. */
-  vote?(choices: number[]): Promise<unknown>;
+  /**
+   * Sends the vote (no choice: takes it back) and stores what came back: `true` when it was taken for the person still
+   * here. A refusal is thrown, and the card says it. Left out for who may not vote.
+   */
+  vote?(choices: number[]): Promise<boolean>;
   /** Ends the poll, or asks first; left out for who may not. */
   end?(): unknown;
   /** Where the place words its refusals. */
@@ -109,8 +112,8 @@ export function PollCard({
   };
   const send = (what: "vote" | "retract", choices: number[]) =>
     run(what, async () => {
-      await vote?.(choices);
-      say(POLLS_ANSWERS, what === "vote" ? "card.voted" : "card.retracted");
+      if (await vote?.(choices))
+        say(POLLS_ANSWERS, what === "vote" ? "card.voted" : "card.retracted");
     });
   const press = (index: number) => {
     if (poll.multiple) setPicks(togglePick(poll, picks, index));

@@ -28,11 +28,12 @@ function askToBeFriends(from, to) {
   call("tokuly.social.v1.FriendService/SendFriendRequest", request, from.token);
 }
 
-// `me` (who the app signs in as). Three friends made here have the first missions done before the app
-// is opened: what it says of those would lie over the buttons the flow presses.
+// `me` (who the app signs in as). Six friends made here have the first missions, the badge of the fifth friend
+// and the level that comes with it done before the app is opened, and the next ones are out of reach: what the
+// app says of those would lie in front of the toast the flow swipes and presses.
 const me = signUp("me");
 output.me = me.handle;
-for (let i = 0; i < 3; i++) {
+for (let i = 0; i < 6; i++) {
   const friend = signUp("fr");
   askToBeFriends(friend, me);
   askToBeFriends(me, friend); // asking back accepts

@@ -309,7 +309,17 @@ function Frame({
   useEffect(() => {
     const element = frame.current;
     if (!element || misnamed || reloads < 0) return;
-    return listenToFrame(element, (id, call) => latest.current(calls.asked(id, call)));
+    let told = false;
+    return listenToFrame(
+      element,
+      (id, call) => latest.current(calls.asked(id, call)),
+      (code) => {
+        // Its page shows whatever it makes of the refusal: Tokuly says once what is wrong.
+        if (code !== "PROTOCOL_MISMATCH" || told) return;
+        told = true;
+        say(MINIAPPS_ANSWERS, "mismatch");
+      },
+    );
   }, [misnamed, reloads, calls]);
 
   function askFor(asked: Asked, wanted: string) {

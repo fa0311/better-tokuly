@@ -1,11 +1,12 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type live, toMillis } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { liveQueries } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { LoadFailed } from "#/components/load-failed";
 import { LoadMore } from "#/components/load-more";
-import { useAccountTimeZone } from "#/lib/account";
+import { useAccountTimeZone, useFormatMoment } from "#/lib/account";
 import { giftClient } from "#/lib/api";
 
 /**
@@ -17,18 +18,17 @@ import { giftClient } from "#/lib/api";
 export function GiftsPane({ channelId, streamId = "" }: { channelId: string; streamId?: string }) {
   const { t, i18n } = useTranslation("live");
   const timeZone = useAccountTimeZone();
+  const moment = useFormatMoment();
   const query = useInfiniteQuery(liveQueries.receivedGifts(giftClient, channelId, streamId));
   const gifts = query.data?.pages.flatMap((page) => page.gifts) ?? [];
   const first = query.data?.pages[0];
   const count = (value: bigint) => formatCount(i18n.language, value);
-  const time = (gift: live.Gift) =>
-    gift.createdAt
-      ? new Date(toMillis(gift.createdAt)).toLocaleString(i18n.language, {
-          dateStyle: streamId ? undefined : "short",
-          timeStyle: "short",
-          timeZone,
-        })
-      : "";
+  // Of one stream the hour says enough.
+  const time = ({ createdAt }: live.Gift) => {
+    if (!createdAt) return "";
+    const ms = toMillis(createdAt);
+    return streamId ? formatDate(i18n.language, ms, "time", timeZone) : moment(ms);
+  };
   if (query.isPending) return <div className="m-3 h-24 animate-pulse rounded-2xl bg-surface-2" />;
   if (query.isLoadingError)
     return (

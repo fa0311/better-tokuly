@@ -18,6 +18,7 @@ import {
   PASSWORD,
   restOnToast,
   rpc,
+  shareHere,
   shareLocation,
   test,
 } from "./support";
@@ -70,18 +71,6 @@ async function seenLocation(
 async function openMap(page: Page, path = "/map") {
   await page.goto(path);
   await shareHere(page);
-}
-
-/**
- * Says yes to sharing when the account has not decided in this browser yet
- * (every fresh account is asked once), then waits for the own pin.
- */
-async function shareHere(page: Page) {
-  const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
-  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
-  if (await turnOn.isVisible()) await turnOn.click();
-  await expect(pin).toBeVisible({ timeout: 30_000 });
 }
 
 /**
@@ -729,6 +718,24 @@ test("a friend's stamp is called by its name, and flies under what the map says"
   await befriend(request, me, pack.creator);
   await openMap(page);
   const said = page.getByTestId("effect-reaction");
+  // Watched from before the first is thrown: how far under the words each frame's highest one is.
+  const under = await page.evaluateHandle(() => {
+    const seen = { highest: Number.POSITIVE_INFINITY };
+    const look = () => {
+      const words = document.querySelector('[data-testid="effect-reaction"]');
+      for (const glyph of document.querySelectorAll('span[style*="will-change"]')) {
+        // Where it is well to be seen: its two ends fade.
+        if (words && Number(getComputedStyle(glyph).opacity) > 0.5)
+          seen.highest = Math.min(
+            seen.highest,
+            glyph.getBoundingClientRect().top - words.getBoundingClientRect().bottom,
+          );
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+    return seen;
+  });
   // The realtime connection may still be coming up: send until one arrives live.
   await expect(async () => {
     await rpc(
@@ -744,21 +751,10 @@ test("a friend's stamp is called by its name, and flies under what the map says"
     );
     await expect(said.first()).toContainText(`${pack.name}1`, { timeout: 4000 });
   }).toPass({ timeout: 30_000 });
-  const highest = await said.first().evaluate(async (pill) => {
-    const words = pill.getBoundingClientRect().bottom;
-    let top = Number.POSITIVE_INFINITY;
-    for (const end = performance.now() + 2_000; performance.now() < end; ) {
-      for (const glyph of document.querySelectorAll('span[style*="will-change"]')) {
-        // Where it is well to be seen: its two ends fade.
-        if (Number(getComputedStyle(glyph).opacity) > 0.5)
-          top = Math.min(top, glyph.getBoundingClientRect().top - words);
-      }
-      await new Promise(requestAnimationFrame);
-    }
-    return top;
-  });
+  await expect(page.locator('span[style*="will-change"]')).toHaveCount(0);
+  const { highest } = await under.jsonValue();
   expect(highest).toBeLessThan(Number.POSITIVE_INFINITY);
-  expect(highest).toBeGreaterThan(-8);
+  expect(highest).toBeGreaterThanOrEqual(0);
 });
 
 test("a knock is said once: by the open map, and by a toast on another page", async ({

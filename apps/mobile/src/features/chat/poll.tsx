@@ -27,9 +27,10 @@ export function MessagePoll({
 }) {
   const queryClient = useQueryClient();
   const { id: messageId, conversationId } = message;
-  const store = (answer: { poll?: common.Poll } | undefined) => {
-    if (answer)
-      storePoll(queryClient, conversationId, { messageId, poll: answer.poll, yours: true });
+  const store = (answer: { poll?: common.Poll } | undefined): boolean => {
+    if (!answer) return false;
+    storePoll(queryClient, conversationId, { messageId, poll: answer.poll, yours: true });
+    return true;
   };
   return (
     <PollCard

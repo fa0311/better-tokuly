@@ -5,7 +5,7 @@ import { formatClock, formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { LoadFailed } from "#/components/load-failed";
 import { LoadMore } from "#/components/load-more";
-import { useAccountTimeZone } from "#/lib/account";
+import { useFormatMoment } from "#/lib/account";
 import { analyticsClient } from "#/lib/api";
 import { GiftsPane } from "../audience/gifts-pane";
 
@@ -64,7 +64,7 @@ function Reports({
   onOpen(streamId: string): void;
 }) {
   const { t, i18n } = useTranslation("live");
-  const timeZone = useAccountTimeZone();
+  const moment = useFormatMoment();
   const count = (value: bigint) => formatCount(i18n.language, value);
   const columns = [
     [t("studio.report.duration"), (row) => formatClock(Number(row.durationSeconds))],
@@ -105,12 +105,7 @@ function Reports({
                 >
                   <span className="line-clamp-2 min-w-32 font-black">{report.stream?.title}</span>
                   <span className="text-xs font-bold text-ink-faint tabular-nums">
-                    {report.stream?.startedAt &&
-                      new Date(toMillis(report.stream.startedAt)).toLocaleString(i18n.language, {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                        timeZone,
-                      })}
+                    {report.stream?.startedAt && moment(toMillis(report.stream.startedAt))}
                   </span>
                 </button>
               </td>

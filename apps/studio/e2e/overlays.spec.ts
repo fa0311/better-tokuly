@@ -17,7 +17,7 @@ test("a streamer adds an OBS widget, copies its URL and sees a test alert in its
 
   await page.getByRole("button", { name: "OBSオーバーレイ" }).click();
   await expect(page.getByText("ウィジェットはまだないよ")).toBeVisible();
-  await page.getByRole("button", { name: "ウィジェットを追加" }).click();
+  await page.getByRole("button", { name: "追加", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: /アラート/ }).click();
   await dialog.getByRole("button", { name: "追加する" }).click();

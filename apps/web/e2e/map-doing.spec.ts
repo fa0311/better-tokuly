@@ -7,6 +7,7 @@ import {
   createSharingAccount,
   expect,
   rpc,
+  shareHere,
   shareLocation,
   test,
 } from "./support";
@@ -112,10 +113,7 @@ test("friends in a room are joined on the map, a song stands on its listener's p
   );
 
   await page.goto("/map");
-  const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
-  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
-  if (await turnOn.isVisible()) await turnOn.click();
+  await shareHere(page);
   const drawn = page.getByTestId("happening");
   await expect(drawn.filter({ hasText: "夜ふかしラジオ" })).toHaveCount(2, { timeout: 30_000 });
   const song = drawn.filter({ hasText: "ライラック / Mrs. GREEN APPLE" });

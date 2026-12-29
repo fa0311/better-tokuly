@@ -206,7 +206,11 @@ export function useHideRenotes(): (userId: string) => Promise<void> {
   };
 }
 
-/** Votes in a note's poll (votes are final and private); the poll as the server then shows it replaces the card's. */
+/**
+ * Votes in a note's poll (votes are final and private); the poll as the server then shows it
+ * replaces the card's. `true` when the vote was taken for the person still here; why it was
+ * refused is thrown.
+ */
 export function useVote(): (
   note: notes.Note,
   poll: notes.Poll,
@@ -218,8 +222,8 @@ export function useVote(): (
     if (!answer) return false;
     const { poll, refused } = answer;
     if (poll) patchNote(queryClient, note.id, (current) => ({ ...current, poll }));
-    if (refused) fail(refused);
-    return !refused;
+    if (refused) throw refused;
+    return true;
   };
 }
 

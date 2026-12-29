@@ -7,6 +7,7 @@ import {
   createSharingAccount,
   expect,
   rpc,
+  shareHere,
   shareLocation,
   signInAs,
   test,
@@ -35,11 +36,7 @@ const report = (
 /** Opens the map with the browser's own position on it: a fresh account is asked once. */
 async function openMap(page: Page, path = "/map") {
   await page.goto(path);
-  const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
-  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
-  if (await turnOn.isVisible()) await turnOn.click();
-  await expect(pin).toBeVisible({ timeout: 30_000 });
+  await shareHere(page);
 }
 
 /** Two friends of mine side by side for four minutes (the server wants two). */

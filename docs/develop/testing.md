@@ -164,6 +164,7 @@ real stack. With an emulator and the Compose stack:
 
 ```sh
 EXPO_PUBLIC_TOKULY_URL=http://10.0.2.2 pnpm --filter @tokuly/mobile android --variant release
+tools/ci/flow-world.sh http://localhost                           # once: what no flow can make itself
 pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts run on the host
 ```
 
@@ -203,9 +204,13 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   `tools/ci/native-stack.sh` and `dev.sh`'s `api` and `api-here`. A flow that needs a server of its own on the host
   (`checked`, `map-echo`, `miniapps`, `news` and the like) has the tag `stand-in`: a run of them all leaves it out
   (`maestro/config.yaml`, `maestro-shards.py`), and it is run by name with what its header says.
+- What a flow needs and its script cannot make (a script sends text, no file) is on every server flows run against:
+  `tools/ci/flow-world.sh <origin>` makes it, a video everybody may see, on a new Compose stack, in `e2e.yml` and in
+  `ios-e2e.yml`. No flow has another way through where it is missing: the flow's script asks for it first and fails
+  with that line.
 - What a flow cannot do is covered by component tests: the emulator has no camera (pictures are
-  put in its library; the camera screen has a component test), and a flow's script cannot upload
-  a video (playback is a component test of the watch screen).
+  put in its library; the camera screen has a component test), and a script cannot upload a video of the
+  flow's own (playback is a component test of the watch screen).
 
 ## Under a Japanese name
 
@@ -388,7 +393,7 @@ repository; jobs stay isolated per runner.
   candidate branch `rc/<version>` starts them ([`agents/release.md`](../agents/release.md)).
 - The SDK workflows (`sdk-*.yml`, and `ci.yml`'s SDK jobs with `-f sdk=true`) run by hand only: the SDKs follow
   the API only when the owner asks ([`sdk/README.md`](../../sdk/README.md)), so on any other run they are red.
-- `tools/ci/` holds what the workflows run, each documented in its header: `smoke.sh`,
+- `tools/ci/` holds what the workflows run, each documented in its header: `smoke.sh`, `flow-world.sh` (both call the API through `api.sh`),
   `stack-up.sh`, `backup-roundtrip.sh`, `migrations-upgrade.sh`, `previous-release.sh`,
   `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh` (with `test-seconds.tsv`),
   `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py` (tested by `domain-boundaries-test.py`), `test-modules.sh`, `migration-numbers.sh`, `backend-image-files.py`, `unified-features.sh`, `proto-reasons.py`, `api-version.py` (tested by `api-version-test.py`), `doc-links.py`, `npx-versions.sh`,

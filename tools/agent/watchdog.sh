@@ -28,7 +28,7 @@ since=$(cat "$state" 2>/dev/null || true)
 case "$(uname -s)" in
   Linux)
     echo "== env-check"
-    "$script_dir/machine/env-check.sh" | grep -E 'FAIL|disk free' || true
+    "$script_dir/machine/env-check.sh" | grep -E 'FAIL|disk free|shared web answers' || true
     ;;
   Darwin)
     echo "== macOS"
@@ -85,6 +85,13 @@ fi
 memlog=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/memguard.log
 if [ -f "$memlog" ]; then
   kills=$(awk -v since="$(hours_ago 1 '%F %T')" '($1 " " $2) >= since && /: stopping compiler/' "$memlog" | wc -l)
+  # What it stopped of a checkout's own does not come back by itself, and a machine that was short with nothing
+  # to stop slows until something hangs (the emulator ends itself then; the shared servers come back).
+  awk -v since="$(hours_ago 1 '%F %T')" '($1 " " $2) >= since && /: stopping extra web server|: nothing left that may be stopped/ {
+      what = /extra web server/ ? "server" : "short"; line[what] = $0; n[what]++ }
+    END {
+      if (n["server"]) print "memguard stopped " n["server"] " server(s) of checkouts in the last hour, to be started again there (dev.sh web-build-here or web-here): " line["server"]
+      if (n["short"]) print "FAIL memory was short for " n["short"] " minute(s) in the last hour with nothing to stop: make the largest smaller: " line["short"] }' "$memlog"
   [ "$kills" -gt 0 ] && echo "FAIL memguard killed $kills builds in the last hour: agents are fighting over memory (docs/agents/environments/linux.md)"
 fi
 

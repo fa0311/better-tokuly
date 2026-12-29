@@ -390,7 +390,8 @@ whole number and comes back unchanged. Methods live under `tokuly/`, so another 
 in the same page is not mistaken for the bridge. Messages that are not requests of the bridge,
 notifications (no `id`) and batches are ignored, not answered. `tokuly/hello` carries
 `{ protocol: 2 }`, the version of the bridge the SDK speaks; a host that speaks another refuses it
-with `PROTOCOL_MISMATCH`, so an old SDK and a new host fail at the first message, in words. A new method does not
+with `PROTOCOL_MISMATCH`, so an old SDK and a new host fail at the first message, in words. The person is told too, once
+each time the mini app is loaded: a toast says that it is made for another version of Tokuly. Its page stays. A new method does not
 raise the version: a host without it answers `UNKNOWN_METHOD`, and the mini apps that do not use it go on.
 
 | Method (under `tokuly/`) | Needs | Result |

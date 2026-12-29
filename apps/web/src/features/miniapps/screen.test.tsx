@@ -12,6 +12,7 @@ import { type Call, type Id, readResponse, requestOf } from "@tokuly/miniapp/pro
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createI18n } from "#/lib/i18n";
 import { dev } from "./api";
@@ -32,6 +33,10 @@ vi.mock("#/stores/session", async (original) => ({
   useGuest: () => false,
 }));
 vi.mock("#/features/engagement", () => ({ ReportDialog: () => null }));
+vi.mock("sonner", async (original) => {
+  const sonner = await original<typeof import("sonner")>();
+  return { ...sonner, toast: Object.assign(vi.fn(), sonner.toast, { error: vi.fn() }) };
+});
 
 const ORIGIN = "https://warikan.example";
 const PAY = {
@@ -289,4 +294,26 @@ it("declines in a call that outlives the page when the person leaves", async () 
   await act(async () => window.dispatchEvent(new Event("pagehide")));
   expect(left).toHaveLength(1);
   expect(made("confirm")).toHaveLength(0);
+});
+
+it("says once that a mini app of another version cannot connect, and leaves its page as it is", async () => {
+  const failed = vi.mocked(toast.error).mockClear();
+  serve();
+  await open();
+  await act(async () => {
+    for (const id of ["1", "2"])
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { jsonrpc: "2.0", id, method: "tokuly/hello", params: { protocol: 1 } },
+          source: frame().contentWindow,
+          origin: "null",
+        }),
+      );
+  });
+  await until(() => expect(failed).toHaveBeenCalled());
+  expect(failed.mock.calls.map(([words]) => words)).toEqual([
+    "このミニアプリは、ちがうバージョンのTokuly向けだから、つながらないよ",
+  ]);
+  expect([refusalOf("1"), refusalOf("2")]).toEqual(["PROTOCOL_MISMATCH", "PROTOCOL_MISMATCH"]);
+  expect(frame()).not.toBeNull();
 });

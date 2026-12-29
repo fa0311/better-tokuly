@@ -4,6 +4,7 @@ import {
   createContext,
   forwardRef,
   type ReactNode,
+  type RefObject,
   useContext,
   useEffect,
   useId,
@@ -18,6 +19,7 @@ import { NativeSheet } from "#/components/native-sheet";
 import { SheetTexts, type TypedTexts } from "#/components/sheet-text";
 import { OnNoScreen } from "#/components/stands-on-top";
 import { WindowToaster } from "#/components/toast";
+import { useClosedByLink } from "#/lib/followed-link";
 import i18n from "#/lib/i18n";
 import { sheetHeight, useLayout } from "#/lib/layout";
 import { useScreenInFront } from "#/lib/screen-in-front";
@@ -85,7 +87,9 @@ export function ModalSheetHost({
  * the screen closes itself (a cancel button, a save that went through) closes without a question.
  *
  * It is up only while its screen is in front: a link that opens another screen over it puts it
- * away, and it is back, as it was, when that screen is.
+ * away, and it is back, as it was, when that screen is. A link that leads to the screen it is over, or
+ * any link where it is of no screen (what the layouts hold: the create sheets, `confirm()`), closes it
+ * as the person would (`#/lib/followed-link`): the page that was asked for shows.
  *
  * It is drawn at `SheetHost` (in a modal, at its `ModalSheetHost`), not where
  * it is written: a sheet opened from a list row would otherwise sit inside
@@ -125,13 +129,16 @@ const OpenSheet = forwardRef<SheetRef, SheetProps & { onClosed(): void }>(
     const stage = useContext(StageTheme);
     const host = useContext(ModalHostName);
     const inFront = useScreenInFront();
+    // Out here: the portal it is drawn through is in no screen.
+    const leave = useRef(() => {});
+    useClosedByLink(props.visible && (props.dismissible ?? true), () => leave.current());
     // The host draws every sheet in one list, and keys none of them: this key keeps each sheet
     // itself (and what is typed in it) when one before it goes, as a row leaving a list does.
     return (
       <Portal name={`sheet${name}`} hostName={host}>
         <AccountThemes.Provider key={name} value={themes}>
           <StageTheme.Provider value={stage}>
-            <SheetBody {...props} ref={ref} inFront={inFront} />
+            <SheetBody {...props} ref={ref} inFront={inFront} leave={leave} />
           </StageTheme.Provider>
         </AccountThemes.Provider>
       </Portal>
@@ -139,93 +146,102 @@ const OpenSheet = forwardRef<SheetRef, SheetProps & { onClosed(): void }>(
   },
 );
 
-const SheetBody = forwardRef<SheetRef, SheetProps & { inFront: boolean; onClosed(): void }>(
-  function SheetBody(
-    { visible, inFront, onClose, onDismiss, onClosed, dismissible = true, testID, children },
-    ref,
-  ) {
-    const theme = useTheme();
-    const { height } = useWindowDimensions();
-    const { fold } = useLayout();
-    const top = useContext(SafeAreaInsetsContext)?.top ?? 0;
-    const keyboard = useKeyboardHeight();
-    const [typed] = useState<TypedTexts>(() => new Map());
-    /** Closed over words not sent: the question is on screen instead. */
-    const [asking, setAsking] = useState(false);
-    const shown = visible && inFront && !asking;
-    useAttention(visible && inFront);
-    const now = useRef({ visible, shown, onClose, onDismiss, onClosed });
-    now.current = { visible, shown, onClose, onDismiss, onClosed };
-    /** The platform's sheet is away but this one is not closed: it comes back. */
-    const aside = useRef(!shown);
-    const alive = useRef(true);
-    useEffect(() => {
-      alive.current = true;
-      return () => {
-        alive.current = false;
-      };
-    }, []);
+/** How a followed link closes it (`OpenSheet` hears the link, the body knows of the words). */
+type Leave = RefObject<() => void>;
 
-    const finish = () => {
-      aside.current = false;
-      try {
-        now.current.onDismiss?.();
-      } finally {
-        now.current.onClosed();
-      }
+const SheetBody = forwardRef<
+  SheetRef,
+  SheetProps & { inFront: boolean; leave: Leave; onClosed(): void }
+>(function SheetBody(
+  { visible, inFront, leave, onClose, onDismiss, onClosed, dismissible = true, testID, children },
+  ref,
+) {
+  const theme = useTheme();
+  const { height } = useWindowDimensions();
+  const { fold } = useLayout();
+  const top = useContext(SafeAreaInsetsContext)?.top ?? 0;
+  const keyboard = useKeyboardHeight();
+  const [typed] = useState<TypedTexts>(() => new Map());
+  /** Closed over words not sent: the question is on screen instead. */
+  const [asking, setAsking] = useState(false);
+  const shown = visible && inFront && !asking;
+  useAttention(visible && inFront);
+  const now = useRef({ visible, shown, onClose, onDismiss, onClosed });
+  now.current = { visible, shown, onClose, onDismiss, onClosed };
+  /** The platform's sheet is away but this one is not closed: it comes back. */
+  const aside = useRef(!shown);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
     };
-    const onFinish = useRef(finish);
-    onFinish.current = finish;
-    useEffect(() => {
-      if (shown) aside.current = false;
-      // Closed by its owner while it was away: the platform has nothing more to say.
-      else if (!visible && aside.current) onFinish.current();
-    }, [shown, visible]);
+  }, []);
 
-    const ask = async () => {
-      setAsking(true);
-      const discard = await confirm({
-        title: i18n.t("common:unsent.title"),
-        confirmLabel: i18n.t("common:unsent.discard"),
-        cancelLabel: i18n.t("common:unsent.keep"),
-        danger: true,
-      });
-      if (!alive.current) return;
-      setAsking(false);
-      if (!discard || !now.current.visible) return;
-      for (const putBack of [...typed.values()]) putBack();
-      now.current.onClose();
-    };
+  const finish = () => {
+    aside.current = false;
+    try {
+      now.current.onDismiss?.();
+    } finally {
+      now.current.onClosed();
+    }
+  };
+  const onFinish = useRef(finish);
+  onFinish.current = finish;
+  useEffect(() => {
+    if (shown) aside.current = false;
+    // Closed by its owner while it was away: the platform has nothing more to say.
+    else if (!visible && aside.current) onFinish.current();
+  }, [shown, visible]);
 
-    return (
-      <NativeSheet
-        ref={ref}
-        shown={shown}
-        dismissible={dismissible}
-        color={theme.colors.surface}
-        onClose={() => {
-          if (!now.current.visible) return;
-          if (!now.current.shown) aside.current = true;
-          else if (typed.size > 0) {
-            aside.current = true;
-            void ask();
-          } else now.current.onClose();
-        }}
-        onDismiss={() => {
-          if (!aside.current) finish();
-        }}
+  const ask = async () => {
+    setAsking(true);
+    const discard = await confirm({
+      title: i18n.t("common:unsent.title"),
+      confirmLabel: i18n.t("common:unsent.discard"),
+      cancelLabel: i18n.t("common:unsent.keep"),
+      danger: true,
+    });
+    if (!alive.current) return;
+    setAsking(false);
+    if (!discard || !now.current.visible) return;
+    for (const putBack of [...typed.values()]) putBack();
+    now.current.onClose();
+  };
+
+  leave.current = () => {
+    if (typed.size === 0) onClose();
+    else if (!asking) void ask();
+  };
+
+  return (
+    <NativeSheet
+      ref={ref}
+      shown={shown}
+      dismissible={dismissible}
+      color={theme.colors.surface}
+      onClose={() => {
+        if (!now.current.visible) return;
+        if (!now.current.shown) aside.current = true;
+        else if (typed.size > 0) {
+          aside.current = true;
+          void ask();
+        } else now.current.onClose();
+      }}
+      onDismiss={() => {
+        if (!aside.current) finish();
+      }}
+    >
+      <View
+        testID={testID}
+        className="bg-surface px-2 pb-3"
+        style={[theme.variables, { maxHeight: sheetHeight(height, top, keyboard, fold) }]}
       >
-        <View
-          testID={testID}
-          className="bg-surface px-2 pb-3"
-          style={[theme.variables, { maxHeight: sheetHeight(height, top, keyboard, fold) }]}
-        >
-          <OnNoScreen>
-            <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
-          </OnNoScreen>
-          <WindowToaster shown={shown} />
-        </View>
-      </NativeSheet>
-    );
-  },
-);
+        <OnNoScreen>
+          <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
+        </OnNoScreen>
+        <WindowToaster shown={shown} />
+      </View>
+    </NativeSheet>
+  );
+});

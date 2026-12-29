@@ -191,12 +191,16 @@ const howLong = (ms: number, factor: number) => ms * Math.max(0.6, factor);
 
 type Size = Pick<Flying, "size" | "pictureSize">;
 
+/** The most a client draws what flies larger than its size: at the top of its arc it swells. */
+const SWELLS = 1.3;
+
 /**
- * The highest the middle of what flies may be, all of it, however it is turned, under what is said at
- * the top of the map, which reaches down to `clear`. Whoever is not on the map throws from there.
+ * The highest the middle of what flies may be, all of it, swollen and however it is turned, under what
+ * is said at the top of the map, which reaches down to `clear`. Whoever is not on the map throws from
+ * there, and is thrown at there.
  */
 export const flightEdge = ({ size, pictureSize }: Size, clear: number): number =>
-  clear + Math.max(size, pictureSize) * 0.7;
+  clear + Math.max(size, pictureSize) * SWELLS * Math.SQRT1_2;
 
 /** How high the arc of what flies goes: `lift` over the higher of its two ends, no higher than its edge. */
 export const flightTop = (
@@ -206,6 +210,14 @@ export const flightTop = (
   lift: number,
   clear: number,
 ): number => Math.max(flightEdge(what, clear), Math.min(from.y, to.y) - 60 - lift);
+
+/** How high it lands, `aside` from its end: over the edge only where the person it goes to stands there. */
+export const flightLanding = (
+  what: Size,
+  to: { y: number },
+  aside: number,
+  clear: number,
+): number => Math.max(Math.min(to.y, flightEdge(what, clear)), to.y + aside);
 
 /** What flies from one place to another. */
 export interface Flying {

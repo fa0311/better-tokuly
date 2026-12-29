@@ -86,7 +86,7 @@ fi
 if servers_running; then
   for name in infra api web metro; do
     state=$(server_state "$name")
-    case "$state" in *" Ready "*) ok "shared $name answers (starts again since process-compose began: ${state##* })" ;;
+    case "$state" in *" Ready "*) ok "shared $name answers$([ "$name" != web ] || echo " on http://localhost:$P_WEB") (starts again since process-compose began: ${state##* })" ;;
       *) bad "shared $name does not answer: ${state:-process-compose says nothing} (logs/process-compose.log, dev.sh)" ;; esac
   done
 else bad "process-compose does not run: keepalive.sh starts it (logs/keepalive-start.log)"; fi

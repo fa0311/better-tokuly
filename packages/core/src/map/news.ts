@@ -1,4 +1,4 @@
-import { timestampMs } from "@bufbuild/protobuf/wkt";
+import { type Timestamp, timestampMs } from "@bufbuild/protobuf/wkt";
 import type { QueryClient } from "@tanstack/query-core";
 import { type common, geo, type social } from "@tokuly/api";
 import type { Words } from "../answers";
@@ -39,13 +39,37 @@ export const SAID_AS_NEWS = [
   "geo.sos_resolved",
 ] as const;
 
-/** A visit is told once the stay is sure, minutes after an alert for the same arrival, and says when it began. */
+/**
+ * A place alert and the visit it is about are one move, told twice: an alert as it happens, a visit
+ * once the stay is sure, minutes later, with when it began. A way out can come in either order.
+ */
 const SAME_MOVE_MS = 15 * 60_000;
+type Teller = "alert" | "visit";
 
-/** What place alerts said, and when that was: the visit they were about is not said again. */
-const saidByAlert = new WeakMap<QueryClient, Map<string, number>>();
-const moveOf = (userId: string | undefined, arrived: boolean, place: string) =>
-  JSON.stringify([userId, arrived, place]);
+/** The moves that were said, by who told them, each until the other has told it too. */
+const saidMoves = new WeakMap<QueryClient, Record<Teller, Map<string, number>>>();
+
+/** Whether this move is still to be said: not where the other teller said it just before. */
+function firstTold(
+  queryClient: QueryClient,
+  teller: Teller,
+  move: { userId: string | undefined; arrived: boolean; place: string; at: Timestamp | undefined },
+): boolean {
+  if (!move.at) return true;
+  const said = saidMoves.get(queryClient) ?? { alert: new Map(), visit: new Map() };
+  saidMoves.set(queryClient, said);
+  const key = JSON.stringify([move.userId, move.arrived, move.place]);
+  const at = timestampMs(move.at);
+  const other = said[teller === "alert" ? "visit" : "alert"];
+  const before = other.get(key);
+  if (before !== undefined && Math.abs(at - before) <= SAME_MOVE_MS) {
+    // The next time is a move of its own.
+    other.delete(key);
+    return false;
+  }
+  said[teller].set(key, at);
+  return true;
+}
 
 /**
  * A pushed `GeoEvent`: brings what the map has read in line with it, and gives
@@ -90,14 +114,8 @@ export function geoEventTold(
       if (!alert) return;
       const left = alert.trigger === geo.AlertTrigger.LEAVE;
       const place = alertPlaceName(alert, words);
-      const firedAt = event.value.firedAt;
-      if (firedAt) {
-        const said = saidByAlert.get(queryClient) ?? new Map<string, number>();
-        saidByAlert.set(
-          queryClient,
-          said.set(moveOf(alert.subject?.id, !left, place), timestampMs(firedAt)),
-        );
-      }
+      const move = { userId: alert.subject?.id, arrived: !left, place, at: event.value.firedAt };
+      if (!firstTold(queryClient, "alert", move)) return;
       return {
         tone: "told",
         icon: "📍",
@@ -123,9 +141,7 @@ export function geoEventTold(
       const name = friend && (friend.nickname || nameOf(friend.user));
       const place = placeLabel ? t(`place.${PLACE_LABEL_KEYS[placeLabel] ?? "custom"}`) : placeName;
       if (!name || !place) return;
-      const alerted = saidByAlert.get(queryClient)?.get(moveOf(userId, arrived, place));
-      if (alerted !== undefined && at && Math.abs(timestampMs(at) - alerted) <= SAME_MOVE_MS)
-        return;
+      if (!firstTold(queryClient, "visit", { userId, arrived, place, at })) return;
       return {
         tone: "told",
         icon: arrived ? "🏁" : "👋",

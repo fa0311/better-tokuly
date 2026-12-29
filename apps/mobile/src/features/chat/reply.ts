@@ -15,13 +15,14 @@ export async function replyInChat(
   queryClient: QueryClient,
   ownerId: string,
   { key, values }: ReturnType<typeof storyReply | typeof momentReply>,
-): Promise<void> {
+): Promise<boolean> {
   const account = currentAccount();
   if (!account) throw new AccountChanged();
   const { conversation } = await conversationClient().openDirect({ userId: ownerId });
   // The conversation is the replying account's: it is only written to while that account is in use.
   ensureActive(account);
-  if (!conversation) return;
+  if (!conversation) return false;
   queryClient.setQueryData(chatKeys.conversation(conversation.id), conversation, { updatedAt: 0 });
   send(queryClient, conversation.id, { text: i18n.t(key, values) });
+  return true;
 }

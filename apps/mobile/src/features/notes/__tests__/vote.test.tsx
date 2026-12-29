@@ -50,7 +50,8 @@ it("a poll whose choices changed is loaded again, and the vote is asked for anew
     choices: [1],
     choicesVersion: "1",
   });
-  expect(said).toHaveBeenCalledWith("選択肢が変わったよ。もう一度えらんでね");
+  // The refusal, and nothing of a vote that was not taken.
+  expect(jest.mocked(said).mock.calls).toEqual([["選択肢が変わったよ。もう一度えらんでね"]]);
 
   const cached = queryClient.getQueryData<notes.Note>(key);
   expect(cached?.poll).toEqual(now);

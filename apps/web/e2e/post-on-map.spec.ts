@@ -7,6 +7,7 @@ import {
   make,
   needsOwnOrigin,
   rpc,
+  shareHere,
   test,
 } from "./support";
 
@@ -204,11 +205,7 @@ test("a note goes where its author is as they write, not where the last map left
   test.setTimeout(90_000);
   await agreeToRules(request, me);
   await page.goto("/map");
-  const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
-  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
-  if (await turnOn.isVisible()) await turnOn.click();
-  await expect(pin).toBeVisible({ timeout: 30_000 });
+  await shareHere(page);
   await page.goto("/notes?tab=home");
   await context.setGeolocation({ latitude: SPOT.lat, longitude: SPOT.lng, accuracy: 10 });
 
