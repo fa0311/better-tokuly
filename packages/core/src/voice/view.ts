@@ -18,3 +18,9 @@ export function smallLine(
   if (micOn) return "micOn";
   return talking ? "talking" : "listening";
 }
+
+/** What is said before the camera is asked for while talking: what for, and what works without it. */
+export const cameraQuestion = (t: (key: string) => string) => ({
+  reason: t("voice:cameraWhy"),
+  fallback: t("voice:withoutCamera"),
+});

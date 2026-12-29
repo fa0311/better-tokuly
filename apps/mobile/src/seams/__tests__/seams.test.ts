@@ -278,7 +278,6 @@ describe("the features on the seams", () => {
       "shorts/tags",
       "shorts/watch",
       "spaces/[id]",
-      "spaces/hangouts/[id]",
       "spaces/index",
       "stamps/[packId]",
       "stamps/creator/[id]",

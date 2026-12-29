@@ -150,14 +150,14 @@ export function HangoutCard({ hangout }: { hangout: spaces.GroupRoom }) {
       testID="hangout-card"
       accessibilityRole="button"
       accessibilityLabel={hangout.name}
-      onPress={() => router.push(`/spaces/hangouts/${hangout.groupId}`)}
+      onPress={() => router.push({ pathname: "/chat/[id]/info", params: { id: hangout.groupId } })}
       className="flex-row items-center gap-3 rounded-card bg-surface p-4"
       style={sticker(colors)}
     >
       <View
         className={`size-14 items-center justify-center rounded-2xl ${open ? "bg-lime" : "bg-surface-2"}`}
       >
-        <Text className="text-3xl">{hangout.emoji || "🏠"}</Text>
+        <Text className="text-3xl">{hangout.emoji || "🛋️"}</Text>
       </View>
       <View className="flex-1 gap-1">
         <View className="flex-row items-center gap-1.5">

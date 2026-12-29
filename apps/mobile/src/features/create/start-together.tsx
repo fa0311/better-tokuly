@@ -1,14 +1,21 @@
 import type { common } from "@tokuly/api";
-import { START_IDS, type StartKind, TOGETHER_KINDS } from "@tokuly/core/spaces";
+import { FROM_GROUP, START_IDS, type StartKind, TOGETHER_KINDS } from "@tokuly/core/spaces";
+import { Users } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
+import { Notice } from "#/components/notice";
 import { Sheet } from "#/components/sheet";
+import { NewTogetherGroup } from "#/features/chat/group-form";
 import { NewRoomFields } from "#/features/school/new-room";
-import { NewHangoutFields } from "#/features/spaces/hangout-form";
 import { SpaceFields } from "#/features/spaces/space-form";
 import { NewPartyFields, type PartyOf } from "#/features/video/party/party-form";
+
+export interface FromGroup {
+  id: string;
+  name: string;
+}
 
 /** What the one form that starts being together opens with. */
 export interface Starting {
@@ -20,6 +27,8 @@ export interface Starting {
   invited?: common.UserSummary[];
   /** The video the form was opened beside. */
   party?: PartyOf;
+  /** The group it is started from: everyone in it is asked, and only what a group starts is offered. */
+  group?: FromGroup;
 }
 
 const EMOJI = Object.fromEntries(TOGETHER_KINDS.map(({ id, emoji }) => [id, emoji]));
@@ -47,13 +56,14 @@ function Kinds({ starting, onDone }: { starting: Starting; onDone(): void }) {
   const { t } = useTranslation("spaces");
   const [kind, setKind] = useState(starting.kind);
   const [seen, setSeen] = useState([starting.kind]);
-  const { invited, later, party } = starting;
+  const { invited, later, party, group } = starting;
+  const kinds: readonly StartKind[] = group ? FROM_GROUP : START_IDS;
   const { height } = useWindowDimensions();
   const forms = {
     room: () => <SpaceFields schedule={later} invited={invited} onDone={onDone} />,
-    hangout: () => <NewHangoutFields invited={invited} onDone={onDone} />,
-    study: () => <NewRoomFields invited={invited} onDone={onDone} />,
-    party: () => <NewPartyFields of={party} onDone={onDone} />,
+    hangout: () => <NewTogetherGroup invited={invited} onDone={onDone} />,
+    study: () => <NewRoomFields invited={invited} group={group} onDone={onDone} />,
+    party: () => <NewPartyFields of={party} group={group} onDone={onDone} />,
   } satisfies Record<StartKind, () => ReactNode>;
   return (
     // As tall as a sheet gets for every kind: the kinds stay where they are when another is chosen.
@@ -65,7 +75,7 @@ function Kinds({ starting, onDone }: { starting: Starting; onDone(): void }) {
           accessibilityLabel={t("start.kind")}
           className="flex-row gap-2"
         >
-          {START_IDS.map((id) => (
+          {kinds.map((id) => (
             <Pressable
               key={id}
               testID={`start-${id}`}
@@ -89,6 +99,11 @@ function Kinds({ starting, onDone }: { starting: Starting; onDone(): void }) {
             </Pressable>
           ))}
         </View>
+        {group && (
+          <Notice icon={Users} testID="start-from-group">
+            {t("start.fromGroup", { name: group.name })}
+          </Notice>
+        )}
       </View>
       {seen.map((id) => (
         <View key={id} className="shrink" style={id === kind ? undefined : { display: "none" }}>

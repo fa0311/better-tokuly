@@ -1,5 +1,6 @@
 export default {
   title: "Friends",
+  unread: "Can't tell yet if you're friends. Check your connection and try again soon",
   tabs: { friends: "Friends", requests: "Requests", find: "Find", invite: "Invite" },
   search: { placeholder: "Name or @handle", empty: "No one found" },
   picker: {

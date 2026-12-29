@@ -136,8 +136,9 @@ function Above({ children }: { children?: ReactNode }) {
 }
 
 /**
- * Swiped up, a toast goes. Several lie behind each other, as on the web, and spread when tapped: side
- * by side three of them reach down over half a page, or onto a tall sheet.
+ * Swiped up, a toast goes. Several lie behind each other, as on the web, and spread when pulled down:
+ * side by side three of them reach down over half a page, or onto a tall sheet. A tap is for what lies
+ * under them (`ToastArea`).
  */
 function Toasts({
   inSheet = false,

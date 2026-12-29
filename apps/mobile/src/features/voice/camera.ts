@@ -1,3 +1,4 @@
+import { cameraQuestion } from "@tokuly/core/voice";
 import { VOICE_ANSWERS } from "@tokuly/core/voice/answers";
 import {
   type LocalVideoTrack,
@@ -38,11 +39,7 @@ const trackOf = (room: Room | null) =>
 
 const failed = () => say(VOICE_ANSWERS, "mobile:voice.noCamera");
 
-export const askForCamera = () =>
-  askPermission("camera", {
-    reason: i18n.t("voice:cameraWhy"),
-    fallback: i18n.t("mobile:chat.call.withoutCamera"),
-  });
+export const askForCamera = () => askPermission("camera", cameraQuestion(i18n.t));
 
 /** Turns the camera off, or on again: on the front camera, whichever one was in use before. */
 export async function setCamera(room: Room, on: boolean): Promise<void> {

@@ -109,7 +109,7 @@ function PeopleYouMayKnow() {
       }
     >
       {/* A row to swipe through on phones; a grid of the first six where a mouse cannot swipe. */}
-      <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-2 md:mx-0 md:px-1 lg:grid lg:grid-cols-3 lg:overflow-visible lg:[&>li:nth-child(n+7)]:hidden">
+      <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-2 md:mx-0 md:px-1 lg:grid lg:grid-cols-2 lg:overflow-visible lg:[&>li:nth-child(n+7)]:hidden">
         {people.map(
           (suggestion) =>
             suggestion.user && <PersonCard key={suggestion.user.id} suggestion={suggestion} />,
@@ -125,8 +125,9 @@ function PersonCard({ suggestion }: { suggestion: social.Suggestion }) {
   const user = suggestion.user;
   if (!user) return null;
   return (
-    <li className="sticker flex w-36 shrink-0 flex-col items-center gap-2 rounded-card bg-surface p-3 text-center lg:w-auto">
-      <UserLink user={user} className="flex w-full min-w-0 flex-col items-center gap-1.5">
+    // As wide as its button's words; the name beside takes what that leaves.
+    <li className="sticker flex w-fit min-w-36 shrink-0 flex-col items-center gap-2 rounded-card bg-surface p-3 text-center lg:w-auto">
+      <UserLink user={user} className="flex w-0 min-w-full flex-col items-center gap-1.5">
         <Avatar user={user} size="lg" outlined />
         <UserName user={user} link={false} className="justify-center text-sm font-black" />
         <span className="w-full truncate text-xs text-ink-soft">

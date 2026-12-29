@@ -11,7 +11,7 @@ import { testQueryClient } from "#/testing/query";
 import { ConversationInfoScreen } from "../info-screen";
 import { JoinRequestsScreen } from "../join-requests-screen";
 import { GroupInviteScreen } from "../join-screen";
-import { NewGroupScreen } from "../new-group-screen";
+import { NewHiddenGroupScreen } from "../new-group-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
@@ -154,14 +154,14 @@ it("says how many members there are where the list is hidden", async () => {
 
 it("makes an anonymous group by its name alone", async () => {
   const sent = server({ createGroup: { conversation: group(chat.MemberRole.OWNER) } });
-  await show(<NewGroupScreen kind="anonymous" />);
+  await show(<NewHiddenGroupScreen kind="anonymous" />);
   expect(screen.getByTestId("anonymous-notice")).toBeTruthy();
   expect(screen.queryByTestId("pick-search")).toBeNull();
   await fireEvent.changeText(screen.getByTestId("group-name"), "そうだん室");
   await fireEvent.press(screen.getByTestId("group-create"));
   await waitFor(() =>
     expect(sent).toEqual([
-      ["createGroup", { name: "そうだん室", memberIds: [], iconAssetId: "", anonymous: true }],
+      ["createGroup", { name: "そうだん室", iconAssetId: "", anonymous: true }],
     ]),
   );
 });

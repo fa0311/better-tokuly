@@ -50,7 +50,7 @@ it("what is answered after the account left is dropped", async () => {
   expect(await door.enter()).toBeNull();
 });
 
-it("a room and a hangout have their page", () => {
+it("a room has its page, and a voice room of a group is on the page of its group", () => {
   expect(venuePath({ kind: "space", id: "s1" })).toBe("/spaces/s1");
-  expect(venuePath({ kind: "hangout", id: "h1" })).toBe("/spaces/hangouts/h1");
+  expect(venuePath({ kind: "hangout", id: "h1" })).toBe("/chat/h1/info");
 });

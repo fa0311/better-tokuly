@@ -54,6 +54,7 @@ export default {
   noMicrophone: "マイクが使えないみたい。ブラウザの許可を確認してね",
   noCamera: "カメラが使えないみたい。ブラウザの許可を確認してね",
   cameraWhy: "ビデオ通話で、あなたの顔を相手に見せるのに使うよ。",
+  withoutCamera: "カメラなしでも、声で話せるよ。",
   deviceFailed: "切りかえられなかったよ",
   devices: {
     title: "マイクとスピーカー",

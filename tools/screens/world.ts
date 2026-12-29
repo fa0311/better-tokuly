@@ -127,5 +127,11 @@ export interface Person {
 }
 
 /** A conversation of the world by its shot: a kind of conversation, or the state the things in it are in. */
-export const conversationOf = ({ chat }: World, variant: string): string =>
-  ({ direct: chat.direct, group: chat.group, links: chat.links, ...chat.states })[variant] ?? "";
+export const conversationOf = ({ chat, spaces }: World, variant: string): string =>
+  ({
+    direct: chat.direct,
+    group: chat.group,
+    groupPage: spaces.hangout,
+    links: chat.links,
+    ...chat.states,
+  })[variant] ?? "";

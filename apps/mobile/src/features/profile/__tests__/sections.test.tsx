@@ -84,7 +84,7 @@ async function show(sections: ProfileSection[], isFriend = true, refused?: strin
 it("leads to the room a friend is in, and asks about nobody else", async () => {
   await show(spacesSections);
   await fireEvent.press(await screen.findByTestId("profile-in-room"));
-  expect(router.push).toHaveBeenLastCalledWith("/spaces/hangouts/h1");
+  expect(router.push).toHaveBeenLastCalledWith("/chat/h1/info");
   await screen.unmount();
   expect(await show(spacesSections, false)).toEqual([]);
 });

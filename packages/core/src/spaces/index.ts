@@ -27,17 +27,11 @@ export {
   whyOutsideSpace,
 } from "./exit";
 export { FollowedRooms } from "./followed";
-export {
-  type Hangout,
-  type HangoutPerson,
-  hangoutOf,
-  hangoutRead,
-  hangoutStanding,
-} from "./hangout";
-export { hangoutCalls } from "./hangout-calls";
+export { groupCalls } from "./group-calls";
 export { hearRooms, type RoomsConnection, type RoomsListener } from "./hear";
 export { spacesKeys } from "./keys";
 export {
+  FROM_GROUP,
   isTogetherKind,
   START_IDS,
   type StartKind,

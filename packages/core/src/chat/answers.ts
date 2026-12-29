@@ -18,6 +18,7 @@ export const CHAT_ANSWERS = answers("chat", {
   "invite.declined": "done",
   "invite.allowed": "done",
   "group.created": "done",
+  "group.closed": "done",
   "secret.devices.removed": "done",
   "share.done": "done",
   "viewOnce.notLoaded": "failed",

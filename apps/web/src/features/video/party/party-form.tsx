@@ -12,6 +12,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { SwitchRow } from "#/components/ui/switch";
+import type { FromGroup } from "#/features/create/start";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -33,7 +34,16 @@ export interface PartyOf {
  * goes to its room. Beside a video (`of`) the party picks up where the host's player is; elsewhere
  * the video is picked here first.
  */
-export function NewPartyFields({ of, onDone }: { of?: PartyOf; onDone(): void }) {
+export function NewPartyFields({
+  of,
+  group,
+  onDone,
+}: {
+  of?: PartyOf;
+  /** Started from it: everyone in it is asked in. */
+  group?: FromGroup;
+  onDone(): void;
+}) {
   const { t } = useTranslation("video");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -49,6 +59,7 @@ export function NewPartyFields({ of, onDone }: { of?: PartyOf; onDone(): void })
         playlistId: beside?.playlistId ?? "",
         allowGuests,
         positionSeconds: beside?.position() ?? 0,
+        groupId: group?.id ?? "",
       }),
     onSuccess: ({ session }) => {
       const code = session?.party?.code;

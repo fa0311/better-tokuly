@@ -37,25 +37,44 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { AnonymousNotice } from "./anonymous";
 import { conversationClient, useCapabilities } from "./data";
+import { NewGroupFields } from "./group-form";
 import { secretClient } from "./secret/start";
 import { secretTalks } from "./secret/talk";
 
+/** Back leads from a new group to the list, not to the steps that made it. */
+const goToMade = (id: string) => {
+  say(CHAT_ANSWERS, "group.created");
+  openTab("chats");
+  router.push({ pathname: "/chat/[id]", params: { id } });
+};
+
+/** A new group, with the one form of it (`NewGroupFields`). */
+export function NewGroupScreen() {
+  const { t } = useTranslation("chat");
+  return (
+    <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="new-group-screen">
+      <KeyboardAvoidingView className="flex-1 pt-3">
+        <NewGroupFields submitLabel={t("group.create")} onMade={goToMade} />
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
 /**
- * A new group: its picture, its name and who is in it, by the rules of `@tokuly/core/chat/rules`.
- * What is refused is said under its field. Into an anonymous one nobody is put: whoever comes joins
+ * A new anonymous or secret group, by the rules of `@tokuly/core/chat/rules`. What is refused is
+ * said under its field. Into an anonymous one nobody is put: whoever comes joins
  * by its link. A secret one has no picture, which the server would read; its name, if it is given one,
  * this phone gives it once its keys are there.
  */
-export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous" | "secret" }) {
+export function NewHiddenGroupScreen({ kind }: { kind: "anonymous" | "secret" }) {
   const anonymous = kind === "anonymous";
-  const secret = kind === "secret";
+  const secret = !anonymous;
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id ?? "";
-  const { maxGroupMembers, maxSecretGroupMembers } = useCapabilities();
   // The creator is a member too.
-  const room = (secret ? maxSecretGroupMembers : maxGroupMembers) - 1;
+  const room = useCapabilities().maxSecretGroupMembers - 1;
   const [icon, setIcon] = useState<{ assetId: string; uri: string } | null>(null);
   const upload = usePictureUpload({
     purpose: media.AssetPurpose.AVATAR,
@@ -76,25 +95,22 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
     defaultValues: { name: "", members: [] as common.UserSummary[] },
     onSubmit: async ({ value, formApi }) => {
       try {
-        const memberIds = value.members.map((user) => user.id);
         const answer = await asAccount(async (account) => {
           const { conversation } = secret
-            ? await secretClient().startSecretGroup({ memberIds })
+            ? await secretClient().startSecretGroup({
+                memberIds: value.members.map((user) => user.id),
+              })
             : await conversationClient().createGroup({
                 name: v.parse(groupNameRule, value.name),
-                memberIds,
                 iconAssetId: icon?.assetId ?? "",
-                anonymous,
+                anonymous: true,
               });
           return { conversation, account };
         });
         if (!answer?.conversation) return;
         putConversation(queryClient, answer.conversation);
-        say(CHAT_ANSWERS, "group.created");
-        // Back leads from the group to the list, not to the steps that made it.
-        openTab("chats");
-        router.push({ pathname: "/chat/[id]", params: { id: answer.conversation.id } });
         const { id } = answer.conversation;
+        goToMade(id);
         const name = secret && v.parse(secretGroupNameRule, value.name);
         // The group is there: that it has no name yet is said beside it.
         if (name)
@@ -199,13 +215,7 @@ export function NewGroupScreen({ kind = "group" }: { kind?: "group" | "anonymous
         <View className="border-t border-line bg-surface px-4 py-3">
           <form.AppForm>
             <form.SubmitButton testID="group-create" block disabled={upload.busy}>
-              {t(
-                anonymous
-                  ? "anonymous.createTitle"
-                  : secret
-                    ? "secret.group.createTitle"
-                    : "group.create",
-              )}
+              {t(anonymous ? "anonymous.createTitle" : "secret.group.createTitle")}
             </form.SubmitButton>
           </form.AppForm>
         </View>

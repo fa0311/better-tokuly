@@ -45,7 +45,7 @@ export function AnonymousGroupSettings({ conversation }: { conversation: chat.Co
   const seconds = conversation.slowModeSeconds;
   return (
     <section data-testid="anonymous-settings">
-      <SectionTitle className="px-0">{t("anonymous.settings")}</SectionTitle>
+      <SectionTitle className="px-0">{t("group.settings")}</SectionTitle>
       <div className="-mx-3">
         <SwitchRow
           label={t("anonymous.onlyManagersPost")}

@@ -697,14 +697,19 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
     .getByTestId("nothing-hangouts")
     .getByRole("button", { name: "たまり場をつくる" })
     .click();
-  await page.getByLabel("なまえ").fill("いつメン");
-  await page.getByRole("button", { name: "ともだちをさそう" }).click();
+  // The group's own form, with everything a たまり場 is made with switched on.
+  const form = page.getByRole("dialog");
+  for (const name of ["入る前にきく", "リンクはともだちだけ", "オーナーがグループをなくせる"])
+    await expect(form.getByRole("switch", { name })).toBeChecked();
+  await form.getByLabel("グループ名").fill("いつメン");
+  await form.getByRole("button", { name: "ともだちを入れる" }).click();
   await page.getByRole("button", { name: /rio/ }).click();
   await page.getByRole("button", { name: "これでOK" }).click();
-  await page.getByRole("button", { name: "つくる！" }).click();
-  await expect(page).toHaveURL(/\/spaces\/hangouts\//);
+  await form.getByRole("button", { name: "たまり場をつくる" }).click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]+\?panel=info/);
   await expect(page.getByTestId("hangout-room")).toContainText("今はだれもいないよ");
-  const hangoutId = page.url().split("/").pop() as string;
+  await expect(page.getByTestId("asked-list")).toContainText("rio");
+  const hangoutId = new URL(page.url()).pathname.split("/").pop() as string;
 
   // The friend finds the invitation (counted on the tab) and joins the group.
   const theirs = await browserOf(browser, testInfo, friend);
@@ -718,7 +723,8 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
   await invitation.getByRole("button", { name: "入る！" }).click();
   const card = theirs.getByTestId("hangout-card").filter({ hasText: "いつメン" });
   await expect(card).toContainText("今はだれもいないよ");
-  await expect(page.getByTestId("hangout-members")).toContainText("rio");
+  await expect(page.getByTestId("member-list")).toContainText("rio");
+  await expect(page.getByTestId("asked-list")).toHaveCount(0);
 
   // `me` opens the room: the friend's list says so without a reload.
   await page.getByTestId("join-hangout").click();
@@ -727,7 +733,7 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
   await expect(card).toContainText("今1人いるよ");
   await expect(card).toHaveAttribute("data-open", "true");
 
-  // On the hangout's page the friend sees who it is, and on the discover tab too.
+  // On the group's page the friend sees who it is, and on the discover tab too.
   await card.click();
   await expect(theirs.getByTestId("hangout-inside")).toContainText("me");
   await theirs.getByTestId("join-hangout").click();
@@ -741,14 +747,15 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
 
   await theirs.getByTestId("voice-leave").click();
   await expect(page.getByTestId("hangout-inside-count")).toHaveText("今1人いるよ");
-  await theirs.getByRole("link", { name: "もどる" }).click();
-  await theirs.getByRole("tab", { name: "みつける" }).click();
+  await theirs.goto("/spaces");
   await expect(theirs.getByTestId("together-hangout")).toContainText("いつメン");
 
-  // The address the server uses for a hangout leads to the same page.
-  await theirs.goto(`/hangouts/${hangoutId}`);
-  await expect(theirs).toHaveURL(new RegExp(`/spaces/hangouts/${hangoutId}$`));
-  await expect(theirs.getByTestId("hangout-inside")).toContainText("me");
+  // Every address a hangout had leads to the group's page.
+  for (const path of ["/hangouts/", "/spaces/hangouts/"]) {
+    await theirs.goto(path + hangoutId);
+    await expect(theirs).toHaveURL(new RegExp(`/chat/${hangoutId}\\?panel=info$`));
+    await expect(theirs.getByTestId("hangout-inside")).toContainText("me");
+  }
   await theirs.context().close();
 });
 
@@ -823,7 +830,7 @@ test("from a room into a hangout: one step says what is left, then talking, anot
   await theirs.context().close();
 });
 
-test("a hangout's owner renames it and removes a member, who is cut off at once", async ({
+test("a group's owner renames it and removes a member, who is cut off at once", async ({
   page,
   request,
   me,
@@ -843,23 +850,92 @@ test("a hangout's owner renames it and removes a member, who is cut off at once"
 
   await page.goto(`/spaces/hangouts/${hangoutId}`);
   await expect(page.getByTestId("hangout-inside")).toContainText("taku");
-  await page.getByRole("button", { name: "その他" }).click();
-  await page.getByRole("menuitem", { name: "たまり場の設定" }).click();
-  await page.getByLabel("なまえ").fill("軽音部の部室");
-  await page.getByRole("button", { name: "保存する" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("軽音部の部室");
-  await expect(theirs.getByRole("heading", { level: 1 })).toContainText("軽音部の部室");
+  await page.getByRole("button", { name: "グループ名を変更" }).click();
+  await page.getByRole("textbox", { name: "グループ名" }).fill("軽音部の部室");
+  await page.getByRole("textbox", { name: "グループ名" }).press("Enter");
+  await expect(page.getByTestId("conversation-title")).toContainText("軽音部の部室");
+  await expect(theirs.getByTestId("conversation-title")).toContainText("軽音部の部室");
 
   await page.getByRole("button", { name: "takuのメニュー" }).click();
   await page.getByRole("menuitem", { name: "退出させる" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "退出させる" }).click();
-  await expect(page.getByTestId("hangout-members")).not.toContainText("taku");
+  await expect(page.getByTestId("member-list")).not.toContainText("taku");
 
-  // They are out, told why, and nothing tries to get back in.
-  const notice = theirs.getByTestId("exit-notice");
-  await expect(notice).toHaveAttribute("data-reason", "closed");
-  await expect(notice).toContainText("このたまり場はもうないよ");
+  // They are out of the group and of its room, and nothing tries to get back in.
+  await expect(theirs.getByTestId("gone")).toBeVisible();
+  await expect(theirs.getByTestId("voice-leave")).toHaveCount(0);
   await expect(theirs.getByTestId("small-player")).toHaveCount(0);
+  await expect(page.getByTestId("hangout-room")).toContainText("今はだれもいないよ");
+  await theirs.context().close();
+});
+
+/** A group `owner` made as it always was made: nobody asked first, and none of the three settings. */
+const plainGroup = async (
+  request: APIRequestContext,
+  owner: Account,
+  name: string,
+  ...others: Account[]
+) => {
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    `${CONVERSATIONS}/CreateGroup`,
+    { name, memberIds: others.map(({ userId }) => userId) },
+    owner,
+  );
+  return conversation.id;
+};
+
+test("every group has its voice room, on the group's page, with the bar at its foot once inside", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  const friend = await friendOf(request, me, "rio");
+  const groupId = await plainGroup(request, me, "放課後メンバー", friend);
+  await page.goto(`/chat/${groupId}?panel=info`);
+  await page.getByTestId("join-hangout").click();
+  await expect(page.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("hangout-inside")).toContainText("あなた");
+  await page.screenshot({ path: testInfo.outputPath("inside.png") });
+  await page.getByTestId("voice-leave").click();
+  await expect(page.getByTestId("join-hangout")).toBeVisible();
+});
+
+test("the owner of any group sets its three settings, and closes it for everyone once told that the messages go", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  const friend = await friendOf(request, me, "rio");
+  const groupId = await plainGroup(request, me, "放課後メンバー", friend);
+  await page.goto(`/chat/${groupId}?panel=info`);
+  const settings = page.getByTestId("group-settings");
+  const close = page.getByRole("button", { name: "グループをなくす" });
+  await expect(close).toHaveCount(0);
+  for (const name of ["入る前にきく", "リンクはともだちだけ", "オーナーがグループをなくせる"]) {
+    const setting = settings.getByRole("switch", { name });
+    await expect(setting).not.toBeChecked();
+    await setting.click();
+    await expect(setting).toBeChecked();
+  }
+  await page.reload();
+  for (const name of ["入る前にきく", "リンクはともだちだけ", "オーナーがグループをなくせる"])
+    await expect(settings.getByRole("switch", { name })).toBeChecked();
+
+  // A member has none of them, and no way to close it.
+  const theirs = await browserOf(browser, testInfo, friend);
+  await theirs.goto(`/chat/${groupId}?panel=info`);
+  await expect(theirs.getByTestId("group-rooms")).toBeVisible();
+  await expect(theirs.getByTestId("group-settings")).toHaveCount(0);
+  await expect(theirs.getByRole("button", { name: "グループをなくす" })).toHaveCount(0);
+
+  await close.click();
+  const ask = page.getByRole("dialog").last();
+  await expect(ask).toContainText("みんなのメッセージもぜんぶ消えて");
+  await ask.getByRole("button", { name: "グループをなくす" }).click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(theirs.getByTestId("gone")).toBeVisible();
   await theirs.context().close();
 });
 
@@ -898,7 +974,7 @@ test("a hangout the person is taken out of while its page loads does not come ba
 
   await read.release();
   await expect(page.getByTestId("gone")).toBeVisible();
-  await expect(page.getByTestId("hangout-members")).toHaveCount(0);
+  await expect(page.getByTestId("group-rooms")).toHaveCount(0);
 });
 
 test("a hangout the person is taken out of while the list loads stays off it", async ({

@@ -76,7 +76,7 @@ export const AFTER = {
     { subject: "plan", action: "wayThere" },
     { subject: "plan", action: "share" },
   ],
-  hangoutMade: [{ subject: "hangout", action: "invite" }],
+  hangoutMade: [{ subject: "group", action: "invite" }],
   /** The stream as a post: whoever hears of it comes. */
   wentLive: [{ subject: "post", action: "share" }],
   /** The recording as a post (`Stream.archive_video_id`), where there is one. */

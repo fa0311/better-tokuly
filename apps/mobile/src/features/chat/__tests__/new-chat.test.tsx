@@ -7,8 +7,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api, profileClient } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
+import { NewTogetherGroup } from "../group-form";
 import { NewChatScreen } from "../new-chat-screen";
-import { NewGroupScreen } from "../new-group-screen";
+import { NewGroupScreen, NewHiddenGroupScreen } from "../new-group-screen";
 import { secretTalks } from "../secret/talk";
 
 jest.mock("#/lib/api", () => ({
@@ -104,27 +105,63 @@ test("anyone is found by their handle; a group is a step of its own", async () =
   expect(screen.queryByTestId("pick-aoi")).toBeNull();
 });
 
+/** Chooses people in the form's sheet. */
+async function choosePeople(...handles: string[]) {
+  await fireEvent.press(screen.getByTestId("group-people-open"));
+  for (const handle of handles)
+    await fireEvent.press(await screen.findByTestId(`group-people-${handle}`));
+  await fireEvent.press(screen.getByTestId("group-people-confirm"));
+}
+
 test("a group without a name or members is not made: each field says so", async () => {
   await show(<NewGroupScreen />);
-  await screen.findByTestId("pick-aoi");
   await fireEvent.press(screen.getByTestId("group-create"));
   expect(screen.getByText("グループ名は1〜50文字で入力してね")).toBeOnTheScreen();
-  expect(screen.getByTestId("group-members-line")).not.toHaveTextContent(/0/);
+  expect(screen.getByText("メンバーを1人以上えらんでね")).toBeOnTheScreen();
   expect(createGroup).not.toHaveBeenCalled();
 
-  await fireEvent.press(screen.getByTestId("pick-aoi"));
-  await fireEvent.press(screen.getByTestId("pick-ren"));
+  await choosePeople("aoi", "ren");
+  expect(screen.queryByText("メンバーを1人以上えらんでね")).toBeNull();
   await fireEvent.changeText(screen.getByTestId("group-name"), " 放課後 ");
   expect(screen.queryByText("グループ名は1〜50文字で入力してね")).toBeNull();
   await fireEvent.press(screen.getByTestId("group-create"));
   await waitFor(() =>
     expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/[id]", params: { id: "g1" } }),
   );
+  // A group as it always was: none of the owner's three settings is on.
   expect(createGroup).toHaveBeenCalledWith({
     name: "放課後",
-    memberIds: ["aoi", "ren"],
+    emoji: "",
     iconAssetId: "",
-    anonymous: false,
+    memberIds: ["aoi", "ren"],
+    membersCanInvite: false,
+    asksFirst: false,
+    linksForFriends: false,
+    ownerCanClose: false,
+  });
+});
+
+test("a たまり場 is a group of the same form, its three switches on, and may begin with nobody", async () => {
+  const onDone = jest.fn();
+  await show(<NewTogetherGroup onDone={onDone} />);
+  for (const key of ["asksFirst", "linksForFriends", "ownerCanClose"])
+    expect(screen.getByTestId(`group-switch-${key}`)).toHaveProp("value", true);
+  await fireEvent.changeText(screen.getByTestId("group-name"), "いつメン");
+  await fireEvent(screen.getByTestId("group-switch-linksForFriends"), "valueChange", false);
+  await fireEvent.press(screen.getByTestId("group-create"));
+  await waitFor(() =>
+    expect(router.push).toHaveBeenCalledWith({ pathname: "/chat/[id]/info", params: { id: "g1" } }),
+  );
+  expect(onDone).toHaveBeenCalled();
+  expect(createGroup).toHaveBeenCalledWith({
+    name: "いつメン",
+    emoji: "🛋️",
+    iconAssetId: "",
+    memberIds: [],
+    membersCanInvite: true,
+    asksFirst: true,
+    linksForFriends: false,
+    ownerCanClose: true,
   });
 });
 
@@ -137,21 +174,19 @@ test("a refusal of the server stands where it belongs, and what was chosen stays
     ),
   );
   await show(<NewGroupScreen />);
-  await fireEvent.press(await screen.findByTestId("pick-aoi"));
+  await choosePeople("aoi");
   await fireEvent.changeText(screen.getByTestId("group-name"), "放課後");
   await fireEvent.press(screen.getByTestId("group-create"));
-  await waitFor(() =>
-    expect(screen.getByTestId("group-members-line")).toHaveTextContent("メンバーがいっぱいだよ"),
-  );
+  expect(await screen.findByText("メンバーがいっぱいだよ")).toBeOnTheScreen();
   expect(screen.getByTestId("group-name")).toHaveProp("value", "放課後");
   expect(router.push).not.toHaveBeenCalled();
   // Another choice answers it.
-  await fireEvent.press(screen.getByTestId("pick-ren"));
-  expect(screen.getByTestId("group-members-line")).toHaveTextContent(/2/);
+  await choosePeople("ren");
+  expect(screen.queryByText("メンバーがいっぱいだよ")).toBeNull();
 });
 
 test("a secret group is its members, up to a limit of its own, and needs no name", async () => {
-  await show(<NewGroupScreen kind="secret" />);
+  await show(<NewHiddenGroupScreen kind="secret" />);
   await fireEvent.press(await screen.findByTestId("pick-aoi"));
   expect(screen.queryByTestId("group-icon")).toBeNull();
   // Two may be in one here, the maker among them.
@@ -167,7 +202,7 @@ test("a secret group is its members, up to a limit of its own, and needs no name
 
 test("the name of a secret group is given by this phone, and never told to the server", async () => {
   const rename = jest.spyOn(secretTalks, "rename").mockResolvedValue();
-  await show(<NewGroupScreen kind="secret" />);
+  await show(<NewHiddenGroupScreen kind="secret" />);
   await fireEvent.press(await screen.findByTestId("pick-aoi"));
   await fireEvent.changeText(screen.getByTestId("group-name"), " 旅 ");
   await fireEvent.press(screen.getByTestId("group-create"));
@@ -183,7 +218,7 @@ test("a refusal of the people for a secret group is said at the choice of them",
       new Headers({ "x-tokuly-error": "NOT_FRIENDS" }),
     ),
   );
-  await show(<NewGroupScreen kind="secret" />);
+  await show(<NewHiddenGroupScreen kind="secret" />);
   await fireEvent.press(await screen.findByTestId("pick-aoi"));
   await fireEvent.press(screen.getByTestId("group-create"));
   await waitFor(() =>

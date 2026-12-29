@@ -13,9 +13,10 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
+import { StatTile, StatTiles } from "#/components/facts";
 import { NotRead, notRead } from "#/components/page";
 import { notThere } from "#/lib/errors";
-import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { NS, studyClient, useAccountNow } from "./data";
 import { SubjectPill } from "./parts";
 
@@ -53,25 +54,18 @@ export function Summary() {
         <NotRead query={summary} namespace={NS} compact />
       ) : (
         <>
-          <View className="flex-row items-end gap-3">
-            <View className="flex-1">
-              <Text testID="summary-total" className="text-xl font-black text-ink">
-                {studyTime(data.totalSeconds, i18n.language)}
-              </Text>
-              <Text className="text-xs font-bold text-ink-soft">
-                {t(`study.periodTotal.${tab}`)}
-              </Text>
-            </View>
-            {(data.previousTotalSeconds > 0 || data.totalSeconds > 0) && (
-              <Text
-                className={`overflow-hidden rounded-full px-2.5 py-1 text-xs font-black ${difference >= 0 ? "bg-lime" : "bg-surface-3 text-ink-soft"}`}
-                style={difference >= 0 ? { color: INK_ON_BRIGHT } : undefined}
-              >
-                {t(`study.versus.${tab}`)} {difference >= 0 ? "+" : "−"}
-                {studyTime(Math.abs(difference), i18n.language)}
-              </Text>
-            )}
-          </View>
+          <StatTiles>
+            <StatTile
+              testID="summary-total"
+              value={studyTime(data.totalSeconds, i18n.language)}
+              label={t(`study.periodTotal.${tab}`)}
+              detail={
+                data.previousTotalSeconds > 0 || data.totalSeconds > 0
+                  ? `${t(`study.versus.${tab}`)} ${difference >= 0 ? "+" : "−"}${studyTime(Math.abs(difference), i18n.language)}`
+                  : undefined
+              }
+            />
+          </StatTiles>
           {data.days.length > 1 && (
             <View accessibilityLabel={t("study.byDay")} className="h-28 flex-row items-end gap-1">
               {summaryBars(data.days).map((day) => (

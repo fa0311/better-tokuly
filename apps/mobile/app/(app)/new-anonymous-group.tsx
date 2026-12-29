@@ -1,5 +1,5 @@
-import { NewGroupScreen } from "#/features/chat/new-group-screen";
+import { NewHiddenGroupScreen } from "#/features/chat/new-group-screen";
 
 export default function NewAnonymousGroup() {
-  return <NewGroupScreen kind="anonymous" />;
+  return <NewHiddenGroupScreen kind="anonymous" />;
 }

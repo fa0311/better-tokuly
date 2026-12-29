@@ -103,7 +103,9 @@ function check(file: string, screen: Screen, variant: string): void {
     const renewal = renewalOf(screen, variant);
     if (renewal) await renewals[renewal](request, world);
     await watchMoves(page);
-    await page.route("**/api/tokuly.**", async (held) => {
+    // By where the path begins: a page of the API's reference has a method's name in its address too.
+    const isCall = (url: URL) => url.pathname.startsWith("/api/tokuly.");
+    await page.route(isCall, async (held) => {
       const { delay, fails } = answerOf(held.request().url());
       await new Promise((done) => setTimeout(done, delay));
       if (fails) return void (await held.abort().catch(() => {}));
