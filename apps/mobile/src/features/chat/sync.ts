@@ -4,6 +4,7 @@ import {
   applyChatEvent,
   hasLeft,
   isSecret,
+  noteLive,
   participantState,
   personId,
   readConversation,
@@ -48,59 +49,31 @@ function noteSecret(queryClient: QueryClient, event: chat.ChatEvent["event"], my
   }
 }
 
-/** What an event says that no query holds: typing, who is there, read cursors, calls, a POV request, the message this phone was sending. */
-function noteLive(
+/** The message this phone was sending, once the server has it. */
+function noteSent(
   queryClient: QueryClient,
   event: chat.ChatEvent["event"],
   accountId: string,
 ): void {
-  const live = useLive.getState();
-  switch (event.case) {
-    case "messageCreated": {
-      const message = event.value.message;
-      const conversation = message && readConversation(queryClient, message.conversationId);
-      const mine = personId(message?.sender) === viewerIdIn(conversation, accountId);
-      // One of a secret talk goes when it was read here, right after: its bubble stays meanwhile.
-      if (message?.clientId && mine && !message.encrypted)
-        settle(message.conversationId, message.clientId);
-      if (message?.kind === chat.MessageKind.POV_REQUEST)
-        live.setOpenPov(message.conversationId, message.povRequest);
-      break;
-    }
-    case "messageUpdated": {
-      const message = event.value.message;
-      if (event.value.reason === chat.MessageUpdateReason.POV && message?.povRequest)
-        live.setOpenPov(message.conversationId, message.povRequest);
-      break;
-    }
-    case "readReceipt":
-      // Without a reader it is a count (an anonymous group), which the messages hold.
-      if (event.value.userId) live.setCursors(event.value.conversationId, [event.value]);
-      break;
-    case "typing":
-      live.setTyping(event.value.conversationId, event.value.userId, event.value.typing);
-      break;
-    case "presence":
-      live.setPresent(event.value.conversationId, event.value.presentUserIds);
-      break;
-    case "call": {
-      const call = event.value.call;
-      if (!call) break;
-      live.setCall(call);
-      if (call.state === chat.CallState.ENDED) {
-        callEnded(call.id);
-      }
-      if (
-        platform === common.Platform.IOS &&
-        (call.state === chat.CallState.ENDED ||
-          participantState(call, accountId) !== chat.CallParticipantState.RINGING)
-      )
-        endIncomingCall(call.id);
-      break;
-    }
-    default:
-      break;
-  }
+  const message = event.case === "messageCreated" ? event.value.message : undefined;
+  // One of a secret talk goes when it was read here, right after: its bubble stays meanwhile.
+  if (!message?.clientId || message.encrypted) return;
+  const conversation = readConversation(queryClient, message.conversationId);
+  if (personId(message.sender) === viewerIdIn(conversation, accountId))
+    settle(message.conversationId, message.clientId);
+}
+
+/** A call that is over, or that this phone need not ring for, ends here too. */
+function noteCall(event: chat.ChatEvent["event"], accountId: string): void {
+  const call = event.case === "call" ? event.value.call : undefined;
+  if (!call) return;
+  const ended = call.state === chat.CallState.ENDED;
+  if (ended) callEnded(call.id);
+  if (
+    platform === common.Platform.IOS &&
+    (ended || participantState(call, accountId) !== chat.CallParticipantState.RINGING)
+  )
+    endIncomingCall(call.id);
 }
 
 /**
@@ -126,7 +99,9 @@ export function useChatSync(): void {
         useLive.getState().setOnline(frame.body.value.userId, frame.body.value.online);
       else if (frame.body.case === "chat") {
         const event = frame.body.value.event;
-        noteLive(queryClient, event, myId);
+        noteLive(useLive.getState(), event);
+        noteSent(queryClient, event, myId);
+        noteCall(event, myId);
         noteSecret(queryClient, event, myId);
         applyChatEvent(queryClient, event, { myId }, chatSync);
       }

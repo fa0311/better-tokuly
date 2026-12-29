@@ -1,5 +1,7 @@
 import { equals, fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
 import { chat, errorReason } from "@tokuly/api";
+import type { ClientSource } from "../query";
+import { chatKeys } from "./keys";
 
 /**
  * The AI writing assistant (rewrite a draft, reply ideas, translate a message) sends text to an
@@ -122,6 +124,23 @@ export const agreementPoints = (recipient: chat.AssistRecipient) =>
     "assist.consent.translate",
     ...(recipient.ownKey ? (["assist.consent.ownKey"] as const) : []),
   ] as const;
+
+/** A message in another language: what it is kept under, asked for once. */
+export const translationQuery = (message: chat.Message, language: string) => ({
+  queryKey: chatKeys.translation(message, language),
+  staleTime: Number.POSITIVE_INFINITY,
+  retry: false,
+});
+
+/** Translates a message once it is known who receives it (`withAgreement`, `repeatAgreed`). */
+export const translate =
+  (
+    client: ClientSource<typeof chat.AssistService>,
+    message: chat.Message,
+    targetLanguage: string,
+  ) =>
+  (agreedRecipient: chat.AssistRecipient) =>
+    client().translateMessage({ messageId: message.id, targetLanguage, agreedRecipient });
 
 /** The tones a draft can be rewritten in, in the order they are offered; `key` names the string (`chat:assist.tone.<key>`). */
 export const REWRITE_TONES = [

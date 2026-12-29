@@ -11,20 +11,18 @@ import {
   capabilitiesOf,
   capabilitiesQuery,
   chatKeys,
+  conversationListQuery,
+  conversationQuery,
   featureOf,
-  findInLists,
-  LIST_FILTERS,
   type ListFilter,
-  type ListPage,
   MessagePager,
   NO_UNREAD,
-  noting,
   type OptionalFeature,
   opened,
   personasQuery,
-  putAnswer,
   readConversation,
   readTimeline,
+  fetchConversation as sharedFetchConversation,
   markRead as sharedMarkRead,
   setMarkedUnread as sharedSetMarkedUnread,
   toggleReaction as sharedToggleReaction,
@@ -39,7 +37,7 @@ import {
   whoIs,
 } from "@tokuly/core/chat";
 import { messagesExpired } from "@tokuly/core/chat/disappeared";
-import { journal, startingFrom } from "@tokuly/core/query";
+import { journal } from "@tokuly/core/query";
 import type { Payload } from "@tokuly/secret-talk/payload";
 import { randomUUID } from "expo-crypto";
 import { useEffect, useMemo, useRef } from "react";
@@ -62,8 +60,7 @@ export const messageClient = () => api().service(chat.MessageService);
 export const callClient = () => api().service(chat.CallService);
 export const povClient = () => api().service(chat.PovService);
 
-/** Conversations per list page, messages per timeline page. */
-const LIST_PAGE = 30;
+/** Messages per timeline page. */
 const MESSAGE_PAGE = 40;
 
 /**
@@ -85,22 +82,9 @@ export const pager = new MessagePager(
   },
 );
 
-/** Fetches one conversation and stores it everywhere it is held, with what was pushed meanwhile (`putAnswer`). */
-export async function fetchConversation(
-  queryClient: QueryClient,
-  id: string,
-  signal?: AbortSignal,
-): Promise<chat.Conversation> {
-  const askedAt = Date.now();
-  const response = await putAnswer(queryClient, id, () =>
-    conversationClient().getConversation({ conversationId: id }, { signal }),
-  );
-  useLive.getState().setCursors(id, response.readCursors);
-  // The answer describes the moment it was asked for: events that arrived since then are newer.
-  useLive.getState().setOpenPov(id, response.openPovRequest, askedAt);
-  useLive.getState().setPresent(id, response.presentUserIds, askedAt);
-  return response.conversation!;
-}
+/** Reads one conversation with its extras and stores it everywhere it is held. */
+export const fetchConversation = (queryClient: QueryClient, id: string, signal?: AbortSignal) =>
+  sharedFetchConversation(queryClient, conversationClient, useLive.getState(), id, signal);
 
 export const chatSync: ChatSync = {
   pager,
@@ -124,18 +108,17 @@ export function useFeature(feature: OptionalFeature): { has: Told; reading: bool
 
 /** The unread totals: worked out from the read states held, without the conversation being read on screen. */
 export function useUnread(): UnreadTotals {
-  // One screen at a time on a phone: at most one conversation is being read.
-  const readingId = useLive((state) => state.readingId);
+  const readingIds = useLive((state) => state.readingIds);
   const { data } = useQuery({
     ...unreadQuery(useQueryClient(), conversationClient),
-    select: (unread) => unreadTotals(unread, readingId === null ? [] : [readingId]),
+    select: (unread) => unreadTotals(unread, readingIds),
   });
   return data ?? NO_UNREAD;
 }
 
 /** What is unread in one conversation, from the same read states as the totals. */
 export function useUnreadOf(conversation: chat.Conversation | null | undefined): UnreadIn {
-  const reading = useLive((state) => state.readingId === conversation?.id);
+  const reading = useLive((state) => state.readingIds.includes(conversation?.id ?? ""));
   const { data } = useQuery({
     ...unreadQuery(useQueryClient(), conversationClient),
     select: (unread) => unreadOf(unread, conversation, reading),
@@ -164,41 +147,15 @@ export function useOpened(conversationId: string, visible: boolean): void {
 
 /** One of the conversation lists, paged; kept current by the realtime events. */
 export function useConversationList(filter: ListFilter, { enabled = true } = {}) {
-  const queryClient = useQueryClient();
   return useInfiniteQuery({
+    ...conversationListQuery(useQueryClient(), conversationClient, filter),
     enabled,
-    queryKey: chatKeys.list(filter),
-    queryFn: async ({ pageParam, signal }): Promise<ListPage> => {
-      const response = await noting(
-        queryClient,
-        () =>
-          conversationClient().listConversations(
-            { filter: LIST_FILTERS[filter], page: { cursor: pageParam, limit: LIST_PAGE } },
-            { signal },
-          ),
-        ({ conversations }) => ({ conversations }),
-      );
-      return { conversations: response.conversations, nextCursor: response.page?.nextCursor ?? "" };
-    },
-    initialPageParam: "",
-    getNextPageParam: (last) => last.nextCursor || undefined,
-    staleTime: Number.POSITIVE_INFINITY,
-    // A conversation removed, or a message pushed, while a page was on its way stays so.
-    persister: journal,
   });
 }
 
 /** One conversation for the screen that has it open: a list row draws at once, the answer refreshes it. */
-export function useConversation(id: string) {
-  const queryClient = useQueryClient();
-  return useQuery({
-    queryKey: chatKeys.conversation(id),
-    queryFn: ({ signal }) => fetchConversation(queryClient, id, signal),
-    ...startingFrom(() => findInLists(queryClient, id)),
-    staleTime: 60_000,
-    persister: journal,
-  });
-}
+export const useConversation = (id: string) =>
+  useQuery(conversationQuery(useQueryClient(), conversationClient, useLive.getState(), id));
 
 /**
  * A conversation's messages: opened around `around` (a notification) or the
@@ -270,28 +227,6 @@ export async function deleteMessage(
     messageClient().deleteMessage({ messageId: message.id }),
   );
   if (message.encrypted && myId) secretTalks.messageChanged({ ...message, deleted: true }, myId);
-}
-
-/** Pins, mutes or archives a conversation for the viewer; the lists re-sort on the answer. */
-export async function setPreferences(
-  queryClient: QueryClient,
-  conversationId: string,
-  change: Pick<chat.UpdatePreferencesRequest, "pinned" | "muted" | "archived">,
-): Promise<void> {
-  await putAnswer(queryClient, conversationId, () =>
-    conversationClient().updatePreferences({ conversationId, ...change }),
-  );
-}
-
-/** Answers a message request (accept to reply, decline to drop it). */
-export async function respondToRequest(
-  queryClient: QueryClient,
-  conversationId: string,
-  accept: boolean,
-): Promise<void> {
-  await putAnswer(queryClient, conversationId, () =>
-    conversationClient().respondToRequest({ conversationId, accept }),
-  );
 }
 
 /** Pins or unpins a message for everyone in the conversation; the list of pins is read again. */

@@ -1,5 +1,5 @@
 import type { chat } from "@tokuly/api";
-import { chatSentences, chatTimes, groupTitle, isGroup, peerOf } from "@tokuly/core/chat";
+import { chatSentences, chatTimes, conversationTitle } from "@tokuly/core/chat";
 import { useCallback } from "react";
 import { useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
@@ -26,9 +26,7 @@ export function useTitleOf() {
   const called = useCalled();
   return useCallback(
     (conversation: chat.Conversation, myId: string): string =>
-      isGroup(conversation)
-        ? groupTitle(i18n, called(conversation, myId), myId, (user) => nameOf({ user }))
-        : nameOf({ user: peerOf(conversation, myId) }) || i18n.t("common:identity.deleted"),
+      conversationTitle(i18n, called(conversation, myId), myId, (user) => nameOf({ user })),
     [nameOf, called],
   );
 }

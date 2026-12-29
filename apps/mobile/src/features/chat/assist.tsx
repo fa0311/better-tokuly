@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
-import { isNotAgreed, REWRITE_TONES } from "@tokuly/core/chat";
+import { isNotAgreed, REWRITE_TONES, translate, translationQuery } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { type Language, LOCALE_METADATA } from "@tokuly/i18n/language";
 import { Languages, Sparkles, X } from "lucide-react-native";
@@ -254,16 +254,6 @@ function languageName(tag: string): string | undefined {
   return (known[tag as Language] ?? known[tag.split("-")[0] ?? ""])?.label;
 }
 
-const translationQuery = (message: chat.Message, language: string) => ({
-  queryKey: ["chat", "translation", message.id, language, message.text],
-  staleTime: Number.POSITIVE_INFINITY,
-  retry: false,
-});
-
-const translate =
-  (message: chat.Message, targetLanguage: string) => (agreedRecipient: chat.AssistRecipient) =>
-    assistClient().translateMessage({ messageId: message.id, targetLanguage, agreedRecipient });
-
 /**
  * Translates a message the person asked to have translated: `show` puts its `TranslationBlock`
  * under the bubble once they agreed to who receives it, and takes it away when nothing was sent.
@@ -284,7 +274,7 @@ export function useTranslate(show: (messageId: string, shown: boolean) => void) 
         try {
           return await queryClient.fetchQuery({
             ...translationQuery(message, i18n.language),
-            queryFn: () => translate(message, i18n.language)(agreed),
+            queryFn: () => translate(assistClient, message, i18n.language)(agreed),
           });
         } catch (error) {
           if (isNotAgreed(error)) place(false);
@@ -309,7 +299,7 @@ export function TranslationBlock({ message, onHide }: { message: chat.Message; o
   const agreement = useAssistAgreement();
   const translation = useQuery({
     ...translationQuery(message, i18n.language),
-    queryFn: () => agreement.repeat(translate(message, i18n.language)),
+    queryFn: () => agreement.repeat(translate(assistClient, message, i18n.language)),
   });
   const notAgreed = isNotAgreed(translation.error);
   const hide = useRef(onHide);

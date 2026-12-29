@@ -1,6 +1,6 @@
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common, toMillis } from "@tokuly/api";
-import { playTime, readTimeline, storeCreated, storeUpdated } from "@tokuly/core/chat";
+import { playTime, povActions, storeCreated } from "@tokuly/core/chat";
 import { POV_FIELD_OF_REASON, POV_NOTE_MAX, povNoteRule } from "@tokuly/core/chat/rules";
 import { Image } from "expo-image";
 import { BookmarkCheck, Camera, Clapperboard, Clock, ImagePlus, X } from "lucide-react-native";
@@ -168,51 +168,22 @@ export function PovRequestSheet({
   );
 }
 
-/** What happened to a POV request is shown at once, without waiting for the event that follows. */
-function storeRequest(queryClient: QueryClient, request: chat.PovRequest): void {
-  const messages = readTimeline(queryClient, request.conversationId)?.messages ?? [];
-  // An answer in a group is a request of its own: only the answer shows it.
-  if (!request.parentId) {
-    useLive.getState().setOpenPov(request.conversationId, request);
-    const asked = messages.find((message) => message.id === request.requestMessageId);
-    if (asked) storeUpdated(queryClient, { ...asked, povRequest: request }, false);
-  }
-  const answer = messages.find((message) => message.id === request.replyMessageId);
-  if (answer?.povReply && request.saved)
-    storeUpdated(
-      queryClient,
-      { ...answer, povReply: { ...answer.povReply, saved: true, expiresAt: undefined } },
-      false,
-    );
-}
-
-/**
- * The actions on a POV request: decline (the person asked), cancel or save the answer (the requester).
- * In a group an answer is saved by its own request, `povReply.requestId`.
- */
+/** The actions on a POV request (`@tokuly/core/chat`), and whether one is on its way. */
 export function usePovActions(requestId: string | undefined) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
-
-  const run = async (work: (requestId: string) => Promise<{ request?: chat.PovRequest }>) => {
-    if (!requestId) return;
+  const send = async <T,>(write: () => Promise<T>): Promise<T | undefined> => {
     setBusy(true);
     try {
-      const response = await asAccount(() => work(requestId));
-      if (response?.request) storeRequest(queryClient, response.request);
+      return await asAccount(write);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
     } finally {
       setBusy(false);
     }
   };
-
-  return {
-    busy,
-    decline: () => run((id) => povClient().declinePov({ requestId: id })),
-    cancel: () => run((id) => povClient().cancelPov({ requestId: id })),
-    save: () => run((id) => povClient().savePov({ requestId: id })),
-  };
+  const live = useLive.getState();
+  return { busy, ...povActions({ queryClient, client: povClient, live, send }, requestId) };
 }
 
 /** A POV request in the conversation, with what the viewer can do about it. */

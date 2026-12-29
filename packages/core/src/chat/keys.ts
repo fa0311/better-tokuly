@@ -45,5 +45,8 @@ export const chatKeys = {
   reactions: (messageId: string, emoji: string) => ["chat", "reactions", messageId, emoji] as const,
   receipts: (messageId: string) => ["chat", "receipts", messageId] as const,
   calls: (missedOnly: boolean) => ["chat", "calls", missedOnly] as const,
+  /** A message in another language; one that was edited is another text. */
+  translation: ({ id, text }: chat.Message, language: string) =>
+    ["chat", "translation", id, language, text] as const,
   suggestions: (id: string, lastSeq: string) => ["chat", "suggestions", id, lastSeq] as const,
 };
