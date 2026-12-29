@@ -1,7 +1,16 @@
 import fs from "node:fs";
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
 import { createCommunity, createThread, firstChannelId, join } from "./communities";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  expect,
+  rpc,
+  saved,
+  signInAs,
+  test,
+} from "./support";
 import { makeTestVideo, makeVideo, makeVideoChannel, type Video } from "./videos";
 
 // Who is together right now: one list in ルーム and one row over the conversations, whatever the kind
@@ -244,7 +253,9 @@ test("a followed thread with news is over the conversations until it is read", a
   const channelId = await firstChannelId(request, community, owner);
   const thread = await createThread(request, channelId, owner, "文化祭の出し物");
   await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
-  await page.getByRole("button", { name: "フォローする" }).click();
+  await saved(page, "SetThreadFollow", () =>
+    page.getByRole("button", { name: "フォローする" }).click(),
+  );
   await page.goto("/chat");
   await expect(page.getByTestId("free-row")).toBeVisible();
   await expect(page.getByTestId("now-threads")).toHaveCount(0);

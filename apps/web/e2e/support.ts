@@ -360,6 +360,16 @@ export async function signInOnce(page: Page, account: Account) {
   await page.evaluate(() => window.localStorage.setItem("tokuly.signedIn", "1"));
 }
 
+/**
+ * Does `change` and waits until the server has answered `method`: a screen shows a change at once,
+ * and loading another page before it is saved would cut it off.
+ */
+export async function saved(page: Page, method: string, change: () => Promise<void>) {
+  const answer = page.waitForResponse((response) => response.url().endsWith(`/${method}`));
+  await change();
+  expect((await answer).ok()).toBe(true);
+}
+
 /** What slides, rises or fades in `part` has come to its end, itself too: it stands where it stays. */
 export const atRest = (part: Locator): Promise<void> =>
   expect

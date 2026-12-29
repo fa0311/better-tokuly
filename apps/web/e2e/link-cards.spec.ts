@@ -4,6 +4,7 @@ import { type LinkedTable, linkedSite } from "./links";
 import { discPicture } from "./pictures";
 import {
   type Account,
+  atRest,
   expect as baseExpect,
   befriend,
   createAccount,
@@ -547,6 +548,8 @@ test("a link in every other text has one card, which moves nothing", async ({ pa
     await expect(card, table).toHaveCount(1);
     await expect(card, table).toHaveAttribute("data-state", "pending");
     await card.scrollIntoViewIfNeeded();
+    // A screen that is still popping in shows it a little larger.
+    await atRest(page.locator("body"));
     const pending = await card.boundingBox();
     expect(pending?.height, table).toBe(80);
     answer();

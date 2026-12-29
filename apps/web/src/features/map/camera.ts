@@ -30,14 +30,15 @@ export function onMoveStart(event: object): void {
 }
 
 /**
- * Where to land with a new padding: during the flight always, later when it `covers` more of the map
- * than before. When less is covered (the sheet closed) the flight is over, and the map stays.
+ * Where to land with a new padding: during the flight always, later when the sheets cover `more` of
+ * the map than before. When they cover less (one closed) the flight is over, and the map stays; it
+ * stays too when they cover as much as before and only what floats along the top has changed.
  */
-export function takeAim(covers: boolean): Aim | null {
+export function takeAim(more: number): Aim | null {
   const target = aim;
   if (target && performance.now() - target.at < 1500) return target;
-  if (!covers) aim = null;
-  return aim;
+  if (more < 0) aim = null;
+  return more > 0 ? aim : null;
 }
 
 /**
