@@ -99,7 +99,7 @@ describe("flames", () => {
     expect(await screen.findAllByText("🔥3")).toHaveLength(2);
     expect(screen.getAllByText("いちばん笑顔がすてきなのは？").length).toBeGreaterThan(0);
     expect(screen.getByText("NEW")).toBeTruthy();
-    expect(screen.getByText("あなた")).toBeTruthy();
+    expect(screen.getByText("（あなた）")).toBeTruthy();
     await waitFor(() => expect(written).toEqual([{ name: "seen", request: { all: true } }]));
   });
 

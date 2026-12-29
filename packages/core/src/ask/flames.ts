@@ -1,5 +1,6 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
-import type { ask } from "@tokuly/api";
+import { type ask, toDate } from "@tokuly/api";
+import { shiftDate, zonedDate } from "../format";
 import type { ClientSource } from "../query";
 import { askKeys } from "./keys";
 import { PAGE_SIZE } from "./queries";
@@ -33,6 +34,14 @@ export const flameQueries = {
     queryFn: () => client().getTopFlames({}),
   }),
 };
+
+/** The first and the last day the ranking counts: the server's weeks turn in Japan (`week_start`). */
+export function flameWeek(top: ask.GetTopFlamesResponse): { from: string; to: string } | undefined {
+  const start = toDate(top.weekStart);
+  if (!start) return undefined;
+  const from = zonedDate(start.getTime(), "Asia/Tokyo");
+  return { from, to: shiftDate(from, 6) };
+}
 
 /** Puts a flame the server just answered with (a hint was bought) in place of the loaded one. */
 export function rememberFlame(queryClient: QueryClient, flame: ask.Flame): void {
