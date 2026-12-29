@@ -4,6 +4,7 @@ import { search } from "@tokuly/api";
 import { wherePath } from "@tokuly/core/map";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
 import { extraFlag, extraNumber, extraText, hitExtra, isKind, kindSlug } from "@tokuly/core/search";
+import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import { Clock, CornerDownLeft, Search, TrendingUp, X } from "lucide-react";
 import {
   type ComponentProps,
@@ -14,7 +15,7 @@ import {
   useRef,
 } from "react";
 import { useHandleOf, useNameOf, VerifiedMark } from "#/components/identity";
-import { NavIcon, TINT_CLASS } from "#/components/nav-icon";
+import { NavIcon } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";

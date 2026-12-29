@@ -3,6 +3,7 @@ import { engagement } from "@tokuly/api";
 import {
   embedCode,
   LINK_SURFACES,
+  SHARE_LABELS,
   SHARE_TARGET,
   type SharedKind,
   type ShareSurface,
@@ -11,17 +12,10 @@ import {
   subjectTypeKey,
 } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
+import { SHARE_ICON_SHAPES } from "@tokuly/core/engagement/share-icons";
+import { drawn } from "@tokuly/core/icons";
 import type { TFunction } from "i18next";
-import {
-  CodeXml,
-  GalleryVerticalEnd,
-  Link2,
-  type LucideIcon,
-  MessagesSquare,
-  PenLine,
-  Send,
-  Upload,
-} from "lucide-react";
+import { createLucideIcon } from "lucide-react";
 import { type ReactNode, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
@@ -132,7 +126,7 @@ const entries = (
 ) =>
   surfaces.map((surface): MenuAction => {
     const Icon = ICONS[surface];
-    return { label: t(LABELS[surface]), icon: <Icon />, onSelect: () => go[surface]?.() };
+    return { label: t(SHARE_LABELS[surface]), icon: <Icon />, onSelect: () => go[surface]?.() };
   });
 
 /** Closing the device's share sheet is not an error worth a toast. */
@@ -160,25 +154,7 @@ export function useShareLink(
 /** A way a share goes (`@tokuly/core/engagement`'s surfaces): what `record` is told. */
 export type ShareWay = ShareSurface;
 
-const ICONS: Record<ShareSurface, LucideIcon> = {
-  chat: Send,
-  note: PenLine,
-  story: GalleryVerticalEnd,
-  thread: MessagesSquare,
-  copy: Link2,
-  embed: CodeXml,
-  system: Upload,
-};
-
-const LABELS = {
-  chat: "share.chat",
-  note: "share.note",
-  story: "share.story",
-  thread: "share.thread",
-  copy: "share.copy",
-  embed: "share.embed",
-  system: "share.other",
-} as const satisfies Record<ShareSurface, string>;
+const ICONS = drawn(createLucideIcon, SHARE_ICON_SHAPES);
 
 export interface ShareOptions {
   /** What is shared, for the chat sheet and the device's share sheet. */

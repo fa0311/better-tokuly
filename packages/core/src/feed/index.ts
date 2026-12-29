@@ -11,5 +11,6 @@ export {
   kindEmoji,
   rangeStart,
 } from "./activity";
+export { highlightEmoji } from "./highlights";
 export { feedKeys } from "./keys";
 export { dayLogQuery, recapQuery } from "./queries";

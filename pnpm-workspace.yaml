@@ -92,7 +92,10 @@ catalog:
   "@tailwindcss/vite": 4.3.5
   "@base-ui/react": 1.9.0
   motion: 15.0.3
+  # The icons as data (packages/core); the libraries that draw them stay at the same version.
+  lucide: 1.94.0
   lucide-react: 1.94.0
+  lucide-react-native: 1.94.0
   clsx: 2.1.1
   tailwind-merge: 3.7.3
   class-variance-authority: 0.7.1

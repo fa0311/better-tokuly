@@ -23,6 +23,7 @@ export {
   payoutMoney,
   safeCheckoutUrl,
 } from "./checkout";
+export { ENTRY_ICON_SHAPES, type EntryLook, entryKindKey, entryLook } from "./entries";
 export { collectedSteps, countdown, formatCoins, formatMoney, parseMemo } from "./format";
 export { walletKeys } from "./keys";
 export {

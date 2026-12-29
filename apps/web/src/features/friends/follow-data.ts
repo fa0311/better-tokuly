@@ -44,21 +44,6 @@ export function useFollowSummary(userId: string | undefined, card?: social.Follo
   return { data: orHeld(read, () => card), isReading: read.isLoading };
 }
 
-/** CircleColor → the palette's background class. */
-export const CIRCLE_COLORS: { color: social.CircleColor; key: string; bg: string }[] = [
-  { color: social.CircleColor.BRAND, key: "brand", bg: "bg-brand" },
-  { color: social.CircleColor.LIME, key: "lime", bg: "bg-lime" },
-  { color: social.CircleColor.SUN, key: "sun", bg: "bg-sun" },
-  { color: social.CircleColor.SKY, key: "sky", bg: "bg-sky" },
-  { color: social.CircleColor.PINK, key: "pink", bg: "bg-pink" },
-  { color: social.CircleColor.MINT, key: "mint", bg: "bg-mint" },
-  { color: social.CircleColor.CORAL, key: "coral", bg: "bg-coral" },
-];
-
-export function circleBg(color: social.CircleColor): string {
-  return CIRCLE_COLORS.find((entry) => entry.color === color)?.bg ?? "bg-brand";
-}
-
 /**
  * Reads counts, requests and relations again when a push says they changed. For every screen that
  * shows them, whether or not the badge (`badges.ts`) runs.

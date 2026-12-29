@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { type common, create, identity } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
 import { CHANNEL_COLORS } from "@tokuly/core/notes";
-import { audiencesOf } from "@tokuly/core/profile";
+import { audiencesOf, BLOOD_TYPES, PROFILE_STYLES } from "@tokuly/core/profile";
 import {
   ABOUT_FIELD_OF_REASON,
   LONG_BIO_MAX,
@@ -18,10 +18,8 @@ import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components
 import { Section } from "#/components/page";
 import { AudienceRow, NS, type PartProps, SaveBar, usePart } from "./shared";
 
-const BLOOD_TYPES = ["UNSPECIFIED", "A", "B", "O", "AB"] as const;
-const STYLES = ["UNSPECIFIED", "POP", "PASTEL", "NEON", "MONO", "NIGHT"] as const;
 type Blood = (typeof BLOOD_TYPES)[number];
-type Style = (typeof STYLES)[number];
+type Style = (typeof PROFILE_STYLES)[number];
 
 const valuesOf = (extras: identity.ProfileExtras) => {
   const { mbti, bloodType, pronouns, zodiac, longBio } = audiencesOf(extras);
@@ -171,7 +169,7 @@ export function AboutPart({ extras }: PartProps) {
             <field.Select<Style>
               testID="book-style"
               label={t("about.style")}
-              options={STYLES.map((value) => ({ value, label: t(`style.${value}`) }))}
+              options={PROFILE_STYLES.map((value) => ({ value, label: t(`style.${value}`) }))}
             />
           )}
         </form.AppField>

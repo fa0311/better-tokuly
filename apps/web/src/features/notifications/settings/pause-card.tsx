@@ -1,4 +1,5 @@
 import { type notify, toMillis } from "@tokuly/api";
+import { formatUntil } from "@tokuly/core/format";
 import { CirclePause, Play } from "lucide-react";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -78,18 +79,4 @@ export function PauseCard({ preferences }: { preferences: notify.Preferences }) 
       )}
     </Card>
   );
-}
-
-/** "15:30" today, "11月23日 15:30" otherwise. */
-function formatUntil(untilMs: number, nowMs: number, language: string): string {
-  const until = new Date(untilMs);
-  const sameDay = until.toDateString() === new Date(nowMs).toDateString();
-  return sameDay
-    ? until.toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" })
-    : until.toLocaleString(language, {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
 }
