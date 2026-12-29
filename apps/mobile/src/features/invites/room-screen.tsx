@@ -21,14 +21,15 @@ import { InviteLanding } from "./landing";
 
 const EMOJI: Record<RoomKindKey, string> = { space: "🎙️", studyRoom: "📚" };
 
+/** Over this page, as on the web: in its place a space, which covers the tabs, would take theirs too. */
 function open(room: roomInvites.Room | undefined) {
   if (!room) return;
   const { id } = room;
   switch (roomKindOf(room.kind)) {
     case "space":
-      return router.replace({ pathname: "/spaces/[id]", params: { id } });
+      return router.push({ pathname: "/spaces/[id]", params: { id } });
     case "studyRoom":
-      return router.replace({ pathname: "/school/room", params: { roomId: id } });
+      return router.push({ pathname: "/school/room", params: { roomId: id } });
   }
 }
 
@@ -47,6 +48,8 @@ export function RoomInviteScreen({ code }: { code: string }) {
       // The press was to be in the room, not at its door.
       if (room) askToJoin(room.id);
       open(room);
+      // Back leads here: they are in.
+      void queryClient.invalidateQueries({ queryKey: query.queryKey });
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "invites" }));

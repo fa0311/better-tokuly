@@ -34,7 +34,9 @@ export function GroupInviteScreen({ code }: { code: string }) {
     toast.error(errorMessage(error, { namespace: "chat" }));
     void refresh();
   };
-  const open = (id: string) => router.replace({ pathname: "/chat/[id]", params: { id } });
+  // Over this page, as on the web. In its place it would be in the place of the tabs too: a talk
+  // covers them, so it lies in the stack above this page's (`features/navigation/page-stack.tsx`).
+  const open = (id: string) => router.push({ pathname: "/chat/[id]", params: { id } });
   const [message, setMessage] = useState("");
   const join = useMutation({
     mutationFn: () => inviteClient().joinGroupByInvite({ code, message: message.trim() }),
@@ -43,6 +45,8 @@ export function GroupInviteScreen({ code }: { code: string }) {
         void queryClient.invalidateQueries({ queryKey: chatKeys.lists });
         say(INVITES_ANSWERS, "landing.welcome");
         open(conversation.id);
+        // Back leads here: they are in.
+        void refresh();
       } else {
         say(INVITES_ANSWERS, "landing.asked");
         void refresh();
