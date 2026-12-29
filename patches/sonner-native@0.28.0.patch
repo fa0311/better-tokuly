@@ -43,10 +43,52 @@ index 4695fcd035a6c31efa48386f9ebdd347a84fbc34..24f63cc8ea4879cafd30cc0da56a9acf
  
      if (onPress) {
 diff --git a/lib/module/position-utils.js b/lib/module/position-utils.js
-index 42d0b54e8d9cb27df5491db4e4a9719e361aee88..3d3dc9559a5ac3e1a4e03baec4df244a0b85a840 100644
+index 42d0b54e8d9cb27df5491db4e4a9719e361aee88..bdc4e6055f15eecf3441a5c8139b170bb3194400 100644
 --- a/lib/module/position-utils.js
 +++ b/lib/module/position-utils.js
-@@ -28,17 +28,18 @@ export const calculateToastPosition = ({
+@@ -2,12 +2,37 @@
+ 
+ import { ESTIMATED_TOAST_HEIGHT } from "./constants.js";
+ export const getOrderedToastIds = (toasts, position, enableStacking) => {
+-  if (enableStacking) {
+-    // toasts are already in rendering order (reversed by orderToastsFromPosition for top-center)
+-    return toasts.map(t => t.id);
++  // toasts are already in rendering order (reversed by orderToastsFromPosition for top-center)
++  return toasts.map(t => t.id);
++};
++// A toast keeps its place for as long as it shows, so that nobody's finger finds another one under it: one
++// that comes takes the first room that is free, and the rest do not close up when one goes.
++// `places`: where each one is, kept between calls. `ids`: those that show, the oldest first. Answers where
++// one waits that is not measured yet: behind them all.
++export const keepPlaces = (places, ids, heights, gap) => {
++  const inOrder = () => [...places].sort((a, b) => a[1] - b[1]);
++  for (const id of [...places.keys()]) {
++    if (!ids.includes(id) || !heights[id]) places.delete(id);
++  }
++  // One that grew pushes what is right behind it.
++  let end = 0;
++  for (const [id, at] of inOrder()) {
++    places.set(id, Math.max(at, end));
++    end = Math.max(at, end) + heights[id] + gap;
+   }
+-  return position === 'top-center' ? toasts.map(t => t.id).reverse() : toasts.map(t => t.id);
++  for (const id of ids) {
++    const height = heights[id];
++    if (places.has(id) || !height) continue;
++    let free = 0;
++    for (const [other, at] of inOrder()) {
++      if (at >= free + height + gap) break;
++      free = at + heights[other] + gap;
++    }
++    places.set(id, free);
++  }
++  return Math.max(0, ...[...places].map(([id, at]) => at + heights[id] + gap));
+ };
++
+ export const calculateToastPosition = ({
+   index,
+   numberOfToasts,
+@@ -28,17 +53,18 @@ export const calculateToastPosition = ({
    const centerShift = position === 'center' ? -((allToastHeights[orderedToastIds[numberOfToasts - 1]] || ESTIMATED_TOAST_HEIGHT) / 2) : 0;
    if (effectiveEnableStacking) {
      const currentId = orderedToastIds[index];
@@ -188,10 +230,20 @@ index 182712df010173c4dda0cf90a4a23c8007b49fef..4ff07494757991f10c1ab1ac37b325e2
    };
    collapse = (channel = DEFAULT_CHANNEL) => {
 diff --git a/lib/module/toast.js b/lib/module/toast.js
-index 8150319a65222f3866646a1b44ea2aacf668f9eb..7403c31d50ca58f9e3d731defcbc2e3c6fa6d5e5 100644
+index 8150319a65222f3866646a1b44ea2aacf668f9eb..db406e00c702ade01529acd1f29508a9a025c804 100644
 --- a/lib/module/toast.js
 +++ b/lib/module/toast.js
-@@ -105,6 +105,17 @@ const ToastComponent = /*#__PURE__*/React.forwardRef(({
+@@ -49,7 +49,8 @@ const ToastComponent = /*#__PURE__*/React.forwardRef(({
+   backgroundComponent: backgroundComponentProps,
+   numberOfToasts,
+   index,
+-  orderedToastIds
++  orderedToastIds,
++  place
+ }, ref) => {
+   const {
+     duration: durationCtx,
+@@ -105,9 +106,21 @@ const ToastComponent = /*#__PURE__*/React.forwardRef(({
      entering,
      exiting
    } = useToastLayoutAnimations(position, animation, isHiddenByLimit, numberOfToasts);
@@ -209,7 +261,11 @@ index 8150319a65222f3866646a1b44ea2aacf668f9eb..7403c31d50ca58f9e3d731defcbc2e3c
    const stackGap = gap ?? toastDefaultValues.stackGap;
    const yPosition = useToastPosition({
      id,
-@@ -144,7 +155,8 @@ const ToastComponent = /*#__PURE__*/React.forwardRef(({
++    place,
+     index,
+     numberOfToasts,
+     enableStacking,
+@@ -144,7 +157,8 @@ const ToastComponent = /*#__PURE__*/React.forwardRef(({
      variant,
      title,
      description,
@@ -219,7 +275,7 @@ index 8150319a65222f3866646a1b44ea2aacf668f9eb..7403c31d50ca58f9e3d731defcbc2e3c
    });
    const defaultStyles = useDefaultStyles({
      invert,
-@@ -176,7 +188,7 @@ const ToastComponent = /*#__PURE__*/React.forwardRef(({
+@@ -176,7 +190,7 @@ const ToastComponent = /*#__PURE__*/React.forwardRef(({
          ...toastSwipeHandlerProps,
          children: /*#__PURE__*/_jsx(Animated.View, {
            ref: toastRef,
@@ -228,7 +284,7 @@ index 8150319a65222f3866646a1b44ea2aacf668f9eb..7403c31d50ca58f9e3d731defcbc2e3c
            entering: entering,
            exiting: exiting,
            children: jsx
-@@ -202,7 +214,7 @@ const ToastComponent = /*#__PURE__*/React.forwardRef(({
+@@ -202,7 +216,7 @@ const ToastComponent = /*#__PURE__*/React.forwardRef(({
          style: [wiggleAnimationStyle, passThroughTouchesStyle],
          children: /*#__PURE__*/_jsxs(Animated.View, {
            ref: toastRef,
@@ -237,6 +293,47 @@ index 8150319a65222f3866646a1b44ea2aacf668f9eb..7403c31d50ca58f9e3d731defcbc2e3c
            entering: entering,
            exiting: exiting,
            children: [backgroundComponent, /*#__PURE__*/_jsx(ToastContent, {
+diff --git a/lib/module/toaster.js b/lib/module/toaster.js
+index d7bfa66ecff3c396eddcc216e391f9bebb3c8769..95fc27ea706d14861494cb9e52759c634ac48bb3 100644
+--- a/lib/module/toaster.js
++++ b/lib/module/toaster.js
+@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
+ import { FullWindowOverlay } from 'react-native-screens';
+ import { toastDefaultValues } from "./constants.js";
+ import { DynamicToastContext, ToastContext } from "./context.js";
+-import { getOrderedToastIds } from "./position-utils.js";
++import { getOrderedToastIds, keepPlaces } from "./position-utils.js";
+ import { Positioner } from "./positioner.js";
+ import { Toast } from "./toast.js";
+ import { channelOf, DEFAULT_CHANNEL, getChannelExpanded, getChannelOverlay, toastStore } from "./toast-store.js";
+@@ -217,6 +217,17 @@ const ToasterUI = ({
+     }
+     return data;
+   }, [positionsCache, toasts, position, enableStacking]);
++  const [places] = React.useState(() => new Map());
++  let nextPlace;
++  if (enableStacking) places.clear();
++  else
++    nextPlace = keepPlaces(
++      places,
++      toasts.map((toast) => toast.id),
++      toastHeights,
++      gap ?? toastDefaultValues.gap
++    );
++
+   return /*#__PURE__*/_jsx(ToastContext.Provider, {
+     value: value,
+     children: /*#__PURE__*/_jsx(DynamicToastContext.Provider, {
+@@ -244,7 +255,8 @@ const ToasterUI = ({
+               index: index,
+               ref: toastStore.getToastRef(toastToRender.id),
+               numberOfToasts: toastsForPosition.length,
+-              orderedToastIds: orderedToastIds
++              orderedToastIds: orderedToastIds,
++              place: places.get(toastToRender.id) ?? nextPlace
+             }, toastToRender.id);
+             if (ToastWrapper) {
+               return /*#__PURE__*/_jsx(ToastWrapper, {
 diff --git a/lib/module/use-toast-lifecycle.js b/lib/module/use-toast-lifecycle.js
 index 634dc33cf0c173206bbc64594f37e52dc22ee078..81fcd32ebb973d24bba5bf91aa8479a6b8261e5d 100644
 --- a/lib/module/use-toast-lifecycle.js
@@ -268,6 +365,37 @@ index 634dc33cf0c173206bbc64594f37e52dc22ee078..81fcd32ebb973d24bba5bf91aa8479a6
 +  }, [toastRef, id, variant, title, description, jsx, waits]);
  };
  //# sourceMappingURL=use-toast-lifecycle.js.map
+\ No newline at end of file
+diff --git a/lib/module/use-toast-position.js b/lib/module/use-toast-position.js
+index aa468ebab291c26fcf91b91ade525847bba40fac..530df09ef1ccd546e7fc7923f194c687d4bfeb15 100644
+--- a/lib/module/use-toast-position.js
++++ b/lib/module/use-toast-position.js
+@@ -8,6 +8,7 @@ import { calculateToastPosition } from "./position-utils.js";
+ import { webDeps } from "./reanimated-deps.js";
+ export const useToastPosition = ({
+   id,
++  place,
+   index,
+   numberOfToasts,
+   enableStacking,
+@@ -23,7 +24,7 @@ export const useToastPosition = ({
+   const yPosition = useDerivedValue(() => {
+     'worklet';
+ 
+-    const calculatedPosition = calculateToastPosition({
++    const calculatedPosition = place ?? calculateToastPosition({
+       index,
+       numberOfToasts,
+       enableStacking,
+@@ -38,7 +39,7 @@ export const useToastPosition = ({
+       duration: STACKING_ANIMATION_DURATION,
+       easing: easeOutQuartFn
+     });
+-  }, webDeps([id, index, numberOfToasts, enableStacking, position, toastHeightsVersion, gap, orderedIdsKey, isExpanded, stackGap]));
++  }, webDeps([id, place, index, numberOfToasts, enableStacking, position, toastHeightsVersion, gap, orderedIdsKey, isExpanded, stackGap]));
+   return yPosition;
+ };
+ //# sourceMappingURL=use-toast-position.js.map
 \ No newline at end of file
 diff --git a/lib/module/use-toast-swipe.js b/lib/module/use-toast-swipe.js
 index f28393e162ff42c1674682daa96c42315f769572..386f69e018fbdcf4b94ff181b59d34f3638a49fa 100644
@@ -379,10 +507,58 @@ index 17f828c4b4daf78e1930182d590eb68e72d64ae5..cb11446aace23d92ebf0697b4f636fca
      if (onPress) {
        runOnJS(onPress)({ x: event.x, y: event.y });
 diff --git a/src/position-utils.ts b/src/position-utils.ts
-index 7582e5ab0b4c4cf49464fc23b16dbdd726b1b8e7..f9d69d0d46ae3f9f11c0b0e17853e249675fdfc0 100644
+index 7582e5ab0b4c4cf49464fc23b16dbdd726b1b8e7..1489d2c016c9ade73babc1ddc8064c066e73c998 100644
 --- a/src/position-utils.ts
 +++ b/src/position-utils.ts
-@@ -51,19 +51,23 @@ export const calculateToastPosition = ({
+@@ -6,13 +6,41 @@ export const getOrderedToastIds = (
+   position: ToastPosition,
+   enableStacking: boolean
+ ): Array<string | number> => {
+-  if (enableStacking) {
+-    // toasts are already in rendering order (reversed by orderToastsFromPosition for top-center)
+-    return toasts.map((t) => t.id);
++  // toasts are already in rendering order (reversed by orderToastsFromPosition for top-center)
++  return toasts.map((t) => t.id);
++};
++
++// A toast keeps its place for as long as it shows, so that nobody's finger finds another one under it: one
++// that comes takes the first room that is free, and the rest do not close up when one goes.
++// `places`: where each one is, kept between calls. `ids`: those that show, the oldest first. Answers where
++// one waits that is not measured yet: behind them all.
++export const keepPlaces = (
++  places: Map<string | number, number>,
++  ids: Array<string | number>,
++  heights: Record<string | number, number>,
++  gap: number
++): number => {
++  const inOrder = () => [...places].sort((a, b) => a[1] - b[1]);
++  for (const id of [...places.keys()]) {
++    if (!ids.includes(id) || !heights[id]) places.delete(id);
++  }
++  // One that grew pushes what is right behind it.
++  let end = 0;
++  for (const [id, at] of inOrder()) {
++    places.set(id, Math.max(at, end));
++    end = Math.max(at, end) + heights[id]! + gap;
++  }
++  for (const id of ids) {
++    const height = heights[id];
++    if (places.has(id) || !height) continue;
++    let free = 0;
++    for (const [other, at] of inOrder()) {
++      if (at >= free + height + gap) break;
++      free = at + heights[other]! + gap;
++    }
++    places.set(id, free);
+   }
+-  return position === 'top-center'
+-    ? toasts.map((t) => t.id).reverse()
+-    : toasts.map((t) => t.id);
++  return Math.max(0, ...[...places].map(([id, at]) => at + heights[id]! + gap));
+ };
+ 
+ export const calculateToastPosition = ({
+@@ -51,19 +79,23 @@ export const calculateToastPosition = ({
  
    if (effectiveEnableStacking) {
      const currentId = orderedToastIds[index];
@@ -550,10 +726,18 @@ index 30587300942d94e7ea9d17e321b0851e14fda17a..ff2b8ac96955e02a063dfd46f7eee6fb
    };
  
 diff --git a/src/toast.tsx b/src/toast.tsx
-index db33b7c98a2013882cc93a0ad55096252bfa65fa..1c195df09850a5eea5a58ddbc8360fad6bb4fcb4 100644
+index db33b7c98a2013882cc93a0ad55096252bfa65fa..15e45bfe58be79ee5e133601f6754705bad22026 100644
 --- a/src/toast.tsx
 +++ b/src/toast.tsx
-@@ -120,6 +120,31 @@ const ToastComponent = React.forwardRef<ToastRef, ToastInternalProps>(
+@@ -57,6 +57,7 @@ const ToastComponent = React.forwardRef<ToastRef, ToastInternalProps>(
+       numberOfToasts,
+       index,
+       orderedToastIds,
++      place,
+     },
+     ref
+   ) => {
+@@ -120,9 +121,35 @@ const ToastComponent = React.forwardRef<ToastRef, ToastInternalProps>(
        numberOfToasts
      );
  
@@ -585,7 +769,11 @@ index db33b7c98a2013882cc93a0ad55096252bfa65fa..1c195df09850a5eea5a58ddbc8360fad
      const stackGap = gap ?? toastDefaultValues.stackGap;
      const yPosition = useToastPosition({
        id,
-@@ -166,6 +191,7 @@ const ToastComponent = React.forwardRef<ToastRef, ToastInternalProps>(
++      place,
+       index,
+       numberOfToasts,
+       enableStacking,
+@@ -166,6 +193,7 @@ const ToastComponent = React.forwardRef<ToastRef, ToastInternalProps>(
        title,
        description,
        jsx,
@@ -593,7 +781,7 @@ index db33b7c98a2013882cc93a0ad55096252bfa65fa..1c195df09850a5eea5a58ddbc8360fad
      });
  
      const defaultStyles = useDefaultStyles({
-@@ -213,7 +239,7 @@ const ToastComponent = React.forwardRef<ToastRef, ToastInternalProps>(
+@@ -213,7 +241,7 @@ const ToastComponent = React.forwardRef<ToastRef, ToastInternalProps>(
            <ToastSwipeHandler {...toastSwipeHandlerProps}>
              <Animated.View
                ref={toastRef}
@@ -602,7 +790,7 @@ index db33b7c98a2013882cc93a0ad55096252bfa65fa..1c195df09850a5eea5a58ddbc8360fad
                entering={entering}
                exiting={exiting}
              >
-@@ -257,6 +283,7 @@ const ToastComponent = React.forwardRef<ToastRef, ToastInternalProps>(
+@@ -257,6 +285,7 @@ const ToastComponent = React.forwardRef<ToastRef, ToastInternalProps>(
                  mergedStyles?.toast,
                  mergedStyle,
                  backgroundComponentStyle,
@@ -610,6 +798,66 @@ index db33b7c98a2013882cc93a0ad55096252bfa65fa..1c195df09850a5eea5a58ddbc8360fad
                ]}
                entering={entering}
                exiting={exiting}
+diff --git a/src/toaster.tsx b/src/toaster.tsx
+index 082a93755edccec41d968c30660e5ceb51930834..743b28e009de8a8a222bb09eecc7910327074bea 100644
+--- a/src/toaster.tsx
++++ b/src/toaster.tsx
+@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
+ import { FullWindowOverlay } from 'react-native-screens';
+ import { toastDefaultValues } from './constants';
+ import { DynamicToastContext, ToastContext } from './context';
+-import { getOrderedToastIds } from './position-utils';
++import { getOrderedToastIds, keepPlaces } from './position-utils';
+ import { Positioner } from './positioner';
+ import { Toast } from './toast';
+ import {
+@@ -351,6 +351,17 @@ const ToasterUI: React.FC<
+     return data;
+   }, [positionsCache, toasts, position, enableStacking]);
+ 
++  const [places] = React.useState(() => new Map<string | number, number>());
++  let nextPlace: number | undefined;
++  if (enableStacking) places.clear();
++  else
++    nextPlace = keepPlaces(
++      places,
++      toasts.map((toast) => toast.id),
++      toastHeights,
++      gap ?? toastDefaultValues.gap
++    );
++
+   return (
+     <ToastContext.Provider value={value}>
+       <DynamicToastContext.Provider value={dynamicValue}>
+@@ -384,6 +395,7 @@ const ToasterUI: React.FC<
+                       ref={toastStore.getToastRef(toastToRender.id)}
+                       numberOfToasts={toastsForPosition.length}
+                       orderedToastIds={orderedToastIds}
++                      place={places.get(toastToRender.id) ?? nextPlace}
+                     />
+                   );
+ 
+diff --git a/src/types.ts b/src/types.ts
+index 7b14e83f3ff79af4c85e2e1d57c1c839a498ad8d..05ad3b955cd40c06c0ad6b451a301182ca5b61a0 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -77,6 +77,8 @@ export type ToastProps = StyleProps & {
+   variant: ToastVariant;
+   numberOfToasts: number;
+   orderedToastIds: Array<string | number>;
++  /** Where it stands while toasts are not stacked (`keepPlaces`). */
++  place?: number;
+   jsx?: React.ReactNode;
+   description?: string;
+   invert?: boolean;
+@@ -127,6 +129,7 @@ type ExternalToast = Omit<
+   | 'index'
+   | 'numberOfToasts'
+   | 'orderedToastIds'
++  | 'place'
+ > & {
+   id?: string | number;
+ };
 diff --git a/src/use-toast-lifecycle.ts b/src/use-toast-lifecycle.ts
 index c4a9b1a0357fb412737d8d58d9a6b329e72d676a..4c9e0523ef971d12f03a0b960718a0421dc03fb4 100644
 --- a/src/use-toast-lifecycle.ts
@@ -647,6 +895,43 @@ index c4a9b1a0357fb412737d8d58d9a6b329e72d676a..4c9e0523ef971d12f03a0b960718a042
 -  }, [toastRef, id, variant, title, description, jsx]);
 +  }, [toastRef, id, variant, title, description, jsx, waits]);
  };
+diff --git a/src/use-toast-position.ts b/src/use-toast-position.ts
+index d602a0928083e1f8cbf9735a3e2929a3f1deec07..dbe3d6aaf0204b9aaa424892b0b1f25ab7129060 100644
+--- a/src/use-toast-position.ts
++++ b/src/use-toast-position.ts
+@@ -8,6 +8,7 @@ import type { ToastPosition } from './types';
+ 
+ export const useToastPosition = ({
+   id,
++  place,
+   index,
+   numberOfToasts,
+   enableStacking,
+@@ -20,6 +21,7 @@ export const useToastPosition = ({
+   toastHeightsVersion,
+ }: {
+   id: string | number;
++  place?: number;
+   index: number;
+   numberOfToasts: number;
+   enableStacking: boolean;
+@@ -39,7 +41,7 @@ export const useToastPosition = ({
+   const yPosition = useDerivedValue(() => {
+     'worklet';
+ 
+-    const calculatedPosition = calculateToastPosition({
++    const calculatedPosition = place ?? calculateToastPosition({
+       index,
+       numberOfToasts,
+       enableStacking,
+@@ -57,6 +59,7 @@ export const useToastPosition = ({
+     });
+   }, webDeps([
+     id,
++    place,
+     index,
+     numberOfToasts,
+     enableStacking,
 diff --git a/src/use-toast-swipe.ts b/src/use-toast-swipe.ts
 index dba5eb495e34c35e0ff653a743fdb25e53f5b023..684cf29a1ed67fda1169749068ce747ef99d30cb 100644
 --- a/src/use-toast-swipe.ts

@@ -143,3 +143,4 @@ patchedDependencies:
   react-native-screens@4.30.1: patches/react-native-screens@4.30.1.patch
   react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch
   sonner-native@0.28.0: patches/sonner-native@0.28.0.patch
+  sonner@2.0.8: patches/sonner@2.0.8.patch

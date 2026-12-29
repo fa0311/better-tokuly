@@ -161,6 +161,7 @@ const SheetBody = forwardRef<
   const { fold } = useLayout();
   const top = useContext(SafeAreaInsetsContext)?.top ?? 0;
   const keyboard = useKeyboardHeight();
+  const [tall, setTall] = useState(height);
   const [typed] = useState<TypedTexts>(() => new Map());
   /** Closed over words not sent: the question is on screen instead. */
   const [asking, setAsking] = useState(false);
@@ -234,13 +235,14 @@ const SheetBody = forwardRef<
     >
       <View
         testID={testID}
+        onLayout={({ nativeEvent }) => setTall(nativeEvent.layout.height)}
         className="bg-surface px-2 pb-3"
         style={[theme.variables, { maxHeight: sheetHeight(height, top, keyboard, fold) }]}
       >
         <OnNoScreen>
           <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
         </OnNoScreen>
-        <WindowToaster shown={shown} />
+        <WindowToaster shown={shown} sheet={tall} />
       </View>
     </NativeSheet>
   );

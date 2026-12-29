@@ -1,0 +1,160 @@
+diff --git a/dist/index.js b/dist/index.js
+index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..5b4d1d4cf7cabe616aab5223f47ef95567c3f679 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -497,6 +497,34 @@ function getDefaultSwipeDirections(position) {
+     }
+     return directions;
+ }
++// A toast keeps its place for as long as it shows, so that nobody's finger finds another one under it: one
++// that comes takes the first room that is free, and the rest do not close up when one goes.
++// `places`: where each one is, kept between calls. `ids`: those that show, the oldest first. Answers where
++// one waits that is not measured yet: behind them all.
++const keepPlaces = (places, ids, heights, gap) => {
++    const inOrder = () => [...places].sort((a, b) => a[1] - b[1]);
++    for (const id of [...places.keys()]) {
++        if (!ids.includes(id) || !heights[id]) places.delete(id);
++    }
++    // One that grew pushes what is right behind it.
++    let end = 0;
++    for (const [id, at] of inOrder()) {
++        places.set(id, Math.max(at, end));
++        end = Math.max(at, end) + heights[id] + gap;
++    }
++    for (const id of ids) {
++        const height = heights[id];
++        if (places.has(id) || !height) continue;
++        let free = 0;
++        for (const [other, at] of inOrder()) {
++            if (at >= free + height + gap) break;
++            free = at + heights[other] + gap;
++        }
++        places.set(id, free);
++    }
++    return Math.max(0, ...[...places].map(([id, at]) => at + heights[id] + gap));
++};
++
+ const Toast = (props)=>{
+     var _toast_classNames, _toast_classNames1, _toast_classNames2, _toast_classNames3, _toast_classNames4, _toast_classNames5, _toast_classNames6, _toast_classNames7, _toast_classNames8;
+     const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
+@@ -563,10 +591,12 @@ const Toast = (props)=>{
+     ]);
+     const invert = toast.invert || ToasterInvert;
+     const disabled = toastType === 'loading';
+-    offset.current = React__default.default.useMemo(()=>heightIndex * gap + toastsHeightBefore, [
++    const stackedOffset = React__default.default.useMemo(()=>heightIndex * gap + toastsHeightBefore, [
+         heightIndex,
+         toastsHeightBefore
+     ]);
++    // Spread from the start, it stays where it came, also while it fades for one too many.
++    offset.current = expandByDefault ? props.place != null ? props.place : offset.current : stackedOffset;
+     React__default.default.useEffect(()=>{
+         remainingTime.current = duration;
+     }, [
+@@ -1007,6 +1037,15 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+         position
+     ]);
+     const [heights, setHeights] = React__default.default.useState([]);
++    const [places] = React__default.default.useState(()=>new Map());
++    let nextPlace;
++    if (expand) {
++        const shown = filteredToasts.slice(0, visibleToasts).reverse();
++        nextPlace = keepPlaces(places, shown.map((toast)=>toast.id), Object.fromEntries(heights.map(({ toastId, height })=>[
++                toastId,
++                height
++            ])), gap);
++    } else places.clear();
+     const [expanded, setExpanded] = React__default.default.useState(false);
+     const [interacting, setInteracting] = React__default.default.useState(false);
+     const [actualTheme, setActualTheme] = React__default.default.useState(theme !== 'system' ? theme : typeof window !== 'undefined' ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' : 'light');
+@@ -1238,7 +1277,9 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+                 expandByDefault: expand,
+                 gap: gap,
+                 expanded: expanded,
+-                swipeDirections: props.swipeDirections
++                swipeDirections: props.swipeDirections,
++                // Undefined for one too many, which fades where it is.
++                place: index < visibleToasts ? places.get(toast.id) ?? nextPlace : undefined
+             });
+         }));
+     })));
+diff --git a/dist/index.mjs b/dist/index.mjs
+index c124f821a68f7070647a5a04441d0caa53689662..ad5b9ad8ab6d06d6163fc144d16c5660b08313fc 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -490,6 +490,34 @@ function getDefaultSwipeDirections(position) {
+     }
+     return directions;
+ }
++// A toast keeps its place for as long as it shows, so that nobody's finger finds another one under it: one
++// that comes takes the first room that is free, and the rest do not close up when one goes.
++// `places`: where each one is, kept between calls. `ids`: those that show, the oldest first. Answers where
++// one waits that is not measured yet: behind them all.
++const keepPlaces = (places, ids, heights, gap) => {
++    const inOrder = () => [...places].sort((a, b) => a[1] - b[1]);
++    for (const id of [...places.keys()]) {
++        if (!ids.includes(id) || !heights[id]) places.delete(id);
++    }
++    // One that grew pushes what is right behind it.
++    let end = 0;
++    for (const [id, at] of inOrder()) {
++        places.set(id, Math.max(at, end));
++        end = Math.max(at, end) + heights[id] + gap;
++    }
++    for (const id of ids) {
++        const height = heights[id];
++        if (places.has(id) || !height) continue;
++        let free = 0;
++        for (const [other, at] of inOrder()) {
++            if (at >= free + height + gap) break;
++            free = at + heights[other] + gap;
++        }
++        places.set(id, free);
++    }
++    return Math.max(0, ...[...places].map(([id, at]) => at + heights[id] + gap));
++};
++
+ const Toast = (props)=>{
+     var _toast_classNames, _toast_classNames1, _toast_classNames2, _toast_classNames3, _toast_classNames4, _toast_classNames5, _toast_classNames6, _toast_classNames7, _toast_classNames8;
+     const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
+@@ -556,10 +584,12 @@ const Toast = (props)=>{
+     ]);
+     const invert = toast.invert || ToasterInvert;
+     const disabled = toastType === 'loading';
+-    offset.current = React.useMemo(()=>heightIndex * gap + toastsHeightBefore, [
++    const stackedOffset = React.useMemo(()=>heightIndex * gap + toastsHeightBefore, [
+         heightIndex,
+         toastsHeightBefore
+     ]);
++    // Spread from the start, it stays where it came, also while it fades for one too many.
++    offset.current = expandByDefault ? props.place != null ? props.place : offset.current : stackedOffset;
+     React.useEffect(()=>{
+         remainingTime.current = duration;
+     }, [
+@@ -1000,6 +1030,15 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+         position
+     ]);
+     const [heights, setHeights] = React.useState([]);
++    const [places] = React.useState(()=>new Map());
++    let nextPlace;
++    if (expand) {
++        const shown = filteredToasts.slice(0, visibleToasts).reverse();
++        nextPlace = keepPlaces(places, shown.map((toast)=>toast.id), Object.fromEntries(heights.map(({ toastId, height })=>[
++                toastId,
++                height
++            ])), gap);
++    } else places.clear();
+     const [expanded, setExpanded] = React.useState(false);
+     const [interacting, setInteracting] = React.useState(false);
+     const [actualTheme, setActualTheme] = React.useState(theme !== 'system' ? theme : typeof window !== 'undefined' ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' : 'light');
+@@ -1231,7 +1270,9 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+                 expandByDefault: expand,
+                 gap: gap,
+                 expanded: expanded,
+-                swipeDirections: props.swipeDirections
++                swipeDirections: props.swipeDirections,
++                // Undefined for one too many, which fades where it is.
++                place: index < visibleToasts ? places.get(toast.id) ?? nextPlace : undefined
+             });
+         }));
+     })));

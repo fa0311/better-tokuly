@@ -1084,3 +1084,55 @@ test("a toast that rises over a button while it is pressed does not take the pre
   await page.mouse.up();
   await expect(toasts(page).filter({ hasText: "コピーしたよ！" })).toBeVisible();
 });
+
+test("a toast stays where it came while others come and go, and each one's button can be pressed", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 768, "on wide screens a mouse opens the stack");
+  await page.goto("/me");
+  await live(page);
+  await keepTheMouse(page);
+  await expect(toasts(page)).toHaveCount(0);
+  const about = (name: string) => toasts(page).filter({ hasText: `${name}さんから` });
+  const button = (name: string) => about(name).getByRole("button", { name: /ともだちリクエスト/ });
+  /** Where its button rests, from the top of the screen. */
+  const stands = async (name: string) => {
+    const toast = about(name);
+    await expect(toast).toHaveAttribute("data-mounted", "true");
+    await toast.evaluate((element) =>
+      Promise.all(element.getAnimations({ subtree: true }).map((each) => each.finished)),
+    );
+    return (await button(name).boundingBox())?.y;
+  };
+
+  const haru = await friendRequestFrom(request, "haru", me);
+  await expect(about("haru")).toBeVisible();
+  const first = await stands("haru");
+  // A finger on the button of the first while the others come: the clocks of all wait for it.
+  const box = await button("haru").boundingBox();
+  if (!box) throw new Error("no button");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const natsu = await friendRequestFrom(request, "natsu", me);
+  await expect(about("natsu")).toBeVisible();
+  const second = await stands("natsu");
+  const aki = await friendRequestFrom(request, "aki", me);
+  await expect(about("aki")).toBeVisible();
+  const third = await stands("aki");
+  expect([await stands("haru"), await stands("natsu")]).toEqual([first, second]);
+
+  // Let go of, it does what it says, and goes: the others stay where they are, and so does the last.
+  const now = async (name: string) => (await button(name).boundingBox())?.y;
+  await page.mouse.up();
+  await expect(about("haru")).toHaveCount(0);
+  expect([await now("natsu"), await now("aki")]).toEqual([second, third]);
+  await expect(page).toHaveURL(new RegExp(`/u/${haru.handle}$`));
+  await button("natsu").click();
+  await expect(about("natsu")).toHaveCount(0);
+  expect(await now("aki")).toBe(third);
+  await expect(page).toHaveURL(new RegExp(`/u/${natsu.handle}$`));
+  await button("aki").click();
+  await expect(page).toHaveURL(new RegExp(`/u/${aki.handle}$`));
+});
