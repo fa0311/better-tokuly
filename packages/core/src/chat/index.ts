@@ -35,6 +35,7 @@ export {
   classifyAttachment,
   needsConversion,
 } from "./attachments";
+export { type Beside, besideOf, readersOf } from "./beside";
 export {
   BOT_TOOL_SWITCHES,
   type BotAgreementHost,

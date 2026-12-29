@@ -2,13 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import type { PendingState, Row } from "@tokuly/core/chat";
 import {
-  hasRead,
+  besideOf,
   isAnonymous,
   isAnswer,
   isBeingWritten,
   isGroup,
   type MessageAbilities,
   personId,
+  readersOf,
 } from "@tokuly/core/chat";
 import { CircleAlert, Pin, RotateCw, SmilePlus, Square } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -76,16 +77,8 @@ function Notice({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
-/** How many other members have read this message; an anonymous group says only the count. */
 function useReaders(conversation: chat.Conversation, message: chat.Message, myId: string): number {
-  return useLive((state) => {
-    if (isAnonymous(conversation)) return message.readCount;
-    const cursors = state.cursors[conversation.id];
-    let readers = 0;
-    for (const userId in cursors)
-      if (userId !== myId && hasRead(cursors[userId], message)) readers++;
-    return readers;
-  });
+  return useLive((state) => readersOf(conversation, message, state.cursors[conversation.id], myId));
 }
 
 /** What this talk lets the viewer do to the message. */
@@ -453,12 +446,14 @@ function Meta({
 }) {
   const { t } = useTranslation("chat");
   const { showReceipts } = useConversationContext();
+  const read = group ? t("message.readCount", { count: Math.max(readers, 1) }) : t("message.read");
   if (pending) {
     return (
       <span className="relative shrink-0 pb-0.5 text-[10px] leading-tight font-bold text-ink-faint">
-        {/* The room of the time it will have: the bubble keeps its width, and its lines, once sent. */}
-        <span className="invisible" aria-hidden>
-          {clock(toMillis(message.createdAt))}
+        {/* The room of what it will have: the bubble keeps its width, and its lines, once sent. */}
+        <span className="invisible flex flex-col items-end" aria-hidden>
+          <span>{read}</span>
+          <span>{clock(toMillis(message.createdAt))}</span>
         </span>
         <span className="absolute inset-x-0 bottom-0.5 grid place-items-center">
           {pending.status === "failed" ? (
@@ -475,8 +470,8 @@ function Meta({
     );
   }
   if (isAnswer(message)) return <AnswerMeta message={message} />;
-  const read = own && readers > 0 && !message.deleted;
-  if (!show && !read && !message.editedAt && !message.pinned) return null;
+  const beside = besideOf(message, { own, last: show, readers });
+  if (!Object.values(beside).some(Boolean)) return null;
   return (
     <span
       className={cn(
@@ -484,8 +479,13 @@ function Meta({
         own ? "items-end" : "items-start",
       )}
     >
-      {message.pinned && <Pin className="size-3" aria-label={t("message.pinned")} />}
-      {read &&
+      {beside.pinned && <Pin className="size-3" aria-label={t("message.pinned")} />}
+      {beside.read === "room" && (
+        <span className="invisible" aria-hidden>
+          {read}
+        </span>
+      )}
+      {beside.read === "said" &&
         (group ? (
           <button
             type="button"
@@ -493,15 +493,15 @@ function Meta({
             className="text-brand hover:underline"
             data-testid="read-mark"
           >
-            {t("message.readCount", { count: readers })}
+            {read}
           </button>
         ) : (
           <span className="text-brand" data-testid="read-mark">
-            {t("message.read")}
+            {read}
           </span>
         ))}
-      {message.editedAt && !message.deleted && <span>{t("message.edited")}</span>}
-      {show && (
+      {beside.edited && <span>{t("message.edited")}</span>}
+      {beside.time && (
         <time dateTime={new Date(toMillis(message.createdAt)).toISOString()}>
           {clock(toMillis(message.createdAt))}
         </time>

@@ -205,6 +205,8 @@ export interface MessageLineProps {
   children: ReactNode | ((press: (() => void) | undefined) => ReactNode);
   /** The bubble's own look: its colour and room, none for what stands without one. */
   bubble?: string;
+  /** Beside a bubble, at its foot: its time, that it was read. The bubble keeps its width whatever it says. */
+  beside?: ReactNode;
   /** Under what it says: reactions, likes. The answer button stands at the end of it. */
   foot?: ReactNode;
   /** Under all of it: its answers, when it was sent, that it failed. */
@@ -243,6 +245,7 @@ export function MessageLine({
   above,
   children,
   bubble,
+  beside,
   foot,
   under,
   menu,
@@ -279,6 +282,9 @@ export function MessageLine({
     <LineMenuButton testID={menuTestID} label={menuLabel} onPress={press} />
   );
 
+  // What stands beside it has the rest: a bubble is as wide before it is read as after.
+  const room = wide ? "max-w-[70%]" : "max-w-[80%]";
+
   if (look === "bubble")
     return (
       <View
@@ -287,9 +293,7 @@ export function MessageLine({
         className={`gap-2 ${own ? "flex-row-reverse" : "flex-row"} ${lit ? "bg-brand-soft" : ""} ${className}`}
       >
         {face !== undefined && <View style={{ width: 32 }}>{face}</View>}
-        <View
-          className={`min-w-0 ${wide ? "max-w-[70%]" : "max-w-[78%]"} gap-1 ${own ? "items-end" : "items-start"}`}
-        >
+        <View className={`min-w-0 flex-1 gap-1 ${own ? "items-end" : "items-start"}`}>
           {name && (
             <View className="max-w-full flex-row items-center gap-1.5 px-1">
               {name}
@@ -298,16 +302,23 @@ export function MessageLine({
               {when && more}
             </View>
           )}
-          <Pressable
-            testID={bubbleTestID}
-            onLongPress={press}
-            delayLongPress={300}
-            className={bubble}
-          >
-            {said}
-          </Pressable>
-          {foot}
-          {under}
+          <View className={`w-full items-end gap-1.5 ${own ? "flex-row-reverse" : "flex-row"}`}>
+            <Pressable
+              testID={bubbleTestID}
+              onLongPress={press}
+              delayLongPress={300}
+              className={`${room} ${bubble ?? ""}`}
+            >
+              {said}
+            </Pressable>
+            {beside}
+          </View>
+          {(foot || under) && (
+            <View className={`${room} gap-1 ${own ? "items-end" : "items-start"}`}>
+              {foot}
+              {under}
+            </View>
+          )}
         </View>
       </View>
     );

@@ -596,6 +596,7 @@ describe("calls", () => {
           first
           last
           group={false}
+          readers={0}
           canCall
           canCallAgain
           menu={() => ({ id: "m", actions: [] })}
@@ -634,6 +635,7 @@ describe("calls", () => {
           first
           last
           group={false}
+          readers={0}
           canCall
           menu={() => ({ id: "m", actions: [] })}
           onReact={() => {}}
