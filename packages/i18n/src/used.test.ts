@@ -12,6 +12,7 @@ const READERS = [
   "../../apps/mobile/src",
   "../../apps/studio/src",
   "../core/src",
+  "../secret-talk/src",
 ];
 
 function sources(directory: string): string[] {

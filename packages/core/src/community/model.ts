@@ -212,3 +212,17 @@ export function handleOfPath(published: string): string {
   const match = /^\/g\/([^/?#]+)/.exec(published.trim());
   return match?.[1] ? decodeURIComponent(match[1]) : "";
 }
+
+/**
+ * What waits in the viewer's communities: one per community with something unread, and for its staff
+ * the join requests and hidden posts to decide about.
+ */
+export const waitingInCommunities = (mine: readonly community.Community[] | undefined): number =>
+  (mine ?? []).reduce(
+    (sum, { viewer }) =>
+      sum +
+      (viewer?.hasUnread ? 1 : 0) +
+      (viewer?.pendingRequestCount ?? 0) +
+      (viewer?.reviewQueueCount ?? 0),
+    0,
+  );

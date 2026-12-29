@@ -1,4 +1,5 @@
 import { chat, create, type media } from "@tokuly/api";
+import { chatKeys } from "@tokuly/core/chat";
 import { NetworkError } from "@tokuly/core/errors";
 import { type UploadState, uploadFile } from "#/features/media/upload";
 import { testQueryClient } from "#/testing/query";
@@ -29,9 +30,6 @@ jest.mock("@tokuly/core/chat", () => ({
   ...jest.requireActual("@tokuly/core/chat"),
   capabilitiesQuery: () => ({ queryKey: ["capabilities"], queryFn: () => ({}) }),
   capabilitiesOf: () => ({ maxSecretFileBytes: 1024 }),
-  readConversation: () => ({ id: "c1" }),
-  isSecret: () => true,
-  storeCreated: jest.fn(),
 }));
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -43,6 +41,10 @@ const clean = { discard: jest.fn() };
 beforeEach(() => {
   jest.clearAllMocks();
   clearOutbox();
+  queryClient.setQueryData(
+    chatKeys.conversation("c1"),
+    create(chat.ConversationSchema, { id: "c1", kind: chat.ConversationKind.SECRET }),
+  );
   bytes.upload = undefined;
   mockPrepare.mockResolvedValue({ kind: "video", content: clean });
   jest

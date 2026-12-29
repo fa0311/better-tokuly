@@ -54,15 +54,20 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: 51-footprints-numbers
 
-# What is new since the last look, marked seen.
+# What is new since the last look: its report, seen once it is closed. The button to it stays.
 - scrollUntilVisible:
-    element: { id: "footprints-recap-seen" }
+    element: { id: "footprints-recap-teaser" }
 # A press while the list still moves lands beside the sheet, on the map.
 - waitForAnimationToEnd
-- tapOn: { id: "footprints-recap-seen" }
+- tapOn: { id: "footprints-recap-teaser" }
 - extendedWaitUntil:
-    notVisible: { id: "footprints-recap" }
+    visible: { id: "footprints-recap-share" }
     timeout: 15000
+- back
+- extendedWaitUntil:
+    notVisible: { id: "footprints-recap-teaser" }
+    timeout: 15000
+- assertVisible: { id: "footprints-recap-open" }
 
 # A region leads to its ranking.
 - tapOn: { id: "footprints-part-regions" }

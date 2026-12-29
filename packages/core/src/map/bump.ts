@@ -44,6 +44,27 @@ export async function askForBump(
   return undefined;
 }
 
+/** What a phone at rest measures, in m/s². */
+export const GRAVITY = 9.80665;
+/** Acceleration (m/s², gravity included) beyond which a movement counts as a shake. */
+const SHAKE_FROM = 26;
+/** One shake goes on for a while, and a bump waits for the other person: the next one counts after this. */
+const SHAKES_APART_MS = 6000;
+
+/**
+ * Hears a phone's accelerometer (m/s², gravity included) and calls `onShake` once for each shake,
+ * with how hard it was (1 is gravity alone).
+ */
+export function shakeListener(onShake: (intensity: number) => void) {
+  let last = Number.NEGATIVE_INFINITY;
+  return ({ x, y, z }: { x: number; y: number; z: number }, now = Date.now()): void => {
+    const force = Math.hypot(x, y, z);
+    if (force < SHAKE_FROM || now - last < SHAKES_APART_MS) return;
+    last = now;
+    onShake(force / GRAVITY);
+  };
+}
+
 /** The last times the two bumped, for a friend's sheet; `pairCount` of each says how often in all. */
 export const bumpsQuery = (
   client: ClientSource<typeof social.InteractionService>,

@@ -176,7 +176,7 @@ const howLong = (ms: number, factor: number) => ms * Math.max(0.6, factor);
 export interface Flying {
   /** One for each that flies, in the order they start. */
   glyphs: readonly string[];
-  /** Every third is its picture. */
+  /** Every third is its picture; none where only the id is known (a received reaction carries no more). */
   stamp?: common.StampRef;
   /** How far they part on the way; at the end they are together within a third of it. */
   apart: number;
@@ -211,7 +211,7 @@ const repeated = (glyphs: readonly string[], count: number) =>
 
 export const reactionFlying = (reaction: social.MapReaction, factor: number) => {
   const { glyphs, stamp } = reactionLook(reaction);
-  return flying(glyphs, reactionForce(reaction), factor, stamp);
+  return flying(glyphs, reactionForce(reaction), factor, stamp?.imageUrl ? stamp : undefined);
 };
 
 export const giftFlying = (factor: number) => flying(["🎁", "🪙", "✨"], 3, factor);

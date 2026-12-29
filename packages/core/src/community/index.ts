@@ -89,6 +89,7 @@ export {
   timeoutUntilMs,
   uniqueById,
   VISIBILITY_KEYS,
+  waitingInCommunities,
 } from "./model";
 export {
   BAN_DEFAULT,
@@ -109,6 +110,7 @@ export {
 } from "./moderate";
 export { pollInput, pollOfThread } from "./poll";
 export {
+  boardOf,
   communityQueries,
   type MyCommunitiesPage,
   type Paged,

@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { common, engagement } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
+import { RECEIVED_FILTERS } from "@tokuly/core/comments/moderation";
 import { Ban, Check, EyeOff, Flag, MoreVertical, Trash2, UserSearch, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -90,13 +91,6 @@ function RowsSkeleton() {
     </div>
   );
 }
-
-const STATUS_FILTERS = [
-  { value: CommentStatus.UNSPECIFIED, key: "moderation.filter.all" },
-  { value: CommentStatus.PUBLISHED, key: "moderation.filter.published" },
-  { value: CommentStatus.HELD, key: "moderation.filter.held" },
-  { value: CommentStatus.HIDDEN, key: "moderation.filter.hidden" },
-] as const;
 
 /** Comments other people wrote on the viewer's content: the review queue (`queue`) or all of them with filters. */
 function Received({ queue }: { queue?: boolean }) {
@@ -241,7 +235,7 @@ function Received({ queue }: { queue?: boolean }) {
           />
           <fieldset className="scrollbar-none -mx-4 flex gap-2 overflow-x-auto px-4">
             <legend className="sr-only">{t("moderation.filter.label")}</legend>
-            {STATUS_FILTERS.map((option) => (
+            {RECEIVED_FILTERS.map((option) => (
               <FilterChip
                 key={option.value}
                 active={status === option.value}

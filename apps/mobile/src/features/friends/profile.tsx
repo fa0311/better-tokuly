@@ -1,4 +1,5 @@
 import { summaryFromProfile } from "@tokuly/core/friends";
+import type { FollowListTab } from "@tokuly/core/friends/follow-lists";
 import { router } from "expo-router";
 import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,6 @@ import { ProfileCount } from "#/components/profile";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useFollowSummary } from "./data";
-import type { FollowListTab } from "./follows-screen";
 
 const openList = (handle: string, tab: FollowListTab) =>
   router.push({ pathname: "/u/[handle]/follows", params: { handle, tab } });

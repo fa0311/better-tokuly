@@ -94,6 +94,14 @@ jest.mock("expo-audio", () => ({
   AudioModule: { AudioRecorder: jest.fn() },
 }));
 
+// The phone lies still.
+jest.mock("expo-sensors", () => ({
+  Accelerometer: {
+    setUpdateInterval: jest.fn(),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
+}));
+
 // The system's share sheet: nothing was shared with the app unless a test says so.
 jest.mock("expo-sharing", () => ({
   isAvailableAsync: jest.fn(async () => true),

@@ -9,6 +9,7 @@ import {
   usesSchool,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
+import { communityHandleCheck } from "@tokuly/core/community/boards";
 import {
   COMMUNITY_NAME_MAX,
   communityDescriptionRule,
@@ -22,7 +23,7 @@ import {
   ruleBodyRule,
   ruleTitleRule,
 } from "@tokuly/core/community/rules";
-import { type HandleCheck, SCHOOL_NAME_MAX, schoolNameRule } from "@tokuly/core/profile/rules";
+import { SCHOOL_NAME_MAX, schoolNameRule } from "@tokuly/core/profile/rules";
 import { Plus, Trash2 } from "lucide-react";
 import { OwnPicture } from "#/components/being-checked";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
@@ -41,12 +42,6 @@ const BANNER: MediaRules = { kinds: ["image"], max: 1 };
 
 const V = community.CommunityVisibility;
 
-/** Whether a community handle is free (its own namespace): the reason it is not. */
-const communityHandle: HandleCheck = async (handle, signal) => {
-  const result = await communityClient().checkHandle({ handle }, { signal });
-  return result.available ? undefined : result.reason || "HANDLE_INVALID";
-};
-
 /** The fields of a community: creation and settings share them. */
 export const CommunityFields = withForm({
   defaultValues: emptyDraft(),
@@ -56,7 +51,7 @@ export const CommunityFields = withForm({
   },
   render: function CommunityFieldsRender({ form, current }) {
     const { t } = useTranslation(NS);
-    const handle = useHandleValidators(current?.handle, communityHandle);
+    const handle = useHandleValidators(current?.handle, communityHandleCheck(communityClient));
     const [category, visibility] = useStore(form.store, (state) => [
       state.values.category,
       state.values.visibility,

@@ -1,5 +1,6 @@
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
+import { THREAD_SORTS } from "@tokuly/core/community/boards";
 import { Lock, VenetianMask, X } from "lucide-react";
 import { ChoiceChips, FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
@@ -10,17 +11,12 @@ import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useChannels, useThreads } from "./api";
-import type { BoardSearch, BoardSort, BoardWindow } from "./boards-search";
+import type { BoardSearch, BoardWindow } from "./boards-search";
 import { useMakeHere } from "./community-actions";
 import { AnonymousNotice } from "./composer";
 import { Notice, useDurationLabel } from "./parts";
 import { ThreadCard } from "./thread-card";
 
-const SORTS: Record<BoardSort, community.ThreadSort> = {
-  hot: community.ThreadSort.HOT,
-  new: community.ThreadSort.NEW,
-  top: community.ThreadSort.TOP,
-};
 const WINDOWS: Record<BoardWindow, community.TopWindow> = {
   day: community.TopWindow.DAY,
   week: community.TopWindow.WEEK,
@@ -46,7 +42,7 @@ export function Boards({
   const sort = search.sort ?? "hot";
   const threads = useThreads(c.id, {
     channelId: channel?.id ?? "",
-    sort: SORTS[sort],
+    sort: THREAD_SORTS[sort],
     window: sort === "top" ? WINDOWS[search.window ?? "all"] : community.TopWindow.UNSPECIFIED,
     tag: search.tag ?? "",
   });

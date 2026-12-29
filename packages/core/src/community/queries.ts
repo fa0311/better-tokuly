@@ -1,7 +1,9 @@
 import type { community } from "@tokuly/api";
 import { READ_AS_OPENED } from "../invites";
 import { type ClientSource, journal } from "../query";
+import { TOGETHER_EVERY_MS } from "../spaces/together";
 import { type DirectoryOptions, communityKeys as keys, type ThreadListOptions } from "./keys";
+import { uniqueById } from "./model";
 
 type Communities = ClientSource<typeof community.CommunityService>;
 type Boards = ClientSource<typeof community.CommunityBoardService>;
@@ -20,6 +22,12 @@ export interface Paged<T> {
 export interface ThreadPage extends Paged<community.Thread> {
   pinned: community.Thread[];
 }
+
+/** A board as it is read: its pinned threads, and the list. The hot order moves meanwhile: a later page may repeat a thread. */
+export const boardOf = (pages: readonly ThreadPage[] | undefined) => ({
+  pinned: pages?.[0]?.pinned,
+  threads: pages && uniqueById(pages.flatMap((page) => page.items)),
+});
 
 /** One page of the caller's communities, with what the first page says about them. */
 export interface MyCommunitiesPage {
@@ -198,11 +206,15 @@ export const communityQueries = {
       return { items: response.threads, nextCursor: cursorOf(response) };
     }),
 
-  followed: (client: Boards) =>
-    journaled(keys.followed, async (cursor, signal) => {
+  /** The threads the viewer follows, those with something new marked so. No push says that somebody answered: whoever shows them asks again. */
+  followed: (client: Boards) => ({
+    ...journaled(keys.followed, async (cursor, signal) => {
       const response = await client().listFollowedThreads({ page: pageOf(cursor) }, { signal });
       return { items: response.threads, nextCursor: cursorOf(response) };
     }),
+    refetchOnMount: "always" as const,
+    refetchInterval: TOGETHER_EVERY_MS,
+  }),
 
   /** One thread; `null` when it is gone (deleted, hidden) or not the caller's to read. */
   thread: (client: Boards, threadId: string) => ({

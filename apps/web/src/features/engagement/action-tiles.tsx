@@ -111,7 +111,7 @@ export function ActionTiles({
   };
 
   return (
-    <div className="grid grid-cols-4 gap-2" data-testid="action-tiles">
+    <div className="grid min-h-16 grid-cols-4 gap-2" data-testid="action-tiles">
       {front.map(tile)}
       {more.length > 0 && (
         <MoreTile about={about} slots={more} runs={runs} label={t("common:actions.more")} />

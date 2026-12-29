@@ -138,7 +138,6 @@ export default {
   chat: {
     camera: "カメラで撮る",
     sending: "送信中…",
-    waiting: "つながったら送るよ",
     waitingOptions: "まだ送れていないよ。つながったら自動で送るね",
     uploading: "アップロード中 {{percent}}%",
     photoFromLibrary: "写真はライブラリからえらんでね",
@@ -357,9 +356,6 @@ export default {
     noRecentPosition: "現在地がわからないよ。位置情報をオンにして、もう一度ためしてね",
     pinHint: "マップを動かして、ピンを場所に合わせてね",
     tapPinHint: "マップをタップすると、そこにピンが立つよ",
-  },
-  footprints: {
-    recapSeen: "見たよ！",
   },
   quest: {
     coins: "もってるコイン",

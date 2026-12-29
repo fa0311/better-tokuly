@@ -206,6 +206,8 @@ export default ({ config }: ConfigContext): ExpoConfig =>
         "android.permission.WRITE_CONTACTS",
         // The gallery library declares it for picking single photos to read; the app only adds.
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        // The sensors library declares it for its step counter; the app only feels a shake.
+        "android.permission.ACTIVITY_RECOGNITION",
       ],
       ...(linkHost
         ? {

@@ -230,7 +230,9 @@ function BubbleRow({
           )}
           <BotMemoryLine message={message} />
           {!isBeingWritten(message) && <TranslationBlock message={message} tone={tone} />}
-          {pending?.status === "failed" && <FailedLine message={message} error={pending.error} />}
+          {(pending?.status === "failed" || pending?.status === "waiting") && (
+            <UnsentLine message={message} pending={pending} />
+          )}
         </>
       }
     >
@@ -622,20 +624,24 @@ function Reactions({
   );
 }
 
-/** Under a message the server did not take: why, and "try again" / "discard". */
-function FailedLine({ message, error }: { message: chat.Message; error?: string }) {
+/** A message that is not on the server: it failed, or got no answer and goes out again by itself. */
+function UnsentLine({ message, pending }: { message: chat.Message; pending: PendingState }) {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
   const outgoing = useOutgoing(message.conversationId).find(
     (item) => item.clientId === message.clientId,
   );
   if (!outgoing) return null;
+  const waiting = pending.status === "waiting";
   return (
     <div
       className="mt-1 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs font-bold"
-      role="alert"
+      role={waiting ? "status" : "alert"}
+      data-testid={waiting ? "message-waiting" : "message-failed"}
     >
-      <span className="text-danger">{error || t("message.failed")}</span>
+      <span className={waiting ? "text-ink-soft" : "text-danger"}>
+        {waiting ? t("message.waiting") : pending.error || t("message.failed")}
+      </span>
       <button
         type="button"
         onClick={() => retry(queryClient, outgoing)}

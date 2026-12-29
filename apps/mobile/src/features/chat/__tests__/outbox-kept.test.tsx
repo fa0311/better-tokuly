@@ -36,8 +36,8 @@ jest.mock("../secret/talk", () => ({
 jest.mock("expo-crypto", () => ({ randomUUID: () => "client-1" }));
 jest.mock("../data", () => ({
   messageClient: () => ({ sendMessage: jest.fn() }),
-  chatSync: { pager: { catchUp: jest.fn() } },
-  fetchConversation: jest.fn(),
+  chatSync: { pager: { catchUp: jest.fn(async () => {}) } },
+  fetchConversation: jest.fn(async () => {}),
 }));
 jest.mock("#/features/session/account", () => ({
   currentAccount: () => mockAccount,

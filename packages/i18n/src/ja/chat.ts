@@ -381,6 +381,7 @@ export default {
     stampGone: "このスタンプはもう使えないよ",
     failed: "送信できなかったよ",
     retry: "もう一度送る",
+    waiting: "つながったら送るよ",
     discard: "やめる",
     unreadFrom: "ここから未読",
     jumpToLatest: "最新のメッセージへ",

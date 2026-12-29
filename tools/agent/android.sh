@@ -51,6 +51,7 @@ on() { # <n>
   ANDROID_SERIAL=emulator-$(emulator_port "$N"); export ANDROID_SERIAL
 }
 running() { emulator_running "$N"; }
+port_open() { "${SELF%/*}/../dev/port-open" "$1"; }
 # An emulator's lock, which installs and Maestro runs outside `use` take too (adb and maestro
 # are wrapped: machine/emulator-lock). Held already inside `use`: a nested call goes on, on the same
 # emulator. A `use` says so (TOKULY_EMULATOR_LOCK=held, TOKULY_EMULATOR=<n>; no number: the first one,
@@ -242,15 +243,25 @@ stop_when_idle() {
 # What `use` promises of an emulator: the ports of the shared servers (tools/dev/infra.sh,
 # machine/dev.sh) forwarded and no others, when somebody else had it before or it has just booted, and
 # the app. A `use` inside another changes nothing: the app may be in the middle of a flow.
+# Never a port nobody listens on: adb waits for the connection, and where that is not refused but hangs
+# (WSL's mirrored networking) it answers no agent of the machine meanwhile. A server that has stopped
+# since loses its forward here; a shared one that is up again gets it back.
 prepare() {
-  local port
+  local port forwards from to
   $NESTED && return
   if [ "$PREVIOUS" != "$ME" ] || [ -z "$(adb reverse --list 2>/dev/null)" ]; then
-    # shellcheck disable=SC1091
-    [ -f "$D/ports.env" ] && . "$D/ports.env"
     adb reverse --remove-all
-    for port in "${P_WEB:-53000}" 58082 9000 7880 8888 8889 58085; do adb reverse "tcp:$port" "tcp:$port" >/dev/null; done
   fi
+  # shellcheck disable=SC1091
+  [ ! -f "$D/ports.env" ] || . "$D/ports.env"
+  forwards=$(adb reverse --list 2>/dev/null | tr -d '\r')
+  while read -r _ from to; do
+    case "$to" in tcp:*) port_open "${to#tcp:}" || adb reverse --remove "$from" ;; esac
+  done <<<"$forwards"
+  for port in "${P_WEB:-53000}" 58082 9000 7880 8888 8889 58085; do
+    [[ $forwards != *" tcp:$port "* ]] && port_open "$port" || continue
+    adb reverse "tcp:$port" "tcp:$port" >/dev/null
+  done
   install_newest
 }
 # Installs the newest shared debug build unless the emulator has it: the app's native code has to be at

@@ -167,7 +167,7 @@ channel and a community.
   they posted, and a tap plays all of it in the order it was posted, then the next person's. The ring is coloured while
   something of it was not watched; a moment that is still locked is in it, blurred, and does not colour it. The viewer's
   own comes first. A new kind of post that is for today joins this row (`dayReels` of `@tokuly/core/stories`) and gets no row
-  of its own; the row over the web's map is the same one, smaller. A story answered in words becomes a message in their
+  of its own; the row over the map is the same one, smaller, in both apps. A story answered in words becomes a message in their
   chat; a moment and a vlog lead to their page, where their reactions and comments are. いまの瞬間 and 2秒Vlog are pages of
   ノート, for taking them and for looking back. What friends did besides posting is ログ's ともだち tab and the map, not a
   tab of the notes. A note one has just posted is on top of every tab that holds one's own (ともだち, フォロー中, and

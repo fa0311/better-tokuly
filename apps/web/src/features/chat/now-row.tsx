@@ -23,7 +23,11 @@ export function NowRow({ className }: { className?: string }) {
   const chips = togetherChips(togetherEntries(together.data ?? []));
   const threads = followed.items?.filter((thread) => thread.viewer?.unread) ?? [];
   return (
-    <FreeRow className={className} label={t("together.now")}>
+    <FreeRow
+      className={className}
+      label={t("together.now")}
+      waiting={together.isLoading || followed.isLoading}
+    >
       {(chips.length > 0 || threads.length > 0) && (
         <>
           {chips.map((chip) => (
