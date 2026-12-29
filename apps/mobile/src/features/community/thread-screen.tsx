@@ -141,7 +141,7 @@ export function ThreadScreen({
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="thread-screen">
       <Stack.Screen options={{ title: c?.name ?? "" }} />
       <KeyboardAvoidingView className="flex-1">
-        <LineMenus>
+        <LineMenus holds={(id) => id === thread.id || listed.some((reply) => reply.id === id)}>
           <FlashList
             data={listed}
             initialScrollIndex={linkedAt < 0 ? undefined : linkedAt}

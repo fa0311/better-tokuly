@@ -29,7 +29,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CommentText } from "./comment-text";
 import { CommentComposer, type CommentVideo } from "./composer";
-import { type CommentOrder, useCommentActions, useReplies, useThread } from "./data";
+import { type CommentOrder, useCommentActions, useHoldsReply, useReplies, useThread } from "./data";
 import { EditCommentSheet } from "./edit-sheet";
 import { useDecision } from "./moderation";
 import { CommentPicture } from "./picture";
@@ -104,6 +104,9 @@ export function Thread({
           ...read.filter((comment) => comment.id !== linked.root.id),
         ]
       : read;
+  const holdsReply = useHoldsReply(subject);
+  const holds = (id: string) =>
+    comments.some((comment) => comment.id === id) || linked?.reply?.id === id || holdsReply(id);
   const list = useRef<FlashListRef<engagement.Comment>>(null);
   const scroller = {
     get current() {
@@ -171,6 +174,7 @@ export function Thread({
       viewer?.canDelete && { key: "delete", onPress: () => confirmRemove(comment) },
     ];
     return {
+      id: comment.id,
       title: t("actions.moreOf", { name: nameOf(comment) }),
       actions: offered.filter((action) => action !== false && action !== undefined),
     };
@@ -276,7 +280,7 @@ export function Thread({
       <View testID="comment-thread" className="h-[520px] flex-shrink gap-3">
         <View className="px-4">{header}</View>
         <Reveal value={reveal}>
-          <LineMenus>
+          <LineMenus holds={holds}>
             <FlashList
               // Another order begins at its start.
               key={order}
@@ -305,14 +309,14 @@ export function Thread({
     <View testID="comment-thread" className="gap-4">
       {header}
       {composer}
-      {state ?? (
-        <LineMenus>
+      <LineMenus holds={holds}>
+        {state ?? (
           <View className="gap-1">
             {comments.map(row)}
             <LoadMore query={thread} button />
           </View>
-        </LineMenus>
-      )}
+        )}
+      </LineMenus>
       {sheets}
     </View>
   );

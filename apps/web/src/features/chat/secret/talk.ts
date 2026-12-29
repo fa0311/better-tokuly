@@ -20,7 +20,7 @@ import { loadNow } from "#/lib/load-module";
 import { useSessionStore } from "#/stores/session";
 import { useSecret } from "./held";
 
-export { payloadOf, peopleOf, uploadsOf } from "@tokuly/secret-talk/client";
+export { payloadOf, peopleOf, uploadSealed, uploadsOf } from "@tokuly/secret-talk/client";
 
 export { useSecret };
 

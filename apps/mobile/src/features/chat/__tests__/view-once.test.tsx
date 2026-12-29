@@ -70,7 +70,7 @@ function Talk({ shown, onMenu }: { shown: chat.Message; onMenu(): LineMenuConten
 }
 
 async function show(shown: chat.Message) {
-  const onMenu = jest.fn(() => ({ actions: [] }));
+  const onMenu = jest.fn(() => ({ id: "m", actions: [] }));
   const client = testQueryClient();
   const tree = (next: chat.Message) => (
     <SafeAreaProvider

@@ -1,5 +1,5 @@
 import { compactAge } from "@tokuly/core/format";
-import { inMenuOrder, isGrave, type LineActionKey } from "@tokuly/core/message";
+import { followedMenu, inMenuOrder, isGrave, type LineActionKey } from "@tokuly/core/message";
 import {
   Ban,
   Copy,
@@ -27,9 +27,10 @@ import {
   type ComponentProps,
   createContext,
   type ReactNode,
-  useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,6 +53,8 @@ export interface LineAction {
 
 /** What opens over a message: whose it is, its reactions, and what can be done to it. */
 export interface LineMenuContent {
+  /** The message it is about: a list draws another one with the same line. */
+  id: string;
   title?: string;
   actions: readonly LineAction[];
   /** The reactions one tap away, over the actions. */
@@ -87,43 +90,111 @@ const ICONS: Record<LineActionKey, LucideIcon> = {
 export const copyLine = (text: string): LineAction[] =>
   text.trim() && canCopy() ? [{ key: "copy", onPress: () => void copyAndSay(text) }] : [];
 
-const Menus = createContext<(content: LineMenuContent) => void>(() => {});
+interface Menus {
+  /** A line is not drawn any more: the room is asked again whether it has the message. */
+  left(): void;
+  show(content: LineMenuContent): void;
+  /** A line was drawn again: what it offers now, for the menu that is open over it. */
+  follow(read: () => LineMenuContent): void;
+}
 
-/** Opens a message's menu, for what is not a line but has its menu (the head of a thread). */
-export const useOpenLineMenu = () => useContext(Menus);
+const Menus = createContext<Menus>({ show: () => {}, follow: () => {}, left: () => {} });
 
-/** The one menu of a room's messages: put around the lines. What it lists is what was so when it was opened. */
-export function LineMenus({ children }: { children: ReactNode }) {
+/**
+ * Opens the menu of a message, for a line and for what is none but has its menu (the head of a thread).
+ * While it is open it says what is so now: `read` is asked again whenever its component is drawn.
+ */
+export function useLineMenu(read: () => LineMenuContent): () => void;
+export function useLineMenu(read: (() => LineMenuContent) | undefined): (() => void) | undefined;
+export function useLineMenu(read: (() => LineMenuContent) | undefined): (() => void) | undefined {
+  const { show, follow, left } = useContext(Menus);
+  useEffect(() => {
+    if (read) follow(read);
+  });
+  useEffect(() => left, [left]);
+  return read && (() => show(read()));
+}
+
+/**
+ * The one menu of a room's messages: put around the lines. An entry keeps its place while the menu is
+ * open and says what it does now; `holds`: whether the room still has a message, as one that is gone may
+ * have no line that could say so.
+ */
+export function LineMenus({
+  holds,
+  children,
+}: {
+  holds(id: string): boolean;
+  children: ReactNode;
+}) {
   const { t } = useTranslation("message");
   const { colors } = useTheme();
-  const [content, setContent] = useState<LineMenuContent>();
+  /** As it was opened, and as it is. */
+  const [menu, setMenu] = useState<{ opened: LineMenuContent; now: LineMenuContent }>();
   const [open, setOpen] = useState(false);
-  const show = useCallback((next: LineMenuContent) => {
-    if (next.actions.length === 0 && !next.quick) return;
-    setContent(next);
-    setOpen(true);
-  }, []);
-  const close = () => setOpen(false);
-  const actions = useMemo(
-    () =>
-      inMenuOrder(content?.actions ?? []).map(({ key, label, ...rest }): SheetAction => {
-        const Icon = ICONS[key];
-        const grave = isGrave(key);
-        return {
-          ...rest,
-          key,
-          label: label ?? t(`actions.${key}`),
-          icon: <Icon size={20} color={grave ? colors.danger : colors.ink} />,
-          destructive: grave,
-        };
-      }),
-    [content, t, colors],
+  const shown = useRef<string>(undefined);
+  shown.current = open ? menu?.opened.id : undefined;
+  const menus = useMemo(
+    (): Menus => ({
+      show(next) {
+        if (next.actions.length === 0 && !next.quick) return;
+        const opened = { ...next, actions: inMenuOrder(next.actions) };
+        setMenu({ opened, now: opened });
+        setOpen(true);
+      },
+      follow(read) {
+        if (shown.current === undefined) return;
+        const now = read();
+        if (now.id === shown.current) setMenu((held) => held && { ...held, now });
+      },
+      left() {
+        if (shown.current !== undefined) setMenu((held) => held && { ...held });
+      },
+    }),
+    [],
   );
+  const close = () => setOpen(false);
+  const entries = menu ? followedMenu(menu.opened.actions, inMenuOrder(menu.now.actions)) : [];
+  // As it was when the menu closed: what an entry did to its message is not told on the way out.
+  const [gone, setGone] = useState(false);
+  const isGone =
+    menu !== undefined &&
+    (!holds(menu.opened.id) || (entries.length > 0 && entries.every(({ over }) => over)));
+  if (open && gone !== isGone) setGone(isGone);
+  const actions = entries.map(({ action: { key, label, ...rest }, over }): SheetAction => {
+    const Icon = ICONS[key];
+    const grave = isGrave(key);
+    return {
+      ...rest,
+      key,
+      disabled: rest.disabled || over || gone,
+      label: label ?? t(`actions.${key}`),
+      icon: <Icon size={20} color={grave ? colors.danger : colors.ink} />,
+      destructive: grave,
+    };
+  });
+  const quick = menu?.now.quick ?? menu?.opened.quick;
+  const quickOver = gone || !menu?.now.quick;
   return (
-    <Menus.Provider value={show}>
+    <Menus.Provider value={menus}>
       {children}
-      <ActionSheet visible={open} title={content?.title} actions={actions} onClose={close}>
-        {content?.quick?.(close)}
+      <ActionSheet
+        visible={open}
+        title={menu?.now.title ?? menu?.opened.title}
+        description={gone ? t("gone") : undefined}
+        actions={actions}
+        onClose={close}
+      >
+        {quick && (
+          <View
+            pointerEvents={quickOver ? "none" : "auto"}
+            accessibilityElementsHidden={quickOver}
+            importantForAccessibility={quickOver ? "no-hide-descendants" : "auto"}
+            className={quickOver ? "opacity-40" : ""}
+          >
+            {quick(close)}
+          </View>
+        )}
       </ActionSheet>
     </Menus.Provider>
   );
@@ -231,8 +302,7 @@ export function MessageLine({
 }: MessageLineProps) {
   const { t, i18n } = useTranslation("message");
   const wide = useLayout().widthClass !== "compact";
-  const open = useContext(Menus);
-  const press = menu && (() => open(menu()));
+  const press = useLineMenu(menu);
   const said = typeof children === "function" ? children(press) : children;
   const line = {
     testID,

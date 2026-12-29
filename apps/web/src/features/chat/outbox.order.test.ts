@@ -28,7 +28,7 @@ vi.mock("#/lib/upload", () => {
     new Promise((resolve) =>
       uploads.push({ resolve: () => resolve({ id: `asset-${uploads.length}` }) }),
     );
-  return { uploadFile: upload, uploadAndProcess: upload };
+  return { uploadFile: upload, uploadAndProcess: upload, abandonUpload: () => {} };
 });
 
 const { send, useOutbox, clearOutbox } = await import("./outbox");

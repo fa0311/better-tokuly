@@ -66,7 +66,7 @@ async function show(text: string) {
       first
       last
       group={false}
-      menu={() => ({ actions: [] })}
+      menu={() => ({ id: "m", actions: [] })}
       onReact={() => {}}
       onUnsent={() => {}}
     />,

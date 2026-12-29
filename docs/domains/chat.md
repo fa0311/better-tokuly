@@ -657,7 +657,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   - *In pieces.* No step holds a file in memory: cleaning, encrypting, uploading, downloading and decrypting each go from
     the disk to the disk a piece at a time (in a browser, from `Blob` to `Blob`, which it keeps on the disk; a private
     window has no disk, so there the memory bounds the size). An upload that broke off goes on with the file as it was
-    encrypted: the app asks the server which parts it has, a browser sends the parts of that file again.
+    encrypted: the client asks the server which parts it has and sends the others (`continueUpload` in
+    `@tokuly/core/media`).
   - *Beside the file* the message says what a screen needs before it has it: kind, content type, width and height, length
     and waveform, a file's name. A photo and a video bring a small preview, a second upload encrypted the same way; a GIF
     has none and moves in its bubble. Every upload counts toward `max_attachments`, so half of that is the files in a message.

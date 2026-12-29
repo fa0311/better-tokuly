@@ -39,7 +39,7 @@ import {
   type LineMenuContent,
   MessageComposer,
   useComposerField,
-  useOpenLineMenu,
+  useLineMenu,
   usePeopleSuggestions,
 } from "#/components/message";
 import { FormScrollView } from "#/components/reveal";
@@ -183,15 +183,11 @@ export function ThreadMenu({
       : [{ key: "share" as const, onPress: share.open }]),
     ...(mine ? [] : [{ key: "report" as const, onPress: () => setOpen("report") }]),
   ];
-  const openMenu = useOpenLineMenu();
+  const openMenu = useLineMenu(() => ({ id: thread.id, title: thread.title, actions }));
   return (
     <>
       {actions.length > 0 && (
-        <LineMenuButton
-          testID="thread-more"
-          label={t("thread.more")}
-          onPress={() => openMenu({ title: thread.title, actions })}
-        />
+        <LineMenuButton testID="thread-more" label={t("thread.more")} onPress={openMenu} />
       )}
       {share.sheet}
       <ReportSheet subject={open === "report" ? subject : null} onClose={close} />
@@ -268,6 +264,7 @@ export function useReplyMenu(
     of: (reply) => {
       const mine = reply.viewer?.mine ?? false;
       return {
+        id: reply.id,
         title: `#${reply.number}`,
         actions: [
           ...(onReply ? [{ key: "reply" as const, onPress: () => onReply(reply) }] : []),

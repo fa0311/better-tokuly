@@ -23,7 +23,7 @@ const photo = create(media.AttachmentSchema, {
   },
 });
 
-const menu = jest.fn(() => ({ actions: [] }));
+const menu = jest.fn(() => ({ id: "m", actions: [] }));
 
 async function show(text = "", attachments = [photo]) {
   await render(

@@ -598,7 +598,7 @@ describe("calls", () => {
           group={false}
           canCall
           canCallAgain
-          menu={() => ({ actions: [] })}
+          menu={() => ({ id: "m", actions: [] })}
           onReact={() => {}}
           onUnsent={() => {}}
         />
@@ -635,7 +635,7 @@ describe("calls", () => {
           last
           group={false}
           canCall
-          menu={() => ({ actions: [] })}
+          menu={() => ({ id: "m", actions: [] })}
           onReact={() => {}}
           onUnsent={() => {}}
         />

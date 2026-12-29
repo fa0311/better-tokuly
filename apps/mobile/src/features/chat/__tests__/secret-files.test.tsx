@@ -113,7 +113,7 @@ async function show(item: MediaItem) {
           first
           last
           group={false}
-          menu={() => ({ actions: [] })}
+          menu={() => ({ id: "m", actions: [] })}
           onReact={() => {}}
           onUnsent={() => {}}
         />

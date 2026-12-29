@@ -83,7 +83,9 @@ export function PartyChat({ room }: { room: PartyRoom }) {
 
   return (
     <View className="min-h-0 flex-1">
-      <LineMenus>
+      <LineMenus
+        holds={(id) => entries.some((entry) => entry.kind !== "notice" && entry.message.id === id)}
+      >
         <FlatList
           ref={list}
           testID="party-chat"
@@ -141,6 +143,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
                     : undefined
                 }
                 menu={() => ({
+                  id: message.id,
                   title: sender?.name,
                   actions: [
                     ...copyLine(message.text),
