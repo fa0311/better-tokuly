@@ -4,7 +4,7 @@
  *
  *   1. Lifecycle             a new version waits until the person says "update"
  *   2. Offline               Workbox routes for static files, the app or the offline page for navigations
- *   3. Push                  show the notification the server sent
+ *   3. Push                  show the notification the server sent, unless a page in front says it
  *   4. Notification click    focus or open the app at the notification's path
  *   5. Subscription change   tell open pages to register the new subscription
  *   6. Messages from pages   update now, keep the app for offline, clear the offline data, send what a page left
@@ -12,6 +12,7 @@
  *
  * Messages to pages (received on `navigator.serviceWorker`):
  *   { type: "tokuly:notification-click", id, path }   answered through the message port
+ *   { type: "tokuly:push", id, kind, path }                 answered with whether the page says it itself
  *   { type: "tokuly:push-subscription-change" }
  *
  * Messages from pages (`postMessage` on the worker; `workbox-window` on the page):
@@ -303,7 +304,7 @@ async function showPush(data: PushMessageData | null): Promise<void> {
       ? (message.notification as Record<string, unknown> | null)
       : null;
 
-  // A push must always end in a visible notification, even one we cannot read.
+  // A push ends in a visible notification, even one we cannot read, unless a page in front says it.
   const title =
     notification && typeof notification.title === "string" && notification.title
       ? notification.title
@@ -328,8 +329,32 @@ async function showPush(data: PushMessageData | null): Promise<void> {
   // No code runs when a notification's time is over: the next push takes down what ended meanwhile.
   for (const shown of await self.registration.getNotifications())
     if (hasEnded(shown.data, Date.now())) shown.close();
-  await self.registration.showNotification(title, options);
+  if (!(await saidByPage(details.data))) await self.registration.showNotification(title, options);
   await setAppBadge(message ? message.app_badge : undefined);
+}
+
+/**
+ * Whether this browser lets a push show nothing while a page of ours is in front. Chrome asks for no
+ * notification of a site with a visible tab, and Firefox on a computer counts none against a site with a
+ * tab open (its quota of silent pushes starts again with each). Safari takes the permission away over a
+ * push that shows nothing, whatever is open, and Firefox for Android counts it.
+ */
+const MAY_STAY_QUIET =
+  /Chrome\//.test(self.navigator.userAgent) ||
+  (/Firefox\//.test(self.navigator.userAgent) && !/Android/.test(self.navigator.userAgent));
+
+/**
+ * Whether a page in front says what a push is about by itself: its toast, the map, the talk being
+ * read. An SOS is shown all the same, since a page makes no sound.
+ */
+async function saidByPage(data: unknown): Promise<boolean> {
+  const { id, kind, path } = (data ?? {}) as { id?: unknown; kind?: unknown; path?: unknown };
+  if (!MAY_STAY_QUIET || kind === "geo.sos") return false;
+  const pages = await self.clients.matchAll({ type: "window" });
+  const answers = pages
+    .filter((page) => page.visibilityState === "visible")
+    .map((page) => answered(page, { type: "tokuly:push", id, kind, path }));
+  return (await Promise.all(answers)).includes(true);
 }
 
 /** The unread count on the installed app's icon, where the platform has one. */
@@ -370,18 +395,18 @@ async function openTarget(data: Record<string, unknown>): Promise<unknown> {
   const focused = await page.focus().catch(() => page);
   // A page with the app running navigates by itself, without reloading. Any
   // other page (signed out, still loading) does not answer and is sent there.
-  if (await delivered(focused, click)) return;
+  if ((await answered(focused, click)) !== undefined) return;
   await focused.navigate(fallback.href).catch(() => self.clients.openWindow(fallback.href));
 }
 
-/** Posts `message` to a page and resolves to whether the page acknowledged it. */
-function delivered(client: WindowClient, message: unknown, timeoutMs = 1500): Promise<boolean> {
+/** Posts `message` to a page and resolves to what the page answers, `undefined` when it does not. */
+function answered(client: WindowClient, message: unknown, timeoutMs = 1500): Promise<unknown> {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
-    const timer = setTimeout(() => resolve(false), timeoutMs);
-    channel.port1.onmessage = () => {
+    const timer = setTimeout(() => resolve(undefined), timeoutMs);
+    channel.port1.onmessage = (event) => {
       clearTimeout(timer);
-      resolve(true);
+      resolve(event.data);
     };
     client.postMessage(message, [channel.port2]);
   });

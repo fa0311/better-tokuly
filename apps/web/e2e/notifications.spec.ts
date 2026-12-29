@@ -999,6 +999,43 @@ test("the service worker shows a pushed notification, and a tap on it opens the 
   await expect.poll(shown).toEqual([]);
 });
 
+test("what a page in front says in a toast is not shown by the system as well", async ({
+  page,
+  request,
+  me,
+  context,
+}) => {
+  await page.goto("/me");
+  await expect(page.getByRole("navigation", { name: "main" })).toBeVisible();
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  await expect
+    .poll(() => worker.evaluate(`self.registration.active?.state ?? "none"`), { timeout: 20_000 })
+    .toBe("activated");
+  const push = (tag: string, data: object) =>
+    deliverPush(worker, { web_push: 8030, notification: { title: tag, tag, data } });
+  const shown = () =>
+    page.evaluate(async () =>
+      (await (await navigator.serviceWorker.ready).getNotifications()).map(({ tag }) => tag),
+    );
+
+  const haru = await friendRequestFrom(request, "haru", me);
+  await expect(page.getByRole("button", { name: new RegExp(haru.displayName) })).toBeVisible();
+  const [entry] = await inboxOf(request, me);
+  if (!entry) throw new Error("no inbox entry");
+  await push("said", { id: entry.id, kind: entry.kind, path: entry.path });
+  expect(await shown()).toEqual([]);
+
+  // A page makes no sound, so an SOS is shown; and so is what the page has not heard of.
+  await push("sos", { id: entry.id, kind: "geo.sos", path: entry.path });
+  await push("other", {
+    id: "00000000-0000-7000-8000-000000000000",
+    kind: "note.reply",
+    path: "/",
+  });
+  expect((await shown()).sort()).toEqual(["other", "sos"]);
+});
+
 test("a notification of a message that is gone is taken down by the next push, and as the app is opened", async ({
   page,
   me: _me,
