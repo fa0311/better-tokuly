@@ -100,6 +100,14 @@
 		rewrite * /tokuly-media{uri}
 		reverse_proxy {$TOKULY_EDGE_STORAGE:storage:9000} {
 			header_down Cache-Control {media_cache}
+			# Everybody may read every object of this bucket and nobody may list it, so the store
+			# answers 403 for the one case left, an object that is not there, as S3 does. What is
+			# gone is 404 for a cache or a player in front of this. The names stay unlisted: a listing
+			# would give away the files whose address is all that keeps them.
+			@missing status 403
+			handle_response @missing {
+				copy_response 404
+			}
 		}
 	}
 

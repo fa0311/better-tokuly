@@ -563,10 +563,13 @@ test("a video narrowed while it is open: trying again plays it on for a friend, 
     { videoId: video.id, visibility: "VISIBILITY_FRIENDS" },
     owner,
   );
-  // The files leave the address everyone had, and the open players run into it.
+  // The files leave the address everyone had, and the open players run into it. (404 at the edge,
+  // which `tools/ci/smoke.sh` checks; a development server without it passes on the store's 403.)
   await expect
-    .poll(async () => (await request.get(before)).status(), { timeout: 60_000 })
-    .toBe(404);
+    .poll(async () => [403, 404].includes((await request.get(before)).status()), {
+      timeout: 60_000,
+    })
+    .toBe(true);
   expect(await address()).not.toBe(before);
   for (const release of releases) release();
   for (const viewer of [page, stranger])
