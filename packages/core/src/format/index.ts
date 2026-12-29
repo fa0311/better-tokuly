@@ -2,6 +2,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import distance from "@turf/distance";
 import type { i18n as I18n } from "i18next";
 import { formatDate, formatNearDate } from "./dates";
+import { formatNumber } from "./numbers";
 
 export { durationClock, minuteClock } from "./clock";
 export {
@@ -102,16 +103,19 @@ export type DistanceUnit = "km" | "mi";
  * A distance for humans: "850 m", "8.5 km", "8,546 km". The unit is the account's
  * (`distanceUnitOf` of `@tokuly/core/settings`), so it is always named.
  */
-export function formatDistance(meters: number, unit: DistanceUnit): string {
+export function formatDistance(language: string, meters: number, unit: DistanceUnit): string {
+  const write = (value: number) =>
+    value < 10
+      ? formatNumber(language, value, { decimals: 1, padded: true })
+      : formatNumber(language, Math.round(value));
   if (unit === "mi") {
     const miles = meters / 1609.344;
     return miles < 0.1
-      ? `${Math.round(meters * 3.28084)} ft`
-      : `${miles < 10 ? miles.toFixed(1) : Math.round(miles).toLocaleString()} mi`;
+      ? `${formatNumber(language, Math.round(meters * 3.28084))} ft`
+      : `${write(miles)} mi`;
   }
-  if (meters < 1000) return `${Math.round(meters / 10) * 10} m`;
-  const km = meters / 1000;
-  return `${km < 10 ? km.toFixed(1) : Math.round(km).toLocaleString()} km`;
+  if (meters < 1000) return `${formatNumber(language, Math.round(meters / 10) * 10)} m`;
+  return `${write(meters / 1000)} km`;
 }
 
 /** Great-circle distance in metres between two coordinates. */
