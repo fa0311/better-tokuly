@@ -1,5 +1,6 @@
 // biome-ignore-all lint/suspicious/noExplicitAny: the copied upstream wrapper needs the same open component types.
 import type { AsyncRouteComponent } from "@tanstack/react-router";
+import { NetworkError } from "@tokuly/core/errors";
 import * as React from "react";
 
 /**
@@ -35,7 +36,8 @@ export function lazyRouteComponent<T extends Record<string, any>, TKey extends k
         })
         .catch((err) => {
           loadPromise = undefined;
-          error = err;
+          // Told from an error of the page: its code can still arrive (`RouteError`).
+          error = new NetworkError("code failed to load", { cause: err });
         });
     }
 

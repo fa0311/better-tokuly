@@ -5,6 +5,7 @@ import { AppShell } from "#/components/app-shell";
 import { BackgroundFeatures } from "#/components/background-features";
 import { onDemand } from "#/components/on-demand";
 import { LogoMark } from "#/components/ui/logo";
+import { NotRead } from "#/components/ui/not-read";
 import { isGuestPath } from "#/features/guest/paths";
 import {
   BirthdateGate,
@@ -17,7 +18,7 @@ import {
 import { wordsOfPath } from "#/lib/i18n";
 import { BadgeSourceRunner } from "#/seams/badges";
 import { useKeptQueries } from "#/stores/kept-queries";
-import { useSessionStatus } from "#/stores/session";
+import { useSessionRead, useSessionStatus } from "#/stores/session";
 
 // Few see it: someone without an account on a public page.
 const GuestShell = onDemand(() => import("#/features/guest/guest-shell").then((m) => m.default));
@@ -49,14 +50,16 @@ function AppLayout() {
   }, [status, queryClient]);
 
   // A public page stays open for someone without an account where the server shows such pages
-  // to guests; `undefined` while it has not said.
+  // to guests; `undefined` while it has not said, also because it does not answer: nobody is sent
+  // to sign in for that.
   // The page that is shown: on the way out of this layout (a guest pressing the logo or a way
   // in) the address is already the next page's, which is not this layout's to judge.
   const pathname = useRouterState({
     select: (state) => (state.resolvedLocation ?? state.location).pathname,
   });
   const guestViewing = useGuestViewing();
-  const guest = status === "signedOut" && isGuestPath(pathname) ? guestViewing : false;
+  const session = useSessionRead();
+  const guest = status === "signedOut" && isGuestPath(pathname) ? guestViewing.allowed : false;
 
   // Send signed-out visitors to the login page, remembering where they were
   // headed. This runs once per sign-out and per page a guest may not open:
@@ -77,6 +80,12 @@ function AppLayout() {
       </Suspense>
     );
   }
+  if (status === "unknown" || guest === undefined)
+    return (
+      <div className="grid h-dvh place-items-center bg-bg">
+        <NotRead query={status === "unknown" ? session : guestViewing.read} loading={<Splash />} />
+      </div>
+    );
   // The first thing the pages show is what was last seen here, not a spinner.
   if (status !== "signedIn" || !restored) return <Splash />;
   // The page shows once the background features listen: nothing they handle is missed.
