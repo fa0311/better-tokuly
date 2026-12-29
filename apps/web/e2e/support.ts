@@ -1028,3 +1028,7 @@ export async function make(page: Page, name: string): Promise<void> {
   await createButton(page).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
+
+/** Which sign-out is meant: of this account, here. Asked in the settings and on "Your data". */
+export const answerSignOut = (page: Page): Promise<void> =>
+  page.getByRole("dialog").getByRole("button", { name: "ログアウト", exact: true }).click();

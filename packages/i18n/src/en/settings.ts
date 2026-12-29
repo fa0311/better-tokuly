@@ -3,6 +3,8 @@ export default {
   home: {
     viewProfile: "View profile",
     signOut: "Sign out",
+    signOutAsk: "Sign this account out of this device? Your other accounts stay.",
+    signOutEverywhere: "Sign out everywhere",
     attention: {
       emailUnverified: "Email not verified",
       deletionScheduled: "Deletion scheduled",
@@ -658,6 +660,11 @@ export default {
     },
     signOut: {
       browser: "Sign every account out of this browser",
+      browserAsk:
+        "Sign every account out of this browser? Accounts you switch between are signed out too. Your other devices stay signed in.",
+      device: "Sign every account out of this device",
+      deviceAsk:
+        "Sign every account out of this device? Accounts you switch between are signed out too. Your other devices stay signed in.",
       browserHint:
         "On a shared computer (school, family), use this one: the other accounts you switch between are signed out of this browser too (other devices stay signed in).",
       title: "Sign out",

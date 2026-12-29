@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { SIGN_OUT } from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { LogOut } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -46,7 +47,6 @@ type Leaving = "here" | "device" | "everywhere";
 
 function SignOutSection() {
   const { t } = useTranslation("settings");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   // From the phone's own storage, not the server's list: signing them all out works offline too.
   const held = useQuery({
@@ -84,9 +84,9 @@ function SignOutSection() {
           disabled={leaving !== undefined}
           onPress={() =>
             void confirm({
-              title: tm("settings.signOut"),
-              description: tm("settings.signOutConfirm"),
-              confirmLabel: tm("settings.signOut"),
+              title: t("home.signOut"),
+              description: t(SIGN_OUT.ask),
+              confirmLabel: t("home.signOut"),
               danger: true,
               onConfirm: () => void leave("here"),
             })
@@ -104,15 +104,15 @@ function SignOutSection() {
             disabled={leaving !== undefined}
             onPress={() =>
               void confirm({
-                title: tm("settings.signOut"),
-                description: tm("settings.signOutDeviceConfirm"),
-                confirmLabel: tm("settings.signOut"),
+                title: t("home.signOut"),
+                description: t("data.signOut.deviceAsk"),
+                confirmLabel: t("home.signOut"),
                 danger: true,
                 onConfirm: () => void leave("device"),
               })
             }
           >
-            {tm("settings.signOutDevice")}
+            {t("data.signOut.device")}
           </Button>
         )}
         <Button

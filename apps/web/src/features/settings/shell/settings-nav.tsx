@@ -1,5 +1,7 @@
 import { type LinkProps, useNavigate } from "@tanstack/react-router";
 import { SETTINGS_GROUPS, type SettingsGroup, type SettingsGroupId } from "@tokuly/core/navigation";
+import { SIGN_OUT } from "@tokuly/core/settings";
+import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import { ChevronRight, LogOut } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -7,8 +9,10 @@ import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { NavIcon } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { ConfirmDialog } from "#/components/ui/confirm";
 import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
+import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useViewer } from "#/lib/viewer";
 import {
@@ -176,26 +180,42 @@ function RowLink({
   );
 }
 
-/** Signs this browser out and returns to the landing page. */
+/** Asks which sign-out is meant, as the app does, and then goes to the landing page. */
 export function SignOutButton({ className }: { className?: string }) {
   const { t } = useTranslation("settings");
   const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const signOut = async () => {
+  const { here, everywhere } = SIGN_OUT.choices;
+  const signOut = async (choice: typeof here | typeof everywhere) => {
     setBusy(true);
-    await signOutOfApp();
+    const ended = await signOutOfApp(choice.everywhere);
+    // Here it is done either way; elsewhere it is not yet.
+    if (choice.everywhere && !ended) say(SETTINGS_ANSWERS, "data.signOut.everywherePending");
     await navigate({ to: "/" });
   };
   return (
-    <Button
-      variant="ghost"
-      block
-      className={cn("text-ink-soft", className)}
-      icon={<LogOut className="size-4" />}
-      loading={busy}
-      onClick={signOut}
-    >
-      {t("home.signOut")}
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        block
+        className={cn("text-ink-soft", className)}
+        icon={<LogOut className="size-4" />}
+        onClick={() => setAsking(true)}
+      >
+        {t("home.signOut")}
+      </Button>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={t("home.signOut")}
+        description={t(SIGN_OUT.ask)}
+        confirmLabel={t(here.label)}
+        instead={{ label: t(everywhere.label), onClick: () => void signOut(everywhere) }}
+        danger
+        loading={busy}
+        onConfirm={() => void signOut(here)}
+      />
+    </>
   );
 }

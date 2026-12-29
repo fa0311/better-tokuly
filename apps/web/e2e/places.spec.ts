@@ -1,5 +1,14 @@
 import type { APIRequestContext } from "@playwright/test";
-import { type Account, createAccount, expect, make, pressInToast, rpc, test } from "./support";
+import {
+  type Account,
+  answerSignOut,
+  createAccount,
+  expect,
+  make,
+  pressInToast,
+  rpc,
+  test,
+} from "./support";
 
 interface Point {
   lat: number;
@@ -188,6 +197,7 @@ test("a suggestion can be put off", async ({ page, request, me }) => {
   expect(entries[0]![1]).toMatch(/^\["[0-9a-z]{1,7}"\]$/);
   await page.goto("/settings");
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
+  await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/);
   expect(await remembered()).toEqual([]);
 });

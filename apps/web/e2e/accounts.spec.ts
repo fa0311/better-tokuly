@@ -1,6 +1,6 @@
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { identity } from "@tokuly/api";
-import { expect as baseExpect, createAccount, PASSWORD, test } from "./support";
+import { answerSignOut, expect as baseExpect, createAccount, PASSWORD, test } from "./support";
 
 // Switching reloads the app as the other account; give it room on a busy machine.
 test.describe.configure({ timeout: 120_000 });
@@ -67,6 +67,7 @@ test("signing out of one account offers the others on the sign-in screen", async
   // Sign the active (second) account out from the settings.
   await page.goto("/settings");
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
+  await answerSignOut(page);
   // Leaving before the server has heard of the sign-out would call the request off.
   await page.waitForURL(/\/(login)?(\?.*)?$/);
   await page.goto("/login", { waitUntil: "networkidle" });
@@ -176,6 +177,7 @@ test("signing every account out of a shared computer leaves none on it", async (
   await page
     .getByRole("button", { name: "このブラウザのすべてのアカウントからログアウト" })
     .click();
+  await answerSignOut(page);
   await page.waitForURL((url) => url.pathname === "/");
   await page.goto("/login", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "おかえりなさい！" })).toBeVisible();

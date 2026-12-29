@@ -6,6 +6,7 @@ import { create, identity } from "@tokuly/api";
 import { chooseFromLibrary, mediaEditor } from "./media";
 import {
   type Account,
+  answerSignOut,
   backOnline,
   expect as baseExpect,
   createAccount,
@@ -430,6 +431,7 @@ test("after changing the password, the new one signs in and the old one does not
 
   await page.goto("/settings/data");
   await page.getByRole("button", { name: "このデバイスからログアウト" }).click();
+  await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/);
 
   await submitLoginForm(page, me.handle, newPassword);
@@ -629,6 +631,7 @@ test("two-step verification is set up with a code from the secret, and signing i
   // code works once, so this takes the next one (the server allows a step of skew).
   await page.goto("/settings/data");
   await page.getByRole("button", { name: "このデバイスからログアウト" }).click();
+  await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/);
   await submitLoginForm(page, me.handle, PASSWORD);
   await expect(page.getByRole("heading", { name: "認証コードを入力" })).toBeVisible();
@@ -921,6 +924,7 @@ test("the next person to sign in on the same browser gets their own settings, no
   }
   await page.getByRole("link", { name: /^あなたのデータ/ }).click();
   await page.getByRole("button", { name: "このデバイスからログアウト" }).click();
+  await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/);
   await page.getByRole("link", { name: "ログイン" }).first().click();
   await page.getByLabel("メールアドレス または ハンドル").fill(next.handle);

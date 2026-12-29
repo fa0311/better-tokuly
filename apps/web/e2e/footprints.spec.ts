@@ -3,6 +3,7 @@ import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { geo } from "@tokuly/api";
 import {
   type Account,
+  answerSignOut,
   befriend,
   createAccount,
   createSharingAccount,
@@ -297,6 +298,7 @@ test("celebrated levels are remembered per account, without naming regions, unti
 
   await page.goto("/settings");
   await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
+  await answerSignOut(page);
   await expect(page).toHaveURL(/\/$/);
   expect(await remembered()).toEqual([]);
 });
