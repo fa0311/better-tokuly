@@ -220,15 +220,29 @@ export async function adminAccount(request: APIRequestContext): Promise<Account>
   return account;
 }
 
-/** Where the development stack delivers mail (Mailpit); tests that read mail skip without it. */
+/** Where the development stack delivers mail (Mailpit). */
 const MAILPIT = process.env.TOKULY_MAILPIT_URL ?? "http://127.0.0.1:58025";
 
-export async function mailpitIsUp(request: APIRequestContext): Promise<boolean> {
-  try {
-    return (await request.get(`${MAILPIT}/api/v1/info`, { timeout: 3000 })).ok();
-  } catch {
-    return false;
-  }
+/** For a test that reads mail: without the mail catcher it fails with the address it looked at. */
+export async function needsMailpit(request: APIRequestContext): Promise<void> {
+  const up = await request.get(`${MAILPIT}/api/v1/info`, { timeout: 3000 }).then(
+    (answer) => answer.ok(),
+    () => false,
+  );
+  expect(up, `no mail catcher (Mailpit) at ${MAILPIT}: TOKULY_MAILPIT_URL names it`).toBe(true);
+}
+
+/**
+ * Fails a test on a server that is not `started` for it, with what it is to be started with.
+ *
+ * For a test whose server has to take something from this machine (a feed, a mini app's page, a server
+ * of the fediverse) or to go by another name; its title ends in `@stand-in`. The settings for that are
+ * refused in production, which CI's stack is, so `pnpm e2e` leaves these tests out and
+ * `pnpm e2e:stand-in` runs them (docs/develop/testing.md, "Web").
+ */
+export function needsStandIn(started: boolean, how: string): void {
+  expect(base.info().tags, "a test that needs this is marked @stand-in").toContain("@stand-in");
+  expect(started, `this server cannot show what the test is for: start it with ${how}`).toBe(true);
 }
 
 /** The address the API under test goes by, which it names in links. */

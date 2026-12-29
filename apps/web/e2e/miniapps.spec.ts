@@ -120,7 +120,7 @@ test.describe("mini apps", () => {
     await sample.close();
   });
 
-  test("opens from a chat card, asks once, and shares a card back", async ({
+  test("opens from a chat card, asks once, and shares a card back @stand-in", async ({
     page,
     request,
     me,
@@ -244,7 +244,7 @@ test.describe("mini apps", () => {
     await expect(frameOf(page).locator("#total")).toHaveValue("12000");
   });
 
-  test("a sheet stays while its yes is on its way; a card sent again after a lost answer posts once", async ({
+  test("a sheet stays while its yes is on its way; a card sent again after a lost answer posts once @stand-in", async ({
     page,
     request,
     me,
@@ -305,7 +305,7 @@ test.describe("mini apps", () => {
     expect(messages.filter((message) => message.text.startsWith("割り勘:"))).toHaveLength(1);
   });
 
-  test("uses the API with what the person allows, asking for more only when a call needs it", async ({
+  test("uses the API with what the person allows, asking for more only when a call needs it @stand-in", async ({
     page,
     request,
     me,
@@ -369,7 +369,7 @@ test.describe("mini apps", () => {
     await expect(consent).toContainText("表示名とアイコン");
   });
 
-  test("any page redeems a code and calls the API over plain HTTP, and reads why a call is refused", async ({
+  test("any page redeems a code and calls the API over plain HTTP, and reads why a call is refused @stand-in", async ({
     page,
     request,
     me,
@@ -399,7 +399,7 @@ test.describe("mini apps", () => {
     await rpc(request, `${MINI_APPS}/RevokeMiniAppGrant`, { appId }, me);
   });
 
-  test("the bridge answers its own frame only, and only within the manifest", async ({
+  test("the bridge answers its own frame only, and only within the manifest @stand-in", async ({
     page,
     request,
     me: _me,
@@ -523,7 +523,7 @@ test.describe("mini apps", () => {
     await expect(page.getByTestId("mini-app-frame")).toHaveCount(0);
   });
 
-  test("the chat's + finds an approved mini app in the store and sends its card", async ({
+  test("the chat's + finds an approved mini app in the store and sends its card @stand-in", async ({
     page,
     request,
     me,
@@ -567,7 +567,7 @@ test.describe("mini apps", () => {
     ).toContainText(`あなた: ✨ ミニアプリ: ${name}`);
   });
 
-  test("the store: from the chats to the page about a mini app, opened and removed again", async ({
+  test("the store: from the chats to the page about a mini app, opened and removed again @stand-in", async ({
     page,
     request,
     me: _me,
@@ -623,7 +623,7 @@ test.describe("mini apps", () => {
     await expect(page.getByTestId("my-mini-apps")).toHaveCount(0);
   });
 
-  test("one for adults only is marked in the store, and is not there under 18", async ({
+  test("one for adults only is marked in the store, and is not there under 18 @stand-in", async ({
     page,
     request,
     me: _me,

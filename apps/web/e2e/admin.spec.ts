@@ -809,24 +809,16 @@ test.describe("moderation", () => {
     const text = `e2e: なりすましだと思います ${tag()}`;
 
     // Cases come from reports filed through the engagement domain.
-    try {
-      await rpc(
-        request,
-        "tokuly.engagement.v1.ReportService/CreateReport",
-        {
-          subject: { type: "SUBJECT_TYPE_USER", id: owner.userId },
-          category: "REPORT_CATEGORY_IMPERSONATION",
-          text,
-        },
-        reporter,
-      );
-    } catch (error) {
-      test.skip(
-        error instanceof RpcError && error.status === 404,
-        "the engagement domain (reports) is not served by this stack yet",
-      );
-      throw error;
-    }
+    await rpc(
+      request,
+      "tokuly.engagement.v1.ReportService/CreateReport",
+      {
+        subject: { type: "SUBJECT_TYPE_USER", id: owner.userId },
+        category: "REPORT_CATEGORY_IMPERSONATION",
+        text,
+      },
+      reporter,
+    );
     let caseId = "";
     await expect(async () => {
       const queue = await rpc<{ cases?: { id: string }[] }>(
@@ -975,27 +967,18 @@ test.describe("moderation", () => {
     const COMMUNITY = "tokuly.community.v1.CommunityService";
     const BOARD = "tokuly.community.v1.CommunityBoardService";
     const handle = `e2e${tag()}`;
-    let community: { community: { id: string } };
-    try {
-      community = await rpc(
-        request,
-        `${COMMUNITY}/CreateCommunity`,
-        {
-          name: `匿名テスト ${handle}`,
-          handle,
-          category: "COMMUNITY_CATEGORY_CLUB",
-          visibility: "COMMUNITY_VISIBILITY_PUBLIC",
-          schoolName: "東高校",
-        },
-        author,
-      );
-    } catch (error) {
-      test.skip(
-        error instanceof RpcError && error.status === 404,
-        "the community domain is not served by this stack yet",
-      );
-      throw error;
-    }
+    const community = await rpc<{ community: { id: string } }>(
+      request,
+      `${COMMUNITY}/CreateCommunity`,
+      {
+        name: `匿名テスト ${handle}`,
+        handle,
+        category: "COMMUNITY_CATEGORY_CLUB",
+        visibility: "COMMUNITY_VISIBILITY_PUBLIC",
+        schoolName: "東高校",
+      },
+      author,
+    );
     const communityId = community.community.id;
     await rpc(request, `${COMMUNITY}/JoinCommunity`, { communityId }, reporting);
     for (let member = 0; member < 4; member++)
@@ -1087,24 +1070,16 @@ test.describe("moderation", () => {
     const moderator = await refreshAccount(request, account);
     const reporter = await createAccount(request, "selfrep");
     const text = `e2e: このモデレーターに絡まれた ${tag()}`;
-    try {
-      await rpc(
-        request,
-        "tokuly.engagement.v1.ReportService/CreateReport",
-        {
-          subject: { type: "SUBJECT_TYPE_USER", id: moderator.userId },
-          category: "REPORT_CATEGORY_HARASSMENT",
-          text,
-        },
-        reporter,
-      );
-    } catch (error) {
-      test.skip(
-        error instanceof RpcError && error.status === 404,
-        "the engagement domain (reports) is not served by this stack yet",
-      );
-      throw error;
-    }
+    await rpc(
+      request,
+      "tokuly.engagement.v1.ReportService/CreateReport",
+      {
+        subject: { type: "SUBJECT_TYPE_USER", id: moderator.userId },
+        category: "REPORT_CATEGORY_HARASSMENT",
+        text,
+      },
+      reporter,
+    );
     let caseId = "";
     await expect(async () => {
       const queue = await rpc<{ cases?: { id: string }[] }>(
