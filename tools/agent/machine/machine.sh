@@ -87,6 +87,13 @@ darwin*)
     while [ -n "$dir" ]; do [ -e "$dir/tools/agent/machine/machine.sh" ] && return 0; dir=${dir%/*}; done
     return 1
   }
+  # Where a process and those it started listen: `tcp 127.0.0.1:58081`, one to a line; a UDP port counts as one.
+  listens_at() { # pid
+    local pids
+    pids=$(printf '%s\n' "$1" $(pgrep -P "$1") | paste -sd, -)
+    { lsof -nP -a -p "$pids" -iTCP -sTCP:LISTEN -Fn; lsof -nP -a -p "$pids" -iUDP -Fn | sed 's/^n/u/'; } 2>/dev/null |
+      sed -n '/->/d; s/^n/tcp /p; s/^u/udp /p' | sort -u
+  }
   connections_to() { netstat -anp tcp | awk -v port=".$1" '$6 == "ESTABLISHED" && substr($4, length($4) - length(port) + 1) == port' | wc -l | tr -d ' '; }
 
   # Heavy jobs of a kind at once: the Linux box's numbers, which fit its 16 cores, by this machine's cores;
@@ -165,6 +172,12 @@ darwin*)
   TEST_CHROME=chrome
   ours() { :; } # the box is the agents'
   in_checkout() { :; }
+  # Where a process and those it started listen: `tcp 127.0.0.1:58081`, one to a line; a UDP port counts as one.
+  listens_at() { # pid
+    ss -Hltunp 2>/dev/null | awk -v pids="$1 $(pgrep -P "$1" | tr '\n' ' ')" '
+      BEGIN { n = split(pids, p, " ") }
+      { for (i = 1; i <= n; i++) if (index($0, "pid=" p[i] ",")) { print $1, $5; next } }' | sort -u
+  }
   connections_to() { ss -Htn state established "( sport = :$1 )" 2>/dev/null | wc -l; }
   # Heavy jobs of a kind at once.
   gate_number() { # rustc | jobs | tsc | ninja | gradle | e2e-workers

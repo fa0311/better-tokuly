@@ -139,6 +139,9 @@ and a ClickHouse database, the event streams in NATS, the search indexes, two bu
   server and of tests. PostgreSQL finishes a checkpoint before it drops a database: a minute or two while tests run.
 - A binary whose API is older than the checkout's (`proto/VERSION`) is not left running: `api-here` asks the server it
   started, says both versions and stops it. `cargo build --bin tokuly` in `backend/` builds this checkout's.
+- LiveKit is the shared one and its webhooks go to the shared API. A server of your own compares its rooms with LiveKit
+  every 20 seconds instead: a connection without a seat is cut, and someone who dropped out is taken off the list, up to
+  that much later than on a real server. What the buttons do (enter, leave, remove, end) does not wait for it.
 - `dev.sh api-here-list` shows every name that has something here, whether it runs and whose it is: how to find what
   earlier servers left.
 - `web-here` and `web-build-here` do not start while the generated API client is of another version than
@@ -172,7 +175,9 @@ scripts fetch it in one pinned version (`servers.sh`). `keepalive.sh` starts pro
   change to `process-compose.yaml` takes `dev.sh stop` and `keepalive.sh --start`.
 
 What runs for everyone is started through `tools/dev/detached`: out of the starting agent's session and, with
-systemd, out of its scope, which is stopped whole when the agent ends.
+systemd, out of its scope, which is stopped whole when the agent ends. Without systemd (a container) that is not enough:
+what an agent's shell started ends with the agent's turn. So `tools/dev/infra.sh restart <service>` stops the
+service and has process-compose start it (`dev.sh infra`).
 
 A machine-wide setting lives in machine configuration and in `env-check.sh`, which the hourly `tools/agent/watchdog.sh` also runs.
 `dev.sh api fresh` recreates the dev database (after a migration that already ran was edited).

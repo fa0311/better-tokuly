@@ -427,6 +427,8 @@ services:
     command: ["rustfs"]
     environment:
       TOKULY_GUARD_MEDIA_DIR: ${TOKULY_MEDIA_DIR:-}
+      # Stays this path: the store writes it down, and from 1.1.0 on does not start at another one ("cannot
+      # simultaneously add new pools and remove existing pools"). Where it lies on the host does not matter.
       RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: ":9000"
       RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-tokuly}

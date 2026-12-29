@@ -100,6 +100,40 @@ for name in mediamtx livekit; do
     || bad "the shared $name calls port ${port:-unknown}, not the shared API's: P_API=58081 in $TOKULY_DEV_HOME/ports.env, then tools/dev/infra.sh restart $name once nobody uses it"
 done
 
+# Where every server of ours listens: what `infra.sh` and `dev.sh` start is for this machine alone, but for the ports
+# named here. One that was started by an older script still listens where that one said.
+#   LiveKit's sound and picture: it has no setting for the TCP port's address, and tells browsers and emulators the
+#   machine's own address for the UDP one.   The API's WebTransport: `dev.sh` opens it (TOKULY_RT_WT_LISTEN).
+open_on_purpose() { # server, protocol, port
+  case "$1 $2 $3" in
+    "livekit tcp 7881" | "livekit udp 7882" | "api udp 54433") return 0 ;;
+    api-*" udp "*) [ "$3" = $(($(sed -n 's/^port=//p' "$TOKULY_DEV_HOME/run/${1#api-}.server" 2>/dev/null || echo 0) + 2)) ] ;;
+    *) return 1 ;;
+  esac
+}
+servers_listen() {
+  local file name pid protocol address here wide
+  for file in "$TOKULY_DEV_HOME"/run/*.pid "$TOKULY_DEV_HOME/data/postgres/postmaster.pid"; do
+    [ -f "$file" ] || continue
+    name=${file##*/}; name=${name%.pid}; [ "$name" != postmaster ] || name=postgres
+    case "$name" in process-compose | keepalive) continue ;; esac # they start the others, each of which has its own line
+    pid=$(head -1 "$file"); alive "$pid" || continue
+    [ ! -f "${file%.pid}.start" ] || [ "$(LC_ALL=C ps -o lstart= -p "$pid" | tr -s ' ')" = "$(cat "${file%.pid}.start")" ] || continue
+    here="" wide=""
+    while read -r protocol address; do
+      case "$address" in
+        '') continue ;;
+        127.* | '[::1]:'* | localhost:*) here="$here $address" ;;
+        *) if open_on_purpose "$name" "$protocol" "${address##*:}"; then here="$here $address ($protocol, open on purpose)"
+          else wide="$wide $address ($protocol)"; fi ;;
+      esac
+    done <<<"$(listens_at "$pid")"
+    [ -z "$wide" ] || bad "$name can be reached from outside this machine:$wide; started again it listens where infra.sh or dev.sh says"
+    [ -z "$here" ] || [ -n "$wide" ] || ok "$name listens at$here"
+  done
+}
+servers_listen
+
 # Browser tests wait for a machine-wide slot and run with bounded workers (a worktree older than the
 # gate has none: rebase it).
 repo=$(cd "$(dirname "$0")/../../.." && pwd)

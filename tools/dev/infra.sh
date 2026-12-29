@@ -706,7 +706,11 @@ case "${1:-}" in
   install) UPDATE=1; install_bins ;;
   up) up ;;
   down) down ;;
-  restart) stop "${2:?service}"; up ;;
+  restart)
+    stop "${2:?service}"
+    # Where process-compose looks after the services (tools/agent/machine/dev.sh), it starts this one too, with the
+    # settings the others have.
+    if running process-compose; then "$REPO/tools/agent/machine/dev.sh" infra; else up; fi ;;
   status) status ;;
   answers) answers ;;
   env) print_env ;;
