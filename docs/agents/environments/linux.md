@@ -209,7 +209,9 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
   `keepalive.sh`, `env-check.sh` and `infra.sh` read it; write that port wherever this file says 53000.
 - **WSL with mirrored networking**: a connection to a loopback port nobody listens on hangs instead of being
   refused. Give `curl` a `-m`, and start the emulator with `android.sh` before using `adb`: an `adb` that finds no
-  server waits for minutes.
+  server waits for minutes. A forward (`adb reverse`) to such a port hangs adb for every agent as soon as the
+  app connects: start the server before forwarding its port (`adb` refuses otherwise), and take the forward away
+  before stopping it.
   It also breaks about one new IPv4 loopback connection in 5000, by a reset or by never delivering what was sent, in
   any program; none in a network namespace of its own (`unshare -rn`), and none over `::1`. A test whose fake server is
   on `127.x.y.z` then fails with "Connection reset by peer" or a timeout: in the federation tests that reads
