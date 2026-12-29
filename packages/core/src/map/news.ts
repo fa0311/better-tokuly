@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/query-core";
 import { type common, geo, type social } from "@tokuly/api";
 import type { Words } from "../answers";
 import { alertPlace, alertsChanged, PLACE_LABEL_KEYS } from "./alerts";
+import type { MapEffect } from "./effects";
 import { gatheringEnded, gatheringTold } from "./gatherings";
 import { mapKeys } from "./keys";
 import { sosTold } from "./sos";
@@ -15,8 +16,8 @@ export interface MapWords {
 
 /** A line said over whatever is open. */
 export interface MapNews extends Words {
-  /** Where a trip just arrived. */
-  arrivedAt?: common.LatLng;
+  /** What the map shows of it. */
+  effect?: MapEffect;
 }
 
 /** Where a trip is going, in words. */
@@ -57,7 +58,7 @@ export function geoEventTold(
           trip.user?.id === viewerId
             ? t("trips.arrivedMine", { place: tripDestinationName(trip, words) })
             : t("trips.arrivedFriend", { name: nameOf(trip.user) }),
-        arrivedAt: trip.destination?.resolved,
+        effect: { kind: "celebrate", at: trip.destination?.resolved },
       };
     }
     case "tripGone":
