@@ -159,7 +159,11 @@ async fn a_link_to_a_public_room_is_open_and_one_to_another_is_its_makers_word()
     assert_eq!((&seen["title"], seen.get("room")), (&json!("みんなの部屋"), None));
     assert_eq!(ctx.take(&stranger, &link).await.unwrap()["room"], room);
     ctx.join(&stranger, &public.id).await;
-    assert_eq!(ctx.preview(Some(&stranger), &link).await.unwrap()["room"], room);
+    // As many people as the room's own page says: whoever is on stage is one of those inside, and is counted once.
+    let seen = ctx.preview(Some(&stranger), &link).await.unwrap();
+    let page: Value = ctx.call("Space", "GetSpace", &stranger, &json!({ "spaceId": public.id })).await.unwrap();
+    assert_eq!((&seen["room"], &seen["peopleCount"]), (&room, &json!(2)));
+    assert_eq!((&page["space"]["listenerCount"], &page["space"]["speakerCount"]), (&json!(2), &json!(1)));
 
     // Banned: neither in, nor their links.
     let ban = json!({ "spaceId": public.id, "userId": listener.id, "ban": true });
