@@ -54,6 +54,11 @@ Each module has one job and a small public surface; when one grows a second job,
 duplication in app code is better than a shared abstraction with an option per platform. Move
 something here when a second app needs it, not before.
 
+`tools/ci/client-copies.mjs` fails when a function or a constant of one name stands in the web and the app with
+mostly equal lines (`--list` prints them, the longest first). It moves here, or
+[`client-copies.json`](../tools/ci/client-copies.json) names it with the reason why it stays twice; a name in that
+list that is not in both clients any more fails as well.
+
 `packages/core/src/boundaries.test.ts` fails when `@tokuly/core` or `@tokuly/i18n` imports UI, a
 router, an app or a platform, touches browser globals, or its `tsconfig.json` includes the DOM
 library.
