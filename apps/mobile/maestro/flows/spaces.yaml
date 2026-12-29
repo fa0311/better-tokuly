@@ -39,9 +39,7 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: spaces }
-- extendedWaitUntil:
-    visible: { id: "together-room" }
-    timeout: 15000
+- runFlow: ../subflows/friends-room-shown.yaml
 - waitForAnimationToEnd
 - takeScreenshot: 23-spaces
 
