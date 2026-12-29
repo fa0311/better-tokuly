@@ -29,7 +29,7 @@ describe("what is said of a pushed event", () => {
     expect(told({ case: "tripUpdated", value: trip("aoi", ARRIVED) })).toMatchObject({
       tone: "done",
       text: "trips.arrivedFriend Aoi",
-      arrivedAt: { lat: 35, lng: 139 },
+      effect: { kind: "celebrate", at: { lat: 35, lng: 139 } },
     });
     expect(told({ case: "tripUpdated", value: trip("me", ARRIVED) })?.text).toBe(
       "trips.arrivedMine 駅",

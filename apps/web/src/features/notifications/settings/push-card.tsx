@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -70,6 +71,8 @@ export function PushCard() {
       {push.status === "loading" && !push.blocked && !failed && (
         <Skeleton className="mt-4 h-11 w-40 rounded-full" />
       )}
+      {/* Read or not, the card is of another size then. */}
+      {push.status === "loading" && !failed && <Held />}
       {failed && (
         <div className="mt-4">
           <NotRead compact query={push.unread} />

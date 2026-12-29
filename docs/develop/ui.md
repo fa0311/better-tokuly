@@ -729,7 +729,8 @@ an icon, a description or a third choice.
   `packages/core/src/query/first-read.ts`): the skeleton while it is on its way, `LoadFailed` when it failed,
   which says what went wrong and offers another try, `Gone` when it is not there (also when the read came
   without it). An empty state is only for a read that came back empty. In a sheet, a panel of the map or a card
-  among others it is `compact`. `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a
+  among others, wherever something stands under it, it is `compact`: on the web it is then a row that fits in the place of
+  a list's row, and keeps the room its `loading` had, so what is under it stays. `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a
   list of it, and says nothing when it fails. A part that is an extra to its page may stay away then, and says
   so above the read: `// Unread is quiet: <why>`.
   What the map draws without a panel (pins, trips, an SOS, the ghost) has no place of its own for that: one pill of
