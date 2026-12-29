@@ -244,6 +244,29 @@ describe("calls", () => {
     expect(screen.queryByTestId("call-screen")).toBeNull();
   });
 
+  it("is muted, reopened and left from the small player, as every voice room", async () => {
+    const me = account();
+    signIn(me);
+    const queryClient = await host();
+    await act(() => startCall(queryClient, "c1", false));
+    await act(() => fireEvent.press(screen.getByTestId("call-minimize")));
+    expect(screen.queryByTestId("call-screen")).toBeNull();
+    expect(screen.getByTestId("voice-small-mic")).toBeSelected();
+
+    await act(() => fireEvent.press(screen.getByTestId("voice-small-mic")));
+    expect(firstRoom().mic).toHaveBeenLastCalledWith(false);
+    expect(screen.getByTestId("voice-small-mic")).not.toBeSelected();
+
+    await act(() => fireEvent.press(screen.getByTestId("voice-small-open")));
+    expect(screen.queryByTestId("voice-small")).toBeNull();
+    expect(screen.getByTestId("voice-mic")).not.toBeSelected();
+
+    await act(() => fireEvent.press(screen.getByTestId("call-minimize")));
+    await act(() => fireEvent.press(screen.getByTestId("voice-small-leave")));
+    expect(me.calls).toContain("leaveCall:call-1");
+    expect(screen.queryByTestId("voice-small")).toBeNull();
+  });
+
   it("starts a video call on the front camera, in 720p and simulcast layers", async () => {
     const me = account();
     signIn(me);

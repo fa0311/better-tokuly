@@ -1,7 +1,6 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason, identity, toMillis } from "@tokuly/api";
-import type { Slot } from "@tokuly/core/actions";
 import {
   abilitiesOf,
   canWrite,
@@ -34,7 +33,6 @@ import {
   Search,
   Timer,
   Trash2,
-  Video,
 } from "lucide-react-native";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -55,7 +53,7 @@ import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
-import { ActionButtons, useReason, useSlotActions } from "#/features/engagement/action-tiles";
+import { ActionButtons, useSlotActions } from "#/features/engagement/action-tiles";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useFriendActions } from "#/features/friends/actions";
 import { useFriendsById, useFriendsKnown } from "#/features/map/data";
@@ -75,6 +73,7 @@ import { AnonymousMark } from "./anonymous";
 import { TranslationBlock, useTranslate } from "./assist";
 import { BotOffBanner } from "./bot";
 import { joinCall, startCall, useActiveCallId } from "./calls/session";
+import { useVideoCall } from "./calls/video-call";
 import { useChatAdds } from "./chat-adds";
 import { Composer } from "./composer";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
@@ -184,7 +183,6 @@ function Header({
       ? peer
       : undefined;
   const groupActions = useGroupActions(conversation);
-  const _queryClient = useQueryClient();
   const videoCall = useVideoCall(conversation);
   const entries: SheetAction[] = [
     ...(groupActions.call ? [videoCall(groupActions.call)] : []),
@@ -346,35 +344,6 @@ function ConversationMenu({ title, entries }: { title: string; entries: SheetAct
       <ActionSheet visible={open} title={title} actions={entries} onClose={() => setOpen(false)} />
     </>
   );
-}
-
-/**
- * The first entry of a conversation's menu, as the bar beside it starts a voice call. It is there from
- * the start wherever there may be calls: a dimmed `call` says why not yet, and in a call that runs it
- * joins with the camera on.
- */
-function useVideoCall(conversation: chat.Conversation): (call: Slot) => SheetAction {
-  const { t } = useTranslation("chat");
-  const { colors } = useTheme();
-  const queryClient = useQueryClient();
-  const reasonOf = useReason();
-  const running = useLive((state) =>
-    conversation.activeCallId ? state.calls[conversation.activeCallId] : undefined,
-  );
-  return (call) => {
-    const refused = reasonOf(call);
-    return {
-      key: "call-video",
-      label: t("call.startVideo"),
-      icon: <Video size={20} color={colors.ink} />,
-      refused,
-      onPress: () => {
-        if (refused) explain(refused);
-        else if (running) void joinCall(queryClient, { ...running, video: true });
-        else void startCall(queryClient, conversation.id, true);
-      },
-    };
-  };
 }
 
 /**
