@@ -4,11 +4,14 @@ import { toDate, wallet } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import {
+  earningsDates,
   formatCoins,
   formatMoney,
   payoutBlock,
+  payoutBlockLine,
   payoutMethodKey,
   payoutMoney,
+  reviewNoteKey,
   uniqueById,
   walletQueries,
 } from "@tokuly/core/wallet";
@@ -60,8 +63,7 @@ export function EarningsScreen() {
           {summary.data ? (
             <EarningsHero
               summary={summary.data}
-              requests={requests}
-              requestsLoaded={!payouts.isPending}
+              requests={payouts.isPending ? undefined : requests}
             />
           ) : (
             <Held>
@@ -117,10 +119,7 @@ export function EarningsScreen() {
               )}
             >
               <PeriodTotals summary={summary.data} />
-              <EarningsChart
-                series={summary.data.series}
-                bucket={span === "12m" ? "month" : "day"}
-              />
+              <EarningsChart series={summary.data.series} dates={earningsDates(span)} />
               <ByReason reasons={summary.data.byReason} />
             </div>
           ) : (
@@ -136,11 +135,10 @@ export function EarningsScreen() {
 function EarningsHero({
   summary,
   requests,
-  requestsLoaded,
 }: {
   summary: wallet.GetEarningsSummaryResponse;
-  requests: wallet.PayoutRequest[];
-  requestsLoaded: boolean;
+  /** `undefined` until they are read. */
+  requests: wallet.PayoutRequest[] | undefined;
 }) {
   const { t, i18n } = useTranslation("wallet");
   const [dialog, setDialog] = useState<{ attempt: number; open: boolean }>({
@@ -148,9 +146,10 @@ function EarningsHero({
     open: false,
   });
   const terms = summary.payoutTerms;
-  const minimum = terms?.minCoins ?? 0n;
   const me = useMe();
-  const { underAge, open, short, canRequest } = payoutBlock(summary, requests);
+  const block = payoutBlock(summary, requests);
+  const { underAge, open, canRequest } = block;
+  const why = payoutBlockLine(block, { minAge: terms?.minAge, birthdateKnown: !!me?.birthdate });
   const title = t(underAge ? "earnings.kept" : "earnings.available");
 
   return (
@@ -191,38 +190,29 @@ function EarningsHero({
           block
           size="lg"
           icon={<Send className="size-5" />}
-          disabled={!canRequest || !requestsLoaded}
+          disabled={!canRequest}
           onClick={() => setDialog((previous) => ({ attempt: previous.attempt + 1, open: true }))}
         >
           {t("earnings.request")}
         </Button>
         {/* Why the button is off, in words; never a dead button without a reason. */}
-        {!requestsLoaded && <Held />}
-        {underAge ? (
+        {!requests && <Held />}
+        {why?.key === "earnings.blockedMinimum" && (
+          <ProgressBar
+            tone="lime"
+            className="mt-3"
+            value={block.share}
+            label={t("earnings.progress")}
+          />
+        )}
+        {why && (
           <p
             className="mt-2 text-center text-sm font-bold text-balance text-ink-soft"
-            data-testid="payout-under-age"
+            data-testid={underAge ? "payout-under-age" : undefined}
           >
-            {t(me?.birthdate ? "earnings.blockedAge" : "earnings.blockedBirthdate", {
-              age: terms?.minAge,
-            })}
+            {t(why.key, why.values)}
           </p>
-        ) : open ? (
-          <p className="mt-2 text-center text-sm font-bold text-ink-soft">
-            {t("earnings.blockedOpen")}
-          </p>
-        ) : short > 0n ? (
-          <div className="mt-3">
-            <ProgressBar
-              tone="lime"
-              value={minimum > 0n ? Number(summary.available) / Number(minimum) : 0}
-              label={t("earnings.progress")}
-            />
-            <p className="mt-2 text-center text-sm font-bold text-ink-soft">
-              {t("earnings.blockedMinimum", { count: Number(short), coins: formatCoins(short) })}
-            </p>
-          </div>
-        ) : null}
+        )}
       </div>
 
       {terms && (
@@ -242,8 +232,7 @@ function EarningsHero({
           onOpenChange={(open) => setDialog((previous) => ({ ...previous, open }))}
           available={summary.available}
           terms={terms}
-          // The coins held say it too, and may be read again before the list is.
-          requested={open || summary.pendingPayout > 0n}
+          requested={open}
         />
       )}
     </section>
@@ -271,11 +260,7 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
       </div>
       {payout.reviewNote && (
         <p className="mt-3 rounded-2xl bg-surface-2 px-3 py-2 text-sm leading-relaxed">
-          <span className="font-black">
-            {payout.status === wallet.PayoutStatus.REJECTED
-              ? t("payout.rejectedReason")
-              : t("payout.reviewNote")}
-          </span>
+          <span className="font-black">{t(reviewNoteKey(payout.status))}</span>
           <span className="whitespace-pre-wrap break-words"> {payout.reviewNote}</span>
         </p>
       )}

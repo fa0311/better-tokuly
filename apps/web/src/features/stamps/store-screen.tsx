@@ -118,7 +118,7 @@ function Shortcut({
       </span>
       <span className="min-w-0">
         <span className="block truncate font-black leading-tight">{label}</span>
-        <span className="block truncate text-xs text-ink-soft">{hint}</span>
+        <span className="block text-xs text-ink-soft">{hint}</span>
       </span>
     </Link>
   );

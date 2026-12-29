@@ -1,6 +1,6 @@
 import { toDate, type wallet } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
-import { formatMoney } from "./format";
+import { formatYen, type WalletLine } from "./format";
 
 /**
  * The monthly spending limit as the apps read it. The server decides; these
@@ -44,6 +44,15 @@ export function usedShare(
   return Math.min(1, Number(limit.spentYen) / Number(limit.limitYen));
 }
 
+/** The colour of the bar of `usedShare`: a warning near the limit, and once it is reached. */
+export const limitTone = (share: number): "lime" | "sun" | "danger" =>
+  share >= 1 ? "danger" : share >= 0.8 ? "sun" : "lime";
+
+/** Whether a limit of one's own can be taken away: there is one, and the person may go without. */
+export const mayClearLimit = (
+  limit: Pick<wallet.SpendingLimit, "ceilingYen" | "ownLimitYen">,
+): boolean => limit.ownLimitYen !== undefined && ownLimitProblem(limit, null) === null;
+
 /**
  * The reason the server would refuse `yen` as the own limit (`null` clears
  * it), checked before asking; `null` when it would accept it.
@@ -79,12 +88,9 @@ export function resetDay(limit: Pick<wallet.SpendingLimit, "resetsAt">, language
 export function limitSummary(
   limit: wallet.SpendingLimit,
   language: string,
-): { key: "limit.none" | "limit.reached" | "limit.remaining"; values: Record<string, string> } {
+): WalletLine & { key: "limit.none" | "limit.reached" | "limit.remaining" } {
   if (limit.remainingYen === undefined) return { key: "limit.none", values: {} };
   if (limit.remainingYen <= 0n)
     return { key: "limit.reached", values: { date: resetDay(limit, language) } };
-  return {
-    key: "limit.remaining",
-    values: { amount: formatMoney(limit.remainingYen, "JPY", language) },
-  };
+  return { key: "limit.remaining", values: { amount: formatYen(limit.remainingYen, language) } };
 }

@@ -2,7 +2,6 @@ export default {
   // The phone app's own words (its live screens are native; what stays on the web opens there).
   app: {
     openOnWeb: "Open on the web",
-    archive: "Watch the archive",
     studio: "Control room",
   },
   back: "Back to live",

@@ -131,6 +131,8 @@ and a ClickHouse database, the event streams in NATS, the search indexes, two bu
   of it, and prints what went. It empties the Valkey databases that belong to nobody as well. It removes nothing when
   another checkout's server runs under the name, when anybody still uses its places, or for the names of the shared
   server and of tests. PostgreSQL finishes a checkpoint before it drops a database: a minute or two while tests run.
+- A binary whose API is older than the checkout's (`proto/VERSION`) is not left running: `api-here` asks the server it
+  started, says both versions and stops it. `cargo build --bin tokuly` in `backend/` builds this checkout's.
 - `dev.sh api-here-list` shows every name that has something here, whether it runs and whose it is: how to find what
   earlier servers left.
 - `web-here` and `web-build-here` do not start while the generated API client is of another version than
@@ -212,8 +214,8 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
 - **WSL with mirrored networking**: a connection to a loopback port nobody listens on hangs instead of being
   refused. Give `curl` a `-m`, and start the emulator with `android.sh` before using `adb`: an `adb` that finds no
   server waits for minutes. A forward (`adb reverse`) to such a port hangs adb for every agent as soon as the
-  app connects: start the server before forwarding its port (`adb` refuses otherwise), and take the forward away
-  before stopping it.
+  app connects: start the server before forwarding its port (`adb` refuses otherwise). `dev.sh …-here-stop` takes
+  the forwards of the server it stops away first; one stopped in another way needs that by hand.
   It also breaks about one new IPv4 loopback connection in 5000, by a reset or by never delivering what was sent, in
   any program; none in a network namespace of its own (`unshare -rn`), and none over `::1`. A test whose fake server is
   on `127.x.y.z` then fails with "Connection reset by peer" or a timeout: in the federation tests that reads

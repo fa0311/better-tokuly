@@ -226,7 +226,7 @@ test.describe("buying coins", () => {
     await expect(page.getByRole("heading", { name: "購入履歴" })).toBeVisible();
     const purchase = page.getByRole("link", { name: /完了/ });
     await expect(purchase.getByText(coins(520))).toBeVisible();
-    await expect(purchase.getByText(/開発用（テスト決済）/)).toBeVisible();
+    await expect(purchase.getByText(/（請求なし）/)).toBeVisible();
 
     await purchase.click();
     await expect(page.getByRole("heading", { name: "購入の詳細" })).toBeVisible();
@@ -670,6 +670,8 @@ test.describe("earnings", () => {
     // The rate is the server's configuration: the page is told an older one until the server refuses it.
     let moved = false;
     await page.route("**/GetEarningsSummary", async (route) => {
+      // Not fetched here: the last reads are still under way when the test ends.
+      if (moved) return route.continue();
       const response = await route.fetch();
       if (moved) return route.fulfill({ response });
       const summary = fromBinary(

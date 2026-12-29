@@ -5,7 +5,7 @@ import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { router } from "expo-router";
 import { Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, notRead, Row, Spinner } from "#/components/page";
@@ -15,7 +15,7 @@ import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { CircleEditor } from "./circle-editor";
 import { CircleBadge, useCircleName, useCircles } from "./circles";
 
@@ -113,34 +113,31 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
               items={custom}
               getKey={(circle) => circle.id}
               grab="handle"
-              gap={6}
+              gap={10}
               disabled={reorder.isPending}
               onReorder={(next) => reorder.mutate(next)}
             >
               {(circle) => (
-                <View
-                  testID={`circle-row-${circle.id}`}
-                  className="flex-row items-center rounded-card bg-surface pl-2"
-                  style={sticker(colors, "sm")}
+                <Row
+                  card
+                  testID={`circle-open-${circle.id}`}
+                  onPress={() => openCircle(circle)}
+                  leading={
+                    <>
+                      <SortableGrip label={t("move", { name: circle.name })} />
+                      <CircleBadge circle={circle} />
+                    </>
+                  }
+                  title={nameOf(circle)}
+                  note={t("members", { count: circle.memberCount })}
                 >
-                  <SortableGrip label={t("move", { name: circle.name })} />
-                  <View className="min-w-0 flex-1">
-                    <Row
-                      testID={`circle-open-${circle.id}`}
-                      onPress={() => openCircle(circle)}
-                      leading={<CircleBadge circle={circle} />}
-                      title={nameOf(circle)}
-                      note={t("members", { count: circle.memberCount })}
-                    >
-                      <IconButton
-                        testID={`circle-delete-${circle.id}`}
-                        label={t("delete", { name: circle.name })}
-                        icon={<Trash2 size={18} color={colors.danger} />}
-                        onPress={() => askDelete(circle)}
-                      />
-                    </Row>
-                  </View>
-                </View>
+                  <IconButton
+                    testID={`circle-delete-${circle.id}`}
+                    label={t("delete", { name: circle.name })}
+                    icon={<Trash2 size={18} color={colors.danger} />}
+                    onPress={() => askDelete(circle)}
+                  />
+                </Row>
               )}
             </Sortable>
           )}

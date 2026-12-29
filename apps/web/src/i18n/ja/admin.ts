@@ -123,7 +123,7 @@ export default {
       totalWithGrowth: "合計 {{size}}、{{growth}}",
       perDay: "1日 {{sign}}{{size}}",
       measuredAt: "{{time}} に計測",
-      detail: "{{name}}: {{count}} ファイル",
+      detail: "{{name}}: {{formatted}} ファイル",
       kinds: {
         originals: "アップロードされた元ファイル",
         video: "再生用の動画",

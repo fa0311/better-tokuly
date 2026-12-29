@@ -6,8 +6,13 @@
  * limit allows, where a purchase stands, and how earnings are paid out.
  * The staff tools stay in the web app until another app has them.
  */
+export { type BonusStep, bonusLadder, bonusUnlocked, nextBonusIn } from "./bonus";
 export {
   applyWalletEvent,
+  bonusClaimed,
+  bonusUnclear,
+  limitAnswered,
+  purchaseAnswered,
   rememberBalance,
   rememberEntry,
   rememberPayout,
@@ -17,26 +22,52 @@ export {
 export {
   type CheckoutStep,
   checkoutStep,
+  coinPile,
+  DEVELOPMENT_PROVIDER,
   knownPackage,
   packageAgreed,
+  packageBadge,
   parseCoins,
   payoutMoney,
+  providerName,
+  purchasePrice,
+  purchaseState,
+  purchaseTimeLeft,
+  type StateTone,
   safeCheckoutUrl,
+  shopProvider,
+  typedDigits,
 } from "./checkout";
-export { ENTRY_ICON_SHAPES, type EntryLook, entryKindKey, entryLook } from "./entries";
-export { collectedSteps, countdown, formatCoins, formatMoney, parseMemo } from "./format";
+export {
+  ENTRY_ICON_SHAPES,
+  type EntryFact,
+  type EntryLink,
+  type EntryLook,
+  entryFacts,
+  entryKindKey,
+  entryLinks,
+  entryLook,
+  entryTitle,
+  LEDGER_ACCOUNTS,
+  LEDGER_FILTERS,
+  type LedgerFilter,
+  RECENT_ENTRIES,
+} from "./entries";
+export { formatCoins, formatMoney, formatYen, type WalletLine } from "./format";
 export { walletKeys } from "./keys";
 export {
   fitsLimit,
   limitPresets,
   limitSummary,
+  limitTone,
   MAX_OWN_LIMIT_YEN,
+  mayClearLimit,
   ownLimitProblem,
   packageYen,
   resetDay,
   usedShare,
 } from "./limit";
-export { daysAgo, uniqueById } from "./lists";
+export { uniqueById } from "./lists";
 export {
   PAYOUT_TEXT_MAX,
   payoutAmountRule,
@@ -44,6 +75,7 @@ export {
   payoutNoteRule,
 } from "./payout-rules";
 export {
+  earningsDates,
   isOpenPayout,
   knownPayoutTerms,
   PAYOUT_FIELDS,
@@ -53,11 +85,16 @@ export {
   type PayoutAttempt,
   type PayoutMethodName,
   type PayoutStep,
+  payoutAmountLine,
   payoutAnswered,
   payoutAttempt,
   payoutBlock,
+  payoutBlockLine,
   payoutMethodKey,
   payoutStatusKey,
   payoutSteps,
+  payoutTone,
+  payoutUnclear,
+  reviewNoteKey,
 } from "./payouts";
 export { walletQueries } from "./queries";

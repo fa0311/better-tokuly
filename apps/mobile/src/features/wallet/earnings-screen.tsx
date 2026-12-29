@@ -3,11 +3,14 @@ import { toDate, wallet } from "@tokuly/api";
 import { type DateShape, formatDate } from "@tokuly/core/format";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import {
+  earningsDates,
   formatCoins,
   formatMoney,
   payoutBlock,
+  payoutBlockLine,
   payoutMethodKey,
   payoutMoney,
+  reviewNoteKey,
   walletKeys,
 } from "@tokuly/core/wallet";
 import { router } from "expo-router";
@@ -53,8 +56,7 @@ export function EarningsScreen() {
       {summary.data ? (
         <Available
           summary={summary.data}
-          // Unread, a request could be open: nothing is asked for until it is known.
-          payouts={payouts.data ? payouts.requests : undefined}
+          payouts={payouts.isPending ? undefined : payouts.requests}
         />
       ) : (
         <Skeleton className="h-72 w-full" />
@@ -86,7 +88,7 @@ export function EarningsScreen() {
       <SpanPicker testID="earnings-range" spans={SPANS_OF_A_YEAR} value={span} onChange={setSpan} />
       {summary.data ? (
         <View className={`gap-4 ${summary.isPlaceholderData ? "opacity-50" : ""}`}>
-          <Period summary={summary.data} monthly={span === "12m"} />
+          <Period summary={summary.data} dates={earningsDates(span)} />
         </View>
       ) : (
         <Skeleton className="h-96 w-full" />
@@ -101,6 +103,7 @@ function Available({
   payouts,
 }: {
   summary: wallet.GetEarningsSummaryResponse;
+  /** `undefined` while they are being read. */
   payouts: wallet.PayoutRequest[] | undefined;
 }) {
   const { t, i18n } = useTranslation("wallet");
@@ -108,11 +111,9 @@ function Available({
   const [asking, setAsking] = useState(false);
   const terms = summary.payoutTerms;
   const me = useMe();
-  const { underAge, open, short, canRequest } = payoutBlock(summary, payouts ?? []);
-  const share =
-    terms && terms.minCoins > 0n
-      ? Math.min(100, Number((summary.available * 100n) / terms.minCoins))
-      : 0;
+  const block = payoutBlock(summary, payouts);
+  const { underAge, open, canRequest } = block;
+  const why = payoutBlockLine(block, { minAge: terms?.minAge, birthdateKnown: !!me?.birthdate });
   return (
     <Card className="gap-4 p-5">
       <View>
@@ -149,29 +150,24 @@ function Available({
         block
         size="lg"
         icon={<Send size={18} color={colors["on-brand"]} />}
-        disabled={!canRequest || !payouts}
+        disabled={!canRequest}
         onPress={() => setAsking(true)}
       >
         {t("earnings.request")}
       </Button>
-      {underAge ? (
-        <Text testID="payout-under-age" className="text-center text-sm font-bold text-ink-soft">
-          {t(me?.birthdate ? "earnings.blockedAge" : "earnings.blockedBirthdate", {
-            age: terms?.minAge,
-          })}
-        </Text>
-      ) : open ? (
-        <Text testID="payout-blocked" className="text-center text-sm font-bold text-ink-soft">
-          {t("earnings.blockedOpen")}
-        </Text>
-      ) : short > 0n ? (
+      {why && (
         <View className="gap-2">
-          <ProgressBar tone="lime" value={share / 100} label={t("earnings.progress")} />
-          <Text testID="payout-blocked" className="text-center text-sm font-bold text-ink-soft">
-            {t("earnings.blockedMinimum", { count: Number(short), coins: formatCoins(short) })}
+          {why.key === "earnings.blockedMinimum" && (
+            <ProgressBar tone="lime" value={block.share} label={t("earnings.progress")} />
+          )}
+          <Text
+            testID={underAge ? "payout-under-age" : "payout-blocked"}
+            className="text-center text-sm font-bold text-ink-soft"
+          >
+            {t(why.key, why.values)}
           </Text>
         </View>
-      ) : null}
+      )}
       {terms && (
         <Text className="text-center text-xs font-bold text-ink-soft">
           {t("earnings.terms", {
@@ -197,7 +193,6 @@ function Available({
 function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
   const { t, i18n } = useTranslation("wallet");
   const cancel = useCancelPayout(payout);
-  const rejected = payout.status === wallet.PayoutStatus.REJECTED;
   return (
     <Card testID={`payout-${payout.id}`} className="gap-3 p-4">
       <View className="flex-row items-start justify-between gap-3">
@@ -213,10 +208,7 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
       </View>
       {payout.reviewNote !== "" && (
         <Text className="overflow-hidden rounded-2xl bg-surface-2 px-3 py-2 text-sm text-ink">
-          <Text className="font-black">
-            {t(rejected ? "payout.rejectedReason" : "payout.reviewNote")}
-          </Text>{" "}
-          {payout.reviewNote}
+          <Text className="font-black">{t(reviewNoteKey(payout.status))}</Text> {payout.reviewNote}
         </Text>
       )}
       <View className="flex-row items-center justify-between gap-3">
@@ -249,10 +241,11 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
 /** The chosen period: its totals, day by day (or month by month), and where the coins came from. */
 function Period({
   summary,
-  monthly,
+  dates,
 }: {
   summary: wallet.GetEarningsSummaryResponse;
-  monthly: boolean;
+  /** How a point of the chart is named (`earningsDates`). */
+  dates: { short: DateShape; long: DateShape };
 }) {
   const { t, i18n } = useTranslation("wallet");
   const totals = summary.period;
@@ -289,8 +282,8 @@ function Period({
           emptyText={t("earnings.chart.empty")}
           points={summary.series.map((point) => ({
             value: Math.max(0, Number(point.totals?.net ?? 0n)),
-            label: date(point, monthly ? "month" : "dayNumeric"),
-            longLabel: date(point, monthly ? "yearMonth" : "dayLongWeekday"),
+            label: date(point, dates.short),
+            longLabel: date(point, dates.long),
           }))}
         />
       </ChartCard>

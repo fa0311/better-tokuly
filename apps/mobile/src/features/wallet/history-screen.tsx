@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
-import { toDate, wallet } from "@tokuly/api";
-import { formatNearDate, groupByDay } from "@tokuly/core/format";
-import { daysAgo } from "@tokuly/core/wallet";
+import { toDate, type wallet } from "@tokuly/api";
+import { dayHeading, groupByDay } from "@tokuly/core/format";
+import { LEDGER_ACCOUNTS, LEDGER_FILTERS, type LedgerFilter } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,30 +14,24 @@ import { Nothing } from "#/features/create/nothing";
 import { useLedger } from "./data";
 import { EntryRow, EntrySheet } from "./parts";
 
-type Filter = "all" | "coins" | "earnings";
-
-const ACCOUNTS: Record<Filter, wallet.LedgerAccount> = {
-  all: wallet.LedgerAccount.UNSPECIFIED,
-  coins: wallet.LedgerAccount.COINS,
-  earnings: wallet.LedgerAccount.EARNINGS,
-};
-
 /** `/wallet/history`: every movement of the coins and earnings, newest first, by day. */
 export function HistoryScreen() {
   const { t, i18n } = useTranslation("wallet");
-  const [filter, setFilter] = useState<Filter>("all");
-  const ledger = useLedger(ACCOUNTS[filter]);
+  const [filter, setFilter] = useState<LedgerFilter>("all");
+  const ledger = useLedger(LEDGER_ACCOUNTS[filter]);
   const [open, setOpen] = useState<wallet.LedgerEntry | null>(null);
   const now = new Date();
   const days = groupByDay(ledger.entries, (entry) => toDate(entry.createdAt));
 
-  const dayLabel = (date: Date | undefined) => {
-    if (!date) return "";
-    const ago = daysAgo(date, now);
-    if (ago === 0) return t("ledger.today");
-    if (ago === 1) return t("ledger.yesterday");
-    return formatNearDate(i18n.language, date, "dayLongWeekday", { now });
-  };
+  const dayLabel = (date: Date | undefined) =>
+    date
+      ? dayHeading(
+          date,
+          i18n.language,
+          { today: t("ledger.today"), yesterday: t("ledger.yesterday") },
+          now,
+        )
+      : "";
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
@@ -47,7 +41,7 @@ export function HistoryScreen() {
           testID="wallet-history-filter"
           value={filter}
           onChange={setFilter}
-          options={(["all", "coins", "earnings"] as const).map((value) => ({
+          options={LEDGER_FILTERS.map((value) => ({
             value,
             label: t(`history.filters.${value}`),
           }))}

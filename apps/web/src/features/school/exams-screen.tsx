@@ -6,6 +6,7 @@ import {
   ASSIGNMENT_FILTERS,
   addDays,
   dayLabel,
+  examDays,
   refreshSchool,
   schoolKeys,
 } from "@tokuly/core/school";
@@ -122,9 +123,7 @@ export function ExamsScreen() {
                     title={exam.name}
                     below={
                       <span className="text-sm font-bold opacity-70">
-                        {dayLabel(exam.startDate, i18n.language)}
-                        {exam.endDate !== exam.startDate &&
-                          ` 〜 ${dayLabel(exam.endDate, i18n.language)}`}
+                        {examDays(exam, i18n.language)}
                         {" · "}
                         {t("exams.subjectCount", { count: exam.subjects.length })}
                       </span>
@@ -138,7 +137,7 @@ export function ExamsScreen() {
                             </span>
                             <span className="block text-3xl font-black leading-none">
                               {exam.daysUntilStart}
-                              <span className="text-base">
+                              <span className="ml-1 text-base">
                                 {t("exams.days", { count: exam.daysUntilStart })}
                               </span>
                             </span>
@@ -336,10 +335,7 @@ export function ExamScreen({ examId }: { examId: string }) {
           ongoing ? "bg-sun text-[#17122b]" : finished ? "bg-surface-2" : "bg-lime text-[#17122b]",
         )}
       >
-        <p className="text-sm font-black opacity-70">
-          {dayLabel(exam.startDate, i18n.language)}
-          {exam.endDate !== exam.startDate && ` 〜 ${dayLabel(exam.endDate, i18n.language)}`}
-        </p>
+        <p className="text-sm font-black opacity-70">{examDays(exam, i18n.language)}</p>
         {exam.status === school.ExamStatus.UPCOMING && exam.daysUntilStart > 0 ? (
           <p className="mt-1 font-black">
             <span className="text-base">{t("exams.until")}</span>

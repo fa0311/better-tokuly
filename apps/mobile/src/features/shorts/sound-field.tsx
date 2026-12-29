@@ -123,7 +123,8 @@ export function SoundField({
                   }
                   title={soundTitle(sound, original, nameOf)}
                   note={t("sound.uses", {
-                    count: compactCount(Number(sound.useCount), i18n.language),
+                    count: Number(sound.useCount),
+                    formatted: compactCount(Number(sound.useCount), i18n.language),
                   })}
                   onPress={() => onChange({ kind: "existing", sound })}
                 />

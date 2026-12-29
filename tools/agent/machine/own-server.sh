@@ -109,7 +109,7 @@ own_drop() { # <name>
     echo "dev.sh: $name runs for ${owner:-an unknown checkout} (${running//$'\n'/ }): not touched" >&2; exit 1
   fi
   own_infra
-  for kind in api mediamtx web metro; do stop_one "$kind-$name"; done
+  for kind in api mediamtx web metro; do stop_here "$kind-$name"; done
   for _ in 1 2 3 4 5; do used=$(own_in_use "$name"); [ -n "$used" ] || break; sleep 1; done
   [ -z "$used" ] || { echo "dev.sh: $name is in use, nothing removed: $used" >&2; exit 1; }
 
@@ -187,3 +187,17 @@ own_list() {
         END { if (s) printf " %d streams", s; if (i) printf " %d indexes", i }')"
   done
 }
+
+# The version of the API that the server at port $1 answers with, once it answers. Fails when its process ($2) ends first,
+# or after two minutes.
+api_version_at() {
+  local end=$((SECONDS + 120)) version
+  while kill -0 "$2" 2>/dev/null && [ "$SECONDS" -lt "$end" ]; do
+    version=$(curl -s -m 5 -D - -o /dev/null "http://127.0.0.1:$1/healthz" | tr -d '\r' | sed -n 's/^[Tt]okuly-[Aa][Pp][Ii]-[Vv]ersion: //p')
+    [ -z "$version" ] || { echo "$version"; return 0; }
+    sleep 0.3
+  done
+  return 1
+}
+# Whether version $1 (MAJOR.MINOR) is older than $2.
+older_version() { [ "$1" != "$2" ] && [ "$(printf '%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n | head -1)" = "$1" ]; }

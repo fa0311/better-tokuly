@@ -1,7 +1,14 @@
 import { QueryClient } from "@tanstack/query-core";
 import { create, wallet } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { applyWalletEvent, rememberBalance, rememberPurchase } from "./cache";
+import {
+  applyWalletEvent,
+  bonusClaimed,
+  bonusUnclear,
+  limitAnswered,
+  rememberBalance,
+  rememberPurchase,
+} from "./cache";
 import { walletKeys } from "./keys";
 import { walletQueries } from "./queries";
 
@@ -161,5 +168,33 @@ describe("a purchase closed unpaid, then paid after all", () => {
     );
     await loading;
     expect(status(queryClient)).toBe(PurchaseStatus.COMPLETED);
+  });
+});
+
+describe("the answers of the wallet", () => {
+  it("put a claimed bonus and its coins on the page", () => {
+    const queryClient = new QueryClient();
+    const bonus = create(wallet.DailyBonusSchema, { claimable: false, streak: 3 });
+    bonusClaimed(queryClient, { bonus, balance: balance(60n, 2n) });
+    expect(queryClient.getQueryData(walletKeys.dailyBonus)).toEqual(bonus);
+    expect(queryClient.getQueryData<wallet.Balance>(walletKeys.balance)?.coins).toBe(60n);
+  });
+
+  it("have the bonus and the balance read again after a claim that failed", () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(walletKeys.dailyBonus, create(wallet.DailyBonusSchema));
+    queryClient.setQueryData(walletKeys.balance, balance(5n, 1n));
+    bonusUnclear(queryClient);
+    expect(queryClient.getQueryState(walletKeys.dailyBonus)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(walletKeys.balance)?.isInvalidated).toBe(true);
+  });
+
+  it("keep the limit the server answered with", () => {
+    const queryClient = new QueryClient();
+    limitAnswered(queryClient, {});
+    expect(queryClient.getQueryData(walletKeys.spendingLimit)).toBeUndefined();
+    const limit = create(wallet.SpendingLimitSchema, { limitYen: 5000n });
+    limitAnswered(queryClient, { limit });
+    expect(queryClient.getQueryData(walletKeys.spendingLimit)).toEqual(limit);
   });
 });

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
+import { rangeMark } from "@tokuly/core/format";
 import {
   collides,
   dayLabel,
@@ -410,7 +411,8 @@ export function TimetableScreen({
           </div>
           <p className="mb-3 flex flex-wrap items-center gap-1.5 px-1 text-xs font-bold text-ink-faint">
             <span>
-              {dayLabel(term.startDate, i18n.language)} 〜 {dayLabel(term.endDate, i18n.language)}
+              {dayLabel(term.startDate, i18n.language)} {rangeMark(i18n.language)}{" "}
+              {dayLabel(term.endDate, i18n.language)}
             </span>
             {!term.current && <Chip>{t("terms.notCurrent")}</Chip>}
             {alternating && <Chip>{t("timetable.alternating")}</Chip>}

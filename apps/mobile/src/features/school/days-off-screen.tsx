@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
+import { rangeMark } from "@tokuly/core/format";
 import { dayLabel, layoutWeekdays, refreshSchool, termToShow } from "@tokuly/core/school";
 import {
   endDateRule,
@@ -86,7 +87,7 @@ export function DaysOffScreen() {
               note={[
                 override.endDate === override.startDate
                   ? dayLabel(override.startDate, i18n.language)
-                  : `${dayLabel(override.startDate, i18n.language)} 〜 ${dayLabel(override.endDate, i18n.language)}`,
+                  : `${dayLabel(override.startDate, i18n.language)} ${rangeMark(i18n.language)} ${dayLabel(override.endDate, i18n.language)}`,
                 override.name && describe(override),
               ]
                 .filter(Boolean)

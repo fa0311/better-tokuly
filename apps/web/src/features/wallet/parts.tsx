@@ -1,4 +1,5 @@
 import { createLink } from "@tanstack/react-router";
+import type { StateTone } from "@tokuly/core/wallet";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { cn } from "#/lib/cn";
 
@@ -57,9 +58,7 @@ const TONES = {
   good: "bg-lime text-[#17122b]",
   info: "bg-sky text-[#17122b]",
   bad: "bg-danger text-white",
-} as const;
-
-export type Tone = keyof typeof TONES;
+} as const satisfies Record<StateTone, string>;
 
 /** A state label (pending, paid, rejected…). The word carries the meaning; the colour only helps scanning. */
 export function StatusChip({
@@ -67,7 +66,7 @@ export function StatusChip({
   children,
   className,
 }: {
-  tone: Tone;
+  tone: StateTone;
   children: ReactNode;
   className?: string;
 }) {

@@ -1,18 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { wallet } from "@tokuly/api";
 import {
-  formatMoney,
+  formatYen,
+  limitAnswered,
   limitPresets,
   limitSummary,
-  ownLimitProblem,
+  limitTone,
+  mayClearLimit,
   resetDay,
+  typedDigits,
   usedShare,
-  walletKeys,
   walletQueries,
 } from "@tokuly/core/wallet";
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
-import type { TFunction } from "i18next";
 import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
@@ -35,14 +36,6 @@ import { walletClient } from "./api";
 /** The monthly spending limit and this month's spending, as the server has them. */
 export function useSpendingLimit() {
   return useQuery(walletQueries.spendingLimit(walletClient));
-}
-
-const yen = (amount: bigint, language: string) => formatMoney(amount, "JPY", language);
-
-/** 「今月はあと ¥1,200 まで使えるよ」 and its siblings (`limitSummary`). */
-function line(limit: wallet.SpendingLimit, t: TFunction<"wallet">, language: string): string {
-  const { key, values } = limitSummary(limit, language);
-  return t(key, values);
 }
 
 /**
@@ -72,19 +65,19 @@ export function SpendingLimitBanner({ className }: { className?: string }) {
         />
       </div>
     );
-  const reached = limit.remainingYen !== undefined && limit.remainingYen <= 0n;
+  const line = limitSummary(limit, i18n.language);
   return (
     <Row
       card
       link={{ to: "/wallet/limit" }}
       data-testid="spending-limit-banner"
-      className={cn(reached && "bg-sun text-[#17122b]", className)}
+      className={cn(line.key === "limit.reached" && "bg-sun text-[#17122b]", className)}
       leading={
         <span className="grid size-10 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-[#17122b]">
           <ShieldCheck className="size-5" />
         </span>
       }
-      title={line(limit, t, i18n.language)}
+      title={t(line.key, line.values)}
       twoLines
       below={<span className="text-xs font-bold text-brand-strong">{t("limit.change")}</span>}
     />
@@ -121,37 +114,34 @@ export function SpendingLimitScreen() {
 function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
   const { t, i18n } = useTranslation("wallet");
   const share = usedShare(limit);
+  const line = limitSummary(limit, i18n.language);
   return (
     <Card className="flex flex-col gap-3 p-5">
-      <Heading data-testid="spending-limit-summary">{line(limit, t, i18n.language)}</Heading>
+      <Heading data-testid="spending-limit-summary">{t(line.key, line.values)}</Heading>
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-bold text-ink-soft">{t("limit.spent")}</span>
         <span className="text-2xl font-black tabular-nums">
-          {yen(limit.spentYen, i18n.language)}
+          {formatYen(limit.spentYen, i18n.language)}
         </span>
       </div>
       {share !== null && limit.limitYen !== undefined && (
         <>
-          <ProgressBar
-            tone={share >= 1 ? "danger" : share >= 0.8 ? "sun" : "lime"}
-            value={share}
-            label={t("limit.spent")}
-          />
+          <ProgressBar tone={limitTone(share)} value={share} label={t("limit.spent")} />
           <div className="flex justify-between text-xs font-bold text-ink-soft">
-            <span>{t("limit.of", { amount: yen(limit.limitYen, i18n.language) })}</span>
+            <span>{t("limit.of", { amount: formatYen(limit.limitYen, i18n.language) })}</span>
             <span>{t("limit.resets", { date: resetDay(limit, i18n.language) })}</span>
           </div>
         </>
       )}
       {limit.ceilingYen !== undefined && (
-        <Notice>{t("limit.ceiling", { amount: yen(limit.ceilingYen, i18n.language) })}</Notice>
+        <Notice>
+          {t("limit.ceiling", { amount: formatYen(limit.ceilingYen, i18n.language) })}
+        </Notice>
       )}
       <p className="text-xs text-ink-faint">{t("limit.counts")}</p>
     </Card>
   );
 }
-
-const digitsOnly = (text: string) => text.replace(/\D/g, "");
 
 /** One-tap amounts, any amount typed in, and (from 18) no limit at all. */
 function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
@@ -161,9 +151,9 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
     mutationFn: (limitYen: bigint | null) =>
       walletClient().setSpendingLimit({ limitYen: limitYen ?? undefined }),
     onSuccess: (response, limitYen) => {
-      if (response.limit) queryClient.setQueryData(walletKeys.spendingLimit, response.limit);
+      limitAnswered(queryClient, response);
       say(WALLET_ANSWERS, limitYen === null ? "limit.cleared" : "limit.saved", {
-        amount: limitYen === null ? undefined : yen(limitYen, i18n.language),
+        amount: limitYen === null ? undefined : formatYen(limitYen, i18n.language),
       });
     },
   });
@@ -184,7 +174,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
     },
   });
 
-  const canClear = limit.ownLimitYen !== undefined && ownLimitProblem(limit, null) === null;
+  const canClear = mayClearLimit(limit);
 
   return (
     <section>
@@ -195,7 +185,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
           <span data-testid="spending-limit-own">
             {limit.ownLimitYen === undefined
               ? t("limit.unlimited")
-              : yen(limit.ownLimitYen, i18n.language)}
+              : formatYen(limit.ownLimitYen, i18n.language)}
           </span>
         </p>
         <div className="flex flex-wrap gap-2">
@@ -207,7 +197,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
               disabled={save.isPending}
               onClick={() => choose(preset)}
             >
-              {yen(preset, i18n.language)}
+              {formatYen(preset, i18n.language)}
             </Button>
           ))}
         </div>
@@ -222,7 +212,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
                     live
                     className="flex-1"
                     inputMode="numeric"
-                    input={digitsOnly}
+                    input={typedDigits}
                   />
                 )}
               </form.AppField>

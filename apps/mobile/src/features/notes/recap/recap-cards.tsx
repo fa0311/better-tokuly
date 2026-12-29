@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
-import { highlightEmoji, kindEmoji, recapQuery } from "@tokuly/core/feed";
+import { highlightEmoji, kindEmoji, recapDays, recapQuery } from "@tokuly/core/feed";
 import { formatDate, formatNumber } from "@tokuly/core/format";
 import { lookbackDay, type RecapPeriod, recapStart } from "@tokuly/core/lookback";
 import { lightFormat } from "date-fns";
@@ -96,7 +96,7 @@ interface Slide {
   render(active: boolean, color: string): ReactNode;
 }
 
-function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
+function buildSlides(recap: feed.Recap, t: TFunction<"notes">, language: string): Slide[] {
   const slides: Slide[] = [
     {
       key: "intro",
@@ -104,7 +104,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
       render: (active, color) => (
         <>
           <Text className="text-sm font-black opacity-80" style={{ color }}>
-            {recap.startDate.replaceAll("-", "/")} – {recap.endDate.replaceAll("-", "/")}
+            {recapDays(recap, language)}
           </Text>
           <Text className="mt-1 text-center text-[26px] font-black leading-8" style={{ color }}>
             {recap.title}
@@ -477,12 +477,12 @@ function ShareSlide({ recap, color }: { recap: feed.Recap; color: string }) {
 
 /** The cards side by side: a swipe goes to the next, a dot to its card. */
 function RecapCards({ recap }: { recap: feed.Recap }) {
-  const { t } = useTranslation("notes");
+  const { t, i18n } = useTranslation("notes");
   const { colors } = useTheme();
   const strip = useRef<ScrollViewInstance>(null);
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
-  const slides = buildSlides(recap, t);
+  const slides = buildSlides(recap, t, i18n.language);
   const wide = useLayout().widthClass !== "compact";
   const go = (to: number, animated = true) => strip.current?.scrollTo({ x: to * width, animated });
   // The card on screen stays the same when the window, and the card with it, gets another width.

@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school, toDate } from "@tokuly/api";
 import {
-  dayLabel,
   dueItems,
   dueLeftOut,
   examCountdown,
+  examDays,
   momentLabel,
   refreshSchool,
   urgencyKey,
@@ -226,11 +226,7 @@ export function DueList({ limit }: { limit?: number }) {
                 </View>
               }
               title={item.exam.name}
-              note={
-                item.exam.endDate && item.exam.endDate !== item.exam.startDate
-                  ? `${dayLabel(item.exam.startDate, i18n.language)} 〜 ${dayLabel(item.exam.endDate, i18n.language)}`
-                  : dayLabel(item.exam.startDate, i18n.language)
-              }
+              note={examDays(item.exam, i18n.language)}
               trailing={
                 <Text
                   className={`overflow-hidden rounded-full px-2.5 py-1 text-xs font-black ${item.exam.status === school.ExamStatus.ONGOING ? "bg-live text-white" : "bg-ink text-surface"}`}

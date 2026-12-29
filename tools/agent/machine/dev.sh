@@ -135,6 +135,20 @@ not_older_than_checkout() {
     exit 1
   }
 }
+# The time of a file says nothing about what it was built from: a binary built today from an older tree passes the
+# line above. So the server just started as <name> at <port> is asked: every answer has the version of its API. One
+# of an older version than the checkout's is stopped again, since every client built here is refused by it.
+answers_as_checkout() { # <name> <port>
+  local want have
+  want=$(cat "$(git rev-parse --show-toplevel)/proto/VERSION")
+  have=$(api_version_at "$2" "$(cat "$RUN/api-$1.pid")") || {
+    echo "$TOKULY_BIN did not start: $LOGS/api-$1.log" >&2; exit 1
+  }
+  older_version "$have" "$want" || return 0
+  stop_one "api-$1"
+  echo "$TOKULY_BIN is of API $have, this checkout's (proto/VERSION) is $want: build it from this checkout. Nothing was left running" >&2
+  exit 1
+}
 # The generated API client is not in git: after a pull it can be an older API's, and the server then refuses
 # the page by its version.
 client_matches() {
@@ -143,6 +157,21 @@ client_matches() {
   have=$(sed -n 's/^export const API_VERSION = "\(.*\)";$/\1/p' "$top/packages/api/src/gen/version.ts" 2>/dev/null || true)
   [ "$have" = "$want" ] || {
     echo "the generated API client is ${have:-not there}, this checkout's API is $want: pnpm --filter @tokuly/api run generate" >&2; exit 1
+  }
+}
+# Which server the app of a checkout's own Metro will talk to, and what the shared one has to answer for it:
+# this checkout's API version, or the app stops at the screen that asks for an update.
+app_server() {
+  local server=${TOKULY_DEV_APP_SERVER:-http://localhost:$P_WEB} want have
+  server=${server%/}
+  case "$server" in "http://localhost:$P_WEB" | "http://127.0.0.1:$P_WEB") ;;
+    *) echo "metro-here: the app will talk to $server"; return ;;
+  esac
+  echo "metro-here: the app will talk to the shared server, $server (another one: TOKULY_DEV_APP_SERVER=<origin>)"
+  want=$(cat "$(git rev-parse --show-toplevel)/proto/VERSION")
+  have=$(curl -s -m 10 -o /dev/null -w '%header{tokuly-api-version}' "$server/api/" || true)
+  [ "$have" = "$want" ] || {
+    echo "metro-here: the shared server's API is ${have:-not answering}, this checkout's is $want: start a server of your own (api-here, web-build-here) and name it in TOKULY_DEV_APP_SERVER" >&2; exit 1
   }
 }
 # The start time of a process, to tell it from a later one that got its PID.
@@ -179,6 +208,47 @@ stop_one() {
     fi
   fi
   rm -f "$RUN/$1.pid" "$RUN/$1.start"
+}
+# The emulators' forwards (`adb reverse`) to the ports the server <name> listens on, as "<serial> <from> <to>",
+# taken away: once the port is closed, the app's next connection to it can hang adb for every agent (WSL's
+# mirrored networking). They are this server's alone, so nobody's lock is waited for: the program beside
+# `emulator-lock` is called. Not when no adb server runs, which a call would start, and for ten seconds at
+# most, should adb hang already.
+take_forwards() { # <name>
+  local adb=${ANDROID_HOME:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android}/platform-tools/adb.real root serial from to pid
+  root=$(cat "$RUN/$1.pid" 2>/dev/null) && [ -x "$adb" ] && [ -n "$(listeners 5037)" ] || return 0
+  soon() { perl -e 'alarm shift; exec @ARGV' 10 "$adb" "$@" 2>/dev/null </dev/null | tr -d '\r'; }
+  soon devices | awk '$1 ~ /^emulator-/ && $2 == "device" { print $1 }' | while read -r serial; do
+    # A line for each, `<host> tcp:<port of the device> tcp:<port here>`, and an empty one.
+    soon -s "$serial" reverse --list | grep -E ' tcp:[0-9]+$' | while read -r _ from to; do
+      for pid in $(listeners "${to#tcp:}"); do
+        started_by "$pid" "$root" || continue
+        soon -s "$serial" reverse --remove "$from"
+        echo "$serial $from $to"
+        break
+      done
+    done
+  done || true
+}
+# Whether a process is another or comes from it. Not by the group: pnpm gives what it runs one of its own.
+started_by() { # <pid> <pid it may come from>
+  local pid=$1
+  while [ "${pid:-0}" -gt 1 ]; do
+    [ "$pid" != "$2" ] || return 0
+    pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+  done
+  return 1
+}
+# The processes that listen on a port of this machine.
+listeners() { # <port>
+  if command -v ss >/dev/null; then ss -Hltnp "sport = :$1" | grep -o 'pid=[0-9]*' | cut -d= -f2; else lsof -tnP -iTCP:"$1" -sTCP:LISTEN; fi | sort -u || true
+}
+# Stops an extra server for good: its forwards first.
+stop_here() { # <name>
+  local taken
+  taken=$(take_forwards "$1")
+  [ -z "$taken" ] || echo "adb reverse taken away: ${taken//$'\n'/, }"
+  stop_one "$1"
 }
 # The name of a pair or an extra server belongs to the checkout that started it: its PID file, log,
 # settings and database carry the name, so a second checkout that picked the same one would stop the
@@ -232,7 +302,7 @@ api_settings() {
   export TOKULY_PUBLIC_URL=http://localhost:$P_WEB TOKULY_API_LISTEN=127.0.0.1:58081
   # The account with this handle becomes admin when it signs up (used by the browser tests).
   # Browser tests sign up many accounts from one address.
-  export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_QUEST_CLOCK_BADGES=false TOKULY_CHAT_E2EE_ENABLED=true TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true
+  export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_QUEST_CLOCK_BADGES=false TOKULY_CHAT_E2EE_ENABLED=true TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE=true TOKULY_NEWS_FEEDS=https://feeds.tokuly-e2e.example.com/news.xml
   export TOKULY_RT_WS_LISTEN=127.0.0.1:58082 TOKULY_RT_WT_LISTEN=0.0.0.0:54433
   export TOKULY_RT_PUBLIC_WT_URL=https://127.0.0.1:54433/rt TOKULY_RT_PUBLIC_WS_URL=ws://localhost:58082/rt/ws
   # Web engineers in their own checkouts run dev servers on 53010-53039 against this API.
@@ -285,15 +355,22 @@ case "${1:-}" in
     #   dev.sh metro-here <name> <port> [--watch]      stop: metro-here-stop <name>
     # Run it again to serve what changed since; `--watch` follows every edit instead, for writing a
     # screen with the app open, and is not for Maestro flows. TOKULY_DEV_APP_SERVER=<origin>: the
-    # address the app starts at instead of the shared web server's.
+    # address the app starts at instead of the shared web server's, which has to be of this checkout's API.
     name=${2:?name}; port=${3:?port}; watch=${4:-}; claim "$name"
     case "$watch" in "" | --watch) ;; *) echo "dev.sh metro-here <name> <port> [--watch]" >&2; exit 2 ;; esac
+    app_server
+    taken=$(take_forwards "metro-$name")
     stop_one "metro-$name"
     extra_server_gate metro "$name"
     top=$(git rev-parse --show-toplevel); metro_settings "$top" "$watch"
     "$DETACHED" pnpm exec expo start --dev-client --port "$port" --host localhost 7>&- >"$LOGS/metro-$name.log" 2>&1 & record_pid "metro-$name"
-    keep_tsconfig "$top" "$LOGS/metro-$name.log" 0 ;;
-  metro-here-stop) stop_one "metro-${2:?name}" ;;
+    keep_tsconfig "$top" "$LOGS/metro-$name.log" 0
+    # Whoever had the app on it before goes on with the new one; not on another port than the one they had.
+    while read -r serial from to; do
+      [ "$to" = "tcp:$port" ] && "$REPO/tools/dev/port-open" "$port" || continue
+      "${ANDROID_HOME:-${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android}/platform-tools/adb.real" -s "$serial" reverse "$from" "$to" >/dev/null
+    done <<<"$taken" ;;
+  metro-here-stop) stop_here "metro-${2:?name}" ;;
   api-here)
     # A complete, separate backend for the checkout you are in: its own database, cache, event
     # streams, analytics database, search indexes and buckets (own-server.sh), so it can run next to the
@@ -317,18 +394,19 @@ case "${1:-}" in
     export TOKULY_NATS_PREFIX="$OWN_BUS" TOKULY_SEARCH_INDEX_PREFIX="${OWN_BUS}_"
     export TOKULY_S3_MEDIA_BUCKET="tokuly-media-$OWN_BUCKET" TOKULY_S3_PRIVATE_BUCKET="tokuly-private-$OWN_BUCKET"
     export TOKULY_PUBLIC_URL="http://$DEV_HOST:$webport" TOKULY_API_LISTEN="127.0.0.1:$port"
-    export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_QUEST_CLOCK_BADGES=false TOKULY_CHAT_E2EE_ENABLED=true TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true
+    export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_QUEST_CLOCK_BADGES=false TOKULY_CHAT_E2EE_ENABLED=true TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE=true TOKULY_NEWS_FEEDS=https://feeds.tokuly-e2e.example.com/news.xml
     # It takes part in the fediverse with servers on this machine: the tests' and the gallery's stand-in.
     export TOKULY_FEDERATION_ENABLED=true TOKULY_FEDERATION_ALLOW_LOOPBACK=true
     export TOKULY_RT_WS_LISTEN="127.0.0.1:$((port + 1))" TOKULY_RT_WT_LISTEN="0.0.0.0:$((port + 2))"
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$((port + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://$DEV_HOST:$((port + 1))/rt/ws"
     [ -z "${TOKULY_MEDIAMTX_API_URL:-}" ] || pair_mediamtx "$name" "$port"
-    "$DETACHED" "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name" ;;
+    "$DETACHED" "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name"
+    answers_as_checkout "$name" "$port" ;;
   api-here-stop)
     #   dev.sh api-here-stop <name>            stops it; what it made stays for the next start
     #   dev.sh api-here-stop <name> --drop     stops every server of the name and removes what they made
     case "${3:-}" in
-      '') stop_one "api-${2:?name}"; stop_one "mediamtx-$2" ;;
+      '') stop_here "api-${2:?name}"; stop_one "mediamtx-$2" ;;
       --drop) own_drop "${2:?name}" ;;
       *) echo "usage: dev.sh api-here-stop <name> [--drop]" >&2; exit 2 ;;
     esac ;;
@@ -354,6 +432,6 @@ case "${1:-}" in
     build_gate pnpm build >"$LOGS/web-$name-build.log" 2>&1 || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
     PORT=$port HOST=127.0.0.1 "$DETACHED" node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
     record_pid "web-$name" ;;
-  web-here-stop) stop_one "web-${2:?name}" ;;
+  web-here-stop) stop_here "web-${2:?name}" ;;
   *) echo "usage: dev.sh api [fresh] | web | metro | stop | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-here <name> <api port> <web port> | api-here-stop <name> [--drop] | api-here-list | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name>"; exit 1 ;;
 esac

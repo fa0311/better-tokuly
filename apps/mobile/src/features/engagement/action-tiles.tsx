@@ -349,7 +349,7 @@ function Tile({
       style={sticker(colors, "sm")}
     >
       <Icon size={20} color={look.icon} />
-      <Text numberOfLines={1} className={`text-[11px] font-black ${look.text}`}>
+      <Text numberOfLines={2} className={`text-center text-[11px] font-black ${look.text}`}>
         {label}
       </Text>
     </Pressable>

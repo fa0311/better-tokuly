@@ -1,11 +1,16 @@
 import { errorReason, toMillis, wallet } from "@tokuly/api";
 import { compactDuration } from "@tokuly/core/format";
 import {
+  coinPile,
+  DEVELOPMENT_PROVIDER,
   fitsLimit,
   formatCoins,
   formatMoney,
   packageAgreed,
+  packageBadge,
   packageYen,
+  providerName,
+  shopProvider,
 } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
@@ -25,20 +30,7 @@ import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useStartPurchase } from "./actions";
 import { usePackages, usePurchase, useSpendingLimit } from "./data";
 import { coinText, LimitRow } from "./parts";
-import {
-  DEVELOPMENT_PROVIDER,
-  DevelopmentNote,
-  PurchaseProgress,
-  providerName,
-} from "./purchase-progress";
-
-/** Badge label key and fill of a package. */
-const BADGES: Partial<Record<wallet.PackageBadge, { key: string; fill: "pink" | "lime" | "sun" }>> =
-  {
-    [wallet.PackageBadge.POPULAR]: { key: "shop.badge.popular", fill: "pink" },
-    [wallet.PackageBadge.BEST_VALUE]: { key: "shop.badge.bestValue", fill: "lime" },
-    [wallet.PackageBadge.LIMITED]: { key: "shop.badge.limited", fill: "sun" },
-  };
+import { DevelopmentNote, PurchaseProgress } from "./purchase-progress";
 
 /**
  * `/wallet/buy`: the coin shop. The packages on sale as cards, the month's
@@ -58,7 +50,7 @@ export function BuyScreen() {
   const [buying, setBuying] = useState<{ pkg: wallet.CoinPackage; attempt: number } | null>(null);
 
   const providers = packages.data?.providers ?? [];
-  const provider = chosen && providers.includes(chosen) ? chosen : (providers[0] ?? "");
+  const provider = shopProvider(providers, chosen);
   const buy = (pkg: wallet.CoinPackage) =>
     setBuying((previous) => ({ pkg, attempt: (previous?.attempt ?? 0) + 1 }));
 
@@ -124,11 +116,6 @@ export function BuyScreen() {
   );
 }
 
-/** How many coins the pile on a card has: it grows with the package. */
-function pileSize(coins: bigint): number {
-  return coins >= 10_000n ? 5 : coins >= 3_000n ? 4 : coins >= 1_000n ? 3 : coins >= 500n ? 2 : 1;
-}
-
 /**
  * One package on the shelf; the whole card is the buy button. Past what is
  * left of the month's spending limit it cannot be bought (the server would
@@ -145,7 +132,7 @@ function PackageCard({
 }) {
   const { t, i18n } = useTranslation("wallet");
   const { colors } = useTheme();
-  const badge = BADGES[pkg.badge];
+  const badge = packageBadge(pkg);
   const endsAt = toMillis(pkg.availableUntil);
   const price = formatMoney(pkg.priceMinor, pkg.currency, i18n.language);
   return (
@@ -165,15 +152,15 @@ function PackageCard({
         <Text
           className="absolute -top-3 overflow-hidden rounded-full px-3 py-0.5 text-xs font-black"
           style={[
-            { backgroundColor: colors[badge.fill], color: INK_ON_BRIGHT },
+            { backgroundColor: colors[badge.tint], color: INK_ON_BRIGHT },
             sticker(colors, "sm"),
           ]}
         >
           {t(badge.key)}
         </Text>
       )}
-      <Text className="text-3xl" accessibilityElementsHidden>
-        {"🪙".repeat(pileSize(pkg.coins))}
+      <Text className="text-3xl" accessibilityElementsHidden numberOfLines={1} adjustsFontSizeToFit>
+        {"🪙".repeat(coinPile(pkg.coins))}
       </Text>
       <Text className="text-2xl font-black text-ink">{formatCoins(pkg.coins)}</Text>
       {pkg.bonusCoins > 0n ? (

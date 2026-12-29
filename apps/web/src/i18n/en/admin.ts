@@ -124,8 +124,8 @@ export default {
       totalWithGrowth: "{{size}} in total, {{growth}}",
       perDay: "{{sign}}{{size}} a day",
       measuredAt: "measured {{time}}",
-      detail_one: "{{name}}: {{count}} file",
-      detail_other: "{{name}}: {{count}} files",
+      detail_one: "{{name}}: {{formatted}} file",
+      detail_other: "{{name}}: {{formatted}} files",
       kinds: {
         originals: "Uploads as they came",
         video: "Video for playback",

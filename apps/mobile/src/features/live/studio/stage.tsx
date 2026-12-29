@@ -643,13 +643,14 @@ export function Stage({
       return (
         <View className="flex-1 items-center justify-center gap-3 px-6">
           <Text className="text-5xl">🎬</Text>
-          {recorded && recorded !== "ready" && recorded !== "none" && (
-            <Text
-              className={`text-center text-sm font-bold ${recorded === "failed" ? "text-sun" : "text-white"}`}
-            >
-              {t(ARCHIVE_NOTES[recorded])}
-            </Text>
-          )}
+          {/* Its line stays when there is nothing left to say, so that the picture does not move. */}
+          <Text
+            className={`min-h-5 text-center text-sm font-bold ${recorded === "failed" ? "text-sun" : "text-white"}`}
+          >
+            {recorded && recorded !== "ready" && recorded !== "none"
+              ? t(ARCHIVE_NOTES[recorded])
+              : ""}
+          </Text>
         </View>
       );
     if (source === "encoder") {

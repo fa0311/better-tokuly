@@ -675,14 +675,13 @@ function Picture({
       "ended",
       <>
         <span className="text-5xl">🎬</span>
-        {recorded && recorded !== "ready" && recorded !== "none" && (
-          <p
-            className={cn("text-sm font-bold", recorded === "failed" && "text-sun")}
-            role={recorded === "failed" ? "alert" : undefined}
-          >
-            {t(ARCHIVE_NOTES[recorded])}
-          </p>
-        )}
+        {/* Its line stays when there is nothing left to say, so that the picture does not move. */}
+        <p
+          className={cn("min-h-5 text-sm font-bold", recorded === "failed" && "text-sun")}
+          role={recorded === "failed" ? "alert" : undefined}
+        >
+          {recorded && recorded !== "ready" && recorded !== "none" && t(ARCHIVE_NOTES[recorded])}
+        </p>
       </>,
     );
   if (source === "encoder") {

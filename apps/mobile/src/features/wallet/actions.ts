@@ -1,10 +1,12 @@
 import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
 import { errorReason, wallet } from "@tokuly/api";
 import {
+  bonusClaimed,
+  bonusUnclear,
   knownPackage,
+  limitAnswered,
   type packageAgreed,
-  rememberBalance,
-  rememberPurchase,
+  purchaseAnswered,
   walletKeys,
 } from "@tokuly/core/wallet";
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
@@ -35,14 +37,12 @@ export function useClaimBonus(onWon: (coins: bigint) => void, onError: (message:
       asAccount((account) => account.api.service(wallet.WalletService).claimDailyBonus({})),
     onSuccess: (response) => {
       if (!response) return;
-      if (response.bonus) queryClient.setQueryData(walletKeys.dailyBonus, response.bonus);
-      rememberBalance(queryClient, response.balance);
+      bonusClaimed(queryClient, response);
       onWon(response.coins);
     },
     onError: (error) => {
       onError(errorMessage(error, { namespace: "wallet" }));
-      void queryClient.invalidateQueries({ queryKey: walletKeys.dailyBonus });
-      void queryClient.invalidateQueries({ queryKey: walletKeys.balance });
+      bonusUnclear(queryClient);
     },
   });
   return {
@@ -68,7 +68,7 @@ export function useSetSpendingLimit(onSaved: (limitYen: bigint | null) => void) 
       ),
     onSuccess: (response, limitYen) => {
       if (!response) return;
-      if (response.limit) queryClient.setQueryData(walletKeys.spendingLimit, response.limit);
+      limitAnswered(queryClient, response);
       onSaved(limitYen);
     },
   });
@@ -94,8 +94,7 @@ export function useStartPurchase(
     ) => asAccount((account) => account.api.service(wallet.WalletService).startPurchase(request)),
     onSuccess: (response) => {
       if (!response?.purchase) return;
-      rememberBalance(queryClient, response.balance);
-      rememberPurchase(queryClient, response.purchase);
+      purchaseAnswered(queryClient, response);
       onStarted(response.purchase);
     },
     onError: async (error, { packageId }) => {
@@ -127,8 +126,7 @@ export function usePurchaseActions(
       ),
     onSuccess: (response) => {
       if (!response) return;
-      rememberPurchase(queryClient, response.purchase);
-      rememberBalance(queryClient, response.balance);
+      purchaseAnswered(queryClient, response);
     },
     onError: (error) => onError(errorMessage(error, { namespace: "wallet" })),
   });
@@ -139,7 +137,7 @@ export function usePurchaseActions(
       ),
     onSuccess: (response) => {
       if (!response) return;
-      rememberPurchase(queryClient, response.purchase);
+      purchaseAnswered(queryClient, response);
       // Paid before it could be cancelled: the page shows the coins.
       if (response.purchase?.status !== wallet.PurchaseStatus.COMPLETED)
         say(WALLET_ANSWERS, "purchase.toast.cancelled");

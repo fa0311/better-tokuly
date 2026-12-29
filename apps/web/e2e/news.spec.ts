@@ -6,6 +6,7 @@ import {
   adminAccount,
   createAccount,
   expect,
+  needsStandIn,
   RpcError,
   rpc,
   saved,
@@ -42,7 +43,7 @@ const escapeXml = (text: string) =>
 /**
  * `test` with a feed server on 127.0.0.1 for the duration of a test. The API
  * only fetches loopback addresses in development (`TOKULY_NEWS_ALLOW_LOOPBACK`):
- * tests that need articles call `requireLoopbackFeeds` and are skipped elsewhere.
+ * tests that need articles call `requireLoopbackFeeds` and are `@stand-in`.
  */
 const test = signedIn.extend<{ feed: Feed }>({
   feed: async ({ request: _request }, use) => {
@@ -124,9 +125,9 @@ const managedSources = async (request: APIRequestContext, admin: Account) =>
   ).sources ?? [];
 
 /**
- * Skips the test where the API cannot fetch a feed from this machine: it
- * refuses loopback addresses outside development, and in a container its own
- * loopback is not this one. An empty feed is fetched once to find out.
+ * Fails the test where the API cannot fetch a feed from this machine: it
+ * refuses loopback addresses unless it is told otherwise, and in a container its
+ * own loopback is not this one. An empty feed is fetched once to find out.
  */
 async function requireLoopbackFeeds(
   request: APIRequestContext,
@@ -135,24 +136,17 @@ async function requireLoopbackFeeds(
 ): Promise<void> {
   // Feeds are fetched in the background, twice per test (the probe, then the real one): allow for it.
   test.slow();
-  let probeId: string;
-  try {
-    probeId = (
-      await rpc<{ source: { id: string } }>(
-        request,
-        `${NEWS_ADMIN}/CreateNewsSource`,
-        { feedUrl: feed.probeUrl },
-        admin,
-      )
-    ).source.id;
-  } catch (error) {
-    if (!(error instanceof RpcError) || error.reason !== "FEED_URL_NOT_ALLOWED") throw error;
-    test.skip(
-      true,
-      "the API does not fetch loopback feeds; run it with TOKULY_NEWS_ALLOW_LOOPBACK=true",
-    );
-    return;
-  }
+  const made = await rpc<{ source: { id: string } }>(
+    request,
+    `${NEWS_ADMIN}/CreateNewsSource`,
+    { feedUrl: feed.probeUrl },
+    admin,
+  ).catch((error: unknown) => {
+    if (error instanceof RpcError && error.reason === "FEED_URL_NOT_ALLOWED") return null;
+    throw error;
+  });
+  needsStandIn(made !== null, "TOKULY_NEWS_ALLOW_LOOPBACK=true");
+  const probeId = made?.source.id;
   const probe = async () =>
     (await managedSources(request, admin)).find((source) => source.id === probeId);
   await expect
@@ -163,7 +157,7 @@ async function requireLoopbackFeeds(
     .toBe(true);
   const failure = (await probe())?.lastError;
   await rpc(request, `${NEWS_ADMIN}/DeleteNewsSource`, { sourceId: probeId }, admin);
-  test.skip(Boolean(failure), `the API cannot reach a feed on this machine: ${failure}`);
+  needsStandIn(!failure, `this machine in its reach (its fetch of a feed here: ${failure})`);
 }
 
 /** The articles of one source, newest first, as `as` sees them. */
@@ -232,7 +226,7 @@ const cards = (page: Page) => page.getByTestId("news-article");
 const sourceRows = (page: Page) => page.getByTestId("news-source");
 
 test.describe("reading the news", () => {
-  test("staff add a feed; its articles arrive; a reader opens one and says what they think", async ({
+  test("staff add a feed; its articles arrive; a reader opens one and says what they think @stand-in", async ({
     page,
     request,
     me,
@@ -328,7 +322,7 @@ test.describe("reading the news", () => {
     }
   });
 
-  test("tags and sources filter the list, and the filter lives in the address", async ({
+  test("tags and sources filter the list, and the filter lives in the address @stand-in", async ({
     page,
     request,
     me: _me,
@@ -378,7 +372,7 @@ test.describe("reading the news", () => {
     }
   });
 
-  test("what a reader opens shapes their interests, and they can start over", async ({
+  test("what a reader opens shapes their interests, and they can start over @stand-in", async ({
     page,
     request,
     me,
@@ -471,7 +465,7 @@ test.describe("reading the news", () => {
 });
 
 test.describe("staff", () => {
-  test("a source can be renamed, switched off and deleted, and single articles taken down", async ({
+  test("a source can be renamed, switched off and deleted, and single articles taken down @stand-in", async ({
     page,
     request,
     feed,
@@ -555,8 +549,10 @@ test.describe("staff", () => {
   }) => {
     const admin = await adminAccount(request);
     const source = (await managedSources(request, admin)).find((source) => source.configured);
-    test.skip(!source, "no source comes from the settings; run the API with TOKULY_NEWS_FEEDS");
-    if (!source) return;
+    if (!source)
+      throw new Error(
+        "no source comes from the settings: start the API with TOKULY_NEWS_FEEDS=<url>",
+      );
     const setEnabled = (enabled: boolean) =>
       rpc(request, `${NEWS_ADMIN}/UpdateNewsSource`, { sourceId: source.id, enabled }, admin);
     await setEnabled(true);
