@@ -4,7 +4,13 @@ import { PARTY_MESSAGE_MAX, partyChatEntries, partyPerson } from "@tokuly/core/v
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RoleChip } from "#/components/identity";
-import { copyLine, MessageComposer, MessageLine, useComposerField } from "#/components/message";
+import {
+  copyLine,
+  LineMenus,
+  MessageComposer,
+  MessageLine,
+  useComposerField,
+} from "#/components/message";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
@@ -85,62 +91,69 @@ export function PartyChat({
           pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
         }}
       >
-        {entries.length === 0 && (
-          <p className="m-auto max-w-56 text-center text-sm leading-relaxed text-ink-faint">
-            {t("party.chat.empty")}
-          </p>
-        )}
-        {entries.map((entry) => {
-          if (entry.kind === "notice") {
-            return (
-              <p key={entry.notice.id} className="text-center text-xs font-bold text-ink-faint">
-                {t(`party.chat.${entry.notice.kind}`, { name: entry.notice.name })}
-              </p>
-            );
+        <LineMenus
+          holds={(id) =>
+            entries.some((entry) => entry.kind !== "notice" && entry.message.id === id)
           }
-          const { message } = entry;
-          const sender = message.sender;
-          const mine = sender?.id === self.id;
-          return (
-            <MessageLine
-              key={message.id}
-              look="bubble"
-              own={mine}
-              data-testid="party-message"
-              face={sender && <MemberAvatar member={sender} />}
-              name={<span className="truncate">{sender?.name}</span>}
-              badges={sender?.role === PartyRole.HOST && <RoleChip personRole="host" />}
-              time={time(entry.atMs)}
-              actions={[
-                ...copyLine(message.text),
-                // Party messages are not kept as reportable subjects: the report is about who wrote it, quoting it.
-                ...(!mine && sender?.user
-                  ? [{ key: "report" as const, onSelect: () => setReporting(message) }]
-                  : []),
-              ]}
-              menuTitle={sender?.name ?? ""}
-              menuDescription={message.text.slice(0, 80)}
-            >
-              {message.text && (
-                <p
-                  className={cn(
-                    "rounded-2xl px-3 py-1.5 text-[15px] leading-relaxed break-words whitespace-pre-wrap",
-                    mine ? "bg-brand text-on-brand" : "bg-surface-2",
-                  )}
-                >
-                  <EmojiText text={message.text} />
+        >
+          {entries.length === 0 && (
+            <p className="m-auto max-w-56 text-center text-sm leading-relaxed text-ink-faint">
+              {t("party.chat.empty")}
+            </p>
+          )}
+          {entries.map((entry) => {
+            if (entry.kind === "notice") {
+              return (
+                <p key={entry.notice.id} className="text-center text-xs font-bold text-ink-faint">
+                  {t(`party.chat.${entry.notice.kind}`, { name: entry.notice.name })}
                 </p>
-              )}
-              {message.stamp &&
-                // A guest has no account to keep a stamp with: it is a picture to them.
-                (canStamp ? (
-                  <SentStamp stamp={message.stamp} size={96} onOpen={setOpenStamp} />
-                ) : (
-                  <StampImage stamp={message.stamp} size={96} />
-                ))}
-            </MessageLine>
-          );
-        })}
+              );
+            }
+            const { message } = entry;
+            const sender = message.sender;
+            const mine = sender?.id === self.id;
+            return (
+              <MessageLine
+                key={message.id}
+                look="bubble"
+                own={mine}
+                data-testid="party-message"
+                face={sender && <MemberAvatar member={sender} />}
+                name={<span className="truncate">{sender?.name}</span>}
+                badges={sender?.role === PartyRole.HOST && <RoleChip personRole="host" />}
+                time={time(entry.atMs)}
+                actions={[
+                  ...copyLine(message.text),
+                  // Party messages are not kept as reportable subjects: the report is about who wrote it, quoting it.
+                  ...(!mine && sender?.user
+                    ? [{ key: "report" as const, onSelect: () => setReporting(message) }]
+                    : []),
+                ]}
+                menuId={message.id}
+                menuTitle={sender?.name ?? ""}
+                menuDescription={message.text.slice(0, 80)}
+              >
+                {message.text && (
+                  <p
+                    className={cn(
+                      "rounded-2xl px-3 py-1.5 text-[15px] leading-relaxed break-words whitespace-pre-wrap",
+                      mine ? "bg-brand text-on-brand" : "bg-surface-2",
+                    )}
+                  >
+                    <EmojiText text={message.text} />
+                  </p>
+                )}
+                {message.stamp &&
+                  // A guest has no account to keep a stamp with: it is a picture to them.
+                  (canStamp ? (
+                    <SentStamp stamp={message.stamp} size={96} onOpen={setOpenStamp} />
+                  ) : (
+                    <StampImage stamp={message.stamp} size={96} />
+                  ))}
+              </MessageLine>
+            );
+          })}
+        </LineMenus>
       </div>
       <MessageComposer
         field={field}

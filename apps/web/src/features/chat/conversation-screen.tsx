@@ -33,6 +33,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { LineMenus } from "#/components/message";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -592,55 +593,63 @@ function OpenConversation({
           <ConversationBanners onPanel={setPanel} onJump={jumpTo} />
 
           <div className="relative min-h-0 flex-1">
-            {timeline.isPending || finding || behind ? (
-              <PaneSpinner />
-            ) : timeline.isLoadingError ? (
-              <div className="grid h-full place-items-center">
-                <LoadFailed error={timeline.error} retry={() => void timeline.refetch()} />
-              </div>
-            ) : empty ? (
-              <div className="grid h-full place-items-center" data-testid="empty-conversation">
-                {group ? (
-                  <EmptyState
-                    emoji="🎉"
-                    title={t("empty.group.title")}
-                    body={closed ? closedText(conversation, closed) : t("empty.group.body")}
-                  />
-                ) : (
-                  <EmptyState
-                    emoji="👋"
-                    title={t("empty.direct.title", {
-                      name: nameOf({ user: peerOf(conversation, me.id) }),
-                    })}
-                    body={t("empty.direct.body")}
-                    action={
-                      writable &&
-                      !secret && (
-                        <Button variant="lime" size="lg" onClick={() => void sayHello()}>
-                          {t("hello.wave")}
-                        </Button>
-                      )
-                    }
-                  />
-                )}
-              </div>
-            ) : (
-              <MessageList
-                ref={list}
-                rows={rows}
-                hasOlder={loaded?.hasOlder ?? false}
-                hasNewer={hasNewer}
-                focusId={focus.id}
-                focusNonce={focus.nonce}
-                onNearStart={() => void loadOlder(queryClient, conversationId).catch(() => {})}
-                onNearEnd={() => void loadNewer(queryClient, conversationId).catch(() => {})}
-                onAtEndChange={setAtEnd}
-                onSeen={noteSeen}
-                onNear={(keys) => setGone((held) => goneRowsNear(held, keys))}
-                onOpenLocation={setPlace}
-                onSummarize={summary.ask}
-              />
-            )}
+            <LineMenus
+              holds={(id) =>
+                rows.some(
+                  (row) => row.type === "message" && row.message.id === id && !row.message.deleted,
+                )
+              }
+            >
+              {timeline.isPending || finding || behind ? (
+                <PaneSpinner />
+              ) : timeline.isLoadingError ? (
+                <div className="grid h-full place-items-center">
+                  <LoadFailed error={timeline.error} retry={() => void timeline.refetch()} />
+                </div>
+              ) : empty ? (
+                <div className="grid h-full place-items-center" data-testid="empty-conversation">
+                  {group ? (
+                    <EmptyState
+                      emoji="🎉"
+                      title={t("empty.group.title")}
+                      body={closed ? closedText(conversation, closed) : t("empty.group.body")}
+                    />
+                  ) : (
+                    <EmptyState
+                      emoji="👋"
+                      title={t("empty.direct.title", {
+                        name: nameOf({ user: peerOf(conversation, me.id) }),
+                      })}
+                      body={t("empty.direct.body")}
+                      action={
+                        writable &&
+                        !secret && (
+                          <Button variant="lime" size="lg" onClick={() => void sayHello()}>
+                            {t("hello.wave")}
+                          </Button>
+                        )
+                      }
+                    />
+                  )}
+                </div>
+              ) : (
+                <MessageList
+                  ref={list}
+                  rows={rows}
+                  hasOlder={loaded?.hasOlder ?? false}
+                  hasNewer={hasNewer}
+                  focusId={focus.id}
+                  focusNonce={focus.nonce}
+                  onNearStart={() => void loadOlder(queryClient, conversationId).catch(() => {})}
+                  onNearEnd={() => void loadNewer(queryClient, conversationId).catch(() => {})}
+                  onAtEndChange={setAtEnd}
+                  onSeen={noteSeen}
+                  onNear={(keys) => setGone((held) => goneRowsNear(held, keys))}
+                  onOpenLocation={setPlace}
+                  onSummarize={summary.ask}
+                />
+              )}
+            </LineMenus>
             {!pendingRequest && <AiLeftOutBanner conversation={conversation} />}
             <TypingPill />
             {!atEnd && !empty && <JumpToLatest count={arrived} onClick={() => void toLatest()} />}

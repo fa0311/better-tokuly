@@ -325,6 +325,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
             )}
           </>
         }
+        menuId={comment.id}
         menuTitle={name}
         menuDescription={comment.text.slice(0, 80)}
         actions={editing ? [] : actions}

@@ -327,6 +327,38 @@ test("a comment or reply removed while the thread is read stays removed", async 
   await expect(commentWith(page, "ずっと残る")).toBeVisible();
 });
 
+test("a comment or reply deleted under its open menu leaves the menu there, saying so", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { video } = await makeCreator(request);
+  const fan = await createAccount(request, "fan");
+  const root = await writeComment(request, fan, video.id, `もとのコメント ${suffix()}`);
+  const reply = await writeComment(request, fan, video.id, `きえる返信 ${suffix()}`, {
+    parentId: root.id,
+  });
+  await signInAs(page, me);
+  await openThread(page, video.shortId);
+  await commentWith(page, "もとのコメント").getByRole("button", { name: "返信 1件" }).click();
+  const entries = page.getByRole("menuitem");
+  for (const { id, text } of [
+    { id: reply.id, text: "きえる返信" },
+    { id: root.id, text: "もとのコメント" },
+  ]) {
+    await commentWith(page, text).last().getByRole("button", { name: "その他" }).click();
+    await expect(entries.filter({ hasText: "通報する" })).toBeEnabled();
+    const count = await entries.count();
+    await rpc(request, `${COMMENTS}/DeleteComment`, { commentId: id }, fan);
+    await expect(page.getByText("このメッセージはもうないよ")).toBeInViewport({ ratio: 1 });
+    await expect(commentWith(page, text)).toHaveCount(0);
+    await expect(entries).toHaveCount(count);
+    for (const entry of await entries.all()) await expect(entry).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  }
+});
+
 test("comments held for review wait in the owner's queue until approved", async ({
   page,
   me,
