@@ -44,4 +44,10 @@ export {
   shouldRetry,
   shouldRetryMutation,
 } from "./rules";
+export {
+  followTopic,
+  type TopicConnection,
+  type TopicFrame,
+  type TopicListener,
+} from "./topic";
 export { asOwner, type Ownership, pageOwner, WriteClient } from "./writes";

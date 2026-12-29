@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Block } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, notRead, Row, Section } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -14,7 +15,7 @@ import { sticker, useTheme } from "#/lib/theme";
 import { ChangeSheet } from "./change-sheet";
 import { NS, useAccountNow, useDay, useWeek } from "./data";
 import { DueList } from "./due";
-import { Block, ClassNowCard, DayClasses, SeeAll } from "./parts";
+import { ClassNowCard, DayClasses, SeeAll } from "./parts";
 import { StudyingFriends } from "./studying-friends";
 import { TimerEntry } from "./timer-card";
 

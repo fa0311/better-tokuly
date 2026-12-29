@@ -14,6 +14,7 @@ import {
 } from "@tokuly/core/school";
 import { ChevronLeft, ChevronRight, Timer } from "lucide-react";
 import { useState } from "react";
+import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -22,11 +23,10 @@ import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, useProgress } from "./api";
-
 import { DayView } from "./day-view";
 import { DueList } from "./due";
 import { ClassNowCard } from "./now-card";
-import { Block, SchoolPage, useNow } from "./parts";
+import { SchoolPage, useNow } from "./parts";
 import { useActiveSession } from "./session-store";
 import { StudyingFriends } from "./study-social";
 import { studiedSecondsAt } from "./timer";
@@ -61,6 +61,7 @@ export function TodayScreen() {
         <div className="min-w-0">
           <ClassNowCard />
           <Block
+            className="mt-6 first:mt-0"
             title={
               date === today
                 ? t("today.classesToday")
@@ -149,15 +150,19 @@ export function TodayScreen() {
               every section) on a phone. */}
           <Block
             title={t("due.title")}
-            className="first:mt-6 lg:first:mt-0"
+            className="mt-6 lg:first:mt-0"
             action={<SeeAll to="/school/exams" />}
           >
             <DueList limit={5} />
           </Block>
-          <Block title={t("today.study")} action={<SeeAll to="/school/study" />}>
+          <Block
+            className="mt-6 first:mt-0"
+            title={t("today.study")}
+            action={<SeeAll to="/school/study" />}
+          >
             <StudyStrip />
           </Block>
-          <Block title={t("study.friendsTitle")}>
+          <Block className="mt-6 first:mt-0" title={t("study.friendsTitle")}>
             <StudyingFriends />
           </Block>
         </div>

@@ -6,11 +6,12 @@ import { router } from "expo-router";
 import { DoorOpen } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { UserFace, useNameOf } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
+import { Section } from "#/components/row";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -44,7 +45,7 @@ export function StudyingFriends() {
       </Text>
     );
   return (
-    <View testID="school-studying" className="gap-1.5">
+    <Section testID="school-studying">
       {friends.map((friend) => {
         const running = friend.state === school.SessionState.RUNNING && !isBreak(friend.phase);
         // Counted on this phone's clock from when the list arrived: the phone's offset from the server does not matter.
@@ -53,21 +54,11 @@ export function StudyingFriends() {
           (running ? Math.max(0, Math.floor((now - read.dataUpdatedAt) / 1000)) : 0);
         const name = nameOf({ user: friend.user });
         return (
-          <View
+          <UserRow
             key={friend.sessionId}
-            className="flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5"
-          >
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={name}
-              onPress={() => friend.user && router.push(`/u/${friend.user.handle}`)}
-            >
-              <UserFace link={false} user={friend.user} />
-            </Pressable>
-            <View className="flex-1 gap-0.5">
-              <Text numberOfLines={1} className="font-bold text-ink">
-                {name}
-              </Text>
+            user={friend.user}
+            hideHandle
+            note={
               <View className="flex-row flex-wrap items-center gap-1.5">
                 <Text
                   className={`overflow-hidden rounded-full px-2 py-0.5 text-[11px] font-black ${running ? "bg-brand text-on-brand" : "bg-sky"}`}
@@ -80,7 +71,8 @@ export function StudyingFriends() {
                   {studyTime(seconds, i18n.language)}
                 </Text>
               </View>
-            </View>
+            }
+          >
             {friend.roomId ? (
               <IconButton
                 testID={`studying-room-${friend.roomId}`}
@@ -92,10 +84,10 @@ export function StudyingFriends() {
               />
             ) : null}
             {friend.user && <CheerButton userId={friend.user.id} name={name} />}
-          </View>
+          </UserRow>
         );
       })}
-    </View>
+    </Section>
   );
 }
 

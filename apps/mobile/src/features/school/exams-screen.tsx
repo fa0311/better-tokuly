@@ -7,6 +7,7 @@ import type { TFunction } from "i18next";
 import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Block } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
@@ -19,7 +20,7 @@ import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, examClient, NS, useExam, useExams } from "./data";
 import { DueList } from "./due";
-import { Block, SubjectPill } from "./parts";
+import { SubjectPill } from "./parts";
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
@@ -101,6 +102,7 @@ export function ExamsScreen() {
             const ongoing = exam.status === school.ExamStatus.ONGOING;
             const bright = ongoing;
             return (
+              // Drawn by hand: a card in the colour of the exam that is on
               <Pressable
                 key={exam.id}
                 testID={`exam-${exam.id}`}

@@ -1,32 +1,35 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
-import { dayLabel, layoutWeekdays, refreshSchool } from "@tokuly/core/school";
+import { dayLabel, layoutWeekdays, refreshSchool, termToShow } from "@tokuly/core/school";
 import {
   endDateRule,
   SCHOOL_NAME_MAX,
   schoolDateRule,
   schoolLineRule,
 } from "@tokuly/core/school/rules";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { reasonOf, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, notRead, Page, Section } from "#/components/page";
+import { Row } from "#/components/row";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { asAccount, NS, timetableClient, useAccountNow, useTerm } from "./data";
+import { asAccount, NS, timetableClient, useAccountNow, useTerm, useTerms } from "./data";
 import { DayInput } from "./day-input";
 
 /**
- * `/school/days-off?termId=`: the days of a term that differ from its weekly rhythm: holidays,
+ * `/school/days-off?termId=` (the current term without it): the days of a term that differ from its weekly rhythm: holidays,
  * class days (with another weekday's timetable, if wanted), and in a term with A/B weeks the days
  * that belong to one of them.
  */
@@ -35,7 +38,9 @@ export function DaysOffScreen() {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const detail = useTerm(termId);
+  const terms = useTerms();
+  const asked = termId ?? termToShow(terms.data ?? [])?.id;
+  const detail = useTerm(asked);
   const remove = useMutation({
     mutationFn: (dayOverrideId: string) =>
       asAccount(() => timetableClient().deleteDayOverride({ dayOverrideId })),
@@ -44,6 +49,15 @@ export function DaysOffScreen() {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
+  if (!asked) {
+    if (notRead(terms))
+      return <NotRead query={terms} namespace={NS} testID="school-days-off-failed" />;
+    return (
+      <View className="flex-1 bg-bg">
+        <Nothing of="timetable" runs={{ term: () => router.push("/school/term") }} />
+      </View>
+    );
+  }
   if (notRead(detail))
     return <NotRead query={detail} namespace={NS} testID="school-days-off-failed" />;
   const term = detail.data?.term;
@@ -65,22 +79,19 @@ export function DaysOffScreen() {
       {overrides.length > 0 && (
         <Section>
           {overrides.map((override) => (
-            <View
+            <Row
               key={override.id}
               testID={`day-off-${override.startDate}`}
-              className="min-h-14 flex-row items-center gap-3 border-b border-line py-2 pr-2 pl-4"
+              title={override.name || describe(override)}
+              note={[
+                override.endDate === override.startDate
+                  ? dayLabel(override.startDate, i18n.language)
+                  : `${dayLabel(override.startDate, i18n.language)} 〜 ${dayLabel(override.endDate, i18n.language)}`,
+                override.name && describe(override),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             >
-              <View className="flex-1">
-                <Text numberOfLines={1} className="text-base font-bold text-ink">
-                  {override.name || describe(override)}
-                </Text>
-                <Text className="text-xs text-ink-soft">
-                  {dayLabel(override.startDate, i18n.language)}
-                  {override.endDate !== override.startDate &&
-                    ` 〜 ${dayLabel(override.endDate, i18n.language)}`}
-                  {override.name && ` · ${describe(override)}`}
-                </Text>
-              </View>
               <IconButton
                 testID={`day-off-remove-${override.startDate}`}
                 label={t("overrides.remove", { name: override.name || describe(override) })}
@@ -88,7 +99,7 @@ export function DaysOffScreen() {
                 disabled={remove.isPending}
                 onPress={() => remove.mutate(override.id)}
               />
-            </View>
+            </Row>
           ))}
         </Section>
       )}
@@ -145,7 +156,7 @@ function AddDays({ term }: { term: school.Term }) {
   const { kind, startDate, follows, pattern } = useStore(form.store, (state) => state.values);
   return (
     <Card className="gap-3 p-4">
-      <Text className="text-lg font-black text-ink">{t("overrides.add")}</Text>
+      <Heading>{t("overrides.add")}</Heading>
       <View className="-mx-4">
         <SelectField
           testID="day-off-kind"

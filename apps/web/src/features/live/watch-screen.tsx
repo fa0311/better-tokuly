@@ -95,8 +95,8 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   const summary = stream.summary;
   const streamId = summary?.id ?? "";
   const status = summary?.status ?? StreamStatus.UNSPECIFIED;
-  const room = useLiveRoom(stream);
-  useWatchingReport(stream, true);
+  const raid = useLiveRoom(stream);
+  useWatchingReport(stream);
   const livePlayer = useRef<LivePlayerHandle>(null);
   const archivePlayer = useRef<PlayerHandle>(null);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -139,11 +139,11 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
         <div className="relative mx-auto max-w-5xl">
           <FloatingBack to="/live" tone="media" className="md:hidden" />
           {stage}
-          {(room.raid || stream.raidTargetStreamId) && (
+          {(raid || stream.raidTargetStreamId) && (
             <RaidBanner
-              target={room.raid?.target}
-              targetId={room.raid?.target?.shortId ?? stream.raidTargetStreamId}
-              automatic={room.raid !== null}
+              target={raid?.target}
+              targetId={raid?.target?.shortId ?? stream.raidTargetStreamId}
+              automatic={raid !== null}
             />
           )}
           {/* Phones: one line under the picture; the rest of the height is the chat. */}

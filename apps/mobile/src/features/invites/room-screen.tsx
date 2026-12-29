@@ -8,6 +8,7 @@ import {
   roomKindOf,
 } from "@tokuly/core/invites";
 import { spacesKeys } from "@tokuly/core/spaces";
+import { askToJoin } from "@tokuly/core/spaces/joining";
 import { Redirect, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -43,6 +44,8 @@ export function RoomInviteScreen({ code }: { code: string }) {
     onSuccess: ({ room }) => {
       void queryClient.invalidateQueries({ queryKey: spacesKeys.all });
       say(INVITES_ANSWERS, "landing.welcome");
+      // The press was to be in the room, not at its door.
+      if (room) askToJoin(room.id);
       open(room);
     },
     onError: (error) => {

@@ -1,6 +1,6 @@
 import { school } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { draftPeriods, newTermDraft, termFields, termSeason } from "./terms";
+import { draftPeriods, newTermDraft, termFields, termSeason, termToShow } from "./terms";
 
 const presets = [
   {
@@ -45,4 +45,15 @@ describe("terms", () => {
     expect(fields.weekADate).toBe("");
     expect(termFields({ ...draft, alternating: true }, []).weekADate).toBe("2026-11-30");
   });
+});
+
+it("shows the term asked for, else the current one, else any", () => {
+  const terms = [
+    { id: "a", current: false },
+    { id: "b", current: true },
+  ];
+  expect(termToShow(terms, "a")?.id).toBe("a");
+  expect(termToShow(terms, "gone")?.id).toBe("b");
+  expect(termToShow(terms.slice(0, 1))?.id).toBe("a");
+  expect(termToShow([])).toBeUndefined();
 });

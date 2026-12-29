@@ -6,6 +6,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Block, Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, useNameOf } from "#/components/identity";
@@ -21,7 +22,7 @@ import {
   useFriendTimetable,
   useFriendTimetables,
 } from "./data";
-import { Block, DayClasses, SubjectPill } from "./parts";
+import { DayClasses, SubjectPill } from "./parts";
 import { WeekGrid } from "./week-grid";
 
 /**
@@ -75,9 +76,7 @@ export function FriendScreen() {
             <View className="flex-row items-center gap-3">
               <UserFace user={friend} size="sm" />
               <View className="flex-1 gap-1">
-                <Text className="text-lg font-black text-ink" numberOfLines={1}>
-                  {t("friends.timetableOf", { name })}
-                </Text>
+                <Heading oneLine>{t("friends.timetableOf", { name })}</Heading>
                 {/* Its line is there from the start: the class comes with a read of its own. */}
                 <View testID="school-friend-now" className="h-6 flex-row items-center gap-1.5">
                   {classNow && (
