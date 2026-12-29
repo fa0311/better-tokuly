@@ -14,6 +14,9 @@ export function fittingSize(words: number, room: number, size: number, smallest:
  * A text on one line that is written smaller where its room is too narrow, and never under
  * `smallest`: one too long for that too takes up to `lines` lines, then ends in "…".
  *
+ * A number has a `short` form ("9876.5億"), which stands there when its digits are too long for the smallest
+ * size: they are never broken. A long press and a screen reader say it whole.
+ *
  * The app's one way to fit a text to its room. React Native's `adjustsFontSizeToFit` knows no smallest
  * size on Android, and cuts without "…" (`lint/no-bare-fit.grit`).
  */
@@ -23,6 +26,7 @@ export function FitText({
   smallest,
   lines = 1,
   sayWhole = false,
+  short = children,
   className,
   style,
   maxFontSizeMultiplier,
@@ -36,17 +40,23 @@ export function FitText({
   lines?: number;
   /** A long press says it whole, where it may have been cut. */
   sayWhole?: boolean;
+  /** Of a number: how it is written where its digits do not fit, which are never broken. */
+  short?: string;
 }): ReactNode {
   const inRoom = useRef<HostInstance>(null);
   const inFull = useRef<HostInstance>(null);
+  const inShort = useRef<HostInstance>(null);
   const [words, setWords] = useState(0);
+  const [shortWords, setShortWords] = useState(0);
   const [room, setRoom] = useState(Number.POSITIVE_INFINITY);
   // Before it is drawn, so that it is never seen in two sizes; `onLayout` tells of what changes later.
   useLayoutEffect(() => {
     inRoom.current?.measure((_x, _y, width) => setRoom(width));
     inFull.current?.measure((_x, _y, width) => setWords(width));
-  }, [children, size]);
-  const fontSize = fittingSize(words, room, size, smallest);
+    inShort.current?.measure((_x, _y, width) => setShortWords(width));
+  }, [children, short, size]);
+  const shortened = short !== children && (words * smallest) / size > room + 0.5;
+  const fontSize = fittingSize(shortened ? shortWords : words, room, size, smallest);
   const least = fontSize === smallest && smallest < size;
   const measured = {
     numberOfLines: 1,
@@ -75,16 +85,28 @@ export function FitText({
             {children}
           </Text>
         </View>
+        {short !== children && (
+          <View className="absolute w-[4000px] flex-row">
+            <Text
+              {...measured}
+              ref={inShort}
+              onLayout={({ nativeEvent }) => setShortWords(nativeEvent.layout.width)}
+            >
+              {short}
+            </Text>
+          </View>
+        )}
       </View>
       <Text
         {...props}
         numberOfLines={least ? lines : 1}
         maxFontSizeMultiplier={maxFontSizeMultiplier}
-        onLongPress={least && sayWhole ? () => void toast(children) : undefined}
+        accessibilityLabel={shortened ? children : undefined}
+        onLongPress={shortened || (least && sayWhole) ? () => void toast(children) : undefined}
         className={className}
         style={[style, { fontSize }, least && lines > 1 && { lineHeight: fontSize * 1.25 }]}
       >
-        {children}
+        {shortened ? short : children}
       </Text>
     </View>
   );

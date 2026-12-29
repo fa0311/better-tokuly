@@ -135,15 +135,9 @@ function Available({
         )}
       </View>
       <StatTiles>
-        <StatTile label={t("earnings.pendingPayout")} value={formatCoins(summary.pendingPayout)} />
-        <StatTile
-          label={t("earnings.lifetimeEarned")}
-          value={formatCoins(summary.lifetimeEarned)}
-        />
-        <StatTile
-          label={t("earnings.lifetimePaidOut")}
-          value={formatCoins(summary.lifetimePaidOut)}
-        />
+        <StatTile label={t("earnings.pendingPayout")} value={summary.pendingPayout} />
+        <StatTile label={t("earnings.lifetimeEarned")} value={summary.lifetimeEarned} />
+        <StatTile label={t("earnings.lifetimePaidOut")} value={summary.lifetimePaidOut} />
       </StatTiles>
       <Button
         testID="payout-request"
@@ -258,21 +252,19 @@ function Period({
         <StatTile
           testID="earnings-net"
           label={t("earnings.totals.net")}
-          value={coinText(totals?.net ?? 0n)}
+          before="🪙 "
+          value={totals?.net ?? 0n}
         />
-        <StatTile label={t("earnings.totals.gross")} value={formatCoins(totals?.gross ?? 0n)} />
+        <StatTile label={t("earnings.totals.gross")} value={totals?.gross ?? 0n} />
         <StatTile
           label={
             fee === undefined
               ? t("earnings.totals.fee")
               : t("earnings.totals.feePercent", { percent: fee })
           }
-          value={formatCoins(totals?.fee ?? 0n)}
+          value={totals?.fee ?? 0n}
         />
-        <StatTile
-          label={t("earnings.totals.count")}
-          value={formatCoins(BigInt(totals?.count ?? 0))}
-        />
+        <StatTile label={t("earnings.totals.count")} value={totals?.count ?? 0} />
       </StatTiles>
       <ChartCard title={t("earnings.chart.title")}>
         <ColumnChart

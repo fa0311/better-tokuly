@@ -1,4 +1,5 @@
 import { wallet } from "@tokuly/api";
+import { compactNumber } from "@tokuly/core/format";
 import { bonusLadder, bonusUnlocked, nextBonusIn, RECENT_ENTRIES } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import {
@@ -76,7 +77,7 @@ export function WalletScreen() {
 
 /** The balance, front and centre: always the server's number, never one added up here. */
 function BalanceCard() {
-  const { t } = useTranslation(["wallet", "common"]);
+  const { t, i18n } = useTranslation(["wallet", "common"]);
   const { colors } = useTheme();
   const read = useBalance();
   // What was earned has a line of its own, for who has earned something.
@@ -97,7 +98,7 @@ function BalanceCard() {
             testID="wallet-coins"
             size={48}
             smallest={24}
-            lines={2}
+            short={`🪙 ${compactNumber(i18n.language, balance.coins)}`}
             className="text-5xl font-black text-on-brand"
           >
             {coinText(balance.coins)}

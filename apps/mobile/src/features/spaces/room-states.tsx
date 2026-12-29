@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, spaces, toMillis } from "@tokuly/api";
-import { formatNumber } from "@tokuly/core/format";
 import { isModerator, minutesOf } from "@tokuly/core/spaces";
 import type { Exit } from "@tokuly/core/voice";
 import { router } from "expo-router";
@@ -114,7 +113,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
 
 /** A room that is over or was called off: why, how it went, and who was there to look up or report. */
 export function EndedRoom({ space }: { space: spaces.Space }) {
-  const { t, i18n } = useTranslation("spaces");
+  const { t } = useTranslation("spaces");
   const cancelled = space.state === spaces.SpaceState.CANCELLED;
   const Reason = spaces.SpaceEndReason;
   const reason =
@@ -148,14 +147,8 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
               label={t("ended.minutes")}
               value={t("ended.minutesValue", { count: minutes })}
             />
-            <StatTile
-              label={t("ended.peak")}
-              value={formatNumber(i18n.language, space.peakListeners)}
-            />
-            <StatTile
-              label={t("ended.total")}
-              value={formatNumber(i18n.language, space.totalListeners)}
-            />
+            <StatTile label={t("ended.peak")} value={space.peakListeners} />
+            <StatTile label={t("ended.total")} value={space.totalListeners} />
           </StatTiles>
         )}
         <View className="flex-row items-center gap-3">

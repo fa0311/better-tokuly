@@ -72,7 +72,8 @@ export function PackStats({
           <StatTile
             testID="stats-earnings"
             label={t("stats.earnings")}
-            value={coins(data.earnings)}
+            before="🪙 "
+            value={data.earnings}
           />
         )}
         <StatTile label={t("stats.likes")} value={count(data.likeCount)} />

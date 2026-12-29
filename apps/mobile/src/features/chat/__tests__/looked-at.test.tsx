@@ -106,6 +106,7 @@ const appIs = (state: "active" | "background") =>
   });
 
 beforeEach(async () => {
+  read.length = 0;
   (AppState as { currentState: string }).currentState = "active";
   jest.spyOn(AppState, "addEventListener");
   queryClient = testQueryClient();
@@ -137,13 +138,13 @@ beforeEach(async () => {
     state: { status: "signedIn", sessionId: "s1", me: { user: user("me") } },
   } as never);
   await renderApp({
-    "(app)/chat/[id]/index": () => (
+    "chat/[id]/index": () => (
       <Provided>
         <ConversationScreen conversationId="c1" />
         <Layers />
       </Provided>
     ),
-    "(app)/(pages)/plans/[id]": page("a plan"),
+    "plans/[id]/index": page("a plan"),
   });
   await go(() => router.push("/chat/c1"));
 });
@@ -163,29 +164,37 @@ async function isUnread(seq: number) {
   expect(read.at(-1)).toBe(`m${seq - 1}`);
 }
 
-it("reads what arrives in a talk only while the person looks at it", async () => {
+it.each([
+  [
+    "another page is over it",
+    () => router.push("/plans/p1"),
+    () => router.back(),
+    () => expect(screen.getByText("a plan")).toBeTruthy(),
+  ],
+  ["something full screen is over it", () => layer("modal"), () => layer(null)],
+])("reads nothing that arrives while %s", async (_, leave, comeBack, isThere = () => {}) => {
   await isRead(1);
   await arrives(2);
   await isRead(2);
-
-  await go(() => router.push("/plans/p1"));
-  expect(screen.getByText("a plan")).toBeTruthy();
+  await go(leave);
+  isThere();
   await isUnread(3);
-  await go(() => router.back());
+  await go(comeBack);
   await isRead(3);
+});
 
-  await go(() => layer("modal"));
-  await isUnread(4);
-  await go(() => layer(null));
-  await isRead(4);
-
+it("reads nothing that arrives while the app is in the background", async () => {
+  await isRead(1);
   await appIs("background");
-  await isUnread(5);
+  await isUnread(2);
   await appIs("active");
-  await isRead(5);
+  await isRead(2);
+});
 
-  // A sheet leaves the talk in view: the person is still in it, as beside a dialog on the web.
+// A sheet leaves the talk in view: the person is still in it, as beside a dialog on the web.
+it("reads what arrives while a sheet is over it", async () => {
+  await isRead(1);
   await go(() => layer("sheet"));
-  await arrives(6);
-  await isRead(6);
+  await arrives(2);
+  await isRead(2);
 });

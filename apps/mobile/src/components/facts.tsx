@@ -1,3 +1,4 @@
+import { compactNumber, formatNumber } from "@tokuly/core/format";
 import { type Href, router } from "expo-router";
 import {
   Children,
@@ -8,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { type HostInstance, Pressable, Text, View } from "react-native";
 import { FitText } from "#/components/fit-text";
 
@@ -98,24 +100,30 @@ export function StatTiles({ children }: { children: ReactNode }) {
 export function StatTile({
   label,
   value,
+  before = "",
   detail,
   link,
   testID,
 }: {
   label: string;
-  /** A number, or a mark in its place. */
-  value: string | number | ReactElement;
+  /** A number (short where its digits do not fit), a text of its own, or a mark in its place. */
+  value: number | bigint | string | ReactElement;
+  /** Stands before the number: "🪙 ", "+". */
+  before?: string;
   detail?: string;
   /** The screen with what it counts. */
   link?: Href;
   testID?: string;
 }) {
+  const { i18n } = useTranslation();
+  const counts = typeof value === "number" || typeof value === "bigint";
+  const open = link === undefined ? undefined : () => router.push(link);
   return (
     <Pressable
       accessible
-      accessibilityRole={link === undefined ? undefined : "link"}
-      disabled={link === undefined}
-      onPress={() => link !== undefined && router.push(link)}
+      accessibilityRole={open && "link"}
+      disabled={!open}
+      onPress={open}
       className="flex-1 rounded-2xl border-2 border-line bg-surface px-3 py-2.5 active:bg-surface-2"
     >
       {isValidElement(value) ? (
@@ -126,9 +134,12 @@ export function StatTile({
           size={20}
           smallest={14}
           lines={2}
+          short={counts ? before + compactNumber(i18n.language, value) : undefined}
+          // A number that has a long press takes the tap too.
+          onPress={open}
           className="text-xl font-black text-ink"
         >
-          {String(value)}
+          {before + (counts ? formatNumber(i18n.language, value) : value)}
         </FitText>
       )}
       <Text className="text-xs font-bold text-ink-soft">{label}</Text>
