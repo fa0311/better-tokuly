@@ -95,6 +95,7 @@ export function ChannelsSection({ community: c }: { community: community.Communi
         items={list}
         getKey={(channel) => channel.id}
         grab="handle"
+        gap={10}
         disabled={reorder.isPending || remove.isPending}
         onReorder={(ordered) => {
           // The new order shows at once.
@@ -103,46 +104,43 @@ export function ChannelsSection({ community: c }: { community: community.Communi
         }}
       >
         {(channel) => (
-          <View className="flex-row items-center rounded-card bg-surface pl-2">
-            <SortableGrip label={t("manage.channels.move", { name: channel.name })} />
-            <View className="min-w-0 flex-1">
-              <Row
-                title={`${channel.emoji} ${channel.name}`.trim()}
-                below={
-                  <View className="flex-row flex-wrap gap-1.5">
-                    <Chip>{t("manage.channels.threads", { count: channel.threadCount })}</Chip>
-                    {channel.anonymous && <Chip>{t("anonymous.chip")}</Chip>}
-                    {channel.posting === MODERATORS && <Chip>{t("channel.readOnly")}</Chip>}
-                  </View>
-                }
-              >
-                <IconButton
-                  testID={`channel-edit-${channel.id}`}
-                  label={t("manage.channels.edit", { name: channel.name })}
-                  icon={<Pencil size={18} color={colors.ink} />}
-                  onPress={() => setEditing(channel)}
-                />
-                <IconButton
-                  testID={`channel-delete-${channel.id}`}
-                  label={t("manage.channels.delete", { name: channel.name })}
-                  icon={<Trash2 size={18} color={colors.danger} />}
-                  // A community keeps at least one.
-                  disabled={list.length <= 1 || remove.isPending}
-                  onPress={() =>
-                    remove.ask(
-                      {
-                        title: t("manage.channels.deleteTitle", { name: channel.name }),
-                        description: t("manage.channels.deleteBody"),
-                        confirmLabel: t("delete"),
-                        danger: true,
-                      },
-                      channel.id,
-                    )
-                  }
-                />
-              </Row>
-            </View>
-          </View>
+          <Row
+            card
+            leading={<SortableGrip label={t("manage.channels.move", { name: channel.name })} />}
+            title={`${channel.emoji} ${channel.name}`.trim()}
+            below={
+              <View className="flex-row flex-wrap gap-1.5">
+                <Chip>{t("manage.channels.threads", { count: channel.threadCount })}</Chip>
+                {channel.anonymous && <Chip>{t("anonymous.chip")}</Chip>}
+                {channel.posting === MODERATORS && <Chip>{t("channel.readOnly")}</Chip>}
+              </View>
+            }
+          >
+            <IconButton
+              testID={`channel-edit-${channel.id}`}
+              label={t("manage.channels.edit", { name: channel.name })}
+              icon={<Pencil size={18} color={colors.ink} />}
+              onPress={() => setEditing(channel)}
+            />
+            <IconButton
+              testID={`channel-delete-${channel.id}`}
+              label={t("manage.channels.delete", { name: channel.name })}
+              icon={<Trash2 size={18} color={colors.danger} />}
+              // A community keeps at least one.
+              disabled={list.length <= 1 || remove.isPending}
+              onPress={() =>
+                remove.ask(
+                  {
+                    title: t("manage.channels.deleteTitle", { name: channel.name }),
+                    description: t("manage.channels.deleteBody"),
+                    confirmLabel: t("delete"),
+                    danger: true,
+                  },
+                  channel.id,
+                )
+              }
+            />
+          </Row>
         )}
       </Sortable>
       {editing && (
