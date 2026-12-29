@@ -11,7 +11,7 @@
 //! | job `video.owner_locks` | hourly | applies locks and unlocks that videos and playlists missed ([`locks::sync_owners`]) |
 //! | job `video.moved_subtitles` | — | deletes the subtitle files a narrowed video left at their old addresses |
 //! | job `video.parties` | 10 s | drops silent members, ends over-long parties, purges old ones |
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokuly_core::{
     events::{self as core_events, ConsumeOptions, Event},
@@ -150,11 +150,12 @@ impl Video {
             }
         });
 
+        let started = Instant::now();
         let video = self.clone();
         // Run again: whoever fell silent is out.
         self.core.jobs.every(Parties, Schedule::EverySeconds(10), move || {
             let video = video.clone();
-            async move { video.look_after_parties().await }
+            async move { video.look_after_parties(started.elapsed()).await }
         });
     }
 
@@ -209,8 +210,9 @@ impl Video {
         Ok(())
     }
 
-    async fn look_after_parties(&self) -> AppResult<()> {
-        let sweep = party::sweep(&self.core, self.cfg.party_member_timeout_seconds, self.cfg.party_max_hours).await?;
+    async fn look_after_parties(&self, up: Duration) -> AppResult<()> {
+        let sweep =
+            party::sweep(&self.core, self.cfg.party_member_timeout_seconds, self.cfg.party_max_hours, up).await?;
         if sweep == party::Sweep::default() {
             return Ok(());
         }

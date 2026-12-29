@@ -2,7 +2,7 @@
 //! may listen to a party's realtime topic.
 use crate::common;
 
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use common::*;
@@ -1025,6 +1025,33 @@ async fn a_lock_ends_the_parties_there_were_and_none_after() {
     try_join(&ctx, Some(&bob), &after.party.code, "", "").await.expect("it goes on");
 }
 
+/// A server that has been running for longer than anybody may be silent.
+const UP: Duration = Duration::from_secs(3600);
+
+/// An update stops the server for a moment: whoever was in a party is still in it afterwards.
+#[tokio::test]
+async fn a_party_outlives_a_restart_of_the_server() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let video = some_video(&ctx, &alice, "v").await;
+    let session = create(&ctx, &alice, &video).await;
+    sqlx::query("UPDATE watch_party_members SET last_seen_at = now() - interval '2 minutes' WHERE id = $1")
+        .bind(id(&session.self_.id))
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+
+    party::sweep(&ctx.app.core, 60, 12, Duration::from_secs(59)).await.unwrap();
+    assert_eq!(members(&ctx, &alice, &session.party.id).await.len(), 1, "nobody could be heard yet");
+
+    party::sweep(&ctx.app.core, 60, 12, Duration::from_secs(60)).await.unwrap();
+    assert_eq!(
+        try_join(&ctx, Some(&alice), &session.party.code, "", "").await.unwrap_err().reason,
+        "PARTY_NOT_FOUND",
+        "silent for a whole timeout: the last one is gone, and the party with them"
+    );
+}
+
 #[tokio::test]
 async fn the_worker_drops_silent_members_and_ends_old_parties() {
     let ctx = start().await;
@@ -1046,7 +1073,7 @@ async fn the_worker_drops_silent_members_and_ends_old_parties() {
     // Bob's client went away; the others keep sending heartbeats.
     silent(&bob_seat.self_.id).await.unwrap();
     let mut topic = ctx.app.listen_topic(&session.realtime_topic).await;
-    let swept = party::sweep(&ctx.app.core, 60, 12).await.unwrap();
+    let swept = party::sweep(&ctx.app.core, 60, 12, UP).await.unwrap();
     assert!(swept.timed_out >= 1);
     match next_push(&mut topic).await {
         Push::PartyMemberLeft(left) => assert_eq!(
@@ -1061,7 +1088,7 @@ async fn the_worker_drops_silent_members_and_ends_old_parties() {
 
     // A silent host is replaced like one who left.
     silent(&session.self_.id).await.unwrap();
-    party::sweep(&ctx.app.core, 60, 12).await.unwrap();
+    party::sweep(&ctx.app.core, 60, 12, UP).await.unwrap();
     assert_eq!(members(&ctx, &carol, &party_id).await[0], ("carol".to_owned(), PartyRole::PARTY_ROLE_HOST));
 
     // Parties do not run forever, and ended ones are deleted a day later.
@@ -1071,7 +1098,7 @@ async fn the_worker_drops_silent_members_and_ends_old_parties() {
         .await
         .unwrap();
     let mut topic = ctx.app.listen_topic(&session.realtime_topic).await;
-    assert!(party::sweep(&ctx.app.core, 60, 12).await.unwrap().expired >= 1);
+    assert!(party::sweep(&ctx.app.core, 60, 12, UP).await.unwrap().expired >= 1);
     assert!(
         matches!(next_push(&mut topic).await, Push::PartyEnded(ended) if ended.reason == PartyEndReason::PARTY_END_REASON_EXPIRED)
     );
@@ -1080,7 +1107,7 @@ async fn the_worker_drops_silent_members_and_ends_old_parties() {
         .execute(db)
         .await
         .unwrap();
-    assert!(party::sweep(&ctx.app.core, 60, 12).await.unwrap().purged >= 1);
+    assert!(party::sweep(&ctx.app.core, 60, 12, UP).await.unwrap().purged >= 1);
     let get = GetPartyRequest { party_id: party_id.clone(), ..Default::default() };
     assert_eq!(ctx.reason(PARTIES, "GetParty", Some(&carol), &get).await, "PARTY_NOT_FOUND");
 }
