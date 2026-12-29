@@ -85,14 +85,16 @@ export function NewPlaceScreen() {
 
 /** `/places/<id>/edit`: change a place of mine. */
 export function EditPlaceScreen({ placeId }: { placeId: string }) {
+  const { t } = useTranslation(NS);
   const query = usePlace(placeId);
   const place = query.data?.place;
   const initial = place && placeFormOf(place);
-  if (notRead(query)) return <NotRead query={query} namespace={NS} />;
+  const onward = <Button onPress={() => router.replace("/places")}>{t("toList")}</Button>;
+  if (notRead(query)) return <NotRead query={query} namespace={NS} gone={onward} />;
   if (!place || !initial) {
     return (
       <Page testID="place-editor">
-        <Gone />
+        <Gone action={onward} />
       </Page>
     );
   }

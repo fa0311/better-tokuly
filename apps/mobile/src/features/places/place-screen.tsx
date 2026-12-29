@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Block, Heading } from "#/components/block";
+import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
@@ -102,7 +103,11 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   if (!place || !center) {
     return (
       <Page testID="place">
-        <NotRead query={query} namespace={NS} />
+        <NotRead
+          query={query}
+          namespace={NS}
+          gone={<Button onPress={() => router.replace("/places")}>{t("toList")}</Button>}
+        />
       </Page>
     );
   }

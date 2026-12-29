@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { engagement } from "@tokuly/api";
 import type { SavedKind } from "@tokuly/core/engagement";
 import { Folder } from "lucide-react";
@@ -60,6 +60,14 @@ export function CollectionScreen({
           <NotRead
             query={query}
             namespace="engagement"
+            gone={
+              <Link
+                to="/bookmarks"
+                className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
+              >
+                {t("bookmarks.toSaved")}
+              </Link>
+            }
             loading={
               <Held>
                 <Skeleton className="h-24 rounded-card" />

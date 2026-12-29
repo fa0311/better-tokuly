@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { Gone, NotRead, notRead, Row } from "#/components/page";
@@ -19,10 +20,14 @@ import { Timeline, type TimelineHandle } from "./timeline";
 
 /** `/notes/antennas/<id>`: what one of the viewer's antennas collected, newest first. */
 export function AntennaScreen({ antennaId }: { antennaId: string }) {
+  const { t } = useTranslation("notelists");
   const timeline = useRef<TimelineHandle>(null);
   const antenna = useAntenna(antennaId);
-  if (notRead(antenna)) return <NotRead query={antenna} namespace="notelists" />;
-  if (!antenna.data) return <Gone />;
+  const onward = (
+    <Button onPress={() => router.replace("/notes/antennas")}>{t("antennas.toList")}</Button>
+  );
+  if (notRead(antenna)) return <NotRead query={antenna} namespace="notelists" gone={onward} />;
+  if (!antenna.data) return <Gone action={onward} />;
   return (
     <View className="flex-1 bg-bg" testID="antenna-screen">
       <RefreshInHeader refresh={() => timeline.current?.refresh()} />

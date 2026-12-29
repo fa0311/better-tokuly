@@ -34,6 +34,15 @@ export function MomentScreen({ momentId }: { momentId: string }) {
   const reactions = useReactions(momentId, Boolean(moment && !moment.locked));
   const list = reactions.data?.pages.flatMap((page) => page.reactions) ?? [];
 
+  const onward = (
+    <Link
+      to="/moments"
+      className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
+    >
+      {t("toMoments")}
+    </Link>
+  );
+
   return (
     <Page
       title={moment?.author ? t("card.by", { name: nameOf({ user: moment.author }) }) : t("title")}
@@ -44,9 +53,10 @@ export function MomentScreen({ momentId }: { momentId: string }) {
           query={read}
           loading={<Skeleton className="aspect-[3/4] w-full" />}
           namespace="moments"
+          gone={onward}
         />
       ) : !moment ? (
-        <Gone />
+        <Gone action={onward} />
       ) : (
         <div className="flex flex-col gap-4" data-testid="moment-detail">
           <AdultsRating on={moment.adultsOnly} />

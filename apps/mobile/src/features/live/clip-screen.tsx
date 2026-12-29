@@ -48,7 +48,15 @@ export function ClipScreen({ clipId }: { clipId: string }) {
   return (
     <Page testID="clip-screen" refresh={() => query.refetch()}>
       <Stack.Screen options={{ title: t("clip.pageTitle") }} />
-      {query.data ? <ClipView clip={query.data} /> : <NotRead query={query} namespace="live" />}
+      {query.data ? (
+        <ClipView clip={query.data} />
+      ) : (
+        <NotRead
+          query={query}
+          namespace="live"
+          gone={<Button onPress={() => router.replace("/live")}>{t("back")}</Button>}
+        />
+      )}
     </Page>
   );
 }

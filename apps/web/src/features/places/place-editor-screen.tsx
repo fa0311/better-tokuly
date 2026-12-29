@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { common, media } from "@tokuly/api";
 import { PLACE_FOR } from "@tokuly/core/audience";
 import {
@@ -91,7 +91,18 @@ export function EditPlaceScreen({ placeId }: { placeId: string }) {
   if (!place || !initial) {
     return (
       <Page title={t("editor.editTitle")} back="/places" wide>
-        <NotRead query={query} namespace="places" />
+        <NotRead
+          query={query}
+          namespace="places"
+          gone={
+            <Link
+              to="/places"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
+            >
+              {t("places:toList")}
+            </Link>
+          }
+        />
       </Page>
     );
   }

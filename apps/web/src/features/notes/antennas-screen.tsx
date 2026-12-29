@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
 import { ANTENNAS_MAX, antennaSummary, dropAntenna } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
@@ -105,7 +105,18 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
   if (antenna === null || query.isLoadingError) {
     return (
       <NotesPage title={t("antennas.title")} back="/notes/antennas">
-        <NotRead query={query} namespace={LISTS_NS.namespace} />
+        <NotRead
+          query={query}
+          namespace={LISTS_NS.namespace}
+          gone={
+            <Link
+              to="/notes/antennas"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
+            >
+              {t("antennas.toList")}
+            </Link>
+          }
+        />
       </NotesPage>
     );
   }

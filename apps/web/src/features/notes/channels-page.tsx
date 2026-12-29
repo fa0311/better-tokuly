@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Archive, Pin, PinOff, Settings, Trash2, UserMinus } from "lucide-react";
@@ -72,7 +73,18 @@ export function ChannelPage({ channelId }: { channelId: string }) {
   if (notRead(channel) && !channel.isPending) {
     return (
       <Page title={t("title")} back="/notes/channels">
-        <NotRead query={channel} namespace="channels" />
+        <NotRead
+          query={channel}
+          namespace="channels"
+          gone={
+            <Link
+              to="/notes/channels"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
+            >
+              {t("backToList")}
+            </Link>
+          }
+        />
       </Page>
     );
   }
