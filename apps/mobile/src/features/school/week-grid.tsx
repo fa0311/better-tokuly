@@ -1,7 +1,7 @@
 import type { school } from "@tokuly/api";
+import { formatMinute } from "@tokuly/core/format";
 import {
   cellName,
-  clock,
   entryColor,
   type GridEntry,
   inkOn,
@@ -35,7 +35,7 @@ export function WeekGrid({
   /** Makes the slots buttons; a friend's grid is only looked at. */
   onCell?(weekday: school.Weekday, period: number, slot: Slot | undefined): void;
 }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const { date: today } = useAccountNow(60_000);
   const todayWeekday = weekdayOf(today);
@@ -61,7 +61,9 @@ export function WeekGrid({
             <Text numberOfLines={1} adjustsFontSizeToFit className="font-black text-ink">
               {period.label || period.number}
             </Text>
-            <Text className="text-[9px] text-ink-faint">{clock(period.startMinute)}</Text>
+            <Text className="text-[9px] text-ink-faint">
+              {formatMinute(i18n.language, period.startMinute)}
+            </Text>
           </View>
           {!entries ? (
             <View className="flex-1">

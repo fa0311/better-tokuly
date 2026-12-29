@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { common, fromDate, type media, toMillis, video } from "@tokuly/api";
 import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import { shownProblem } from "@tokuly/core/form";
+import { formatDate } from "@tokuly/core/format";
 import { beingChecked } from "@tokuly/core/media";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import {
@@ -487,7 +488,7 @@ function PublishSheet({
   onPublished(updated: video.Video | undefined): void;
   onClose(): void;
 }) {
-  const { t } = useTranslation(["video", "common"]);
+  const { t, i18n } = useTranslation(["video", "common"]);
   const { colors } = useTheme();
   const me = useMe();
   const zone = me?.timeZone || DEFAULT_TIME_ZONE;
@@ -588,7 +589,7 @@ function PublishSheet({
             {(field) => {
               const at = field.state.value;
               const day = ymd(at, zone);
-              const time = timeOf(at, zone);
+              const time = formatDate(i18n.language, at, "time", zone);
               return (
                 <>
                   <Section lead={t("studio.publish.atHint")}>

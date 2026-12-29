@@ -4,7 +4,14 @@ import type { i18n as I18n } from "i18next";
 import { formatDate, formatNearDate } from "./dates";
 
 export { durationClock, minuteClock } from "./clock";
-export { type DateShape, deviceTimeZone, formatDate, formatNearDate } from "./dates";
+export {
+  type DateShape,
+  deviceTimeZone,
+  formatClock,
+  formatDate,
+  formatMinute,
+  formatNearDate,
+} from "./dates";
 export { dayHeading } from "./day-heading";
 export { formatDay, groupByDay, parseDay, shiftDay } from "./days";
 export { formatMoment } from "./moment";

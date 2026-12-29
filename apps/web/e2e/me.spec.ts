@@ -7,6 +7,7 @@ import {
   deployWhileOpen,
   expect,
   failToLoad,
+  onlyTriedByHand,
   rpc,
   signInAs,
   test,
@@ -131,6 +132,7 @@ test("a hub card whose code cannot load says so in its place, and shows once tri
 }) => {
   // The card's code fails to arrive, as when the connection drops right as the hub opens.
   const letThrough = await failToLoad(page, "hub-card.tsx", "quest");
+  await onlyTriedByHand(page);
 
   await page.goto("/me");
   const main = page.getByRole("main");

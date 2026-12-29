@@ -1,8 +1,9 @@
 import { errorReason, school, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
+import { formatMinute } from "../format/dates";
 import { rangeMark } from "../format/range";
 import { zonedMoment } from "../format/zoned";
-import { clock, dayLabel } from "./dates";
+import { dayLabel } from "./dates";
 
 /**
  * Whether a refused cheer leaves the last one standing: the friend's
@@ -65,7 +66,7 @@ export function untilText(i18n: I18n, ms: number): string {
 
 /** When a scheduled class starts: "2限 9:50〜" today, "5/12(火) 2限 9:50〜" on another day. */
 export function classWhen(i18n: I18n, item: school.ScheduledClass, today: string): string {
-  const period = `${i18n.t("school:day.period", { period: item.period })} ${clock(item.startMinute)}${rangeMark(i18n.language)}`;
+  const period = `${i18n.t("school:day.period", { period: item.period })} ${formatMinute(i18n.language, item.startMinute)}${rangeMark(i18n.language)}`;
   return item.date === today ? period : `${dayLabel(item.date, i18n.language)} ${period}`;
 }
 

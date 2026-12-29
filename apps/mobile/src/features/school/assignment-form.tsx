@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fromDate, type school, toDate } from "@tokuly/api";
+import { formatClock } from "@tokuly/core/format";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { addDays, refreshSchool } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
@@ -44,7 +45,7 @@ const END_OF_DAY = "23:59";
  */
 export function AssignmentForm({ assignment }: { assignment?: school.Assignment }) {
   const testID = assignment ? "edit-assignment" : "new-assignment";
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
   const { date: today, zone } = useAccountNow(60_000);
   const [opened] = useState(() => {
@@ -162,11 +163,11 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
                   <Pressable
                     testID="assignment-due-time"
                     accessibilityRole="button"
-                    accessibilityLabel={`${t("assignments.due")} ${time}`}
+                    accessibilityLabel={`${t("assignments.due")} ${formatClock(i18n.language, time)}`}
                     onPress={() => setPicking(true)}
                     className={`h-12 justify-center rounded-control border-2 bg-surface px-4 active:bg-surface-2 ${wrong ? "border-danger" : "border-line"}`}
                   >
-                    <Text className="text-base text-ink">{time}</Text>
+                    <Text className="text-base text-ink">{formatClock(i18n.language, time)}</Text>
                   </Pressable>
                 </View>
                 <PickerSheet

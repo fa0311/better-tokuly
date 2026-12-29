@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, errorReason, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
-import { rangeMark } from "@tokuly/core/format";
-import { clock, dayLabel, friendNow, schoolKeys, schoolQueries } from "@tokuly/core/school";
+import { formatMinute, rangeMark } from "@tokuly/core/format";
+import { dayLabel, friendNow, schoolKeys, schoolQueries } from "@tokuly/core/school";
 import { Copy, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
@@ -104,7 +104,7 @@ function FriendTimetables() {
                       />
                       <span>
                         {rangeMark(i18n.language)}
-                        {clock(current.endMinute)}
+                        {formatMinute(i18n.language, current.endMinute)}
                       </span>
                     </>
                   ) : next ? (
@@ -115,7 +115,7 @@ function FriendTimetables() {
                         className="h-5 border px-1.5 text-[11px]"
                       />
                       <span>
-                        {clock(next.startMinute)}
+                        {formatMinute(i18n.language, next.startMinute)}
                         {rangeMark(i18n.language)}
                       </span>
                     </>
@@ -211,14 +211,14 @@ function FreePeriods() {
                       period.freeFriends.length > 0 ? "sticker-sm bg-surface" : "bg-surface-2",
                     )}
                   >
-                    <span className="flex w-[4.75rem] shrink-0 flex-col items-center leading-tight whitespace-nowrap">
-                      <span className="font-black">
+                    <span className="flex w-[4.75rem] shrink-0 flex-col items-center text-center leading-tight">
+                      <span className="font-black whitespace-nowrap">
                         {t("day.period", { period: period.period })}
                       </span>
                       <span className="text-[11px] font-bold text-ink-faint">
-                        {clock(period.startMinute)}
+                        {formatMinute(i18n.language, period.startMinute)}
                         {rangeMark(i18n.language)}
-                        {clock(period.endMinute)}
+                        {formatMinute(i18n.language, period.endMinute)}
                       </span>
                     </span>
                     <span className="min-w-0 flex-1">

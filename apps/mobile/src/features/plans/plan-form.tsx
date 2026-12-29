@@ -1,5 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { type common, media } from "@tokuly/api";
+import { formatClock } from "@tokuly/core/format";
 import {
   addDays,
   CURRENCIES,
@@ -198,7 +199,9 @@ export const PlanFields = withForm({
                             <PickButton
                               testID="plan-form-time"
                               label={t("plans:plan.form.time")}
-                              text={value.time || t("mobile:plans.choose")}
+                              text={
+                                formatClock(i18n.language, value.time) || t("mobile:plans.choose")
+                              }
                               onPress={() => setPicking("time")}
                             />
                           )}
@@ -239,7 +242,9 @@ export const PlanFields = withForm({
                         <PickButton
                           testID="plan-form-end-time"
                           label={t("plans:plan.form.endTime")}
-                          text={value.endTime || t("mobile:plans.choose")}
+                          text={
+                            formatClock(i18n.language, value.endTime) || t("mobile:plans.choose")
+                          }
                           onPress={() => setPicking("endTime")}
                         />
                       )}

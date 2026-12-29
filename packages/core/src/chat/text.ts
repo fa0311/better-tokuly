@@ -1,6 +1,6 @@
 import type { chat } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
-import { durationClock } from "../format";
+import { durationClock, formatDate } from "../format";
 import { shownAddress } from "../hosts";
 import { findLinks } from "../links";
 import type { Who } from "./person";
@@ -128,9 +128,7 @@ function daysBetween(fromMs: number, toMs: number): number {
  */
 export function chatTimes(i18n: I18n) {
   /** "14:05" */
-  function clock(ms: number): string {
-    return new Date(ms).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
-  }
+  const clock = (ms: number): string => formatDate(i18n.language, ms, "time");
 
   /** The day separator in a conversation: 今日 / 昨日 / 11月3日(火) / 2025年11月3日(月). */
   function dayLabel(ms: number, nowMs = Date.now()): string {
@@ -162,14 +160,7 @@ export function chatTimes(i18n: I18n) {
   }
 
   /** A full date and time, for details ("read at", call history). */
-  function dateTime(ms: number): string {
-    return new Date(ms).toLocaleString(i18n.language, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }
+  const dateTime = (ms: number): string => formatDate(i18n.language, ms, "dayTime");
 
   return { clock, dayLabel, listTime, dateTime };
 }

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { create, identity, notify, toMillis } from "@tokuly/api";
-import { formatUntil } from "@tokuly/core/format";
-import { minutesToTime, notifyKeys } from "@tokuly/core/notifications";
+import { formatMinute, formatUntil } from "@tokuly/core/format";
+import { notifyKeys } from "@tokuly/core/notifications";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { getCalendars } from "expo-localization";
 import { router } from "expo-router";
@@ -192,7 +192,7 @@ const HALF_HOURS = Array.from({ length: 48 }, (_, index) => index * 30);
 
 /** Quiet hours: a nightly window without pushes, in the account's time zone. */
 function QuietHoursSection({ preferences }: { preferences: notify.Preferences }) {
-  const { t } = useTranslation("notifications");
+  const { t, i18n } = useTranslation("notifications");
   const actions = usePreferenceActions();
   const quiet = quietHoursOf(preferences);
   // Only times the rules of `QuietHours` allow with the other edge are offered.
@@ -208,7 +208,7 @@ function QuietHoursSection({ preferences }: { preferences: notify.Preferences })
         edge === "start" ? allowed(minute, quiet.endMinute) : allowed(quiet.startMinute, minute),
       )
       .sort((a, b) => a - b)
-      .map((minute) => ({ value: String(minute), label: minutesToTime(minute) }));
+      .map((minute) => ({ value: String(minute), label: formatMinute(i18n.language, minute) }));
   return (
     <Section title={t("quiet.title")} lead={t("quiet.lead")}>
       <SwitchRow

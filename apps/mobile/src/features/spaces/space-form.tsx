@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, fromDate, spaces, toMillis } from "@tokuly/api";
 import { SPACE_FOR } from "@tokuly/core/audience/spaces";
-import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
+import { DEFAULT_TIME_ZONE, formatClock } from "@tokuly/core/format";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { dayLabel } from "@tokuly/core/school";
 import { answerSpace, parseTags, rememberSpace, spacesKeys } from "@tokuly/core/spaces";
@@ -287,7 +287,9 @@ export function SpaceFields({
                               onPress={() => setPicking("time")}
                               className="min-h-12 justify-center rounded-control border-2 border-line bg-surface px-4 active:bg-surface-2"
                             >
-                              <Text className="text-base font-bold text-ink">{time}</Text>
+                              <Text className="text-base font-bold text-ink">
+                                {formatClock(i18n.language, time)}
+                              </Text>
                             </Pressable>
                           )}
                         </field.Control>

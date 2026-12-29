@@ -34,6 +34,22 @@ emulator_running() {
   pid=$(cat "$(emulator_pid "$1")" 2>/dev/null) && [ -n "$pid" ] || return 1
   case "$(ps -ww -o args= -p "$pid" 2>/dev/null) " in *" -port $(emulator_port "$1") "*) ;; *) return 1 ;; esac
 }
+# Puts machine/emulator-lock of this checkout in the place of adb and maestro (the real programs stay next to
+# it as `<name>.real`), and says so where it was another one: setup-android.sh, and every pull of main.
+wrap_emulator_programs() { # <the checkout's tools/agent/machine>
+  local program maestro=$EMULATORS_HOME/maestro/bin/maestro
+  [ -e "$maestro" ] || maestro=$HOME/.maestro/bin/maestro
+  for program in "$EMULATORS_HOME/android/platform-tools/adb" "$maestro"; do
+    [ -e "$program" ] || continue
+    # A real program there (a first run, or an update put a new one in place) becomes `.real`;
+    # a wrapper (of this version or an older one) never does. Then the current wrapper goes in.
+    grep -q TOKULY_EMULATOR_LOCK "$program" || mv -f "$program" "$program.real"
+    cmp -s "$program" "$1/emulator-lock" && continue
+    # Renamed into place: a wrapper that waits for the lock still reads the old file.
+    install -m 755 "$1/emulator-lock" "$program.new" && mv -f "$program.new" "$program"
+    echo "${program##*/} takes the emulators' locks by $1/emulator-lock"
+  done
+}
 # How many a machine with <cores> and <memory in GB> on <Linux|Darwin> runs. One takes 5 GB, and with
 # the Maestro run and the Metro of whoever uses it 6 GB and two cores (measured: docs/agents/environments/mac.md).
 # What the machine needs for everything else comes first: on a Mac 16 GB, on a Linux box, where the shared

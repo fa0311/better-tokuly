@@ -100,13 +100,7 @@ fi
 # for the lock of theirs wherever they are called from (an APK installed over another agent's run during
 # its screenshots). The real programs stay next to them as `<name>.real`; rerun after an
 # SDK or Maestro update replaced one.
-for program in "$ANDROID_HOME/platform-tools/adb" "$M/bin/maestro"; do
-  # A real program there (a first run, or an update put a new one in place) becomes `.real`;
-  # a wrapper (of this version or an older one) never does. Then the current wrapper goes in.
-  if [ -e "$program" ] && ! grep -q TOKULY_EMULATOR_LOCK "$program"; then mv -f "$program" "$program.real"; fi
-  # Renamed into place: a wrapper that waits for the lock still reads the old file.
-  cmp -s "$program" "$(dirname "$0")/emulator-lock" || { install -m 755 "$(dirname "$0")/emulator-lock" "$program.new" && mv -f "$program.new" "$program"; }
-done
+wrap_emulator_programs "$(dirname "$0")"
 echo "ready: $(dirname "$0")/../android.sh use <command…>"
 
 # Local Android builds share the cores with every agent's Rust build: one ABI (the emulator's) and

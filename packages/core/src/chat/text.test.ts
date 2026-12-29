@@ -61,7 +61,7 @@ describe("times and sizes", () => {
   });
 
   it("shortens the time of the last activity as it gets older", () => {
-    expect(listTime(at(2026, 11, 3), now)).toBe("09:05");
+    expect(listTime(at(2026, 11, 3), now)).toBe("9:05");
     expect(listTime(at(2026, 11, 2), now)).toBe("昨日");
     expect(listTime(at(2026, 10, 30), now)).toBe("金曜日");
     expect(listTime(at(2026, 9, 1), now)).toBe("9/1");

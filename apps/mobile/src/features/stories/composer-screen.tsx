@@ -22,7 +22,7 @@ import { useAddMedia } from "#/features/media/add-media";
 import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
-import { useHanded } from "#/features/share/shared";
+import { type Shared, useHanded } from "#/features/share/shared";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
@@ -44,6 +44,20 @@ interface Item {
 
 let itemsMade = 0;
 
+const newItem = (content: Item["content"]): Item => ({
+  key: `item-${++itemsMade}`,
+  content,
+  caption: "",
+});
+
+/** The pictures and videos among what the share chooser handed over, as if picked. */
+const picturesOf = (handed: Shared | null): LocalMedia[] =>
+  (handed?.files ?? []).flatMap((file) =>
+    file.kind === "image" || file.kind === "video"
+      ? [{ uri: file.uri, kind: file.kind, name: file.name, contentType: file.contentType }]
+      : [],
+  );
+
 /**
  * Leaving a story (記憶): up to ten photos and videos from the library or
  * the camera, and the thing that was shared here (`/stories/new?thing=`), a title and a word for each, shown to every friend or only to
@@ -55,25 +69,21 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
   const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const limit = useRecordingLimit(media.AssetPurpose.STORY);
+  // What the share chooser handed to a new story is in it from the first frame on.
   const [items, setItems] = useState<Item[]>(() =>
-    thing ? [{ key: `item-${++itemsMade}`, content: { thingUrl: thing }, caption: "" }] : [],
+    thing
+      ? [newItem({ thingUrl: thing })]
+      : picturesOf(useHanded.getState().waiting("story"))
+          .slice(0, MAX_ITEMS)
+          .map((media) => newItem({ media })),
   );
-  // What the share chooser handed to a new story: its pictures and videos, as if picked.
+  // It is this story's now, and what of it a story does not take is said.
   useEffect(() => {
     const handed = useHanded.getState().take("story");
     if (!handed) return;
-    const media = handed.files.flatMap((file) =>
-      file.kind === "image" || file.kind === "video"
-        ? [{ uri: file.uri, kind: file.kind, name: file.name, contentType: file.contentType }]
-        : [],
-    );
+    const media = picturesOf(handed);
     if (media.length < handed.files.length) say(MEDIA_ANSWERS, "add.wrongKind");
     if (media.length > MAX_ITEMS) say(MEDIA_ANSWERS, "add.tooMany", { count: MAX_ITEMS });
-    setItems(
-      media
-        .slice(0, MAX_ITEMS)
-        .map((media) => ({ key: `item-${++itemsMade}`, content: { media }, caption: "" })),
-    );
   }, []);
   const [title, setTitle] = useState("");
   const [audience, setAudience] = useState<common.Visibility>(common.Visibility.FRIENDS);
@@ -87,14 +97,7 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
     rules: { kinds: ["image", "video"], max: MAX_ITEMS - items.length, maxVideoSeconds: limit },
     onAdd: (added) =>
       setItems((held) =>
-        [
-          ...held,
-          ...added.map((media) => ({
-            key: `item-${++itemsMade}`,
-            content: { media },
-            caption: "",
-          })),
-        ].slice(0, MAX_ITEMS),
+        [...held, ...added.map((media) => newItem({ media }))].slice(0, MAX_ITEMS),
       ),
   });
 
