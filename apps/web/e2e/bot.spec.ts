@@ -786,13 +786,15 @@ test("what was missed in a group is summed up for the reader alone, and can be s
       const sheet = page.getByTestId("summary");
       await expect(sheet.getByTestId("summary-text")).toContainText("土曜の10時");
       await expect(sheet.getByTestId("summary-left-out")).toBeVisible();
-      const height = (await sheet.boundingBox())?.height;
+      // As it is laid out: while the dialog slides in, its box on the screen is a rounding error taller.
+      const tall = () => sheet.evaluate((element: HTMLElement) => element.offsetHeight);
+      const height = await tall();
       await page.screenshot({ path: testInfo.outputPath("summary-writing.png") });
       await sheet.getByRole("button", { name: "とめる" }).click();
       await expect(sheet.getByTestId("summary-state")).toHaveText("とめたよ");
       const stopped = await sheet.getByTestId("summary-text").textContent();
       expect(stopped?.length).toBeLessThan(summary.length);
-      expect((await sheet.boundingBox())?.height).toBe(height);
+      expect(await tall()).toBe(height);
       await page.screenshot({ path: testInfo.outputPath("summary-stopped.png") });
 
       const sent = JSON.stringify(stub.requests.at(-1)?.body ?? {});
