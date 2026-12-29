@@ -189,6 +189,8 @@ describe("CreateShortScreen", () => {
     await open();
     await fireEvent.press(await screen.findByTestId("short-pick"));
     await fireEvent.press(await screen.findByTestId("cover-kind-frame"));
+    // No frame of the strip is read here: its room is there all the same, so the slider never moves.
+    expect(screen.getByTestId("cover-filmstrip")).toBeOnTheScreen();
     await fireEvent(await screen.findByTestId("cover-position"), "valueChange", 35);
     await fireEvent.press(screen.getByTestId("short-post"));
     await waitFor(() => expect(submitPost).toHaveBeenCalled());

@@ -178,31 +178,34 @@ function FramePicker({
         />
       </View>
       <View className="min-w-0 flex-1 justify-center gap-2">
-        {frames.length > 0 && (
-          <View
-            testID="cover-filmstrip"
-            className="h-16 flex-row overflow-hidden rounded-2xl border-2 border-ink"
-          >
-            {frames.map((frame, index) => {
-              const time = step * (index + 0.5);
-              const selected = Math.min(FRAMES - 1, Math.floor(seconds / step)) === index;
-              return (
-                <Pressable
-                  key={time}
-                  testID={`cover-frame-${index}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("form.cover.at", { time: clock(time) })}
-                  accessibilityState={{ selected }}
-                  onPress={() => onChange(time)}
-                  className="flex-1"
-                >
-                  <Image source={frame} contentFit="cover" style={{ flex: 1 }} />
-                  {selected && <View className="absolute inset-0 border-4 border-brand" />}
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
+        {/* It has its room before its frames are read, so that the slider under it stays where it is. */}
+        <View
+          testID="cover-filmstrip"
+          className="h-16 overflow-hidden rounded-2xl border-2 border-ink bg-surface-3"
+        >
+          {frames.length > 0 && (
+            <View className="flex-1 flex-row">
+              {frames.map((frame, index) => {
+                const time = step * (index + 0.5);
+                const selected = Math.min(FRAMES - 1, Math.floor(seconds / step)) === index;
+                return (
+                  <Pressable
+                    key={time}
+                    testID={`cover-frame-${index}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("form.cover.at", { time: clock(time) })}
+                    accessibilityState={{ selected }}
+                    onPress={() => onChange(time)}
+                    className="flex-1"
+                  >
+                    <Image source={frame} contentFit="cover" style={{ flex: 1 }} />
+                    {selected && <View className="absolute inset-0 border-4 border-brand" />}
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </View>
         <Slider
           testID="cover-position"
           label={t("form.cover.position")}
