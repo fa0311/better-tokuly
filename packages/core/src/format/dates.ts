@@ -172,6 +172,11 @@ export function formatClock(language: string, clock: string): string {
   return formatDate(language, (hour * 60 + minute) * 60_000, "time", "UTC") ?? clock;
 }
 
+/** Whether the language writes a time with 24 hours ("15:30") or with halves of a day ("3:30 PM"): for a clock to be set. */
+export function writes24Hours(language: string): boolean {
+  return !formatOf(language, "time", "UTC", false).resolvedOptions().hour12;
+}
+
 /** A day of this year without its year, and one of another year with it. */
 export function formatNearDate(
   language: string,

@@ -1,5 +1,5 @@
 import { DatePickerDialog, Host, type HostProps, TimePickerDialog } from "@expo/ui/jetpack-compose";
-import { zonedDate, zonedMoment, zonedTime } from "@tokuly/core/format";
+import { writes24Hours, zonedDate, zonedMoment, zonedTime } from "@tokuly/core/format";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard } from "react-native";
@@ -71,7 +71,7 @@ function MaterialDialog({
   onSelect,
   onClose,
 }: Picker) {
-  const { t } = useTranslation("common");
+  const { t, i18n } = useTranslation("common");
   const { colors, dark } = useTheme();
   const { date, minute } = zonedTime(
     Math.min(
@@ -108,6 +108,7 @@ function MaterialDialog({
       ) : (
         <TimePickerDialog
           {...dialog}
+          is24Hour={writes24Hours(i18n.language)}
           // Any day without a change of the clocks: only its hours are read.
           initialDate={new Date(2001, 0, 2, 0, minute).toISOString()}
           onDateSelected={(picked) => answer(date, picked.getHours() * 60 + picked.getMinutes())}

@@ -1284,7 +1284,9 @@ same change.
 **A day and a time are chosen on the platform's picker, in the theme's colours** (`PickerSheet`). On Android these are
 Material 3's calendar and clock through `@expo/ui`, given the tokens as Material's colour roles
 (`components/picker-sheet.android.tsx`), so an account's own accent and theme reach them. A birthday, years away, keeps
-the platform's wheels.
+the platform's wheels. They speak the app's language, also where the phone has another: the choice is Android's per-app
+language (`modules/tokuly-app-language`), one with the choice in the phone's settings. The clock counts 24 hours or
+AM and PM as the language writes a time (`writes24Hours`).
 
 **The system's bars of the app are in the theme of the app**, also when the theme changes while it is open, **and light
 over what is dark whatever the theme**: a photo, a video, a story, a camera, a call. Both are said in one place,

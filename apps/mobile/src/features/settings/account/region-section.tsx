@@ -1,8 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { identity } from "@tokuly/api";
+import { useQueryClient } from "@tanstack/react-query";
+import type { identity } from "@tokuly/api";
 import { formatUtcOffset, searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
-import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { type Language, LOCALE_METADATA, SUPPORTED_LANGUAGES } from "@tokuly/i18n";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
@@ -14,15 +13,11 @@ import { SelectField } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
-import { toast } from "#/components/toast";
-import { asAccount } from "#/features/session/as-account";
-import { errorMessage } from "#/lib/errors";
 import { deviceLanguage } from "#/lib/i18n";
-import { chosenLanguage, setAppLanguage } from "#/lib/language";
-import { say } from "#/lib/say";
+import { setAppLanguage, useChosenLanguage } from "#/lib/language";
 import { useTheme } from "#/lib/theme";
 import { deviceZone } from "#/platform/device";
-import { adoptMe } from "../data";
+import { useSaveRegion } from "./save-region";
 import { offsetOf, zoneNames } from "./time-zones";
 
 /** The choice of no language: the one of the device. */
@@ -40,26 +35,13 @@ const offsetText = (zone: string) => {
 export function RegionSection({ me }: { me: identity.Me }) {
   const { t } = useTranslation("settings");
   const [picking, setPicking] = useState(false);
-  const [chosen, setChosen] = useState(chosenLanguage);
+  const chosen = useChosenLanguage();
   const device = deviceZone();
   const queryClient = useQueryClient();
-  // Language and time zone are stored with the profile on the account.
-  const save = useMutation({
-    mutationFn: (patch: { locale?: string; timeZone?: string }) =>
-      asAccount(async (account) => {
-        const response = await account.api.service(identity.AccountService).updateProfile(patch);
-        return adoptMe(account, response.me);
-      }),
-    onSuccess: (done, patch) => {
-      if (done && patch.timeZone) say(SETTINGS_ANSWERS, "account.region.timeZoneSaved");
-    },
-    onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
-  });
+  const save = useSaveRegion();
   const changeLanguage = async (next: Language | typeof DEVICE) => {
-    const choice = next === DEVICE ? null : next;
-    setChosen(choice);
     // The app switches at once; the account remembers it for mails.
-    const language = await setAppLanguage(choice);
+    const language = await setAppLanguage(next === DEVICE ? null : next);
     // Words the server wrote (a recap's, the log's) were in the language before: read again.
     void queryClient.invalidateQueries();
     save.mutate({ locale: language });

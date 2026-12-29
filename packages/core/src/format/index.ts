@@ -12,6 +12,7 @@ export {
   formatDate,
   formatMinute,
   formatNearDate,
+  writes24Hours,
 } from "./dates";
 export { dayHeading } from "./day-heading";
 export { dayWithTime } from "./day-time";
