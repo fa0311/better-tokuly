@@ -34,8 +34,11 @@ export function ListScreen({ listId }: { listId: string }) {
   const timeline = useRef<TimelineHandle>(null);
   const query = useList(listId);
   const list = query.data;
-  if (notRead(query)) return <NotRead query={query} namespace="notelists" />;
-  if (!list) return <Gone />;
+  const onward = (
+    <Button onPress={() => router.replace("/notes/lists")}>{t("lists.toList")}</Button>
+  );
+  if (notRead(query)) return <NotRead query={query} namespace="notelists" gone={onward} />;
+  if (!list) return <Gone action={onward} />;
   const own = Boolean(myId && list.owner?.id === myId);
   const header = <ListHeader list={list} own={own} tab={tab} onTab={setTab} />;
   return (

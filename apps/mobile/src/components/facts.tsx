@@ -1,6 +1,6 @@
 import { type Href, router } from "expo-router";
-import { isValidElement, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Children, isValidElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type HostInstance, Pressable, Text, View } from "react-native";
 
 /** Labels with their values, one under the other. */
 export function Facts({ children, testID }: { children: ReactNode; testID?: string }) {
@@ -52,9 +52,37 @@ export function Fact({
   );
 }
 
+/** The least width of a tile, and the space between two. */
+const TILE = 104;
+const GAP = 8;
+
 /** Numbers side by side, as many in a line as there is room for. */
 export function StatTiles({ children }: { children: ReactNode }) {
-  return <View className="flex-row flex-wrap gap-2">{children}</View>;
+  const tiles = Children.toArray(children);
+  const row = useRef<HostInstance>(null);
+  const [width, setWidth] = useState(0);
+  // Before the first picture is drawn, so that no tile is seen in another size.
+  useLayoutEffect(() => row.current?.measure((_x, _y, measured) => setWidth(measured)), []);
+  // Equal columns, as the web's grid: a tile left over in the last line is as wide as those above it.
+  const columns = Math.max(1, Math.min(tiles.length, Math.floor((width + GAP) / (TILE + GAP))));
+  const tile = width > 0 ? Math.floor((width - GAP * (columns - 1)) / columns) : undefined;
+  return (
+    <View
+      ref={row}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      className="flex-row flex-wrap"
+      style={{ gap: GAP }}
+    >
+      {tiles.map((child, index) => (
+        <View
+          key={isValidElement(child) ? child.key : index}
+          style={tile ? { width: tile } : { minWidth: TILE, flex: 1 }}
+        >
+          {child}
+        </View>
+      ))}
+    </View>
+  );
 }
 
 /** A number with what it counts under it, one of `StatTiles`; `detail` puts it in context. */
@@ -79,7 +107,7 @@ export function StatTile({
       accessibilityRole={link === undefined ? undefined : "link"}
       disabled={link === undefined}
       onPress={() => link !== undefined && router.push(link)}
-      className="min-w-[104px] flex-1 rounded-2xl border-2 border-line bg-surface px-3 py-2.5 active:bg-surface-2"
+      className="flex-1 rounded-2xl border-2 border-line bg-surface px-3 py-2.5 active:bg-surface-2"
     >
       {isValidElement(value) ? (
         value

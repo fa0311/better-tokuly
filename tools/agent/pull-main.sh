@@ -138,7 +138,7 @@ restart_servers() {
 }
 
 branch=$(git branch --show-current)
-[ "$branch" = main ] || { echo "pull-main: FAIL the main checkout $repo is on ${branch:-no branch}, not on main: nothing was pulled" >&2; exit 1; }
+[ "$branch" = main ] || { echo "pull-main: FAIL the main checkout $repo is on ${branch:-no branch}, not on main: nothing was pulled. Once nobody works in it, run: git -C $repo switch main; then this again" >&2; exit 1; }
 # One at a time: agents merge from several worktrees.
 mkdir -p "$home/run"
 exec 20>"$home/run/pull-main.lock"

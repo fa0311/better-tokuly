@@ -100,6 +100,10 @@
 		rewrite * /tokuly-media{uri}
 		reverse_proxy {$TOKULY_EDGE_STORAGE:storage:9000} {
 			header_down Cache-Control {media_cache}
+			# Players and `fetch` on a page of another origin read these files too: the desktop studio's
+			# window, and a second address of this server (its files keep TOKULY_MEDIA_URL's). The bucket
+			# is everybody's to read and no cookie counts here, so every origin may.
+			header_down Access-Control-Allow-Origin *
 			# Everybody may read every object of this bucket and nobody may list it, so the store
 			# answers 403 for the one case left, an object that is not there, as S3 does. What is
 			# gone is 404 for a cache or a player in front of this. The names stay unlisted: a listing

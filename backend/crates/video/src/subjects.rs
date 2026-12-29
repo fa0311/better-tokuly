@@ -118,8 +118,7 @@ impl SubjectResolver for PartySubjects {
         };
         let Some(party) = party else { return Ok(None) };
         let viewer = Viewer::load(core, viewer).await?;
-        // Whoever left last ended it: without a host it is its creator's.
-        let host = party::host(core, party.id).await?.unwrap_or(party.created_by);
+        let host = party::host(core, &party).await?;
         if viewer.hides(host) {
             return Ok(None);
         }

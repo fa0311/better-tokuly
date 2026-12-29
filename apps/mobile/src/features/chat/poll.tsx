@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, type common } from "@tokuly/api";
-import { pollOfMessage, storePoll } from "@tokuly/core/chat";
+import { pollOfMessage, storePoll, voteInMessage } from "@tokuly/core/chat";
 import type { ReactNode } from "react";
 import { PollCard } from "#/features/polls";
 import type { Account } from "#/features/session/account";
@@ -27,9 +27,11 @@ export function MessagePoll({
 }) {
   const queryClient = useQueryClient();
   const { id: messageId, conversationId } = message;
-  const store = (answer: { poll?: common.Poll } | undefined): boolean => {
+  const store = (answer: { poll?: common.Poll; refused?: unknown } | undefined): boolean => {
     if (!answer) return false;
-    storePoll(queryClient, conversationId, { messageId, poll: answer.poll, yours: true });
+    if (answer.poll)
+      storePoll(queryClient, conversationId, { messageId, poll: answer.poll, yours: true });
+    if (answer.refused) throw answer.refused;
     return true;
   };
   return (
@@ -42,7 +44,9 @@ export function MessagePoll({
         mayVote
           ? async (choices) =>
               store(
-                await asAccount((account) => messages(account).votePoll({ messageId, choices })),
+                await asAccount((account) =>
+                  voteInMessage(messages(account), messageId, poll, choices),
+                ),
               )
           : undefined
       }

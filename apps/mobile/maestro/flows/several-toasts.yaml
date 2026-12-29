@@ -1,0 +1,37 @@
+appId: app.tokuly.mobile
+name: Several toasts stand one under the other, a fourth takes the oldest's place, and each button is its own
+env:
+  PASSWORD: tokuly-e2e-pass
+  OPEN: "(ひらく|Open)"
+---
+- runScript: ../scripts/several-toasts.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- waitForAnimationToEnd: { timeout: 3000 }
+
+# Four friends invite to their study rooms at once. Three toasts show: the first room of the four has gone, the
+# last one's is where it was, and the others have not moved up. One look at the screen says it all: a toast stays
+# four seconds.
+- runScript: ../scripts/several-toasts-now.js
+- extendedWaitUntil:
+    visible:
+      text: ".*さんばんめ.*"
+      below:
+        text: ".*にばんめ.*"
+        below: { text: ".*よんばんめ.*" }
+    timeout: 4000
+# The button of the one in the middle leads to its own room.
+- tapOn: { text: "${OPEN}", index: 1, waitToSettleTimeoutMs: 300 }
+- extendedWaitUntil:
+    visible: { id: "room" }
+    timeout: 15000
+- assertVisible: "にばんめ"
+- takeScreenshot: several-toasts-room
+
+# That a toast stays under a finger while others come is not to be seen here: Maestro runs nothing while it holds one.
+# `e2e/notifications.spec.ts` of the web and `src/components/__tests__/toast.test.tsx` check it.

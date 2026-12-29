@@ -15,6 +15,7 @@ import { Text, View } from "react-native";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useScreenInFront } from "#/lib/screen-in-front";
 import { sticker, useTheme } from "#/lib/theme";
 import { roomInviteClient } from "./client";
 import { InviteLanding } from "./landing";
@@ -39,7 +40,9 @@ export function RoomInviteScreen({ code }: { code: string }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const query = roomInviteQuery(roomInviteClient, code);
-  const preview = useQuery({ ...query, retry: false });
+  // Read again at every return: back from the room it says whether they are still in it.
+  const enabled = useScreenInFront();
+  const preview = useQuery({ ...query, retry: false, staleTime: 0, enabled });
   const join = useMutation({
     mutationFn: () => roomInviteClient().joinRoomByInvite({ code }),
     onSuccess: ({ room }) => {
@@ -48,8 +51,6 @@ export function RoomInviteScreen({ code }: { code: string }) {
       // The press was to be in the room, not at its door.
       if (room) askToJoin(room.id);
       open(room);
-      // Back leads here: they are in.
-      void queryClient.invalidateQueries({ queryKey: query.queryKey });
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "invites" }));

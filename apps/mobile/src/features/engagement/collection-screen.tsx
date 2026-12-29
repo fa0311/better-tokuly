@@ -6,6 +6,7 @@ import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
@@ -39,7 +40,14 @@ export function CollectionScreen({
     return (
       <>
         {title}
-        <NotRead query={query} namespace="engagement" loading={<Spinner />} />
+        <NotRead
+          query={query}
+          namespace="engagement"
+          loading={<Spinner />}
+          gone={
+            <Button onPress={() => router.replace("/bookmarks")}>{t("bookmarks.toSaved")}</Button>
+          }
+        />
       </>
     );
   const mine = collection.owner?.id === me?.user?.id;

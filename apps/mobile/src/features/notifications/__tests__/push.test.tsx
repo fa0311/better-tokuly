@@ -8,6 +8,7 @@ import { settleDeparted, signOut, startSession, switchAccount } from "#/features
 import { useSessionStore } from "#/features/session/store";
 import { parkedTokens, VAULT } from "#/features/session/vault";
 import { api, resetApi } from "#/lib/api";
+import { setAppLanguage } from "#/lib/language";
 import { readJson } from "#/platform/secure-storage";
 import { pushChoiceKey, UNREGISTER_OWED_KEY, usePush, usePushRegistration } from "../push";
 
@@ -17,6 +18,8 @@ import { pushChoiceKey, UNREGISTER_OWED_KEY, usePush, usePushRegistration } from
  * registration went to.
  */
 const calls: string[] = [];
+/** The languages the registrations asked for. */
+const languages: string[] = [];
 let unregisterFails = false;
 let voipAvailable = false;
 /** While set, GetPushConfig waits for it: a slow network at start-up. */
@@ -61,6 +64,7 @@ async function mockServer(input: string, init: { body: Uint8Array; headers?: Hea
       );
     case "RegisterDevice": {
       const request = fromBinary(notify.RegisterDeviceRequestSchema, init.body);
+      languages.push(request.locale);
       calls.push(`register as ${bearer}: ${request.token.case}`);
       if (registerGate) {
         await registerGate;
@@ -148,6 +152,7 @@ async function signedInMain() {
 
 beforeEach(() => {
   calls.length = 0;
+  languages.length = 0;
   device.length = 0;
   unregisterFails = false;
   voipAvailable = false;
@@ -163,6 +168,37 @@ describe("push registration", () => {
   it("registers the device for the account that said yes on it", async () => {
     const hook = await signedInMain();
     await waitFor(() => expect(calls).toEqual(["register as main: apns"]));
+    await hook.unmount();
+  });
+
+  it("registers again in a language that is chosen, also while a registration is on its way", async () => {
+    const hook = await signedInMain();
+    await waitFor(() => expect(languages).toEqual(["ja"]));
+    await waitFor(() => expect(usePush.getState().failed).toBe(false));
+    await act(async () => void (await setAppLanguage("en")));
+    await waitFor(() => expect(languages).toEqual(["ja", "en"]));
+
+    let release = () => {};
+    registerGate = new Promise((resolve) => {
+      release = resolve;
+    });
+    await act(async () => void (await setAppLanguage("ja")));
+    await waitFor(() => expect(languages).toEqual(["ja", "en", "ja"]));
+    await act(async () => void (await setAppLanguage("en")));
+    expect(languages).toEqual(["ja", "en", "ja"]);
+    release();
+    await waitFor(() => expect(languages).toEqual(["ja", "en", "ja", "en"]));
+    await hook.unmount();
+    await setAppLanguage("ja");
+  });
+
+  it("registers nothing for a language chosen by who said no", async () => {
+    const hook = await signedInMain();
+    await waitFor(() => expect(languages).toEqual(["ja"]));
+    await act(async () => void usePush.setState({ choice: "off" }));
+    await act(async () => void (await setAppLanguage("en")));
+    await act(async () => void (await setAppLanguage("ja")));
+    expect(languages).toEqual(["ja"]);
     await hook.unmount();
   });
 

@@ -45,17 +45,18 @@ export function MomentDetailScreen() {
     navigation.setOptions({ title: detailTitle });
   }, [detailTitle, navigation]);
 
+  const onward = <Button onPress={() => router.replace("/moments")}>{t("toMoments")}</Button>;
   if (notRead(query)) {
     return (
       <Page testID="moment-detail">
-        <NotRead query={query} namespace="moments" />
+        <NotRead query={query} namespace="moments" gone={onward} />
       </Page>
     );
   }
   if (!moment) {
     return (
       <Page testID="moment-detail">
-        <Gone />
+        <Gone action={onward} />
       </Page>
     );
   }

@@ -1,11 +1,13 @@
 diff --git a/dist/index.js b/dist/index.js
-index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..5b4d1d4cf7cabe616aab5223f47ef95567c3f679 100644
+index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..f11dd5a122cb7cf775054794be33dfb618b1ca38 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -497,6 +497,34 @@ function getDefaultSwipeDirections(position) {
+@@ -497,6 +497,36 @@ function getDefaultSwipeDirections(position) {
      }
      return directions;
  }
++// How long after a finger is up its click may still come.
++const PRESS_FOLLOWS = 100;
 +// A toast keeps its place for as long as it shows, so that nobody's finger finds another one under it: one
 +// that comes takes the first room that is free, and the rest do not close up when one goes.
 +// `places`: where each one is, kept between calls. `ids`: those that show, the oldest first. Answers where
@@ -37,7 +39,16 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..5b4d1d4cf7cabe616aab5223f47ef955
  const Toast = (props)=>{
      var _toast_classNames, _toast_classNames1, _toast_classNames2, _toast_classNames3, _toast_classNames4, _toast_classNames5, _toast_classNames6, _toast_classNames7, _toast_classNames8;
      const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
-@@ -563,10 +591,12 @@ const Toast = (props)=>{
+@@ -513,7 +543,7 @@ const Toast = (props)=>{
+     const dragStartTime = React__default.default.useRef(null);
+     const toastRef = React__default.default.useRef(null);
+     const isFront = index === 0;
+-    const isVisible = index + 1 <= visibleToasts;
++    const isVisible = index + 1 <= visibleToasts || props.held;
+     const toastType = toast.type;
+     // Toasts created with `toast()` have no type, `classNames.default` is the key for those.
+     const toastTypeKey = toastType != null ? toastType : 'default';
+@@ -563,10 +593,12 @@ const Toast = (props)=>{
      ]);
      const invert = toast.invert || ToasterInvert;
      const disabled = toastType === 'loading';
@@ -46,46 +57,88 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..5b4d1d4cf7cabe616aab5223f47ef955
          heightIndex,
          toastsHeightBefore
      ]);
-+    // Spread from the start, it stays where it came, also while it fades for one too many.
-+    offset.current = expandByDefault ? props.place != null ? props.place : offset.current : stackedOffset;
++    // Spread, it stays where it came, also while it fades for one too many.
++    offset.current = expandByDefault || expanded ? props.place != null ? props.place : offset.current : stackedOffset;
      React__default.default.useEffect(()=>{
          remainingTime.current = duration;
      }, [
-@@ -1007,6 +1037,15 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
-         position
+@@ -743,6 +775,9 @@ const Toast = (props)=>{
+             ...style,
+             ...toast.style
+         },
++        // A finger's too: what it presses keeps it until it is up.
++        onPointerEnter: ()=>props.hold(toast.id),
++        onPointerLeave: ()=>props.letGo(),
+         onDragEnd: ()=>{
+             setSwiping(false);
+             setSwipeDirection(null);
+@@ -1008,6 +1043,30 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
      ]);
      const [heights, setHeights] = React__default.default.useState([]);
+     const [expanded, setExpanded] = React__default.default.useState(false);
 +    const [places] = React__default.default.useState(()=>new Map());
++    // The toast under the pointer: one too many or not, it goes only once that has left it.
++    const [held, setHeld] = React__default.default.useState(null);
++    const lettingGo = React__default.default.useRef(undefined);
++    const hold = React__default.default.useCallback((id)=>{
++        clearTimeout(lettingGo.current);
++        setHeld(id);
++    }, []);
++    // A finger's click comes a moment after it is up, and still finds the toast.
++    const letGo = React__default.default.useCallback(()=>{
++        clearTimeout(lettingGo.current);
++        lettingGo.current = setTimeout(()=>setHeld(null), PRESS_FOLLOWS);
++    }, []);
++    const shows = (toast, index)=>index < visibleToasts || toast.id === held;
 +    let nextPlace;
-+    if (expand) {
-+        const shown = filteredToasts.slice(0, visibleToasts).reverse();
++    if (expand || expanded) {
++        const shown = filteredToasts.filter(shows);
++        // A stack that a mouse opens has the newest in front, which stays there.
++        if (expand || places.size > 0) shown.reverse();
 +        nextPlace = keepPlaces(places, shown.map((toast)=>toast.id), Object.fromEntries(heights.map(({ toastId, height })=>[
 +                toastId,
 +                height
 +            ])), gap);
 +    } else places.clear();
-     const [expanded, setExpanded] = React__default.default.useState(false);
      const [interacting, setInteracting] = React__default.default.useState(false);
      const [actualTheme, setActualTheme] = React__default.default.useState(theme !== 'system' ? theme : typeof window !== 'undefined' ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' : 'light');
-@@ -1238,7 +1277,9 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+     const listRef = React__default.default.useRef(null);
+@@ -1202,7 +1261,10 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+                     setExpanded(false);
+                 }
+             },
+-            onDragEnd: ()=>setExpanded(false),
++            onDragEnd: ()=>{
++                setExpanded(false);
++                letGo();
++            },
+             onPointerDown: (event)=>{
+                 const isNotDismissible = event.target instanceof HTMLElement && event.target.dataset.dismissible === 'false';
+                 if (isNotDismissible) return;
+@@ -1238,7 +1300,12 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
                  expandByDefault: expand,
                  gap: gap,
                  expanded: expanded,
 -                swipeDirections: props.swipeDirections
 +                swipeDirections: props.swipeDirections,
 +                // Undefined for one too many, which fades where it is.
-+                place: index < visibleToasts ? places.get(toast.id) ?? nextPlace : undefined
++                place: shows(toast, index) ? places.get(toast.id) ?? nextPlace : undefined,
++                held: toast.id === held,
++                hold: hold,
++                letGo: letGo
              });
          }));
      })));
 diff --git a/dist/index.mjs b/dist/index.mjs
-index c124f821a68f7070647a5a04441d0caa53689662..ad5b9ad8ab6d06d6163fc144d16c5660b08313fc 100644
+index c124f821a68f7070647a5a04441d0caa53689662..7a80c7419f279845e3b23ec382497803e75f8fc7 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -490,6 +490,34 @@ function getDefaultSwipeDirections(position) {
+@@ -490,6 +490,36 @@ function getDefaultSwipeDirections(position) {
      }
      return directions;
  }
++// How long after a finger is up its click may still come.
++const PRESS_FOLLOWS = 100;
 +// A toast keeps its place for as long as it shows, so that nobody's finger finds another one under it: one
 +// that comes takes the first room that is free, and the rest do not close up when one goes.
 +// `places`: where each one is, kept between calls. `ids`: those that show, the oldest first. Answers where
@@ -117,7 +170,16 @@ index c124f821a68f7070647a5a04441d0caa53689662..ad5b9ad8ab6d06d6163fc144d16c5660
  const Toast = (props)=>{
      var _toast_classNames, _toast_classNames1, _toast_classNames2, _toast_classNames3, _toast_classNames4, _toast_classNames5, _toast_classNames6, _toast_classNames7, _toast_classNames8;
      const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
-@@ -556,10 +584,12 @@ const Toast = (props)=>{
+@@ -506,7 +536,7 @@ const Toast = (props)=>{
+     const dragStartTime = React.useRef(null);
+     const toastRef = React.useRef(null);
+     const isFront = index === 0;
+-    const isVisible = index + 1 <= visibleToasts;
++    const isVisible = index + 1 <= visibleToasts || props.held;
+     const toastType = toast.type;
+     // Toasts created with `toast()` have no type, `classNames.default` is the key for those.
+     const toastTypeKey = toastType != null ? toastType : 'default';
+@@ -556,10 +586,12 @@ const Toast = (props)=>{
      ]);
      const invert = toast.invert || ToasterInvert;
      const disabled = toastType === 'loading';
@@ -126,35 +188,75 @@ index c124f821a68f7070647a5a04441d0caa53689662..ad5b9ad8ab6d06d6163fc144d16c5660
          heightIndex,
          toastsHeightBefore
      ]);
-+    // Spread from the start, it stays where it came, also while it fades for one too many.
-+    offset.current = expandByDefault ? props.place != null ? props.place : offset.current : stackedOffset;
++    // Spread, it stays where it came, also while it fades for one too many.
++    offset.current = expandByDefault || expanded ? props.place != null ? props.place : offset.current : stackedOffset;
      React.useEffect(()=>{
          remainingTime.current = duration;
      }, [
-@@ -1000,6 +1030,15 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
-         position
+@@ -736,6 +768,9 @@ const Toast = (props)=>{
+             ...style,
+             ...toast.style
+         },
++        // A finger's too: what it presses keeps it until it is up.
++        onPointerEnter: ()=>props.hold(toast.id),
++        onPointerLeave: ()=>props.letGo(),
+         onDragEnd: ()=>{
+             setSwiping(false);
+             setSwipeDirection(null);
+@@ -1001,6 +1036,30 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
      ]);
      const [heights, setHeights] = React.useState([]);
+     const [expanded, setExpanded] = React.useState(false);
 +    const [places] = React.useState(()=>new Map());
++    // The toast under the pointer: one too many or not, it goes only once that has left it.
++    const [held, setHeld] = React.useState(null);
++    const lettingGo = React.useRef(undefined);
++    const hold = React.useCallback((id)=>{
++        clearTimeout(lettingGo.current);
++        setHeld(id);
++    }, []);
++    // A finger's click comes a moment after it is up, and still finds the toast.
++    const letGo = React.useCallback(()=>{
++        clearTimeout(lettingGo.current);
++        lettingGo.current = setTimeout(()=>setHeld(null), PRESS_FOLLOWS);
++    }, []);
++    const shows = (toast, index)=>index < visibleToasts || toast.id === held;
 +    let nextPlace;
-+    if (expand) {
-+        const shown = filteredToasts.slice(0, visibleToasts).reverse();
++    if (expand || expanded) {
++        const shown = filteredToasts.filter(shows);
++        // A stack that a mouse opens has the newest in front, which stays there.
++        if (expand || places.size > 0) shown.reverse();
 +        nextPlace = keepPlaces(places, shown.map((toast)=>toast.id), Object.fromEntries(heights.map(({ toastId, height })=>[
 +                toastId,
 +                height
 +            ])), gap);
 +    } else places.clear();
-     const [expanded, setExpanded] = React.useState(false);
      const [interacting, setInteracting] = React.useState(false);
      const [actualTheme, setActualTheme] = React.useState(theme !== 'system' ? theme : typeof window !== 'undefined' ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' : 'light');
-@@ -1231,7 +1270,9 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+     const listRef = React.useRef(null);
+@@ -1195,7 +1254,10 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+                     setExpanded(false);
+                 }
+             },
+-            onDragEnd: ()=>setExpanded(false),
++            onDragEnd: ()=>{
++                setExpanded(false);
++                letGo();
++            },
+             onPointerDown: (event)=>{
+                 const isNotDismissible = event.target instanceof HTMLElement && event.target.dataset.dismissible === 'false';
+                 if (isNotDismissible) return;
+@@ -1231,7 +1293,12 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
                  expandByDefault: expand,
                  gap: gap,
                  expanded: expanded,
 -                swipeDirections: props.swipeDirections
 +                swipeDirections: props.swipeDirections,
 +                // Undefined for one too many, which fades where it is.
-+                place: index < visibleToasts ? places.get(toast.id) ?? nextPlace : undefined
++                place: shows(toast, index) ? places.get(toast.id) ?? nextPlace : undefined,
++                held: toast.id === held,
++                hold: hold,
++                letGo: letGo
              });
          }));
      })));

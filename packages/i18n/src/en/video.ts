@@ -157,6 +157,7 @@ export default {
     removedWatchLater: "Removed from watch later",
   },
   playlist: {
+    toList: "All playlists",
     title: "Playlist",
     libraryTitle: "Playlists",
     libraryHint: "Use “Save” on any video to gather your favourites into a playlist!",

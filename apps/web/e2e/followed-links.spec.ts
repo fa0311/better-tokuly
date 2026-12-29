@@ -41,7 +41,7 @@ async function openForm(page: Page, group: string, kind: "studyRoom" | "party"):
   return form;
 }
 
-const question = (page: Page) => page.getByRole("dialog", { name: "書きかけのまま閉じる？" });
+const question = (page: Page) => page.getByRole("dialog", { name: "とちゅうのまま閉じる？" });
 
 test("a notification's link closes the form over the page: the same page, another group's, the settings", async ({
   page,
@@ -82,7 +82,7 @@ test("over typed words a form of no page is asked about on the link's page, and 
 
   await tapNotification(page, "/notifications");
   await expect(page).toHaveURL(/\/notifications$/);
-  await question(page).getByRole("button", { name: "書いたものを消して閉じる" }).click();
+  await question(page).getByRole("button", { name: "消して閉じる" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/notifications$/);
 });
@@ -103,7 +103,7 @@ test("over typed words a page's own dialog is asked about before the page is lef
   await expect(page).toHaveURL(/\/circles$/);
 
   await tapNotification(page, "/settings");
-  await question(page).getByRole("button", { name: "書いたものを消して閉じる" }).click();
+  await question(page).getByRole("button", { name: "消して閉じる" }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
@@ -130,7 +130,7 @@ test("a link pressed inside a sheet closes it; over words typed in the sheet it 
   await expect(page).toHaveURL(new RegExp(`/chat/${group}`));
 
   await member.click();
-  await question(page).getByRole("button", { name: "書いたものを消して閉じる" }).click();
+  await question(page).getByRole("button", { name: "消して閉じる" }).click();
   await expect(page).toHaveURL(/\/u\//);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goBack();
@@ -201,7 +201,7 @@ test("a link opened in a deck's column closes what the column has open, and the 
   await expect(page).toHaveURL(/\/deck$/);
 });
 
-test("a dialog of the live studio with choices not taken over asks by itself, and only once", async ({
+test("a dialog of the live studio asks over choices not taken over, whoever closes it", async ({
   page,
   request,
   me,
@@ -215,18 +215,20 @@ test("a dialog of the live studio with choices not taken over asks by itself, an
   await page.goto("/studio/live/new");
   await page.getByRole("button", { name: "設定", exact: true }).click();
   const settings = page.getByRole("dialog").filter({ has: page.getByTestId("stage-settings") });
-  const game = settings.getByLabel("ゲーム");
-  await game.fill("しりとり");
+  // Chosen, not typed.
+  const adults = settings.getByRole("switch").first();
+  await adults.click();
+  await expect(adults).toBeChecked();
 
   await tapNotification(page, "/studio/live/new#link");
-  const own = page.getByRole("dialog", { name: "保存していない変更があるよ" });
-  await expect(own).toBeVisible();
-  await expect(question(page)).toHaveCount(0);
-  await own.getByRole("button", { name: "つづける" }).click();
-  await expect(own).toBeHidden();
-  await expect(game).toHaveValue("しりとり");
+  await question(page).getByRole("button", { name: "つづける" }).click();
+  await expect(question(page)).toBeHidden();
+  await expect(adults).toBeChecked();
+  await page.keyboard.press("Escape");
+  await question(page).getByRole("button", { name: "つづける" }).click();
+  await expect(adults).toBeChecked();
 
   await tapNotification(page, "/studio/live/new#again");
-  await own.getByRole("button", { name: "やめる" }).click();
+  await question(page).getByRole("button", { name: "消して閉じる" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });

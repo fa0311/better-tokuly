@@ -270,18 +270,23 @@ started() {
   done
 }
 # One process per running emulator stops it once nobody has held its lock for a while; it ends with
-# the emulator. Started at boot, and by `use` for one that runs without.
+# the emulator. Started at boot, and by `use` for one that runs without. It runs from the main checkout (the
+# first of `git worktree list`): the work tree that needed the emulator is often removed before it is idle.
 watch_idle() {
+  local tools
   (exec 6<>"$PID.watch"; flock -s -n 6) || return 0
+  tools=$(git -C "${SELF%/*}" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p' || true)/tools
+  [ -x "$tools/agent/android.sh" ] && [ -x "$tools/dev/detached" ] || tools=${SELF%/agent/*}
   # The locks are let go in a step of their own: with `exec <command> 9>&-` bash 3.2 hands a copy down.
-  (exec 7>&- 8>&- 9>&- && cd / && exec "${SELF%/*}/../dev/detached" "$SELF" stop-when-idle "$N" >>"$D/logs/emulator-idle.log" 2>&1 </dev/null) &
+  (exec 7>&- 8>&- 9>&- && cd / && exec "$tools/dev/detached" "$tools/agent/android.sh" stop-when-idle "$N" >>"$D/logs/emulator-idle.log" 2>&1 </dev/null) &
 }
 stop_when_idle() {
   local limit=$((${TOKULY_EMULATOR_IDLE_MIN:-20} * 60)) idle=0 look=15 seen='' now
   exec 6<>"$PID.watch"; flock -n 6 || return 0
   exec 9<>"$LOCK"
   while running; do
-    sleep "$look"
+    # Without the locks: killed in the middle, the watcher takes its own with it, and the next `use` starts another.
+    sleep "$look" 6>&- 9>&-
     # A hold that came and went between two looks left its line.
     now=$(cat "$LOCK"; stat -c %Y "$LOCK" 2>/dev/null || stat -f %m "$LOCK")
     if [ "$now" != "$seen" ]; then seen=$now idle=0; continue; fi

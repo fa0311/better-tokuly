@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { type ComponentProps, type ReactNode, useRef } from "react";
 import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
-import { leftToAbove, useBackToClose } from "#/lib/overlay-history";
+import { useBackToClose } from "#/lib/overlay-history";
 import { useTranslation } from "#/lib/use-translation";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "./sheet";
 
@@ -23,8 +23,6 @@ export interface DialogProps {
    * leave it open, and it has no close control. The code still closes it.
    */
   dismissible?: boolean;
-  /** Its `onOpenChange(false)` asks about unsent words by itself: a followed link does not ask as well. */
-  asksItself?: boolean;
   /** The page's address asks for it (`?panel=`): a followed link to that address leaves it open. */
   named?: boolean;
   /** Where the focus goes once it closes (Base UI's `finalFocus`); default: back where it came from. */
@@ -43,7 +41,7 @@ const footerClass = "flex justify-end gap-2 px-6 pb-6 pb-safe";
 /**
  * A modal. On phones it is a `Sheet` from the bottom (dragging it down closes it); on wider screens a
  * centred card, in the form it opened in until it closes (`useWideWhileOpen`). Outside taps,
- * Escape, back and the close control close it.
+ * Escape, back and the close control close it, and ask first over something unsent (`UnsentChoices`).
  */
 export function Dialog(props: DialogProps) {
   return useWideWhileOpen(props.open) ? <CentredDialog {...props} /> : <DialogSheet {...props} />;
@@ -59,7 +57,6 @@ function DialogSheet({
   foot,
   className,
   dismissible = true,
-  asksItself,
   named,
   finalFocus,
   layer,
@@ -70,7 +67,6 @@ function DialogSheet({
       open={open}
       onOpenChange={onOpenChange}
       dismissible={dismissible}
-      asksItself={asksItself}
       named={named}
       finalFocus={finalFocus}
       layer={layer}
@@ -106,16 +102,14 @@ function CentredDialog({
   foot,
   className,
   dismissible = true,
-  asksItself,
   named,
   finalFocus,
   layer,
 }: DialogProps) {
   const { t } = useTranslation("common");
   const card = useRef<HTMLDivElement>(null);
-  const isOwnEscape = useBackToClose(open, () => onOpenChange(false), {
+  const stays = useBackToClose(open, () => onOpenChange(false), {
     dismissible,
-    asksItself,
     named,
     element: card,
   });
@@ -127,7 +121,7 @@ function CentredDialog({
           details.cancel();
           return;
         }
-        if (!next && leftToAbove(details, isOwnEscape)) return;
+        if (!next && stays(details)) return;
         onOpenChange(next);
       }}
       disablePointerDismissal={!dismissible}
@@ -210,7 +204,7 @@ export function Modal({
 }: ModalProps) {
   const wide = useWideWhileOpen(open);
   const card = useRef<HTMLDivElement>(null);
-  const isOwnEscape = useBackToClose(open && wide, () => onOpenChange(false), { element: card });
+  const stays = useBackToClose(open && wide, () => onOpenChange(false), { element: card });
   if (!wide) {
     return (
       <Sheet
@@ -229,7 +223,7 @@ export function Modal({
     <BaseDialog.Root
       open={open}
       onOpenChange={(next, details) => {
-        if (next || !leftToAbove(details, isOwnEscape)) onOpenChange(next);
+        if (next || !stays(details)) onOpenChange(next);
       }}
     >
       <BaseDialog.Portal>

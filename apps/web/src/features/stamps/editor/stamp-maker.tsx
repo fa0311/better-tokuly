@@ -110,7 +110,8 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => !busy && onOpenChange(next)}
+      onOpenChange={onOpenChange}
+      dismissible={!busy}
       title={
         step === "pick" ? t("editor.pickTitle") : step === "edit" ? t("editor.editTitle") : title
       }

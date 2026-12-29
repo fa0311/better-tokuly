@@ -186,8 +186,14 @@ test("signing out while the server cannot be reached is done here, and there at 
   const me = await createAccount(request, "away");
   const kept = await signedInForLong(page, request, me);
   const before = await sessionsOf(request, me);
-  await page.route("**/SignOut", (route) => route.abort());
+  let refused = 0;
+  await page.route("**/SignOut", (route) => {
+    refused++;
+    return route.abort();
+  });
   await page.getByRole("button", { name: "ログアウト" }).click();
+  // Signed out, the studio starts anew by itself, and tries once more to say so.
+  await expect.poll(() => refused).toBe(2);
   await expect(page.getByRole("button", { name: "ブラウザでログイン" })).toBeVisible();
   expect(await sessionsOf(request, me)).toBe(before);
 

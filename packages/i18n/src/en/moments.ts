@@ -1,5 +1,6 @@
 export default {
   title: "Moments",
+  toMoments: "To Moments",
   composer: {
     loading: "Checking today's prompt…",
     retry: "Try again",

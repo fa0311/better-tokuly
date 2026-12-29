@@ -12,6 +12,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { PaneSpinner } from "#/components/ui/spinner";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { ActionIcon } from "#/features/engagement";
 import { PickPlaceDialog } from "#/features/places/find-place";
 import { useKnownPosition } from "#/features/places/known-position";
@@ -83,6 +84,8 @@ export function LocationShareDialog({
         submitProps={{ icon: <Send className="size-4" /> }}
         formClassName="flex flex-col gap-3"
       >
+        {/* A place that was looked for is as much work as a name typed; a map only moved is not. */}
+        <UnsentChoices changed={found !== undefined} />
         <div className="relative h-64 overflow-hidden rounded-card border-2 border-line bg-surface-2">
           {open && (
             <Suspense fallback={<PaneSpinner />}>

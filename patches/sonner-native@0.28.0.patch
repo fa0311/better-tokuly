@@ -206,10 +206,104 @@ index 96acc9ca862176bb6b811fa0d9722d8eed5d5444..73bd0d740cecbf92f5fc61c96b9f9ae7
  // A labeled action/cancel button rendered from a ToastAction.
  export const ToastButton = ({
 diff --git a/lib/module/toast-store.js b/lib/module/toast-store.js
-index 182712df010173c4dda0cf90a4a23c8007b49fef..4ff07494757991f10c1ab1ac37b325e2b41ae7f9 100644
+index 182712df010173c4dda0cf90a4a23c8007b49fef..86c5ff8304c0ff46a7e26ac580c645ef36884328 100644
 --- a/lib/module/toast-store.js
 +++ b/lib/module/toast-store.js
-@@ -618,8 +618,17 @@ class ToastStore {
+@@ -20,6 +20,9 @@ export const channelOf = toast => toast.toasterId ?? DEFAULT_CHANNEL;
+ // notifies.
+ export const getChannelExpanded = (state, channel = DEFAULT_CHANNEL) => state.isExpanded[channel] ?? false;
+ export const getChannelOverlay = (state, channel = DEFAULT_CHANNEL) => state.shouldShowOverlay[channel] ?? false;
++// How long after the finger is up its press may still come.
++const PRESS_FOLLOWS = 100;
++
+ class ToastStore {
+   state = {
+     toasts: [],
+@@ -40,6 +43,8 @@ class ToastStore {
+   warnedUnmountedChannels = new Set();
+   clearChannelTimeouts = {};
+   collapseCooldowns = new Set();
++  // The toasts under a finger, and those just let go of, with what ends that.
++  held = new Map();
+   collapseCooldownTimeouts = {};
+   subscribe = callback => {
+     this.subscribers.add(callback);
+@@ -279,7 +284,36 @@ class ToastStore {
+       delete this.state.toastTimers[id];
+     }
+   };
+-  pauseTimer = id => {
++  // A finger is on this toast: it stays, whatever comes.
++  hold = (id) => {
++    clearTimeout(this.held.get(id));
++    this.held.set(id, undefined);
++    this.pauseTimer(id);
++  };
++
++  // The finger is up. A press of its button comes a moment later, and still finds it.
++  letGo = (id) => {
++    this.resumeTimer(id);
++    if (!this.held.has(id)) return;
++    clearTimeout(this.held.get(id));
++    this.held.set(
++      id,
++      setTimeout(() => {
++        this.held.delete(id);
++        const toast = this.state.toastsById.get(id);
++        if (!toast) return;
++        const channel = channelOf(toast);
++        const { visibleToasts = toastDefaultValues.visibleToasts } =
++          this.configFor(channel);
++        const over = this.state.toasts
++          .filter((each) => channelOf(each) === channel)
++          .slice(0, -visibleToasts);
++        if (over.includes(toast)) this.dismissToast(id, 'onAutoClose');
++      }, PRESS_FOLLOWS)
++    );
++  };
++
++  pauseTimer = (id) => {
+     const timer = this.state.toastTimers[id];
+     if (timer && !timer.isPaused) {
+       clearTimeout(timer.timeout);
+@@ -433,17 +467,16 @@ class ToastStore {
+       // Trim within the channel only — a busy root Toaster must not evict
+       // toasts belonging to a sheet Toaster.
+       const channelToasts = newToasts.filter(toast => channelOf(toast) === channel);
+-      if (channelToasts.length > visibleToasts) {
+-        const removedToast = channelToasts[0];
+-        if (removedToast) {
+-          newToasts.splice(newToasts.indexOf(removedToast), 1);
+-          this.clearTimer(removedToast.id);
+-          newIndex.delete(removedToast.id);
+-          delete newToastRefs[removedToast.id];
+-          if (removedToast.id in updatedHeights) {
+-            delete updatedHeights[removedToast.id];
+-            heightsChanged = true;
+-          }
++      // The oldest goes, but not from under a finger: then once that is up (letGo).
++      for (const removedToast of channelToasts.slice(0, -visibleToasts)) {
++        if (this.held.has(removedToast.id)) continue;
++        newToasts.splice(newToasts.indexOf(removedToast), 1);
++        this.clearTimer(removedToast.id);
++        newIndex.delete(removedToast.id);
++        delete newToastRefs[removedToast.id];
++        if (removedToast.id in updatedHeights) {
++          delete updatedHeights[removedToast.id];
++          heightsChanged = true;
+         }
+       }
+       this.state = {
+@@ -508,6 +541,8 @@ class ToastStore {
+ 
+     // Clear timer for this specific toast
+     this.clearTimer(id);
++    clearTimeout(this.held.get(id));
++    this.held.delete(id);
+     const toastForCallback = this.state.toastsById.get(id);
+     const filteredToasts = this.state.toasts.filter(currentToast => currentToast.id !== id);
+ 
+@@ -618,8 +653,17 @@ class ToastStore {
          [channel]: true
        }
      };
@@ -294,7 +388,7 @@ index 8150319a65222f3866646a1b44ea2aacf668f9eb..db406e00c702ade01529acd1f29508a9
            exiting: exiting,
            children: [backgroundComponent, /*#__PURE__*/_jsx(ToastContent, {
 diff --git a/lib/module/toaster.js b/lib/module/toaster.js
-index d7bfa66ecff3c396eddcc216e391f9bebb3c8769..eafe6475a14038eaab91b05db7c40ab10a4a97cd 100644
+index d7bfa66ecff3c396eddcc216e391f9bebb3c8769..fbd36f8847cc55783648890f3b3435a629a9d8fc 100644
 --- a/lib/module/toaster.js
 +++ b/lib/module/toaster.js
 @@ -5,7 +5,7 @@ import { Platform } from 'react-native';
@@ -306,35 +400,49 @@ index d7bfa66ecff3c396eddcc216e391f9bebb3c8769..eafe6475a14038eaab91b05db7c40ab1
  import { Positioner } from "./positioner.js";
  import { Toast } from "./toast.js";
  import { channelOf, DEFAULT_CHANNEL, getChannelExpanded, getChannelOverlay, toastStore } from "./toast-store.js";
-@@ -114,6 +114,7 @@ const ToasterUI = ({
+@@ -114,6 +114,8 @@ const ToasterUI = ({
    autoWiggleOnUpdate,
    richColors,
    enableStacking = toastDefaultValues.enableStacking,
 +  onEnd,
++  screen,
    animation,
    ToastWrapper,
    positionerStyle,
-@@ -217,6 +218,19 @@ const ToasterUI = ({
+@@ -217,6 +219,32 @@ const ToasterUI = ({
      }
      return data;
    }, [positionsCache, toasts, position, enableStacking]);
 +  const [places] = React.useState(() => new Map());
 +  let nextPlace;
-+  if (enableStacking) places.clear();
-+  else
++  if (enableStacking && !isExpanded) places.clear();
++  else {
++    const ids = toasts.map((toast) => toast.id);
++    // A stack that is pulled open has the newest in front, which stays there.
++    if (enableStacking && places.size === 0) ids.reverse();
 +    nextPlace = keepPlaces(
 +      places,
-+      toasts.map((toast) => toast.id),
++      ids,
 +      toastHeights,
 +      gap ?? toastDefaultValues.gap
 +    );
++  }
 +  const end = nextPlace ?? 0;
 +  React.useEffect(() => onEnd?.(end), [onEnd, end]);
++
++  // Pulled open on one screen, it is closed on the next.
++  React.useEffect(
++    () => () => {
++      if (getChannelExpanded(toastStore.getSnapshot(), channel))
++        toastStore.collapse(channel);
++    },
++    [channel, screen, enableStacking]
++  );
 +
    return /*#__PURE__*/_jsx(ToastContext.Provider, {
      value: value,
      children: /*#__PURE__*/_jsx(DynamicToastContext.Provider, {
-@@ -244,7 +258,8 @@ const ToasterUI = ({
+@@ -244,7 +272,8 @@ const ToasterUI = ({
                index: index,
                ref: toastStore.getToastRef(toastToRender.id),
                numberOfToasts: toastsForPosition.length,
@@ -408,10 +516,15 @@ index aa468ebab291c26fcf91b91ade525847bba40fac..530df09ef1ccd546e7fc7923f194c687
  //# sourceMappingURL=use-toast-position.js.map
 \ No newline at end of file
 diff --git a/lib/module/use-toast-swipe.js b/lib/module/use-toast-swipe.js
-index f28393e162ff42c1674682daa96c42315f769572..386f69e018fbdcf4b94ff181b59d34f3638a49fa 100644
+index f28393e162ff42c1674682daa96c42315f769572..956fc1ea5da83e45256a0646865d9de170e16370 100644
 --- a/lib/module/use-toast-swipe.js
 +++ b/lib/module/use-toast-swipe.js
-@@ -45,10 +45,8 @@ export const useToastSwipeProps = ({
+@@ -41,14 +41,12 @@ export const useToastSwipeProps = ({
+   }, [onDismiss, id]);
+   const onSwipeBegin = React.useCallback(() => {
+     isDragging.current = true;
+-    toastStore.pauseTimer(id);
++    toastStore.hold(id);
    }, [id]);
    const onSwipeFinalize = React.useCallback(() => {
      isDragging.current = false;
@@ -419,7 +532,7 @@ index f28393e162ff42c1674682daa96c42315f769572..386f69e018fbdcf4b94ff181b59d34f3
 -      toastStore.resumeTimer(id);
 -    }
 -  }, [id, isExpanded]);
-+    toastStore.resumeTimer(id);
++    toastStore.letGo(id);
 +  }, [id]);
    const onSwipePress = React.useCallback(({
      x
@@ -465,15 +578,17 @@ index f28393e162ff42c1674682daa96c42315f769572..386f69e018fbdcf4b94ff181b59d34f3
  //# sourceMappingURL=use-toast-swipe.js.map
 \ No newline at end of file
 diff --git a/lib/typescript/src/types.d.ts b/lib/typescript/src/types.d.ts
-index 5a97daf39ac3d0539c858da77d93b2bdbb989e7a..369ad343a233660f6e386031695877c8fd0fab49 100644
+index 5a97daf39ac3d0539c858da77d93b2bdbb989e7a..758afe0ae0830f4019946d6624c98efe86598d5c 100644
 --- a/lib/typescript/src/types.d.ts
 +++ b/lib/typescript/src/types.d.ts
-@@ -155,6 +155,8 @@ export type ToasterProps = Omit<StyleProps, 'style'> & {
+@@ -155,6 +155,10 @@ export type ToasterProps = Omit<StyleProps, 'style'> & {
      swipeDirections?: SwipeDirection[];
      pauseWhenPageIsHidden?: boolean;
      enableStacking?: boolean;
 +    /** Hears how far down the toasts reach that stand one under the other (0: none, or they are stacked). */
 +    onEnd?: (end: number) => void;
++    /** What the toasts are over: a stack that was pulled open closes when it changes. */
++    screen?: string;
      animation?: ToastAnimation;
      ToasterOverlayWrapper?: React.ComponentType<{
          children: React.ReactNode;
@@ -725,10 +840,105 @@ index 4f10c1799b6b5db973e658c81f062305f30fbb5c..089e18e7efb65d4f9082c1a4a9d2b99b
  import type { ToastAction } from './types';
  
 diff --git a/src/toast-store.ts b/src/toast-store.ts
-index 30587300942d94e7ea9d17e321b0851e14fda17a..ff2b8ac96955e02a063dfd46f7eee6fb2630fbcd 100644
+index 30587300942d94e7ea9d17e321b0851e14fda17a..b5070b96ab5531322216f3dcc7ba2fa03e6676e9 100644
 --- a/src/toast-store.ts
 +++ b/src/toast-store.ts
-@@ -788,8 +788,17 @@ class ToastStore {
+@@ -58,6 +58,9 @@ type ToastStoreConfig = {
+   pauseWhenPageIsHidden?: boolean;
+ };
+ 
++// How long after the finger is up its press may still come.
++const PRESS_FOLLOWS = 100;
++
+ class ToastStore {
+   private state: ToastStoreState = {
+     toasts: [],
+@@ -85,6 +88,11 @@ class ToastStore {
+     ReturnType<typeof setTimeout>
+   > = {};
+   private collapseCooldowns = new Set<string>();
++  // The toasts under a finger, and those just let go of, with what ends that.
++  private held = new Map<
++    string | number,
++    ReturnType<typeof setTimeout> | undefined
++  >();
+   private collapseCooldownTimeouts: Record<
+     string,
+     ReturnType<typeof setTimeout>
+@@ -373,6 +381,35 @@ class ToastStore {
+     }
+   };
+ 
++  // A finger is on this toast: it stays, whatever comes.
++  hold = (id: string | number) => {
++    clearTimeout(this.held.get(id));
++    this.held.set(id, undefined);
++    this.pauseTimer(id);
++  };
++
++  // The finger is up. A press of its button comes a moment later, and still finds it.
++  letGo = (id: string | number) => {
++    this.resumeTimer(id);
++    if (!this.held.has(id)) return;
++    clearTimeout(this.held.get(id));
++    this.held.set(
++      id,
++      setTimeout(() => {
++        this.held.delete(id);
++        const toast = this.state.toastsById.get(id);
++        if (!toast) return;
++        const channel = channelOf(toast);
++        const { visibleToasts = toastDefaultValues.visibleToasts } =
++          this.configFor(channel);
++        const over = this.state.toasts
++          .filter((each) => channelOf(each) === channel)
++          .slice(0, -visibleToasts);
++        if (over.includes(toast)) this.dismissToast(id, 'onAutoClose');
++      }, PRESS_FOLLOWS)
++    );
++  };
++
+   pauseTimer = (id: string | number) => {
+     const timer = this.state.toastTimers[id];
+     if (timer && !timer.isPaused) {
+@@ -571,17 +608,16 @@ class ToastStore {
+       const channelToasts = newToasts.filter(
+         (toast) => channelOf(toast) === channel
+       );
+-      if (channelToasts.length > visibleToasts) {
+-        const removedToast = channelToasts[0];
+-        if (removedToast) {
+-          newToasts.splice(newToasts.indexOf(removedToast), 1);
+-          this.clearTimer(removedToast.id);
+-          newIndex.delete(removedToast.id);
+-          delete newToastRefs[removedToast.id];
+-          if (removedToast.id in updatedHeights) {
+-            delete updatedHeights[removedToast.id];
+-            heightsChanged = true;
+-          }
++      // The oldest goes, but not from under a finger: then once that is up (letGo).
++      for (const removedToast of channelToasts.slice(0, -visibleToasts)) {
++        if (this.held.has(removedToast.id)) continue;
++        newToasts.splice(newToasts.indexOf(removedToast), 1);
++        this.clearTimer(removedToast.id);
++        newIndex.delete(removedToast.id);
++        delete newToastRefs[removedToast.id];
++        if (removedToast.id in updatedHeights) {
++          delete updatedHeights[removedToast.id];
++          heightsChanged = true;
+         }
+       }
+ 
+@@ -655,6 +691,8 @@ class ToastStore {
+ 
+     // Clear timer for this specific toast
+     this.clearTimer(id);
++    clearTimeout(this.held.get(id));
++    this.held.delete(id);
+ 
+     const toastForCallback = this.state.toastsById.get(id);
+ 
+@@ -788,8 +826,17 @@ class ToastStore {
        ...this.state,
        isExpanded: { ...this.state.isExpanded, [channel]: true },
      };
@@ -822,7 +1032,7 @@ index db33b7c98a2013882cc93a0ad55096252bfa65fa..15e45bfe58be79ee5e133601f6754705
                entering={entering}
                exiting={exiting}
 diff --git a/src/toaster.tsx b/src/toaster.tsx
-index 082a93755edccec41d968c30660e5ceb51930834..7802bcd53506f0b98bc0d315be3a4dcf94080900 100644
+index 082a93755edccec41d968c30660e5ceb51930834..1525ff8a900c21f4e83a058938b001e561d61d32 100644
 --- a/src/toaster.tsx
 +++ b/src/toaster.tsx
 @@ -3,7 +3,7 @@ import { Platform } from 'react-native';
@@ -834,35 +1044,49 @@ index 082a93755edccec41d968c30660e5ceb51930834..7802bcd53506f0b98bc0d315be3a4dcf
  import { Positioner } from './positioner';
  import { Toast } from './toast';
  import {
-@@ -167,6 +167,7 @@ const ToasterUI: React.FC<
+@@ -167,6 +167,8 @@ const ToasterUI: React.FC<
    autoWiggleOnUpdate,
    richColors,
    enableStacking = toastDefaultValues.enableStacking,
 +  onEnd,
++  screen,
    animation,
    ToastWrapper,
    positionerStyle,
-@@ -351,6 +352,19 @@ const ToasterUI: React.FC<
+@@ -351,6 +353,32 @@ const ToasterUI: React.FC<
      return data;
    }, [positionsCache, toasts, position, enableStacking]);
  
 +  const [places] = React.useState(() => new Map<string | number, number>());
 +  let nextPlace: number | undefined;
-+  if (enableStacking) places.clear();
-+  else
++  if (enableStacking && !isExpanded) places.clear();
++  else {
++    const ids = toasts.map((toast) => toast.id);
++    // A stack that is pulled open has the newest in front, which stays there.
++    if (enableStacking && places.size === 0) ids.reverse();
 +    nextPlace = keepPlaces(
 +      places,
-+      toasts.map((toast) => toast.id),
++      ids,
 +      toastHeights,
 +      gap ?? toastDefaultValues.gap
 +    );
++  }
 +  const end = nextPlace ?? 0;
 +  React.useEffect(() => onEnd?.(end), [onEnd, end]);
++
++  // Pulled open on one screen, it is closed on the next.
++  React.useEffect(
++    () => () => {
++      if (getChannelExpanded(toastStore.getSnapshot(), channel))
++        toastStore.collapse(channel);
++    },
++    [channel, screen, enableStacking]
++  );
 +
    return (
      <ToastContext.Provider value={value}>
        <DynamicToastContext.Provider value={dynamicValue}>
-@@ -384,6 +398,7 @@ const ToasterUI: React.FC<
+@@ -384,6 +412,7 @@ const ToasterUI: React.FC<
                        ref={toastStore.getToastRef(toastToRender.id)}
                        numberOfToasts={toastsForPosition.length}
                        orderedToastIds={orderedToastIds}
@@ -871,7 +1095,7 @@ index 082a93755edccec41d968c30660e5ceb51930834..7802bcd53506f0b98bc0d315be3a4dcf
                    );
  
 diff --git a/src/types.ts b/src/types.ts
-index 7b14e83f3ff79af4c85e2e1d57c1c839a498ad8d..d17c3be8baf9866a5450a8f1ba7c46bc886b89ac 100644
+index 7b14e83f3ff79af4c85e2e1d57c1c839a498ad8d..69395e9c324332388c92602cf1bb4ba6375bf345 100644
 --- a/src/types.ts
 +++ b/src/types.ts
 @@ -77,6 +77,8 @@ export type ToastProps = StyleProps & {
@@ -891,12 +1115,14 @@ index 7b14e83f3ff79af4c85e2e1d57c1c839a498ad8d..d17c3be8baf9866a5450a8f1ba7c46bc
  > & {
    id?: string | number;
  };
-@@ -205,6 +208,8 @@ export type ToasterProps = Omit<StyleProps, 'style'> & {
+@@ -205,6 +208,10 @@ export type ToasterProps = Omit<StyleProps, 'style'> & {
    swipeDirections?: SwipeDirection[];
    pauseWhenPageIsHidden?: boolean;
    enableStacking?: boolean;
 +  /** Hears how far down the toasts reach that stand one under the other (0: none, or they are stacked). */
 +  onEnd?: (end: number) => void;
++  /** What the toasts are over: a stack that was pulled open closes when it changes. */
++  screen?: string;
    animation?: ToastAnimation;
    ToasterOverlayWrapper?: React.ComponentType<{ children: React.ReactNode }>;
    ToastWrapper?: React.ComponentType<
@@ -975,10 +1201,16 @@ index d602a0928083e1f8cbf9735a3e2929a3f1deec07..dbe3d6aaf0204b9aaa424892b0b1f25a
      numberOfToasts,
      enableStacking,
 diff --git a/src/use-toast-swipe.ts b/src/use-toast-swipe.ts
-index dba5eb495e34c35e0ff653a743fdb25e53f5b023..684cf29a1ed67fda1169749068ce747ef99d30cb 100644
+index dba5eb495e34c35e0ff653a743fdb25e53f5b023..eb897d2e53f9058ae330106cc6e4414dd12a236d 100644
 --- a/src/use-toast-swipe.ts
 +++ b/src/use-toast-swipe.ts
-@@ -56,10 +56,8 @@ export const useToastSwipeProps = ({
+@@ -51,15 +51,13 @@ export const useToastSwipeProps = ({
+ 
+   const onSwipeBegin = React.useCallback(() => {
+     isDragging.current = true;
+-    toastStore.pauseTimer(id);
++    toastStore.hold(id);
+   }, [id]);
  
    const onSwipeFinalize = React.useCallback(() => {
      isDragging.current = false;
@@ -986,7 +1218,7 @@ index dba5eb495e34c35e0ff653a743fdb25e53f5b023..684cf29a1ed67fda1169749068ce747e
 -      toastStore.resumeTimer(id);
 -    }
 -  }, [id, isExpanded]);
-+    toastStore.resumeTimer(id);
++    toastStore.letGo(id);
 +  }, [id]);
  
    const onSwipePress = React.useCallback(

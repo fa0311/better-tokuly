@@ -693,10 +693,15 @@ Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
 A link that is followed (an `<a>` that is pressed, a notification, a path the server handed out: `followLink` of
 `#/lib/followed-link`) closes what lies over the page it opens, and nothing has to be done for it; what the link
-itself opens stays, and so does what waits for its answer. Over words that were typed and not sent it asks
+itself opens stays, and so does what waits for its answer. Over something unsent it asks
 first: what belongs to no page (`OfPage`: the create button's forms, what runs in the background) over the link's page,
-where it stays on a no; what goes with its page before that page is left, and a no stays there. An overlay with a question of
-its own says so (`asksItself`). `e2e/followed-links.spec.ts` checks it.
+where it stays on a no; what goes with its page before that page is left, and a no stays there.
+`e2e/followed-links.spec.ts` checks it.
+**Whoever closes an overlay over something unsent is asked, in one place** (`#/lib/unsent`): by Escape, its X, a press
+outside, back, a drag or a link. Unsent are words typed in it, which are found by themselves (not a search, nor a field
+kept as a draft, `data-kept`), and what was chosen or made in it, which it says with `<UnsentChoices changed>`, as in the
+app. What the code closes, a cancel button beside the one that saves included, closes unasked.
+`e2e/unsent-words.spec.ts` checks it.
 `e2e/overlays.spec.ts` checks each way of closing. The lint rule `apps/web/lint/no-hand-rolled-overlay.grit`
 fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none`) and on `role="dialog"` outside
 `components/ui`. The ringing call is a banner its buttons answer, not an overlay.
@@ -760,9 +765,10 @@ third choice.
   scrolled out from under a toast. **Several stand one under
   the other from the start on a phone, on the web and in the app**, so that each one's own button can be pressed: a
   finger cannot open a stack by resting on it. **A toast keeps its place for as long as it shows**: one that comes
-  takes the first free room, and the others do not close up when one goes, so nothing moves under a finger (the
-  patches of `sonner` and `sonner-native`). They lie behind each other where a sheet or the map's card leaves no room for
-  three (in the app they spread when pulled down) and on wide screens, where they spread when a mouse rests on them. One that
+  takes the first free room, and the others do not close up when one goes, so nothing moves under a finger or in a
+  stack that a mouse holds open; where a fourth takes the oldest's place, one that is pressed or pointed at goes only once that is
+  over (the patches of `sonner` and `sonner-native`). They lie behind each other where a sheet or the map's card leaves no room for
+  three (in the app they spread when pulled down, until the screen changes) and on wide screens, where they spread when a mouse rests on them. One that
   waits behind is no taller than the one in front, so it never sticks out over the header.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
@@ -873,6 +879,8 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - Timelines pull to refresh.
 - A gesture never scrolls or reloads the page behind it, and vertical scrolling keeps working inside a
   horizontal swiper.
+- In the app, a control at the side of the screen that is dragged stands in a `DragArea` (`components/drag-area`):
+  Android would take the drag for its back gesture.
 - Every gesture has a visible control that does the same, and gestures come from the gesture libraries of the
   app, not from hand-written pointer handlers.
 
@@ -1001,6 +1009,8 @@ screens `/share-chat` and `/share-thread` for picking where, and `/stories/new?t
   its height too: the room for its buttons is there from the start, and one that goes leaves its place (`pollRoom`).
 - **A vote is answered in words, in every place alike**, as an answer to a plan is: 投票したよ！, and 投票を取り消したよ when it
   is taken back (`POLLS_ANSWERS`).
+- **A vote refused because the poll is over closes the card**, as the news of its end would: the poll is read again, and
+  closed all the same where it cannot be (`castVote`; each place has its own vote around it).
 - **The card says how it stands** in one line: how many voted, until when, whether several can be chosen, and why there are no
   numbers yet where the place holds them back. Votes come in by themselves. Who voted for what is shown to nobody.
 - **Whoever may end it finds 締め切る on the card**, not in a menu. A place that asks first keeps asking.

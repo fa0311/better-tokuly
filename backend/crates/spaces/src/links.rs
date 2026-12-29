@@ -108,8 +108,7 @@ impl Rooms for SpaceLinks {
         if !inside && space.is_live() && space.listener_count >= self.0.cfg.max_listeners {
             return Err(space_full());
         }
-        let people = space.listener_count + space.speaker_count;
-        Ok(Seen { title: space.title, people, inside })
+        Ok(Seen { title: space.title, people: space.listener_count, inside })
     }
 
     /// They may enter from now on; entering is the room's page's, which connects the sound.

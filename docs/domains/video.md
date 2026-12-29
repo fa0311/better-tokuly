@@ -87,7 +87,9 @@ that `live` and `shorts` build on.
   after they left it to a co-host.
 - Watch parties: host-controlled synchronized playback with party chat, a
   seat limit and guests by link. A party ends when its video's audience
-  narrows, when the host is gone, or after its lifetime.
+  narrows, when the host is gone, or after its lifetime. Its link then says that
+  it is over and names the video to whoever may watch it, and nothing else of
+  the party (`PreviewParty`, `ended`), until the party is deleted a day later.
 - Creator analytics describe an audience only above a minimum number of
   distinct viewers, so reports cannot be compared to expose one person.
 - Locked accounts and audiences follow [Audiences](#audiences) below.

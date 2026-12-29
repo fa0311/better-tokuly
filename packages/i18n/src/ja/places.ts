@@ -1,5 +1,6 @@
 export default {
   title: "場所",
+  toList: "場所の一覧へ",
   tile: "場所",
   tabs: { mine: "じぶんの場所", saved: "お気に入り", search: "さがす" },
   actions: { checkInHere: "ここでチェックイン", checkIn: "チェックイン", add: "場所を追加" },

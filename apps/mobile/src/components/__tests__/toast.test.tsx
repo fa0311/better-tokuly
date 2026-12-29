@@ -174,6 +174,40 @@ describe("where toasts are drawn", () => {
   });
 });
 
+describe("a fourth toast", () => {
+  const { toastStore } = jest.requireActual<{
+    toastStore: {
+      addToast(toast: { id: string; title: string }): void;
+      hold(id: string): void;
+      letGo(id: string): void;
+      getSnapshot(): { toasts: { id: string }[] };
+    };
+  }>("../../../node_modules/sonner-native/lib/module/toast-store.js");
+  const up = () => toastStore.getSnapshot().toasts.map(({ id }) => id);
+
+  it("takes the place of the oldest, which goes only once no finger is on it", () => {
+    jest.useFakeTimers();
+    for (const id of ["a", "b", "c", "d"]) toastStore.addToast({ id, title: id });
+    expect(up()).toEqual(["b", "c", "d"]);
+    toastStore.hold("b");
+    toastStore.addToast({ id: "e", title: "e" });
+    expect(up()).toEqual(["b", "c", "d", "e"]);
+    toastStore.addToast({ id: "f", title: "f" });
+    expect(up()).toEqual(["b", "d", "e", "f"]);
+    // The press of its button comes just after the finger is up.
+    toastStore.letGo("b");
+    expect(up()).toContain("b");
+    jest.advanceTimersByTime(100);
+    expect(up()).toEqual(["d", "e", "f"]);
+    // One that is not too many stays when it is let go of.
+    toastStore.hold("d");
+    toastStore.letGo("d");
+    jest.advanceTimersByTime(100);
+    expect(up()).toEqual(["d", "e", "f"]);
+    jest.useRealTimers();
+  });
+});
+
 describe("the place of a toast", () => {
   const { keepPlaces } = jest.requireActual<{
     keepPlaces(

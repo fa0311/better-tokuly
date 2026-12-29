@@ -15,7 +15,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => ({}),
-  router: { push: jest.fn(), back: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   Stack: { Screen: () => null },
 }));
 jest.mock("expo-video", () => {
@@ -106,10 +106,12 @@ describe("a clip", () => {
     });
   });
 
-  it("says so when the clip is gone", async () => {
+  it("says so when the clip is gone, and leads to live", async () => {
     serve({ clip: null });
     await show();
     expect(await screen.findByTestId("gone")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByText("ライブ一覧へ"));
+    expect(router.replace).toHaveBeenCalledWith("/live");
   });
 
   it("is renamed; a title that is refused stays to be mended", async () => {

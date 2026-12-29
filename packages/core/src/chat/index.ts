@@ -174,7 +174,7 @@ export {
 } from "./person";
 export { keepAnswered, keepPersonas, type Personas, personasQuery } from "./personas";
 export { pinnedQuery } from "./pins";
-export { pollOfMessage } from "./poll-view";
+export { pollOfMessage, voteInMessage } from "./poll-view";
 export {
   afterPosting,
   groupAsSender,

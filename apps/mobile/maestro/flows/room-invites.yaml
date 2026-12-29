@@ -99,9 +99,9 @@ env:
 - extendedWaitUntil:
     visible: { id: "invite-code" }
     timeout: 15000
-- scrollUntilVisible:
-    element: { id: "${'invite-friend-' + output.friend}" }
-    centerElement: true
+- runFlow:
+    file: ../subflows/scroll-to.yaml
+    env: { ID: "${'invite-friend-' + output.friend}" }
 - tapOn: { id: "${'invite-friend-' + output.friend}" }
 - waitForAnimationToEnd
 - takeScreenshot: room-invites-08-community-sheet
@@ -126,9 +126,9 @@ env:
 - extendedWaitUntil:
     visible: { id: "invite-qr" }
     timeout: 15000
-- scrollUntilVisible:
-    element: { id: "${'invite-friend-' + output.friend}" }
-    centerElement: true
+- runFlow:
+    file: ../subflows/scroll-to.yaml
+    env: { ID: "${'invite-friend-' + output.friend}" }
 - tapOn: { id: "${'invite-friend-' + output.friend}" }
 - waitForAnimationToEnd
 - takeScreenshot: room-invites-09-hangout
@@ -152,9 +152,9 @@ env:
 - extendedWaitUntil:
     visible: { id: "invite-qr" }
     timeout: 15000
-- scrollUntilVisible:
-    element: { id: "${'invite-friend-' + output.friend}" }
-    centerElement: true
+- runFlow:
+    file: ../subflows/scroll-to.yaml
+    env: { ID: "${'invite-friend-' + output.friend}" }
 - tapOn: { id: "${'invite-friend-' + output.friend}" }
 - tapOn: { id: "invite-send" }
 - extendedWaitUntil:
@@ -176,9 +176,9 @@ env:
 - extendedWaitUntil:
     visible: { id: "invite-qr" }
     timeout: 15000
-- scrollUntilVisible:
-    element: { id: "${'invite-friend-' + output.friend}" }
-    centerElement: true
+- runFlow:
+    file: ../subflows/scroll-to.yaml
+    env: { ID: "${'invite-friend-' + output.friend}" }
 - tapOn: { id: "${'invite-friend-' + output.friend}" }
 - tapOn: { id: "invite-send" }
 - extendedWaitUntil:

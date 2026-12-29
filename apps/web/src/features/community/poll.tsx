@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
-import { endsPoll, patchThread, pollOfThread } from "@tokuly/core/community";
+import { endsPoll, patchThread, pollOfThread, voteInThread } from "@tokuly/core/community";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -44,8 +44,9 @@ export function ThreadPoll({
         vote={
           canVote
             ? async (choices) => {
-                const optionIds = choices.flatMap((index) => poll.options[index]?.id ?? []);
-                store((await boardClient().votePoll({ threadId: thread.id, optionIds })).poll);
+                const answer = await voteInThread(boardClient(), thread.id, poll, choices);
+                store(answer.poll);
+                if (answer.refused) throw answer.refused;
               }
             : undefined
         }

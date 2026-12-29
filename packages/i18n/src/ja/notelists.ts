@@ -2,6 +2,7 @@
 export default {
   tile: "リスト",
   lists: {
+    toList: "リスト一覧へ",
     title: "リスト",
     lead: "気になる人をまとめて、その人たちだけのタイムラインを作ろう！ フォローしてなくても入れられるよ。",
     tabs: { mine: "マイリスト", followed: "フォロー中", containing: "入ってるリスト" },
@@ -76,6 +77,7 @@ export default {
     noPublicLists: "公開しているリストはまだないよ",
   },
   antennas: {
+    toList: "アンテナ一覧へ",
     title: "アンテナ",
     lead: "キーワードを登録すると、新しいノートの中から見つけて集めてくれるよ！ 最大{{count}}個まで。",
     create: "アンテナを作ろう！",

@@ -31,6 +31,7 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Slider } from "#/components/ui/slider";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { SwitchRow } from "#/components/ui/switch";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -165,6 +166,7 @@ export function CutoutEditor({
   const brushing = tool === "erase" || tool === "restore";
   return (
     <div className="flex flex-col gap-3">
+      <UnsentChoices changed={state.canUndo} />
       {/* As large as the sheet allows while every control below still fits without scrolling. */}
       <div
         className="relative mx-auto w-full"

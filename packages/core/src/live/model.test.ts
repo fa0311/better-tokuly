@@ -13,6 +13,7 @@ import {
   exactCoins,
   giftAttempt,
   giftCoins,
+  giftMessage,
   giftRefused,
   maskSecret,
   maskUrl,
@@ -63,6 +64,19 @@ describe("gift tiers", () => {
     expect(exactCoins(12_345_678_901_234_567_890n, "en")).toBe("12,345,678,901,234,567,890");
     expect(exactCoins(12_345_678_901_234_567_890n, "ja")).toBe("12,345,678,901,234,567,890");
     expect(exactCoins(-12_345n, "en")).toBe("−12,345");
+  });
+
+  it("counts a message as the server does: an emoji is one letter, blanks around it are none", () => {
+    const tier = create(live.GiftTierSchema, { level: 2, minCoins: 50n, maxMessageLength: 3 });
+    expect(giftMessage(" 👨‍👩‍👧‍👦👍🏽あ ", tier)).toEqual({
+      text: "👨‍👩‍👧‍👦👍🏽あ",
+      length: 3,
+      max: 3,
+      tooLong: false,
+    });
+    expect(giftMessage("ありがとう", tier)).toMatchObject({ text: "ありがとう", tooLong: true });
+    const smallest = create(live.GiftTierSchema, { level: 1, minCoins: 10n, maxMessageLength: 0 });
+    expect(giftMessage("ありがとう", smallest)).toMatchObject({ text: "", tooLong: false });
   });
 
   it("reads typed amounts", () => {

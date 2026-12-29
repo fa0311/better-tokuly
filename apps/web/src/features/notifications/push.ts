@@ -163,6 +163,8 @@ export interface PushOwner {
 
 interface StoredRegistration extends PushOwner {
   endpoint: string;
+  /** The language its notifications are written in. */
+  locale: string;
   at: number;
 }
 
@@ -174,6 +176,7 @@ const StoredRegistrationSchema = v.object({
   userId: v.string(),
   sessionId: v.fallback(v.string(), ""),
   endpoint: v.string(),
+  locale: v.fallback(v.string(), ""),
   at: v.fallback(v.number(), 0),
 });
 
@@ -183,16 +186,22 @@ async function register(
   owner: PushOwner,
 ): Promise<notify.PushDevice | undefined> {
   const keys = subscription.toJSON().keys ?? {};
+  const locale = i18n.language;
   const response = await pushClient().registerDevice({
     token: {
       case: "webPush",
       value: { endpoint: subscription.endpoint, p256dh: keys.p256dh ?? "", auth: keys.auth ?? "" },
     },
     platform: common.Platform.WEB,
-    locale: i18n.language,
+    locale,
     deviceName: deviceName(),
   });
-  const stored: StoredRegistration = { ...owner, endpoint: subscription.endpoint, at: Date.now() };
+  const stored: StoredRegistration = {
+    ...owner,
+    endpoint: subscription.endpoint,
+    locale,
+    at: Date.now(),
+  };
   window.localStorage.setItem(REGISTRATION_KEY, JSON.stringify(stored));
   return response.device;
 }
@@ -232,11 +241,19 @@ export async function disablePush(): Promise<void> {
 
 /**
  * Keeps an existing opt-in working, without ever prompting: run when the app
- * starts. A registration belongs to a session, and subscriptions expire, so
- * for the person who turned push on in this browser it is renewed when the
- * session or the subscription changed, or once a day.
+ * starts and when its language is changed. A registration belongs to a session, and subscriptions
+ * expire, so for the person who turned push on in this browser it is renewed when the
+ * session, the subscription or the language changed, or once a day. One at a time: of two
+ * languages chosen one after the other, the last is the one the server is left with.
  */
-export async function refreshPushRegistration(owner: PushOwner): Promise<void> {
+export function refreshPushRegistration(owner: PushOwner): Promise<void> {
+  refreshing = refreshing.then(() => refresh(owner));
+  return refreshing;
+}
+
+let refreshing: Promise<void> = Promise.resolve();
+
+async function refresh(owner: PushOwner): Promise<void> {
   if (!pushSupported() || Notification.permission !== "granted") return;
   const stored = storedRegistration();
   if (!stored || stored.userId !== owner.userId) return;
@@ -245,6 +262,7 @@ export async function refreshPushRegistration(owner: PushOwner): Promise<void> {
     const fresh =
       existing?.endpoint === stored.endpoint &&
       stored.sessionId === owner.sessionId &&
+      stored.locale === i18n.language &&
       Date.now() - stored.at < REFRESH_AFTER_MS;
     if (fresh) return;
     const subscription =

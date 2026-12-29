@@ -4,6 +4,7 @@ import { type ComponentType, useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { useTranslation } from "#/lib/use-translation";
 import { kindOf, type MediaRules, toolsFor } from "../rules";
 import { CropTool } from "./crop-tool";
@@ -38,6 +39,8 @@ export function MediaEditor({
   // The surface opens the editor only with something to edit: the first such file is there.
   const [index, setIndex] = useState(() => nextEditable(files, rules, 0));
   const [kept, setKept] = useState<File[]>(() => files.slice(0, index));
+  /** The file being edited has been changed. */
+  const [edited, setEdited] = useState(false);
   const file = files[index];
 
   const finish = (result: File | null) => {
@@ -47,6 +50,7 @@ export function MediaEditor({
     if (next >= files.length) return onDone(done);
     setKept(done);
     setIndex(next);
+    setEdited(false);
   };
 
   return (
@@ -59,11 +63,15 @@ export function MediaEditor({
       }
       className="sm:w-[min(36rem,calc(100vw-2rem))]"
     >
+      {/* Of files edited one after the other, those done count too. */}
+      <UnsentChoices changed={edited || kept.some((each) => !files.includes(each))} />
       {file && (
         <FileEditor
           key={index}
           file={file}
           rules={rules}
+          edited={edited}
+          onEdited={setEdited}
           onDone={finish}
           onKeepRest={
             index + 1 < files.length ? () => onDone([...kept, ...files.slice(index)]) : undefined
@@ -85,11 +93,15 @@ function nextEditable(files: File[], rules: MediaRules, from: number): number {
 function FileEditor({
   file,
   rules,
+  edited,
+  onEdited,
   onDone,
   onKeepRest,
 }: {
   file: File;
   rules: MediaRules;
+  edited: boolean;
+  onEdited(edited: boolean): void;
   onDone(file: File | null): void;
   onKeepRest?: () => void;
 }) {
@@ -97,7 +109,6 @@ function FileEditor({
   const tools = toolsFor(rules, file);
   const video = kindOf(file) === "video";
   const [current, setCurrent] = useState(file);
-  const [edited, setEdited] = useState(false);
   /** A video longer than the surface takes must be trimmed; null until known. */
   const [tooLong, setTooLong] = useState<boolean | null>(
     video && rules.maxVideoSeconds ? null : false,
@@ -138,9 +149,9 @@ function FileEditor({
   const asIs = single && !required;
   const backLabel = asIs ? t("editor.skip") : t("editor.cancel");
   const applied = (result: File) => {
-    setEdited(true);
     if (single) onDone(result);
     else {
+      onEdited(true);
       setCurrent(result);
       setTool(null);
     }
@@ -216,7 +227,7 @@ function FileEditor({
             variant="ghost"
             onClick={() => {
               setCurrent(file);
-              setEdited(false);
+              onEdited(false);
             }}
           >
             {t("editor.reset")}

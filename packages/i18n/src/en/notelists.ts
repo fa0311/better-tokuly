@@ -2,6 +2,7 @@
 export default {
   tile: "Lists",
   lists: {
+    toList: "All lists",
     title: "Lists",
     lead: "Group the people you want to read and get a timeline of just them! You don't have to follow them.",
     tabs: { mine: "My lists", followed: "Following", containing: "Lists I'm on" },
@@ -79,6 +80,7 @@ export default {
     noPublicLists: "No public lists yet",
   },
   antennas: {
+    toList: "All antennas",
     title: "Antennas",
     lead_one: "Save keywords and we'll catch new notes that mention them! Up to {{count}} antenna.",
     lead_other:

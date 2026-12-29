@@ -1,5 +1,5 @@
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { type common, maxItems, notes } from "@tokuly/api";
 import { inParts } from "@tokuly/core/friends";
 import { listKeys } from "@tokuly/core/notes";
@@ -175,7 +175,19 @@ export function ListScreen({ listId }: { listId: string }) {
       }
     >
       {!list ? (
-        <NotRead query={query} loading={<RowsSkeleton />} namespace={LISTS_NS.namespace} />
+        <NotRead
+          query={query}
+          loading={<RowsSkeleton />}
+          namespace={LISTS_NS.namespace}
+          gone={
+            <Link
+              to="/notes/lists"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
+            >
+              {t("lists.toList")}
+            </Link>
+          }
+        />
       ) : (
         <>
           <ListHeader list={list} own={own} />

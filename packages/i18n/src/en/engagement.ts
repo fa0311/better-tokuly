@@ -24,6 +24,7 @@ export default {
       "Custom emoji marked sensitive. People who don't want to see them get them blurred",
   },
   bookmarks: {
+    toSaved: "To Saved",
     tabs: { saved: "Saved", reactions: "Reacted to" },
     save: "Save",
     savedLabel: "Saved (choose a collection)",

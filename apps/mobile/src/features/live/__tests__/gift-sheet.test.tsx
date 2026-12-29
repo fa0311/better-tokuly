@@ -96,6 +96,22 @@ describe("GiftSheet", () => {
     expect(a.sent[2]).toMatchObject({ coins: 10n, message: "" });
   });
 
+  it("says a message is too long before it is sent, counting an emoji as one letter", async () => {
+    const a = account(lostAnswer);
+    signIn(a, "u8");
+    await open();
+    const family = "👨‍👩‍👧‍👦";
+    await fireEvent.changeText(screen.getByTestId("gift-message"), family.repeat(51));
+    expect(screen.getByText("この金額では、メッセージが長すぎるよ")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("gift-next"));
+    expect(screen.queryByTestId("gift-confirm")).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("gift-message"), family.repeat(50));
+    expect(screen.queryByText("この金額では、メッセージが長すぎるよ")).toBeNull();
+    await fireEvent.press(screen.getByTestId("gift-next"));
+    await confirm();
+    expect(a.sent[0]?.message).toBe(family.repeat(50));
+  });
+
   it("shows the amount that is paid exactly, never rounded", async () => {
     const a = account(lostAnswer);
     signIn(a, "u9");

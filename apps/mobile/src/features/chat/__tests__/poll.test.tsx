@@ -1,12 +1,13 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { chat, create, fromDate } from "@tokuly/api";
+import { chat, common, create, fromDate } from "@tokuly/api";
 import { chatKeys, readTimeline, timelineOf } from "@tokuly/core/chat";
 import type { ComponentProps } from "react";
 import { testQueryClient } from "#/testing/query";
 import { MessagePoll } from "../poll";
 
-const mockService = { votePoll: jest.fn(), closePoll: jest.fn() };
+const mockService = { votePoll: jest.fn(), closePoll: jest.fn(), getMessage: jest.fn() };
 jest.mock("#/features/session/as-account", () => ({
   asAccount: (work: (account: unknown) => unknown) => work({ api: { service: () => mockService } }),
 }));
@@ -94,4 +95,18 @@ it("is ended only by who may, and waits while its message is on its way", async 
   await show({ message: { ...message, id: "pending:1" }, mayEnd: true });
   expect(screen.getByTestId("poll-end")).toBeDisabled();
   expect(screen.getByTestId("poll-choice-0")).toBeDisabled();
+});
+
+it("a vote refused because the poll is over closes it, as the news of its end would", async () => {
+  mockService.votePoll.mockRejectedValue(
+    new ConnectError("no", Code.FailedPrecondition, { "x-tokuly-error": "POLL_CLOSED" }),
+  );
+  const over = create(chat.MessageSchema, {
+    ...message,
+    poll: create(common.PollSchema, { ...poll(2, [3, 1]), closed: true }),
+  });
+  mockService.getMessage.mockResolvedValue({ message: over });
+  const held = await show();
+  await fireEvent.press(screen.getByTestId("poll-choice-1"));
+  expect(held()).toEqual(over.poll);
 });

@@ -176,7 +176,7 @@ export default {
   unsent: {
     title: "Close without finishing?",
     discard: "Discard",
-    keep: "Keep writing",
+    keep: "Keep going",
   },
   state: {
     loading: "Loading...",

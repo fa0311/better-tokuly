@@ -1,5 +1,6 @@
 export default {
   title: "Places",
+  toList: "All places",
   tile: "Places",
   tabs: { mine: "My places", saved: "Favourites", search: "Search" },
   actions: { checkInHere: "Check in here", checkIn: "Check in", add: "Add a place" },

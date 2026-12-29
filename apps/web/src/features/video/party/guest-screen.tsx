@@ -118,10 +118,10 @@ export function PartyGuestScreen({ code }: { code: string }) {
   }
 
   const party = preview.data?.party;
-  if (party?.endedAt)
+  if (preview.data?.ended)
     return (
       <main className="grid min-h-dvh place-items-center bg-bg p-4">
-        <PartyEnded />
+        <PartyEnded videoId={preview.data.ended.video?.shortId} />
       </main>
     );
   // The seat of this tab is being taken again: what is under it is not shown for a moment.

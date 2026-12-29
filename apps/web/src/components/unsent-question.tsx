@@ -1,8 +1,8 @@
-import { useUnsent } from "#/lib/followed-link";
+import { useUnsent } from "#/lib/unsent";
 import { useTranslation } from "#/lib/use-translation";
 import { ConfirmDialog } from "./ui/confirm";
 
-/** The question of a followed link before what is over the page closes with unsent words in it. */
+/** The question before what is over the page closes with something unsent in it (`lib/unsent.ts`). */
 export default function UnsentQuestion() {
   const { t } = useTranslation("common");
   const question = useUnsent((state) => state.question);

@@ -109,7 +109,7 @@ export {
   threadChanges,
   threadEditOf,
 } from "./moderate";
-export { pollInput, pollOfThread } from "./poll";
+export { pollInput, pollOfThread, voteInThread } from "./poll";
 export {
   boardOf,
   communityQueries,

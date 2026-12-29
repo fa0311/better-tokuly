@@ -1,7 +1,6 @@
 import type { AnyRouter } from "@tanstack/react-router";
-import { create } from "zustand";
 import { type Overlay, overlaysOpen } from "./overlay-history";
-import { holdsWords } from "./page-held";
+import { askUnsent, holdsUnsent } from "./unsent";
 
 /**
  * A link that is followed shows its page: what lies over that page closes, as in the app
@@ -9,19 +8,10 @@ import { holdsWords } from "./page-held";
  * path the server handed out (`followLink`); a `navigate` of the code is none.
  *
  * - What the link itself opens stays, and so does what waits for an answer (`dismissible: false`).
- * - Over words the person typed and did not send it asks. What belongs to no page is asked about
+ * - Over what the person typed or made and did not send it asks (`lib/unsent.ts`). What belongs to no page is asked about
  *   over the link's page, and stays there if it is kept. What goes with its page is asked about
  *   before the page is left: kept, the link is not followed.
  */
-
-interface Question {
-  discard(): void;
-}
-
-/** The question on the screen (`components/unsent-host.tsx`). */
-export const useUnsent = create<{ question?: Question }>(() => ({}));
-
-const ask = (discard: () => void) => useUnsent.setState({ question: { discard } });
 
 /** What was open as a link was followed, with the address each had then. */
 type Before = { overlay: Overlay; address: string | undefined }[];
@@ -53,10 +43,8 @@ const openNow = (): Before =>
     .filter((overlay) => !overlay.state)
     .map((overlay) => ({ overlay, address: overlay.address }));
 
-function wordsIn(overlay: Overlay): boolean {
-  const element = overlay.element();
-  return overlay.dismissible && element !== null && holdsWords(element);
-}
+const unsentIn = (overlay: Overlay): boolean =>
+  overlay.dismissible && holdsUnsent(overlay.element());
 
 /** Closes what is still open of what was before, the one opened last first. */
 function closeOver(before: Before, here = ""): void {
@@ -73,11 +61,11 @@ function closeOver(before: Before, here = ""): void {
     )
     .map(({ overlay }) => overlay)
     .reverse();
-  const worded = over.filter((overlay) => !overlay.asksItself && wordsIn(overlay));
-  for (const overlay of over) if (!worded.includes(overlay)) overlay.close();
-  if (worded.length > 0)
-    ask(() => {
-      for (const overlay of worded) if (overlay.dismissible) overlay.close();
+  const unsent = over.filter(unsentIn);
+  for (const overlay of over) if (!unsent.includes(overlay)) overlay.close();
+  if (unsent.length > 0)
+    askUnsent(() => {
+      for (const overlay of unsent) if (overlay.dismissible) overlay.close();
     });
 }
 
@@ -92,10 +80,10 @@ function follow(href: string, go: () => void): boolean {
     followed = { href, before, leading: false };
     go();
   };
-  if (leaves && before.some(({ overlay }) => overlay.ofPage && wordsIn(overlay))) {
-    ask(() => {
+  if (leaves && before.some(({ overlay }) => overlay.ofPage && unsentIn(overlay))) {
+    askUnsent(() => {
       // Given up: they are not asked about again where the page stays for another address.
-      for (const { overlay } of before) if (overlay.ofPage && wordsIn(overlay)) overlay.close();
+      for (const { overlay } of before) if (overlay.ofPage && unsentIn(overlay)) overlay.close();
       set();
     });
     return false;

@@ -72,6 +72,7 @@ export {
   type GiftAttempt,
   giftAttempt,
   giftCoins,
+  giftMessage,
   giftRefused,
   maskSecret,
   maskUrl,
@@ -116,7 +117,7 @@ export {
   overlaySettings,
 } from "./overlays";
 export { asPlayer, recordingUrl } from "./player";
-export { pollOfStream } from "./poll";
+export { pollOfStream, voteInStream } from "./poll";
 export { RAID_POLICIES, type RaidPolicyKey, raidPolicyKey } from "./raids";
 export { followStream, reportWatching, type StreamRoomOptions, type WatchingOptions } from "./room";
 export {
