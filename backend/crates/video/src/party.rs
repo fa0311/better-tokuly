@@ -66,6 +66,8 @@ pub struct PartyRow {
     pub code: String,
     pub video_id: Uuid,
     pub playlist_id: Option<Uuid>,
+    /// The group chat it was started from.
+    pub group_id: Option<Uuid>,
     pub allow_guests: bool,
     pub playing: bool,
     pub position_seconds: f64,
@@ -82,7 +84,7 @@ pub struct PartyRow {
 
 macro_rules! party_columns {
     () => {
-        "p.id, p.code, p.video_id, p.playlist_id, p.allow_guests, p.playing, p.position_seconds, p.rate, p.state_at, \
+        "p.id, p.code, p.video_id, p.playlist_id, p.group_id, p.allow_guests, p.playing, p.position_seconds, p.rate, p.state_at, \
          p.state_seq, p.state_by, p.created_by, p.created_at, p.ended_at, p.end_reason"
     };
 }

@@ -346,6 +346,11 @@ test("a study room and a watch party start from a group's page with everybody in
   await form.getByRole("button", { name: "つくって入る" }).click();
   await expect(page).toHaveURL(/\/school\/rooms\/.+/);
   await expect(card(theirs, "study")).toContainText("もくもく", { timeout: 40_000 });
+  // Whoever is in the group finds it on the group's page too, and gets in from there.
+  await theirs.goto(`/chat/${conversation.id}?panel=info`);
+  const rooms = theirs.getByTestId("group-rooms");
+  await expect(rooms.getByTestId("together-study")).toContainText("もくもく");
+  await expect(rooms.getByTestId("together-party")).toHaveCount(0);
 
   await start("party");
   await form.getByRole("searchbox").fill(video.title);
@@ -355,6 +360,26 @@ test("a study room and a watch party start from a group's page with everybody in
   await expect(page.getByTestId("party-room")).toBeVisible();
   // A party is listed for whoever was asked to it, and for nobody else.
   await theirs.reload();
+  await expect(rooms.getByTestId("together-party")).toContainText(video.title);
+  await expect(rooms.getByTestId("group-starts-party")).toBeVisible();
+  await rooms.scrollIntoViewIfNeeded();
+  await theirs.screenshot({ path: testInfo.outputPath("group-page.png") });
+  await theirs.goto("/spaces");
   await expect(card(theirs, "party")).toContainText(video.title);
+  await theirs.goto(`/chat/${conversation.id}?panel=info`);
+  await rooms.getByTestId("together-party").getByTestId("together-join").click();
+  await expect(theirs.getByTestId("party-room")).toBeVisible();
+  // With somebody inside, the one who started it finds it there as well; another group's page has it not.
+  await page.goto(`/chat/${conversation.id}?panel=info`);
+  await expect(page.getByTestId("group-rooms").getByTestId("together-party")).toBeVisible();
+  const other = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name: "べつのグループ", memberIds: [friend.userId] },
+    me,
+  );
+  await page.goto(`/chat/${other.conversation.id}?panel=info`);
+  await expect(page.getByTestId("group-starts-party")).toBeVisible();
+  await expect(page.getByTestId("group-rooms").getByTestId("together-party")).toHaveCount(0);
   await theirs.context().close();
 });

@@ -60,6 +60,7 @@ import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { HeldBack, HeldScope } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import {
   profileHref,
@@ -157,106 +158,112 @@ function Info({
         ) : undefined
       }
     >
-      {group ? (
-        <GroupIdentity conversation={conversation} me={me} />
-      ) : (
-        <PeerIdentity conversation={conversation} myId={me.id} />
-      )}
-
-      {group && <GroupActions conversation={conversation} myId={me.id} />}
-
-      {/* The server cannot search, pin or list what a secret talk says. */}
-      {!isSecret(conversation) && (
-        <View className="flex-row gap-2">
-          <Shortcut
-            testID="info-search"
-            icon={<Search size={20} color={colors.ink} />}
-            label={t("info.search")}
-            onPress={() => openPanel("search")}
-          />
-          <Shortcut
-            testID="info-pins"
-            icon={<Pin size={20} color={colors.ink} />}
-            label={t("info.pins")}
-            onPress={() => openPanel("pins")}
-          />
-          <Shortcut
-            testID="info-media"
-            icon={<Images size={20} color={colors.ink} />}
-            label={t("info.media")}
-            onPress={() => openPanel("media")}
-          />
-        </View>
-      )}
-
-      {accepted && viewer && (
-        <Section>
-          <SwitchRow
-            testID="info-pinned"
-            label={t("info.pinned")}
-            hint={t("info.pinnedHint")}
-            value={viewer.pinned}
-            onChange={(pinned) => void actions.setPinned(conversation, pinned)}
-          />
-          <SwitchRow
-            testID="info-muted"
-            label={t("info.muted")}
-            hint={t("info.mutedHint")}
-            value={isMuted(viewer)}
-            onChange={(muted) =>
-              muted ? setDialog({ type: "mute", conversation }) : void actions.unmute(conversation)
-            }
-          />
-          <SwitchRow
-            testID="info-archived"
-            label={t("info.archived")}
-            hint={t("info.archivedHint")}
-            value={viewer.archived}
-            onChange={(archived) => void actions.setArchived(conversation, archived)}
-          />
-        </Section>
-      )}
-
-      <DisappearingSection conversation={conversation} />
-
-      {accepted && !isAnonymous(conversation) && (
-        <BotInstructionsSection conversation={conversation} />
-      )}
-
-      <AnonymousGroupSettings conversation={conversation} />
-
-      <GroupSettings conversation={conversation} />
-
-      {group && <GroupDoor conversation={conversation} />}
-
-      {group && <Members conversation={conversation} me={me} />}
-
-      <Section>
-        <Row
-          testID="info-hide"
-          leading={<EyeOff size={20} color={colors.ink} />}
-          title={t("menu.hide")}
-          onPress={() => setDialog({ type: "hide", conversation })}
-        />
-        {conversation.ownerCanClose && viewer?.role === chat.MemberRole.OWNER && (
-          <Row
-            testID="info-close"
-            leading={<Trash2 size={20} color={colors.danger} />}
-            title={t("group.close")}
-            danger
-            onPress={() => setDialog({ type: "close", conversation })}
-          />
+      <HeldScope>
+        {group ? (
+          <GroupIdentity conversation={conversation} me={me} />
+        ) : (
+          <PeerIdentity conversation={conversation} myId={me.id} />
         )}
-        {group && (
-          <Row
-            testID="info-leave"
-            leading={<LogOut size={20} color={colors.danger} />}
-            title={t("common:people.leave")}
-            danger
-            onPress={() => setDialog({ type: "leave", conversation })}
-          />
-        )}
-      </Section>
+
+        {group && <GroupActions conversation={conversation} myId={me.id} />}
+
+        <HeldBack className="gap-4">
+          {/* The server cannot search, pin or list what a secret talk says. */}
+          {!isSecret(conversation) && (
+            <View className="flex-row gap-2">
+              <Shortcut
+                testID="info-search"
+                icon={<Search size={20} color={colors.ink} />}
+                label={t("info.search")}
+                onPress={() => openPanel("search")}
+              />
+              <Shortcut
+                testID="info-pins"
+                icon={<Pin size={20} color={colors.ink} />}
+                label={t("info.pins")}
+                onPress={() => openPanel("pins")}
+              />
+              <Shortcut
+                testID="info-media"
+                icon={<Images size={20} color={colors.ink} />}
+                label={t("info.media")}
+                onPress={() => openPanel("media")}
+              />
+            </View>
+          )}
+
+          {accepted && viewer && (
+            <Section>
+              <SwitchRow
+                testID="info-pinned"
+                label={t("info.pinned")}
+                hint={t("info.pinnedHint")}
+                value={viewer.pinned}
+                onChange={(pinned) => void actions.setPinned(conversation, pinned)}
+              />
+              <SwitchRow
+                testID="info-muted"
+                label={t("info.muted")}
+                hint={t("info.mutedHint")}
+                value={isMuted(viewer)}
+                onChange={(muted) =>
+                  muted
+                    ? setDialog({ type: "mute", conversation })
+                    : void actions.unmute(conversation)
+                }
+              />
+              <SwitchRow
+                testID="info-archived"
+                label={t("info.archived")}
+                hint={t("info.archivedHint")}
+                value={viewer.archived}
+                onChange={(archived) => void actions.setArchived(conversation, archived)}
+              />
+            </Section>
+          )}
+
+          <DisappearingSection conversation={conversation} />
+
+          {accepted && !isAnonymous(conversation) && (
+            <BotInstructionsSection conversation={conversation} />
+          )}
+
+          <AnonymousGroupSettings conversation={conversation} />
+
+          <GroupSettings conversation={conversation} />
+
+          {group && <GroupDoor conversation={conversation} />}
+
+          {group && <Members conversation={conversation} me={me} />}
+
+          <Section>
+            <Row
+              testID="info-hide"
+              leading={<EyeOff size={20} color={colors.ink} />}
+              title={t("menu.hide")}
+              onPress={() => setDialog({ type: "hide", conversation })}
+            />
+            {conversation.ownerCanClose && viewer?.role === chat.MemberRole.OWNER && (
+              <Row
+                testID="info-close"
+                leading={<Trash2 size={20} color={colors.danger} />}
+                title={t("group.close")}
+                danger
+                onPress={() => setDialog({ type: "close", conversation })}
+              />
+            )}
+            {group && (
+              <Row
+                testID="info-leave"
+                leading={<LogOut size={20} color={colors.danger} />}
+                title={t("common:people.leave")}
+                danger
+                onPress={() => setDialog({ type: "leave", conversation })}
+              />
+            )}
+          </Section>
+        </HeldBack>
+      </HeldScope>
 
       <ConversationDialogs
         dialog={dialog}

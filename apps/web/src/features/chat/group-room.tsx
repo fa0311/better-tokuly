@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { chat, common } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
+import { startedFrom } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { talkerOf } from "@tokuly/core/voice";
 import { Bell, BellOff, DoorOpen } from "lucide-react";
@@ -8,6 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { MoreButton } from "#/components/ui/more-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -15,9 +17,10 @@ import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { ActionIcon, type ActionRuns, useSubjectMenu } from "#/features/engagement";
-import { useSpacesConfig } from "#/features/spaces/api";
+import { useSpacesConfig, useTogether } from "#/features/spaces/api";
 import { useGroupCalls, useVoiceRoom } from "#/features/spaces/hangout/data";
 import { enterHangout } from "#/features/spaces/session";
+import { TogetherCard } from "#/features/spaces/together";
 import { useVoice, useVoices, voice } from "#/features/voice";
 import { VoiceBar, VoiceEntrance } from "#/features/voice/bar";
 import { VoiceTile } from "#/features/voice/tile";
@@ -37,12 +40,14 @@ const useInRoom = (groupId: string) =>
 
 /**
  * The rooms of the open group: its voice room (たまり場) with who is inside right now, and what is
- * started from it with everyone (`starts`: a watch party, a study room). The way in is `GroupRoomFoot`.
+ * started from it with everyone (`starts`: a watch party, a study room), with those that run now. The
+ * way into the voice room is `GroupRoomFoot`.
  */
 export function GroupRooms({ starts, runs }: { starts: Slot[]; runs: ActionRuns }) {
   const { t } = useTranslation(["spaces", ...namespacesOf(starts.map(({ label }) => label))]);
   const { conversation, me } = useConversationContext();
   const room = useVoiceRoom(conversation.id);
+  const together = useTogether();
   const voices = useVoices("hangout", conversation.id);
   const inside = room.data?.inside.flatMap(({ user }) => user ?? []) ?? [];
   const open = inside.length > 0;
@@ -91,6 +96,13 @@ export function GroupRooms({ starts, runs }: { starts: Slot[]; runs: ActionRuns 
             {room.data.closed && <p className="text-sm font-bold">{t("hangout.shut")}</p>}
           </Card>
         )
+      )}
+      {notRead(together) ? (
+        <NotRead compact query={together} namespace="spaces" loading={<Held />} />
+      ) : (
+        startedFrom(together.data ?? [], conversation.id).map((entry) => (
+          <TogetherCard key={entry.place.id} entry={entry} />
+        ))
       )}
       {starts.map(({ id, label, icon }) => {
         const run = runs[id];

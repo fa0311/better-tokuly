@@ -102,8 +102,8 @@ the code (addresses, RPCs, enums, keys) are older and stay.
   in it asked, in one step; it has no members, roles, invites or mute of its own beside the group's. The one setting
   apart is whether one hears that somebody is in the voice room, since that is not a message.
   - **The group's page is where its rooms are** (`GroupRooms` of `features/chat` in either client): the voice room
-    with who is inside, then what is started from the group. The way into the voice room stands at the foot of the
-    page, where the voice bar takes its place. Every group has them; an anonymous and a secret group have none.
+    with who is inside, then the watch parties and study rooms that run from the group, each with the card it has in
+    ルーム, then what is started from it. The way into the voice room stands at the foot of the page, where the voice bar takes its place. Every group has them; an anonymous and a secret group have none.
   - **Making a たまり場 is making a group**, with the one form of a group (`NewGroupFields`) and what a たまり場 is
     set to chosen beforehand (`newGroupDraft`). The three settings of its owner are switches there and on the group's
     page, from one list (`OWNERS_SWITCHES` of `@tokuly/core/chat/group-form`).
