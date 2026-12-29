@@ -76,7 +76,7 @@ export function NewGroupFields({
         <FieldRow className="flex items-center gap-4">
           <GroupIconPicker
             imageUrl={icon?.url}
-            emoji={emoji}
+            standIn={emoji ? <span className="text-4xl leading-none">{emoji}</span> : undefined}
             onUploaded={(assetId, url) => setIcon({ assetId, url })}
           />
           <div className="flex min-w-0 flex-1 items-end gap-2">

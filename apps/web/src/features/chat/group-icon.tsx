@@ -1,6 +1,6 @@
 import { media } from "@tokuly/api";
 import { Camera, Users } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { usePictureUpload } from "#/components/picture-upload";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { useTranslation } from "#/lib/use-translation";
@@ -19,13 +19,13 @@ const ICON: MediaRules = {
  */
 export function GroupIconPicker({
   imageUrl,
-  emoji,
+  standIn,
   onUploaded,
   disabled,
 }: {
   imageUrl?: string;
-  /** What stands for the group while it has no picture. */
-  emoji?: string;
+  /** What stands for the group while it has no picture (its members' faces, its emoji). */
+  standIn?: ReactNode;
   /** Its promise is the save: the chosen picture stays up until then. */
   onUploaded(assetId: string, previewUrl: string): void | Promise<void>;
   disabled?: boolean;
@@ -61,10 +61,8 @@ export function GroupIconPicker({
       >
         {url ? (
           <img src={url} alt="" className="size-full object-cover" />
-        ) : emoji ? (
-          <span className="text-4xl leading-none">{emoji}</span>
         ) : (
-          <Users className="size-9" />
+          (standIn ?? <Users className="size-9" />)
         )}
         <span className="absolute right-0 bottom-0 grid size-7 place-items-center rounded-tl-xl bg-ink text-surface">
           <Camera className="size-4" />

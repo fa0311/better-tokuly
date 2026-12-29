@@ -62,7 +62,7 @@ import { AnonymousGroupSettings, ShownAs, SilenceDialog } from "./anonymous-grou
 import { chatKeys, conversationClient } from "./api";
 import { InviteBotButton } from "./bot";
 import { BotInstructionsRow } from "./bot-instructions";
-import { ConversationAvatar } from "./conversation-avatar";
+import { ConversationAvatar, GroupFace } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
 import type { ConversationDialog } from "./conversation-dialogs";
 import { putAnswer } from "./conversations";
@@ -286,7 +286,7 @@ function GroupIdentity() {
       {canEdit ? (
         <GroupIconPicker
           imageUrl={conversation.icon?.url}
-          emoji={conversation.emoji}
+          standIn={<GroupFace conversation={conversation} />}
           disabled={saving}
           onUploaded={changeIcon}
         />

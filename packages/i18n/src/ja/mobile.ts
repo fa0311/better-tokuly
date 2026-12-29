@@ -264,7 +264,6 @@ export default {
   },
   spaces: {
     stageEmpty: "ステージにはまだだれもいないよ。ホストがもどるのを待ってるよ…",
-    hangoutMicHint: "入るとマイクがONになるよ。ミュートはいつでもできるよ",
   },
   callScreen: {
     title: "着信",

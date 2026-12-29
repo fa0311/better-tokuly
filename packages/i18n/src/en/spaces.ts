@@ -251,6 +251,7 @@ export default {
     shut: "The moderators closed this room. Nobody can come in for now; the members and messages are as they were.",
     join: "Come in",
     joinFirst: "Be the first in",
+    joinHint: "Your microphone turns on when you go in. You can mute it any time",
     pending: "Invited",
     waiting: "Waiting for an answer",
     insideNow: "Inside right now",

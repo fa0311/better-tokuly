@@ -229,7 +229,7 @@ export function GroupRoomFoot() {
       icon={<DoorOpen className="size-5" />}
       loading={entering}
       disabled={!opens}
-      hint={audioOff ? t("audioOff") : undefined}
+      hint={t(audioOff ? "audioOff" : "hangout.joinHint")}
       onClick={() => void go()}
       data-testid="join-hangout"
     >
