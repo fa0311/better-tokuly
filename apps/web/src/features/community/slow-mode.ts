@@ -1,28 +1,27 @@
+import { type community, errorReason } from "@tokuly/api";
+import { secondsLeft, slowUntil } from "@tokuly/core/community";
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 
-/**
- * Slow mode as this browser knows it: when the person may post in a channel
- * again. The server enforces the rule; this only lets the composer say
- * "wait 24 s" instead of failing.
- */
+/** When the person may post in a channel again, as this browser knows it. */
 const useSlowMode = create<Record<string, number>>(() => ({}));
 
-/** Call after a post went through (or was refused with SLOW_MODE) in a channel with slow mode. */
-export function noteSlowPost(channelId: string, seconds: number, nowMs = Date.now()): void {
-  if (seconds > 0) useSlowMode.setState({ [channelId]: nowMs + seconds * 1000 });
+/** Call after a post in a channel went through, or with why it was refused. */
+export function noteSlowPost(
+  c: community.Community,
+  channel: community.Channel,
+  refusal?: unknown,
+) {
+  if (refusal !== undefined && errorReason(refusal) !== "SLOW_MODE") return;
+  const what = refusal === undefined ? "posted" : "refused";
+  const until = slowUntil(c, channel, what, Date.now());
+  if (until !== undefined) useSlowMode.setState({ [channel.id]: until });
 }
 
-/** Whole seconds until the person may post in the channel again; 0 when they may. */
-export function secondsLeft(untilMs: number | undefined, nowMs: number): number {
-  return untilMs && untilMs > nowMs ? Math.ceil((untilMs - nowMs) / 1000) : 0;
-}
-
-/** `secondsLeft` for a channel, counting down while it is above zero. */
+/** Whole seconds until the person may post in the channel again, counting down; 0 when they may. */
 export function useSlowWait(channelId: string | undefined): number {
   const until = useSlowMode((state) => (channelId ? state[channelId] : undefined));
   const [now, setNow] = useState(() => Date.now());
-  const waiting = secondsLeft(until, now) > 0;
   useEffect(() => {
     if (!until) return;
     setNow(Date.now());
@@ -30,5 +29,5 @@ export function useSlowWait(channelId: string | undefined): number {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [until]);
-  return waiting ? secondsLeft(until, now) : 0;
+  return secondsLeft(until, now);
 }

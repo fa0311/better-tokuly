@@ -497,6 +497,7 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
             <MessageComposer
               look="box"
               rows={3}
+              autoFocus
               field={body}
               label={t("reply.editLabel")}
               sendLabel={t("save")}

@@ -7,6 +7,7 @@ import { STORY_REPLY_MAX, type storyReply } from "@tokuly/core/stories";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { MessageComposer, useComposerField } from "#/components/message";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { errorMessage } from "#/lib/errors";
@@ -20,7 +21,7 @@ import { useTranslation } from "#/lib/use-translation";
  */
 export function AnswerDialog({
   to,
-  words,
+  words: answering,
   onClose,
 }: {
   to: common.UserSummary;
@@ -36,7 +37,7 @@ export function AnswerDialog({
     onSubmit: async ({ value }) => {
       try {
         const { sendDirect } = await loadNow(() => import("#/features/chat"));
-        const { key, values } = words(value.text.trim());
+        const { key, values } = answering(value.text.trim());
         await sendDirect(queryClient, to.id, t(key, values));
         say(ENGAGEMENT_ANSWERS, "stories:viewer.replied");
         onClose();
@@ -45,6 +46,7 @@ export function AnswerDialog({
       }
     },
   });
+  const words = useComposerField({ onChange: (text) => form.setFieldValue("text", text) });
   const empty = useStore(form.store, (state) => state.values.text.trim() === "");
   return (
     <form.AppForm>
@@ -57,12 +59,16 @@ export function AnswerDialog({
         submitProps={{ icon: <Send className="size-4" />, disabled: empty }}
       >
         <form.AppField name="text">
-          {(field) => (
-            <field.TextArea
+          {() => (
+            <MessageComposer
+              testId="answer"
+              look="box"
+              rows={3}
               autoFocus
-              maxLength={STORY_REPLY_MAX}
-              aria-label={t("stories:viewer.replyPlaceholder", { name })}
-              data-testid="answer-text"
+              field={words}
+              label={t("stories:viewer.replyPlaceholder", { name })}
+              max={STORY_REPLY_MAX}
+              inputMax={STORY_REPLY_MAX}
             />
           )}
         </form.AppField>

@@ -116,3 +116,4 @@ export {
   type ThreadPage,
 } from "./queries";
 export { recountCommunities } from "./relation";
+export { secondsLeft, slowUntil } from "./slow-mode";

@@ -13,7 +13,6 @@ import {
   postedAt,
   postOf,
   reelStart,
-  STORY_REPLY_MAX,
   seenMarker,
   storyReply,
 } from "@tokuly/core/stories";
@@ -27,7 +26,6 @@ import {
   MessageCircle,
   Pause,
   Pencil,
-  Send,
   SmilePlus,
   Sparkles,
   Trash2,
@@ -71,7 +69,6 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { type HotkeyOptions, useHotkeys } from "#/lib/hotkeys";
-import { isInputMethodKey } from "#/lib/input-method";
 import { loadNow } from "#/lib/load-module";
 import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
@@ -82,6 +79,7 @@ import { removeStory, storyClient, storyKeys } from "./api";
 import { STORY_GROUND } from "./cover";
 import { HighlightEditor, HighlightPicker, useDeleteHighlight } from "./highlights";
 import { reactToStory } from "./reactions";
+import { StoryReply } from "./reply";
 import { useStageGestures } from "./stage-gestures";
 import { closeStoryViewer, useStoryViewer, type ViewerReel } from "./viewer-store";
 import { ViewersDialog } from "./viewers";
@@ -164,7 +162,6 @@ export function StoryViewer({
   /** The answer being written, to which story; the story waits for it. */
   const [reply, setReply] = useState({ storyId: "", text: "" });
   const [typing, setTyping] = useState(false);
-  const replyField = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const deleteHighlight = useDeleteHighlight();
@@ -365,8 +362,6 @@ export function StoryViewer({
   const sendReply = async () => {
     const text = words.trim();
     if (!text || !story || !reel.user) return;
-    // Said: the story goes on.
-    replyField.current?.blur();
     setReply({ storyId: "", text: "" });
     try {
       const { sendDirect } = await loadNow(() => import("#/features/chat"));
@@ -648,47 +643,14 @@ export function StoryViewer({
                 {/* A reply is a message: its room stays where the owner takes none. */}
                 <div className="mt-2.5 min-h-11">
                   {messageTo(reel.user, owner?.reach, "web") && (
-                    <form
-                      method="post"
-                      className="flex items-center gap-2"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void sendReply();
-                      }}
-                    >
-                      <input
-                        ref={replyField}
-                        value={words}
-                        onChange={(event) =>
-                          setReply({ storyId: segment.story.id, text: event.target.value })
-                        }
-                        onFocus={() => setTyping(true)}
-                        onBlur={() => setTyping(false)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" && isInputMethodKey(event))
-                            event.preventDefault();
-                        }}
-                        maxLength={STORY_REPLY_MAX}
-                        enterKeyHint="send"
-                        aria-label={t("viewer.replyPlaceholder", {
-                          name: nameOf({ user: reel.user }),
-                        })}
-                        placeholder={t("viewer.replyPlaceholder", {
-                          name: nameOf({ user: reel.user }),
-                        })}
-                        className="h-11 min-w-0 flex-1 rounded-full border-2 border-white/40 bg-black/35 px-4 text-base outline-none placeholder:text-white/70 focus:border-white"
-                        data-testid="story-reply-input"
-                      />
-                      <button
-                        type="submit"
-                        disabled={!words.trim()}
-                        aria-label={t("viewer.replySend")}
-                        className="grid size-11 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-50"
-                        data-testid="story-reply-send"
-                      >
-                        <Send className="size-5" />
-                      </button>
-                    </form>
+                    <StoryReply
+                      key={segment.story.id}
+                      name={nameOf({ user: reel.user })}
+                      words={words}
+                      onWords={(text) => setReply({ storyId: segment.story.id, text })}
+                      onWriting={setTyping}
+                      onSend={() => void sendReply()}
+                    />
                   )}
                 </div>
               </>

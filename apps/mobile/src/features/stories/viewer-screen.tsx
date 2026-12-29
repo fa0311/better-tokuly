@@ -14,7 +14,6 @@ import {
   postOf,
   reelStart,
   removeStory,
-  STORY_REPLY_MAX,
   seenMarker,
   storyPosts,
   storyReply,
@@ -30,7 +29,6 @@ import {
   Eye,
   LockKeyhole,
   MessageCircle,
-  Send,
   Share2,
   SmilePlus,
   Volume2,
@@ -39,7 +37,7 @@ import {
 } from "lucide-react-native";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Pressable, Text, TextInput, View } from "react-native";
+import { Keyboard, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -77,6 +75,7 @@ import { storyClient, useArchivedStories, useHighlight, useStory, useUserStories
 import { useDayRow } from "./day";
 import { HighlightPickerSheet, useDeleteHighlight } from "./highlights";
 import { STORY_EMOJI, useReactToStory } from "./reactions";
+import { StoryReply } from "./reply";
 import { ViewersSheet } from "./viewers-sheet";
 
 /** How long a photo or a card stays before the next one. */
@@ -731,33 +730,14 @@ function Player({
                 {/* A reply is a message: its room stays where the owner takes none. */}
                 <View className="min-h-11 flex-row items-center gap-2">
                   {messageTo(reel.user, owner?.reach, "app") && (
-                    <>
-                      <TextInput
-                        testID="story-reply-input"
-                        value={words}
-                        maxLength={STORY_REPLY_MAX}
-                        onChangeText={(text) => setReply({ storyId: story.id, text })}
-                        onFocus={() => setTyping(true)}
-                        onBlur={() => setTyping(false)}
-                        placeholder={t("viewer.replyPlaceholder", {
-                          name: nameOf({ user: reel.user }),
-                        })}
-                        placeholderTextColor="rgba(255,255,255,0.6)"
-                        className="flex-1 rounded-full border border-white/50 px-4 py-2.5 text-base text-white"
-                        returnKeyType="send"
-                        onSubmitEditing={() => void sendReply()}
-                      />
-                      <Pressable
-                        testID="story-reply-send"
-                        accessibilityRole="button"
-                        accessibilityLabel={t("viewer.replySend")}
-                        disabled={!words.trim()}
-                        onPress={() => void sendReply()}
-                        className={CONTROL}
-                      >
-                        <Send color="white" size={24} />
-                      </Pressable>
-                    </>
+                    <StoryReply
+                      key={story.id}
+                      name={nameOf({ user: reel.user })}
+                      words={words}
+                      onWords={(text) => setReply({ storyId: story.id, text })}
+                      onWriting={setTyping}
+                      onSend={() => void sendReply()}
+                    />
                   )}
                 </View>
               </>

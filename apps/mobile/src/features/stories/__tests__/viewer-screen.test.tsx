@@ -188,9 +188,9 @@ describe("StoryViewerScreen", () => {
     const queryClient = setUp();
     jest.mocked(replyInChat).mockRejectedValueOnce(new Error("down"));
     await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
-    const field = screen.getByTestId("story-reply-input");
+    const field = screen.getByTestId("composer-input");
     await fireEvent.changeText(field, " いいね ");
-    await fireEvent.press(screen.getByTestId("story-reply-send"));
+    await fireEvent.press(screen.getByTestId("composer-send"));
     expect(replyInChat).toHaveBeenLastCalledWith(queryClient, "friend", {
       key: "stories:viewer.replyToTitled",
       values: { title: "maestro day", text: "いいね" },
@@ -198,9 +198,9 @@ describe("StoryViewerScreen", () => {
     // It did not go: the words are still there to send again.
     await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
     expect(field.props.value).toBe("いいね");
-    await fireEvent.press(screen.getByTestId("story-reply-send"));
+    await fireEvent.press(screen.getByTestId("composer-send"));
     await waitFor(() => expect(said).toHaveBeenCalledTimes(2));
-    expect(screen.getByTestId("story-reply-input").props.value).toBe("");
+    expect(screen.getByTestId("composer-input").props.value).toBe("");
   });
 
   it("offers no reply to a friend who takes no messages", async () => {
@@ -210,7 +210,7 @@ describe("StoryViewerScreen", () => {
     ]);
     await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
     expect(screen.getByTestId("story-viewer")).toBeOnTheScreen();
-    expect(screen.queryByTestId("story-reply-input")).toBeNull();
+    expect(screen.queryByTestId("composer-input")).toBeNull();
   });
 
   it("offers to report someone else's story", async () => {

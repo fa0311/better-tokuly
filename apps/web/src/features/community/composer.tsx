@@ -1,8 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type common, community, errorReason } from "@tokuly/api";
+import { type common, community } from "@tokuly/api";
 import {
-  can,
   communityKeys,
   parseTags,
   pollInput,
@@ -110,14 +109,6 @@ function SlowModeLine({ channel, wait }: { channel: community.Channel; wait: num
   );
 }
 
-/** Whether the channel's slow mode holds this member back (the staff is exempt, except behind a pseudonym). */
-function slowApplies(c: community.Community, channel: community.Channel): boolean {
-  return (
-    channel.slowModeSeconds > 0 &&
-    (channel.anonymous || !can(c, community.Permission.MODERATE_CONTENT))
-  );
-}
-
 /** Says what happened to a post the server took. */
 function announcePost(state: community.PostState, what: "thread" | "reply") {
   if (state === community.PostState.HIDDEN) say(COMMUNITY_ANSWERS, "compose.held");
@@ -175,7 +166,7 @@ export function ThreadComposer({
         });
         if (!thread) return;
         recordEmojiUse(shortcodesIn(`${value.title} ${value.body}`));
-        if (slowApplies(c, channel)) noteSlowPost(channel.id, channel.slowModeSeconds);
+        noteSlowPost(c, channel);
         void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
         void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
         void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
@@ -187,7 +178,7 @@ export function ThreadComposer({
         onOpenChange(false);
         onCreated(thread);
       } catch (error) {
-        if (errorReason(error) === "SLOW_MODE") noteSlowPost(channel.id, channel.slowModeSeconds);
+        noteSlowPost(c, channel, error);
         showRefusal(formApi, error, NEW_THREAD_FIELD_OF_REASON, NS);
       }
     },
@@ -383,7 +374,7 @@ export function ReplyComposer({
         attachments.reset();
       }
       onClearReplyTo();
-      if (channel && slowApplies(c, channel)) noteSlowPost(channel.id, channel.slowModeSeconds);
+      if (channel) noteSlowPost(c, channel);
       upsertReply(queryClient, reply);
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.shortId) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.id) });
@@ -391,8 +382,7 @@ export function ReplyComposer({
       announcePost(reply.state, "reply");
     },
     onError: (error) => {
-      if (errorReason(error) === "SLOW_MODE" && channel)
-        noteSlowPost(channel.id, channel.slowModeSeconds);
+      if (channel) noteSlowPost(c, channel, error);
       toast.error(errorMessage(error, { namespace: NS }));
     },
   });

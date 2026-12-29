@@ -737,15 +737,18 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 ## Writing and reading messages
 
 - **Writing a message is the same act in every room.** Talks, communities, comments, the chat of a stream and of a
-  watch party write in one composer per client, `MessageComposer` (`components/message` in both apps). A room has no
-  field or send button of its own.
+  watch party, and the answer to a story or a moment are written in one composer per client, `MessageComposer`
+  (`components/message` in both apps). A room has no field or send button of its own.
 - **The room says what may be sent there; the composer offers exactly that.** What the room does not take is not
   passed, and so is not there: not greyed out, and nothing else moves into its place.
 - **Each thing is always in the same place**: 「＋」, a stamp, the words with an emoji in them, coins, then send, or the
   microphone while nothing is written. In 「＋」 stands everything that is chosen and then attached, in the order of
   `ADDS` in `@tokuly/core/message`; a room that takes one such thing shows that thing instead of a menu of one.
-- **`line` or `box`**: at the foot of a room the composer is one row and Enter sends (with a keyboard; Shift+Enter
+- **`line`, `box` or `over`**: at the foot of a room the composer is one row and Enter sends (with a keyboard; Shift+Enter
   breaks the line); in a page the field stands over its buttons, Enter breaks the line and Ctrl+Enter sends.
+  Over a picture (a story) it is the one row again, white and without a ground, and what plays waits while somebody
+  writes.
+- How often one may write is a line over the field, and the wait stands where the send button is (`wait`).
 - What a message answers, or that it is an edit, stands over the field with its cross; Escape does the same. Editing
   is done in the same composer, with what an edit cannot change left out.
 - `@`, `#` and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).
