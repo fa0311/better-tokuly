@@ -17,17 +17,9 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { hangoutClient, useHangouts } from "../api";
 import { Faces } from "../parts";
-import { HangoutForm } from "./hangout-form";
 
 /** The person's hangouts, open ones first, and the invitations waiting for an answer. */
-export function HangoutsTab({
-  creating,
-  onCreating,
-}: {
-  /** The form of a new one is open: its button is in the page's header. */
-  creating: boolean;
-  onCreating(creating: boolean): void;
-}) {
+export function HangoutsTab() {
   const { t } = useTranslation("spaces");
   const board = useHangouts();
 
@@ -66,7 +58,6 @@ export function HangoutsTab({
           ))}
         </div>
       )}
-      <HangoutForm open={creating} onOpenChange={onCreating} />
     </div>
   );
 }

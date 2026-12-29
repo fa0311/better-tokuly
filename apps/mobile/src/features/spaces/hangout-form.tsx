@@ -25,30 +25,28 @@ import { sticker, useTheme } from "#/lib/theme";
 
 const DEFAULT_EMOJI = "🛋️";
 
-/**
- * Makes a hangout, or changes its name, emoji and who may invite (the owner's
- * settings), as the web's `HangoutForm`.
- */
+/** Changes a hangout's name, emoji and who may invite (the owner's settings), as the web's `HangoutForm`. */
 export function HangoutForm({
   visible,
   onClose,
   hangout,
-  invited,
 }: {
   visible: boolean;
   onClose(): void;
-  /** The hangout being changed; without it the form makes one. */
-  hangout?: spaces.Hangout;
-  /** Who a new one is started with: chosen already, and still to change. */
-  invited?: common.UserSummary[];
+  hangout: spaces.Hangout;
 }) {
   return (
     <Sheet visible={visible} onClose={onClose} testID="hangout-form">
       {/* Mounted on every opening, so it starts from the hangout as it is now. */}
-      {visible && <Fields hangout={hangout} invited={invited} onDone={onClose} />}
+      {visible && <Fields hangout={hangout} onDone={onClose} />}
     </Sheet>
   );
 }
+
+/** Makes a hangout with friends, those in `invited` chosen already, and goes to it. */
+export const NewHangoutFields = (props: { invited?: common.UserSummary[]; onDone(): void }) => (
+  <Fields {...props} />
+);
 
 function Fields({
   hangout,
@@ -104,12 +102,11 @@ function Fields({
 
   return (
     <FormScrollView contentContainerClassName="gap-5 px-3 pt-1 pb-2">
-      <View className="gap-1">
-        <Text className="text-xl font-black text-ink">
-          {t(hangout ? "hangoutForm.editTitle" : "hangoutForm.createTitle")}
-        </Text>
-        {!hangout && <Text className="text-sm text-ink-soft">{t("hangoutForm.body")}</Text>}
-      </View>
+      {hangout ? (
+        <Text className="text-xl font-black text-ink">{t("hangoutForm.editTitle")}</Text>
+      ) : (
+        <Text className="text-sm text-ink-soft">{t("hangoutForm.body")}</Text>
+      )}
       <SentFields sending={submitting} className="gap-5">
         <View className="flex-row items-end gap-3">
           <Pressable
@@ -131,7 +128,6 @@ function Fields({
                   label={t("hangoutForm.name")}
                   placeholder={t("hangoutForm.namePlaceholder")}
                   maxLength={HANGOUT_NAME_MAX}
-                  autoFocus={!hangout}
                 />
               )}
             </form.AppField>

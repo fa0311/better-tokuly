@@ -16,10 +16,6 @@ export default [
   { name: "school/days-off", options: () => ({ title: i18n.t("school:overrides.title") }) },
   { name: "school/rooms" },
   { name: "school/room", options: () => ({ title: i18n.t("school:rooms.one") }) },
-  {
-    name: "school/new-room",
-    options: () => ({ title: i18n.t("school:rooms.createTitle"), presentation: "modal" }),
-  },
   { name: "school/assignments", options: () => ({ title: i18n.t("school:assignments.title") }) },
   {
     name: "school/new-assignment",

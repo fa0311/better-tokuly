@@ -72,6 +72,7 @@ import { useAppActive } from "#/lib/app-state";
 import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { useNowUntil } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
+import { useJoinAsked } from "#/lib/join-asked";
 import { realtime } from "#/lib/realtime";
 import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -80,7 +81,7 @@ import { AiLeftOutBanner } from "./ai-consent-switch";
 import { AnonymousMark } from "./anonymous";
 import { TranslationBlock, useTranslate } from "./assist";
 import { BotOffBanner } from "./bot";
-import { joinCall, startCall } from "./calls/session";
+import { joinCall, startCall, useActiveCallId } from "./calls/session";
 import { useChatAdds } from "./chat-adds";
 import { Composer } from "./composer";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
@@ -461,6 +462,10 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
   );
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
   const uncallable = isSecret(conversation) || isAnonymous(conversation);
+  const mine = useActiveCallId();
+  useJoinAsked(running?.id ?? "", accepted && mine !== running?.id, () => {
+    if (running) void joinCall(queryClient, running);
+  });
   if (!calls || !canWrite(conversation) || !accepted || uncallable) return null;
   return (
     <IconButton

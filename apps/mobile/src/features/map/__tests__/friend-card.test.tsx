@@ -4,6 +4,7 @@ import { common, create, fromDate, geo, social } from "@tokuly/api";
 import { tripTold } from "@tokuly/core/map";
 import { router } from "expo-router";
 import { startCall } from "#/features/chat/calls/session";
+import { useCreate } from "#/features/create/store";
 import { messageFriend } from "#/features/friends/message";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
@@ -348,6 +349,9 @@ describe("FriendCard", () => {
   it("opens a new hangout with them invited", async () => {
     await renderCard();
     await press("hangout");
-    expect(screen.getByTestId("hangout-friend-chip-aoi")).toBeOnTheScreen();
+    expect(useCreate.getState().starting).toMatchObject({
+      kind: "hangout",
+      invited: [{ handle: "aoi" }],
+    });
   });
 });

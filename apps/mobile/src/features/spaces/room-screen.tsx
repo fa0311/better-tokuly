@@ -38,6 +38,7 @@ import { Gone, NotRead, notRead } from "#/components/page";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { AudioButton } from "#/features/voice/audio-button";
 import { useVoice, useVoices, voice } from "#/features/voice/session";
+import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { BurstLayer, EmojiRow, ROOM_EMOJI, sendBurst } from "./bursts";
@@ -166,6 +167,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
     await enterSpace(queryClient, space);
     setEntering(false);
   };
+  useJoinAsked(spaceId, !inside, () => void enter());
   const leave = async () => {
     await voice.leave();
     router.back();

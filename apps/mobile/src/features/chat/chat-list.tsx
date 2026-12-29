@@ -24,7 +24,6 @@ import { SearchField } from "#/components/search-field";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { FreeRow } from "#/features/plans/free/strip";
 import { useMe } from "#/features/session/store";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -41,6 +40,7 @@ import {
   useListSearch,
 } from "./list-search";
 import { keepPlace, placeOf, useListView } from "./list-view";
+import { NowRow } from "./now-row";
 import { useCalled } from "./secret/held";
 import { useTitleOf } from "./text";
 
@@ -235,7 +235,7 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
         refreshing={refresh.refreshing}
         keyboardShouldPersistTaps="handled"
         // It scrolls away with the list, and makes room for what a search finds.
-        ListHeaderComponent={filter === "inbox" && !query ? <FreeRow /> : null}
+        ListHeaderComponent={filter === "inbox" && !query ? <NowRow /> : null}
         ListFooterComponent={
           query ? (
             <ListSearchFooter search={search} empty={items.length === 0} />

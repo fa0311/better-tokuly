@@ -273,9 +273,12 @@ export default {
   party: {
     title: "ウォッチパーティー",
     start: "一緒に見る",
-    startTitle: "ウォッチパーティーをはじめる",
     startLead:
       "リンクを送った相手と、同じタイミングで動画を楽しめるよ！再生や一時停止はあなたが操作するよ。",
+    pickVideo: "どれを見る？",
+    pickSearch: "動画をさがす",
+    pickOther: "ほかの動画にする",
+    pickNone: "見つからなかったよ。ほかの言葉でさがしてみてね",
     startAction: "パーティーをはじめる",
     allowGuests: "ゲストの参加をOKにする",
     allowGuestsHint: "アカウントがない人も、リンクから名前を入れて参加できるよ",

@@ -6,6 +6,7 @@ import {
   type ThreadListOptions,
   uniqueById,
 } from "@tokuly/core/community";
+import { TOGETHER_EVERY_MS } from "@tokuly/core/spaces";
 import { api } from "#/lib/api";
 
 export const communityClient = () => api().service(community.CommunityService);
@@ -109,8 +110,15 @@ export function useAnnouncements(communityId: string, enabled = true) {
   );
 }
 
+/** The threads the caller follows, those with something new marked so: asked as `useTogether` is, as no push says that somebody answered. */
 export function useFollowedThreads() {
-  return withItems(useInfiniteQuery(communityQueries.followed(boardClient)));
+  return withItems(
+    useInfiniteQuery({
+      ...communityQueries.followed(boardClient),
+      refetchOnMount: "always",
+      refetchInterval: TOGETHER_EVERY_MS,
+    }),
+  );
 }
 
 /** One thread; `null` when it is gone (deleted, hidden) or not the caller's to read. */

@@ -6,6 +6,8 @@ import {
   type ThreadListOptions,
   uniqueById,
 } from "@tokuly/core/community";
+import { TOGETHER_EVERY_MS } from "@tokuly/core/spaces";
+import { useIsFocused } from "expo-router";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
 
@@ -66,9 +68,14 @@ export function usePopularTags(category: community.CommunityCategory) {
   return useQuery(communityQueries.popularTags(discoveryClient, category));
 }
 
-/** The threads the caller follows, those with something new marked so. */
+/** The threads the caller follows, those with something new marked so: asked as `useTogether` is, as no push says that somebody answered. */
 export function useFollowedThreads() {
-  return useInfiniteQuery(communityQueries.followed(boardClient));
+  return useInfiniteQuery({
+    ...communityQueries.followed(boardClient),
+    refetchOnMount: "always",
+    refetchInterval: TOGETHER_EVERY_MS,
+    subscribed: useIsFocused(),
+  });
 }
 
 export function useMembers(communityId: string, query: string, role: community.MemberRole) {

@@ -87,6 +87,7 @@ export {
   type SyncAction,
   syncAction,
 } from "./party-sync";
+export { type VideoChoice, videoChoice, videoPickQuery } from "./pick";
 export { PlaybackReporter, type PlaybackReporterDeps } from "./playback";
 export { chapterAt } from "./player";
 export {
