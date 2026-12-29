@@ -165,3 +165,68 @@ test("a form that waits for its answer stays, and closes once it has it", async 
   answer();
   await expect(editor).toBeHidden();
 });
+
+test("a link opened in a deck's column closes what the column has open, and the deck stays", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "the deck is for wide screens");
+  // Below the width at which a talk has its page beside it, not over it.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  const [group] = await twoGroups(request, me);
+  const layout = {
+    enabled: true,
+    columns: [
+      {
+        id: "chat",
+        kind: "chat-conversation",
+        params: { conversationId: group },
+        title: "",
+        width: 400,
+      },
+    ],
+  };
+  await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [
+    `tokuly.deck.${me.userId}`,
+    JSON.stringify(layout),
+  ] as const);
+  await page.goto("/deck");
+  const column = page.locator('[data-deck-column="chat"]');
+  await column.getByRole("button", { name: "トーク情報" }).click();
+  const info = page.getByRole("dialog", { name: "トーク情報" });
+  await info.getByRole("link", { name: "friend" }).first().click();
+  await expect(info).toBeHidden();
+  await expect(column.getByRole("heading", { name: "friend" }).first()).toBeVisible();
+  await expect(page).toHaveURL(/\/deck$/);
+});
+
+test("a dialog of the live studio with choices not taken over asks by itself, and only once", async ({
+  page,
+  request,
+  me,
+}) => {
+  await rpc(
+    request,
+    "tokuly.video.v1.ChannelService/CreateChannel",
+    { handle: `ch_${me.handle}`.slice(0, 24), name: "放課後チャンネル" },
+    me,
+  );
+  await page.goto("/studio/live/new");
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  const settings = page.getByRole("dialog").filter({ has: page.getByTestId("stage-settings") });
+  const game = settings.getByLabel("ゲーム");
+  await game.fill("しりとり");
+
+  await tapNotification(page, "/studio/live/new#link");
+  const own = page.getByRole("dialog", { name: "保存していない変更があるよ" });
+  await expect(own).toBeVisible();
+  await expect(question(page)).toHaveCount(0);
+  await own.getByRole("button", { name: "つづける" }).click();
+  await expect(own).toBeHidden();
+  await expect(game).toHaveValue("しりとり");
+
+  await tapNotification(page, "/studio/live/new#again");
+  await own.getByRole("button", { name: "やめる" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
