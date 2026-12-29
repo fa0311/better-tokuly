@@ -286,6 +286,17 @@ kill "$whole"; code=0; wait "$whole" || code=$?
 is "a stopped run ends the script its script called" "$code $(kill -0 "$(cat "$T/inner")" 2>/dev/null && echo runs) $(cat "$T/on" 2>/dev/null)" "143  "
 is "a command's exit code and input go through" "$(echo in | bash "$T/run.sh" bash -c 'cat; exit 7'; echo $?)" "$(printf 'in\n7')"
 
+# --- dev.sh metro-here: stopped while it waits for its turn, its last line says that nothing was started
+{ echo 'set -euo pipefail; RUN=$1; emulator_count() { echo 1; }'
+  sed -n '/^extra_server_gate() {/,/^}/p' "$here/dev.sh"; echo 'extra_server_gate metro mine; echo its turn'; } >"$T/turn.sh"
+mkdir -p "$T/turn"
+is "with nobody before it, it goes on" "$(bash "$T/turn.sh" "$T/turn" 2>&1)" "its turn"
+bash -c 'exec -a "expo start" sleep 300' & made+=($!); echo $! >"$T/turn/metro-other.pid"; disown
+is "behind one that runs" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail -1)" "metro-here: stopped while it waited: metro-mine was NOT started"
+bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$T/turn/metro-here.lock" & made+=($!); disown
+within 5 sh -c "! flock -n '$T/turn/metro-here.lock' true"
+is "behind one that waits" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail -1)" "metro-here: stopped while it waited: metro-mine was NOT started"
+
 # --- keepalive: a dry run leaves the lock that others look at, and starts nothing
 PATH=$T/bin:$PATH TOKULY_KEEPALIVE_INTERVAL=1 "$here/../../dev/detached" bash "$here/keepalive.sh" --dry-run >"$T/keepalive.log" 2>&1 & dry=$!; made+=("$dry"); disown
 within 40 grep -q 'would start the shared servers' "$T/keepalive.log"
