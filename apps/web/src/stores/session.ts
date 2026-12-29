@@ -178,38 +178,30 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
   });
   keepTokenAhead(session);
   leaveWaitingWrites(api());
+  const settle = () => {
+    // The hand-off may have brought another account than the one kept here: the server says who.
+    if (handedOff) {
+      // Its cookie is new, and no sign-out from before is for it.
+      owedSignOut.write(null);
+      void session.restore();
+    } else if (window.localStorage.getItem(SESSION_HINT_KEY)) {
+      const loading = loadKept();
+      // Read only once it is needed: by then another tab may have signed the account out.
+      void session.restore(() =>
+        loading.then(
+          (kept) => kept.rememberedAccount(),
+          () => undefined,
+        ),
+      );
+    } else session.assumeSignedOut();
+  };
   // An account's fields open with its drafts, so those of an older version are moved first, once. Where the
   // code for it does not load, the next start tries again.
-  if (
-    Object.keys(window.localStorage).some((key) =>
-      /^tokuly\.(chat\.draft|notes\.drafts)\./.test(key),
-    )
-  )
+  if (Object.keys(window.localStorage).some((key) => /^tokuly\.(chat|notes)\.draft/.test(key)))
     void loadNow(() => import("#/lib/drafts-before"))
-      .then(({ takeOverDrafts }) => takeOverDrafts())
-      .catch((error) => console.error("drafts: the old ones stay", error))
-      .then(() => settle(handedOff));
-  else settle(handedOff);
-}
-
-/** Finds out who is signed in. */
-function settle(handedOff: boolean): void {
-  const session = api().session;
-  // The hand-off may have brought another account than the one kept here: the server says who.
-  if (handedOff) {
-    // Its cookie is new, and no sign-out from before is for it.
-    owedSignOut.write(null);
-    void session.restore();
-  } else if (window.localStorage.getItem(SESSION_HINT_KEY)) {
-    const loading = loadKept();
-    // Read only once it is needed: by then another tab may have signed the account out.
-    void session.restore(() =>
-      loading.then(
-        (kept) => kept.rememberedAccount(),
-        () => undefined,
-      ),
-    );
-  } else session.assumeSignedOut();
+      .then((before) => before.takeOverDrafts())
+      .finally(settle);
+  else settle();
 }
 
 /** The signed-in account, or `null` while unknown / signed out. */
