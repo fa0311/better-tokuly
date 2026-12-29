@@ -89,5 +89,8 @@ export const fetchConversation = (queryClient: QueryClient, id: string, signal?:
  * One conversation, for the screen that has it open: drawn from its row in
  * the lists at once, and refreshed with its extras (read cursors, presence, POV and call).
  */
-export const useConversation = (id: string) =>
-  useQuery(conversationQuery(useQueryClient(), conversationClient, useLive.getState(), id));
+export const useConversation = (id: string, enabled = true) =>
+  useQuery({
+    ...conversationQuery(useQueryClient(), conversationClient, useLive.getState(), id),
+    enabled,
+  });

@@ -98,8 +98,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "あなたとしてメッセージを送信・編集・削除する、グループを作成・管理する、通話を開始する",
-            "Send, edit and delete messages as you, create and manage groups, start calls",
+            "あなたとしてメッセージを送信・編集・削除する、グループを作成・管理する、グループ（たまり場も）を閉じる、招待に答える、通話を開始する",
+            "Send, edit and delete messages as you, create, manage and close groups (hangouts too), answer invitations to them, start calls",
         ),
     },
     Scope {
@@ -228,8 +228,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "スペースとたまり場、そして今だれが中にいるかを見る",
-            "See audio rooms and hangouts, and who is inside them right now",
+            "スペースと、今だれが中にいるかを見る。グループのたまり場も見るには、チャットを読む許可も必要だよ",
+            "See audio rooms and who is inside them right now. The voice rooms of your groups also take the permission to read chats",
         ),
     },
     Scope {
@@ -238,8 +238,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "スペースの予定の変更・終了・進行、たまり場の作成と管理、招待（入室して聞く・話すことはできないよ）",
-            "Change, end and moderate your rooms, create and manage hangouts, invite people (cannot enter a room to listen or talk)",
+            "スペースの予定の変更・終了・進行、スペースへの招待（入室して聞く・話すことはできないよ。たまり場の通知を止めるには、チャットを読む許可も必要だよ）",
+            "Change, end and moderate your rooms and invite people to them (cannot enter a room to listen or talk; silencing the voice room of a group also takes the permission to read chats)",
         ),
     },
     // Announces a room, to everybody if it is public: `spaces:write` speaks of changing rooms, not of new ones.
@@ -260,8 +260,8 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "あなたとしてスペースとたまり場に出入りして、中の人の声を聞く、あなたが話せるところで話す。その場でスペースを開いて人を招待すること、予定したスペースを始めること、ステージへの招待に答えることも含まれるよ",
-            "Enter and leave audio rooms and hangouts as you, hear everybody inside and speak where you can. Includes opening a room on the spot and inviting people to it, starting the rooms you planned and answering invitations to the stage",
+            "あなたとしてスペースに出入りして、中の人の声を聞く、あなたが話せるところで話す。その場でスペースを開いて人を招待すること、予定したスペースを始めること、ステージへの招待に答えることも含まれるよ。グループのたまり場に入るには、チャットを読む許可も必要だよ",
+            "Enter and leave audio rooms as you, hear everybody inside and speak where you can. Includes opening a room on the spot and inviting people to it, starting the rooms you planned and answering invitations to the stage. Entering the voice room of a group also takes the permission to read chats",
         ),
     },
     // Who watches which stream, and who is in whose chat.

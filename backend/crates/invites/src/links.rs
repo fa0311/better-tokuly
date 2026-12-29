@@ -8,7 +8,7 @@ use tokuly_core::{ids::random_base62, prelude::*};
 pub enum RoomKind {
     Group = 1,
     Community = 2,
-    Hangout = 3,
+    // 3 was a hangout's, which became groups with their links (2901).
     Space = 4,
     StudyRoom = 5,
 }
@@ -23,9 +23,7 @@ impl RoomKind {
     }
 
     fn of(stored: i16) -> Option<Self> {
-        [Self::Group, Self::Community, Self::Hangout, Self::Space, Self::StudyRoom]
-            .into_iter()
-            .find(|kind| *kind as i16 == stored)
+        [Self::Group, Self::Community, Self::Space, Self::StudyRoom].into_iter().find(|kind| *kind as i16 == stored)
     }
 }
 

@@ -13,12 +13,17 @@ use std::time::Duration;
 
 use futures::StreamExt as _;
 use serde::{Serialize, de::DeserializeOwned};
+use tokuly_chat::{Chat, ChatConfig};
 use tokuly_core::{
     livekit::{Claims, LiveKit, proto::ParticipantInfo as Participant},
     outbound::{ActivityEntry, NotificationRequest, SearchChange},
 };
 use tokuly_invites::Invites;
 use tokuly_proto::{
+    chat::{
+        AddMembersRequest, CreateGroupRequest, CreateGroupResponse, LeaveConversationRequest, RemoveMemberRequest,
+        RespondToGroupInvitationRequest,
+    },
     identity::{PrivacyChange, UpdateSettingsRequest},
     social::{BlockUserRequest, SendFriendRequestRequest, send_friend_request_request::Target},
     spaces::{spaces_event::Event as Push, *},
@@ -28,7 +33,7 @@ use tokuly_spaces::{Spaces, SpacesConfig, Venue};
 use tokuly_testkit::{FrameListener, RpcError, ServerFrame, TestApp, TestUser};
 use uuid::Uuid;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "2200", "2900"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "0600", "2200", "2800", "2900"];
 
 /// How long to listen for the realtime frames an action should have produced.
 pub const SOON: Duration = Duration::from_millis(400);
@@ -44,6 +49,7 @@ pub static SWEEPS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 pub struct Ctx {
     pub app: TestApp,
     pub spaces: Spaces,
+    pub chat: Chat,
 }
 
 /// The domain on the development LiveKit server, with default settings.
@@ -72,9 +78,11 @@ pub async fn start_without_audio() -> Ctx {
 }
 
 async fn build(cfg: SpacesConfig, livekit: Option<LiveKit>) -> Ctx {
-    let mut domain = None;
+    let mut domains = None;
     let app = TestApp::start(MIGRATIONS, |core, identity, router| {
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social domain");
+        // Chat for its groups.
+        let chat = Chat::new(core.clone(), identity.clone(), &social, ChatConfig::default()).expect("chat domain");
         let spaces = match livekit {
             Some(livekit) => Spaces::with_livekit(core.clone(), identity.clone(), cfg, livekit),
             None => Spaces::new(core.clone(), identity.clone(), cfg),
@@ -82,12 +90,13 @@ async fn build(cfg: SpacesConfig, livekit: Option<LiveKit>) -> Ctx {
         .expect("spaces domain");
         let invites = Invites::new(core.clone());
         spaces.open_to_links(&invites);
-        let router = invites.register(spaces.register(social.register(identity.register(router))));
-        domain = Some(spaces);
+        let router = invites.register(spaces.register(chat.register(social.register(identity.register(router)))));
+        domains = Some((spaces, chat));
         router
     })
     .await;
-    Ctx { app, spaces: domain.expect("register ran") }
+    let (spaces, chat) = domains.expect("register ran");
+    Ctx { app, spaces, chat }
 }
 
 /// The spaces events among realtime frames, in order.
@@ -383,37 +392,106 @@ impl Ctx {
         Venue::Space(Uuid::parse_str(space_id).expect("room ID"))
     }
 
-    // ───────────────────────────── hangouts ─────────────────────────────
+    // ───────────────────────────── groups and their rooms ─────────────────────────────
 
-    /// Creates a hangout and has every invitee accept.
-    pub async fn hangout(&self, owner: &TestUser, name: &str, members: &[&TestUser]) -> Hangout {
-        let request = CreateHangoutRequest {
+    /// Calls `tokuly.chat.v1.<service>Service/<method>`, which has to work.
+    pub async fn chat<Req: Serialize>(&self, service: &str, method: &str, user: &TestUser, request: &Req) {
+        let _: serde_json::Value = self
+            .app
+            .call(&format!("tokuly.chat.v1.{service}Service/{method}"), Some(user), request)
+            .await
+            .unwrap_or_else(|error| panic!("{service}/{method}: {error}"));
+    }
+
+    /// Makes a たまり場, a group that asks people in, and has everyone asked accept.
+    pub async fn group(&self, owner: &TestUser, name: &str, members: &[&TestUser]) -> GroupRoom {
+        let request = CreateGroupRequest {
             name: name.to_owned(),
+            emoji: "🛋️".to_owned(),
+            member_ids: members.iter().map(|member| member.id.to_string()).collect(),
             members_can_invite: true,
-            invitee_ids: members.iter().map(|member| member.id.to_string()).collect(),
+            asks_first: true,
+            links_for_friends: true,
+            owner_can_close: true,
             ..Default::default()
         };
-        let response: CreateHangoutResponse =
-            self.call("Hangout", "CreateHangout", owner, &request).await.expect("create hangout");
-        let hangout = response.hangout.as_option().expect("hangout").clone();
+        let made: CreateGroupResponse = self
+            .app
+            .call("tokuly.chat.v1.ConversationService/CreateGroup", Some(owner), &request)
+            .await
+            .expect("create group");
+        let group_id = made.conversation.as_option().expect("group").id.clone();
         for member in members {
-            let accept =
-                RespondToHangoutInviteRequest { hangout_id: hangout.id.clone(), accept: true, ..Default::default() };
-            let _: RespondToHangoutInviteResponse =
-                self.call("Hangout", "RespondToHangoutInvite", member, &accept).await.expect("accept invitation");
+            self.answer(member, &group_id, true).await;
         }
-        self.get_hangout(owner, &hangout.id).await
+        self.settle(&group_id).await;
+        self.group_room(owner, &group_id).await
     }
 
-    pub async fn get_hangout(&self, user: &TestUser, hangout_id: &str) -> Hangout {
-        let request = GetHangoutRequest { hangout_id: hangout_id.to_owned(), ..Default::default() };
-        let response: GetHangoutResponse =
-            self.call("Hangout", "GetHangout", user, &request).await.expect("get hangout");
-        response.hangout.as_option().expect("hangout").clone()
+    pub async fn ask(&self, inviter: &TestUser, group_id: &str, person: &TestUser) {
+        let request = AddMembersRequest {
+            conversation_id: group_id.to_owned(),
+            user_ids: vec![person.id.to_string()],
+            ..Default::default()
+        };
+        self.chat("Conversation", "AddMembers", inviter, &request).await;
     }
 
-    pub async fn join_hangout(&self, user: &TestUser, hangout_id: &str) -> JoinHangoutResponse {
-        let request = JoinHangoutRequest { hangout_id: hangout_id.to_owned(), ..Default::default() };
-        self.call("Hangout", "JoinHangout", user, &request).await.expect("join hangout")
+    pub async fn answer(&self, person: &TestUser, group_id: &str, accept: bool) {
+        let request =
+            RespondToGroupInvitationRequest { conversation_id: group_id.to_owned(), accept, ..Default::default() };
+        self.chat("GroupInvite", "RespondToGroupInvitation", person, &request).await;
+        self.settle(group_id).await;
+    }
+
+    pub async fn remove_from_group(&self, manager: &TestUser, group_id: &str, member: &TestUser) {
+        let request = RemoveMemberRequest {
+            conversation_id: group_id.to_owned(),
+            user_id: member.id.to_string(),
+            ..Default::default()
+        };
+        self.chat("Conversation", "RemoveMember", manager, &request).await;
+        self.settle(group_id).await;
+    }
+
+    pub async fn leave_group(&self, member: &TestUser, group_id: &str) {
+        let request = LeaveConversationRequest { conversation_id: group_id.to_owned(), ..Default::default() };
+        self.chat("Conversation", "LeaveConversation", member, &request).await;
+        self.settle(group_id).await;
+    }
+
+    pub async fn close_group(&self, owner: &TestUser, group_id: &str) {
+        let request =
+            tokuly_proto::chat::CloseGroupRequest { conversation_id: group_id.to_owned(), ..Default::default() };
+        self.chat("Conversation", "CloseGroup", owner, &request).await;
+        self.settle(group_id).await;
+    }
+
+    /// Hands the domain everything the chat domain has told of a group so far. No relay runs in tests, and being told
+    /// twice changes nothing.
+    pub async fn settle(&self, group_id: &str) {
+        for event in self.app.events("chat.").await {
+            if event.data["conversation_id"] == group_id {
+                self.spaces.handle_event(&event).await.expect("the event is handled");
+            }
+        }
+    }
+
+    pub async fn group_room(&self, user: &TestUser, group_id: &str) -> GroupRoom {
+        let request = GetGroupRoomRequest { group_id: group_id.to_owned(), ..Default::default() };
+        let response: GetGroupRoomResponse =
+            self.call("GroupRoom", "GetGroupRoom", user, &request).await.expect("get the group's room");
+        response.room.as_option().expect("room").clone()
+    }
+
+    pub async fn join_group_room(&self, user: &TestUser, group_id: &str) -> JoinGroupRoomResponse {
+        let request = JoinGroupRoomRequest { group_id: group_id.to_owned(), ..Default::default() };
+        self.call("GroupRoom", "JoinGroupRoom", user, &request).await.expect("join the group's room")
+    }
+
+    pub async fn leave_group_room(&self, user: &TestUser, group_id: &str) {
+        let request = LeaveGroupRoomRequest { group_id: group_id.to_owned(), ..Default::default() };
+        let _: LeaveGroupRoomResponse =
+            self.call("GroupRoom", "LeaveGroupRoom", user, &request).await.expect("leave the group's room");
     }
 }

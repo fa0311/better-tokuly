@@ -293,6 +293,7 @@
       "chat": [
         "useAssistSettings",
         "useCalled",
+        "useConversation",
         "useConversationActions",
         "useCountdown",
         "useLive",
@@ -341,6 +342,12 @@
     "reason": "The composer and the message line, new as one each (#3108).",
     "copies": {
       "chat": ["localAttachment", "MENTION_HINTS", "previewMessage", "ToolSwitch"]
+    }
+  },
+  {
+    "reason": "A hook with nothing in it but the client's own queries and clients: what it makes of them is in packages/core.",
+    "copies": {
+      "spaces": ["useHangout", "useHangoutCalls"]
     }
   }
 ]

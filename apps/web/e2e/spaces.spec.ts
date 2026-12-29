@@ -1,6 +1,15 @@
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
 import { droppableConnection, holdAnswers, pushes } from "./races";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  createHangout,
+  expect,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 
 // Rooms and hangouts carry sound over LiveKit. Chrome's fake microphone (a beep) stands in for a
 // real one and no permission prompt appears; the browser reports it as allowed, as it does once
@@ -27,7 +36,8 @@ test.use({
 test.setTimeout(90_000);
 
 const SPACES = "tokuly.spaces.v1.SpaceService";
-const HANGOUTS = "tokuly.spaces.v1.HangoutService";
+const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
+const GROUP_ROOMS = "tokuly.spaces.v1.GroupRoomService";
 
 interface Space {
   id: string;
@@ -751,20 +761,9 @@ test("from a room into a hangout: one step says what is left, then talking, anot
   const friend = await friendOf(request, me, "rio");
   const host = await createAccount(request, "host");
   const space = await liveRoom(request, host, { title: "きいてる部屋" });
-  const { hangout } = await rpc<{ hangout: { id: string } }>(
-    request,
-    `${HANGOUTS}/CreateHangout`,
-    { name: "いつメン", inviteeIds: [friend.userId] },
-    me,
-  );
-  await rpc(
-    request,
-    `${HANGOUTS}/RespondToHangoutInvite`,
-    { hangoutId: hangout.id, accept: true },
-    friend,
-  );
+  const hangoutId = await createHangout(request, me, { name: "いつメン", asked: [friend] });
   const theirs = await browserOf(browser, testInfo, friend);
-  await theirs.goto(`/spaces/hangouts/${hangout.id}`);
+  await theirs.goto(`/spaces/hangouts/${hangoutId}`);
   await theirs.getByTestId("join-hangout").click();
   await expect(theirs.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
 
@@ -831,25 +830,18 @@ test("a hangout's owner renames it and removes a member, who is cut off at once"
   browser,
 }, testInfo) => {
   const friend = await friendOf(request, me, "taku");
-  const { hangout } = await rpc<{ hangout: { id: string } }>(
-    request,
-    `${HANGOUTS}/CreateHangout`,
-    { name: "部室", emoji: "🎸", membersCanInvite: true, inviteeIds: [friend.userId] },
-    me,
-  );
-  await rpc(
-    request,
-    `${HANGOUTS}/RespondToHangoutInvite`,
-    { hangoutId: hangout.id, accept: true },
-    friend,
-  );
+  const hangoutId = await createHangout(request, me, {
+    name: "部室",
+    emoji: "🎸",
+    asked: [friend],
+  });
 
   const theirs = await browserOf(browser, testInfo, friend);
-  await theirs.goto(`/spaces/hangouts/${hangout.id}`);
+  await theirs.goto(`/spaces/hangouts/${hangoutId}`);
   await theirs.getByTestId("join-hangout").click();
   await expect(theirs.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
 
-  await page.goto(`/spaces/hangouts/${hangout.id}`);
+  await page.goto(`/spaces/hangouts/${hangoutId}`);
   await expect(page.getByTestId("hangout-inside")).toContainText("taku");
   await page.getByRole("button", { name: "その他" }).click();
   await page.getByRole("menuitem", { name: "たまり場の設定" }).click();
@@ -878,19 +870,8 @@ test("a hangout's owner renames it and removes a member, who is cut off at once"
 /** A hangout `owner` made with `me` in it, as a member. */
 async function hangoutWith(request: APIRequestContext, me: Account, name: string) {
   const owner = await friendOf(request, me, "kai");
-  const { hangout } = await rpc<{ hangout: { id: string } }>(
-    request,
-    `${HANGOUTS}/CreateHangout`,
-    { name, emoji: "🛹", inviteeIds: [me.userId] },
-    owner,
-  );
-  await rpc(
-    request,
-    `${HANGOUTS}/RespondToHangoutInvite`,
-    { hangoutId: hangout.id, accept: true },
-    me,
-  );
-  return { owner, hangoutId: hangout.id };
+  const hangoutId = await createHangout(request, owner, { name, emoji: "🛹", asked: [me] });
+  return { owner, hangoutId };
 }
 
 test("a hangout the person is taken out of while its page loads does not come back", async ({
@@ -901,13 +882,18 @@ test("a hangout the person is taken out of while its page loads does not come ba
   const { owner, hangoutId } = await hangoutWith(request, me, "スケボー部");
   const connected = await pushes(page);
   const aboutTheHangout = await pushes(page, hangoutId);
-  const read = await holdAnswers(page, `${HANGOUTS}/GetHangout`);
+  const read = await holdAnswers(page, `${GROUP_ROOMS}/GetGroupRoom`);
 
   await page.goto(`/spaces/hangouts/${hangoutId}`);
   // Every read of the hangout has its answer while the person is still in it.
   await expect.poll(connected).toBeGreaterThan(0);
   await expect.poll(read.answered).toBe(true);
-  await rpc(request, `${HANGOUTS}/RemoveHangoutMember`, { hangoutId, userId: me.userId }, owner);
+  await rpc(
+    request,
+    `${CONVERSATIONS}/RemoveMember`,
+    { conversationId: hangoutId, userId: me.userId },
+    owner,
+  );
   await expect.poll(aboutTheHangout).toBeGreaterThan(0);
 
   await read.release();
@@ -923,12 +909,17 @@ test("a hangout the person is taken out of while the list loads stays off it", a
   const { owner, hangoutId } = await hangoutWith(request, me, "放課後の屋上");
   const connected = await pushes(page);
   const aboutTheHangout = await pushes(page, hangoutId);
-  const read = await holdAnswers(page, `${HANGOUTS}/ListHangouts`);
+  const read = await holdAnswers(page, `${GROUP_ROOMS}/ListGroupRooms`);
 
   await page.goto("/spaces?tab=hangouts");
   await expect.poll(connected).toBeGreaterThan(0);
   await expect.poll(read.answered).toBe(true);
-  await rpc(request, `${HANGOUTS}/RemoveHangoutMember`, { hangoutId, userId: me.userId }, owner);
+  await rpc(
+    request,
+    `${CONVERSATIONS}/RemoveMember`,
+    { conversationId: hangoutId, userId: me.userId },
+    owner,
+  );
   await expect.poll(aboutTheHangout).toBeGreaterThan(0);
 
   await read.release();

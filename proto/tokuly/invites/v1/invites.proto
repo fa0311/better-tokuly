@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-// Links that invite to a room: a hangout, a space, a study room. The links of
+// Links that invite to a room: a space, a study room. The links of
 // a group are tokuly.chat.v1.GroupInviteService's and those of a community
 // tokuly.community.v1.CommunityService's, whose rooms ask more of who joins;
 // all of them are kept and counted by the same part of the server.
@@ -16,11 +16,11 @@ import "tokuly/common/v1/options.proto";
 // lets in anyway. Whoever holds it and is neither is told what the room itself
 // would tell them. It works while its creator may invite to the room.
 service RoomInviteService {
-  // Makes a link to a room. For whoever may invite people to it: the owner of
-  // a hangout, and its members where it says so; whoever is inside a public
-  // space, and the moderators of any other; the host of a study room.
+  // Makes a link to a room. For whoever may invite people to it: whoever
+  // is inside a public space, and the moderators of any other; the host of a
+  // study room.
   // Errors: those of inviting somebody to that room by name
-  // (HANGOUT_NOT_FOUND, INVITES_NOT_ALLOWED; SPACE_NOT_FOUND, NOT_MODERATOR,
+  // (SPACE_NOT_FOUND, NOT_MODERATOR,
   // SPACE_ENDED; ROOM_NOT_FOUND, NOT_HOST, ROOM_CLOSED), EXPIRY_INVALID,
   // MAX_USES_INVALID, TOO_MANY_INVITES, RATE_LIMITED.
   rpc CreateRoomInvite(CreateRoomInviteRequest) returns (CreateRoomInviteResponse);
@@ -48,21 +48,19 @@ service RoomInviteService {
   // the inviter only.
   // Errors: INVITE_INVALID (the code is unknown, expired, used up or ended, the
   // room is over, or the caller is in a block with the link's creator),
-  // HANGOUT_NOT_FOUND, SPACE_NOT_FOUND, ROOM_NOT_FOUND (the room does not let
-  // the caller in, link or not), HANGOUT_FULL, SPACE_FULL, ROOM_FULL,
-  // RATE_LIMITED.
+  // SPACE_NOT_FOUND, ROOM_NOT_FOUND (the room does not let the caller in, link
+  // or not), SPACE_FULL, ROOM_FULL, RATE_LIMITED.
   rpc PreviewRoomInvite(PreviewRoomInviteRequest) returns (PreviewRoomInviteResponse);
-  // Joins by a link: the caller becomes a member of the hangout, or may enter
-  // the space or the study room from then on, as if its creator had invited
-  // them by name and they had accepted. Calling it again changes nothing.
-  // Errors: as PreviewRoomInvite, TOO_MANY_HANGOUTS, TOO_MANY_INVITES.
+  // Joins by a link: the caller may enter the space or the study room from then
+  // on, as if its creator had invited them by name. Calling it again changes nothing.
+  // Errors: as PreviewRoomInvite, TOO_MANY_INVITES.
   rpc JoinRoomByInvite(JoinRoomByInviteRequest) returns (JoinRoomByInviteResponse);
 }
 
 enum RoomKind {
   ROOM_KIND_UNSPECIFIED = 0;
-  // tokuly.spaces.v1.Hangout
-  ROOM_KIND_HANGOUT = 1;
+  reserved 1;
+  reserved "ROOM_KIND_HANGOUT";
   // tokuly.spaces.v1.Space
   ROOM_KIND_SPACE = 2;
   // tokuly.school.v1.StudyRoom
@@ -195,13 +193,16 @@ message PreviewRoomInviteResponse {
   tokuly.common.v1.UserSummary inviter = 2;
   // Empty for someone without an account where the room is not open to everyone.
   string title = 3;
-  // A hangout's emoji; empty for the others.
-  string emoji = 4;
-  // A hangout's members; the people inside a space or a study room. 0 where
-  // `title` is empty.
+  reserved 4;
+  reserved "emoji";
+  // The people inside. 0 where `title` is empty.
   int32 people_count = 5;
   // Set for someone who is in the room already: the room to open.
   Room room = 6;
+  // The code is a group's: `/join/group/<code>` is its page, and nothing else
+  // is set here. (The links of hangouts, which became groups, were made with
+  // this address.)
+  bool group = 7;
 }
 
 message JoinRoomByInviteRequest {

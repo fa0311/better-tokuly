@@ -52,6 +52,7 @@ pub mod events;
 pub mod livekit;
 
 mod access;
+mod asked;
 mod assist;
 mod calls;
 mod cleanup;
@@ -96,7 +97,10 @@ pub use assist::tools::{BotLookup, Fits, Found, NoArguments, Rest, Thing};
 pub use calls::{CONNECT_GRACE_SECONDS, MAX_RINGING_GROUP_MEMBERS};
 pub use config::ChatConfig;
 pub use conversations::direct_members;
-pub use groups::{GroupMembership, GroupName, group_member_ids, group_membership, group_names, groups_of};
+pub use groups::{
+    GroupMembership, GroupName, everyone_else_in, group_member_ids, group_membership, group_names, groups_of,
+    invited_to, is_asked, of_these_in_group,
+};
 pub use server_notices::{
     NOTICE_BATCH, NOTICES_PER_CONVERSATION_PER_DAY, NoticeBatch, Notices, direct_conversations_of,
 };

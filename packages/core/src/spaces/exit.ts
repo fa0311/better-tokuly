@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/query-core";
-import { spaces } from "@tokuly/api";
+import { errorReason, isNotFound, spaces } from "@tokuly/api";
 import type { ExitReason, VoiceRoom } from "../voice";
-import { patchHangout, patchSpace } from "./cache";
+import { patchSpace } from "./cache";
 
 /** How recent an entry elsewhere must be to explain being out of this venue. */
 export const ELSEWHERE_WINDOW_MS = 15_000;
@@ -18,9 +18,13 @@ export function exitReasonOf(reason: spaces.SpaceLeaveReason): ExitReason {
   return "elsewhere";
 }
 
-/** The venue is not there for the person any more (not found, entering refused for good). */
-export const goneReason = (kind: VoiceRoom["kind"]): ExitReason =>
-  kind === "space" ? "removed" : "closed";
+const FOR_GOOD: readonly string[] = ["BANNED_FROM_SPACE", "GROUP_ROOM_CLOSED"];
+
+/** Why entering was refused, when it was for good: the venue is not there for the person any more. */
+export function refusedFor(kind: VoiceRoom["kind"], error: unknown): ExitReason | null {
+  if (!isNotFound(error) && !FOR_GOOD.includes(errorReason(error) ?? "")) return null;
+  return kind === "space" ? "removed" : "closed";
+}
 
 /**
  * Whether the person is still inside a room, by its own page (`undefined`:
@@ -35,9 +39,9 @@ export function whyOutsideSpace(space: spaces.Space | undefined, cut: boolean): 
   return null;
 }
 
-/** Whether the person is still in a hangout, by its own page: the reason they are not, otherwise. */
-export function whyOutsideHangout(hangout: spaces.Hangout | undefined): ExitReason | null {
-  return hangout?.viewer?.state === spaces.HangoutMemberState.MEMBER ? null : "closed";
+/** Whether the person may still be in a group's room, by its own page: the reason they may not, otherwise. */
+export function whyOutsideGroupRoom(room: spaces.GroupRoom | undefined): ExitReason | null {
+  return room && !room.closed ? null : "closed";
 }
 
 /** The person left a room: they are outside it, and their hand is down. */
@@ -46,13 +50,6 @@ export function markLeftSpace(queryClient: QueryClient, spaceId: string): void {
     space.viewer
       ? { ...space, viewer: { ...space.viewer, inside: false, handRaised: false } }
       : space,
-  );
-}
-
-/** The person left a hangout's voice room. */
-export function markLeftHangout(queryClient: QueryClient, hangoutId: string): void {
-  patchHangout(queryClient, hangoutId, (hangout) =>
-    hangout.viewer ? { ...hangout, viewer: { ...hangout.viewer, inside: false } } : hangout,
   );
 }
 

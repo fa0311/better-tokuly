@@ -309,10 +309,11 @@ impl School {
     /// Opens a room with the caller inside as its host.
     pub(crate) async fn create_room(
         &self,
-        user_id: Uuid,
+        auth: &AuthContext,
         request: &CreateStudyRoomRequest,
     ) -> AppResult<(RoomRow, SessionRow)> {
         let core = &self.core;
+        let user_id = auth.user_id;
         let at = self.now();
         let title = text::name(&request.title, text::MAX_NAME, "ROOM_TITLE_INVALID", "room title")?;
         let audience = match request.audience.as_known() {
@@ -329,7 +330,13 @@ impl School {
         let member_cap =
             if request.member_cap == 0 { self.cfg.room_default_member_cap } else { check_cap(request.member_cap)? };
         let subject = subjects::require_opt(core, user_id, &request.subject_id).await?;
-        let invitees = self.check_invitees(user_id, &request.invite_user_ids).await?;
+        let mut invitees = self.check_invitees(user_id, &request.invite_user_ids).await?;
+        if !request.group_id.is_empty() {
+            auth.ensure_scope("chat:read")?;
+            // Asked by being in the group, friends or not.
+            let group = tokuly_chat::everyone_else_in(core, parse_id(&request.group_id)?, user_id).await?;
+            invitees.extend(group.into_iter().filter(|id| !invitees.contains(id)).collect::<Vec<_>>());
+        }
         core.cache.rate_limit(limits::SCHOOL_ROOM_CREATE, user_id, 10, StdDuration::from_secs(3600)).await?;
 
         let host = tokuly_identity::summary(core, user_id).await?;

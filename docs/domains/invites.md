@@ -7,16 +7,15 @@ A link, `/join/…/<code>`, and its QR code invite somebody to a room without na
 
 ## Behaviour
 
-- **One table for every room.** `invites` holds the links of groups, communities, hangouts, spaces and study rooms, and
+- **One table for every room.** `invites` holds the links of groups, communities, spaces and study rooms, and
   `invite_uses` who came by which. A link has a creator, may run out, may be for a number of people, and ends once for
   good. `links.rs` is the only code that reads or writes them.
 - **Two ways in.** Groups and communities have rules of their own for who joins (approval, bans, a member's own
   settings), so they keep their own calls and their own page of the link (`/join/group/<code>`, `/join/<code>`) over the
-  shared table ([chat](chat.md#behaviour), [community](community.md#behaviour)). A hangout, a space and a study room ask
+  shared table ([chat](chat.md#behaviour), [community](community.md#behaviour)). A space and a study room ask
   nothing but the right to be there: their links are made, listed, reset, ended, shown and used by `RoomInviteService`
   (`/join/room/<code>`), over the rules each room registers (`Rooms`, `rooms.rs`).
 - **A link is its creator's word.** It lets in whom its creator could invite by name, and whom the room lets in anyway:
-  - a hangout: a friend of the creator, with no block with its owner;
   - a space: anyone it is open to; else a friend of the creator who is not banned from it;
   - a study room: anyone it is open to; else a friend of the host whom they have not removed.
 
@@ -28,8 +27,10 @@ A link, `/join/…/<code>`, and its QR code invite somebody to a room without na
 - **Before joining**, the page says what the room is, how many people are there and who invites. Without an account,
   only a public space is told that way; of any other room its kind and the inviter: whether it would let the reader in is
   not known yet.
-- **A withdrawn invitation** (by name) is not a ban: the person comes by a link like any friend. Whom the owner of a
-  hangout removed comes back only when somebody invites them by name.
+- **A withdrawn invitation** (by name) is not a ban: the person comes by a link like any friend. Whom a manager of a
+  group removed does not ([chat](chat.md#behaviour)).
+- **A link of a たまり場 made before it was a group** (`/join/room/<code>`) still works: `PreviewRoomInvite` answers with
+  `group` alone, and the page leads on to `/join/group/<code>`.
 - Making links, looking at them and joining by them are limited per account, the last two also per address: a code is
   found only by trying. Codes are 16 random characters, those of a community 10.
 - An API token needs the scope of the domain that keeps the room (`spaces`, `school`), `read` to look and `write` to make,

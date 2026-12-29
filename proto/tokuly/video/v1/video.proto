@@ -1338,7 +1338,8 @@ service WatchPartyService {
   // Errors: VIDEO_NOT_FOUND, PLAYBACK_BLOCKED, PLAYLIST_NOT_FOUND,
   // PLAYBACK_INVALID (the start position is outside the video),
   // PARTY_LIMIT_REACHED (the caller hosts too many parties),
-  // PARTY_CODE_UNAVAILABLE (no free join code was found: try again).
+  // PARTY_CODE_UNAVAILABLE (no free join code was found: try again),
+  // CONVERSATION_NOT_FOUND (`group_id`).
   rpc CreateParty(CreatePartyRequest) returns (CreatePartyResponse);
   // What an invite link shows before joining. Public; by join code only.
   // Errors: PARTY_NOT_FOUND.
@@ -1495,6 +1496,10 @@ message CreatePartyRequest {
   optional bool allow_guests = 3;
   // Where playback starts.
   double position_seconds = 4;
+  // A group chat of the caller's (tokuly.chat.v1.Conversation of kind GROUP):
+  // everyone in it is asked in at once, friends of the caller or not. A token
+  // needs `chat:read` for it.
+  string group_id = 5;
 }
 
 // A member's view of the party, returned by create, join and get.

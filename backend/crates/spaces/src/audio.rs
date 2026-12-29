@@ -221,8 +221,8 @@ impl Spaces {
     }
 }
 
-/// The role everyone has in a hangout's voice room: all of them may talk.
-pub(crate) const HANGOUT_ROLE: i16 = role::SPEAKER;
+/// The role everyone has in a group's voice room: all of them may talk.
+pub(crate) const GROUP_ROOM_ROLE: i16 = role::SPEAKER;
 
 #[cfg(test)]
 mod tests {
@@ -304,7 +304,7 @@ mod tests {
         }
         assert!(!permission(role::LISTENER).can_publish && !permission(role::LISTENER).can_publish_data);
         assert!(permission(role::LISTENER).can_subscribe);
-        assert!(permission(HANGOUT_ROLE).can_publish, "everyone talks in a hangout");
+        assert!(permission(GROUP_ROOM_ROLE).can_publish, "everyone talks in a group's room");
     }
 
     #[test]

@@ -15,7 +15,10 @@ writing assistant and Tokuly Bot.
   (`PersonReach`, `src/reach.rs`): the policy and the request's state, by the functions `OpenDirect`, sending and `StartCall` decide with. In a
   conversation the two already have, it says what is true of that conversation. `ListCalls` says of each call whether
   another may be started there (`can_call_again`).
-- A group has a name, icon, an owner and admins, and a member cap. A group manager can remove only members below
+- **A group is the one lasting set of friends.** Its members, its owner and roles, its invites and its mute are the only
+  ones: whatever such a circle does together (its [voice room](spaces.md), a watch party, a study room) asks the
+  group and keeps no list of its own. A たまり場 is a group with its voice room and was a thing of its own before (`2901`).
+- A group has a name, icon or emoji, an owner and admins, and a member cap. A group manager can remove only members below
   their role. When the owner's account goes, ownership passes to the longest-standing admin, else member.
 - Invites to a group (`invites.rs`, over the table [every room's links](invites.md) are in): a link, `/join/group/<code>`, and its QR code let people in who are nobody's
   friend there. The owner and admins make them, and every member where the group allows it (`members_can_invite`).
@@ -43,6 +46,19 @@ writing assistant and Tokuly Bot.
     not to list it.
   - Codes are 16 random characters; reading and using them is limited per account and per address. A secret talk
     has no invites.
+- **Three settings of a group are its owner's alone** (`UpdateGroup`), off unless the group is made with them. A たまり場 is
+  made with all three. An anonymous or secret group has none.
+  - `asks_first` (`asked.rs`): a friend who is added by name (`AddMembers`) is asked and answers; nobody is in unasked.
+    - Who is asked (`ListInvitedToGroup`) is told to the members; the person sees the group, its members and who asks
+      (`ListGroupInvitations`), not who else is asked. Accepting shows the history from then on, as joining does.
+    - Whoever asked, and the managers, take it back. A block between the two ends it, and coming in by a link answers it.
+      Open invitations count for the size of the group.
+    - Whoever may invite brings back somebody who was removed, since the person decides.
+    - Asked again and again by one person, somebody is told three times a day; later invitations wait in their list.
+  - `links_for_friends`: a link lets in friends of whoever made it, and whoever is asked by name. Everybody else, and whoever was removed,
+    is told that the link does not work. Without an account its page says who invites and nothing of the group. Who made
+    a link sees who came by it.
+  - `owner_can_close` (`CloseGroup`): the owner ends the group for everybody, with everyone's messages.
 - Messages: text (mentions, link previews), stamps, media and files, location shares, replies, forwards, system
   messages. Edit within a window, delete for everyone (a tombstone stays), pin, emoji reactions, read receipts,
   unread counts, mute, hide, search. Members who cannot see an answered message get no quote of it.
@@ -736,6 +752,11 @@ tokuly_chat::groups_of(core, user_id) -> AppResult<Vec<GroupMembership>>
 tokuly_chat::group_membership(core, conversation_id, user_id) -> AppResult<GroupMembership>
 tokuly_chat::group_member_ids(core, conversation_id) -> AppResult<Vec<Uuid>>
 tokuly_chat::group_names(core, conversation_ids) -> AppResult<HashMap<Uuid, GroupName>>
+// Which of these people are in the group, on the connection of a transaction that decides by it.
+tokuly_chat::of_these_in_group(conn, conversation_id, user_ids) -> AppResult<Vec<Uuid>>
+tokuly_chat::is_asked(core, conversation_id, user_id) -> AppResult<bool>
+// Whom something started from the group asks: everybody in it but the caller and people in a block with them.
+tokuly_chat::everyone_else_in(core, conversation_id, user_id) -> AppResult<Vec<Uuid>>
 ```
 
 ## Events
@@ -745,7 +766,10 @@ Payload structs live in `tokuly_chat::events` and are written in the transaction
 Emitted:
 
 - `chat.conversation.created` — a direct conversation was opened or a group created (no actor for `open_direct`).
-- `chat.member.left` — a user left, was removed, or lost the membership with their account.
+- `chat.member.left` — a user left, was removed, or lost the membership with their account; one for everybody in a group
+  that ends.
+- `chat.invitation.ended` — somebody who was asked into a group did not come: they declined, it was taken back, or a block ended it.
+- `chat.group.ended` — a group is gone, with its name, whose it was and who was asked into it; after everybody's `chat.member.left`.
 - `chat.message.deleted` — deleted for everyone: by its sender, a manager above them, moderation (`moderated`), or
   because its last upload was taken down (no `deleted_by`); also when it disappeared (no `deleted_by`).
 - `chat.call.ended` — a call ended, with its end reason, duration and everyone who was ever connected.
@@ -761,7 +785,8 @@ Consumed by durable consumer `chat`, every handler idempotent:
   (the sender renders as a deleted user). Direct conversations turn read-only for the other side (a live call fails,
   a POV request is cancelled) and are deleted once both accounts are erased. Groups lose the member with the usual
   system message; a group nobody is left in is deleted and its uploads released.
-- `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again.
+- `social.user.blocked` / `social.user.unblocked` — the direct conversation turns read-only / writable again; a block ends
+  the invitations one of the two sent the other.
 - `social.friend.accepted` — a waiting message request between the two is accepted.
 - `media.asset.playable` / `.ready` / `.failed` — messages showing the upload are pushed again with the video as it is
   now (what it plays is [asked for](media.md#pictures-are-copied-videos-are-asked-for), not stored).
@@ -794,7 +819,9 @@ who declined a conversation receive nothing from it. Contract and ordering:
   complete set of members shown as present.
 - `conversation_updated` — shared fields to all members, or one member's own state (role, request accepted,
   preferences changed on another device).
-- `conversation_removed` — the member left, was removed, hid the conversation or declined the request.
+- `conversation_removed` — the member left, was removed, hid the conversation or declined the request, or its owner closed the group.
+- `group_invitation_changed` — to the person: they are asked into a group, or not any more.
+- `invited_to_group_changed` — to the members: who is asked changed.
 - `call` — a call started ringing, was answered, gained or lost a participant, or ended.
 - `secret_talk` — a secret talk's group moved to a new epoch or the devices that belong in it changed, to every
   device of the members.
@@ -814,6 +841,7 @@ Through `tokuly_core::outbound::notify`; path `/chat/<conversation>`; the notify
 | `chat.request` | recipient of a message request | inbox + push | Once per request; does not quote the message. |
 | `chat.reaction` | author | push | Collapsed per message; not when muted, present or blocked; deduplicated per reacting person. |
 | `chat.group` | users added to a group | inbox + push | Also for the initial members. |
+| `chat.invited` | a friend asked into a group that asks first | inbox + push | Actor is who asks; opens the invitation. Three times a day for one pair. |
 | `chat.join_request` | the owner and admins of a group | inbox + push | Someone waits to be let in; collapsed per conversation. |
 | `chat.call` | callees | push, urgent while ringing | Direct calls and groups up to `MAX_RINGING_GROUP_MEMBERS` ring; larger groups get a normal push. A missed call replaces the ring with an inbox + push notice. Answering or declining on one device, or leaving the conversation, sends a silent `Stop` so other devices stop ringing. |
 | `chat.pov` | other side of a POV request; in a group, every other member is asked | inbox + push | `data.event` is `requested`, `answered` or `saved`. Not for members who muted the conversation, have it open, have not accepted it, or (groups) are in a block with the actor. |

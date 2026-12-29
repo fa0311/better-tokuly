@@ -1,4 +1,5 @@
-//! Who is together right now: what rooms and hangouts say of themselves, and
+//! Who is together right now: what rooms, those of groups
+//! too, say of themselves, and
 //! the list of every domain's places ([`tokuly_core::together`]).
 use std::{
     cmp::Reverse,
@@ -14,7 +15,7 @@ use tokuly_social::graph;
 
 use crate::{
     Spaces,
-    model::{hangout_path, member, space_path},
+    model::{group_room_path, space_path},
 };
 
 fn kind_of(kind: Kind) -> pb::TogetherKind {
@@ -75,26 +76,30 @@ impl Spaces {
             .collect())
     }
 
-    /// Hangouts of `viewer`'s with somebody else inside. All of its members
-    /// see who that is, whatever they share elsewhere.
-    async fn hangouts_with_people(&self, viewer: Uuid) -> AppResult<Vec<Together>> {
-        let inside: Vec<(Uuid, String, String, i32, Uuid, Time)> = sqlx::query_as(
-            "SELECT h.id, h.name, h.emoji, h.inside_count, pr.user_id, pr.joined_at
-             FROM hangout_members mine
-             JOIN hangouts h ON h.id = mine.hangout_id AND h.deleted_at IS NULL
-             JOIN hangout_presence pr ON pr.hangout_id = h.id
-             WHERE mine.user_id = $1 AND mine.state = $2
-             ORDER BY h.id, pr.joined_at",
+    /// Voice rooms of `viewer`'s groups with somebody else inside. Everybody in a
+    /// group sees who that is, whatever they share elsewhere.
+    async fn group_rooms_with_people(&self, viewer: Uuid) -> AppResult<Vec<Together>> {
+        let core = &self.core;
+        let groups: Vec<Uuid> =
+            tokuly_chat::groups_of(core, viewer).await?.into_iter().map(|group| group.conversation_id).collect();
+        let inside: Vec<(Uuid, i32, Uuid, Time)> = sqlx::query_as(
+            "SELECT g.id, g.inside_count, pr.user_id, pr.joined_at FROM group_room_presence pr
+             JOIN group_rooms g ON g.id = pr.group_id
+             WHERE pr.group_id = ANY($1)
+             ORDER BY g.id, pr.joined_at",
         )
-        .bind(viewer)
-        .bind(member::MEMBER)
-        .fetch_all(&self.core.db)
+        .bind(&groups)
+        .fetch_all(&core.db)
         .await?;
+        let mut open: Vec<Uuid> = inside.iter().map(|(group_id, ..)| *group_id).collect();
+        open.dedup();
+        let names = tokuly_chat::group_names(core, &open).await?;
         let mut places: Vec<Together> = Vec::new();
-        for (id, title, emoji, count, person, since) in inside {
+        for (id, count, person, since) in inside {
+            let Some(group) = names.get(&id) else { continue };
             if places.last().is_none_or(|place| place.id != id) {
-                let path = hangout_path(id);
-                let people = Vec::new();
+                let (title, emoji) = (group.name.clone(), group.emoji.clone());
+                let (path, people) = (group_room_path(id), Vec::new());
                 places.push(Together { kind: Kind::Hangout, id, title, emoji, path, people, count, joined: false });
             }
             let place = places.last_mut().expect("pushed above");
@@ -154,9 +159,21 @@ impl TogetherSource for Spaces {
     }
 
     async fn together(&self, user_id: Uuid) -> AppResult<Vec<Together>> {
-        let (mut places, hangouts) =
-            tokio::try_join!(self.rooms_as_places(user_id), self.hangouts_with_people(user_id))?;
-        places.extend(hangouts);
-        Ok(places)
+        self.rooms_as_places(user_id).await
+    }
+}
+
+/// The voice rooms of groups, a source of their own: a token is told of a
+/// group's by what lets it read the group.
+pub(crate) struct GroupRooms(pub(crate) Spaces);
+
+#[async_trait::async_trait]
+impl TogetherSource for GroupRooms {
+    fn scope(&self) -> &'static str {
+        "chat:read"
+    }
+
+    async fn together(&self, user_id: Uuid) -> AppResult<Vec<Together>> {
+        self.0.group_rooms_with_people(user_id).await
     }
 }

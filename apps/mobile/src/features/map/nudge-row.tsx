@@ -132,8 +132,7 @@ function RoundTile({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      // A hold is a bigger one, however long: it still ends as a press.
-      onLongPress={press.onPressIn ? () => {} : undefined}
+      // A hold is a bigger one, however long: with an `onLongPress` here it would not end as a press.
       {...press}
       onPressOut={press.onPressOut}
       className={`size-12 items-center justify-center rounded-full ${level > 0 ? "bg-brand-soft" : "bg-surface-2"}`}

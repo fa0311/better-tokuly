@@ -64,13 +64,24 @@ for (const message of [
     friend.token,
   );
 
-const HANGOUTS = "tokuly.spaces.v1.HangoutService";
-const { hangout } = call(
-  `${HANGOUTS}/CreateHangout`,
-  { name: "いつメン", emoji: "🍜", inviteeIds: [me.id] },
+const { conversation: hangout } = call(
+  "tokuly.chat.v1.ConversationService/CreateGroup",
+  {
+    name: "いつメン",
+    emoji: "🍜",
+    memberIds: [me.id],
+    membersCanInvite: true,
+    asksFirst: true,
+    linksForFriends: true,
+    ownerCanClose: true,
+  },
   friend.token,
 );
-call(`${HANGOUTS}/RespondToHangoutInvite`, { hangoutId: hangout.id, accept: true }, me.token);
+call(
+  "tokuly.chat.v1.GroupInviteService/RespondToGroupInvitation",
+  { conversationId: hangout.id, accept: true },
+  me.token,
+);
 
 const COMMUNITIES = "tokuly.community.v1.CommunityService";
 const { community } = call(

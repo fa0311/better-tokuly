@@ -7,15 +7,19 @@
 //! | job `spaces.housekeeping`: host nudges, rooms nobody started, LiveKit rooms left open, old history | 60 s |
 //!
 //! Every job is safe to run twice, and twice at once: each change is made
-//! under the lock of the room or hangout it concerns.
+//! under the lock of the room it concerns.
 use tokuly_core::{
     events::{self, ConsumeOptions},
     jobs::{JobKind, Kind, Schedule, Tick, Turns},
+    takedown::RESTORED_TOPIC,
 };
 
 use crate::{
     Spaces,
-    events::{CONTENT_REMOVED, FRIEND_REMOVED, ROOM_STARTED, USER_BANNED, USER_BLOCKED, USER_DELETED},
+    events::{
+        CONTENT_REMOVED, CONVERSATION_CREATED, FRIEND_REMOVED, GROUP_ENDED, INVITATION_ENDED, MEMBER_LEFT,
+        ROOM_STARTED, USER_BANNED, USER_BLOCKED, USER_DELETED,
+    },
 };
 
 /// Compares who is inside with LiveKit and deals with rooms without a host, every `reconcile_interval_seconds`.
@@ -65,7 +69,19 @@ impl Spaces {
             events::consume(
                 spaces.core.bus.clone(),
                 "spaces",
-                &[USER_DELETED, USER_BANNED, USER_BLOCKED, FRIEND_REMOVED, CONTENT_REMOVED, ROOM_STARTED],
+                &[
+                    USER_DELETED,
+                    USER_BANNED,
+                    USER_BLOCKED,
+                    FRIEND_REMOVED,
+                    CONTENT_REMOVED,
+                    RESTORED_TOPIC,
+                    ROOM_STARTED,
+                    CONVERSATION_CREATED,
+                    MEMBER_LEFT,
+                    INVITATION_ENDED,
+                    GROUP_ENDED,
+                ],
                 // Telling a thousand friends that a room started takes a moment.
                 ConsumeOptions::default(),
                 spaces.core.shutdown.clone(),

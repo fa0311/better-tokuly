@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { spaces } from "@tokuly/api";
+import { chat, spaces } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import {
+  applyGroupEvent,
   ELSEWHERE_WINDOW_MS,
   EXIT_SAID,
   exitReasonOf,
@@ -23,7 +24,7 @@ import { MiniPlayer } from "./mini-player";
 import { putOutOfSpace, roleChanged } from "./session";
 
 /**
- * Runs while someone is signed in: keeps loaded rooms and hangouts current
+ * Runs while someone is signed in: keeps loaded rooms, those of groups too, current
  * from the realtime connection, tells the audio session what the server
  * decided about the person (promoted, muted, removed, the room over), and
  * shows the mini player of the room they are inside.
@@ -42,9 +43,20 @@ export default function SpacesBackground() {
   useEffect(() => {
     if (!myId) return;
     const client = realtime();
-    /** When this person was last seen entering a room or hangout other than this session's. */
+    /** When this person was last seen entering a room other than this session's. */
     let enteredElsewhereAt = 0;
     const off = client.onFrame((frame) => {
+      if (frame.body.case === "chat") {
+        // Who is in a group, and whether it is there at all, is the chat's to say.
+        const { event } = frame.body.value;
+        applyGroupEvent(queryClient, event);
+        if (
+          event.case === "conversationRemoved" &&
+          event.value.reason !== chat.ConversationRemovalReason.HIDDEN
+        )
+          voice.putOutside("hangout", event.value.conversationId, "closed");
+        return;
+      }
       if (frame.body.case !== "spaces") return;
       const event = frame.body.value.event;
       const active = useVoice.getState().active;
@@ -101,20 +113,21 @@ export default function SpacesBackground() {
           );
           break;
         }
-        case "hangoutRemoved":
-          voice.putOutside("hangout", event.value.hangoutId, "closed");
+        case "groupRoomUpdated":
+          if (event.value.room?.closed)
+            voice.putOutside("hangout", event.value.room.groupId, "closed");
           break;
-        case "hangoutPresence": {
+        case "groupRoomPresence": {
           if (event.value.user?.id !== myId) break;
           if (event.value.inside) {
-            if (active?.kind !== "hangout" || active.id !== event.value.hangoutId)
+            if (active?.kind !== "hangout" || active.id !== event.value.groupId)
               enteredElsewhereAt = Date.now();
             break;
           }
           // Out of the voice room without having left here: the server gave the connection up,
           // unless this person was just seen entering somewhere else.
           const elsewhere = Date.now() - enteredElsewhereAt < ELSEWHERE_WINDOW_MS;
-          voice.putOutside("hangout", event.value.hangoutId, elsewhere ? "elsewhere" : "lost");
+          voice.putOutside("hangout", event.value.groupId, elsewhere ? "elsewhere" : "lost");
           break;
         }
         default:
@@ -123,7 +136,7 @@ export default function SpacesBackground() {
       applySpacesEvent(queryClient, event, myId);
     });
     // What changed while the connection was down was not announced: the lists on screen
-    // (hangouts, rooms live and upcoming, friends in rooms) are read again. A followed room reads
+    // (rooms of groups, rooms live and upcoming, friends in rooms) are read again. A followed room reads
     // itself and its participants again when its topic is back (`useSpaceTopic`).
     const stop = rereadOnWelcome(
       queryClient,

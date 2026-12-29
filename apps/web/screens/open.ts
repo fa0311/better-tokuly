@@ -15,8 +15,8 @@ export function address(world: World, route: RouteFile, screen: Screen, variant:
   return search ? `${path}?${search}` : path;
 }
 
-/** Elements that say the screen is still loading. */
-const LOADING = '.animate-pulse, .animate-spin, [aria-busy="true"]';
+/** Elements that say the screen is still loading; not those that only keep the room of a part that failed. */
+const LOADING = ':is(.animate-pulse, .animate-spin, [aria-busy="true"]):not([data-room] *)';
 
 /**
  * Waits until the screen has settled: the session decided, the network quiet, nothing loading on

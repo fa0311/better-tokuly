@@ -1,16 +1,10 @@
 import type { Client } from "@connectrpc/connect";
 import type { QueryClient } from "@tanstack/query-core";
-import { errorReason, isNotFound, spaces } from "@tokuly/api";
+import { isNotFound, spaces } from "@tokuly/api";
 import { pushTo, reread } from "../query";
 import type { VoiceDoor, VoiceRoom } from "../voice";
-import { answerHangout, answerSpace } from "./cache";
-import {
-  goneReason,
-  markLeftHangout,
-  markLeftSpace,
-  whyOutsideHangout,
-  whyOutsideSpace,
-} from "./exit";
+import { answerGroupRoom, answerSpace } from "./cache";
+import { markLeftSpace, refusedFor, whyOutsideGroupRoom, whyOutsideSpace } from "./exit";
 import { spacesKeys } from "./keys";
 import { onStage } from "./model";
 
@@ -31,10 +25,15 @@ export interface SpaceDoorway extends Doorway<Client<typeof spaces.SpaceService>
   onNotConnected(): void;
 }
 
-export type HangoutDoorway = Doorway<Client<typeof spaces.HangoutService>>;
+export type HangoutDoorway = Doorway<Client<typeof spaces.GroupRoomService>>;
 
-/** Entering again was refused for good. */
-const refused = (error: unknown) => isNotFound(error) || errorReason(error) === "BANNED_FROM_SPACE";
+/** The voice room of a group. */
+export interface HangoutRoom {
+  /** The group's. */
+  id: string;
+  name: string;
+  emoji: string;
+}
 
 /** The way into a room, and out of it, for the voice session (`../voice`). */
 export function spaceDoor(
@@ -75,7 +74,7 @@ export function spaceDoor(
       const now = await answerSpace(queryClient, id, service.getSpace({ spaceId: id }));
       return whyOutsideSpace(now.space, cut);
     },
-    refusal: (error) => (refused(error) ? goneReason("space") : null),
+    refusal: (error) => refusedFor("space", error),
     failed(error) {
       if (!stands()) return;
       if (ready) return onNotConnected();
@@ -89,41 +88,39 @@ export function spaceDoor(
   };
 }
 
-/** The way into a hangout's voice, where everyone talks, and out of it. */
+/** The way into a hangout's voice (the room of a group), where everyone talks, and out of it. */
 export function hangoutDoor(
-  { id, name, emoji }: Pick<spaces.Hangout, "id" | "name" | "emoji">,
+  { id, name, emoji }: HangoutRoom,
   { queryClient, service, stands = () => true, onFailed }: HangoutDoorway,
 ): VoiceDoor {
+  // Gone already (the group closed), or offline: nothing is left to leave.
+  const tellLeft = () => service.leaveGroupRoom({ groupId: id }).catch(() => {});
   return {
     room: { kind: "hangout", id, title: name, emoji },
     mayTalk: true,
     opensMicrophone: () => true,
     async enter() {
-      const { credentials, hangout } = await answerHangout(
+      const { credentials, room } = await answerGroupRoom(
         queryClient,
         id,
-        service.joinHangout({ hangoutId: id }),
+        service.joinGroupRoom({ groupId: id }),
       );
-      return stands() ? { credentials, title: hangout?.name } : null;
+      return stands() ? { credentials, title: room?.name } : null;
     },
     async leave() {
-      try {
-        await service.leaveHangout({ hangoutId: id });
-        if (stands()) markLeftHangout(queryClient, id);
-      } catch {
-        // Gone already (the hangout closed), or offline: nothing is left to leave.
-      }
+      await tellLeft();
+      if (stands()) void reread(queryClient, [spacesKeys.groupRoom(id)]);
     },
     async whyOutside() {
-      const now = await answerHangout(queryClient, id, service.getHangout({ hangoutId: id }));
-      return whyOutsideHangout(now.hangout);
+      const now = await answerGroupRoom(queryClient, id, service.getGroupRoom({ groupId: id }));
+      return whyOutsideGroupRoom(now.room);
     },
-    refusal: (error) => (refused(error) ? goneReason("hangout") : null),
+    refusal: (error) => refusedFor("hangout", error),
     failed(error) {
       if (!stands()) return;
       onFailed(error);
-      void queryClient.invalidateQueries({ queryKey: spacesKeys.hangout(id) });
-      void service.leaveHangout({ hangoutId: id }).catch(() => {});
+      void reread(queryClient, [spacesKeys.groupRoom(id)]);
+      void tellLeft();
     },
   };
 }

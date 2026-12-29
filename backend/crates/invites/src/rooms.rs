@@ -48,7 +48,6 @@ pub enum Right {
 pub struct Seen {
     /// Empty where the room is not open to everyone and the viewer has no account: whom it would keep out is not known yet.
     pub title: String,
-    pub emoji: String,
     pub people: i32,
     /// The viewer is in the room already.
     pub inside: bool,
@@ -253,6 +252,12 @@ impl Invites {
         Ok((uses, info))
     }
 
+    /// Whether the code is one of a group's, which has a page and an API of its own: the links of hangouts were made with
+    /// the address of the others.
+    async fn is_group(&self, code: &str) -> AppResult<bool> {
+        Ok(links::by_code(&self.0.core.db, &[RoomKind::Group], code).await?.is_some())
+    }
+
     /// The link with this code, for `viewer`: it works, and there is no block between them and whoever made it.
     async fn find(&self, viewer: Option<Uuid>, code: &str) -> AppResult<(Link, Room, Arc<dyn Rooms>)> {
         let kinds: Vec<RoomKind> = self.0.rooms.read().keys().copied().collect();
@@ -295,6 +300,9 @@ impl Invites {
     ) -> AppResult<pb::PreviewRoomInviteResponse> {
         let viewer = auth.map(|auth| auth.user_id);
         self.limit_tries(limits::INVITES_PREVIEW, viewer, ip, PREVIEWS_PER_MINUTE, Duration::from_secs(60)).await?;
+        if self.is_group(code).await? {
+            return Ok(pb::PreviewRoomInviteResponse { group: true, ..Default::default() });
+        }
         let (link, room, rooms) = self.find(viewer, code).await?;
         if let Some(auth) = auth {
             auth.ensure_scope(&scope(room.kind, "read"))?;
@@ -305,7 +313,6 @@ impl Invites {
             kind: room.kind,
             inviter: tokuly_identity::summary(&self.0.core, link.created_by).await?.into(),
             title: seen.title,
-            emoji: seen.emoji,
             people_count: seen.people,
             room: seen.inside.then_some(room).into(),
             ..Default::default()
@@ -343,7 +350,7 @@ pub(crate) fn scope(kind: RoomKind, may: &str) -> String {
     let domain = match kind {
         RoomKind::Group => "chat",
         RoomKind::Community => "community",
-        RoomKind::Hangout | RoomKind::Space => "spaces",
+        RoomKind::Space => "spaces",
         RoomKind::StudyRoom => "school",
     };
     format!("{domain}:{may}")
@@ -351,7 +358,6 @@ pub(crate) fn scope(kind: RoomKind, may: &str) -> String {
 
 pub(crate) fn room_of(room: &pb::Room) -> AppResult<Room> {
     let kind = match room.kind.as_known() {
-        Some(pb::RoomKind::ROOM_KIND_HANGOUT) => RoomKind::Hangout,
         Some(pb::RoomKind::ROOM_KIND_SPACE) => RoomKind::Space,
         Some(pb::RoomKind::ROOM_KIND_STUDY_ROOM) => RoomKind::StudyRoom,
         _ => return Err(AppError::invalid("INVALID_ROOM_KIND", "unknown kind of room")),
@@ -361,7 +367,6 @@ pub(crate) fn room_of(room: &pb::Room) -> AppResult<Room> {
 
 fn room_proto(room: Room) -> AppResult<pb::Room> {
     let kind = match room.kind {
-        RoomKind::Hangout => pb::RoomKind::ROOM_KIND_HANGOUT,
         RoomKind::Space => pb::RoomKind::ROOM_KIND_SPACE,
         RoomKind::StudyRoom => pb::RoomKind::ROOM_KIND_STUDY_ROOM,
         // Their links are found by their own API only.
@@ -377,6 +382,14 @@ struct InviteSubjects(Invites);
 #[async_trait]
 impl SubjectResolver for InviteSubjects {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        if self.0.is_group(id).await? {
+            let group = self.0.0.core.subjects.resolve(SubjectType::SUBJECT_TYPE_GROUP_INVITE, id, viewer).await;
+            return match group {
+                Ok(group) => Ok(Some(group)),
+                Err(error) if error.is_not_found() => Ok(None),
+                Err(error) => Err(error),
+            };
+        }
         let found = async {
             let (link, _, rooms) = self.0.find(viewer, id).await?;
             let seen = rooms.seen(&link, viewer).await?;

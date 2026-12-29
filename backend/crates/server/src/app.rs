@@ -1600,8 +1600,9 @@ mod tests {
             let request = serde_json::json!({ "userId": to.id });
             call(from, "social.v1.FriendService/SendFriendRequest", request).await.expect("friends");
         }
-        let token = async |of: &TestUser, scope: &str| {
-            let request = serde_json::json!({ "name": "t", "scopes": [scope] });
+        let token = async |of: &TestUser, scopes: &str| {
+            let scopes: Vec<&str> = scopes.split(' ').collect();
+            let request = serde_json::json!({ "name": "t", "scopes": scopes });
             let created = call(of, "dev.v1.TokenService/CreateToken", request).await.expect("a token");
             TestUser { token: created["secret"].as_str().expect("its secret").to_owned(), ..of.clone() }
         };
@@ -1610,7 +1611,7 @@ mod tests {
         };
         let (hosts, guests) = (token(&host, "spaces:join").await, token(&guest, "spaces:join").await);
         let writer = token(&guest, "spaces:write").await;
-        let (space, hangout) = ("spaces.v1.SpaceService", "spaces.v1.HangoutService");
+        let (space, group) = ("spaces.v1.SpaceService", "spaces.v1.GroupRoomService");
 
         // A room the person planned is started, and entered as whoever they are in it.
         let at = tokuly_core::time::now() + chrono::Duration::hours(1);
@@ -1641,14 +1642,18 @@ mod tests {
         assert_eq!(refused.reason, "INSUFFICIENT_SCOPE");
         audio(&call(&guests, &format!("{space}/CreateSpace"), now).await.expect("live"));
 
-        // A hangout of theirs, and nobody else's.
-        let made = serde_json::json!({ "name": "いつもの" });
-        let made = call(&host, &format!("{hangout}/CreateHangout"), made).await.expect("a hangout");
-        let id = serde_json::json!({ "hangoutId": made["hangout"]["id"] });
-        audio(&call(&hosts, &format!("{hangout}/JoinHangout"), id.clone()).await.expect("entered"));
-        call(&hosts, &format!("{hangout}/LeaveHangout"), id.clone()).await.expect("left");
-        let person = call(&guest, &format!("{hangout}/JoinHangout"), id.clone()).await.unwrap_err();
-        let theirs = call(&guests, &format!("{hangout}/JoinHangout"), id).await.unwrap_err();
+        // The voice room of a group of theirs, and nobody else's; which groups they are in is theirs to show.
+        let made = serde_json::json!({ "name": "いつもの", "asksFirst": true });
+        let made = call(&host, "chat.v1.ConversationService/CreateGroup", made).await.expect("a group");
+        let id = serde_json::json!({ "groupId": made["conversation"]["id"] });
+        let refused = call(&hosts, &format!("{group}/JoinGroupRoom"), id.clone()).await.unwrap_err();
+        assert_eq!(refused.reason, "INSUFFICIENT_SCOPE", "a room of theirs, and one of their chats");
+        let (hosts, guests) =
+            (token(&host, "spaces:join chat:read").await, token(&guest, "spaces:join chat:read").await);
+        audio(&call(&hosts, &format!("{group}/JoinGroupRoom"), id.clone()).await.expect("entered"));
+        call(&hosts, &format!("{group}/LeaveGroupRoom"), id.clone()).await.expect("left");
+        let person = call(&guest, &format!("{group}/JoinGroupRoom"), id.clone()).await.unwrap_err();
+        let theirs = call(&guests, &format!("{group}/JoinGroupRoom"), id).await.unwrap_err();
         assert_eq!(theirs.reason, person.reason, "a token is refused what the person is");
 
         // A call, with the power it always took.

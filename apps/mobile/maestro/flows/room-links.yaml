@@ -11,7 +11,7 @@ env:
     env:
       ACCOUNT: ${output.me}
 
-- openLink: "tokuly://join/room/${output.links.hangout.code}"
+- openLink: "tokuly://join/group/${output.hangout.code}"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
     visible: { id: "invitation-join" }
@@ -20,7 +20,7 @@ env:
 - takeScreenshot: room-links-01-hangout
 - tapOn: { id: "invitation-join" }
 - extendedWaitUntil:
-    visible: { id: "hangout-menu" }
+    visible: { id: "conversation-menu" }
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: room-links-02-hangout-joined
@@ -55,7 +55,7 @@ env:
 
 # Ended, a link lets nobody in and says so.
 - runScript: ../scripts/room-links-end.js
-- openLink: "tokuly://join/room/${output.links.hangout.code}"
+- openLink: "tokuly://join/group/${output.hangout.code}"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
     visible: { id: "invitation-invalid" }

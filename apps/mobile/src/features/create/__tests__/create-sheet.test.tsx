@@ -5,12 +5,7 @@ import { CreateHost } from "../create-sheet";
 import { type PageSubject, useCreate } from "../store";
 
 const mockToday = jest.fn();
-const mockHangouts = jest.fn();
 jest.mock("#/features/moments/data", () => ({ useMomentToday: () => ({ data: mockToday() }) }));
-jest.mock("#/features/spaces/data", () => ({
-  useHangouts: () => ({ data: mockHangouts() }),
-  useSpacesConfig: () => ({ data: { maxHangouts: 1 } }),
-}));
 jest.mock("#/features/settings/preferences", () => ({
   useFormatDistance: () => (meters: number) => `${meters} m`,
 }));
@@ -36,7 +31,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   useCreate.setState({ open: false, starting: undefined, subject: {} });
   mockToday.mockReturnValue(undefined);
-  mockHangouts.mockReturnValue(undefined);
 });
 
 describe("the create sheet", () => {
@@ -72,9 +66,8 @@ describe("the create sheet", () => {
 
   it("says why not, instead of opening what is refused now", async () => {
     mockToday.mockReturnValue({ posted: false });
-    mockHangouts.mockReturnValue({ hangouts: [{ viewer: { owner: true } }] });
     await open();
-    expect((await screen.findByTestId("sheet-hangout")).props.accessibilityHint).toBeTruthy();
+    expect((await screen.findByTestId("sheet-moment")).props.accessibilityHint).toBeTruthy();
     await choose("moment");
     expect(router.push).not.toHaveBeenCalled();
   });

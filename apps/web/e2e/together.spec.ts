@@ -5,6 +5,7 @@ import {
   type Account,
   befriend,
   createAccount,
+  createHangout,
   expect,
   rpc,
   saved,
@@ -30,7 +31,6 @@ test.use({
 test.setTimeout(180_000);
 
 const SPACES = "tokuly.spaces.v1.SpaceService";
-const HANGOUTS = "tokuly.spaces.v1.HangoutService";
 const STUDY = "tokuly.school.v1.StudyRoomService";
 const PARTIES = "tokuly.video.v1.WatchPartyService";
 
@@ -79,18 +79,7 @@ async function videoOf(request: APIRequestContext, owner: Account, title: string
 
 /** `friend` in a study room and a party and with a hangout, and a friend in a room; `me` may enter all. */
 async function everywhere(request: APIRequestContext, friend: Account, me: Account) {
-  const { hangout } = await rpc<{ hangout: { id: string } }>(
-    request,
-    `${HANGOUTS}/CreateHangout`,
-    { name: "いつメン", emoji: "🛋️", inviteeIds: [me.userId] },
-    friend,
-  );
-  await rpc(
-    request,
-    `${HANGOUTS}/RespondToHangoutInvite`,
-    { hangoutId: hangout.id, accept: true },
-    me,
-  );
+  const hangoutId = await createHangout(request, friend, { name: "いつメン", asked: [me] });
   await rpc(
     request,
     `${STUDY}/CreateStudyRoom`,
@@ -120,7 +109,7 @@ async function everywhere(request: APIRequestContext, friend: Account, me: Accou
     { title: "夜のラジオ", audience: "SPACE_AUDIENCE_FRIENDS" },
     host,
   );
-  return { spaceId: space.id, hangoutId: hangout.id };
+  return { spaceId: space.id, hangoutId };
 }
 
 const KINDS = {

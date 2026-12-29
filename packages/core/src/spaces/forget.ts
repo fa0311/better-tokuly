@@ -7,7 +7,7 @@ import { placesWithout } from "./together";
 
 /**
  * A friendship ended: they leave the places shown as open now at once, and
- * rooms and hangouts shared with friends, and who of the viewer's friends is
+ * rooms shared with friends, those of groups too, and who of the viewer's friends is
  * inside, are read again.
  */
 export function forgetUserSpaces(queryClient: QueryClient, userId: string): Promise<void> {
@@ -17,9 +17,9 @@ export function forgetUserSpaces(queryClient: QueryClient, userId: string): Prom
   return forgetQueries(queryClient, [
     spacesKeys.lists,
     spacesKeys.together,
-    spacesKeys.hangouts,
+    spacesKeys.groupRooms,
     ["spaces", "space"],
-    ["spaces", "hangout"],
+    spacesKeys.everyGroupRoom,
   ]);
 }
 

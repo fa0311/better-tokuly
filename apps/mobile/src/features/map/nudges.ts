@@ -1,6 +1,7 @@
 import { type common, errorReason, type social } from "@tokuly/api";
 import {
   askForBump,
+  bumpEffect,
   type ClaimProblem,
   claimProblem,
   PRECISE_ENOUGH_METERS,
@@ -14,6 +15,7 @@ import { errorMessage, reasonText } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { interactionClient } from "./data";
+import { emitEffect, sayEffect } from "./effects";
 import { reportFreshFix } from "./fresh-fix";
 
 /**
@@ -25,10 +27,14 @@ import { reportFreshFix } from "./fresh-fix";
 type Whom = { user: common.UserSummary; name: string };
 
 /** Sends it as the account that tapped; a refusal is said, and answers `false`. */
-async function send(request: () => Promise<unknown>, said: () => void): Promise<boolean> {
+async function send<Answer>(
+  request: () => Promise<Answer>,
+  said: (answer: Answer) => void,
+): Promise<boolean> {
   try {
-    if ((await asAccount(request)) === undefined) return false;
-    said();
+    const answer = await asAccount(request);
+    if (answer === undefined) return false;
+    said(answer);
     return true;
   } catch (error) {
     toast.error(errorMessage(error, { namespace: "map" }));
@@ -43,7 +49,11 @@ export const throwReaction = (
 ) =>
   send(
     () => interactionClient().sendMapReaction({ userIds, intensity, ...reaction }),
-    () => say(MAP_ANSWERS, "reactions.sent"),
+    ({ reactions }) => {
+      for (const reaction of reactions)
+        emitEffect({ kind: "reaction", reaction, direction: "outgoing" });
+      say(MAP_ANSWERS, "reactions.sent");
+    },
   );
 
 export const buzz = ({ user, name }: Whom) =>
@@ -87,13 +97,11 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
       owner,
     );
     if (!bump) return;
-    const other = bump.met?.participants.find((participant) => participant.id !== myId);
-    if (!bump.met || !other) return void say(MAP_ANSWERS, "bump.nobody");
-    const name = nameAsGiven({ user: other });
-    say(MAP_ANSWERS, bump.met.friendRequestCreated ? "bump.requestSent" : "reactions.bumped", {
-      name,
-      count: bump.met.pairCount,
-    });
+    const effect = bump.met && bumpEffect(bump.met, myId);
+    if (!effect) return void say(MAP_ANSWERS, "bump.nobody");
+    if (bump.met?.friendRequestCreated)
+      say(MAP_ANSWERS, "bump.requestSent", { name: nameAsGiven({ user: effect.with }) });
+    else if (!emitEffect(effect)) sayEffect(effect);
   } catch (error) {
     const problem = claimProblem(errorReason(error));
     if (problem) showClaimProblem(problem, () => void tryBump(myId, intensity));

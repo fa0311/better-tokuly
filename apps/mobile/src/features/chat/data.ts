@@ -154,8 +154,11 @@ export function useConversationList(filter: ListFilter, { enabled = true } = {})
 }
 
 /** One conversation for the screen that has it open: a list row draws at once, the answer refreshes it. */
-export const useConversation = (id: string) =>
-  useQuery(conversationQuery(useQueryClient(), conversationClient, useLive.getState(), id));
+export const useConversation = (id: string, enabled = true) =>
+  useQuery({
+    ...conversationQuery(useQueryClient(), conversationClient, useLive.getState(), id),
+    enabled,
+  });
 
 /**
  * A conversation's messages: opened around `around` (a notification) or the

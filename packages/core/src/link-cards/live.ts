@@ -58,11 +58,10 @@ export function changedLinkTarget(frame: { case?: string }): string | undefined 
       switch (body.value.event.case) {
         case "spaceUpdated":
           return body.value.event.value.space?.id;
-        case "hangoutUpdated":
-          return body.value.event.value.hangout?.id;
-        case "hangoutPresence":
-        case "hangoutRemoved":
-          return body.value.event.value.hangoutId;
+        case "groupRoomUpdated":
+          return body.value.event.value.room?.groupId;
+        case "groupRoomPresence":
+          return body.value.event.value.groupId;
         default:
           return undefined;
       }

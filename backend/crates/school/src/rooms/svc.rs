@@ -28,8 +28,9 @@ impl StudyRoomService for School {
         request: ServiceRequest<'_, CreateStudyRoomRequest>,
     ) -> ServiceResult<CreateStudyRoomResponse> {
         handle(async {
-            let user_id = ctx.user_id()?;
-            let (room, session) = self.create_room(user_id, &request.to_owned_message()).await?;
+            let auth = ctx.auth()?;
+            let user_id = auth.user_id;
+            let (room, session) = self.create_room(auth, &request.to_owned_message()).await?;
             let at = self.now();
             ok(CreateStudyRoomResponse {
                 room: self.room_proto(&room, user_id, at).await?.into(),

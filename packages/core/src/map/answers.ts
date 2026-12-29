@@ -30,13 +30,17 @@ export const MAP_ANSWERS = answers("map", {
   "ghost.set.frozen": "done",
   "nudge.buzzSent": "done",
   "nudge.knockSent": "done",
+  // What friends do (`./effects`): the web draws these over its map, the app in a toast.
+  "reactions.received": { tone: "told", icon: "💌" },
+  "reactions.recap": { tone: "told", icon: "💌", staysMs: 7000 },
+  "reactions.recapMany": { tone: "told", icon: "💌", staysMs: 7000 },
+  "reactions.knocked": { tone: "told", icon: "🚪" },
+  "reactions.buzzed": { tone: "told", icon: "📳", staysMs: 6000 },
+  "reactions.bumped": { tone: "done", staysMs: 6000 },
+  "reactions.bumpedAt": { tone: "done", staysMs: 6000 },
+  "happenings.gift.sent": { tone: "done", icon: "🎁" },
+  "happenings.gift.received": { tone: "told", icon: "🎁" },
   ...onlyOn("web", "a private window forgets the choice; the phone keeps it", {
     "sharing.turnedOnThisVisit": { tone: "done", staysMs: 8000 },
-  }),
-  ...onlyOn("app", "the web draws them over its map, in the same words", {
-    "reactions.bumped": "done",
-    "reactions.received": { tone: "told", icon: "💌" },
-    "reactions.recap": { tone: "told", icon: "💌", staysMs: 7000 },
-    "reactions.recapMany": { tone: "told", icon: "💌", staysMs: 7000 },
   }),
 });

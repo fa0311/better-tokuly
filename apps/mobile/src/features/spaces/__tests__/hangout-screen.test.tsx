@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { create, spaces } from "@tokuly/api";
+import { chat, create, groupInvites, spaces } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -29,27 +29,44 @@ jest.mock("#/lib/livekit", () => ({ openRoom: jest.fn(), closeRoom: jest.fn() })
 
 const user = (id: string) => ({ id, handle: id, displayName: id.toUpperCase() });
 
-const HANGOUT = create(spaces.HangoutSchema, {
-  id: "h1",
-  name: "いつメン",
-  emoji: "🛋️",
-  owner: user("me"),
-  members: [{ user: user("me"), state: spaces.HangoutMemberState.MEMBER, owner: true }],
-  viewer: { state: spaces.HangoutMemberState.MEMBER, owner: true, canInvite: true },
+const { OWNER, MEMBER } = chat.MemberRole;
+const person = (id: string) => ({ who: { case: "account" as const, value: user(id) } });
+
+/** What the server says of a group the person owns, its voice room, and who is in it or asked. */
+const hangout = (others: string[] = [], asked: string[] = []) => ({
+  getSpacesConfig: async () => ({ config: { audioEnabled: true } }),
+  getGroupRoom: async () => ({
+    room: create(spaces.GroupRoomSchema, { groupId: "h1", name: "いつメン", emoji: "🛋️" }),
+  }),
+  listGroupInvitations: async () => ({ invitations: [] as chat.GroupInvitation[] }),
+  getConversation: async () => ({
+    conversation: create(chat.ConversationSchema, {
+      id: "h1",
+      kind: chat.ConversationKind.GROUP,
+      name: "いつメン",
+      emoji: "🛋️",
+      memberCount: 1 + others.length,
+      asksFirst: true,
+      linksForFriends: true,
+      ownerCanClose: true,
+      viewer: { role: OWNER, requestState: chat.RequestState.ACCEPTED },
+    }),
+    presentUserIds: [],
+    readCursors: [],
+  }),
+  listMembers: async () => ({
+    members: ["me", ...others].map((id) =>
+      create(chat.MemberSchema, { user: person(id), role: id === "me" ? OWNER : MEMBER }),
+    ),
+  }),
+  listInvitedToGroup: async () => ({
+    invited: asked.map((id) =>
+      create(groupInvites.InvitedToGroupSchema, { user: user(id), invitedBy: user("aoi") }),
+    ),
+  }),
 });
 
-it("invites friends from the hangout's menu", async () => {
-  const sent: unknown[] = [];
-  const service = {
-    getSpacesConfig: async () => ({ config: { audioEnabled: true } }),
-    getHangout: async () => ({ hangout: HANGOUT }),
-    listFriends: async () => ({ friends: [{ user: user("aoi") }, { user: user("me") }] }),
-    listRoomInvites: async () => ({ invites: [] }),
-    inviteToHangout: async (request: object) => {
-      sent.push(request);
-      return { hangout: HANGOUT, invitedCount: 1 };
-    },
-  };
+async function show(service: object) {
   jest.mocked(api).mockReturnValue({ service: () => service } as never);
   useSessionStore.setState({
     state: { status: "signedIn", sessionId: "s1", me: { user: user("me") } },
@@ -66,7 +83,19 @@ it("invites friends from the hangout's menu", async () => {
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
+}
 
+it("invites friends from the hangout's menu", async () => {
+  const sent: unknown[] = [];
+  await show({
+    ...hangout(),
+    listGroupInvites: async () => ({ invites: [] }),
+    listFriends: async () => ({ friends: [{ user: user("aoi") }, { user: user("me") }] }),
+    addMembers: async (request: object) => {
+      sent.push(request);
+      return { added: [], invitedCount: 1 };
+    },
+  });
   await fireEvent.press(await screen.findByTestId("hangout-menu"));
   expect(screen.getByText("たまり場の設定")).toBeTruthy();
   expect(screen.getByText("たまり場をなくす")).toBeTruthy();
@@ -80,52 +109,21 @@ it("invites friends from the hangout's menu", async () => {
   await fireEvent.press(screen.getByTestId("invite-back"));
   await fireEvent.press(screen.getByTestId("invite-send"));
 
-  await waitFor(() => expect(sent).toEqual([{ hangoutId: "h1", userIds: ["aoi"] }]));
+  await waitFor(() => expect(sent).toEqual([{ conversationId: "h1", userIds: ["aoi"] }]));
 });
 
 it("the owner hands a hangout over, takes a member out and an invitation back", async () => {
   const asked: string[] = [];
-  const { MEMBER, INVITED } = spaces.HangoutMemberState;
-  const hangout = create(spaces.HangoutSchema, {
-    id: "h1",
-    name: "いつメン",
-    owner: user("me"),
-    memberCount: 2,
-    members: [
-      { user: user("me"), state: MEMBER, owner: true },
-      { user: user("aoi"), state: MEMBER },
-      { user: user("ren"), state: INVITED, invitedById: "aoi" },
-    ],
-    viewer: { state: MEMBER, owner: true, canInvite: true },
-  });
-  const service = {
-    getSpacesConfig: async () => ({ config: { audioEnabled: true } }),
-    getHangout: async () => ({ hangout }),
-    transferHangout: async ({ userId }: { userId: string }) => {
-      asked.push(`transfer:${userId}`);
-      return { hangout };
-    },
-    removeHangoutMember: async ({ userId }: { userId: string }) => {
-      asked.push(`remove:${userId}`);
-      return { hangout };
-    },
+  const said = (what: string) => async (request: { userId: string }) => {
+    asked.push(`${what}:${request.userId}`);
+    return {};
   };
-  jest.mocked(api).mockReturnValue({ service: () => service } as never);
-  useSessionStore.setState({
-    state: { status: "signedIn", sessionId: "s1", me: { user: user("me") } },
-  } as never);
-  await render(
-    <SafeAreaProvider
-      initialMetrics={{
-        frame: { x: 0, y: 0, width: 360, height: 720 },
-        insets: { top: 0, left: 0, right: 0, bottom: 0 },
-      }}
-    >
-      <QueryClientProvider client={testQueryClient()}>
-        <HangoutScreen hangoutId="h1" />
-      </QueryClientProvider>
-    </SafeAreaProvider>,
-  );
+  await show({
+    ...hangout(["aoi"], ["ren"]),
+    setMemberRole: said("owner"),
+    removeMember: said("remove"),
+    withdrawGroupInvitation: said("withdraw"),
+  });
 
   // Nothing to do about oneself.
   await screen.findByTestId("person-aoi-menu");
@@ -133,12 +131,36 @@ it("the owner hands a hangout over, takes a member out and an invitation back", 
   answerNextConfirm(true);
   await fireEvent.press(screen.getByTestId("person-aoi-menu"));
   await fireEvent.press(await screen.findByTestId("sheet-give-owner"));
-  await waitFor(() => expect(asked).toEqual(["transfer:aoi"]));
+  await waitFor(() => expect(asked).toEqual(["owner:aoi"]));
   answerNextConfirm(true);
   await fireEvent.press(screen.getByTestId("person-aoi-menu"));
   await fireEvent.press(await screen.findByTestId("sheet-remove"));
-  await waitFor(() => expect(asked).toEqual(["transfer:aoi", "remove:aoi"]));
+  await waitFor(() => expect(asked).toEqual(["owner:aoi", "remove:aoi"]));
   await fireEvent.press(screen.getByTestId("person-ren-menu"));
   await fireEvent.press(await screen.findByTestId("sheet-withdraw"));
-  await waitFor(() => expect(asked[2]).toBe("remove:ren"));
+  await waitFor(() => expect(asked[2]).toBe("withdraw:ren"));
+});
+
+it("whoever is asked in answers there, and reads the group only once they are in", async () => {
+  const answered: unknown[] = [];
+  const group = hangout(["aoi"]);
+  const getConversation = jest.fn(group.getConversation);
+  await show({
+    ...group,
+    getConversation,
+    listGroupInvitations: async () => ({
+      invitations: [
+        create(chat.GroupInvitationSchema, { conversationId: "h1", invitedBy: user("aoi") }),
+      ],
+    }),
+    respondToGroupInvitation: async (request: object) => {
+      answered.push(request);
+      return await group.getConversation();
+    },
+  });
+  expect(await screen.findByText("AOIがたまり場にさそってくれたよ")).toBeTruthy();
+  expect(getConversation).not.toHaveBeenCalled();
+  await fireEvent.press(screen.getByTestId("hangout-accept"));
+  expect(await screen.findByTestId("hangout-join")).toBeTruthy();
+  expect(answered).toEqual([{ conversationId: "h1", accept: true }]);
 });

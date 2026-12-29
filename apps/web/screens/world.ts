@@ -24,6 +24,7 @@ import {
   adminAccount,
   befriend,
   createAccount,
+  createHangout,
   mailedVerificationToken,
   PASSWORD,
   RpcError,
@@ -1005,31 +1006,19 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       },
       me,
     );
-    const { hangout } = await rpc<{ hangout: { id: string } }>(
-      request,
-      "tokuly.spaces.v1.HangoutService/CreateHangout",
-      {
-        name: "いつもの4人",
-        emoji: "🛹",
-        membersCanInvite: true,
-        inviteeIds: [aoi.userId, ren.userId, hina.userId],
-      },
-      me,
-    );
-    for (const friend of [aoi, ren])
-      await rpc(
-        request,
-        "tokuly.spaces.v1.HangoutService/RespondToHangoutInvite",
-        { hangoutId: hangout.id, accept: true },
-        friend,
-      ).catch(() => {});
+    const hangout = await createHangout(request, me, {
+      name: "いつもの4人",
+      emoji: "🛹",
+      asked: [aoi, ren, hina],
+      joined: [aoi, ren],
+    });
     const { invite } = await rpc<{ invite: { code: string } }>(
       request,
       "tokuly.invites.v1.RoomInviteService/CreateRoomInvite",
-      { room: { kind: "ROOM_KIND_HANGOUT", id: hangout.id } },
+      { room: { kind: "ROOM_KIND_SPACE", id: space.id } },
       me,
     );
-    return { space: space.id, hangout: hangout.id, inviteCode: invite.code };
+    return { space: space.id, hangout, inviteCode: invite.code };
   });
   // Cards of things that happen at a time, a conversation for each state they are in.
   const states = await step(
@@ -1071,12 +1060,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         );
         return `/plans/${plan.id}`;
       };
-      const { hangout: quiet } = await rpc<{ hangout: { id: string } }>(
-        request,
-        "tokuly.spaces.v1.HangoutService/CreateHangout",
-        { name: "よふかし部", emoji: "🌙" },
-        me,
-      );
+      const quiet = await createHangout(request, me, { name: "よふかし部", emoji: "🌙" });
       const { space: closed } = await rpc<{ space: { id: string } }>(
         request,
         "tokuly.spaces.v1.SpaceService/ScheduleSpace",
@@ -1102,7 +1086,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         over: await talk("おわったこと", [
           await plan("お花見", "🌸", Date.now() - 2 * DAY, 2),
           `/spaces/${closed.id}`,
-          `/hangouts/${quiet.id}`,
+          `/hangouts/${quiet}`,
         ]),
       };
     },
@@ -1883,8 +1867,8 @@ async function renewOnAir(request: APIRequestContext, world: World): Promise<voi
   );
   await rpc(
     request,
-    "tokuly.spaces.v1.HangoutService/JoinHangout",
-    { hangoutId: world.spaces.hangout },
+    "tokuly.spaces.v1.GroupRoomService/JoinGroupRoom",
+    { groupId: world.spaces.hangout },
     friend,
   );
   const { space } = await rpc<{ space: { id: string } }>(

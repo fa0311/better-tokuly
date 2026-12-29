@@ -1,5 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "@testing-library/react-native";
 import { common, create, fromDate, geo, social } from "@tokuly/api";
 import { tripTold } from "@tokuly/core/map";
 import { router } from "expo-router";
@@ -240,6 +247,18 @@ describe("FriendCard", () => {
     await press("more");
     await fireEvent.press(screen.getByText("通報する"));
     expect(screen.getByText("スパム・宣伝")).toBeOnTheScreen();
+  });
+
+  it("throws a bigger one the longer it is held", async () => {
+    const sent = serve();
+    await renderCard();
+    await userEvent.longPress(screen.getByTestId("react-hearts"), { duration: 900 });
+    await waitFor(() =>
+      expect(sent).toContainEqual({
+        name: "sendMapReaction",
+        request: { userIds: ["u1"], intensity: 3, kind: social.MapReactionKind.HEARTS },
+      }),
+    );
   });
 
   it("throws a reaction at their pin, knocks once for a burst of taps, and says why no buzz", async () => {

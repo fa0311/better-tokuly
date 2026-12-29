@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
-import { spaces } from "@tokuly/api";
+import { Code, ConnectError, spaces } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { exitReasonOf, whyOutsideHangout, whyOutsideSpace } from "./exit";
+import { exitReasonOf, refusedFor, whyOutsideGroupRoom, whyOutsideSpace } from "./exit";
 
 const room = (state: spaces.SpaceState, inside: boolean) =>
   create(spaces.SpaceSchema, { id: "s1", state, viewer: { inside } });
@@ -30,13 +30,28 @@ describe("whyOutsideSpace", () => {
   });
 });
 
-describe("whyOutsideHangout", () => {
-  it("is outside a hangout they are no member of", () => {
-    const member = create(spaces.HangoutSchema, {
-      viewer: { state: spaces.HangoutMemberState.MEMBER },
-    });
-    expect(whyOutsideHangout(member)).toBeNull();
-    expect(whyOutsideHangout(create(spaces.HangoutSchema, {}))).toBe("closed");
-    expect(whyOutsideHangout(undefined)).toBe("closed");
+describe("whyOutsideGroupRoom", () => {
+  it("is outside where the group is not theirs any more, and where a moderator closed its room", () => {
+    const room = create(spaces.GroupRoomSchema, { groupId: "g1" });
+    expect(whyOutsideGroupRoom(room)).toBeNull();
+    expect(whyOutsideGroupRoom({ ...room, closed: true })).toBe("closed");
+    expect(whyOutsideGroupRoom(undefined)).toBe("closed");
+  });
+});
+
+describe("refusedFor", () => {
+  const refused = (code: Code, reason: string) =>
+    new ConnectError("no", code, new Headers({ "x-tokuly-error": reason }));
+
+  it("is why the person is outside when entering is refused for good, and nothing otherwise", () => {
+    expect(refusedFor("hangout", refused(Code.NotFound, "GROUP_NOT_FOUND"))).toBe("closed");
+    expect(refusedFor("hangout", refused(Code.FailedPrecondition, "GROUP_ROOM_CLOSED"))).toBe(
+      "closed",
+    );
+    expect(refusedFor("space", refused(Code.PermissionDenied, "BANNED_FROM_SPACE"))).toBe(
+      "removed",
+    );
+    expect(refusedFor("space", refused(Code.ResourceExhausted, "SPACE_FULL"))).toBeNull();
+    expect(refusedFor("hangout", new Error("offline"))).toBeNull();
   });
 });

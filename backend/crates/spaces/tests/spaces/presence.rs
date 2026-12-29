@@ -471,7 +471,7 @@ async fn the_sweep_closes_what_was_left_open_and_forgets_old_rooms() {
 }
 
 #[tokio::test]
-async fn the_full_pass_covers_rooms_hangouts_and_what_just_ended() {
+async fn the_full_pass_covers_rooms_groups_and_what_just_ended() {
     let _sweeps = SWEEPS.lock().await;
     let ctx = start().await;
     let (host, friend) = ctx.friends("taro", "hanako").await;
@@ -495,18 +495,17 @@ async fn the_full_pass_covers_rooms_hangouts_and_what_just_ended() {
     ctx.livekit().create_room(&lingering.room, CreateRoomOptions::default()).await.unwrap();
     let _lingerer = ctx.connect(&lingering).await;
 
-    // A hangout someone left while their token is still good.
-    let hangout = ctx.hangout(&host, "いつメン", &[&friend]).await;
-    let in_hangout = ctx.join_hangout(&friend, &hangout.id).await.credentials.as_option().unwrap().clone();
-    let leave = LeaveHangoutRequest { hangout_id: hangout.id.clone(), ..Default::default() };
-    let _: LeaveHangoutResponse = ctx.call("Hangout", "LeaveHangout", &friend, &leave).await.unwrap();
-    let _back = ctx.connect(&in_hangout).await;
+    // A group's room someone left while their token is still good.
+    let group = ctx.group(&host, "いつメン", &[&friend]).await;
+    let of_group = ctx.join_group_room(&friend, &group.group_id).await.credentials.as_option().unwrap().clone();
+    ctx.leave_group_room(&friend, &group.group_id).await;
+    let _back = ctx.connect(&of_group).await;
 
     let changed = ctx.spaces.reconcile().await.unwrap();
     assert!(changed.strays >= 3, "{changed:?}");
     ctx.wait_until_connected(&left.room, &listener.id.to_string(), false).await;
     ctx.wait_until_connected(&lingering.room, &friend.id.to_string(), false).await;
-    ctx.wait_until_connected(&in_hangout.room, &friend.id.to_string(), false).await;
+    ctx.wait_until_connected(&of_group.room, &friend.id.to_string(), false).await;
     assert!(ctx.connected(&host_credentials.room, &host.id.to_string()).await.is_some());
     end_request(&ctx, &host, &live.id).await;
 }

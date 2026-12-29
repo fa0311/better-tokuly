@@ -24,6 +24,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FilterChip } from "#/components/ui/choice-chips";
+import { Held } from "#/components/ui/held";
 import { MonthGrid } from "#/components/ui/month-grid";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -197,7 +198,15 @@ export function CalendarScreen({
             </h2>
           </div>
           {notRead(calendar) ? (
-            <NotRead query={calendar} loading={<Skeleton className="h-19 rounded-card" />} />
+            <NotRead
+              compact
+              query={calendar}
+              loading={
+                <Held>
+                  <Skeleton className="h-19 rounded-card" />
+                </Held>
+              }
+            />
           ) : dayEntries.length === 0 ? (
             <p className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
               {t(chosen.length === 0 ? "calendar.emptyDay" : "calendar.emptyFiltered")}

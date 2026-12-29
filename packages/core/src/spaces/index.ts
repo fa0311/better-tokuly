@@ -1,31 +1,38 @@
 /**
- * Spaces logic every app shares: query keys and options of rooms and
- * hangouts, the rules of the stage (who may talk, who moderates, its order),
+ * Spaces logic every app shares: query keys and options of rooms (those of
+ * groups, hangouts, too), the rules of the stage (who may talk, who moderates, its order),
  * what a pushed `SpacesEvent` changes in the cache, why the person is
  * outside, and tag input. The voice session is `../voice`; the realtime subscription and emoji bursts stay in each app.
  */
 export {
-  answerHangout,
+  answerGroupRoom,
   answerSpace,
+  applyGroupEvent,
   applySpacesEvent,
-  forgetHangout,
-  patchHangout,
+  forgetGroupRoom,
+  patchGroupRoom,
   patchSpace,
-  rememberHangout,
   rememberSpace,
 } from "./cache";
-export { hangoutDoor, type SpaceDoorway, spaceDoor, venuePath } from "./doors";
+export { type HangoutRoom, hangoutDoor, type SpaceDoorway, spaceDoor, venuePath } from "./doors";
 export {
   ELSEWHERE_WINDOW_MS,
   EXIT_SAID,
   exitReasonOf,
-  goneReason,
-  markLeftHangout,
   markLeftSpace,
+  refusedFor,
   STAGE_TOAST,
-  whyOutsideHangout,
+  whyOutsideGroupRoom,
   whyOutsideSpace,
 } from "./exit";
+export {
+  type Hangout,
+  type HangoutPerson,
+  hangoutOf,
+  hangoutRead,
+  hangoutStanding,
+} from "./hangout";
+export { hangoutCalls } from "./hangout-calls";
 export { spacesKeys } from "./keys";
 export {
   isTogetherKind,
@@ -35,9 +42,8 @@ export {
   type TogetherKindId,
 } from "./kinds";
 export {
-  insideOf,
   isModerator,
-  mergeHangout,
+  mergeGroupRoom,
   mergeSpace,
   minutesOf,
   onStage,
@@ -50,7 +56,12 @@ export {
   withParticipant,
   withPresence,
 } from "./model";
-export { type HangoutBoard, type ParticipantPage, type SpacePage, spacesQueries } from "./queries";
+export {
+  type GroupRoomPage,
+  type ParticipantPage,
+  type SpacePage,
+  spacesQueries,
+} from "./queries";
 export {
   type FriendInRoom,
   friendsInRooms,
