@@ -218,7 +218,8 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
         <StatTile
           testID="creator-earnings"
           label={t("stats.earnings")}
-          value={coins(profile.earnings)}
+          before="🪙 "
+          value={profile.earnings}
           detail={t("studio.figures.fee", { fee: profile.feePercent })}
         />
       </StatTiles>

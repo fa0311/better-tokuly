@@ -1,6 +1,6 @@
 import { geo } from "@tokuly/api";
 import { flagEmoji } from "@tokuly/core/footprints";
-import { compactDuration, formatNumber, kmh } from "@tokuly/core/format";
+import { compactDuration, kmh } from "@tokuly/core/format";
 import { activityMeta } from "@tokuly/core/history";
 import { placeEmoji } from "@tokuly/core/places";
 import type { ReactNode } from "react";
@@ -73,30 +73,12 @@ export function StatsPanel({
             )}
           </Card>
           <StatTiles>
-            <StatTile
-              label={`📍 ${t("stats.visits")}`}
-              value={formatNumber(i18n.language, data.visitCount)}
-            />
-            <StatTile
-              label={`🏷️ ${t("stats.places")}`}
-              value={formatNumber(i18n.language, data.placeCount)}
-            />
-            <StatTile
-              label={`✨ ${t("stats.cells")}`}
-              value={formatNumber(i18n.language, Number(data.cellCount))}
-            />
-            <StatTile
-              label={`🗾 ${t("stats.regions")}`}
-              value={formatNumber(i18n.language, data.regionCount)}
-            />
-            <StatTile
-              label={`🌙 ${t("stats.nightsAway")}`}
-              value={formatNumber(i18n.language, data.nightsAway)}
-            />
-            <StatTile
-              label={`🤜 ${t("stats.bumps")}`}
-              value={formatNumber(i18n.language, data.bumpCount)}
-            />
+            <StatTile label={`📍 ${t("stats.visits")}`} value={data.visitCount} />
+            <StatTile label={`🏷️ ${t("stats.places")}`} value={data.placeCount} />
+            <StatTile label={`✨ ${t("stats.cells")}`} value={Number(data.cellCount)} />
+            <StatTile label={`🗾 ${t("stats.regions")}`} value={data.regionCount} />
+            <StatTile label={`🌙 ${t("stats.nightsAway")}`} value={data.nightsAway} />
+            <StatTile label={`🤜 ${t("stats.bumps")}`} value={data.bumpCount} />
           </StatTiles>
           {data.countryCodes.length > 0 && (
             <Card className="gap-2 p-5">

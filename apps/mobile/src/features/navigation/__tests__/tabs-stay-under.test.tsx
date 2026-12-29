@@ -72,13 +72,13 @@ it.each([
   ["the camera, from a section's page", "tokuly://notes/lists", "section-moments", "/moments"],
 ])("keeps the tabs under %s", async (_, link, button, there) => {
   const { getPathname } = await renderApp({
-    "(app)/(pages)/chat/join/[code]": asked(<GroupInviteScreen code="abc" />),
-    "(app)/(pages)/room-invite/[code]": asked(<RoomInviteScreen code="abc" />),
-    "(app)/(pages)/notes/lists/index": () => <SectionSwitcher parent="notes" path="/notes/lists" />,
-    "(app)/chat/[id]/index": page("a talk"),
-    "(app)/spaces/[id]": page("a space"),
-    "(app)/moments/index": page("the camera"),
-    "(app)/notes/compose": Form,
+    "chat/join/[code]": asked(<GroupInviteScreen code="abc" />),
+    "room-invite/[code]": asked(<RoomInviteScreen code="abc" />),
+    "notes/lists/index": () => <SectionSwitcher parent="notes" path="/notes/lists" />,
+    "chat/[id]/index": page("a talk"),
+    "spaces/[id]": page("a space"),
+    "moments/index": page("the camera"),
+    "notes/compose": Form,
   });
   await follow(link);
   const from = getPathname();
@@ -99,8 +99,8 @@ it.each([
 it("says at the invitation to a space whether they are in it, each time they are back", async () => {
   inside = false;
   await renderApp({
-    "(app)/(pages)/room-invite/[code]": asked(<RoomInviteScreen code="abc" />),
-    "(app)/spaces/[id]": page("a space"),
+    "room-invite/[code]": asked(<RoomInviteScreen code="abc" />),
+    "spaces/[id]": page("a space"),
   });
   await follow("tokuly://room-invite/abc");
   await fireEvent.press(await screen.findByTestId("invitation-join"));

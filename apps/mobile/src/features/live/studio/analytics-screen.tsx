@@ -90,7 +90,8 @@ function Report({
         <StatTile
           testID="analytics-coins"
           label={t("analytics.giftCoins")}
-          value={coins(report.giftCoins)}
+          before="🪙 "
+          value={report.giftCoins}
           detail={t("analytics.net", { coins: count(report.giftNetCoins) })}
         />
       </StatTiles>

@@ -86,8 +86,8 @@ export function FlamesScreen() {
         ) : (
           <View testID="flame-summary" className="gap-3">
             <StatTiles>
-              <StatTile label={t("flames.total")} value={`🔥${summary?.total ?? 0}`} />
-              <StatTile label={t("flames.thisWeek")} value={String(summary?.thisWeek ?? 0)} />
+              <StatTile label={t("flames.total")} before="🔥" value={summary?.total ?? 0} />
+              <StatTile label={t("flames.thisWeek")} value={summary?.thisWeek ?? 0} />
             </StatTiles>
             {summary && summary.topQuestions.length > 0 && (
               <Card tone="sun" className="gap-1.5 p-4">

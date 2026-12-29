@@ -137,8 +137,6 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
   const analytics = useNoteAnalytics(note.id);
   const counters = note.counters;
   const number = (value: bigint | number) => formatNumber(i18n.language, Number(value));
-  /** A dash until the read a number comes from has brought it, never a nought. */
-  const known = (value: bigint | number | undefined) => (value === undefined ? "–" : number(value));
   const stats: [key: string, label: string, value: bigint | number | undefined][] = [
     [
       "views",
@@ -166,8 +164,9 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
         </Heading>
         <ScrollView contentContainerClassName="gap-4 pb-4">
           <StatTiles>
+            {/* A dash until the read a number comes from has brought it, never a nought. */}
             {stats.map(([key, label, value]) => (
-              <StatTile key={key} testID={`note-stat-${key}`} label={label} value={known(value)} />
+              <StatTile key={key} testID={`note-stat-${key}`} label={label} value={value ?? "–"} />
             ))}
           </StatTiles>
           {(engagementRead.isLoadingError || shares.isLoadingError) && (

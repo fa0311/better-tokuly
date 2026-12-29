@@ -1,7 +1,6 @@
 import { type quest, toMillis } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { fraction, levelFraction, rerollLine, xpToNextLevel } from "@tokuly/core/quest";
-import { formatCoins } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import {
   Award,
@@ -136,10 +135,7 @@ function LevelCard() {
       <View className="border-t-2 border-ink p-4">
         <StatTiles>
           <StatTile label={t("home.today")} value={t("xp.amount", { xp: progress.xpToday })} />
-          <StatTile
-            label={t("home.badges")}
-            value={formatNumber(i18n.language, progress.badgeCount)}
-          />
+          <StatTile label={t("home.badges")} value={progress.badgeCount} />
           <StatTile
             label={t("home.activeDays")}
             value={t("home.days", { count: progress.activeDays })}
@@ -147,7 +143,8 @@ function LevelCard() {
           <StatTile
             testID="quest-coins"
             label={t("mobile:quest.coins")}
-            value={coins.data === undefined ? "…" : `🪙 ${formatCoins(coins.data)}`}
+            before={coins.data === undefined ? "" : "🪙 "}
+            value={coins.data ?? "…"}
           />
         </StatTiles>
       </View>

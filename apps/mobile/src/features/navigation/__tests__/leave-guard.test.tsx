@@ -40,14 +40,14 @@ function Chooses() {
 }
 
 describe.each([
-  ["confirm()", "tokuly://shorts/new", { "(app)/shorts/new": Confirms }],
-  ["a sheet of its own", "tokuly://notes/compose", { "(app)/notes/compose": Chooses }],
+  ["confirm()", "tokuly://shorts/new", { "shorts/new": Confirms }],
+  ["a sheet of its own", "tokuly://notes/compose", { "notes/compose": Chooses }],
 ])("a form that asks with %s before unsaved work is lost", (_, link, form) => {
   // What lies in a screen under another one is not found by `getByText`: the question has to be seen.
   it("asks over the form, and over a page that a link opened on it", async () => {
     const { getPathname } = await renderApp({
       ...form,
-      "(app)/(pages)/notes/[id]": page("a note"),
+      "notes/[id]": page("a note"),
     });
     await follow(link);
     await follow("tokuly://map");

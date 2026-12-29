@@ -41,17 +41,17 @@ export function MomentsRecap({ period }: { period: RecapPeriod }) {
   return (
     <View testID="recap-moments" className="gap-3">
       <StatTiles>
-        <StatTile testID="recap-posted" label={t("recap.posted")} value={String(posted ?? "—")} />
+        <StatTile testID="recap-posted" label={t("recap.posted")} value={posted ?? "—"} />
         <StatTile
           testID="recap-on-time"
           label={t("recap.onTime")}
-          value={String(sum((one) => one.onTimeCount) ?? "—")}
+          value={sum((one) => one.onTimeCount) ?? "—"}
         />
         {!month && (
           <StatTile
             testID="recap-active-months"
             label={t("recap.activeMonths")}
-            value={String(sum((one) => Number(one.postedCount > 0)) ?? "—")}
+            value={sum((one) => Number(one.postedCount > 0)) ?? "—"}
           />
         )}
       </StatTiles>

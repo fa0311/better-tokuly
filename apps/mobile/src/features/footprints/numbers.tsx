@@ -9,7 +9,6 @@ import {
   regionName,
   topRegion,
 } from "@tokuly/core/footprints";
-import { formatNumber } from "@tokuly/core/format";
 import { personQuery } from "@tokuly/core/profile";
 import { unreadBecause } from "@tokuly/core/query";
 import { useState } from "react";
@@ -188,10 +187,10 @@ function Hero({ stats }: { stats: geo.GetFootprintStatsResponse }) {
         </View>
       </View>
       <StatTiles>
-        <StatTile label={t("hero.cells")} value={formatNumber(i18n.language, total)} />
+        <StatTile label={t("hero.cells")} value={total} />
         <StatTile
           label={t("hero.countries", { count: stats.countryCount })}
-          value={String(stats.countryCount)}
+          value={stats.countryCount}
         />
         <StatTile label={t("hero.area")} value={`${km2.toFixed(km2 < 100 ? 1 : 0)} km²`} />
       </StatTiles>
