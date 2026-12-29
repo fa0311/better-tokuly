@@ -36,7 +36,7 @@ const titleClass = "text-xl font-black leading-snug";
 const descriptionClass = "mt-1 text-sm text-ink-soft";
 const closeClass = "grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2";
 const body = "min-h-0 flex-1 overflow-y-auto px-6 py-5";
-const footerClass = "flex justify-end gap-2 px-6 pb-6 pb-safe";
+const footerClass = "flex flex-wrap justify-end gap-2 px-6 pb-6 pb-safe";
 
 /**
  * A modal. On phones it is a `Sheet` from the bottom (dragging it down closes it); on wider screens a

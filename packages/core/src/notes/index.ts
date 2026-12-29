@@ -66,6 +66,7 @@ export {
 } from "./channels";
 export { editChanges, editRequest, type NoteEdit, noteEditsQuery } from "./edit";
 export { listKeys, notesKeys, type TimelineSource } from "./keys";
+export { losesOnLeaving, type WrittenBesides } from "./leaving";
 export { LIST_LIMITS, listQueries, resetListTimeline, storeList } from "./lists";
 export {
   applyNotesEvent,

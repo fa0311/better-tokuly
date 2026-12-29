@@ -23,7 +23,6 @@ import {
   keptKinds,
   kindsAt,
   leftToMake,
-  losesOnLeaving,
   makeHere,
   notePlaceAt,
   textMaxOf,
@@ -32,7 +31,7 @@ import {
 } from "@tokuly/core/here";
 import { dropPath, mapKeys } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
-import { type NotePlace, notesKeys } from "@tokuly/core/notes";
+import { losesOnLeaving, type NotePlace, notesKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { checkInWhere } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
@@ -175,8 +174,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
   });
 
   const keep = () => {
-    const { chosen: audience, contentWarning, adultsOnly } = options;
-    saveDraft(user.id, UNSENT, { text, audience, contentWarning, adultsOnly, kinds: wanted });
+    saveDraft(user.id, UNSENT, { text, ...options.kept, kinds: wanted });
   };
   // The words are kept as people type, a moment after they pause.
   useEffect(() => {
@@ -195,7 +193,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
       poll: options.poll,
       scheduleAt: options.scheduleAt,
     },
-    { text, kept: wordsKept },
+    { text, over: options.contentWarning ? options.warningText : "", kept: wordsKept },
   );
   const close = () => {
     // Asked about and given up (`UnsentChoices`), or made already.
@@ -327,6 +325,14 @@ export function HereForm({ context, user }: { context: HereContext; user: common
   const submit = () => {
     if (ready) void send(make, left);
   };
+  const mayKeepNote =
+    left.includes("note") &&
+    !mustAgree &&
+    !options.scheduleOpen &&
+    !sending &&
+    !uploads.busy &&
+    tooLongFor(text, ["note"]) === undefined &&
+    (something || options.poll !== undefined);
   const keepNote = () =>
     void send(
       {
@@ -413,7 +419,10 @@ export function HereForm({ context, user }: { context: HereContext; user: common
           adding.add(event.dataTransfer.files);
         }}
       >
-        <UnsentChoices changed={loses} />
+        <UnsentChoices
+          changed={loses}
+          keep={mayKeepNote ? { label: t("here.keepNote"), run: keepNote } : undefined}
+        />
         {restored && (
           <Notice
             tone="good"
@@ -423,6 +432,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
                 className="shrink-0 rounded-full px-2 py-0.5 text-brand hover:underline"
                 onClick={() => {
                   setText("");
+                  options.forget();
                   setRestored(false);
                   setWanted([context.kind]);
                   discardDraft(user.id, UNSENT);
@@ -616,12 +626,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
                     variant="ghost"
                     size="sm"
                     className="mt-2"
-                    disabled={
-                      sending ||
-                      uploads.busy ||
-                      tooLongFor(text, ["note"]) !== undefined ||
-                      !(something || options.poll)
-                    }
+                    disabled={!mayKeepNote}
                     onClick={keepNote}
                   >
                     {t("here.keepNote")}

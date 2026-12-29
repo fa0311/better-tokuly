@@ -8,7 +8,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
-import { askUnsent, holdsUnsent, useUnsent } from "./unsent";
+import { askUnsent, holdsUnsent, keepUnsent, useUnsent } from "./unsent";
 import { useAttention } from "./use-attention";
 
 /**
@@ -166,7 +166,7 @@ function asksFirst(overlay: Overlay): boolean {
   if (!useUnsent.getState().question)
     askUnsent(() => {
       if (overlay.dismissible) overlay.close();
-    });
+    }, keepUnsent(overlay.element()));
   return true;
 }
 

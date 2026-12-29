@@ -78,7 +78,10 @@ export function useNoteOptions({
   people = [],
   onTouched,
 }: {
-  draft?: Pick<Draft, "visibility" | "audience" | "contentWarning" | "adultsOnly">;
+  draft?: Pick<
+    Draft,
+    "visibility" | "audience" | "contentWarning" | "contentWarningText" | "adultsOnly"
+  >;
   replyTo?: notes.Note;
   /** It goes into a channel, where every note is public. */
   inChannel?: boolean;
@@ -92,7 +95,7 @@ export function useNoteOptions({
     draft?.audience ?? (draft?.visibility ? { visibility: draft.visibility } : undefined),
   );
   const [contentWarning, setContentWarning] = useState(draft?.contentWarning ?? false);
-  const [warningText, setWarningText] = useState("");
+  const [warningText, setWarningText] = useState(draft?.contentWarningText ?? "");
   const [adultsOnly, setAdultsOnly] = useState(draft?.adultsOnly ?? false);
   const [details, setDetails] = useState<Record<string, PictureDetails>>({});
   const [poll, setPoll] = useState<PollDraft>();
@@ -122,11 +125,18 @@ export function useNoteOptions({
     choose: (next: Audience) => {
       const begins = next.direct && !wanted.direct && !next.directUserIds?.length;
       setChosen(begins ? { ...next, directUserIds: [...people] } : next);
+      onTouched?.();
     },
     contentWarning,
-    setContentWarning,
+    setContentWarning: (next: boolean) => {
+      setContentWarning(next);
+      onTouched?.();
+    },
     warningText,
-    setWarningText,
+    setWarningText: (next: string) => {
+      setWarningText(next);
+      onTouched?.();
+    },
     adultsOnly,
     setAdultsOnly: (next: boolean) => {
       setAdultsOnly(next);
@@ -151,6 +161,20 @@ export function useNoteOptions({
     /** What was set is whole: a poll has its choices, a time was chosen. */
     ready:
       (!poll || checkPoll(poll, NOTE_POLL).ready) && (!scheduleOpen || scheduleAt !== undefined),
+    /** Kept in this browser with the words of a note not sent. */
+    kept: {
+      audience: chosen,
+      contentWarning,
+      contentWarningText: warningText,
+      adultsOnly,
+    } satisfies Partial<Draft>,
+    /** The words kept were thrown away, and what was set for them with them. */
+    forget: () => {
+      setChosen(undefined);
+      setContentWarning(false);
+      setWarningText("");
+      setAdultsOnly(false);
+    },
   };
 }
 
@@ -231,6 +255,7 @@ export function WarningField({ options }: { options: NoteOptions }) {
     <label className="mt-3 flex items-center gap-2 rounded-xl border-2 border-dashed border-line px-3 py-2 text-sm font-bold text-ink-soft">
       <EyeOff className="size-4 shrink-0" />
       <input
+        data-kept=""
         value={options.warningText}
         maxLength={100}
         aria-label={t("compose.warningText")}

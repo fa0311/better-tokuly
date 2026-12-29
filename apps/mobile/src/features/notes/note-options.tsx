@@ -162,6 +162,7 @@ export function useNoteOptions({
       setChosen(undefined);
       setWarning(false);
       setWarningText("");
+      setAdultsOnly(false);
     },
   };
 }

@@ -495,11 +495,20 @@ written in a screen.
   chosen, the pictures which kinds carry them.
 - **Each is made by its own call and is a thing of its own**, in its own list and deleted by itself. When one fails,
   the form stays with what was made and what was not, and offers the failed one again; it takes nothing back.
-- **Its words are kept, the rest is asked about** (`losesOnLeaving`): left unsent, the words come back at the next
-  opening with the kinds chosen for them, in place of the kind it is opened with. Pictures, a stamp, people, a place
-  that was looked for, a poll and a time are kept nowhere, so leaving over one of them asks, whichever kinds are
-  chosen and whether or not the rules of notes are agreed to.
+- **Its words are kept, the rest is asked about**, as in the note composer (below); they come back at the next opening
+  with the kinds chosen for them, in place of the kind it is opened with. People are kept nowhere either.
 - **A check-in has the brand's colour**, on the tile, the button and the badge.
+
+## Leaving a note that is not posted
+
+- **One rule for the composer and for "I'm here"**, `losesOnLeaving` of `@tokuly/core/notes`, whichever kinds are chosen
+  and whether or not the rules of notes are agreed to. Words, with the audience, the warning and its words and "for
+  grown-ups", are kept as a draft of the device: the form closes without a question and says so
+  (`compose.draftSaved`), and the next opening has them. 「すてる」 beside them takes back all of it.
+- **What that draft does not keep is asked about**: pictures, a stamp, a place, a poll, a time, and a warning's words
+  with none under them. The question has a third answer where a note can be kept on the server as it is, which holds all
+  of it (`keep` of `UnsentChoices`; in the app the sheet in `LeaveQuestion`). A yes to losing it takes the words too.
+- **A draft of the server that is edited** is kept nowhere else: any change asks.
 
 ## Wide windows
 
@@ -707,7 +716,7 @@ where it stays on a no; what goes with its page before that page is left, and a 
 **Whoever closes an overlay over something unsent is asked, in one place** (`#/lib/unsent`): by Escape, its X, a press
 outside, back, a drag or a link. Unsent are words typed in it, which are found by themselves (not a search, nor a field
 kept as a draft, `data-kept`), and what was chosen or made in it, which it says with `<UnsentChoices changed>`, as in the
-app. What the code closes, a cancel button beside the one that saves included, closes unasked.
+app; `keep` adds a third answer where it can be kept. What the code closes, a cancel button beside the one that saves included, closes unasked.
 `e2e/unsent-words.spec.ts` checks it.
 `e2e/overlays.spec.ts` checks each way of closing. The lint rule `apps/web/lint/no-hand-rolled-overlay.grit`
 fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none`) and on `role="dialog"` outside

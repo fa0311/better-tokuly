@@ -37,6 +37,7 @@ export const NOTES_ANSWERS = answers("notes", {
   "mutes.threadMuted": "done",
   "mutes.threadUnmuted": "done",
   "mutes.renotesHidden": "done",
+  "compose.draftSaved": "told",
   "uploads.tooMany": "failed",
   "uploads.videoAlone": "failed",
   "channels:form.saved": "done",
@@ -50,9 +51,6 @@ export const NOTES_ANSWERS = answers("notes", {
   "channels:manage.unarchivedDone": "done",
   ...onlyOn("web", "the app opens the composer itself, which says that the note is gone", {
     "common:state.gone": "told",
-  }),
-  ...onlyOn("web", "the app asks whether to keep the words, and says so then", {
-    "compose.draftSaved": "told",
   }),
   ...onlyOn("web", "the app hands the picture to the phone's share sheet", {
     "recap.saved": "done",

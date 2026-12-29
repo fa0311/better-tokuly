@@ -23,7 +23,6 @@ import {
   keptKinds,
   kindsAt,
   leftToMake,
-  losesOnLeaving,
   makeHere,
   notePlaceAt,
   textMaxOf,
@@ -33,7 +32,7 @@ import {
 import { historyKeys } from "@tokuly/core/history";
 import { dropPath, mapKeys } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
-import type { NotePlace } from "@tokuly/core/notes";
+import { losesOnLeaving, type NotePlace } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { checkInWhere, placeKeys } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
@@ -85,6 +84,7 @@ import {
 } from "#/features/notes/note-options";
 import { NoteWords, useNoteWords } from "#/features/notes/note-words";
 import { useNamed } from "#/features/notes/place-field";
+import { useSaysKept } from "#/features/notes/says-kept";
 import { placeClient } from "#/features/places/data";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -345,15 +345,15 @@ export function HereScreen({ context }: { context: HereContext }) {
   const keepNote = () => void send({ ...make, note: () => keepNoteAs("draft") }, ["note"]);
   const mayKeepNote =
     noteHasSomething &&
+    !mustAgree &&
     !tooLongFor(text, ["note"]) &&
     uploaded &&
     !sending &&
     left.includes("note");
 
-  // A note not posted is asked about, as in the composer; the words of the others wait here.
   const [leaving, setLeaving] = useState<{ leave(): void }>();
-  const noteAsks = touched && left.includes("note") && !mustAgree && noteHasSomething;
-  // Whatever is not kept is asked about, whatever it was to become.
+  // Whatever is not kept is asked about, whatever it was to become. The words wait here.
+  const wordsKept = left.length === kinds.length;
   const loses = losesOnLeaving(
     {
       pictures: photos.photos.length,
@@ -363,14 +363,19 @@ export function HereScreen({ context }: { context: HereContext }) {
       poll: options.poll,
       scheduleAt: options.scheduleAt,
     },
-    { text, kept: left.length === kinds.length },
+    { text, over: warning ? warningText : "", kept: wordsKept },
   );
-  useLeaveGuard((noteAsks || loses) && !sending && !done.current, (goOn) => {
+  useSaysKept(
+    () => (touched || rechosen) && wordsKept && text.trim() !== "" && !sending && !done.current,
+  );
+  useLeaveGuard(loses && !sending && !done.current, (goOn) => {
     if (done.current) goOn();
-    else if (noteAsks) setLeaving({ leave: goOn });
+    // As a note it can also be kept, as from the composer.
+    else if (mayKeepNote && options.scheduleAt === undefined) setLeaving({ leave: goOn });
     else
       void discardsUnsent().then((yes) => {
         if (!yes) return;
+        done.current = true;
         keepUnsent(UNSENT, "");
         goOn();
       });
@@ -691,13 +696,12 @@ export function HereScreen({ context }: { context: HereContext }) {
               label: t("notes:compose.discardDraft"),
               destructive: true,
               onPress: () => {
+                done.current = true;
                 keepUnsent(UNSENT, "");
                 leaving?.leave();
               },
             },
-            ...(mayKeepNote && options.scheduleAt === undefined
-              ? [{ key: "draft", label: t("here.keepNote"), onPress: keepNote }]
-              : []),
+            { key: "draft", label: t("here.keepNote"), onPress: keepNote },
             { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
           ]}
           onClose={() => setLeaving(undefined)}

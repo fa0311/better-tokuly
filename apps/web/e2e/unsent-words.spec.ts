@@ -125,6 +125,74 @@ test("a place that was looked for is work too: closing over it asks, a map only 
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
+test("the note composer keeps words with what was set for them, and asks over the rest", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { version } = await rpc<{ version: number }>(
+    request,
+    "tokuly.notes.v1.NoteService/GetNoteRules",
+    {},
+    me,
+  );
+  await rpc(request, "tokuly.notes.v1.NoteService/AgreeToNoteRules", { version }, me);
+  await page.goto("/notes");
+  const composer = page.getByRole("dialog", { name: "ノートを書く" });
+  const words = composer.getByRole("textbox").first();
+  const warning = composer.getByRole("textbox", { name: "注意書き" });
+  const tool = (name: string) => composer.getByRole("button", { name });
+
+  await make(page, "ノートを書く");
+  await words.fill("あとで書く");
+  await tool("センシティブな内容としてかくす").click();
+  await warning.fill("ネタバレ");
+  await page.keyboard.press("Escape");
+  await expect(composer).toBeHidden();
+  await expect(question(page)).toHaveCount(0);
+  await expect(page.getByText("下書きに保存したよ", { exact: true })).toBeVisible();
+
+  await make(page, "ノートを書く");
+  await expect(words).toHaveValue("あとで書く");
+  await expect(warning).toHaveValue("ネタバレ");
+  // Thrown away, what was set for them goes with them.
+  await tool("すてる").click();
+  await expect(words).toHaveValue("");
+  await expect(warning).toHaveCount(0);
+
+  await words.fill("どっち？");
+  await composer.getByRole("button", { name: "アンケート", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await keep(page).click();
+  await expect(composer.getByRole("button", { name: "アンケートをはずす" })).toBeVisible();
+
+  // Kept on the server, with the poll.
+  await page.keyboard.press("Escape");
+  await question(page).getByRole("button", { name: "下書き" }).click();
+  await expect(composer).toBeHidden();
+  const { drafts } = await rpc<{ drafts: { content: { text: string; poll?: object } }[] }>(
+    request,
+    "tokuly.notes.v1.NoteDraftService/ListDrafts",
+    {},
+    me,
+  );
+  expect(drafts).toEqual([
+    expect.objectContaining({
+      content: expect.objectContaining({ text: "どっち？", poll: expect.anything() }),
+    }),
+  ]);
+
+  await make(page, "ノートを書く");
+  await expect(words).toHaveValue("");
+  await words.fill("やめる");
+  await composer.getByRole("button", { name: "アンケート", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await discard(page).click();
+  await expect(composer).toBeHidden();
+  await make(page, "ノートを書く");
+  await expect(words).toHaveValue("");
+});
+
 test("what is left at a place keeps its words with what they become, and asks over the rest", async ({
   page,
   request,
