@@ -1,21 +1,13 @@
 import type { chat } from "@tokuly/api";
-import { isGroup } from "@tokuly/core/chat";
+import { isGroup, MUTE_CHOICES } from "@tokuly/core/chat";
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
-import { type MuteFor, useConversationActions } from "./actions";
+import { useConversationActions } from "./actions";
 import { useTitleOf } from "./people";
-
-const HOUR = 3_600_000;
-const MUTE_CHOICES: { key: string; forMs: MuteFor }[] = [
-  { key: "hour", forMs: HOUR },
-  { key: "eightHours", forMs: 8 * HOUR },
-  { key: "day", forMs: 24 * HOUR },
-  { key: "forever", forMs: null },
-];
 
 /** Which of the dialogs about a whole conversation is open. */
 export type ConversationDialog = {

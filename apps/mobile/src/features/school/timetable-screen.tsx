@@ -30,11 +30,13 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { NotRead, notRead, Row, Section } from "#/components/page";
+import { StandsOnTop } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -294,26 +296,27 @@ export function TimetableScreen() {
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">
-      <ScrollView testID="timetable" contentContainerClassName="gap-4 px-4 pt-4 pb-12">
-        <View className="flex-row items-center gap-2">
-          <Text className="flex-1 text-xl font-black text-ink" numberOfLines={1}>
-            {term.name}
-          </Text>
-          <Button
-            testID="timetable-edit"
-            size="sm"
-            variant={editing ? "primary" : "secondary"}
-            onPress={() => setEditing(!editing)}
-          >
-            {editing ? t("timetable.done") : t("timetable.edit")}
-          </Button>
-          <IconButton
-            testID="timetable-menu"
-            label={t("timetable.menu")}
-            icon={<MoreHorizontal size={22} color={colors.ink} />}
-            onPress={() => setSheet("menu")}
-          />
-        </View>
+      {/* Not in what scrolls: "done" is pressed right after a class was added, whose toast hangs under it. */}
+      <StandsOnTop className="flex-row items-center gap-2 px-4 pt-4 pb-2">
+        <Heading oneLine inLine="fills">
+          {term.name}
+        </Heading>
+        <Button
+          testID="timetable-edit"
+          size="sm"
+          variant={editing ? "primary" : "secondary"}
+          onPress={() => setEditing(!editing)}
+        >
+          {editing ? t("timetable.done") : t("timetable.edit")}
+        </Button>
+        <IconButton
+          testID="timetable-menu"
+          label={t("timetable.menu")}
+          icon={<MoreHorizontal size={22} color={colors.ink} />}
+          onPress={() => setSheet("menu")}
+        />
+      </StandsOnTop>
+      <ScrollView testID="timetable" contentContainerClassName="gap-4 px-4 pt-2 pb-12">
         {termList.length > 1 && (
           <TermChips
             terms={termList}

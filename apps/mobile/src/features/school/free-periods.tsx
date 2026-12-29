@@ -5,6 +5,7 @@ import { MessageCircle } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Block } from "#/components/block";
 import { FilterChip } from "#/components/choice-chips";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
@@ -12,7 +13,6 @@ import { messageFriend } from "#/features/friends/message";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountNow, useFreePeriods, useFriendTimetables } from "./data";
-import { Block } from "./parts";
 
 /** 空きコマ: the caller's free periods of the coming week, each with the friends who are free then too. */
 export function FreePeriods() {

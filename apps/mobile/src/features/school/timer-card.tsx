@@ -17,6 +17,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
@@ -326,7 +327,7 @@ function Running({ session }: { session: school.StudySession }) {
         testID="timer-cheers-sheet"
       >
         <View className="gap-3 pb-4">
-          <Text className="text-xl font-black text-ink">{t("study.cheersTitle")}</Text>
+          <Heading>{t("study.cheersTitle")}</Heading>
           <Cheers sessionId={session.id} />
         </View>
       </Sheet>
@@ -361,10 +362,7 @@ function StopForm({ session, onDone }: { session: school.StudySession; onDone():
   });
   return (
     <FormScrollView contentContainerClassName="gap-4 pb-4">
-      <View className="gap-0.5">
-        <Text className="text-xl font-black text-ink">{t("timer.stopTitle")}</Text>
-        <Text className="text-sm text-ink-soft">{t("timer.stopBody")}</Text>
-      </View>
+      <Heading lead={t("timer.stopBody")}>{t("timer.stopTitle")}</Heading>
       <form.AppField name="memo" validators={{ onChange: schoolMemoRule }}>
         {(field) => (
           <field.TextField
@@ -474,6 +472,7 @@ export function TimerEntry() {
   const { colors } = useTheme();
   const session = useStudyTimer((state) => state.session);
   return (
+    // Drawn by hand: the way to the timer, a card in the brand's colour with its running clock
     <Pressable
       testID="school-timer-entry"
       accessibilityRole="button"

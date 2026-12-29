@@ -4,13 +4,14 @@ import { STUDYING_FOR } from "@tokuly/core/audience/school";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
+import { Block } from "#/components/ui/block";
 import { Panel } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
 import { settingsClient, toastError, useSchoolSettings } from "./api";
-import { Block, RowsSkeleton, SchoolPage } from "./parts";
+import { RowsSkeleton, SchoolPage } from "./parts";
 
 type Patch = MessageInitShape<typeof school.UpdateSchoolSettingsRequestSchema>;
 
@@ -45,7 +46,7 @@ export function SchoolSettingsScreen() {
         <NotRead query={settings} namespace="school" loading={<RowsSkeleton rows={5} />} />
       ) : (
         <>
-          <Block title={t("settings.study")}>
+          <Block className="mt-6 first:mt-0" title={t("settings.study")}>
             <Panel className="flex flex-col gap-3">
               <NumberSetting
                 label={t("settings.goal")}
@@ -85,7 +86,7 @@ export function SchoolSettingsScreen() {
             </Panel>
           </Block>
 
-          <Block title={t("settings.pomodoro")}>
+          <Block className="mt-6 first:mt-0" title={t("settings.pomodoro")}>
             <Panel className="grid grid-cols-2 gap-3">
               {(
                 [
@@ -117,7 +118,7 @@ export function SchoolSettingsScreen() {
             </Panel>
           </Block>
 
-          <Block title={t("settings.reminders")}>
+          <Block className="mt-6 first:mt-0" title={t("settings.reminders")}>
             <Panel className="flex flex-col gap-3">
               <NumberSetting
                 label={t("settings.classSoon")}

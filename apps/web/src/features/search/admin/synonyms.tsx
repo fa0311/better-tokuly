@@ -67,6 +67,7 @@ export function Synonyms() {
       ) : (
         <ul aria-label={t("staff.synonyms.title")} className="divide-y-2 divide-line">
           {list.map((group) => (
+            // Drawn by hand: a group of words: all of them are its name, in chips
             <li
               key={group.id}
               data-testid="synonym-group"

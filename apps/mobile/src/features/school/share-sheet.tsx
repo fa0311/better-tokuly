@@ -5,8 +5,8 @@ import { TIMETABLE_FOR } from "@tokuly/core/audience/school";
 import { refreshSchool } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
+import { Heading } from "#/components/block";
 import { showRefusal, useAppForm } from "#/components/form";
 import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
@@ -68,10 +68,7 @@ function ShareForm({ term, onDone }: { term: school.Term; onDone(): void }) {
   const some = audience === school.TimetableAudience.CHOSEN;
   return (
     <FormScrollView contentContainerClassName="gap-4 px-1 pb-2">
-      <View className="gap-0.5">
-        <Text className="text-xl font-black text-ink">{t("share.title")}</Text>
-        <Text className="text-sm text-ink-soft">{t("share.lead", { name: term.name })}</Text>
-      </View>
+      <Heading lead={t("share.lead", { name: term.name })}>{t("share.title")}</Heading>
       <Section>
         <AudienceField
           testID="term-share-audience"

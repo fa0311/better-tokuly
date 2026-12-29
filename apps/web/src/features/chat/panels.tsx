@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { chat, toMillis } from "@tokuly/api";
+import { type chat, toMillis } from "@tokuly/api";
 import { groupAsSender, pinnedQuery, whoById } from "@tokuly/core/chat";
+import { type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
 import { PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -206,14 +207,6 @@ export function PinnedPanel({ onOpen }: { onOpen(messageId: string): void }) {
   );
 }
 
-type MediaTab = "visual" | "audio" | "files";
-
-const MEDIA_FILTER: Record<MediaTab, chat.SharedMediaFilter> = {
-  visual: chat.SharedMediaFilter.VISUAL,
-  audio: chat.SharedMediaFilter.AUDIO,
-  files: chat.SharedMediaFilter.FILES,
-};
-
 /** Everything shared in the conversation: photos and videos as a grid, voice messages and files as lists. */
 export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
   const nameOf = useNameOf();
@@ -222,15 +215,7 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
   const [tab, setTab] = useState<MediaTab>("visual");
   const [viewing, setViewing] = useState<number | null>(null);
   const shared = useInfiniteQuery({
-    queryKey: chatKeys.media(conversation.id, MEDIA_FILTER[tab]),
-    queryFn: ({ pageParam }) =>
-      messageClient().listSharedMedia({
-        conversationId: conversation.id,
-        filter: MEDIA_FILTER[tab],
-        page: { cursor: pageParam, limit: 30 },
-      }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
+    ...sharedMediaQuery(messageClient, conversation.id, tab),
   });
   const items = (shared.data?.pages.flatMap((page) => page.items) ?? []).filter(
     (item) => item.attachment,

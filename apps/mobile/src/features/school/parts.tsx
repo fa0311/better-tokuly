@@ -19,27 +19,6 @@ import { NotRead, notRead } from "#/components/page";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountNow, useClassNow } from "./data";
 
-/** A heading over a block of the school screen, with what it leads to on its right. */
-export function Block({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <View className="gap-2">
-      <View className="min-h-8 flex-row items-center justify-between px-1">
-        <Text className="text-lg font-black text-ink">{title}</Text>
-        {action}
-      </View>
-      {children}
-    </View>
-  );
-}
-
 /** A small coloured pill: the subject's emoji and name on its colour, struck through when off. */
 export function SubjectPill({
   subject,
@@ -134,6 +113,7 @@ export function ClassNowCard() {
         </View>
       )}
       {next && (
+        // Drawn by hand: the next class, the foot of the card of the class that is on
         <View
           className="flex-row items-center gap-3 border-t-2 px-4 py-3"
           style={{ borderColor: colors.ink }}
@@ -191,6 +171,7 @@ export function DayClasses({
     const holiday = day.kind === school.DayKind.HOLIDAY;
     const outOfTerm = day.kind === school.DayKind.OUT_OF_TERM;
     return (
+      // Drawn by hand: a day without classes, in the place of its classes
       <View
         testID="school-day-off"
         className="flex-row items-center gap-3 rounded-card bg-surface-2 px-4 py-5"
