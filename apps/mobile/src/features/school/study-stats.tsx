@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { school } from "@tokuly/api";
 import {
   dayLabel,
   heatmapWeeks,
+  STATS_PERIODS,
   schoolQueries,
   studyTime,
   subjectShare,
@@ -20,19 +20,14 @@ import { useTheme } from "#/lib/theme";
 import { NS, studyClient, useAccountNow } from "./data";
 import { SubjectPill } from "./parts";
 
-type PeriodTab = "day" | "week" | "month";
-const PERIODS: Record<PeriodTab, school.StatsPeriod> = {
-  day: school.StatsPeriod.DAY,
-  week: school.StatsPeriod.WEEK,
-  month: school.StatsPeriod.MONTH,
-};
+type PeriodTab = keyof typeof STATS_PERIODS;
 
 /** Study time of today, this week or this month: the total, each day as a bar, each subject's share. */
 export function Summary() {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const [tab, setTab] = useState<PeriodTab>("week");
-  const summary = useQuery(schoolQueries.summary(studyClient, PERIODS[tab]));
+  const summary = useQuery(schoolQueries.summary(studyClient, STATS_PERIODS[tab]));
   const { data } = summary;
   const { date: today } = useAccountNow(60_000);
   const difference = data ? data.totalSeconds - data.previousTotalSeconds : 0;

@@ -119,27 +119,11 @@ export function usePolls() {
   };
 }
 
-export function useCountdowns() {
-  return useQuery({
-    queryKey: keys.countdowns,
-    queryFn: async () =>
-      (await anniversaryClient().listCountdowns({ page: { limit: 100, cursor: "" } })).countdowns,
-  });
-}
+export const useCountdowns = () => useQuery(planQueries.countdowns(anniversaryClient));
 
-export function useAnniversaries() {
-  return useQuery({
-    queryKey: keys.anniversaries,
-    queryFn: async () => (await anniversaryClient().listAnniversaries({})).anniversaries,
-  });
-}
+export const useAnniversaries = () => useQuery(planQueries.anniversaries(anniversaryClient));
 
-export function useBirthdays() {
-  return useQuery({
-    queryKey: keys.birthdays,
-    queryFn: async () => (await anniversaryClient().listBirthdays({})).birthdays,
-  });
-}
+export const useBirthdays = () => useQuery(planQueries.birthdays(anniversaryClient));
 
 export function useCalendar(month: string) {
   return useQuery(planQueries.calendar(calendarClient, month, planTimeZone()));

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { common, create, media, type moments, type notes } from "@tokuly/api";
+import { create, media, type moments, type notes } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { QUICK_COUNT } from "@tokuly/core/emoji";
 import { latenessText } from "@tokuly/core/moments";
@@ -13,6 +13,7 @@ import {
   postedAt,
   postOf,
   reelStart,
+  SUBJECT_OF,
   seenMarker,
   storyReply,
 } from "@tokuly/core/stories";
@@ -88,12 +89,6 @@ import { ViewersDialog } from "./viewers";
 const PHOTO_MS = 5000;
 /** A longer gap between two frames was a page that stood still: nobody was watching through it. */
 const LONGEST_FRAME_MS = 100;
-
-const SUBJECTS = {
-  story: common.SubjectType.STORY,
-  moment: common.SubjectType.MOMENT,
-  vlog: common.SubjectType.VLOG,
-} as const satisfies Record<DaySegment["kind"], common.SubjectType>;
 
 /** What fills the stage: a photo or a video of a story, or a vlog. A thing and a moment stand on a ground. */
 function stageMedia(segment: DaySegment): media.Attachment | undefined {
@@ -179,7 +174,7 @@ export function StoryViewer({
   const segment = segments[Math.min(position.segment, segments.length - 1)];
   const story = segment?.kind === "story" ? segment.story : undefined;
   const subject = {
-    type: SUBJECTS[segment?.kind ?? "story"],
+    type: SUBJECT_OF[segment?.kind ?? "story"],
     id: segment ? postOf(segment).id : "",
   };
   const onMap = useShowOnMap(subject);

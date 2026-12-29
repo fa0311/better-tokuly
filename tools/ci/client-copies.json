@@ -2,36 +2,6 @@
   {
     "reason": "Not yet looked at (#3205): what is a rule or a table goes to packages/core and leaves this list; a hook with nothing in it but the client's own gets a reason of its own.",
     "copies": {
-      "news": ["recordClick", "useFeedback"],
-      "notifications": ["useInbox", "useNow", "usePreferences"],
-      "plans": [
-        "FILTERS",
-        "ORDER",
-        "planOffers",
-        "PlansBackground",
-        "planSubject",
-        "takePlanDraft",
-        "useAnniversaries",
-        "useAnswerFree",
-        "useBirthdays",
-        "useCountdowns",
-        "useFreeAlerts",
-        "useMyAnswer",
-        "useMyPart",
-        "usePlanTrips"
-      ],
-      "quest": ["useBadgeName", "useLocalized"],
-      "school": ["FILTERS", "PERIODS", "STYLE", "useAssignments", "useTerm"],
-      "seams": ["forgetUser"],
-      "search": ["useHistoryActions", "useInApp"],
-      "stories": [
-        "refreshHighlights",
-        "SUBJECTS",
-        "useDayRow",
-        "useDeleteHighlight",
-        "useUserStories",
-        "useWhole"
-      ],
       "wallet": ["ACCOUNTS", "providerName", "useNow"]
     }
   },
@@ -132,7 +102,14 @@
       "miniapps": ["PaymentSheet"],
       "moments": ["GroupVlogs", "MomentActions", "MomentsRecap"],
       "news": ["Group", "PublishedAt", "ScoreRow"],
-      "notes": ["ListCard", "MyLists", "NamedPeople", "PagedLists", "ProfileLists", "RecapHighlights"],
+      "notes": [
+        "ListCard",
+        "MyLists",
+        "NamedPeople",
+        "PagedLists",
+        "ProfileLists",
+        "RecapHighlights"
+      ],
       "places": ["PlaceActions", "PlaceEngagement", "PlaceRow"],
       "plans": ["Actions", "Days", "InCommunity", "PlanActions", "RsvpCard", "usePlanRuns"],
       "polls": ["PollCard"],
@@ -227,7 +204,12 @@
         "useTakesLong",
         "useUploadState",
         "useWatchedAsset"
-      ]
+      ],
+      "notifications": ["useNow"],
+      "plans": ["PlansBackground", "useMyPart", "usePlanTrips"],
+      "quest": ["useBadgeName", "useLocalized"],
+      "search": ["useInApp"],
+      "stories": ["useDayRow", "useWhole"]
     }
   },
   {
@@ -283,7 +265,20 @@
         "useThread"
       ],
       "settings": ["useFormatDistance", "useOnTheMap"],
-      "spaces": ["useGroupCalls", "useParticipants", "useTogether"]
+      "spaces": ["useGroupCalls", "useParticipants", "useTogether"],
+      "news": ["useFeedback"],
+      "notifications": ["useInbox", "usePreferences"],
+      "plans": [
+        "useAnniversaries",
+        "useAnswerFree",
+        "useBirthdays",
+        "useCountdowns",
+        "useFreeAlerts",
+        "useMyAnswer"
+      ],
+      "school": ["useAssignments", "useTerm"],
+      "search": ["useHistoryActions"],
+      "stories": ["useDeleteHighlight", "useUserStories"]
     }
   },
   {
@@ -291,7 +286,9 @@
     "copies": {
       "components": ["hook"],
       "create": ["useCreate"],
-      "lookback": ["CLIENTS"]
+      "lookback": ["CLIENTS"],
+      "plans": ["takePlanDraft"],
+      "seams": ["forgetUser"]
     }
   },
   {

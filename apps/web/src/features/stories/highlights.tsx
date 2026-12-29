@@ -6,7 +6,7 @@ import {
   HIGHLIGHT_TITLE_MAX,
   highlightTitleRule,
 } from "@tokuly/core/notes/rules";
-import { storyPosts } from "@tokuly/core/stories";
+import { rereadHighlights, storyPosts } from "@tokuly/core/stories";
 import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
 import { Check, GripVertical, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -37,22 +37,13 @@ import { openStoryViewer } from "./viewer-store";
 /** A highlight holds at most this many stories. */
 const MAX_STORIES = 100;
 
-function refreshHighlights(queryClient: ReturnType<typeof useQueryClient>): Promise<unknown> {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: ["stories", "highlights"] }),
-    queryClient.invalidateQueries({ queryKey: ["stories", "highlight"] }),
-    // Stories say whether they are in a highlight.
-    queryClient.invalidateQueries({ queryKey: storyKeys.archives }),
-  ]);
-}
-
 /** Removes a highlight from the profile (its stories stay in the archive). Resolves to whether it worked. */
 export function useDeleteHighlight(): (highlight: notes.Highlight) => Promise<boolean> {
   const queryClient = useQueryClient();
   return async (highlight) => {
     try {
       await storyClient().deleteHighlight({ highlightId: highlight.id });
-      await refreshHighlights(queryClient);
+      await rereadHighlights(queryClient);
       say(STORIES_ANSWERS, "highlights.deleted");
       return true;
     } catch (error) {
@@ -208,7 +199,7 @@ export function HighlightEditor({
         if (highlight)
           await storyClient().updateHighlight({ highlightId: highlight.id, ...request });
         else await storyClient().createHighlight(request);
-        await refreshHighlights(queryClient);
+        await rereadHighlights(queryClient);
         say(STORIES_ANSWERS, highlight ? "highlights.saved" : "highlights.created");
         onSaved?.();
         onClose();
@@ -360,7 +351,7 @@ export function HighlightPicker({ storyId, onClose }: { storyId: string; onClose
       return true;
     },
     onSuccess: async (added) => {
-      await refreshHighlights(queryClient);
+      await rereadHighlights(queryClient);
       say(STORIES_ANSWERS, added ? "highlights.added" : "highlights.alreadyIn");
       onClose();
     },

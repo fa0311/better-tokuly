@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { isKind, kindSlug } from "@tokuly/core/search";
-import { SEARCH_ANSWERS } from "@tokuly/core/search/answers";
 import { Clock, Flame, MoreHorizontal, Pause, Play, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Heading } from "#/components/ui/block";
@@ -11,7 +10,6 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
-import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { submitSearch, useHistoryActions, useRecentSearches, useTrending } from "./api";
 import { ageLabel } from "./format";
@@ -60,18 +58,12 @@ export function RecentPanel({ className }: { className?: string }) {
                   ? {
                       label: t("recent.resume"),
                       icon: <Play />,
-                      onSelect: () =>
-                        setPaused.mutate(false, {
-                          onSuccess: () => say(SEARCH_ANSWERS, "recent.resumed"),
-                        }),
+                      onSelect: () => setPaused.mutate(false),
                     }
                   : {
                       label: t("recent.pause"),
                       icon: <Pause />,
-                      onSelect: () =>
-                        setPaused.mutate(true, {
-                          onSuccess: () => say(SEARCH_ANSWERS, "recent.pausedToast"),
-                        }),
+                      onSelect: () => setPaused.mutate(true),
                     },
                 {
                   label: t("recent.clear"),
@@ -149,12 +141,7 @@ export function RecentPanel({ className }: { className?: string }) {
         confirmLabel={t("recent.clearConfirm")}
         danger
         loading={clear.isPending}
-        onConfirm={() =>
-          clear.mutate(undefined, {
-            onSuccess: () => say(SEARCH_ANSWERS, "recent.cleared"),
-            onSettled: () => setConfirming(false),
-          })
-        }
+        onConfirm={() => clear.mutate(undefined, { onSettled: () => setConfirming(false) })}
       />
     </section>
   );
