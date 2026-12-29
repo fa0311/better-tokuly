@@ -151,6 +151,7 @@ export default {
     region: {
       title: "ことばと地域",
       language: "ことば",
+      deviceLanguage: "デバイスに合わせる（{{language}}）",
       languageHint: "アプリの表示と、Tokulyから届くメールのことばだよ",
       timeZone: "タイムゾーン",
       timeZoneHint: "メールやお知らせの時刻、「今日」の区切りに使われるよ",

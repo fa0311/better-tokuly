@@ -161,6 +161,7 @@ export default {
     region: {
       title: "Language and region",
       language: "Language",
+      deviceLanguage: "Same as this device ({{language}})",
       languageHint: "Used for the app and for mails from Tokuly",
       timeZone: "Time zone",
       timeZoneHint: "Used for times in mails and notifications, and for when your day starts",

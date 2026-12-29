@@ -222,7 +222,7 @@ test("on a phone a menu and a select are sheets, named and dragged down", async 
   await page.goto("/settings/account");
   await page.getByRole("combobox", { name: "ことば" }).click();
   const list = page.getByRole("dialog", { name: "ことば" });
-  await expect(list.getByRole("option", { name: "日本語" })).toHaveAttribute(
+  await expect(list.getByRole("option", { name: "デバイスに合わせる（日本語）" })).toHaveAttribute(
     "aria-selected",
     "true",
   );

@@ -1,12 +1,17 @@
-import { type SetCookie, stringifySetCookie } from "cookie";
+import { parseCookie, type SetCookie, stringifySetCookie } from "cookie";
 
 /**
- * Writes one of the page's own cookies (RFC 6265, through `cookie`). Loaded
- * when a cookie is written, not with every page: import it with `loadNow`.
- * Nothing on the client reads cookies: what a page load needs from them the
- * server render hands over (`request-start.ts`).
+ * The page's own cookies (RFC 6265, through `cookie`). Loaded where one is
+ * written or shown, not with every page: a module every page has imports it with
+ * `loadNow`. What a page load needs from them the server render hands over
+ * (`request-start.ts`).
  */
 export function writeCookie(cookie: SetCookie): void {
   // biome-ignore lint/suspicious/noDocumentCookie: the Cookie Store API is not in every browser the app supports.
   document.cookie = stringifySetCookie(cookie);
+}
+
+/** What a cookie the page may read holds. */
+export function readCookie(name: string): string | undefined {
+  return parseCookie(document.cookie)[name];
 }

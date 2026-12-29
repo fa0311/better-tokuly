@@ -3,7 +3,7 @@ import type { identity } from "@tokuly/api";
 import { deviceTimeZone } from "@tokuly/core/format";
 import { searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
-import { LOCALE_METADATA, SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
+import { LOCALE_METADATA, matchLanguage, SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
 import { Check } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -13,13 +13,17 @@ import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { accountClient } from "#/lib/api";
+import { readCookie } from "#/lib/cookies";
 import { errorMessage } from "#/lib/errors";
-import { type Language, normalizeLanguage, setLanguage } from "#/lib/i18n";
+import { deviceLanguage, LANGUAGE_COOKIE, type Language, setLanguage } from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { adoptMe } from "../data";
 import { Group } from "../shell/settings-page";
 import { allTimeZones, zoneOffset } from "./time-zone";
+
+/** The choice of no language: the one of the device. */
+const DEVICE = "device";
 
 /** Languages are named in themselves, so the list reads the same in every language. */
 const LANGUAGES = SUPPORTED_LANGUAGES.map((value) => ({
@@ -32,9 +36,10 @@ const MAX_ZONES_SHOWN = 60;
 
 /** Language of the app (and of mails from Tokuly) and the account's time zone. */
 export function RegionCard({ me }: { me: identity.Me }) {
-  const { t, i18n } = useTranslation("settings");
+  const { t } = useTranslation("settings");
   const [pickingZone, setPickingZone] = useState(false);
-  const language = normalizeLanguage(i18n.language);
+  // The language chosen on this browser; none while it follows the device's.
+  const [chosen, setChosen] = useState(() => matchLanguage(readCookie(LANGUAGE_COOKIE)) ?? null);
   const deviceZone = deviceTimeZone();
   const queryClient = useQueryClient();
 
@@ -49,22 +54,32 @@ export function RegionCard({ me }: { me: identity.Me }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
 
-  const changeLanguage = (next: Language) => {
-    // The app switches at once; the account remembers it for mails and other devices.
-    setLanguage(next);
+  const changeLanguage = (next: Language | typeof DEVICE) => {
+    const choice = next === DEVICE ? null : next;
+    setChosen(choice);
+    // The app switches at once; the account remembers it for mails.
+    const language = setLanguage(choice);
     // Words the server wrote (a recap's, the log's) were in the language before: read again.
     void queryClient.invalidateQueries();
-    save.mutate({ locale: next });
+    save.mutate({ locale: language });
   };
 
   return (
     <Group title={t("account.region.title")}>
-      <SelectField<Language>
+      <SelectField<Language | typeof DEVICE>
         label={t("account.region.language")}
         hint={t("account.region.languageHint")}
-        value={language}
+        value={chosen ?? DEVICE}
         onChange={changeLanguage}
-        options={LANGUAGES}
+        options={[
+          {
+            value: DEVICE,
+            label: t("account.region.deviceLanguage", {
+              language: LOCALE_METADATA[deviceLanguage()].label,
+            }),
+          },
+          ...LANGUAGES,
+        ]}
       />
 
       <div className="mt-5">

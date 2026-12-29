@@ -1,5 +1,5 @@
 import { i18nextPluralLocales } from "@tokuly/i18n/i18next";
-import { matchLanguage, preferredLanguage } from "@tokuly/i18n/language";
+import { type Language, matchLanguage, preferredLanguage } from "@tokuly/i18n/language";
 import { resources } from "@tokuly/i18n/native";
 import { getLocales } from "expo-localization";
 import { createInstance } from "i18next";
@@ -13,10 +13,12 @@ import { readSecureNow } from "#/platform/secure-storage";
  */
 export const LANGUAGE_KEY = "tokuly.language";
 
-const i18n = createInstance();
-const language =
-  matchLanguage(readSecureNow(LANGUAGE_KEY)) ??
+/** The language of the device, among those the app has. */
+export const deviceLanguage = (): Language =>
   preferredLanguage(getLocales().map(({ languageTag }) => languageTag));
+
+const i18n = createInstance();
+const language = matchLanguage(readSecureNow(LANGUAGE_KEY)) ?? deviceLanguage();
 void i18n
   .use(i18nextPluralLocales)
   .use(initReactI18next)

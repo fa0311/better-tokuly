@@ -3,12 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { formatUtcOffset, searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
-import {
-  type Language,
-  LOCALE_METADATA,
-  normalizeLanguage,
-  SUPPORTED_LANGUAGES,
-} from "@tokuly/i18n";
+import { type Language, LOCALE_METADATA, SUPPORTED_LANGUAGES } from "@tokuly/i18n";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,12 +17,16 @@ import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
-import { setAppLanguage } from "#/lib/language";
+import { deviceLanguage } from "#/lib/i18n";
+import { chosenLanguage, setAppLanguage } from "#/lib/language";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { deviceZone } from "#/platform/device";
 import { adoptMe } from "../data";
 import { offsetOf, zoneNames } from "./time-zones";
+
+/** The choice of no language: the one of the device. */
+const DEVICE = "device";
 
 /** Most zones listed at once; typing narrows the rest down. */
 const MAX_ZONES_SHOWN = 60;
@@ -39,8 +38,9 @@ const offsetText = (zone: string) => {
 
 /** Language of the app (and of mails from Tokuly) and the account's time zone. */
 export function RegionSection({ me }: { me: identity.Me }) {
-  const { t, i18n } = useTranslation("settings");
+  const { t } = useTranslation("settings");
   const [picking, setPicking] = useState(false);
+  const [chosen, setChosen] = useState(chosenLanguage);
   const device = deviceZone();
   const queryClient = useQueryClient();
   // Language and time zone are stored with the profile on the account.
@@ -55,25 +55,32 @@ export function RegionSection({ me }: { me: identity.Me }) {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
-  const changeLanguage = async (language: Language) => {
-    // The app switches at once; the account remembers it for mails and other devices.
-    await setAppLanguage(language);
+  const changeLanguage = async (next: Language | typeof DEVICE) => {
+    const choice = next === DEVICE ? null : next;
+    setChosen(choice);
+    // The app switches at once; the account remembers it for mails.
+    const language = await setAppLanguage(choice);
     // Words the server wrote (a recap's, the log's) were in the language before: read again.
     void queryClient.invalidateQueries();
     save.mutate({ locale: language });
   };
   return (
     <Section title={t("account.region.title")}>
-      <SelectField<Language>
+      <SelectField<Language | typeof DEVICE>
         testID="account-language"
         label={t("account.region.language")}
         hint={t("account.region.languageHint")}
-        value={normalizeLanguage(i18n.language)}
-        options={SUPPORTED_LANGUAGES.map((value) => ({
-          value,
-          label: LOCALE_METADATA[value].label,
-        }))}
-        onChange={(language) => void changeLanguage(language)}
+        value={chosen ?? DEVICE}
+        options={[
+          {
+            value: DEVICE,
+            label: t("account.region.deviceLanguage", {
+              language: LOCALE_METADATA[deviceLanguage()].label,
+            }),
+          },
+          ...SUPPORTED_LANGUAGES.map((value) => ({ value, label: LOCALE_METADATA[value].label })),
+        ]}
+        onChange={(next) => void changeLanguage(next)}
       />
       <View className="gap-3 p-4">
         <Text className="text-base font-bold text-ink">{t("account.region.timeZone")}</Text>
