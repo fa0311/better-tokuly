@@ -1,5 +1,6 @@
 import { type Answers, namespacesOf, type Values, type Words, wordsOf } from "@tokuly/core/answers";
 import { toast } from "sonner";
+import { pressAsLink } from "#/lib/followed-link";
 import i18n from "#/lib/i18n";
 
 const SHOW = { done: toast.success, told: toast, warned: toast.warning, failed: toast.error };
@@ -40,7 +41,11 @@ export function tell(
   words: Words,
   { step, id, action, duration }: Omit<SayOptions, "detail"> = {},
 ): void {
-  const button = action ?? (step && words.step ? { label: words.step, onClick: step } : undefined);
+  const pressed = action ?? (step && words.step ? { label: words.step, onClick: step } : undefined);
+  const button = pressed && {
+    label: pressed.label,
+    onClick: () => pressAsLink(pressed.onClick),
+  };
   // Under an `id` the button of what it replaces would stay: it is named even when there is none.
   SHOW[words.tone](words.text, {
     ...(id !== undefined && { id }),
