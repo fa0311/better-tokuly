@@ -24,7 +24,7 @@ export function SharedShortScreen({ id, via }: { id: string; via?: string }) {
             query={query}
             namespace="shorts"
             gone={
-              <Button variant="lime" onPress={() => openTab("shorts")}>
+              <Button variant="lime" onPress={() => openTab("shorts?section=shorts")}>
                 {t("feed.toForYou")}
               </Button>
             }

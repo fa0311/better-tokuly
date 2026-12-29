@@ -56,7 +56,7 @@ export function SpaceScreen({ spaceId }: { spaceId: string }) {
   const toList = <Button onPress={() => router.replace("/spaces")}>{t("exit.toList")}</Button>;
   return (
     <View className="flex-1 bg-bg" testID="space-screen">
-      <Stack.Screen options={{ title: space?.title ?? "" }} />
+      <Stack.Screen options={{ title: space?.title ?? (query.isPending ? "" : t("title")) }} />
       {exit ? (
         <ExitNotice exit={exit} />
       ) : notRead(query) ? (

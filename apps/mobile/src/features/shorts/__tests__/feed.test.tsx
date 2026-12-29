@@ -162,5 +162,5 @@ test("a short that is gone leads to the recommendations", async () => {
     </QueryClientProvider>,
   );
   await fireEvent.press(await screen.findByText("おすすめを見る"));
-  expect(openTab).toHaveBeenCalledWith("shorts");
+  expect(openTab).toHaveBeenCalledWith("shorts?section=shorts");
 });
