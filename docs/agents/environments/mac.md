@@ -106,7 +106,8 @@ start. Try a change to one that way first, beside the ones that run.
   busy, a try on the GPU (`TOKULY_E2E_CHROME_FLAGS=--use-angle=metal`), about five times as fast, tells load from a fault.
 - **Every Chrome we start keeps its notifications to itself**: all of a Mac's share the notification centre, and one
   that closes empties it, for whoever sits there too. So whatever starts one takes its arguments from `chromeArgs` or
-  `plainArgs` in [`machine-gate.ts`](../../../apps/web/e2e/machine-gate.ts), a test's own `launchOptions` included.
+  `plainArgs` in [`machine-gate.ts`](../../../apps/web/e2e/machine-gate.ts), a test's own `launchOptions` included: without them it
+  does not start, and says why.
 - **After a `brew` upgrade** of a library, a program built against the old one can fail to start (`Library not
   loaded`): `node`, or `ffmpeg`. `brew upgrade` that program.
 - **ffmpeg** is Homebrew's `ffmpeg-full`: the plain `ffmpeg` has no WebP encoder, and every upload of a video fails.
