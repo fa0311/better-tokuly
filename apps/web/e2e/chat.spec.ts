@@ -1563,7 +1563,17 @@ test("the voice messages and files of a conversation play and download in its li
   test.setTimeout(150_000);
   const { friend, conversationId } = await withFriend(request, me);
   await openConversation(page, conversationId);
-  await page.getByRole("button", { name: "ボイスメッセージを録音" }).click();
+  // Slid away from the button at once, nothing goes on recording. (A real mouse is slower than that on
+  // a busy machine.)
+  const button = page.getByRole("button", { name: "ボイスメッセージを録音" });
+  await button.evaluate((element) => {
+    const at = (clientX: number) => ({ bubbles: true, button: 0, clientX, clientY: 300 });
+    element.dispatchEvent(new PointerEvent("pointerdown", at(300)));
+    window.dispatchEvent(new PointerEvent("pointerup", at(100)));
+  });
+  await page.waitForTimeout(1500);
+  await expect(page.getByTestId("voice-recording")).toBeHidden();
+  await button.click();
   await expect(page.getByTestId("voice-recording")).toBeVisible();
   await page.waitForTimeout(1600);
   await page.getByRole("button", { name: "ボイスメッセージを送信" }).click();

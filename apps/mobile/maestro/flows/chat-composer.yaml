@@ -77,6 +77,15 @@ env:
 - tapOn: { id: "voice-cancel" }
 - assertVisible: { id: "composer-input" }
 
+# Slid away from the button it is thrown away, and the conversation stays: Android's back gesture begins
+# at the same edge of the screen.
+- swipe:
+    from: { id: "composer-voice" }
+    direction: LEFT
+    duration: 1500
+- assertVisible: { id: "composer-input" }
+- assertNotVisible: { id: "voice-message", index: 1 }
+
 # Held while talking, it goes out when the finger leaves it.
 - longPressOn: { id: "composer-voice" }
 - extendedWaitUntil:

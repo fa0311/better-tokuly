@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Pressable, Text, View } from "react-native";
 import { Gesture, GestureDetector, State } from "react-native-gesture-handler";
+import { DragArea } from "#/components/drag-area";
 import { askPermission } from "#/components/permission";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -132,7 +133,7 @@ export function useVoiceRecorder(onRecorded: (file: OutgoingFile) => void): {
   }, []);
 
   // A quick tap leaves the recording running ("locked": send and the bin end it); holding makes it
-  // "hold to talk", where letting go sends and sliding away cancels.
+  // "hold to talk", where letting go sends. Sliding away cancels, however quickly.
   const slide = Gesture.Pan()
     .withTestId("voice-press")
     .minDistance(0)
@@ -147,12 +148,11 @@ export function useVoiceRecorder(onRecorded: (file: OutgoingFile) => void): {
       press.current = null;
       if (!down) return;
       // A finger that never moved ends as FAILED (the pan never became active), which is a tap or a hold.
-      const slidAway =
-        event.state === State.CANCELLED ||
-        Math.hypot(event.translationX, event.translationY) > SLIDE_AWAY;
+      const slidAway = Math.hypot(event.translationX, event.translationY) > SLIDE_AWAY;
+      const letGo = !slidAway && event.state !== State.CANCELLED;
       if (!down.started) {
-        if (!slidAway) void finish(true);
-      } else if (down.held) void finish(!slidAway);
+        if (letGo) void finish(true);
+      } else if (slidAway || down.held) void finish(letGo);
     });
   // How long the finger was down is the system's to say: a busy app hears of its going down and up
   // late, and would take a tap for a hold that was let go at once.
@@ -160,30 +160,33 @@ export function useVoiceRecorder(onRecorded: (file: OutgoingFile) => void): {
     .withTestId("voice-hold")
     .minDuration(HOLD_MS)
     .maxDistance(10_000)
+    .shouldCancelWhenOutside(false)
     .runOnJS(true)
     .onStart(() => {
       if (press.current) press.current.held = true;
     });
 
   const button = (
-    <GestureDetector gesture={Gesture.Simultaneous(slide, hold)}>
-      <View
-        testID={recording ? "voice-send" : "composer-voice"}
-        accessible
-        accessibilityRole="button"
-        accessibilityLabel={recording ? t("voice.send") : t("voice.record")}
-        accessibilityHint={recording ? undefined : t("voice.hint")}
-        accessibilityActions={[{ name: "activate" }]}
-        onAccessibilityAction={() => void (session.current ? finish(true) : start())}
-        className={`h-11 w-11 items-center justify-center rounded-full ${recording ? "bg-brand" : "bg-surface-2"}`}
-      >
-        {recording ? (
-          <SendHorizontal size={20} color={colors["on-brand"]} />
-        ) : (
-          <Mic size={22} color={colors.ink} />
-        )}
-      </View>
-    </GestureDetector>
+    <DragArea>
+      <GestureDetector gesture={Gesture.Simultaneous(slide, hold)}>
+        <View
+          testID={recording ? "voice-send" : "composer-voice"}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={recording ? t("voice.send") : t("voice.record")}
+          accessibilityHint={recording ? undefined : t("voice.hint")}
+          accessibilityActions={[{ name: "activate" }]}
+          onAccessibilityAction={() => void (session.current ? finish(true) : start())}
+          className={`h-11 w-11 items-center justify-center rounded-full ${recording ? "bg-brand" : "bg-surface-2"}`}
+        >
+          {recording ? (
+            <SendHorizontal size={20} color={colors["on-brand"]} />
+          ) : (
+            <Mic size={22} color={colors.ink} />
+          )}
+        </View>
+      </GestureDetector>
+    </DragArea>
   );
 
   const bars = [

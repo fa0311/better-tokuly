@@ -879,6 +879,8 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - Timelines pull to refresh.
 - A gesture never scrolls or reloads the page behind it, and vertical scrolling keeps working inside a
   horizontal swiper.
+- In the app, a control at the side of the screen that is dragged stands in a `DragArea` (`components/drag-area`):
+  Android would take the drag for its back gesture.
 - Every gesture has a visible control that does the same, and gestures come from the gesture libraries of the
   app, not from hand-written pointer handlers.
 
