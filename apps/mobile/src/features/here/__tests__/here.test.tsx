@@ -373,6 +373,18 @@ describe("left before it is sent", () => {
     expect(loadDraft("note:here")).toBe("");
   });
 
+  it("asks over the name of a place still being typed for the note", async () => {
+    await show({ kind: "note", spot: CAFE });
+    await write(WORDS);
+    await fireEvent.press(await screen.findByTestId("note-add-place"));
+    expect(mockLeaveGuard).toBeUndefined();
+    await fireEvent.changeText(screen.getByTestId("note-place-name"), "えき");
+    const left = await leave();
+    await answerNextConfirm(true);
+    await waitFor(() => expect(left).toHaveBeenCalled());
+    expect(loadDraft("note:here")).toBe("");
+  });
+
   it("asks over the words of what was refused, once something else was made", async () => {
     mockAnswers.createDrop = jest.fn(async () => {
       throw refused("TOO_MANY_DROPS");

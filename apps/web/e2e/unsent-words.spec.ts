@@ -191,6 +191,113 @@ test("the note composer keeps words with what was set for them, and asks over th
   await expect(composer).toBeHidden();
   await make(page, "ノートを書く");
   await expect(words).toHaveValue("");
+
+  // The name of a place that is still being typed is kept nowhere, so no draft is offered over it.
+  const place = composer.getByRole("textbox", { name: "場所のなまえ (例: 渋谷駅)" });
+  await words.fill("ついた");
+  await tool("場所をつける").click();
+  await place.fill("いつもの");
+  await page.keyboard.press("Escape");
+  await expect(question(page).getByRole("button", { name: "下書き" })).toHaveCount(0);
+  await keep(page).click();
+  await expect(place).toHaveValue("いつもの");
+  await page.keyboard.press("Escape");
+  await discard(page).click();
+  await expect(composer).toBeHidden();
+  await make(page, "ノートを書く");
+  await expect(words).toHaveValue("");
+});
+
+test("words for a topic wait in that topic, those of an ordinary note in the composer", async ({
+  page,
+  request,
+  me,
+}) => {
+  const notes = "tokuly.notes.v1.NoteService";
+  const { version } = await rpc<{ version: number }>(request, `${notes}/GetNoteRules`, {}, me);
+  await rpc(request, `${notes}/AgreeToNoteRules`, { version }, me);
+  const { channel } = await rpc<{ channel: { id: string } }>(
+    request,
+    "tokuly.notes.v1.NoteChannelService/CreateChannel",
+    { name: `e2e 部活 ${me.handle}` },
+    me,
+  );
+  const composer = page.getByTestId("composer");
+  const words = composer.getByRole("textbox").first();
+  const leave = async (text: string) => {
+    await words.fill(text);
+    await page.keyboard.press("Escape");
+    await expect(composer).toBeHidden();
+  };
+  const post = page.getByRole("button", { name: "このトピックに投稿" }).first();
+
+  await page.goto(`/notes/channels/${channel.id}`);
+  await post.click();
+  await expect(words).toHaveValue("");
+  await leave("部活の話");
+
+  // 「＋」 of a topic's page writes into the topic too: an ordinary note is made elsewhere.
+  await page.goto("/notes");
+  await make(page, "ノートを書く");
+  await expect(words).toHaveValue("");
+  await leave("ただのノート");
+
+  await page.goto(`/notes/channels/${channel.id}`);
+  await post.click();
+  await expect(words).toHaveValue("部活の話");
+  await page.keyboard.press("Escape");
+  await expect(composer).toBeHidden();
+  await page.goto("/notes");
+  await make(page, "ノートを書く");
+  await expect(words).toHaveValue("ただのノート");
+});
+
+test("what another app shared into a note is asked about, or kept, when the rules are put off", async ({
+  page,
+  me: _,
+}) => {
+  /** Shares with the installed app: what its service worker keeps for the share page. */
+  const share = async (text: string, picture: boolean) => {
+    await page.goto("/map");
+    await page.evaluate(
+      async ([text, picture]) => {
+        const cache = await caches.open("tokuly-shared-in-v1");
+        const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
+        canvas.getContext("2d")!.fillRect(0, 0, 64, 64);
+        const file = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
+        const files = picture ? [{ name: "sora.png", type: "image/png", lastModified: 1 }] : [];
+        await cache.put("/__shared-in/file/0", new Response(file));
+        await cache.put("/__shared-in/meta", new Response(JSON.stringify({ text, files })));
+      },
+      [text, picture] as const,
+    );
+    await page.goto("/share-in");
+    await page.getByRole("button", { name: "ノートに書く" }).click();
+  };
+  const rules = page.getByRole("dialog", { name: "ノートのルール" });
+  const later = rules.getByRole("button", { name: "あとで" });
+
+  // A picture is kept nowhere.
+  await share("", true);
+  await later.click();
+  await keep(page).click();
+  await expect(rules).toBeVisible();
+  await later.click();
+  await discard(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // Words are kept, and the next ones shared go under them.
+  for (const text of ["よんでみて", "これも"]) {
+    await share(text, false);
+    await later.click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("下書きに保存したよ", { exact: true })).toBeVisible();
+  }
+  await make(page, "ノートを書く");
+  await rules.getByRole("button", { name: "同意してはじめる" }).click();
+  await expect(page.getByTestId("composer").getByRole("textbox").first()).toHaveValue(
+    "よんでみて\nこれも",
+  );
 });
 
 test("what is left at a place keeps its words with what they become, and asks over the rest", async ({

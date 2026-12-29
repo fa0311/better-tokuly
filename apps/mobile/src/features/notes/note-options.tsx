@@ -364,9 +364,9 @@ export function NoteExtras({
   options: NoteOptions;
   place: NotePlace | undefined;
   onPlace(place: NotePlace | undefined): void;
-  /** The form that names the place is open. */
-  placing: boolean;
-  onPlacing(open: boolean): void;
+  /** The name of a place as it is typed, while its form is open. */
+  placing: string | undefined;
+  onPlacing(name: string | undefined): void;
 }) {
   const { poll, scheduleAt, everyone, audience, adultsOnly } = options;
   return (
@@ -385,13 +385,17 @@ export function NoteExtras({
           }
         />
       )}
-      {place && !placing && <PlaceChip name={place.name} onRemove={() => onPlace(undefined)} />}
-      {placing && (
+      {place && placing === undefined && (
+        <PlaceChip name={place.name} onRemove={() => onPlace(undefined)} />
+      )}
+      {placing !== undefined && (
         <PlaceForm
-          onCancel={() => onPlacing(false)}
+          name={placing}
+          onName={onPlacing}
+          onCancel={() => onPlacing(undefined)}
           onSave={(next) => {
             onPlace(next);
-            onPlacing(false);
+            onPlacing(undefined);
           }}
         />
       )}

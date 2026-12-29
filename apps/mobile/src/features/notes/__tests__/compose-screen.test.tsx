@@ -495,6 +495,32 @@ describe("ComposeScreen", () => {
     expect(loadDraft("note:new")).toBe("");
   });
 
+  it("asks over the name of a place still being typed, which no draft can hold", async () => {
+    jest.mocked(api).mockReturnValue(account().object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "ついた");
+    await fireEvent.press(screen.getByTestId("note-add-place"));
+    expect(mockLeaveGuard).toBeUndefined();
+    await fireEvent.changeText(screen.getByTestId("note-place-name"), "えき");
+    expect(mockLeaveGuard).toBeDefined();
+    // Put away, the name is given up with its form.
+    await fireEvent.press(screen.getByTestId("note-add-place"));
+    expect(mockLeaveGuard).toBeUndefined();
+    await fireEvent.press(screen.getByTestId("note-add-place"));
+    expect(screen.getByTestId("note-place-name")).toHaveDisplayValue("");
+
+    await fireEvent.changeText(screen.getByTestId("note-place-name"), "えき");
+    const repeat = jest.fn();
+    await act(async () => mockLeaveGuard?.({ repeat }));
+    expect(await screen.findByTestId("sheet-discard")).toBeOnTheScreen();
+    expect(screen.queryByTestId("sheet-draft")).toBeNull();
+    expect(repeat).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("sheet-discard"));
+    expect(repeat).toHaveBeenCalledTimes(1);
+    await screen.unmount();
+    expect(loadDraft("note:new")).toBe("");
+  });
+
   it("says who the note goes to when nothing is picked: the account's usual audience", async () => {
     const alice = account();
     jest.mocked(api).mockReturnValue(alice.object as never);

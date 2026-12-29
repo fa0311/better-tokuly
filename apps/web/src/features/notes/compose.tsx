@@ -72,7 +72,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   );
   const [stamp, setStamp] = useState<common.StampRef>();
   const { place, setPlace } = useNotePlace();
-  const [placeOpen, setPlaceOpen] = useState(false);
+  const [placeTyped, setPlaceTyped] = useState<string>();
   const [restored, setRestored] = useState(Boolean(draft));
   // Only what the person wrote is worth keeping as a draft, not the text the composer opened with.
   const [touched, setTouched] = useState(false);
@@ -104,11 +104,16 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     onAdd: uploads.add,
     testId: "note-files",
   });
-  // The pictures or the video another app shared, for a note written from the share page
-  // (its text came as the composer's starting text).
+  // What another app shared, for a note written from the share page: its text under what was
+  // being written, its pictures or its video.
   useEffect(() => {
     const shared = takeShared("note");
-    if (shared) adding.add(shared.files);
+    if (!shared) return;
+    if (shared.text) {
+      setText(withSharedLink(text, shared.text));
+      setTouched(true);
+    }
+    adding.add(shared.files);
     // Once, when the composer opens.
   }, []);
 
@@ -129,7 +134,15 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   }, [touched, user.id, key, text, chosen, contentWarning, warningText, adultsOnly]);
 
   const loses = losesOnLeaving(
-    { pictures: attached, stamp, placeFound: place !== undefined, poll: options.poll, scheduleAt },
+    {
+      // While the rules of notes are shown, what was shared waits for the editor.
+      pictures: attached + adding.waiting,
+      stamp,
+      placeFound: place !== undefined,
+      placeTyped,
+      poll: options.poll,
+      scheduleAt,
+    },
     { text, over: contentWarning ? warningText : "", kept: true },
   );
   const close = () => {
@@ -250,7 +263,10 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
         )
       }
     >
-      <UnsentChoices changed={loses} keep={mayKeep && !mustAgree ? keep : undefined} />
+      <UnsentChoices
+        changed={loses}
+        keep={mayKeep && !mustAgree && !placeTyped?.trim() ? keep : undefined}
+      />
       {mustAgree ? (
         <RulesAgreement
           rules={rules.data}
@@ -352,14 +368,14 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
           <NotePlaceField
             place={place}
             onChange={setPlace}
-            open={placeOpen}
-            onOpenChange={setPlaceOpen}
+            typing={placeTyped}
+            onTyping={setPlaceTyped}
           />
           <NoteExtras options={options} />
           <NoteTools
             options={options}
-            placed={Boolean(place) || placeOpen}
-            onPlace={() => setPlaceOpen(!placeOpen)}
+            placed={Boolean(place) || placeTyped !== undefined}
+            onPlace={() => setPlaceTyped(placeTyped === undefined ? "" : undefined)}
             className="mt-3 border-t-2 border-line pt-3"
             first={
               <>

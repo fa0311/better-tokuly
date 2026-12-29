@@ -19,15 +19,19 @@ export interface Draft {
   savedAt: number;
 }
 
-/** Drafts kept per account: the new-note draft plus one per note being answered or quoted. */
+/** Drafts kept per account: the new-note draft plus one per note being answered or quoted and per topic. */
 const MAX_DRAFTS = 20;
 const DRAFTS_PREFIX = "tokuly.notes.drafts.";
 const storageKey = (userId: string) => `${DRAFTS_PREFIX}${userId}`;
 
-/** Which draft a composer context writes to: one for new notes, one per note answered or quoted. */
+/**
+ * Which draft a composer context writes to, as in the app: one for new notes, one per note
+ * answered or quoted, one per topic posted into.
+ */
 export function draftKey(context: ComposeContext): string {
   if (context.replyTo) return `reply:${context.replyTo.id}`;
   if (context.quote) return `quote:${context.quote.id}`;
+  if (context.channelId) return `channel:${context.channelId}`;
   return "new";
 }
 

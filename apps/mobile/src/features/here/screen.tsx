@@ -161,7 +161,7 @@ export function HereScreen({ context }: { context: HereContext }) {
   const rules = useNoteRules();
   const mustAgree = rules.data !== undefined && !rules.data.agreed;
   const [notePlaceSet, setNotePlace] = useState<{ place: NotePlace | undefined }>();
-  const [placing, setPlacing] = useState(false);
+  const [placing, setPlacing] = useState<string>();
   const notePlace = useNamed(notePlaceSet ? notePlaceSet.place : notePlaceAt(spot));
 
   // What the drop has of its own.
@@ -360,6 +360,7 @@ export function HereScreen({ context }: { context: HereContext }) {
       stamp,
       people: people.length + dropPeople.length,
       placeFound: place.found || notePlaceSet?.place !== undefined,
+      placeTyped: placing,
       poll: options.poll,
       scheduleAt: options.scheduleAt,
     },
@@ -371,7 +372,8 @@ export function HereScreen({ context }: { context: HereContext }) {
   useLeaveGuard(loses && !sending && !done.current, (goOn) => {
     if (done.current) goOn();
     // As a note it can also be kept, as from the composer.
-    else if (mayKeepNote && options.scheduleAt === undefined) setLeaving({ leave: goOn });
+    else if (mayKeepNote && options.scheduleAt === undefined && !placing?.trim())
+      setLeaving({ leave: goOn });
     else
       void discardsUnsent().then((yes) => {
         if (!yes) return;
@@ -595,8 +597,8 @@ export function HereScreen({ context }: { context: HereContext }) {
                 <View className="flex-row flex-wrap items-center gap-1">
                   <NoteTools
                     options={options}
-                    placed={Boolean(notePlace) || placing}
-                    onPlace={() => setPlacing(!placing)}
+                    placed={Boolean(notePlace) || placing !== undefined}
+                    onPlace={() => setPlacing(placing === undefined ? "" : undefined)}
                   />
                 </View>
                 <WarningField options={options} />

@@ -223,7 +223,7 @@ function Composer({
   });
   const { everyone, poll, scheduleAt, chosen, warning, warningText, adultsOnly } = options;
   const { place, setPlace } = useNotePlace(() => placeOfDraft(content));
-  const [placing, setPlacing] = useState(false);
+  const [placing, setPlacing] = useState<string>();
   const photos = usePhotoUploads(MAX_PHOTOS, { initial: photosOfDraft(draft), video: true });
   // What the share chooser handed to a new note: its text under what was being written, its
   // pictures or its video going up. (A note takes no other files.)
@@ -288,6 +288,7 @@ function Composer({
       pictures: photos.photos.length,
       stamp: stampId || undefined,
       placeFound: place !== undefined,
+      placeTyped: placing,
       poll,
       scheduleAt,
     },
@@ -441,8 +442,8 @@ function Composer({
               </Pressable>
               <NoteTools
                 options={options}
-                placed={Boolean(place) || placing}
-                onPlace={() => setPlacing(!placing)}
+                placed={Boolean(place) || placing !== undefined}
+                onPlace={() => setPlacing(placing === undefined ? "" : undefined)}
               />
               <View className="ml-auto flex-row items-center gap-1">
                 <Text className={`mr-2 text-sm font-black ${over ? "text-danger" : "text-coral"}`}>
@@ -585,7 +586,7 @@ function Composer({
                 leaving?.leave();
               },
             },
-            ...(mayKeep
+            ...(mayKeep && !placing?.trim()
               ? [
                   {
                     key: "draft",

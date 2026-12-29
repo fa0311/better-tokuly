@@ -299,22 +299,25 @@ export function PictureFields({ options, picture }: { options: NoteOptions; pict
 export function NotePlaceField({
   place,
   onChange,
-  open,
-  onOpenChange,
+  typing,
+  onTyping,
 }: {
   place: NotePlace | undefined;
   onChange(place: NotePlace | undefined): void;
-  open: boolean;
-  onOpenChange(open: boolean): void;
+  /** The name as it is typed while the form is open; the form of the note holds it, since leaving loses it. */
+  typing: string | undefined;
+  onTyping(name: string | undefined): void;
 }) {
   const { t } = useTranslation("notes");
-  if (open)
+  if (typing !== undefined)
     return (
       <PlaceForm
-        onCancel={() => onOpenChange(false)}
+        name={typing}
+        onName={onTyping}
+        onCancel={() => onTyping(undefined)}
         onSave={(next) => {
           onChange(next);
-          onOpenChange(false);
+          onTyping(undefined);
         }}
       />
     );
@@ -490,9 +493,18 @@ export function ToolButton({
 }
 
 /** Names the place a note is tagged with; its coordinates are where the device is right now. */
-function PlaceForm({ onSave, onCancel }: { onSave(place: NotePlace): void; onCancel(): void }) {
+function PlaceForm({
+  name,
+  onName,
+  onSave,
+  onCancel,
+}: {
+  name: string;
+  onName(name: string): void;
+  onSave(place: NotePlace): void;
+  onCancel(): void;
+}) {
   const { t } = useTranslation("notes");
-  const [name, setName] = useState("");
   const [locating, setLocating] = useState(false);
   const [picking, setPicking] = useState(false);
   // Cancelled while the device was looking: what it finds tags nothing.
@@ -541,7 +553,7 @@ function PlaceForm({ onSave, onCancel }: { onSave(place: NotePlace): void; onCan
           ref={focusOnOpen}
           placeholder={t("compose.placePlaceholder")}
           aria-label={t("compose.placePlaceholder")}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => onName(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !isInputMethodKey(event)) {
               event.preventDefault();

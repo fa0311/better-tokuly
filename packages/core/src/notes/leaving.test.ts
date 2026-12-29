@@ -14,6 +14,7 @@ it("loses on leaving all that was put in, but not the words that are kept", () =
   expect(losesOnLeaving(nothing, kept)).toBe(false);
   expect(losesOnLeaving(nothing, { text: " ", kept: false })).toBe(false);
   expect(losesOnLeaving(nothing, { ...kept, kept: false })).toBe(true);
+  expect(losesOnLeaving({ ...nothing, placeTyped: " " }, kept)).toBe(false);
   // The words over a hidden note are kept with its words, not alone.
   expect(losesOnLeaving(nothing, { ...kept, over: "ネタバレ" })).toBe(false);
   expect(losesOnLeaving(nothing, { text: "", over: "ネタバレ", kept: true })).toBe(true);
@@ -22,6 +23,7 @@ it("loses on leaving all that was put in, but not the words that are kept", () =
     { stamp: {} },
     { people: 1 },
     { placeFound: true },
+    { placeTyped: "駅の" },
     { poll: {} },
     { scheduleAt: 1 },
   ])
