@@ -117,10 +117,16 @@ async function preferencesOf(request: APIRequestContext, as: Account): Promise<P
 async function devicesOf(
   request: APIRequestContext,
   as: Account,
-): Promise<{ deviceName: string }[]> {
+): Promise<{ deviceName: string; locale: string }[]> {
   return (
-    (await rpc<{ devices?: { deviceName: string }[] }>(request, `${PUSH}/ListDevices`, {}, as))
-      .devices ?? []
+    (
+      await rpc<{ devices?: { deviceName: string; locale: string }[] }>(
+        request,
+        `${PUSH}/ListDevices`,
+        {},
+        as,
+      )
+    ).devices ?? []
   );
 }
 
@@ -902,6 +908,20 @@ test("push can be turned on straight from the inbox", async ({ page, request, me
   await expect(page.getByText("プッシュ通知をオンにしたよ！")).toBeVisible();
   await expect(prompt).toHaveCount(0);
   await expect.poll(async () => (await devicesOf(request, me)).length).toBe(1);
+});
+
+test("pushes come in a language from the moment it is chosen", async ({ page, request, me }) => {
+  await fakePushService(page);
+  await page.goto("/notifications/settings");
+  await page.getByRole("button", { name: "プッシュ通知をオンにする" }).click();
+  await expect(page.getByText("プッシュ通知をオンにしたよ！")).toBeVisible();
+  const languages = async () => (await devicesOf(request, me)).map((device) => device.locale);
+  expect(await languages()).toEqual(["ja"]);
+
+  await page.goto("/settings/account");
+  await page.getByRole("combobox", { name: "ことば" }).click();
+  await page.getByRole("option", { name: "English" }).click();
+  await expect.poll(languages).toEqual(["en"]);
 });
 
 // ── Service worker ──────────────────────────────────────────────────

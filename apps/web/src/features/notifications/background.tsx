@@ -174,9 +174,14 @@ export default function NotificationsBackground() {
     return () => clearInterval(timer);
   }, []);
 
-  // Push registrations belong to a session: renew this browser's when a new one starts.
+  // A push registration belongs to a session, and says which language to write in: this browser's is
+  // renewed when a new one starts, and when the language is changed.
   useEffect(() => {
-    if (userId) void refreshPushRegistration({ userId, sessionId });
+    if (!userId) return;
+    const refresh = () => void refreshPushRegistration({ userId, sessionId });
+    refresh();
+    i18n.on("languageChanged", refresh);
+    return () => i18n.off("languageChanged", refresh);
   }, [userId, sessionId]);
 
   return <PushNudgeSlot />;

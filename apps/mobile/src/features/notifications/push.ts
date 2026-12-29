@@ -130,6 +130,8 @@ async function sendRegistration(userId: string): Promise<void> {
       }
     }
     if (usePush.getState().userId === userId) usePush.setState({ failed: false });
+    // Another language was chosen while this one was on its way.
+    if (registration.locale !== i18n.language && stillFor(userId)) await sendRegistration(userId);
   } catch {
     if (usePush.getState().userId === userId) usePush.setState({ failed: true });
   }
@@ -274,7 +276,7 @@ export async function leavePush(sessionId: string): Promise<void> {
 
 /**
  * Runs while someone is signed in: registers the device for the account
- * that said yes, and follows token changes and the permission. Before the
+ * that said yes, and follows token changes, the language and the permission. Before the
  * account leaves, `leavePush` unregisters it (`lifecycle.ts`).
  */
 export function usePushRegistration(): void {
@@ -291,6 +293,14 @@ export function usePushRegistration(): void {
     const offVoipToken = onVoipTokenChange(() => {
       if (stillFor(myId)) void register(myId);
     });
+    // The server writes the notifications in the language of the registration. One on its way
+    // takes the new language itself.
+    const onLanguage = () => {
+      const { permission, available } = usePush.getState();
+      if (stillFor(myId) && permission === "granted" && available && !registering)
+        void register(myId);
+    };
+    i18n.on("languageChanged", onLanguage);
     // Back from the settings app: the permission may have changed.
     const appState = AppState.addEventListener("change", (next) => {
       if (next !== "active" || usePush.getState().userId !== myId) return;
@@ -303,6 +313,7 @@ export function usePushRegistration(): void {
     return () => {
       offToken();
       offVoipToken();
+      i18n.off("languageChanged", onLanguage);
       appState.remove();
     };
   }, [myId, sessionId]);
