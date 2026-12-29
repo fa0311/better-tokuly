@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { feed, geo } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import {
   dayQuery,
   type HappeningDay,
@@ -25,7 +26,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useNow } from "../clock";
 import { useFriendsById } from "../data";
-import { clockAt, DayPlayer, PlayerButton } from "../day-player";
+import { DayPlayer, PlayerButton } from "../day-player";
 import { useMotion } from "../effects";
 import { fitMapToPoints, MapPin, RouteLine, useMap } from "../map-view";
 import { leaveReplay, replayDay, useReplay } from "../replay-store";
@@ -221,7 +222,9 @@ function ReplayBar({
       state="replay"
       note={
         note &&
-        t(`replay.note.${note}`, { time: clockAt(listed?.since ?? span.from, zone, i18n.language) })
+        t(`replay.note.${note}`, {
+          time: formatDate(i18n.language, listed?.since ?? span.from, "time", zone),
+        })
       }
       failed={failed}
       data-state={note ?? "ready"}

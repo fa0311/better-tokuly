@@ -1,10 +1,10 @@
 import { type chat, common, type groupInvites, toMillis } from "@tokuly/api";
 import type { Said, Told } from "../actions";
-import type { InviteLink, RoomLinks } from "../invites";
+import { type InviteLink, READ_AS_OPENED, type RoomLinks } from "../invites";
 import { type ClientSource, journal } from "../query";
 import { type Capabilities, memberLimitOf } from "./capabilities";
 import { chatKeys } from "./keys";
-import { isNamedGroup, isSecret, manages } from "./model";
+import { hasRooms, isNamedGroup, isSecret, manages } from "./model";
 import { isAnonymous } from "./shown";
 
 /** Invites to a group chat: a link and its QR code that let whoever holds them join. */
@@ -54,6 +54,7 @@ export function groupSaid(
     // Calls are not end-to-end encrypted.
     calls: !isSecret(conversation) && calls,
     adds: canAdd(conversation),
+    rooms: hasRooms(conversation),
     full: conversation.memberCount >= memberLimitOf(conversation, capabilities),
   };
 }
@@ -159,6 +160,6 @@ export const groupInviteQueries = {
   preview: (client: Invites, code: string) => ({
     queryKey: chatKeys.invitePreview(code),
     queryFn: () => client().previewGroupInvite({ code }),
-    staleTime: 0,
+    ...READ_AS_OPENED,
   }),
 };

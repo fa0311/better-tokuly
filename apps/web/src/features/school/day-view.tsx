@@ -30,11 +30,11 @@ import { Chip } from "#/components/ui/card";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, toastError } from "./api";
-
 import { Segmented } from "./parts";
 import { SubjectSelect } from "./subject-select";
 
@@ -254,13 +254,11 @@ function ChangeDialog({
         submitProps={{ disabled: kind === school.ChangeKind.EXTRA && !subjectId }}
       >
         {changes.map((item) => (
-          <div
+          <Row
             key={item.changeId}
-            className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2"
+            className="bg-surface-2"
+            title={`${t(`day.status.${classStatusKey(item.status) ?? "replaced"}`)} · ${item.subject?.name}`}
           >
-            <span className="min-w-0 flex-1 truncate text-sm font-bold">
-              {t(`day.status.${classStatusKey(item.status) ?? "replaced"}`)} · {item.subject?.name}
-            </span>
             <Button
               size="sm"
               variant="secondary"
@@ -270,7 +268,7 @@ function ChangeDialog({
             >
               {t("change.undo")}
             </Button>
-          </div>
+          </Row>
         ))}
         {kinds.length > 1 && (
           <Segmented

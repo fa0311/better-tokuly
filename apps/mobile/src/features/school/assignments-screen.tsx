@@ -87,8 +87,7 @@ function Assignments({ tab, onAdd: add }: { tab: Tab; onAdd(): void }) {
       renderItem={({ item }) => <AssignmentRow assignment={item} />}
       onEndReached={() => loadMore(list)}
       ListFooterComponent={<LoadMore query={list} />}
-      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 48 }}
-      ItemSeparatorComponent={() => <View className="h-1.5" />}
+      contentContainerStyle={{ paddingBottom: 48 }}
       refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}
       ListEmptyComponent={
         tab === "open" ? (

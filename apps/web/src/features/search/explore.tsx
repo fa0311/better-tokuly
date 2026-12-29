@@ -3,9 +3,9 @@ import { Link } from "@tanstack/react-router";
 import { identity, notes, social, stamp } from "@tokuly/api";
 import { friendKeys } from "@tokuly/core/friends";
 import { ChevronRight, Hash, Smile, Users } from "lucide-react";
-import type { ReactNode } from "react";
 import { UserLink, UserName, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Block } from "#/components/ui/block";
 import { Coins } from "#/components/ui/coins";
 import { FriendButton } from "#/features/friends";
 import { FreshNews } from "#/features/news";
@@ -42,31 +42,6 @@ export function Explore() {
   );
 }
 
-function Block({
-  title,
-  icon,
-  more,
-  children,
-}: {
-  title: string;
-  icon: ReactNode;
-  more?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-label={title}>
-      <header className="mb-2 flex items-center gap-2 px-1">
-        <h2 className="flex min-w-0 flex-1 items-center gap-2 text-lg font-black">
-          {icon}
-          <span className="truncate">{title}</span>
-        </h2>
-        {more}
-      </header>
-      {children}
-    </section>
-  );
-}
-
 /** Hashtags many people are using in notes right now. */
 function TrendingHashtags() {
   const { t } = useTranslation("search");
@@ -82,7 +57,7 @@ function TrendingHashtags() {
   );
   if (hashtags.length === 0) return null;
   return (
-    <Block title={t("explore.hashtags")} icon={<Hash className="size-5 shrink-0 text-ink-soft" />}>
+    <Block title={t("explore.hashtags")} icon={<Hash className="text-ink-soft" />}>
       <ul className="flex flex-wrap gap-2">
         {hashtags.map((hashtag) => (
           <li key={hashtag.tag} className="max-w-full">
@@ -121,8 +96,8 @@ function PeopleYouMayKnow() {
   return (
     <Block
       title={t("explore.people")}
-      icon={<Users className="size-5 shrink-0 text-ink-soft" />}
-      more={
+      icon={<Users className="text-ink-soft" />}
+      action={
         <Link
           to="/friends"
           search={{ tab: "find" }}
@@ -134,7 +109,7 @@ function PeopleYouMayKnow() {
       }
     >
       {/* A row to swipe through on phones; a grid of the first six where a mouse cannot swipe. */}
-      <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-2 md:mx-0 md:px-1 lg:grid lg:grid-cols-3 lg:overflow-visible lg:[&>li:nth-child(n+7)]:hidden">
+      <ul className="scrollbar-none -mx-4 flex gap-3 overflow-x-auto px-4 pt-1 pb-2 md:mx-0 md:px-1 lg:grid lg:grid-cols-2 lg:overflow-visible lg:[&>li:nth-child(n+7)]:hidden">
         {people.map(
           (suggestion) =>
             suggestion.user && <PersonCard key={suggestion.user.id} suggestion={suggestion} />,
@@ -150,8 +125,9 @@ function PersonCard({ suggestion }: { suggestion: social.Suggestion }) {
   const user = suggestion.user;
   if (!user) return null;
   return (
-    <li className="sticker flex w-36 shrink-0 flex-col items-center gap-2 rounded-card bg-surface p-3 text-center lg:w-auto">
-      <UserLink user={user} className="flex w-full min-w-0 flex-col items-center gap-1.5">
+    // As wide as its button's words; the name beside takes what that leaves.
+    <li className="sticker flex w-fit min-w-36 shrink-0 flex-col items-center gap-2 rounded-card bg-surface p-3 text-center lg:w-auto">
+      <UserLink user={user} className="flex w-0 min-w-full flex-col items-center gap-1.5">
         <Avatar user={user} size="lg" outlined />
         <UserName user={user} link={false} className="justify-center text-sm font-black" />
         <span className="w-full truncate text-xs text-ink-soft">
@@ -190,8 +166,8 @@ function PopularPacks() {
   return (
     <Block
       title={t("explore.packs")}
-      icon={<Smile className="size-5 shrink-0 text-ink-soft" />}
-      more={
+      icon={<Smile className="text-ink-soft" />}
+      action={
         <Link
           to="/stamps"
           className="inline-flex shrink-0 items-center text-sm font-bold text-brand hover:underline"

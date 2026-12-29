@@ -78,6 +78,7 @@ export {
   withPartyMessage,
   withPartyPlayback,
 } from "./party";
+export { PartySeat, type PartySeatOptions } from "./party-seat";
 export {
   DRIFT_TOLERANCE_SECONDS,
   differsFromShared,
@@ -90,11 +91,11 @@ export {
 export { type VideoChoice, videoChoice, videoPickQuery } from "./pick";
 export { PlaybackReporter, type PlaybackReporterDeps } from "./playback";
 export { chapterAt } from "./player";
+export { channelHandleCheck, videoQueries } from "./queries";
 export {
   followReplacedFile,
   patchReplacedCards,
   positionAfterReplacement,
-  type TopicConnection,
   videoTopic,
 } from "./replaced";
 export {

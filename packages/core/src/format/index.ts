@@ -6,6 +6,7 @@ import { formatNearDate } from "./dates";
 export { durationClock, minuteClock } from "./clock";
 export { type DateShape, deviceTimeZone, formatDate, formatNearDate } from "./dates";
 export { formatDay, groupByDay, parseDay, shiftDay } from "./days";
+export { formatMoment } from "./moment";
 export { compactNumber, formatNumber } from "./numbers";
 export { type Remaining, remaining } from "./remaining";
 export { formatUntil } from "./until";

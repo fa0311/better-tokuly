@@ -20,6 +20,7 @@ import { ArrowUpDown, Check, ChevronRight, Hash, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { chipClass } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
@@ -144,7 +145,7 @@ function InAppResults({ entries }: { entries: InAppEntry[] }) {
   if (entries.length === 0) return null;
   return (
     <section aria-label={t("sections.app")} className="mb-6">
-      <h2 className="mb-2 px-1 text-lg font-black">{t("sections.app")}</h2>
+      <Heading className="mb-2">{t("sections.app")}</Heading>
       <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
         {entries.map((entry) => (
           <li key={entry.id} className="min-w-0">
@@ -341,22 +342,26 @@ function Sections({
         const name = t(`kinds.${kindSlug(kind)}`);
         return (
           <section key={kind} aria-label={name}>
-            <header className="mb-2 flex items-baseline gap-2 px-1">
-              <h2 className="text-lg font-black">{name}</h2>
+            <Heading
+              className="mb-2"
+              action={
+                count > shown.length && (
+                  <Link
+                    to="/search"
+                    search={{ ...params, kind: kindSlug(kind) }}
+                    className="inline-flex items-center text-brand hover:underline"
+                  >
+                    {t("results.seeAll")}
+                    <ChevronRight className="size-4" />
+                  </Link>
+                )
+              }
+            >
+              {name}{" "}
               <span className="text-sm font-bold text-ink-faint tabular-nums">
                 {formatCount(count)}
               </span>
-              {count > shown.length && (
-                <Link
-                  to="/search"
-                  search={{ ...params, kind: kindSlug(kind) }}
-                  className="ml-auto inline-flex items-center text-sm font-bold text-brand hover:underline"
-                >
-                  {t("results.seeAll")}
-                  <ChevronRight className="size-4" />
-                </Link>
-              )}
-            </header>
+            </Heading>
             <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
               {shown.map((hit) => (
                 <li key={hit.id} className="min-w-0">
@@ -369,7 +374,9 @@ function Sections({
       })}
       {elsewhere.length > 0 && (
         <section aria-label={t("results.elsewhere")}>
-          <h2 className="mb-2 px-1 text-sm font-black text-ink-soft">{t("results.elsewhere")}</h2>
+          <Heading level={4} className="mb-2">
+            {t("results.elsewhere")}
+          </Heading>
           <KindLinks params={params} kinds={elsewhere} counts={counts} />
         </section>
       )}
@@ -522,7 +529,9 @@ function NoResults({
 function Idea({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h2 className="mb-2 text-sm font-black">{title}</h2>
+      <Heading level={3} className="mb-2">
+        {title}
+      </Heading>
       {children}
     </section>
   );

@@ -13,7 +13,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { tierColors } from "./chat-line";
 import { useGiftTiers, useReceivedGifts, type useSentGifts } from "./data";
-import { formatMoment } from "./parts";
+import { useFormatMoment } from "./parts";
 
 /**
  * The gifts one of the person's channels received (`streamId`: on that stream alone), under what
@@ -110,10 +110,11 @@ function GiftRow({
   colors: ReturnType<typeof tierColors>;
   received: boolean;
 }) {
+  const formatMoment = useFormatMoment();
   const { t, i18n } = useTranslation("live");
   const emojiText = useEmojiText();
   const { streamTitle } = gift;
-  const moment = gift.createdAt && formatMoment(toMillis(gift.createdAt), i18n.language);
+  const moment = gift.createdAt && formatMoment(toMillis(gift.createdAt));
   const coins = formatNumber(i18n.language, gift.coins);
   return (
     <View

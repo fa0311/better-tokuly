@@ -53,9 +53,12 @@ import { GazetteerCredit } from "./credit";
 
 const NO_CATEGORY = "none";
 
+/** Asked for with the page: it opens on a spinner, and what the form then says is not to come in later. */
+const EDITOR_WORDS = ["places", "audience"];
+
 /** `/places/new`: a new place, pin first. */
 export function NewPlaceScreen({ draft }: { draft: PlaceDraft }) {
-  const { t } = useTranslation("places");
+  const { t } = useTranslation(EDITOR_WORDS);
   // Without a spot to start from, the pin starts where the device is.
   // Unread is quiet: the pin starts at the middle of the map instead.
   const here = useQuery({
@@ -79,7 +82,7 @@ export function NewPlaceScreen({ draft }: { draft: PlaceDraft }) {
 
 /** `/places/<id>/edit`: change a place of mine. */
 export function EditPlaceScreen({ placeId }: { placeId: string }) {
-  const { t } = useTranslation("places");
+  const { t } = useTranslation(EDITOR_WORDS);
   const query = useQuery(placeQueries.place(placeClient, placeId));
   const data = query.data;
   if (query.isPending) return <EditorSkeleton title={t("editor.editTitle")} />;

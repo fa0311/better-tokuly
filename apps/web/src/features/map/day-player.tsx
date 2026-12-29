@@ -1,3 +1,4 @@
+import { formatDate } from "@tokuly/core/format";
 import {
   isEmptyDay,
   markIndex,
@@ -20,13 +21,6 @@ const MINUTE = 60_000;
 /** What an arrow key moves the slider by, and Page Up and Down. */
 const STEP_MINUTES = 5;
 const LARGE_STEP_MINUTES = 60;
-
-export const clockAt = (ms: number, zone: string, language: string): string =>
-  new Date(ms).toLocaleTimeString(language, {
-    timeZone: zone,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
 /**
  * The player of a day (`ReplayState` of `@tokuly/core/happenings`), wherever one is played: on the
@@ -63,7 +57,12 @@ export function DayPlayer({
     pause: () => onState((state) => ({ ...state, playing: false })),
   });
   // The end of a day is its last minute, not the next day's first.
-  const time = clockAt(replay ? Math.min(at, span.to - 1) : span.from, zone, i18n.language);
+  const time = formatDate(
+    i18n.language,
+    replay ? Math.min(at, span.to - 1) : span.from,
+    "time",
+    zone,
+  );
   const ready = replay !== null && !isEmptyDay(replay);
   const minutes = Math.ceil((span.to - span.from) / MINUTE / STEP_MINUTES) * STEP_MINUTES;
   const move = (value: number) =>

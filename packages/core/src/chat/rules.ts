@@ -123,14 +123,14 @@ export const BOT_MEMORY_FIELD_OF_REASON = {
 export const BOT_INSTRUCTIONS_FIELD_OF_REASON = { BOT_INSTRUCTIONS_TOO_LONG: "text" } as const;
 
 /**
- * The people to add to a group: at least one, and no more than `room` (the
+ * The people to add to a group: at least one (`least`), and no more than `room` (the
  * places left: `max_group_members` less the members it has, or less the
  * creator for a new group).
  */
-export function groupMembersRule<Person>(room: number) {
+export function groupMembersRule<Person>(room: number, least = 1) {
   return v.pipe(
     v.array(v.custom<Person>(() => true)),
-    v.minLength(1, "NO_MEMBERS"),
+    v.minLength(least, "NO_MEMBERS"),
     v.maxLength(Math.max(room, 0), "TOO_MANY_MEMBERS"),
   );
 }

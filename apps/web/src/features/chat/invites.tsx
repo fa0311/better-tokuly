@@ -12,6 +12,7 @@ import {
   personId,
 } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
+import { membersCanInviteWords } from "@tokuly/core/chat/group-form";
 import { Check, ChevronRight, Link2, UserRoundCheck, UserRoundX, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -45,10 +46,15 @@ const TALL = "h-[85dvh] sm:h-[min(44rem,calc(100dvh-4rem))]";
  * are sent its link.
  */
 export function useGroupRoom({ friends }: { friends: boolean }): InviteRoom {
-  const { t } = useTranslation("chat");
+  const { t } = useTranslation(["chat", "spaces"]);
   const queryClient = useQueryClient();
   const { conversation, me, capabilities } = useConversationContext();
   const listed = useMembers(conversation.id, friends);
+  // Who is asked already is not asked twice.
+  const asked = useQuery({
+    ...groupInviteQueries.invited(inviteClient, conversation.id),
+    enabled: friends && conversation.asksFirst,
+  });
   const links = canInvite(conversation) ? groupLinks(inviteClient, conversation) : undefined;
   return {
     name: conversation.name,
@@ -61,10 +67,13 @@ export function useGroupRoom({ friends }: { friends: boolean }): InviteRoom {
       : canAdd(conversation)
         ? {
             adds: !conversation.asksFirst,
-            taken:
-              listed.data?.pages.flatMap((page) =>
-                page.members.flatMap(({ user }) => personId(user) ?? []),
-              ) ?? [],
+            lead: conversation.asksFirst ? t("spaces:hangout.inviteBody") : undefined,
+            taken: [
+              ...(listed.data?.pages.flatMap(({ members }) =>
+                members.flatMap(({ user }) => personId(user) ?? []),
+              ) ?? []),
+              ...(asked.data?.flatMap(({ user }) => user?.id ?? []) ?? []),
+            ],
             limit: memberLimitOf(conversation, capabilities) - conversation.memberCount,
             invite: async (userIds) => {
               const { added, invitedCount } = await putAnswer(queryClient, conversation.id, () =>
@@ -107,7 +116,7 @@ function WhoComesIn() {
       />
       {!isAnonymous(conversation) && (
         <SwitchRow
-          label={t("invite.membersCan")}
+          label={t(membersCanInviteWords(conversation.asksFirst).label)}
           hint={t("invite.membersCanHint")}
           checked={asked?.membersCanInvite ?? conversation.membersCanInvite}
           disabled={change.isPending}

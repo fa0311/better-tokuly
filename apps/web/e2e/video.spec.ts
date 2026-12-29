@@ -2,7 +2,7 @@ import fs from "node:fs";
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { cropToFrame } from "./media";
-import { holdAnswers, pushes } from "./races";
+import { holdAnswers, pushes, realtimeLine } from "./races";
 import {
   type Account,
   test as baseTest,
@@ -1167,6 +1167,45 @@ test("studio analytics show a channel's and a video's numbers", async ({ page, m
   await expect(page.getByRole("region", { name: "視聴者維持率" })).toBeVisible();
   await expect(page.getByTestId("stat-tile")).toHaveCount(4);
   await expect(page.getByTestId("realtime-analytics")).toBeVisible();
+});
+
+test("a watch party: what was said while the connection was away is there when it is back", async ({
+  page,
+  me,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const { video } = await makeCreator(request, `回線の動画 ${suffix()}`);
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const { session } = await rpc<{ session: { party: { id: string; code: string } } }>(
+    request,
+    "tokuly.video.v1.WatchPartyService/CreateParty",
+    { videoId: video.id },
+    friend,
+  );
+  const { code } = session.party;
+  const line = await realtimeLine(page);
+  await page.goto(`/join/party/${code}`);
+  await page.getByRole("button", { name: "参加する！" }).click();
+  await expect(page.getByTestId("party-room")).toBeVisible();
+  const friendPage = await secondBrowser(browser, page, baseURL, friend);
+  await friendPage.goto(`/join/party/${code}`);
+  await expect(friendPage.getByTestId("party-room")).toBeVisible();
+  await expect(page.getByTestId("party-count")).toHaveText("2人が参加中");
+
+  await line.drop();
+  await friendPage.getByLabel("メッセージを送る…").fill("聞こえる？");
+  await friendPage.getByLabel("メッセージを送る…").press("Enter");
+  await expect(
+    friendPage.getByTestId("party-message").filter({ hasText: "聞こえる？" }),
+  ).toBeVisible();
+  const said = page.getByTestId("party-message").filter({ hasText: "聞こえる？" });
+  await expect(said).toHaveCount(0);
+  line.reconnect();
+  await expect(said).toBeVisible();
+  await friendPage.context().close();
 });
 
 test("a watch party: playback follows the host, people chat, a guest joins by link", async ({

@@ -2,7 +2,10 @@ import { useEffect } from "react";
 import { create } from "zustand";
 
 /** What pages ask of the frame around them. */
-const useShell = create<{ tabBarHidden: number }>(() => ({ tabBarHidden: 0 }));
+const useShell = create<{ tabBarHidden: number; venues: string[] }>(() => ({
+  tabBarHidden: 0,
+  venues: [],
+}));
 
 /**
  * Takes the phone tab bar away while the calling component is on screen: for
@@ -24,3 +27,16 @@ export function useHideTabBar(hidden = true): void {
 export function useTabBarHidden(): boolean {
   return useShell((state) => state.tabBarHidden > 0);
 }
+
+/** Says that this screen has the voice bar of the room `id`: the small player is not needed over it. */
+export function useShowsVenue(id: string): void {
+  useEffect(() => {
+    useShell.setState(({ venues }) => ({ venues: [...venues, id] }));
+    return () =>
+      useShell.setState(({ venues }) => ({ venues: venues.toSpliced(venues.indexOf(id), 1) }));
+  }, [id]);
+}
+
+/** Whether a screen that is up has the voice bar of the room `id` (`useShowsVenue`). */
+export const useVenueShown = (id: string | undefined): boolean =>
+  useShell(({ venues }) => id !== undefined && venues.includes(id));

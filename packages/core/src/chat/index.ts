@@ -3,10 +3,17 @@
  * conversations and messages (who, which list, what may be done), the
  * message window, its rows and its paging, realtime events applied to the
  * cache, what is unread, text tokens and times, preview sentences, how
- * a message on its way is drawn and queued. Live state (typing, read
- * cursors, calls) and the uploads of outgoing messages stay in each app.
+ * a message on its way is drawn and queued, what a member does with a
+ * conversation, and the live state (typing, read cursors, calls), which each
+ * app holds in a store of its own. The uploads of outgoing messages stay in each app.
  */
 
+export {
+  type ConversationActionsHost,
+  conversationActions,
+  MUTE_CHOICES,
+  type MuteFor,
+} from "./actions";
 export { aiMessageUseAnswer, asksAiMessageUse } from "./ai-message-use";
 export { isAnswer, isBeingWritten } from "./answer";
 export {
@@ -16,6 +23,8 @@ export {
   NotAgreed,
   REWRITE_TONES,
   repeatAgreed,
+  translate,
+  translationQuery,
   withAgreement,
   withAgreementTo,
 } from "./assist";
@@ -82,6 +91,16 @@ export {
 export { chatKeys, type ListFilter } from "./keys";
 export { LIST_FILTERS } from "./list-filters";
 export {
+  EMPTY_LIVE,
+  type LiveActions,
+  type LiveState,
+  liveActions,
+  noteLive,
+  othersOf,
+  typingEndsIn,
+  typingNow,
+} from "./live";
+export {
   readTimeline,
   type Stored,
   storeAnswer,
@@ -98,7 +117,9 @@ export {
   compareConversations,
   countsAsUnread,
   groupFaces,
+  groupPagePath,
   hasLeft,
+  hasRooms,
   isGroup,
   isListed,
   isMuted,
@@ -161,7 +182,13 @@ export {
   shownSender,
   signed,
 } from "./posting";
+export { type PovActionsHost, povActions } from "./pov";
 export { chatSentences, type Reader } from "./preview";
+export {
+  conversationListQuery,
+  conversationQuery,
+  fetchConversation,
+} from "./queries";
 export { type CursorOf, type Cursors, hasRead, withCursor } from "./reads";
 export {
   canSearchAll,
@@ -210,7 +237,7 @@ export {
   withReaction,
   withUpdated,
 } from "./timeline";
-export { groupTitle } from "./title";
+export { conversationTitle } from "./title";
 export {
   isUnread,
   markRead,

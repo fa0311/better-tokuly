@@ -11,6 +11,7 @@ import {
   listQueries,
   loadTimelinePage,
   noteLoader,
+  noteQueries,
   notesKeys,
   PAGE_SIZE,
   type TimelineClients,
@@ -55,25 +56,12 @@ export function useTimeline(source: TimelineSource) {
 
 /** A note in its conversation: the notes it answers, itself, and its replies oldest first (paged). */
 export function useThread(noteId: string) {
-  return useInfiniteQuery({
-    queryKey: notesKeys.thread(noteId),
-    queryFn: ({ pageParam }) =>
-      noteClient().getNoteThread({ noteId, page: { cursor: pageParam, limit: PAGE_SIZE } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-  });
+  return useInfiniteQuery(noteQueries.thread(noteClient, noteId));
 }
 
 /** The notes that quote a note, newest first. */
 export function useQuotes(noteId: string, enabled: boolean) {
-  return useInfiniteQuery({
-    queryKey: notesKeys.quotes(noteId),
-    queryFn: ({ pageParam }) =>
-      noteClient().listNoteQuotes({ noteId, page: { cursor: pageParam, limit: PAGE_SIZE } }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled,
-  });
+  return useInfiniteQuery({ ...noteQueries.quotes(noteClient, noteId), enabled });
 }
 
 /** One note; `null` when it is gone or hidden. Kept current by the same live updates as timelines. */
@@ -88,21 +76,12 @@ export function useNote(noteId: string | undefined) {
 
 /** The posting rules and whether the viewer agreed to the version in force. */
 export function useNoteRules() {
-  return useQuery({
-    queryKey: notesKeys.rules,
-    queryFn: () => noteClient().getNoteRules({}),
-    staleTime: 5 * 60_000,
-  });
+  return useQuery(noteQueries.rules(noteClient));
 }
 
 /** Hashtags starting with `prefix`, most used first: completion while writing. */
 export function useHashtagSearch(prefix: string, enabled: boolean) {
-  return useQuery({
-    queryKey: notesKeys.hashtagSearch(prefix),
-    queryFn: async () => (await noteClient().searchHashtags({ prefix, limit: 8 })).hashtags,
-    enabled,
-    staleTime: 60_000,
-  });
+  return useQuery({ ...noteQueries.hashtagSearch(noteClient, prefix), enabled });
 }
 
 /** The hashtags people use most right now, best first. */

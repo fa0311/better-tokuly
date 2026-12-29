@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { shorts } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { formatNumber } from "@tokuly/core/format";
@@ -6,7 +6,8 @@ import {
   playbackSourceKey,
   SHORT_DAILY_METRICS,
   type ShortDailyMetric,
-  shortKeys,
+  type ShortReport,
+  shortQueries,
 } from "@tokuly/core/shorts";
 import type { SpanOfAYear } from "@tokuly/core/span";
 import { formatWatchTime } from "@tokuly/core/video";
@@ -25,14 +26,6 @@ import { ShortCover } from "./cover";
 import { useShort } from "./data";
 
 const analyticsClient = () => api().service(shorts.ShortAnalyticsService);
-
-interface Report {
-  totals?: shorts.ShortAnalyticsTotals;
-  daily: shorts.DailyShortAnalytics[];
-  trafficSources: shorts.PlaybackSourceStats[];
-  topShorts?: shorts.ShortStats[];
-  shortCount?: bigint;
-}
 
 /**
  * How the shorts of a channel are doing over a span: counts as they are now, how people watched
@@ -72,17 +65,7 @@ export function ShortSubject({ short: name, onWhole }: { short: string; onWhole(
 }
 
 function useReport(of: "short" | "channel", id: string, span: SpanOfAYear) {
-  const range = useSpanDays(span);
-  return useQuery({
-    queryKey: shortKeys.analytics(of, id, range.startDate, range.endDate),
-    queryFn: (): Promise<Report> =>
-      of === "short"
-        ? analyticsClient().getShortAnalytics({ shortId: id, range })
-        : analyticsClient().getChannelShortsAnalytics({ channelId: id, range }),
-    enabled: Boolean(id),
-    // While another span loads, the previous one stays on screen.
-    placeholderData: keepPreviousData,
-  });
+  return useQuery(shortQueries.report(analyticsClient, of, id, useSpanDays(span)));
 }
 
 function ReportView({
@@ -90,7 +73,7 @@ function ReportView({
   stale,
   span,
 }: {
-  report: Report;
+  report: ShortReport;
   /** Another span is loading: hold this one, dimmed. */
   stale: boolean;
   span: SpanOfAYear;

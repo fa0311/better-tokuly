@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Fails on a part of a page that is drawn by hand where both clients have one for it (docs/develop/ui.md,
-// "The inside of a page"): a row of a list, a heading, a notice, a progress bar.
+// "The inside of a page"): a row of a list, a heading, a notice, a number with its caption, a progress bar.
 //
 //   tools/ci/page-kit.mjs            the web and the app
 //   tools/ci/page-kit.mjs <file…>    these files only, also in an area that is still owed
@@ -11,6 +11,8 @@
 //   - a heading: an `<h2>`, `<h3>` or `<h4>`; in the app a `Text` that is announced as a header, or words of
 //     the catalog as large as one;
 //   - a notice: a box in one of the tones that say how something is meant (`bg-danger/10`), with text in it;
+//   - a number with its caption: a box of nothing but a large black number (`text-xl font-black`) and one or
+//     two small lines over or under it, at least one of them its caption. A name or words as large are none;
 //   - a progress bar: whatever has that role.
 // Something that looks like one of them and is not (a card of its own content, a control, a stage's
 // name) says so in a comment right above it:
@@ -43,6 +45,7 @@ const WAITING = [
   "features/decisions/",
   "features/deck/",
   "features/dev/",
+  "features/emoji/",
   "features/engagement/",
   "features/federation/",
   "features/footprints/",
@@ -64,9 +67,9 @@ const WAITING = [
   "features/polls/",
   "features/profile/",
   "features/pwa/",
-  "features/school/",
-  "features/search/",
+  "features/quest/",
   "features/spaces/",
+  "features/stamps/",
   // Being changed by other work: last.
   "features/chat/", // talks (#3168, #3184)
   "features/live/", // the lines of a chat (#3108)
@@ -111,6 +114,14 @@ function classesOf(node) {
 }
 const has = (classes, ...names) => names.every((name) => classes.includes(` ${name} `));
 const childrenOf = (node) => (isJsxElement(node) ? node.children.filter(isElement) : []);
+/** What stands between its tags, as it is written. */
+const insideOf = (node) =>
+  isJsxElement(node)
+    ? node.children
+        .map((child) => child.getText())
+        .join("")
+        .trim()
+    : "";
 
 function rowIn(node, app) {
   const classes = classesOf(node);
@@ -134,14 +145,8 @@ function headingIn(node, app) {
   if (tagOf(node) !== "Text") return false;
   if (attribute(node, "accessibilityRole")?.initializer?.getText() === '"header"') return true;
   // Words as large as a heading, that nobody is told are one.
-  const said = isJsxElement(node)
-    ? node.children
-        .map((child) => child.getText())
-        .join("")
-        .trim()
-    : "";
   return (
-    /^\{t\(/.test(said) &&
+    /^\{t\(/.test(insideOf(node)) &&
     !attribute(node, "style") &&
     / text-(lg|xl|2xl) /.test(classesOf(node)) &&
     has(classesOf(node), "font-black")
@@ -158,6 +163,30 @@ function noticeIn(node) {
     !/^(button|Link|a|Pressable)$/.test(tagOf(node)) &&
     !/ (hover|active):bg-/.test(classes)
   );
+}
+
+/** A number by how it is written: handed in as one, counted, or put in words by a formatter. */
+const NUMBER =
+  /^\{(value\b|[^}]*(Count|Percent|Total)\b|format(Count|Number|Percent|Money)\(|Number\(|money\(|yen\(|byteSize\(|studyTime\()/;
+const BLOCK = /^(p|div|span|strong|dt|dd|Text)$/;
+
+function numberIn(node) {
+  const parts = childrenOf(node);
+  if (parts.length < 2 || parts.length > 3) return false;
+  // Side by side they are a label with its value.
+  const classes = classesOf(node);
+  if (/ (inline-)?flex /.test(classes) && !/ flex-col(-reverse)? /.test(classes)) return false;
+  if (has(classes, "flex-row") || !parts.every((part) => BLOCK.test(tagOf(part)))) return false;
+  const numbers = parts.filter((part) => {
+    const look = classesOf(part);
+    return (
+      / text-(lg|xl|2xl|3xl|4xl) /.test(look) &&
+      has(look, "font-black") &&
+      (has(look, "tabular-nums") || NUMBER.test(insideOf(part)))
+    );
+  });
+  const small = parts.filter((part) => / text-(xs|sm|\[1[0-3]px\]) /.test(classesOf(part)));
+  return numbers.length === 1 && small.length === parts.length - 1;
 }
 
 const progressIn = (node, app) =>
@@ -179,6 +208,7 @@ const PARTS = [
   ["row", rowIn, "Row"],
   ["heading", headingIn, "Heading"],
   ["notice", noticeIn, "Notice"],
+  ["number with its caption", numberIn, "StatTile"],
   ["progress bar", progressIn, "ProgressBar"],
 ];
 

@@ -22,6 +22,8 @@ import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { showRefusal, useAppForm, withForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { Notice } from "#/components/ui/notice";
+import type { FromGroup } from "#/features/create/start";
 import { useTranslation } from "#/lib/use-translation";
 import { roomClient } from "./api";
 import { Segmented } from "./parts";
@@ -57,11 +59,7 @@ export function RoomDialog({ room, onClose }: { room: school.StudyRoom; onClose(
         submitLabel={t("common:actions.save")}
       >
         <RoomFields form={form} />
-        {mode !== roomFormOf(room).mode && (
-          <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-            {t("rooms.modeChangeNote")}
-          </p>
-        )}
+        {mode !== roomFormOf(room).mode && <Notice>{t("rooms.modeChangeNote")}</Notice>}
       </FormDialog>
     </form.AppForm>
   );
@@ -73,9 +71,12 @@ export function RoomDialog({ room, onClose }: { room: school.StudyRoom; onClose(
  */
 export function NewRoomFields({
   invited = [],
+  group,
   onDone,
 }: {
   invited?: common.UserSummary[];
+  /** Started from it: everyone in it is asked in. */
+  group?: FromGroup;
   onDone(): void;
 }) {
   const { t } = useTranslation("school");
@@ -90,6 +91,7 @@ export function NewRoomFields({
             value,
             value.subjectId,
             value.invitees.map((user) => user.id),
+            group?.id,
           ),
         );
         setActiveSession(response.session, response.heartbeatIntervalSeconds);
@@ -117,13 +119,15 @@ export function NewRoomFields({
             </field.Control>
           )}
         </form.AppField>
-        <PeopleField
-          label={t("rooms.inviteFriends")}
-          picked={invitees}
-          onChange={(users) => form.setFieldValue("invitees", users)}
-          addLabel={t("rooms.invite")}
-          title={t("rooms.inviteFriends")}
-        />
+        {!group && (
+          <PeopleField
+            label={t("rooms.inviteFriends")}
+            picked={invitees}
+            onChange={(users) => form.setFieldValue("invitees", users)}
+            addLabel={t("rooms.invite")}
+            title={t("rooms.inviteFriends")}
+          />
+        )}
         <form.SubmitButton size="lg" block>
           {t("rooms.createAction")}
         </form.SubmitButton>

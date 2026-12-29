@@ -34,7 +34,6 @@ const NO_FORM: Record<string, number> = {
   "features/news/admin/admin-news-screen.tsx": 1,
   "features/notes/drafts-screen.tsx": 1,
   "features/polls/poll-card.tsx": 1,
-  "features/search/admin/indexes.tsx": 1,
   "features/shorts/studio/my-shorts-screen.tsx": 1,
   // The whole dialog becomes another.
   "features/map/sos-countdown.tsx": 1,
@@ -49,6 +48,7 @@ const NO_FORM_NOTICES: Record<string, number> = {
   "features/dev/bots.tsx": 1,
   "features/dev/mini-app.tsx": 2,
   "features/dev/webhooks.tsx": 1,
+  "features/search/admin/indexes.tsx": 1,
   "features/wallet/admin/payout-queue.tsx": 1,
 };
 

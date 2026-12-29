@@ -10,7 +10,7 @@ import { UserRow } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { analyticsClient } from "../data";
-import { clock, formatMoment } from "../parts";
+import { clock, useFormatMoment } from "../parts";
 import { ViewerChart } from "./parts";
 
 /** The report of a stream; `null` until there is one, and for a stream that is not theirs. */
@@ -47,6 +47,7 @@ function Report({
   analytics: live.StreamAnalytics;
   report: live.StreamReport;
 }) {
+  const formatMoment = useFormatMoment();
   const { t, i18n } = useTranslation("live");
   const emojiText = useEmojiText();
   const count = (value: bigint | number) => compactCount(Number(value), i18n.language);
@@ -59,7 +60,7 @@ function Report({
         </Text>
         {report.stream?.startedAt && (
           <Text className="text-sm font-bold text-ink-soft">
-            {formatMoment(toMillis(report.stream.startedAt), i18n.language)}
+            {formatMoment(toMillis(report.stream.startedAt))}
           </Text>
         )}
       </View>

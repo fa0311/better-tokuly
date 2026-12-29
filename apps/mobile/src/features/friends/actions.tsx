@@ -34,7 +34,7 @@ import { messageFriend } from "./message";
 
 export interface FriendAbout {
   user: common.UserSummary;
-  relationship: identity.Relationship;
+  relationship: identity.Relationship | "unknown";
   /**
    * Whether they take messages and calls from the viewer, as the answer that shows them says
    * (`Friend.reach`, `Profile.reach`, `ViewerState.reach`). Without one neither is offered.

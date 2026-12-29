@@ -3,6 +3,7 @@ import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
 import { remoteFileState } from "@tokuly/core/media";
+import { noteSubject } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Image } from "expo-image";
 import { Music, Play } from "lucide-react-native";
@@ -19,7 +20,7 @@ import { remoteEmojiText } from "#/features/federation/remote-emoji-text";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { noteSubject } from "./actions";
+
 import { PlayerModal } from "./media";
 import { noteAge } from "./note-card";
 import { NotePoll } from "./poll";

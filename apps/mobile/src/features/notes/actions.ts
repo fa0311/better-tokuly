@@ -1,17 +1,20 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { common, engagement, errorReason, type MessageInitShape, type notes } from "@tokuly/api";
+import { engagement, errorReason, type MessageInitShape, type notes } from "@tokuly/api";
 import { AFTER, noteThings } from "@tokuly/core/actions";
-import { engagementKeys, type Subject } from "@tokuly/core/engagement";
+import { engagementKeys } from "@tokuly/core/engagement";
 import {
   type Audience,
   addPostedNote,
+  audienceFields,
   castVote,
   countsBefore,
+  deleteNote,
+  noteSubject,
   notesKeys,
   patchNote,
-  settleDeletedNote,
-  withConfirmed,
-  withToggle,
+  renotesHidden,
+  showVisibility,
+  toggleNote,
   withViewer,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
@@ -35,30 +38,13 @@ const fail = (error: unknown): void => {
   toast.error(errorMessage(error, { namespace: "notes" }));
 };
 
-export const noteSubject = (noteId: string): Subject => ({
-  type: common.SubjectType.NOTE,
-  id: noteId,
-});
-
 /** Likes a note or takes the like back: the heart and the count move at once. */
 export function useLike(): (note: notes.Note) => Promise<void> {
   const queryClient = useQueryClient();
   return async (note) => {
-    const client = noteClient();
-    const liked = !note.viewer?.liked;
-    patchNote(queryClient, note.id, (current) => withToggle(current, "like", liked));
     try {
-      const response = liked
-        ? await client.likeNote({ noteId: note.id })
-        : await client.unlikeNote({ noteId: note.id });
-      patchNote(queryClient, note.id, (current) =>
-        withConfirmed(current, "like", liked, response.counters),
-      );
+      await toggleNote(queryClient, noteClient(), note, "like");
     } catch (error) {
-      // Take back only this tap: counts that moved meanwhile (other people, realtime) stay.
-      patchNote(queryClient, note.id, (current) =>
-        current.viewer?.liked === liked ? withToggle(current, "like", !liked) : current,
-      );
       fail(error);
     }
   };
@@ -68,48 +54,24 @@ export function useLike(): (note: notes.Note) => Promise<void> {
 export function useRenote(): (note: notes.Note) => Promise<void> {
   const queryClient = useQueryClient();
   return async (note) => {
-    const client = noteClient();
-    const renoted = !note.viewer?.renoted;
-    patchNote(queryClient, note.id, (current) => withToggle(current, "renote", renoted));
     try {
-      const response = renoted
-        ? await client.renoteNote({ noteId: note.id })
-        : await client.undoRenote({ noteId: note.id });
-      patchNote(queryClient, note.id, (current) =>
-        withConfirmed(current, "renote", renoted, response.counters),
-      );
+      const renoted = await toggleNote(queryClient, noteClient(), note, "renote");
       say(NOTES_ANSWERS, renoted ? "toast.renoted" : "toast.renoteUndone");
     } catch (error) {
-      patchNote(queryClient, note.id, (current) =>
-        current.viewer?.renoted === renoted ? withToggle(current, "renote", !renoted) : current,
-      );
       fail(error);
     }
   };
 }
 
-/** Deletes one of the viewer's notes, of which only the ID may be at hand; it leaves every list on screen. */
-export async function deleteNote(
-  queryClient: QueryClient,
-  client: ReturnType<typeof noteClient>,
-  noteId: string,
-  held?: notes.Note,
-): Promise<void> {
-  const note = held ?? (await client.getNote({ noteId })).note;
-  const before = countsBefore(queryClient, {
-    replyToId: note?.replyTo?.noteId,
-    quoteOfId: note?.quote?.noteId,
-  });
-  await client.deleteNote({ noteId });
-  markNoteDeleted(queryClient, noteId);
-  if (note) settleDeletedNote(queryClient, note, before);
-}
-
+/** Deletes one of the viewer's notes; `false` when it was refused. */
 export function useDeleteNote(): (note: notes.Note) => Promise<boolean> {
   const queryClient = useQueryClient();
   return async (note) => {
     try {
-      await deleteNote(queryClient, noteClient(), note.id, note);
+      await deleteNote(queryClient, noteClient(), note.id, {
+        held: note,
+        hide: (noteId) => markNoteDeleted(queryClient, noteId),
+      });
     } catch (error) {
       fail(error);
       return false;
@@ -147,25 +109,10 @@ export function useSetVisibility(): (note: notes.Note, audience: Audience) => Pr
   return async (note, audience) => {
     try {
       const response = await asAccount(() =>
-        noteClient().setNoteVisibility({
-          noteId: note.id,
-          visibility: audience.visibility,
-          circleId: audience.circleId ?? "",
-          directUserIds: audience.directUserIds ?? [],
-        }),
+        noteClient().setNoteVisibility({ noteId: note.id, ...audienceFields(audience) }),
       );
       if (!response) return false;
-      const applied = response.note;
-      if (applied)
-        patchNote(queryClient, note.id, (current) => ({
-          ...current,
-          visibility: applied.visibility,
-          circleId: applied.circleId,
-          directRecipients: applied.directRecipients,
-          viewer: applied.viewer,
-          // Gone when more people see it.
-          botAnswer: applied.botAnswer,
-        }));
+      showVisibility(queryClient, response.note);
       say(NOTES_ANSWERS, "toast.visibilityChanged");
       return true;
     } catch (error) {
@@ -251,8 +198,7 @@ export function useHideRenotes(): (userId: string) => Promise<void> {
   return async (userId) => {
     try {
       if (!(await asAccount(() => muteClient().hideRenotesFrom({ userId })))) return;
-      void queryClient.invalidateQueries({ queryKey: notesKeys.mutes });
-      void queryClient.invalidateQueries({ queryKey: notesKeys.timelines });
+      renotesHidden(queryClient);
       say(NOTES_ANSWERS, "mutes.renotesHidden");
     } catch (error) {
       fail(error);

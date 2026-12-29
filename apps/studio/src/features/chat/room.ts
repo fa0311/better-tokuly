@@ -1,16 +1,16 @@
 import { type QueryClient, queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import {
+  followStream,
   LiveChats,
   liveKeys,
   liveQueries,
   pushedEncoder,
   pushedStream,
-  refreshStream,
   storeClip,
 } from "@tokuly/core/live";
 import { reread } from "@tokuly/core/query";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { toast } from "sonner";
 import { analyticsClient, chatClient, friendClient } from "#/lib/api";
 import { every } from "#/lib/clock";
@@ -79,33 +79,21 @@ export function useStudioRoom(stream: live.Stream): void {
   // Pushed lines of people the streamer blocked stay out (`LiveChats.apply`).
   useQuery(liveQueries.blocked(friendClient));
 
-  useEffect(() => {
-    if (!topic || !streamId) return;
-    const offFrame = realtime.onFrame((frame) => {
-      if (frame.body.case !== "live" || frame.topic !== topic) return;
-      const event = frame.body.value.event;
-      liveChats.apply(queryClient, streamId, event);
-      if (event.case === "chatMessage" && event.value.kind === ChatMessageKind.GIFT)
-        void reread(queryClient, [liveKeys.realtimeStats(streamId)]);
-    });
-    const { release } = realtime.subscribe(topic, {
-      onSubscribed: () => {
-        refreshStream(queryClient, streamId);
-        // The polls and gifts too: some may have come or gone while the subscription was away.
-        void reread(queryClient, [
-          liveKeys.chat(streamId),
-          liveKeys.realtimeStats(streamId),
-          liveKeys.polls(streamId),
-          liveKeys.receivedGifts(channelId, streamId),
-        ]);
+  const follow = useEffectEvent(() =>
+    followStream({
+      queryClient,
+      connection: realtime,
+      chats: liveChats,
+      stream,
+      onEvent: (event) => {
+        if (event.case === "chatMessage" && event.value.kind === ChatMessageKind.GIFT)
+          void reread(queryClient, [liveKeys.realtimeStats(streamId)]);
       },
-      onRevoked: () => refreshStream(queryClient, streamId),
-    });
-    return () => {
-      offFrame();
-      release();
-    };
-  }, [queryClient, topic, streamId, channelId]);
+      // The totals and gifts too: some may have come while the subscription was away.
+      alsoRead: [liveKeys.realtimeStats(streamId), liveKeys.receivedGifts(channelId, streamId)],
+    }),
+  );
+  useEffect(() => follow(), [queryClient, topic, streamId, channelId]);
 }
 
 /**

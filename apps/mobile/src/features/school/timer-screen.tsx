@@ -4,13 +4,15 @@ import { router } from "expo-router";
 import { Target } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Block } from "#/components/block";
+import { StatTile, StatTiles } from "#/components/facts";
 import { NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { StreakCard } from "#/components/streak-card";
 import { useNow } from "#/lib/clock";
 import { useStreakEnds } from "#/lib/remaining";
 import { useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone, useProgress } from "./data";
-import { Block } from "./parts";
 import { Ranking } from "./ranking";
 import { StudyLog } from "./study-log";
 import { Heatmap, Summary } from "./study-stats";
@@ -67,22 +69,16 @@ function ProgressCard() {
       accessibilityLabel={t("study.progress")}
       className="gap-3 rounded-card bg-surface p-4"
     >
-      <View className="flex-row">
-        <Figure value={studyTime(data.todaySeconds, i18n.language)} label={t("study.today")} />
-      </View>
+      <StatTiles>
+        <StatTile value={studyTime(data.todaySeconds, i18n.language)} label={t("study.today")} />
+      </StatTiles>
       {goalSeconds > 0 ? (
         <View className="gap-1.5">
-          <View
-            accessibilityRole="progressbar"
-            accessibilityLabel={t("study.goal")}
-            accessibilityValue={{ min: 0, max: 100, now: Math.round(fraction * 100) }}
-            className="h-4 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-          >
-            <View
-              className={`h-full ${data.goalReached ? "bg-lime" : "bg-brand"}`}
-              style={{ width: `${fraction * 100}%` }}
-            />
-          </View>
+          <ProgressBar
+            value={fraction}
+            label={t("study.goal")}
+            tone={data.goalReached ? "lime" : "brand"}
+          />
           <View className="flex-row items-center gap-1">
             <Target size={14} color={colors["ink-soft"]} />
             <Text className="text-xs font-bold text-ink-soft">
@@ -106,22 +102,13 @@ function ProgressCard() {
           <Text className="text-sm font-bold text-brand">{t("study.setGoal")}</Text>
         </Pressable>
       )}
-      <View className="flex-row gap-3 border-t-2 border-line pt-3">
-        <Figure value={studyTime(data.weekSeconds, i18n.language)} label={t("study.thisWeek")} />
-        <Figure
+      <StatTiles>
+        <StatTile value={studyTime(data.weekSeconds, i18n.language)} label={t("study.thisWeek")} />
+        <StatTile
           value={studyTime(Number(data.totalSeconds), i18n.language)}
           label={t("study.allTime")}
         />
-      </View>
-    </View>
-  );
-}
-
-function Figure({ value, label }: { value: string; label: string }) {
-  return (
-    <View className="flex-1">
-      <Text className="text-xl font-black text-ink">{value}</Text>
-      <Text className="text-xs font-bold text-ink-soft">{label}</Text>
+      </StatTiles>
     </View>
   );
 }

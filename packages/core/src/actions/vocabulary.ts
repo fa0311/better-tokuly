@@ -93,7 +93,8 @@ export const ACTIONS = {
   term: { label: "school:terms.first", icon: "CalendarPlus" },
   assignment: { label: "school:assignments.add", icon: "CirclePlus" },
   exam: { label: "school:exams.add", icon: "CirclePlus" },
-  studyRoom: { label: "school:rooms.create", icon: "DoorOpen" },
+  party: { label: "video:party.start", icon: "Clapperboard" },
+  studyRoom: { label: "school:rooms.start", icon: "DoorOpen" },
   studyLog: { label: "school:log.add", icon: "PenLine" },
   makeStamp: { label: "stamps:picker.make", icon: "CirclePlus" },
   // With a photo or video itself: into the device's gallery, and to another app.

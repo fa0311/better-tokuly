@@ -76,3 +76,18 @@ export function unseenOf(
   );
   return now.size === before.size && [...now].every((id) => before.has(id)) ? before : now;
 }
+
+/** What is marked as new on the map, and what was opened since the app started. */
+export interface OpenedMarks {
+  unseen: ReadonlySet<string>;
+  opened: ReadonlySet<string>;
+}
+
+/** The marks once `things` were opened, on whichever device. */
+export const withOpened = (
+  { unseen, opened }: OpenedMarks,
+  things: readonly string[],
+): OpenedMarks => ({
+  opened: new Set([...opened, ...things]),
+  unseen: new Set([...unseen].filter((id) => !things.includes(id))),
+});

@@ -14,7 +14,9 @@ describe("a lazy route component", () => {
     const Part = lazyRouteComponent(load);
 
     await Part.preload?.();
-    expect(() => Part({})).toThrow(failure);
+    expect(() => Part({})).toThrow(
+      expect.objectContaining({ name: "NetworkError", cause: failure }),
+    );
     // Upstream arms its reload through sessionStorage before navigating; this copy never does.
     expect(sessionStorage.length).toBe(0);
 

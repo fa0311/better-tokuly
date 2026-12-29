@@ -148,7 +148,6 @@ export default {
       microphoneWhy: "So the others hear you in the call. Only while you talk!",
       withoutIncoming: "You can't take the call, but you can decline it and answer in the chat.",
       withoutStarting: "You can't call, but you can talk in the chat.",
-      withoutCamera: "You can call with voice only.",
       sharing: "You're sharing your screen",
       sharingBody: "Everyone in the call sees what is on it",
       sharingChannel: "Screen sharing",

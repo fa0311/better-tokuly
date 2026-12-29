@@ -37,7 +37,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
       partyClient().setPartyMemberRole({ partyId: party.id, memberId: member.id, role }),
     onSuccess: () => {
       setConfirming(null);
-      void room.reload();
+      void room.seat.reload();
     },
     onError,
   });
@@ -47,7 +47,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
     onSuccess: (_response, member) => {
       setConfirming(null);
       say(VIDEO_ANSWERS, "common:people.removed", { name: member.name });
-      void room.reload();
+      void room.seat.reload();
     },
     onError,
   });

@@ -69,7 +69,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
   const send = async (message: { text?: string; stampId?: string }) => {
     setSending(true);
     try {
-      await room.sendMessage(message);
+      await room.seat.sendMessage(message);
       if (message.text) field.put("");
       pinned.current = true;
     } catch (error) {

@@ -74,6 +74,7 @@ describe("the pages of the signed-in app", () => {
         .sort(),
     ).toEqual([
       "chat/[id]/index",
+      "chat/[id]/info",
       "chat/[id]/safety",
       "debug-ring",
       "live/[id]",
@@ -84,7 +85,6 @@ describe("the pages of the signed-in app", () => {
       "shorts/shared/[id]",
       "shorts/watch",
       "spaces/[id]",
-      "spaces/hangouts/[id]",
       "studio/live/[id]/index",
       "studio/live/new",
       "vlog/new",
@@ -128,8 +128,8 @@ describe("the pages of the signed-in app", () => {
     const app = await renderRouter(APP, { initialUrl: "/chats" });
     await go(() => router.push("/chat/c1"));
     expect(barShown()).toBe(false);
-    await go(() => router.push("/chat/c1/info"));
-    expect(app.getPathname()).toBe("/chat/c1/info");
+    await go(() => router.push("/chat/c1/media"));
+    expect(app.getPathname()).toBe("/chat/c1/media");
     expect(marked()).toBe("tab-chats");
     await go(() => router.back());
     expect(app.getPathname()).toBe("/chat/c1");
@@ -229,7 +229,7 @@ describe("openTab", () => {
 
   it("goes back to the tabs from any depth, and leaves nothing over them", async () => {
     const app = await renderRouter(APP, { initialUrl: "/chats" });
-    for (const path of ["/settings", "/chat/c1", "/chat/c1/info", "/notes/n1"])
+    for (const path of ["/settings", "/chat/c1", "/chat/c1/media", "/notes/n1"])
       await go(() => router.push(path as never));
     await fireEvent.press(screen.getByTestId("tab-notes"));
     expect(app.getPathname()).toBe("/notes");

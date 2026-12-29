@@ -1,5 +1,6 @@
 export default {
   title: "ともだち",
+  unread: "ともだちかどうかまだ確認できてないよ。通信を確認して、少し待ってからためしてね",
   tabs: { friends: "ともだち", requests: "リクエスト", find: "さがす", invite: "招待" },
   search: { placeholder: "なまえ または @ハンドル", empty: "見つからなかったよ" },
   picker: {

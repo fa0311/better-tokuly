@@ -1,5 +1,4 @@
 import type { identity, SessionState } from "@tokuly/api";
-import { sessionTimeZone } from "@tokuly/core/session";
 import { create } from "zustand";
 
 interface SessionStore {
@@ -22,9 +21,4 @@ export const useSessionStore = create<SessionStore>(() => ({
 /** The signed-in account, or `null` while unknown / signed out. */
 export function useMe(): identity.Me | null {
   return useSessionStore((s) => (s.state.status === "signedIn" ? s.state.me : null));
-}
-
-/** The signed-in account's time zone at this moment, for what is written outside React. */
-export function accountTimeZone(): string {
-  return sessionTimeZone(useSessionStore.getState().state);
 }

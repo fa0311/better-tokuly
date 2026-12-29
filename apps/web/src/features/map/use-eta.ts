@@ -1,6 +1,5 @@
 import type { geo } from "@tokuly/api";
-import { tripArrival } from "@tokuly/core/map";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { arrivalClock, tripArrival } from "@tokuly/core/map";
 import { useTranslation } from "#/lib/use-translation";
 
 /** "あと8分" and the clock time of arrival. */
@@ -12,10 +11,7 @@ export function useEta(): (trip: geo.Trip, now: number) => { left: string; clock
     const { key, ...options } = arrival.left;
     return {
       left: t(key, options),
-      clock: new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(arrival.at),
+      clock: arrivalClock(arrival.at, i18n.language),
     };
   };
 }

@@ -7,6 +7,7 @@ import { BarChart3, Layers, LogOut, Radio, Scissors, ShieldCheck } from "lucide-
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
+import { LoadFailed } from "#/components/load-failed";
 import { VersionScreen } from "#/features/app-update/version-screen";
 import { ChatWindowProvider } from "#/features/chat/chat-window";
 import { followOwnStreams } from "#/features/chat/room";
@@ -47,12 +48,22 @@ export function App() {
 }
 
 function OnServer() {
+  const { t } = useTranslation("common");
   const session = useSession();
   const keychain = useKeychainPatience();
   const [changingServer, setChangingServer] = useState(false);
   // While the system asks the person before the keychain answers, the start is theirs: the sign-in
   // screen says why, and is the one they go on with if there is nothing to resume.
-  if (session.status === "unknown" && keychain === "quiet")
+  if (session.status === "unknown" && session.unanswered && !changingServer)
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
+        <LoadFailed query={{ error: session.unanswered, refetch: () => api.session.refresh() }} />
+        <Button variant="ghost" size="sm" onClick={() => setChangingServer(true)}>
+          {t("version.otherServer")}
+        </Button>
+      </div>
+    );
+  if (session.status === "unknown" && !session.unanswered && keychain === "quiet")
     return <div className="h-full" data-testid="starting" />;
   if (session.status !== "signedIn")
     return changingServer ? (

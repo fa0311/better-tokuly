@@ -92,14 +92,13 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
   },
   group: {
     subject: { conversationId: "c1" },
-    said: { open: true, calls: true, full: false, adds: true },
+    said: { open: true, calls: true, full: false, adds: true, rooms: true },
   },
   gathering: {
     subject: { id: "g1", memberIds: ["u1", "u2"], at: HERE },
     said: { own: HERE, among: false },
   },
   ownPin: { subject: {}, said: {} },
-  hangout: { subject: { id: "h1" }, said: {} },
   media: { subject: { file: "/media/a.webp" }, said: { from: "message", mine: false } },
 };
 const KINDS = Object.keys(SUBJECT_ACTIONS) as SubjectKind[];
@@ -136,10 +135,9 @@ describe("the actions of each subject", () => {
         "findFriends findCommunities findPlaces findChannels findVideos readNotes watchShorts watchLive openMap openChat openFriends openQuestions praise missions stampStore bonus buyCoins announcements newChat community addPlace datePoll makeEmoji countdown circle noteList antenna noteChannel askBox prompt space spaceLater term assignment exam studyRoom studyLog makeStamp",
       plan: "joinCommunity join wayThere directions comments share showOnMap",
       community: "joinCommunity thread communityPlan plan invite share report",
-      group: "message call plan showOnMap invite",
+      group: "message call plan showOnMap invite party studyRoom",
       gathering: "wayThere react plan showOnMap",
       ownPin: "checkIn note plan reel shareLocation ghost",
-      hangout: "invite",
       media: "keep sendOut",
     });
   });
@@ -338,6 +336,19 @@ describe("offers", () => {
       expect(messageTo(undefined, { messages: true, calls: true }, client)).toBeUndefined();
     }
     expect(all("friend", "aside").slots.map((slot) => slot.id)).toEqual(["message"]);
+  });
+
+  it("keeps the place of what only friends have, dimmed, until the friends are read", () => {
+    for (const client of CLIENTS) {
+      const slots = (relationship: Said["friend"]["relationship"]) =>
+        all("friend", "chatHeader", client, { subject: friend, said: { ...said, relationship } })
+          .slots;
+      const unread = slots("unknown");
+      expect(unread.map(({ id }) => id)).toEqual(slots(Relationship.FRIENDS).map(({ id }) => id));
+      const everyones = slots(Relationship.NONE).map(({ id }) => id);
+      for (const { id, dimmed } of unread)
+        expect(dimmed?.key).toBe(everyones.includes(id) ? undefined : "friends:unread");
+    }
   });
 
   it("keeps a call's place, dimmed, while the server has not said whether it has any", () => {
@@ -557,14 +568,21 @@ describe("offers", () => {
         subject: { conversationId: "c1" },
         said: { ...FULL.group.said, ...said },
       });
-    expect(group({}).slots.map((slot) => slot.id)).toEqual(["call", "plan", "showOnMap", "invite"]);
-    expect(group({ calls: false }).slots.map((slot) => slot.id)).toEqual([
+    expect(group({}).front.map((slot) => slot.id)).toEqual(["call", "plan", "showOnMap", "invite"]);
+    expect(group({ calls: false }).front.map((slot) => slot.id)).toEqual([
       "plan",
       "showOnMap",
       "invite",
     ]);
+    // A watch party and a study room stand with its rooms.
+    expect(group({}).own.map((slot) => slot.id)).toEqual(["party", "studyRoom"]);
+    expect(group({ rooms: false }).own).toEqual([]);
     expect(group({ open: false }).slots).toEqual([]);
-    expect(group({ full: true }).slots.at(-1)?.dimmed?.key).toBe("errors:TOO_MANY_MEMBERS");
+    expect(
+      group({ full: true })
+        .more.concat(group({ full: true }).front)
+        .at(-1)?.dimmed?.key,
+    ).toBe("errors:TOO_MANY_MEMBERS");
   });
 
   it("offers everything one can make in the create sheet, the same in both apps", () => {

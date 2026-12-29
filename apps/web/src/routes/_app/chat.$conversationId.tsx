@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_app/chat/$conversationId")({
 
 function Page() {
   const { conversationId } = Route.useParams();
-  const { message, find } = Route.useSearch();
+  const { message, find, panel } = Route.useSearch();
   const askedAt = useRouterState({ select: (state) => state.location.state.askedAt });
   const settled = useRouterState({
     select: ({ location, resolvedLocation }) =>
@@ -19,7 +19,7 @@ function Page() {
     <ConversationScreen
       key={conversationId}
       conversationId={conversationId}
-      opening={{ messageId: message, find, askedAt, settled }}
+      opening={{ messageId: message, find, panel, askedAt, settled }}
     />
   );
 }

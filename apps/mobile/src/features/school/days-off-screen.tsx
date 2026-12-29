@@ -12,12 +12,14 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { reasonOf, showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, notRead, Page, Section } from "#/components/page";
+import { Row } from "#/components/row";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -77,22 +79,19 @@ export function DaysOffScreen() {
       {overrides.length > 0 && (
         <Section>
           {overrides.map((override) => (
-            <View
+            <Row
               key={override.id}
               testID={`day-off-${override.startDate}`}
-              className="min-h-14 flex-row items-center gap-3 border-b border-line py-2 pr-2 pl-4"
+              title={override.name || describe(override)}
+              note={[
+                override.endDate === override.startDate
+                  ? dayLabel(override.startDate, i18n.language)
+                  : `${dayLabel(override.startDate, i18n.language)} 〜 ${dayLabel(override.endDate, i18n.language)}`,
+                override.name && describe(override),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             >
-              <View className="flex-1">
-                <Text numberOfLines={1} className="text-base font-bold text-ink">
-                  {override.name || describe(override)}
-                </Text>
-                <Text className="text-xs text-ink-soft">
-                  {dayLabel(override.startDate, i18n.language)}
-                  {override.endDate !== override.startDate &&
-                    ` 〜 ${dayLabel(override.endDate, i18n.language)}`}
-                  {override.name && ` · ${describe(override)}`}
-                </Text>
-              </View>
               <IconButton
                 testID={`day-off-remove-${override.startDate}`}
                 label={t("overrides.remove", { name: override.name || describe(override) })}
@@ -100,7 +99,7 @@ export function DaysOffScreen() {
                 disabled={remove.isPending}
                 onPress={() => remove.mutate(override.id)}
               />
-            </View>
+            </Row>
           ))}
         </Section>
       )}
@@ -157,7 +156,7 @@ function AddDays({ term }: { term: school.Term }) {
   const { kind, startDate, follows, pattern } = useStore(form.store, (state) => state.values);
   return (
     <Card className="gap-3 p-4">
-      <Text className="text-lg font-black text-ink">{t("overrides.add")}</Text>
+      <Heading>{t("overrides.add")}</Heading>
       <View className="-mx-4">
         <SelectField
           testID="day-off-kind"

@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { chat, toMillis } from "@tokuly/api";
+import { type chat, toMillis } from "@tokuly/api";
 import { groupAsSender, pinnedQuery, whoById } from "@tokuly/core/chat";
+import { type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
 import { PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -30,10 +31,13 @@ import { dateTime } from "./text";
 export function SidePanel({
   title,
   onClose,
+  foot,
   children,
 }: {
   title: ReactNode;
   onClose(): void;
+  /** Below what scrolls, from edge to edge. */
+  foot?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation("chat");
@@ -44,6 +48,7 @@ export function SidePanel({
         open
         onOpenChange={(open) => !open && onClose()}
         title={title}
+        foot={foot}
         className="h-[85dvh] sm:h-[min(44rem,calc(100dvh-4rem))]"
       >
         {children}
@@ -67,6 +72,7 @@ export function SidePanel({
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
+      {foot}
     </aside>
   );
 }
@@ -206,14 +212,6 @@ export function PinnedPanel({ onOpen }: { onOpen(messageId: string): void }) {
   );
 }
 
-type MediaTab = "visual" | "audio" | "files";
-
-const MEDIA_FILTER: Record<MediaTab, chat.SharedMediaFilter> = {
-  visual: chat.SharedMediaFilter.VISUAL,
-  audio: chat.SharedMediaFilter.AUDIO,
-  files: chat.SharedMediaFilter.FILES,
-};
-
 /** Everything shared in the conversation: photos and videos as a grid, voice messages and files as lists. */
 export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
   const nameOf = useNameOf();
@@ -222,15 +220,7 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
   const [tab, setTab] = useState<MediaTab>("visual");
   const [viewing, setViewing] = useState<number | null>(null);
   const shared = useInfiniteQuery({
-    queryKey: chatKeys.media(conversation.id, MEDIA_FILTER[tab]),
-    queryFn: ({ pageParam }) =>
-      messageClient().listSharedMedia({
-        conversationId: conversation.id,
-        filter: MEDIA_FILTER[tab],
-        page: { cursor: pageParam, limit: 30 },
-      }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
+    ...sharedMediaQuery(messageClient, conversation.id, tab),
   });
   const items = (shared.data?.pages.flatMap((page) => page.items) ?? []).filter(
     (item) => item.attachment,

@@ -1,6 +1,6 @@
 import { type UseQueryResult, useQuery } from "@tanstack/react-query";
 import { type live, video } from "@tokuly/api";
-import { videoKeys } from "@tokuly/core/video";
+import { videoQueries } from "@tokuly/core/video";
 import { api } from "#/lib/api";
 import { useGuest } from "#/stores/session";
 import type { ReadAgain } from "./player/engine";
@@ -25,21 +25,12 @@ export const analyticsClient = () => api().service(video.StudioAnalyticsService)
 /** The signed-in person's channels (default first) and how many they may have. */
 export function useMyChannels() {
   const guest = useGuest();
-  return useQuery({
-    queryKey: videoKeys.myChannels,
-    queryFn: () => channelClient().listMyChannels({}),
-    staleTime: 60_000,
-    enabled: !guest,
-  });
+  return useQuery({ ...videoQueries.myChannels(channelClient), enabled: !guest });
 }
 
 /** A video as the watch page and the studio editor show it. `videoId` is the UUID or the short ID; empty while there is none. */
 export function useVideo(videoId: string) {
-  return useQuery({
-    queryKey: videoKeys.video(videoId),
-    queryFn: async () => (await videoClient().getVideo({ videoId })).video!,
-    enabled: videoId !== "",
-  });
+  return useQuery(videoQueries.video(videoClient, videoId));
 }
 
 /** Reads a video or a clip again for a player that could not go on (`VideoPlayer`'s `readAgain`). */

@@ -41,29 +41,6 @@ export function SchoolPage({
   );
 }
 
-/** A titled block of a page, with an optional control on the right of its heading. */
-export function Block({
-  title,
-  action,
-  children,
-  className,
-}: {
-  title: ReactNode;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={cn("mt-6 first:mt-0", className)}>
-      <div className="mb-2 flex min-h-9 items-center gap-2 px-1">
-        <h2 className="min-w-0 flex-1 truncate font-black">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 type SubjectLike = Pick<school.Subject, "name" | "emoji" | "color">;
 
 /** A subject as a small coloured pill: its emoji and name on its colour. */
@@ -102,24 +79,6 @@ export function SubjectPill({
 
 /** A row of choices where exactly one is on (week patterns, timer modes, audiences). */
 export { Segmented } from "#/components/ui/choice-chips";
-
-/** A big number with a caption: study time, a streak, days left. */
-export function Figure({
-  value,
-  label,
-  className,
-}: {
-  value: ReactNode;
-  label: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("min-w-0", className)}>
-      <div className="truncate text-2xl font-black leading-tight">{value}</div>
-      <div className="truncate text-xs font-bold text-ink-soft">{label}</div>
-    </div>
-  );
-}
 
 export function RowsSkeleton({
   rows = 3,

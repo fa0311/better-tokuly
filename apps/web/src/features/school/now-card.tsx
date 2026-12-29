@@ -72,6 +72,7 @@ export function ClassNowCard({ className }: { className?: string }) {
         </div>
       )}
       {next ? (
+        // Drawn by hand: the next class, the foot of the card of the class that is on
         <div className="flex items-center gap-3 border-t-2 border-ink px-4 py-3">
           <span
             className="size-3 shrink-0 rounded-full border-2 border-ink"

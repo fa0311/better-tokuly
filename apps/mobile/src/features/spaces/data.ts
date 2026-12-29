@@ -1,19 +1,16 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import { groupInviteQueries } from "@tokuly/core/chat";
-import {
-  friendsInRooms,
-  hangoutCalls,
-  hangoutRead,
-  hangoutStanding,
-  spacesQueries,
-  TOGETHER_EVERY_MS,
-} from "@tokuly/core/spaces";
+import { friendsInRooms, groupCalls, spacesQueries, TOGETHER_EVERY_MS } from "@tokuly/core/spaces";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { useIsFocused } from "expo-router";
-import { conversationClient, inviteClient, useConversation } from "#/features/chat/data";
-import { useMembers } from "#/features/chat/members";
-import { useMe } from "#/features/session/store";
+import { useState } from "react";
+import { toast } from "#/components/toast";
+import { conversationClient, inviteClient } from "#/features/chat/data";
+import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
+import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 
 /**
  * Rooms, those of groups too, in the query cache. The keys, query options and cache
@@ -103,38 +100,36 @@ export function useInvitations() {
   return useQuery(groupInviteQueries.invitations(inviteClient));
 }
 
-/**
- * One hangout: the room of a group, with the group around it for its members and the invitation for
- * whoever was asked. `reads` are what the page needs for either (`NotRead`).
- */
-export function useHangout(groupId: string) {
-  const myId = useMe()?.user?.id ?? "";
-  const room = useQuery(spacesQueries.groupRoom(groupRoomClient, groupId));
-  const invitations = useInvitations();
-  const { member, invitation } = hangoutStanding(groupId, room.data, invitations.data);
-  const group = useConversation(groupId, member);
-  const members = useMembers(groupId, member);
-  const asked = useQuery({ ...groupInviteQueries.invited(inviteClient, groupId), enabled: member });
-  const read = {
-    group: group.data,
-    members: members.data?.pages,
-    asked: asked.data,
-    room: room.data,
-  };
-  return {
-    hangout: member ? hangoutRead(read, myId) : undefined,
-    invitation,
-    room: room.data,
-    group: group.data,
-    members,
-    reads: member ? [room, group, members, asked] : [room, invitations],
-  };
+/** The voice room of one group; `null` where the viewer is neither in it nor asked into it. */
+export function useVoiceRoom(groupId: string, enabled = true) {
+  return useQuery({ ...spacesQueries.groupRoom(groupRoomClient, groupId), enabled });
 }
 
-/** What a person does to a hangout. */
-export const useHangoutCalls = () =>
-  hangoutCalls(useQueryClient(), {
+/** What a person does to a group that its voice room hears of too. */
+export const useGroupCalls = () =>
+  groupCalls(useQueryClient(), {
     group: conversationClient,
     invites: inviteClient,
     room: groupRoomClient,
   });
+
+/** Accepts or declines an invitation to a group; `answering` is the one on its way. */
+export function useRespondToInvite() {
+  const calls = useGroupCalls();
+  const [answering, setAnswering] = useState("");
+  /** Resolves to whether it was answered. */
+  const respond = async (groupId: string, accept: boolean): Promise<boolean> => {
+    setAnswering(groupId);
+    try {
+      const answered = await asAccount(() => calls.answer(groupId, accept).then(() => true));
+      if (answered && accept) say(SPACES_ANSWERS, "toast.hangoutJoined");
+      return answered === true;
+    } catch (error) {
+      toast.error(errorMessage(error, { namespace: "spaces" }));
+      return false;
+    } finally {
+      setAnswering("");
+    }
+  };
+  return { respond, answering };
+}

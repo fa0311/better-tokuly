@@ -36,7 +36,13 @@ export {
   toKeptText,
 } from "./persist";
 export { goneFor, rememberGone, wasGone } from "./readings";
-export { forgetQueries, reread, rereadOnWelcome, type WelcomingConnection } from "./reread";
+export {
+  forgetQueries,
+  reread,
+  rereadOnWelcome,
+  rereadWhenBack,
+  type WelcomingConnection,
+} from "./reread";
 export {
   type ClientSource,
   nextCursor,
@@ -44,4 +50,10 @@ export {
   shouldRetry,
   shouldRetryMutation,
 } from "./rules";
+export {
+  followTopic,
+  type TopicConnection,
+  type TopicFrame,
+  type TopicListener,
+} from "./topic";
 export { asOwner, type Ownership, pageOwner, WriteClient } from "./writes";

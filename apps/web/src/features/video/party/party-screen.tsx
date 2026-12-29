@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { errorReason, isNotFound, type video } from "@tokuly/api";
-import { partyHref, partyRoomKey } from "@tokuly/core/video";
+import { partyHref, partyRoomKey, videoQueries } from "@tokuly/core/video";
 import { Play, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,11 +21,7 @@ import { PartyRoomView } from "./party-room";
 
 /** What an invite link shows before joining: the video, who hosts, how many are in. */
 export function usePartyPreview(code: string) {
-  return useQuery({
-    queryKey: videoKeys.partyPreview(code),
-    queryFn: () => partyClient().previewParty({ code }),
-    retry: false,
-  });
+  return useQuery(videoQueries.partyPreview(partyClient, code));
 }
 
 /** A party one is about to join, as its landing page shows it (`#/features/invites`). */

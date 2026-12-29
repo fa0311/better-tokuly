@@ -1,6 +1,5 @@
 import { common, type geo } from "@tokuly/api";
-import { type Offers, offers, type Surface } from "@tokuly/core/actions";
-import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
+import { type Offers, offers, placeOffers, type Surface } from "@tokuly/core/actions";
 import type { HereSpot } from "@tokuly/core/here";
 import { type MapPoint, wherePath } from "@tokuly/core/map";
 import { mayNamePlace } from "@tokuly/core/places";
@@ -43,18 +42,7 @@ export function usePlaceActions(
   const favor = useFavorPlace(id);
   const named = mayNamePlace(place, myId);
   return {
-    offers: offers(
-      "place",
-      { id },
-      {
-        named,
-        mine: place.ownerId === myId,
-        shared: audienceOf(PLACE_FOR, place.visibility) !== "private",
-        favorite: place.favorite,
-        own,
-      },
-      { surface, client: "app" },
-    ),
+    offers: placeOffers(place, { viewerId: myId, own }, { surface, client: "app" }),
     runs: {
       ...leaving({ placeId: id, name, lat: center.lat, lng: center.lng, named }),
       wayThere: wayThere.open,

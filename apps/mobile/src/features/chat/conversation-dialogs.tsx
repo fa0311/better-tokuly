@@ -1,33 +1,26 @@
 import type { chat } from "@tokuly/api";
-import { isGroup } from "@tokuly/core/chat";
+import { isGroup, MUTE_CHOICES } from "@tokuly/core/chat";
 import { BellOff } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionSheet } from "#/components/action-sheet";
 import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
+import { voice } from "#/features/voice/session";
 import { useTheme } from "#/lib/theme";
-import { type MuteFor, useConversationActions } from "./actions";
+import { useConversationActions } from "./actions";
 import { useTitleOf } from "./text";
-
-const HOUR = 3_600_000;
-const MUTE_CHOICES: { key: string; forMs: MuteFor }[] = [
-  { key: "hour", forMs: HOUR },
-  { key: "eightHours", forMs: 8 * HOUR },
-  { key: "day", forMs: 24 * HOUR },
-  { key: "forever", forMs: null },
-];
 
 /** Which of the questions about a whole conversation is open. */
 export type ConversationDialog = {
-  type: "mute" | "hide" | "leave";
+  type: "mute" | "hide" | "leave" | "close";
   conversation: chat.Conversation;
 } | null;
 
 /**
  * The questions that go with the actions on a conversation, as the web's
  * `ConversationDialogs`: how long to mute, hide (optionally forgetting the
- * history), leave a group. The caller keeps `dialog` and is told when the
+ * history), leave a group, close it for everyone. The caller keeps `dialog` and is told when the
  * conversation is gone from the lists (`onGone`).
  */
 export function ConversationDialogs({
@@ -104,6 +97,28 @@ export function ConversationDialogs({
       </ConfirmDialog>
     );
 
+  /** Out of the group's voice room first: it is not the room that puts the person out. */
+  const outOfRoom = async (then: () => Promise<boolean>) => {
+    const at = voice.current();
+    if (at?.kind === "hangout" && at.id === conversation.id) await voice.leave();
+    return then();
+  };
+
+  if (type === "close")
+    return (
+      <ConfirmDialog
+        testID="close-group"
+        open={open}
+        onOpenChange={(next) => !next && onClose()}
+        title={t("group.closeTitle", { name })}
+        description={t("group.closeLead")}
+        confirmLabel={t("group.close")}
+        danger
+        loading={busy}
+        onConfirm={() => void finish(outOfRoom(() => actions.close(conversation)))}
+      />
+    );
+
   return (
     <ConfirmDialog
       testID="leave-conversation"
@@ -114,7 +129,7 @@ export function ConversationDialogs({
       confirmLabel={t("common:people.leave")}
       danger
       loading={busy}
-      onConfirm={() => void finish(actions.leave(conversation))}
+      onConfirm={() => void finish(outOfRoom(() => actions.leave(conversation)))}
     />
   );
 }

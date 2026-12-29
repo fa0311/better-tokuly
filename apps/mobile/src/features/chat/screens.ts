@@ -9,7 +9,12 @@ export default [
     beside: true,
     options: () => ({ headerShown: false }),
   },
-  { name: "chat/[id]/info", options: () => ({ title: i18n.t("chat:panel.info") }) },
+  {
+    name: "chat/[id]/info",
+    // The foot is the voice room's, where the group has one.
+    covers: true,
+    options: () => ({ title: i18n.t("chat:panel.info") }),
+  },
   { name: "chat/[id]/media", options: () => ({ title: i18n.t("chat:panel.media") }) },
   { name: "chat/[id]/pins", options: () => ({ title: i18n.t("chat:panel.pinned") }) },
   { name: "chat/[id]/removed", options: () => ({ title: i18n.t("chat:invite.removed") }) },

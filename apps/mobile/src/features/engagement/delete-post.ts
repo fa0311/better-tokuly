@@ -4,13 +4,14 @@ import { DELETING, type DeletablePost } from "@tokuly/core/actions";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { dropSubject } from "@tokuly/core/happenings";
 import { removeMoment, vlogsChanged } from "@tokuly/core/moments";
+import { deleteNote } from "@tokuly/core/notes";
 import { removeShortEverywhere } from "@tokuly/core/shorts";
 import { removeStory } from "@tokuly/core/stories";
 import { removeVideoEverywhere } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
-import { deleteNote } from "#/features/notes/actions";
+import { markNoteDeleted } from "#/features/notes/data";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
@@ -49,7 +50,9 @@ const DELETE: Record<
   (queryClient: QueryClient, api: Account["api"], id: string) => Promise<void>
 > = {
   note: (queryClient, api, noteId) =>
-    deleteNote(queryClient, api.service(notes.NoteService), noteId),
+    deleteNote(queryClient, api.service(notes.NoteService), noteId, {
+      hide: (gone) => markNoteDeleted(queryClient, gone),
+    }),
   story: async (queryClient, api, storyId) => {
     await api.service(notes.StoryService).deleteStory({ storyId });
     removeStory(queryClient, storyId);

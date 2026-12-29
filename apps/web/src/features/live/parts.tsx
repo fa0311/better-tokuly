@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { live, toMillis } from "@tokuly/api";
-import { compactNumber, formatNearDate } from "@tokuly/core/format";
+import { compactNumber, formatMoment as momentIn } from "@tokuly/core/format";
 import { countdownParts } from "@tokuly/core/live";
 import { imageUrl } from "@tokuly/core/media";
 import { CalendarClock, Eye, Radio } from "lucide-react";
@@ -31,14 +31,9 @@ export function formatCount(value: number | bigint, language: string): string {
   return compactNumber(language, value);
 }
 
-/** A moment on the account's clock, as people read it: `11/23(月) 21:00`, with its year in another one. */
-export function formatMoment(
-  ms: number,
-  language: string,
-  timeZone: string = accountTimeZone(),
-): string {
-  return formatNearDate(language, ms, "dayNumericWeekdayTime", { zone: timeZone });
-}
+/** A moment on the account's clock, as people read it: `11/23(月) 21:00`. */
+export const formatMoment = (ms: number, language: string): string =>
+  momentIn(ms, language, accountTimeZone());
 
 /** The smallest stored rendition that still covers `pixels` on a 2x screen (`@tokuly/core/media`). */
 export { imageUrl };

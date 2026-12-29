@@ -15,6 +15,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
 import { formatDateTime, Pane, staffErrorMessage } from "./parts";
@@ -136,36 +137,36 @@ export function BlockedTerms() {
           <>
             <ul aria-label={t("staff.blocked.listTitle")} className="divide-y-2 divide-line">
               {terms.map((entry) => (
-                <li
-                  key={entry.term}
-                  data-testid="blocked-term"
-                  className="flex items-center gap-3 px-4 py-2.5"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-black">{entry.term}</p>
-                    {entry.note && <p className="truncate text-sm text-ink-soft">{entry.note}</p>}
-                    <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink-faint">
-                      {entry.addedBy && (
-                        <>
-                          <Avatar user={entry.addedBy} size="xs" />
-                          <span className="truncate">
-                            <UserName user={entry.addedBy} link={false} />
-                          </span>
-                          <span aria-hidden>·</span>
-                        </>
-                      )}
-                      <span className="shrink-0">{formatDateTime(entry.createdAt)}</span>
-                    </p>
-                  </div>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("staff.blocked.remove", { term: entry.term })}
-                    onClick={() => remove.mutate(entry.term)}
-                    disabled={remove.isPending && remove.variables === entry.term}
+                <li key={entry.term}>
+                  <Row
+                    data-testid="blocked-term"
+                    title={entry.term}
+                    note={entry.note}
+                    below={
+                      <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-faint">
+                        {entry.addedBy && (
+                          <>
+                            <Avatar user={entry.addedBy} size="xs" />
+                            <span className="truncate">
+                              <UserName user={entry.addedBy} link={false} />
+                            </span>
+                            <span aria-hidden>·</span>
+                          </>
+                        )}
+                        <span className="shrink-0">{formatDateTime(entry.createdAt)}</span>
+                      </span>
+                    }
                   >
-                    <X className="size-4" />
-                  </Button>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t("staff.blocked.remove", { term: entry.term })}
+                      onClick={() => remove.mutate(entry.term)}
+                      disabled={remove.isPending && remove.variables === entry.term}
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  </Row>
                 </li>
               ))}
             </ul>

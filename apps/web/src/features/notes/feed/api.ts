@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
-import { feedKeys, recapQuery } from "@tokuly/core/feed";
+import { activityPreferencesQuery, feedKeys, recapQuery } from "@tokuly/core/feed";
 import { api } from "#/lib/api";
 
 export const activityClient = () => api().service(feed.ActivityService);
@@ -53,11 +53,7 @@ export function useUserActivity(userId: string, enabled = true) {
 
 /** Which kinds of the viewer's activity other people get to see. */
 export function useActivityPreferences(enabled = true) {
-  return useQuery({
-    queryKey: feedKeys.preferences,
-    queryFn: async () => (await activityClient().getActivityPreferences({})).kinds,
-    enabled,
-  });
+  return useQuery({ ...activityPreferencesQuery(activityClient), enabled });
 }
 
 /** The recap of the month or year containing `anchorDate` (`YYYY-MM-DD`, empty = today). */

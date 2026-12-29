@@ -1,6 +1,8 @@
 import type { shorts } from "@tokuly/api";
+import { stayReport } from "@tokuly/core/shorts";
 import { type Ref, type RefObject, useEffect, useImperativeHandle, useRef } from "react";
-import { reportStay, reportStayOnLeave } from "../stay";
+import { feedClient } from "../api";
+import { reportOnLeave, stays } from "../stay";
 import { type ShortVideoState, useShortVideo } from "./use-short-video";
 
 export interface SlideVideoHandle {
@@ -37,19 +39,19 @@ export function SlideVideo({
   useEffect(() => onState({ paused, waiting, failed }), [onState, paused, waiting, failed]);
 
   // One report per stay: when the viewer swipes on, leaves the feed or closes the page.
-  // The owner's own plays count for nothing, so they are not sent.
   const { takeStay } = controls;
-  const shortId = short.id;
-  const own = short.viewer?.isOwner ?? false;
   useEffect(() => {
-    if (!active || own) return;
-    const onLeave = () => reportStayOnLeave(shortId, source, takeStay());
+    if (!active) return;
+    // The account watching is the one in use now, when the stay begins.
+    const feed = feedClient();
+    const report = () => stayReport(short, source, takeStay());
+    const onLeave = () => reportOnLeave(report());
     window.addEventListener("pagehide", onLeave);
     return () => {
       window.removeEventListener("pagehide", onLeave);
-      reportStay(shortId, source, takeStay());
+      stays.add(feed, report());
     };
-  }, [active, own, shortId, source, takeStay]);
+  }, [active, short.id, source, takeStay]);
 
   return (
     <video

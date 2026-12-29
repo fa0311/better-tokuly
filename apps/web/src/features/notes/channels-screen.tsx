@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
+import { CHANNELS_EMPTY } from "@tokuly/core/notes";
 import { useEffect, useState } from "react";
 import { OwnBackdrop } from "#/components/being-checked";
 import { Dialog } from "#/components/ui/dialog";
@@ -18,11 +19,6 @@ import { ChannelDot } from "./channels-chip";
 import { ChannelForm } from "./channels-form";
 
 /** The channel directory: featured, followed and managed channels, searchable by name. */
-const EMPTY = {
-  featured: "noteChannels",
-  followed: "noteChannelsFollowed",
-  managed: "noteChannelsManaged",
-} as const;
 
 export function ChannelsScreen({
   tab = "featured",
@@ -88,7 +84,7 @@ export function ChannelsScreen({
             <EmptyState emoji="📺" title={t("empty.search", { query })} />
           ) : (
             <Nothing
-              of={EMPTY[shown]}
+              of={CHANNELS_EMPTY[shown]}
               things={{ start: signedIn ? {} : undefined }}
               runs={{ noteChannel: () => setCreating(true) }}
             />

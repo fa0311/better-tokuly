@@ -4,8 +4,10 @@ import {
   type FeedEntry,
   type SlideLoad,
   StayMeter,
+  StayReports,
   shortSubject,
   soundTitle,
+  stayReport,
 } from "@tokuly/core/shorts";
 import { numbersHref } from "@tokuly/core/video/numbers";
 import { useEventListener } from "expo";
@@ -49,8 +51,11 @@ import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useRenditionLimit } from "#/lib/playback";
 import { useTheme } from "#/lib/theme";
-import { feedClient, reportStay, useNotInterested, useShortShareLink } from "./data";
+import { feedClient, useNotInterested, useShortShareLink } from "./data";
 import { RemixesSheet } from "./remixes-sheet";
+
+/** The stays on their way to the server (`StayReports` of `@tokuly/core/shorts`). */
+const stays = new StayReports();
 
 /** Two taps closer than this are a double tap. */
 const DOUBLE_TAP_MS = 280;
@@ -183,7 +188,7 @@ function Player({
     // The account watching is the one in use now, when the stay begins.
     const feed = feedClient();
     return () => {
-      reportStay(feed, short.id, source, stay.read(Date.now()));
+      stays.add(feed, stayReport(short, source, stay.read(Date.now())));
       meter.current = new StayMeter();
     };
   }, [playing, short.id, source]);

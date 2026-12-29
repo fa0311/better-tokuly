@@ -9,8 +9,9 @@ import { useIdentity, useNameOf } from "./held";
 import { type IdentityProps, profileHref } from "./identity";
 import { faceRadius, initialColors, initialOf } from "./tint";
 
-const PIXELS = { xs: 24, sm: 32, md: 44, lg: 64, xl: 96 } as const;
-export type FaceSize = keyof typeof PIXELS;
+/** How wide each size of face is, for what stands in a face's place (a group's emoji). */
+export const FACE_PIXELS = { xs: 24, sm: 32, md: 44, lg: 64, xl: 96 } as const;
+export type FaceSize = keyof typeof FACE_PIXELS;
 
 export interface UserFaceProps extends IdentityProps {
   size?: FaceSize;
@@ -106,7 +107,7 @@ function Picture({
 /** Two to four faces in the place of one: a group without a picture of its own. */
 export function FaceTiles({ people, size = "md" }: { people: IdentityProps[]; size?: FaceSize }) {
   const { colors } = useTheme();
-  const pixels = PIXELS[size];
+  const pixels = FACE_PIXELS[size];
   const half = (pixels - 1) / 2;
   // Two stand side by side; of three, the first takes the whole left half.
   const columns =
@@ -160,7 +161,7 @@ export function UserFace({
 }: UserFaceProps) {
   const nameOf = useNameOf();
   const identity = useIdentity(who);
-  const pixels = PIXELS[size];
+  const pixels = FACE_PIXELS[size];
   const face = (
     <View style={{ width: pixels, height: pixels }} testID={link ? undefined : testID}>
       <Picture

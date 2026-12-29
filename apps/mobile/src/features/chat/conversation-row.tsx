@@ -12,7 +12,8 @@ import { ArrowUpToLine, BellOff, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { type FaceSize, FaceTiles, UserFace, UserName } from "#/components/identity";
+import { FACE_PIXELS, type FaceSize, FaceTiles, UserFace, UserName } from "#/components/identity";
+import { faceRadius } from "#/components/identity/tint";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
@@ -23,8 +24,8 @@ import { useGoToChat, useIsBeside } from "./open-beside";
 import { listTime, previewText, useTitleOf } from "./text";
 
 /**
- * The face of a conversation: the other person, a group's icon, or the faces of its first members
- * when it has none (its name's initial while it has too few of them).
+ * The face of a conversation: the other person, a group's icon, else its emoji, or the faces of its first
+ * members when it has neither (its name's initial while it has too few of them).
  */
 export function ConversationAvatar({
   conversation,
@@ -37,6 +38,20 @@ export function ConversationAvatar({
 }) {
   const titleOf = useTitleOf();
   const who = useWho(conversation.id);
+  const { colors } = useTheme();
+  if (isGroup(conversation) && !conversation.icon?.url && conversation.emoji) {
+    const side = FACE_PIXELS[size];
+    return (
+      <View
+        className="items-center justify-center bg-surface-2"
+        style={{ width: side, height: side, borderRadius: faceRadius(side) }}
+      >
+        <Text allowFontScaling={false} style={{ fontSize: side * 0.55, color: colors.ink }}>
+          {conversation.emoji}
+        </Text>
+      </View>
+    );
+  }
   const faces = isGroup(conversation) && !conversation.icon?.url ? groupFaces(conversation) : [];
   if (faces.length > 0)
     return <FaceTiles people={faces.map((member) => ({ user: who(member) }))} size={size} />;

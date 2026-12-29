@@ -4,36 +4,7 @@
     "copies": {
       "announcements": ["safeHref"],
       "ask": ["EMPTY_EMOJI", "FOLDERS"],
-      "chat": [
-        "deliver",
-        "fetchConversation",
-        "keep",
-        "MEDIA_FILTER",
-        "MUTE_CHOICES",
-        "noteLive",
-        "storeRequest",
-        "translate",
-        "translationQuery",
-        "useAssistSettings",
-        "useCalled",
-        "useConversation",
-        "useConversationActions",
-        "useCountdown",
-        "useItem",
-        "useMembers",
-        "useOpened",
-        "usePovActions",
-        "usePresent",
-        "useSecretFile",
-        "useSecretPeople",
-        "useTitleOf",
-        "useTyping",
-        "useUnread",
-        "useUnreadOf",
-        "useWaitedFor",
-        "useWho",
-        "withPicture"
-      ],
+      "chat": ["deliver", "keep", "useItem", "useSecretFile", "withPicture"],
       "comments": ["STATUS_FILTERS", "useHeldCount"],
       "community": [
         "CommunityBackground",
@@ -98,7 +69,6 @@
         "useRequestList",
         "useStar"
       ],
-      "here": ["useHerePlace"],
       "lib": [
         "assetState",
         "copyAndSay",
@@ -117,74 +87,10 @@
         "useUploadState",
         "useWatchedAsset"
       ],
-      "live": [
-        "ACTION_KEYS",
-        "formatMoment",
-        "ICONS",
-        "Room",
-        "useFriendStreams",
-        "useLiveRoom",
-        "useWatchingReport"
-      ],
       "lookback": ["CLIENTS"],
-      "map": [
-        "clearHappenings",
-        "clients",
-        "clockAt",
-        "EchoWatch",
-        "findPostHere",
-        "FOG",
-        "ICONS",
-        "markOpened",
-        "QUICK",
-        "startMeet",
-        "UnseenSync",
-        "useEta",
-        "useFriendName",
-        "useGhostExpiryRefetch",
-        "useGhostSettings",
-        "useGiftChoice",
-        "useHappenings",
-        "useHappeningSources",
-        "useMapReads",
-        "useMapViews",
-        "usePostNow",
-        "useRecapNow",
-        "useStanding",
-        "useUndeliveredBody",
-        "wereOpened"
-      ],
       "media": ["aspectShape", "useLimitsText"],
       "miniapps": ["EMOJI", "localized"],
       "news": ["recordClick", "useFeedback"],
-      "notes": [
-        "deleteNote",
-        "EMPTY",
-        "FILTERS",
-        "linkText",
-        "noteAge",
-        "noteSubject",
-        "onTimelineHint",
-        "OWN",
-        "readCardAgain",
-        "SHARE_TARGET_KEYS",
-        "useActivityPreferences",
-        "useAntennaSummary",
-        "useAskBotAgain",
-        "useCountUp",
-        "useDeleteNote",
-        "useHashtagSearch",
-        "useHideRenotes",
-        "useLike",
-        "useNamed",
-        "useNoteAnalytics",
-        "useNoteRules",
-        "useQuotes",
-        "useRemoteFile",
-        "useRenote",
-        "useSetVisibility",
-        "useThread"
-      ],
       "notifications": ["useInbox", "useNow", "usePreferences"],
       "plans": [
         "FILTERS",
@@ -206,8 +112,6 @@
       "school": ["FILTERS", "PERIODS", "STYLE", "useAssignments", "useTerm"],
       "seams": ["forgetUser"],
       "search": ["useHistoryActions", "useInApp"],
-      "settings": ["changesOf", "useBirthdate", "useFormatDistance", "useOnTheMap"],
-      "shorts": ["reportStay", "useReport", "useShort", "useSound"],
       "spaces": [
         "newBurstNonce",
         "SpacesBackground",
@@ -223,24 +127,51 @@
         "useUserStories",
         "useWhole"
       ],
-      "video": [
-        "channelHandle",
-        "useChannelPage",
-        "useMyChannels",
-        "usePartyPreview",
-        "usePartyRoom",
-        "usePlaylistItems",
-        "useReplacedFile",
-        "useVideo"
-      ],
       "wallet": ["ACCOUNTS", "providerName", "useNow"]
+    }
+  },
+  {
+    "reason": "Hooks with nothing in them but their client's own around what packages/core does: its connection, its account, when its screen closes.",
+    "copies": {
+      "live": ["useLiveRoom"],
+      "video": ["usePartyRoom", "useReplacedFile"],
+      "notes": [
+        "onTimelineHint",
+        "useAskBotAgain",
+        "useCountUp",
+        "useDeleteNote",
+        "useHideRenotes",
+        "useLike",
+        "useRenote",
+        "useSetVisibility"
+      ],
+      "map": [
+        "clearHappenings",
+        "markOpened",
+        "startMeet",
+        "UnseenSync",
+        "useGhostExpiryRefetch",
+        "useHappenings",
+        "wereOpened"
+      ]
     }
   },
   {
     "reason": "Components: markup stays in each client. A rule inside one moves to packages/core as a function.",
     "copies": {
       "ask": ["AnswerShareSheet", "MutedWords", "PollsScreen", "SettingsScreen"],
-      "chat": ["AiMessageConsentSwitch", "ConversationDialogs", "DisappearingMark", "useSummary"],
+      "chat": [
+        "AiMessageConsentSwitch",
+        "AnonymousGroupSettings",
+        "ConversationDialogs",
+        "DisappearingMark",
+        "GroupInviteScreen",
+        "GroupSettings",
+        "NewTogetherGroup",
+        "Outside",
+        "useSummary",
+        "WhoComesIn"
+      ],
       "comments": ["AddWords"],
       "community": ["InvitesSection", "ThreadPoll"],
       "components": ["AdultsOnlySwitch", "HashtagLink", "RankingPicker", "SpanPicker"],
@@ -250,22 +181,27 @@
       "federation": ["MoveAway", "MoveHere"],
       "footprints": ["FootprintsBackground", "FootprintsLink", "FootprintStats"],
       "friends": ["FollowStats", "FollowSuggestions", "Reasons"],
+      "invites": ["LinkUses", "RoomInviteScreen"],
       "lib": ["tell"],
       "live": [
         "ChannelStreams",
         "ChatSettingsFields",
         "ClipEditorScreen",
         "Countdown",
+        "ICONS",
         "NoChannel",
         "RaidBanner",
         "ReceivedTab",
+        "Room",
         "StreamPoll"
       ],
       "lookback": ["Corner", "LookbackDayScreen", "Month", "NothingOf", "Part", "Summary"],
       "map": [
         "DayPlayer",
+        "EchoWatch",
         "GatheringActions",
         "GiftFields",
+        "ICONS",
         "MeetBar",
         "PlanTrips",
         "Played",
@@ -280,7 +216,7 @@
       "miniapps": ["PaymentSheet"],
       "moments": ["GroupVlogs", "MomentActions", "MomentsRecap"],
       "news": ["Group", "PublishedAt"],
-      "notes": ["NamedPeople", "RecapHighlights"],
+      "notes": ["MyLists", "NamedPeople", "PagedLists", "ProfileLists", "RecapHighlights"],
       "places": ["PlaceActions", "PlaceEngagement"],
       "plans": ["Actions", "Days", "InCommunity", "PlanActions", "RsvpCard", "usePlanRuns"],
       "polls": ["PollCard"],
@@ -317,30 +253,41 @@
     }
   },
   {
-    "reason": "A client's way into core's voice session (#3168): it hands over its own account, device, permissions and words.",
+    "reason": "Hooks that only hand a rule, a query, a store or a clock to React, which packages/core does not know: what they go by is there.",
     "copies": {
-      "chat": ["enter", "joinCall", "startCall"],
-      "spaces": ["enterHangout", "enterSpace", "intoSpace", "roleChanged"],
-      "voice": ["flipCamera", "trackOf", "useVoices"]
+      "chat": [
+        "useAssistSettings",
+        "useCalled",
+        "useConversation",
+        "useConversationActions",
+        "useCountdown",
+        "useLive",
+        "useMembers",
+        "useOpened",
+        "usePovActions",
+        "usePresent",
+        "useSecretPeople",
+        "useTitleOf",
+        "useTyping",
+        "useUnread",
+        "useUnreadOf",
+        "useWaitedFor",
+        "useWho"
+      ]
     }
   },
   {
-    "reason": "Changing with groups and their rooms (#3201).",
+    "reason": "A client's way into core's voice session (#3168): it hands over its own account, device, permissions and words.",
     "copies": {
-      "chat": ["AnonymousGroupSettings", "GroupInviteScreen", "WhoComesIn"],
-      "invites": ["LinkUses", "RoomInviteScreen"]
+      "chat": ["enter", "joinCall", "startCall", "useEnter"],
+      "spaces": ["enterHangout", "enterSpace", "intoSpace", "roleChanged"],
+      "voice": ["flipCamera", "trackOf", "useVoices"]
     }
   },
   {
     "reason": "Changing with the one row and the kit of a page (#3191).",
     "copies": {
       "components": ["Gone", "NotRead", "ProfileCounts", "ProfileTabs"]
-    }
-  },
-  {
-    "reason": "Changing with one word for one thing (#3194).",
-    "copies": {
-      "notes": ["MyLists", "PagedLists", "ProfileLists"]
     }
   },
   {
@@ -352,7 +299,34 @@
   {
     "reason": "A hook with nothing in it but the client's own queries and clients: what it makes of them is in packages/core.",
     "copies": {
-      "spaces": ["useHangout", "useHangoutCalls"]
+      "spaces": ["useGroupCalls"],
+      "notes": [
+        "useActivityPreferences",
+        "useHashtagSearch",
+        "useNamed",
+        "useNoteAnalytics",
+        "useNoteRules",
+        "useQuotes",
+        "useRemoteFile",
+        "useThread"
+      ],
+      "here": ["useHerePlace"],
+      "settings": ["useFormatDistance", "useOnTheMap"],
+      "map": [
+        "clients",
+        "findPostHere",
+        "useEta",
+        "useFriendName",
+        "useGhostSettings",
+        "useGiftChoice",
+        "useHappeningSources",
+        "useMapReads",
+        "useMapViews",
+        "usePostNow",
+        "useRecapNow",
+        "useStanding",
+        "useUndeliveredBody"
+      ]
     }
   }
 ]

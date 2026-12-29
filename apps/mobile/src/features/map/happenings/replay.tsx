@@ -1,7 +1,7 @@
 import { Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
-import { zonedDate } from "@tokuly/core/format";
+import { formatDate, zonedDate } from "@tokuly/core/format";
 import {
   dayQuery,
   type HappeningDay,
@@ -30,7 +30,7 @@ import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
 import { useFriendsById } from "../data";
-import { clockAt, DayPlayer } from "../day-player";
+import { DayPlayer } from "../day-player";
 import { TravellerPin } from "../friend-pin";
 import { replayDay, useReplay } from "../replay-store";
 import { MapStateBar } from "../state-bar";
@@ -200,7 +200,9 @@ function ReplayBar({
       phase={note ?? "ready"}
       note={
         note &&
-        t(`replay.note.${note}`, { time: clockAt(listed?.since ?? span.from, zone, i18n.language) })
+        t(`replay.note.${note}`, {
+          time: formatDate(i18n.language, listed?.since ?? span.from, "time", zone),
+        })
       }
       failed={failed}
       onHeight={onHeight}

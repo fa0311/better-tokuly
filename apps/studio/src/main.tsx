@@ -1,5 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { pageOwner, retryDelay, shouldRetry, WriteClient } from "@tokuly/core/query";
+import {
+  pageOwner,
+  rereadWhenBack,
+  retryDelay,
+  shouldRetry,
+  WriteClient,
+} from "@tokuly/core/query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
@@ -23,6 +29,8 @@ function accountNow(): string | null | undefined {
 const queryClient = new WriteClient(() => pageOwner(accountNow), {
   defaultOptions: { queries: { retry: shouldRetry, retryDelay, refetchOnWindowFocus: false } },
 });
+
+rereadWhenBack(queryClient, api.reach);
 
 // Another account (or a sign-out elsewhere) makes everything held here stale: start over.
 api.session.onAccountChange(() => window.location.reload());

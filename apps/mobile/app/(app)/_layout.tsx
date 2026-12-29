@@ -1,6 +1,7 @@
 import { Redirect, useUnstableGlobalHref } from "expo-router";
 import { useEffect } from "react";
 import { ConfirmHost } from "#/components/confirm";
+import { CreateHost } from "#/features/create/create-sheet";
 import { PageStack } from "#/features/navigation/page-stack";
 import { useTabsUnder } from "#/features/navigation/tabs-under";
 import { routeFor, usePendingLink } from "#/features/session/routing";
@@ -60,6 +61,8 @@ function SignedIn() {
           <TermsGate>
             <FirstRunGate>
               <PageStack first="(pages)" covering />
+              {/* Over the screens that cover the tab bar too: a group's page starts things. */}
+              <CreateHost />
             </FirstRunGate>
           </TermsGate>
         </BirthdateGate>

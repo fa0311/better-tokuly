@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, type media, type notes, toMillis } from "@tokuly/api";
+import { noteSubject } from "@tokuly/core/notes";
 import { EyeOff, MapPin, Pin, Play, Repeat2 } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
@@ -26,7 +27,7 @@ import { readCardAgain, useIsDeleted } from "./api";
 import { BotAnswer } from "./bot-answer";
 import { ChannelChip } from "./channels-chip";
 import { attachmentImage, ImageGrid, isVideo, NoteVideo } from "./media";
-import { NoteActions, NoteMenu, noteSubject } from "./note-actions";
+import { NoteActions, NoteMenu } from "./note-actions";
 import { NotePoll } from "./poll";
 import { NoteRichText } from "./rich-text";
 import { noteAge, noteDateTime, useClock } from "./time";
@@ -124,7 +125,7 @@ export function NoteCard({
       title={noteDateTime(posted, i18n.language)}
     >
       <time dateTime={new Date(posted).toISOString()}>
-        {focus ? noteDateTime(posted, i18n.language) : noteAge(posted, i18n.language)}
+        {focus ? noteDateTime(posted, i18n.language) : noteAge(posted)}
       </time>
     </Link>
   );
@@ -385,7 +386,7 @@ function EmbeddedMedia({ attachments, mine }: { attachments: media.Attachment[];
 
 /** The note a quote note shows underneath its own text. */
 export function QuoteEmbed({ quote, className }: { quote: notes.QuotedNote; className?: string }) {
-  const { t, i18n } = useTranslation("notes");
+  const { t } = useTranslation("notes");
   const navigate = useColumnNavigate();
   const deleted = useIsDeleted(quote.noteId);
   const note = quote.note;
@@ -426,7 +427,7 @@ export function QuoteEmbed({ quote, className }: { quote: notes.QuotedNote; clas
         <UserName user={note.author} link={false} className="text-sm font-black" />
         <UserHandle user={note.author} className="text-xs text-ink-faint" />
         <span className="shrink-0 text-xs text-ink-faint">
-          · {noteAge(toMillis(note.createdAt), i18n.language)}
+          · {noteAge(toMillis(note.createdAt))}
         </span>
       </div>
       <NoteBody note={note} embedded />

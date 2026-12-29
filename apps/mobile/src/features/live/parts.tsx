@@ -1,6 +1,6 @@
 import { live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import { durationClock, formatNearDate } from "@tokuly/core/format";
+import { DEFAULT_TIME_ZONE, durationClock, formatMoment } from "@tokuly/core/format";
 import { countdownParts } from "@tokuly/core/live";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -8,7 +8,7 @@ import { Eye, Radio } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName } from "#/components/identity";
-import { accountTimeZone } from "#/features/session/store";
+import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { pictureUrl } from "#/lib/picture";
 
@@ -19,9 +19,11 @@ export function clock(totalSeconds: number): string {
   return durationClock(totalSeconds);
 }
 
-/** A moment as people read it, on the account's clock: `11/23(月) 21:00`, with its year in another one. */
-export function formatMoment(ms: number, language: string): string {
-  return formatNearDate(language, ms, "dayNumericWeekdayTime", { zone: accountTimeZone() });
+/** Moments on the account's clock, as people read them: `11/23(月) 21:00`. */
+export function useFormatMoment(): (ms: number) => string {
+  const { i18n } = useTranslation();
+  const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
+  return (ms) => formatMoment(ms, i18n.language, zone);
 }
 
 /** A stream's picture, or `undefined` when the streamer chose none. */
