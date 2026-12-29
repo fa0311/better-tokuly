@@ -146,7 +146,7 @@ export function PartyRoomView({
     if (!canControl || !mine || room.latest.current.exit) return;
     if (!differsFromShared(room.latest.current.playback, mine, serverNow(), duration)) return;
     pending.current += 1;
-    room
+    room.seat
       .setPlayback({
         playing: !mine.paused,
         positionSeconds: Math.min(mine.positionSeconds, Math.max(0, duration - 0.1)),
@@ -171,12 +171,12 @@ export function PartyRoomView({
       partyClient().updateParty({ partyId: party.id, allowGuests }),
     onSuccess: (_response, allowGuests) => {
       say(VIDEO_ANSWERS, allowGuests ? "party.guestsOn" : "party.guestsOff");
-      void room.reload();
+      void room.seat.reload();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "video" })),
   });
   const leave = async () => {
-    await room.leave();
+    await room.seat.leave();
     onLeft();
   };
 
@@ -390,7 +390,7 @@ export function PartyRoomView({
           open={changing}
           onOpenChange={setChanging}
           party={party}
-          onChanged={() => void room.reload()}
+          onChanged={() => void room.seat.reload()}
         />
       )}
       <ConfirmDialog

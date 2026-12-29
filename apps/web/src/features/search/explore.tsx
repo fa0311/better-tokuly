@@ -3,9 +3,9 @@ import { Link } from "@tanstack/react-router";
 import { identity, notes, social, stamp } from "@tokuly/api";
 import { friendKeys } from "@tokuly/core/friends";
 import { ChevronRight, Hash, Smile, Users } from "lucide-react";
-import type { ReactNode } from "react";
 import { UserLink, UserName, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Block } from "#/components/ui/block";
 import { Coins } from "#/components/ui/coins";
 import { FriendButton } from "#/features/friends";
 import { FreshNews } from "#/features/news";
@@ -42,31 +42,6 @@ export function Explore() {
   );
 }
 
-function Block({
-  title,
-  icon,
-  more,
-  children,
-}: {
-  title: string;
-  icon: ReactNode;
-  more?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-label={title}>
-      <header className="mb-2 flex items-center gap-2 px-1">
-        <h2 className="flex min-w-0 flex-1 items-center gap-2 text-lg font-black">
-          {icon}
-          <span className="truncate">{title}</span>
-        </h2>
-        {more}
-      </header>
-      {children}
-    </section>
-  );
-}
-
 /** Hashtags many people are using in notes right now. */
 function TrendingHashtags() {
   const { t } = useTranslation("search");
@@ -82,7 +57,7 @@ function TrendingHashtags() {
   );
   if (hashtags.length === 0) return null;
   return (
-    <Block title={t("explore.hashtags")} icon={<Hash className="size-5 shrink-0 text-ink-soft" />}>
+    <Block title={t("explore.hashtags")} icon={<Hash className="text-ink-soft" />}>
       <ul className="flex flex-wrap gap-2">
         {hashtags.map((hashtag) => (
           <li key={hashtag.tag} className="max-w-full">
@@ -121,8 +96,8 @@ function PeopleYouMayKnow() {
   return (
     <Block
       title={t("explore.people")}
-      icon={<Users className="size-5 shrink-0 text-ink-soft" />}
-      more={
+      icon={<Users className="text-ink-soft" />}
+      action={
         <Link
           to="/friends"
           search={{ tab: "find" }}
@@ -190,8 +165,8 @@ function PopularPacks() {
   return (
     <Block
       title={t("explore.packs")}
-      icon={<Smile className="size-5 shrink-0 text-ink-soft" />}
-      more={
+      icon={<Smile className="text-ink-soft" />}
+      action={
         <Link
           to="/stamps"
           className="inline-flex shrink-0 items-center text-sm font-bold text-brand hover:underline"

@@ -278,6 +278,48 @@ test("a bump from a friend's sheet sends a fresh fix and bumps a friend shaking 
   await page.context().close();
 });
 
+test("a bump from a friend's profile is answered on that page", async ({
+  browser,
+  baseURL,
+  request,
+}) => {
+  const spot = somewhere();
+  const [me, aoi] = [
+    await createSharingAccount(request, "Me"),
+    await createSharingAccount(request, "Aoi"),
+  ];
+  await befriend(request, me, aoi);
+  await report(request, aoi, {
+    position: spot,
+    accuracyMeters: 10,
+    recordedAt: new Date().toISOString(),
+  });
+  const page = await pageAt(browser, baseURL, me, spot);
+  await shareHere(page);
+  await page.goto(`/u/${aoi.handle}`);
+  await page.getByTestId("profile-more").click();
+  await page.getByRole("menuitem", { name: "バンプ" }).click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await rpc<{ bumps?: unknown[] }>(
+            request,
+            "tokuly.social.v1.InteractionService/Bump",
+            { location: spot, accuracyMeters: 10, intensity: 1.5 },
+            aoi,
+          )
+        ).bumps?.length ?? 0,
+      { intervals: [400] },
+    )
+    .toBe(1);
+  await expect(
+    page.locator("[data-sonner-toast]", { hasText: `${aoi.displayName}とバンプ！` }),
+  ).toHaveCount(1);
+  await expect(page).toHaveURL(new RegExp(`/u/${aoi.handle}`));
+  await page.context().close();
+});
+
 test("approximate location is called out before asking the server", async ({
   browser,
   baseURL,

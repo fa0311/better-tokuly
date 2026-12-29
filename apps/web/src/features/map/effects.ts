@@ -1,6 +1,9 @@
-import type { MapEffect } from "@tokuly/core/map";
+import { effectHub } from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
+import { nameAsGiven } from "#/components/identity";
 import { dopamineFactor } from "#/lib/appearance";
 import { useMediaQuery } from "#/lib/media-query";
+import { say } from "#/lib/say";
 import { useHappenings } from "./happenings-store";
 import { isReplaying } from "./replay-store";
 
@@ -17,18 +20,8 @@ export function useMotion(): number {
   return reduced || calm ? 0 : dopamineFactor();
 }
 
-/**
- * What happens on the map for a moment (`@tokuly/core/map`): whoever learns of it (the realtime
- * sync, a button) emits it, and the effects layer on the map plays it.
- */
-type Listener = (effect: MapEffect) => void;
-const listeners = new Set<Listener>();
-
-export function emitEffect(effect: MapEffect): void {
-  for (const listener of listeners) listener(effect);
-}
-
-export function onEffect(listener: Listener): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+/** What happens on the map for a moment (`effectHub` of `@tokuly/core/map`). */
+export const { emitEffect, onEffect, sayEffect } = effectHub(
+  (user) => nameAsGiven({ user }),
+  (line, values) => say(MAP_ANSWERS, line, values),
+);

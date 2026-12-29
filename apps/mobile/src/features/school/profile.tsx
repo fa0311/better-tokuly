@@ -31,6 +31,7 @@ function SchoolCards({ profile, user, isSelf }: ProfileSectionProps) {
         const studying = card.kind === "school.studying";
         const leads = Boolean(card.path) && (isSelf || !studying || Boolean(card.data.room_id));
         return (
+          // Drawn by hand: a card of a profile, in the colour of what it tells
           <View
             key={card.kind}
             className={`min-h-14 flex-row items-center gap-3 rounded-2xl px-4 py-2.5 ${style?.className}`}

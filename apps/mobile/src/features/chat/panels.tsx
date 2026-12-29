@@ -1,7 +1,14 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, media, toMillis } from "@tokuly/api";
-import { chatKeys, groupAsSender, isPassing, viewerIdIn, whoById } from "@tokuly/core/chat";
+import {
+  chatKeys,
+  groupAsSender,
+  isPassing,
+  pinnedQuery,
+  viewerIdIn,
+  whoById,
+} from "@tokuly/core/chat";
 import { MEDIA_TABS, type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
 import { Image } from "expo-image";
 import { FileText, Mic, PinOff, Play } from "lucide-react-native";
@@ -116,16 +123,7 @@ export function ChatPinsScreen({ conversationId }: { conversationId: string }) {
   const myId = viewerIdIn(conversation.data, accountId);
   const open = useOpenInChat(conversationId);
   const accepted = conversation.data?.viewer?.requestState === chat.RequestState.ACCEPTED;
-  const pinned = useInfiniteQuery({
-    queryKey: chatKeys.pinned(conversationId),
-    queryFn: ({ pageParam, signal }) =>
-      messageClient().listPinnedMessages(
-        { conversationId, page: { cursor: pageParam, limit: 30 } },
-        { signal },
-      ),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  const pinned = useInfiniteQuery(pinnedQuery(messageClient, conversationId));
   const messages = pinned.data?.pages.flatMap((page) => page.messages) ?? [];
   const unpin = (message: chat.Message) =>
     asAccount(() => pinMessage(queryClient, message, false)).catch((error) =>

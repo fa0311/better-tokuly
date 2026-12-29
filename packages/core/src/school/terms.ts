@@ -112,3 +112,11 @@ export function termFields(draft: TermDraft, periods: PeriodDraft[]) {
     observePublicHolidays: draft.holidays,
   };
 }
+
+/** The term a page of the timetable is about: the one asked for, or else the current one, or any. */
+export function termToShow<Term extends Pick<school.Term, "id" | "current">>(
+  terms: readonly Term[],
+  asked?: string,
+): Term | undefined {
+  return terms.find(({ id }) => id === asked) ?? terms.find(({ current }) => current) ?? terms[0];
+}

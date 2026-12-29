@@ -19,6 +19,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Skeleton } from "#/components/page";
+import { Row, Section } from "#/components/row";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -91,9 +92,10 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
       onConfirm: () => remove.mutate(),
     });
   return (
+    // Drawn by hand: a line of a list with its box to tick before the words
     <View
       testID={`assignment-${assignment.id}`}
-      className={`flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5 ${remove.isPending ? "opacity-50" : ""}`}
+      className={`flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3 ${remove.isPending ? "opacity-50" : ""}`}
     >
       <Pressable
         testID={`assignment-done-${assignment.id}`}
@@ -206,44 +208,40 @@ export function DueList({ limit }: { limit?: number }) {
     );
   return (
     <View testID="school-due" className="gap-1.5">
-      {items.slice(0, limit).map((item) =>
-        item.assignment ? (
-          <AssignmentRow key={item.assignment.id} assignment={item.assignment} />
-        ) : (
-          <Pressable
-            key={item.exam.id}
-            testID={`due-exam-${item.exam.id}`}
-            accessibilityRole="link"
-            onPress={() =>
-              router.push({ pathname: "/school/exam", params: { examId: item.exam.id } })
-            }
-            className="flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5 active:bg-surface-3"
-          >
-            <View
-              className="size-8 items-center justify-center rounded-full border-2 bg-sun"
-              style={{ borderColor: colors.ink }}
-            >
-              <Text>📝</Text>
-            </View>
-            <View className="flex-1">
-              <Text numberOfLines={1} className="font-bold text-ink">
-                {item.exam.name}
-              </Text>
-              <Text className="text-xs font-bold text-ink-soft">
-                {dayLabel(item.exam.startDate, i18n.language)}
-                {item.exam.endDate && item.exam.endDate !== item.exam.startDate
-                  ? ` 〜 ${dayLabel(item.exam.endDate, i18n.language)}`
-                  : ""}
-              </Text>
-            </View>
-            <Text
-              className={`overflow-hidden rounded-full px-2.5 py-1 text-xs font-black ${item.exam.status === school.ExamStatus.ONGOING ? "bg-live text-white" : "bg-ink text-surface"}`}
-            >
-              {examCountdown(i18n, item.exam)}
-            </Text>
-          </Pressable>
-        ),
-      )}
+      <Section>
+        {items.slice(0, limit).map((item) =>
+          item.assignment ? (
+            <AssignmentRow key={item.assignment.id} assignment={item.assignment} />
+          ) : (
+            <Row
+              key={item.exam.id}
+              testID={`due-exam-${item.exam.id}`}
+              link={{ pathname: "/school/exam", params: { examId: item.exam.id } }}
+              leading={
+                <View
+                  className="size-8 items-center justify-center rounded-full border-2 bg-sun"
+                  style={{ borderColor: colors.ink }}
+                >
+                  <Text>📝</Text>
+                </View>
+              }
+              title={item.exam.name}
+              note={
+                item.exam.endDate && item.exam.endDate !== item.exam.startDate
+                  ? `${dayLabel(item.exam.startDate, i18n.language)} 〜 ${dayLabel(item.exam.endDate, i18n.language)}`
+                  : dayLabel(item.exam.startDate, i18n.language)
+              }
+              trailing={
+                <Text
+                  className={`overflow-hidden rounded-full px-2.5 py-1 text-xs font-black ${item.exam.status === school.ExamStatus.ONGOING ? "bg-live text-white" : "bg-ink text-surface"}`}
+                >
+                  {examCountdown(i18n, item.exam)}
+                </Text>
+              }
+            />
+          ),
+        )}
+      </Section>
       {leftOut && leftOut.count > 0 && (
         <Pressable
           accessibilityRole="link"

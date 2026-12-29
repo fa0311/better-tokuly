@@ -9,7 +9,8 @@ export const Route = createFileRoute("/_app/studio/analytics")({
 });
 
 function NumbersPage() {
-  const search = Route.useSearch();
+  // The router keeps what an address says and `parseNumbers` does not know (`?kind=` of nothing).
+  const search = parseNumbers({ ...Route.useSearch() });
   const navigate = Route.useNavigate();
   return (
     <NumbersScreen

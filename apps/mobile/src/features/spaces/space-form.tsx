@@ -164,32 +164,6 @@ export function SpaceFields({
     <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
       {space && <Text className="text-xl font-black text-ink">{t("form.editTitle")}</Text>}
       <SentFields sending={submitting}>
-        {!space && (
-          <form.AppField name="mode">
-            {(field) => (
-              <View className="flex-row gap-2">
-                {(["now", "later"] as const).map((choice) => {
-                  const chosen = mode === choice;
-                  return (
-                    <Pressable
-                      key={choice}
-                      testID={`space-form-${choice}`}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: chosen }}
-                      onPress={() => field.handleChange(choice)}
-                      className={`flex-1 rounded-2xl px-3 py-3 ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
-                      style={chosen ? sticker(colors, "sm") : undefined}
-                    >
-                      <Text className="text-center text-sm font-black text-ink">
-                        {t(`form.${choice}`)}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            )}
-          </form.AppField>
-        )}
         <form.AppField
           name="title"
           validators={{ onChange: spaceTitleRule(config?.maxTitleLength || undefined) }}
@@ -241,6 +215,32 @@ export function SpaceFields({
             />
           )}
         </form.AppField>
+        {!space && (
+          <form.AppField name="mode">
+            {(field) => (
+              <View className="flex-row gap-2">
+                {(["now", "later"] as const).map((choice) => {
+                  const chosen = mode === choice;
+                  return (
+                    <Pressable
+                      key={choice}
+                      testID={`space-form-${choice}`}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: chosen }}
+                      onPress={() => field.handleChange(choice)}
+                      className={`flex-1 rounded-2xl px-3 py-3 ${chosen ? "bg-brand-soft" : "bg-surface-2"}`}
+                      style={chosen ? sticker(colors, "sm") : undefined}
+                    >
+                      <Text className="text-center text-sm font-black text-ink">
+                        {t(`form.${choice}`)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </form.AppField>
+        )}
         {ahead && mode === "later" && (
           <form.AppField
             name="date"

@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { UserRow, useNameOf } from "#/components/identity";
+import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -49,7 +50,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { roomClient, toastError } from "./api";
-import { Block, SchoolPage, SubjectPill, useNow } from "./parts";
+import { SchoolPage, SubjectPill, useNow } from "./parts";
 import { RoomDialog } from "./room-form";
 import { setActiveSession, useActiveSession } from "./session-store";
 import { SubjectSelect } from "./subject-select";
@@ -463,7 +464,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
           )}
         </section>
 
-        <Block title={t("rooms.members", { count: room.memberCount })} className="mt-0">
+        <Block title={t("rooms.members", { count: room.memberCount })}>
           {room.members.length === 0 ? (
             <p className="rounded-card bg-surface-2 px-4 py-5 text-center text-sm font-bold text-ink-soft">
               {t("rooms.nobodyHere")}

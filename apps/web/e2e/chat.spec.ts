@@ -660,10 +660,12 @@ test("a message that could not be sent stays with a way to try again", async ({
   const { conversationId } = await withFriend(request, me);
   await openConversation(page, conversationId);
 
-  // The server is out of reach for the first attempt.
+  // The server refuses the first attempt.
   let failing = true;
   await page.route("**/api/tokuly.chat.v1.MessageService/SendMessage", (route) =>
-    failing ? route.abort("connectionfailed") : route.continue(),
+    failing
+      ? route.fulfill({ status: 403, json: { code: "permission_denied", message: "no" } })
+      : route.continue(),
   );
   await send(page, "とどけ〜");
   const message = bubble(page, "とどけ〜");
@@ -673,6 +675,42 @@ test("a message that could not be sent stays with a way to try again", async ({
   await message.getByRole("button", { name: "もう一度送る" }).click();
   await expect(message).not.toHaveAttribute("data-pending", /.+/);
   await expect(page.getByTestId("message").filter({ hasText: "とどけ〜" })).toHaveCount(1);
+});
+
+test("a message written without a network goes out by itself once it is back", async ({
+  page,
+  context,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  await openConversation(page, conversationId);
+
+  await context.setOffline(true);
+  await send(page, "トンネルの中！");
+  await send(page, "もうすぐ出るよ");
+  const first = bubble(page, "トンネルの中！");
+  await expect(first.getByTestId("message-waiting")).toBeVisible();
+  await expect(first).toHaveAttribute("data-pending", "waiting");
+
+  await context.setOffline(false);
+  for (const text of ["トンネルの中！", "もうすぐ出るよ"]) {
+    await expect(bubble(page, text)).not.toHaveAttribute("data-pending", /.+/);
+    await expect(page.getByTestId("message").filter({ hasText: text })).toHaveCount(1);
+  }
+  // In the order they were written, for the other one as well.
+  const { messages } = await rpc<{ messages: { text?: string; seq: string }[] }>(
+    request,
+    "tokuly.chat.v1.MessageService/ListMessages",
+    { conversationId },
+    friend,
+  );
+  expect(
+    messages
+      .toSorted((a, b) => Number(a.seq) - Number(b.seq))
+      .map(({ text }) => text)
+      .filter(Boolean),
+  ).toEqual(["トンネルの中！", "もうすぐ出るよ"]);
 });
 
 test("a pinned message is kept at the top and found again; search finds old messages", async ({
@@ -2164,7 +2202,7 @@ for (const blocked of [false, true])
       route.abort("connectionfailed"),
     );
     await send(page, "これは届かない");
-    await expect(bubble(page, "これは届かない")).toHaveAttribute("data-pending", "failed");
+    await expect(bubble(page, "これは届かない").getByTestId("message-waiting")).toBeVisible();
     await composer(page).fill("ひみつの下書き");
     await page.waitForTimeout(700);
     await page.unroute("**/api/tokuly.chat.v1.MessageService/SendMessage");

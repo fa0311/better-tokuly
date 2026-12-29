@@ -103,7 +103,7 @@ export function PartyRoomView({
     router.replace(shortId ? `/watch/${shortId}` : "/watch");
   };
   const leave = async () => {
-    await room.leave();
+    await room.seat.leave();
     toVideo();
   };
   const end = async () => {
@@ -117,7 +117,7 @@ export function PartyRoomView({
     try {
       await room.client.updateParty({ partyId: party.id, allowGuests });
       say(VIDEO_ANSWERS, allowGuests ? "party.guestsOn" : "party.guestsOff");
-      void room.reload();
+      void room.seat.reload();
     } catch (error) {
       alertError(error);
     }
@@ -280,7 +280,7 @@ export function PartyRoomView({
           visible={changing}
           onClose={() => setChanging(false)}
           room={room}
-          onChanged={() => void room.reload()}
+          onChanged={() => void room.seat.reload()}
         />
       )}
     </SafeAreaView>
@@ -402,7 +402,7 @@ function PartyPlayer({
       : shared.playing === mineNow.paused || Math.abs(mineNow.rate - (shared.rate || 1)) > 0.001;
     if (!differs) return;
     pending.current += 1;
-    room
+    room.seat
       .setPlayback({
         playing: !mineNow.paused,
         positionSeconds: Math.min(mineNow.positionSeconds, Math.max(0, duration - 0.1)),
