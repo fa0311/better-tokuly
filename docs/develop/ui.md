@@ -1227,3 +1227,11 @@ and its loading, empty, failed and offline states. What the web says in a dialog
 screen of its own, but no row of the app names the web as the place where a thing is done. What stays on the web
 is the short list of [`product.md`](../product.md#web-only). A page that gains something gains it in both apps in the
 same change.
+
+**The system's bars of the app are in the theme of the app**, also when the theme changes while it is open. Both are
+said once, in `app/_layout.tsx`: `StatusBar` (`expo-status-bar`) and `NavigationBar` (`expo-navigation-bar`: the bar with
+the three buttons, which Android draws on a ground of its own). A sheet and a full-screen modal, windows of their own on
+Android, take them over. Android 11 to 14 heeds only one of two ways to say it once that way was used, so
+the two libraries that used the other are patched to use the same as React Native
+(`patches/react-native-keyboard-controller@*.patch`, `patches/expo-navigation-bar@*.patch`): without it a bar stays in
+the theme the app started in.
