@@ -1,10 +1,18 @@
 import { chat, toMillis } from "@tokuly/api";
-import { isGroup, isMuted, isSecret, isUnread, peerOf, viewerIdIn } from "@tokuly/core/chat";
+import {
+  groupFaces,
+  isGroup,
+  isMuted,
+  isSecret,
+  isUnread,
+  peerOf,
+  viewerIdIn,
+} from "@tokuly/core/chat";
 import { ArrowUpToLine, BellOff, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { type FaceSize, UserFace, UserName } from "#/components/identity";
+import { type FaceSize, FaceTiles, UserFace, UserName } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
@@ -14,7 +22,10 @@ import { useNamedLink } from "./named-link";
 import { useGoToChat, useIsBeside } from "./open-beside";
 import { listTime, previewText, useTitleOf } from "./text";
 
-/** The face of a conversation: the other person, or the group's icon (its name's initial without one). */
+/**
+ * The face of a conversation: the other person, a group's icon, or the faces of its first members
+ * when it has none (its name's initial while it has too few of them).
+ */
 export function ConversationAvatar({
   conversation,
   myId,
@@ -25,6 +36,10 @@ export function ConversationAvatar({
   size?: FaceSize;
 }) {
   const titleOf = useTitleOf();
+  const who = useWho(conversation.id);
+  const faces = isGroup(conversation) && !conversation.icon?.url ? groupFaces(conversation) : [];
+  if (faces.length > 0)
+    return <FaceTiles people={faces.map((member) => ({ user: who(member) }))} size={size} />;
   const user = isGroup(conversation)
     ? {
         id: conversation.id,

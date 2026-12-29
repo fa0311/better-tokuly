@@ -9,7 +9,7 @@ import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { onDemand } from "#/components/on-demand";
-import { announcementId, dismissAnnounced, noteAnnounced } from "#/lib/announced";
+import { announcementId, dismissAnnounced, isSaidHere, noteAnnounced } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { loadNow } from "#/lib/load-module";
@@ -273,7 +273,7 @@ const CELEBRATED_BY_ITS_AREA = new Set(["quest.badge"]);
  * Whether a new notification deserves a toast: not when its producer asked
  * for no push (`silent`), not while the inbox itself is on screen (the entry
  * appears there), not for something already read on another device, not
- * while nobody is looking (push covers that), and not when its area says it itself.
+ * while nobody is looking (push covers that), and not when its area or the open page says it itself.
  */
 export function shouldAnnounce(
   received: notify.NotificationReceived,
@@ -283,6 +283,7 @@ export function shouldAnnounce(
   const entry = received.notification;
   if (received.silent || !entry || entry.read || !visible) return false;
   if (CELEBRATED_BY_ITS_AREA.has(entry.kind)) return false;
+  if (isSaidHere(entry.kind)) return false;
   return pathname.replace(/\/+$/, "") !== INBOX_PATH;
 }
 
