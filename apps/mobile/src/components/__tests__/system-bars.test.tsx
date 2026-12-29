@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react-native";
 import { NavigationContext } from "expo-router/react-navigation";
 import type { ComponentProps, ReactNode } from "react";
 import { Text, View } from "react-native";
-import { useChosenScheme } from "#/lib/theme";
+import { useAccountLook } from "#/lib/theme";
 import { FullScreenModal } from "../full-screen-modal";
 import { DarkStage } from "../stage";
 import { SystemBars } from "../system-bars";
@@ -55,7 +55,7 @@ const app = (page: ReactNode) => (
   </>
 );
 
-beforeEach(() => useChosenScheme.setState({ scheme: "light" }));
+beforeEach(() => useAccountLook.setState({ scheme: "light" }));
 
 describe("the system's bars", () => {
   it("are the theme's, and light on what is dark for as long as it is there", async () => {
@@ -63,9 +63,9 @@ describe("the system's bars", () => {
     expect(bars()).toEqual(["dark", "dark"]);
     await rerender(app(<DarkStage>{null}</DarkStage>));
     expect(bars()).toEqual(["light", "light"]);
-    await act(async () => useChosenScheme.setState({ scheme: "dark" }));
+    await act(async () => useAccountLook.setState({ scheme: "dark" }));
     expect(bars()).toEqual(["light", "light"]);
-    await act(async () => useChosenScheme.setState({ scheme: "light" }));
+    await act(async () => useAccountLook.setState({ scheme: "light" }));
     expect(bars()).toEqual(["light", "light"]);
     await rerender(app(<Text>ノート</Text>));
     expect(bars()).toEqual(["dark", "dark"]);
