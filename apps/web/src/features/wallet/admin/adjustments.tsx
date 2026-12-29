@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { uniqueById, walletKeys } from "@tokuly/core/wallet";
 import { useHandleOf } from "#/components/identity";
 import { Coins } from "#/components/ui/coins";
@@ -83,10 +84,7 @@ export function AdjustmentRows({
         {adjustments.map((adjustment) => (
           <li key={adjustment.id} className={RECORD_ROW} style={{ gridTemplateColumns: columns }}>
             <Cell label={t("staff.adjustments.when")}>
-              {toDate(adjustment.createdAt)?.toLocaleString(i18n.language, {
-                dateStyle: "short",
-                timeStyle: "short",
-              })}
+              {formatDate(i18n.language, toDate(adjustment.createdAt), "dateTimeShort")}
             </Cell>
             {showUser && (
               <Cell label={t("staff.adjustments.user")}>

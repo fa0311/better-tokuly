@@ -1,4 +1,5 @@
 import { live } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { pollShares, tierByLevel } from "@tokuly/core/live";
 import { useNameOf, useNewest } from "#/components/identity";
 import { EmojiText } from "#/features/emoji";
@@ -69,7 +70,7 @@ export function ChatBoxWidget({
                 <span className="chat-gift-amount">
                   {t("overlay.coins", {
                     count: Number(message.gift?.coins ?? 0n),
-                    coins: Number(message.gift?.coins ?? 0n).toLocaleString(i18n.language),
+                    coins: formatNumber(i18n.language, Number(message.gift?.coins ?? 0n)),
                   })}
                 </span>
                 {message.text && (
@@ -121,9 +122,9 @@ export function alertTitle(
 ): string {
   const values = {
     name: alert.name,
-    coins: Number(alert.coins).toLocaleString(language),
+    coins: formatNumber(language, Number(alert.coins)),
     message: alert.message,
-    count: Number(alert.viewerCount).toLocaleString(language),
+    count: formatNumber(language, Number(alert.viewerCount)),
   };
   const [template, key] =
     alert.kind === AlertKind.SUBSCRIBER
@@ -188,7 +189,7 @@ export function GoalWidget({
         <div className="goal-fill" style={{ width: `${percent}%` }} />
         {!settings?.hideNumbers && (
           <div className="goal-numbers">
-            {current.toLocaleString(i18n.language)} / {target.toLocaleString(i18n.language)}
+            {formatNumber(i18n.language, current)} / {formatNumber(i18n.language, target)}
           </div>
         )}
       </div>
@@ -216,7 +217,7 @@ export function PollWidget({
           <span className="poll-votes" style={{ position: "relative" }}>
             {settings?.hideVoteCounts
               ? `${shares[index]}%`
-              : Number(option.voteCount).toLocaleString(i18n.language)}
+              : formatNumber(i18n.language, Number(option.voteCount))}
           </span>
         </div>
       ))}

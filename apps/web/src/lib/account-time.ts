@@ -5,6 +5,7 @@ import {
   zonedDate,
   zonedTime,
 } from "@tokuly/core/format";
+import { sessionTimeZone } from "@tokuly/core/session";
 import { useEffect, useState } from "react";
 import { useMe, useSessionStore } from "#/stores/session";
 
@@ -68,8 +69,7 @@ export function watchToday(zone: string, onChange: (date: string) => void): () =
  * "today" use the hooks below, which follow midnight.
  */
 export function accountTimeZone(): string {
-  const { state } = useSessionStore.getState();
-  return (state.status === "signedIn" && state.me.timeZone) || DEFAULT_TIME_ZONE;
+  return sessionTimeZone(useSessionStore.getState().state);
 }
 
 /** Today's date (`YYYY-MM-DD`) on the account's calendar, at the moment `ms`. */

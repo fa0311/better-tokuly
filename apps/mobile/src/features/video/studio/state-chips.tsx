@@ -1,5 +1,6 @@
 import { toMillis, video } from "@tokuly/api";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
+import { formatDate } from "@tokuly/core/format";
 import { publishesWhenReady } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -65,12 +66,7 @@ export function VideoStateChips({
             ? t("studio.state.whenReady")
             : summary.scheduledAt
               ? t("studio.state.scheduledAt", {
-                  date: new Date(toMillis(summary.scheduledAt)).toLocaleString(i18n.language, {
-                    month: "numeric",
-                    day: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  }),
+                  date: formatDate(i18n.language, toMillis(summary.scheduledAt), "dayNumericTime"),
                 })
               : t("studio.state.scheduled")}
         </Pill>

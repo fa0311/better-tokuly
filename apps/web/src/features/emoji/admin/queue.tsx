@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { emoji as emojiApi, toDate } from "@tokuly/api";
 import { emojiKeys, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import { BadgeCheck, Check, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -78,12 +78,6 @@ const ACTION_KEYS: Record<emojiApi.ReviewAction, string> = {
 export function History({ records }: { records: emojiApi.ReviewRecord[] }) {
   const { t, i18n } = useTranslation("emoji");
   if (records.length === 0) return null;
-  const format = new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
   return (
     <ol className="flex flex-col gap-1 text-xs text-ink-soft">
       {records.map((record, index) => {
@@ -95,7 +89,9 @@ export function History({ records }: { records: emojiApi.ReviewRecord[] }) {
               {t(`admin.history.${ACTION_KEYS[record.action]}`)}
             </span>
             {record.actor && <UserHandle user={record.actor} />}
-            {at && <span className="text-ink-faint">{format.format(at)}</span>}
+            {at && (
+              <span className="text-ink-faint">{formatDate(i18n.language, at, "dayTime")}</span>
+            )}
             {record.note && <span className="w-full break-words">{record.note}</span>}
           </li>
         );

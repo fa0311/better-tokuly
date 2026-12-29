@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { emoji as emojiApi, toDate } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
 import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import { BadgeCheck, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -156,10 +156,7 @@ function SubmissionCard({ detail }: { detail: emojiApi.EmojiDetail }) {
             <StateChip state={detail.state} />
             {date && (
               <span className="text-xs text-ink-faint">
-                {new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-                  month: "short",
-                  day: "numeric",
-                }).format(date)}
+                {formatDate(i18n.language, date, "day")}
               </span>
             )}
           </div>

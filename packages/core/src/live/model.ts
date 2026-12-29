@@ -1,6 +1,6 @@
 import { Code, errorReason, isApiError, live, toMillis } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
 import * as v from "valibot";
+import { formatNumber } from "../format";
 import type { Newest } from "../identity/held";
 import { formatCoins } from "../wallet/format.js";
 
@@ -56,9 +56,7 @@ export function parseCoins(text: string): bigint | null {
 export function exactCoins(coins: bigint | number, language: string): string {
   return typeof coins === "bigint"
     ? formatCoins(coins)
-    : new Intl.NumberFormat(formatterLocale(language, Intl.NumberFormat), {
-        maximumFractionDigits: 0,
-      }).format(coins);
+    : formatNumber(language, coins, { decimals: 0 });
 }
 
 /**

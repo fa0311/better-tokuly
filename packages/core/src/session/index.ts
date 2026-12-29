@@ -23,3 +23,4 @@ export {
 } from "./first-run";
 export { isSuspiciousEvent, securityEventEmoji } from "./security-events";
 export { asksToVerifyEmail, watchEmailVerification } from "./verification";
+export { sessionTimeZone } from "./zone";

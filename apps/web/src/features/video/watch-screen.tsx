@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, isNotFound, toMillis, video } from "@tokuly/api";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
+import { formatDate } from "@tokuly/core/format";
 import {
   blockKind,
   patchReplacedCards,
@@ -434,12 +435,7 @@ function OwnerNotice({ item }: { item: video.Video }) {
       ? t("watch.owner.draft")
       : scheduled
         ? t("watch.owner.scheduled", {
-            date: scheduled.toLocaleString(i18n.language, {
-              month: "long",
-              day: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            }),
+            date: formatDate(i18n.language, scheduled, "dayLongTime"),
           })
         : audienceOf(PUBLISHED_FOR, summary.visibility) === "private"
           ? t("watch.owner.private")

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorReason } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
@@ -26,7 +27,7 @@ export function fillDays(days: dev.UsageDay[], count: number, nowMs = Date.now()
 
 /** Requests and errors of one token, application or bot over the last 30 days. */
 export function UsagePanel({ subject }: { subject: UsageSubject }) {
-  const { t } = useTranslation("dev");
+  const { t, i18n } = useTranslation("dev");
   const usage = useQuery({
     queryKey: keys.usage(subject.kind, subject.id, DAYS),
     queryFn: () =>
@@ -52,8 +53,8 @@ export function UsagePanel({ subject }: { subject: UsageSubject }) {
   return (
     <div className="flex flex-col gap-4">
       <dl className="grid grid-cols-3 gap-2 text-center">
-        <Stat label={t("usage.requests")} value={total.toLocaleString()} />
-        <Stat label={t("usage.errors")} value={errors.toLocaleString()} />
+        <Stat label={t("usage.requests")} value={formatNumber(i18n.language, total)} />
+        <Stat label={t("usage.errors")} value={formatNumber(i18n.language, errors)} />
         <Stat label={t("usage.errorRate")} value={`${((errors / total) * 100).toFixed(1)}%`} />
       </dl>
 
@@ -104,7 +105,7 @@ export function UsagePanel({ subject }: { subject: UsageSubject }) {
               <tr key={method.procedure}>
                 <td className="py-1.5 pr-3 font-mono text-xs break-all">{method.procedure}</td>
                 <td className="px-2 py-1.5 text-right tabular-nums">
-                  {Number(method.requests).toLocaleString()}
+                  {formatNumber(i18n.language, Number(method.requests))}
                 </td>
                 <td
                   className={cn(
@@ -112,7 +113,7 @@ export function UsagePanel({ subject }: { subject: UsageSubject }) {
                     method.errors > 0n && "font-bold text-danger",
                   )}
                 >
-                  {Number(method.errors).toLocaleString()}
+                  {formatNumber(i18n.language, Number(method.errors))}
                 </td>
                 <td className="py-1.5 pl-2 text-right tabular-nums">{method.averageMs} ms</td>
               </tr>

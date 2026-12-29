@@ -1,5 +1,6 @@
 import type { stamp } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
+import { type DateShape, formatDate, formatNumber } from "@tokuly/core/format";
 import { DEFAULT_SPAN, daysOf, SPANS_OF_DAYS, type SpanOfDays } from "@tokuly/core/span";
 import { contextKey } from "@tokuly/core/stamps";
 import { useState } from "react";
@@ -48,14 +49,14 @@ export function PackStats({
   const metrics = paid || data.saleCount > 0n ? METRICS : METRICS.slice(0, 2);
   const metric = metrics.includes(chosen) ? chosen : "sends";
   const format = (value: number) =>
-    metric === "earnings" ? coins(value) : value.toLocaleString(i18n.language);
-  const date = (day: stamp.DailyPackStats, options: Intl.DateTimeFormatOptions) =>
-    dayOf(day).toLocaleDateString(i18n.language, { ...options, timeZone: "Asia/Tokyo" });
+    metric === "earnings" ? coins(value) : formatNumber(i18n.language, value);
+  const date = (day: stamp.DailyPackStats, shape: DateShape) =>
+    formatDate(i18n.language, dayOf(day), shape, "Asia/Tokyo");
   const points = data.daily.map((day) => ({
     // New installs are net of the same day's removals and can dip below zero; columns start at zero.
     value: Math.max(0, Number(day[metric])),
-    label: date(day, { month: "numeric", day: "numeric" }),
-    longLabel: date(day, { month: "long", day: "numeric", weekday: "short" }),
+    label: date(day, "dayNumeric"),
+    longLabel: date(day, "dayLongWeekday"),
   }));
   const total = data.daily.reduce((sum, day) => sum + Number(day[metric]), 0);
   return (

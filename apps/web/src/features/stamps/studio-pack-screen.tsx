@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { media, stamp, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import {
   nameFromFile,
   netEarnings,
@@ -561,7 +562,9 @@ function StatusPanel({
         />
         {status === stamp.PackStatus.IN_REVIEW && submitted && (
           <span className={cn("text-xs font-bold", soft)}>
-            {t("studio.pack.submittedOn", { date: submitted.toLocaleDateString(i18n.language) })}
+            {t("studio.pack.submittedOn", {
+              date: formatDate(i18n.language, submitted, "dateNumeric"),
+            })}
           </span>
         )}
       </div>

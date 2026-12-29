@@ -1,4 +1,5 @@
 import type { quest } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import {
   badgeLines,
   fraction,
@@ -109,7 +110,7 @@ function Family({ family }: { family: quest.BadgeFamily }) {
 
 /** One achievement: its tiers as medals, its name, and the way to the next tier. */
 function Line({ line }: { line: quest.Badge[] }) {
-  const { t } = useTranslation("quest");
+  const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const badgeName = useBadgeName();
   const next = nextInLine(line);
@@ -152,7 +153,8 @@ function Line({ line }: { line: quest.Badge[] }) {
               label={t("badges.progressLabel", { name })}
             />
             <Text className="text-xs font-black text-ink-soft">
-              {Number(next.progress).toLocaleString()} / {Number(next.target).toLocaleString()}
+              {formatNumber(i18n.language, Number(next.progress))} /{" "}
+              {formatNumber(i18n.language, Number(next.target))}
             </Text>
           </View>
         )}

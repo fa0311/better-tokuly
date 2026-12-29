@@ -1,4 +1,5 @@
 import { common, video } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import {
   PARTY_MESSAGE_MAX,
   type PartyChatEntry,
@@ -77,8 +78,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
       setSending(false);
     }
   };
-  const time = (atMs: number) =>
-    new Date(atMs).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  const time = (atMs: number) => formatDate(i18n.language, atMs, "time");
   const text = field.text.trim();
 
   return (

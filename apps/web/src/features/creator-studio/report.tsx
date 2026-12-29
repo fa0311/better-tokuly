@@ -1,4 +1,5 @@
 import { errorReason } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import type { FirstRead } from "@tokuly/core/query";
 import { type SpanOfAYear, spanStart } from "@tokuly/core/span";
 import { ChartCard } from "#/components/ui/charts";
@@ -19,12 +20,8 @@ export function useSpanDays(span: SpanOfAYear): { startDate: string; endDate: st
 export function reportDay(iso: string, language: string) {
   const date = new Date(`${iso}T00:00:00`);
   return {
-    label: date.toLocaleDateString(language, { month: "numeric", day: "numeric" }),
-    longLabel: date.toLocaleDateString(language, {
-      month: "long",
-      day: "numeric",
-      weekday: "short",
-    }),
+    label: formatDate(language, date, "dayNumeric"),
+    longLabel: formatDate(language, date, "dayLongWeekday"),
   };
 }
 

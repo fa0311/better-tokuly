@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { toMillis, video } from "@tokuly/api";
+import { formatNearDate } from "@tokuly/core/format";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { History, Trash2, X } from "lucide-react";
 import { useState } from "react";
@@ -32,16 +33,10 @@ function dayLabel(
   t: (key: string) => string,
   now = new Date(),
 ): string {
-  const day = new Date(at);
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   if (at >= startOfToday) return t("history.today");
   if (at >= startOfToday - 86_400_000) return t("history.yesterday");
-  return day.toLocaleDateString(language, {
-    year: day.getFullYear() === now.getFullYear() ? undefined : "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  });
+  return formatNearDate(language, at, "dayLongWeekday", { now });
 }
 
 /** `/watch/history`: what the viewer watched, day by day; entries can be removed, everything cleared, recording paused. */

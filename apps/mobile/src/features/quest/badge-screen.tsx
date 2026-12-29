@@ -1,5 +1,5 @@
 import { toMillis } from "@tokuly/api";
-import { DEFAULT_TIME_ZONE, zonedDate } from "@tokuly/core/format";
+import { DEFAULT_TIME_ZONE, formatNumber, zonedDate } from "@tokuly/core/format";
 import {
   formatDay,
   formatShare,
@@ -114,7 +114,8 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
               label={t("badges.progressLabel", { name })}
             />
             <Text className="text-sm font-black text-ink">
-              {Number(badge.progress).toLocaleString()} / {Number(badge.target).toLocaleString()}
+              {formatNumber(i18n.language, Number(badge.progress))} /{" "}
+              {formatNumber(i18n.language, Number(badge.target))}
             </Text>
           </View>
         )}

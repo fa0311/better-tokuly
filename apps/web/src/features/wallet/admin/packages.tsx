@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fromDate, type Timestamp, toDate, toMillis, wallet } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { wholeNumberRule } from "@tokuly/core/text-rules";
 import { formatCoins, formatMoney, parseCoins, walletKeys } from "@tokuly/core/wallet";
 import {
@@ -88,7 +89,7 @@ export function PackageManager() {
     setEditing((previous) => ({ pkg, attempt: previous.attempt + 1, open: true }));
   const now = Date.now();
   const date = (timestamp: Timestamp | undefined) =>
-    toDate(timestamp)?.toLocaleString(i18n.language, { dateStyle: "short", timeStyle: "short" });
+    formatDate(i18n.language, toDate(timestamp), "dateTimeShort");
   const heads = ["sku", "coins", "bonus", "price", "badge", "order", "window", "state"].map((key) =>
     t(`staff.packages.columns.${key}`),
   );

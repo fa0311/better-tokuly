@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, toMillis, video } from "@tokuly/api";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
+import { formatDate } from "@tokuly/core/format";
 import { imageUrl } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import type { TFunction } from "i18next";
@@ -15,6 +16,7 @@ import { Skeleton } from "#/components/ui/page";
 import { useSubjectMenu } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
@@ -142,12 +144,7 @@ export function Thumbnail({
 export function videoMeta(summary: video.VideoSummary, t: TFunction<"video">): string {
   if (summary.status === VideoStatus.SCHEDULED && summary.scheduledAt)
     return t("card.scheduled", {
-      date: new Date(toMillis(summary.scheduledAt)).toLocaleString(undefined, {
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+      date: formatDate(i18n.language, toMillis(summary.scheduledAt), "dayTime"),
     });
   if (summary.status === VideoStatus.DRAFT) return t("card.draft");
   const views = t("card.views", {

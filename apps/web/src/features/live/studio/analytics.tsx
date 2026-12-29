@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type live, toMillis } from "@tokuly/api";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { liveQueries } from "@tokuly/core/live";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -26,19 +27,13 @@ export function ViewerChart({ samples, label }: { samples: live.ViewerSample[]; 
       `${(index * step).toFixed(1)},${(height - (value / peak) * (height - 8)).toFixed(1)}`,
   );
   const time = (sample: live.ViewerSample | undefined) =>
-    sample?.at
-      ? new Date(toMillis(sample.at)).toLocaleTimeString(i18n.language, {
-          hour: "2-digit",
-          minute: "2-digit",
-          timeZone: accountTimeZone(),
-        })
-      : "";
+    sample?.at ? formatDate(i18n.language, toMillis(sample.at), "time", accountTimeZone()) : "";
   return (
     <figure data-testid="viewer-chart">
       <figcaption className="mb-1 flex justify-between text-xs font-bold text-ink-faint">
         <span>{label}</span>
         <span className="tabular-nums">
-          {t("analytics.peakMark", { formatted: peak.toLocaleString(i18n.language) })}
+          {t("analytics.peakMark", { formatted: formatNumber(i18n.language, peak) })}
         </span>
       </figcaption>
       <svg

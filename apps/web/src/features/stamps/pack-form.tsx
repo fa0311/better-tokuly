@@ -16,6 +16,7 @@ import {
   packTagsRule,
   paidPriceRule,
 } from "@tokuly/core/stamps/rules";
+import { formatCoins } from "@tokuly/core/wallet";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
@@ -117,7 +118,7 @@ function PackFields({
     state.isSubmitting,
   ]);
   const priceFits = reasonOf(priceRule, price) === undefined;
-  const range = t("form.priceRange", { min, max: max.toLocaleString("en-US") });
+  const range = t("form.priceRange", { min, max: formatCoins(BigInt(max)) });
 
   return (
     <form.AppForm>

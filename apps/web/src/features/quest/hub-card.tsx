@@ -1,4 +1,5 @@
 import { quest } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { claimable, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
 import { Trophy } from "lucide-react";
 import { ProgressBar } from "#/components/ui/progress-bar";
@@ -11,7 +12,7 @@ import { useMissions, useProgress } from "./api";
  * missions stand (with a nudge when a reward waits).
  */
 export default function QuestHubCard() {
-  const { t } = useTranslation("quest");
+  const { t, i18n } = useTranslation("quest");
   const { data: progress } = useProgress();
   const { data: missions } = useMissions();
   const level = progress?.level;
@@ -46,7 +47,7 @@ export default function QuestHubCard() {
       note={
         level
           ? t("tile.line", {
-              xp: xpToNextLevel(level).toLocaleString(),
+              xp: formatNumber(i18n.language, xpToNextLevel(level)),
               done,
               total: daily.length,
             })

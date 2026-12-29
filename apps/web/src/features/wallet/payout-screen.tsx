@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import {
   formatCoins,
   type PayoutStep,
@@ -28,8 +29,7 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
   const payout = query.data;
   const [confirming, setConfirming] = useState(false);
   const cancel = useCancelPayout();
-  const format = (value: Date | undefined) =>
-    value?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const format = (value: Date | undefined) => formatDate(i18n.language, value, "dateTime");
 
   return (
     <Page title={t("payout.title")} back="/wallet/earnings">

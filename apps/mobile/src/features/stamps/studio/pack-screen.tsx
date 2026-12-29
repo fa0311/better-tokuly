@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { stamp, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import {
   netEarnings,
   type PackListing,
@@ -248,7 +249,9 @@ function StatusPanel({ pack, summary, openAs }: PackProps) {
         <StatusChip status={status} />
         {inReview && submitted && (
           <Text className={`text-xs font-bold ${words}`}>
-            {t("studio.pack.submittedOn", { date: submitted.toLocaleDateString(i18n.language) })}
+            {t("studio.pack.submittedOn", {
+              date: formatDate(i18n.language, submitted, "dateNumeric"),
+            })}
           </Text>
         )}
       </View>

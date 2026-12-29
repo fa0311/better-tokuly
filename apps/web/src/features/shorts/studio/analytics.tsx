@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { shorts } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import {
   imageUrl,
   playbackSourceKey,
@@ -211,7 +212,7 @@ function ReportView({
                     twoLines
                     note={t("video:card.views", {
                       count: Number(views),
-                      formatted: Number(views).toLocaleString(i18n.language),
+                      formatted: formatNumber(i18n.language, Number(views)),
                     })}
                     link={{
                       to: "/studio/analytics",
@@ -234,7 +235,7 @@ function ReportView({
               label: t(`analytics.source.${playbackSourceKey(entry.source)}`),
               value: Number(entry.views),
               valueText: t("video:studio.analytics.viewsShare", {
-                formatted: Number(entry.views).toLocaleString(i18n.language),
+                formatted: formatNumber(i18n.language, Number(entry.views)),
                 percent:
                   sourceTotal > 0 ? Math.round((Number(entry.views) / sourceTotal) * 100) : 0,
               }),

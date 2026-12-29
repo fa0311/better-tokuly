@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import {
   badgesChanged,
@@ -167,7 +168,8 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
               valueText={`${badge.progress} / ${badge.target}`}
             />
             <p className="mt-1 text-sm font-black tabular-nums">
-              {Number(badge.progress).toLocaleString()} / {Number(badge.target).toLocaleString()}
+              {formatNumber(i18n.language, Number(badge.progress))} /{" "}
+              {formatNumber(i18n.language, Number(badge.target))}
             </p>
           </div>
         )}

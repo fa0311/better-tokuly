@@ -1,5 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { type live, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { tierByLevel } from "@tokuly/core/live";
 import { router } from "expo-router";
 import type { ReactElement, ReactNode } from "react";
@@ -46,12 +47,12 @@ export function ReceivedGifts({
             >
               <Text className="text-sm font-bold text-ink-soft">{t("giftHistory.total")}</Text>
               <Text className="font-black text-ink">
-                🪙 {first.totalCoins.toLocaleString(i18n.language)}
+                🪙 {formatNumber(i18n.language, first.totalCoins)}
               </Text>
               <Text className="text-sm font-bold text-ink-soft">
                 {t("giftHistory.totalNet", {
                   count: Number(first.totalNetCoins),
-                  coins: first.totalNetCoins.toLocaleString(i18n.language),
+                  coins: formatNumber(i18n.language, first.totalNetCoins),
                 })}
               </Text>
             </View>
@@ -113,7 +114,7 @@ function GiftRow({
   const emojiText = useEmojiText();
   const { streamTitle } = gift;
   const moment = gift.createdAt && formatMoment(toMillis(gift.createdAt), i18n.language);
-  const coins = gift.coins.toLocaleString(i18n.language);
+  const coins = formatNumber(i18n.language, gift.coins);
   return (
     <View
       testID={`gift-${gift.id}`}
@@ -151,7 +152,7 @@ function GiftRow({
         </View>
         {received && gift.netCoins > 0n && (
           <Text className="text-xs font-bold text-ink-soft">
-            {t("giftHistory.net", { coins: gift.netCoins.toLocaleString(i18n.language) })}
+            {t("giftHistory.net", { coins: formatNumber(i18n.language, gift.netCoins) })}
           </Text>
         )}
       </View>

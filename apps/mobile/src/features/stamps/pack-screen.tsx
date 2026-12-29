@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, stamp } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -205,7 +206,7 @@ function PackAction({ pack }: { pack: stamp.PackSummary }) {
       >
         {t("pack.buy", {
           count: Number(pack.price),
-          price: pack.price.toLocaleString(i18n.language),
+          price: formatNumber(i18n.language, pack.price),
         })}
       </Button>
       <PurchaseSheet

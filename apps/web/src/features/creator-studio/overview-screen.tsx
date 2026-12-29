@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { formatDate } from "@tokuly/core/format";
 import { imageUrl } from "@tokuly/core/media";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { ChevronRight, Clapperboard, Plus, Radio, Zap } from "lucide-react";
 import { useState } from "react";
 import { Chip } from "#/components/ui/card";
@@ -211,11 +211,7 @@ function WorkRow({ item }: { item: StudioWork }) {
             </Chip>
             {date > 0 && (
               <time dateTime={new Date(date).toISOString()}>
-                {new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-                  timeZone: zone,
-                  dateStyle: "medium",
-                  ...(item.scheduledAt ? { timeStyle: "short" } : {}),
-                }).format(date)}
+                {formatDate(i18n.language, date, item.scheduledAt ? "dateTime" : "date", zone)}
               </time>
             )}
           </span>
