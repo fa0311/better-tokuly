@@ -521,8 +521,8 @@ phone, an unfolded phone is not. Only whether the app may be turned goes by the 
 
 Pages read alike because their insides are made of the same few parts, under the same names in both apps
 (`components/ui/` of the web, `components/` of the app). An area never draws one of them itself;
-[`tools/ci/page-kit.mjs`](../../tools/ci/page-kit.mjs) fails on a row, a heading, a notice or a progress bar
-drawn by hand. What only looks like one says what it is in a comment above it: `// Drawn by hand: <what it is>`.
+[`tools/ci/page-kit.mjs`](../../tools/ci/page-kit.mjs) fails on a row, a heading, a notice, a
+number with its caption or a progress bar drawn by hand. What only looks like one says what it is in a comment above it: `// Drawn by hand: <what it is>`.
 
 - **A thing in a list is a `Row`** when people find it by its name, one under the other: a setting, a badge, a
   track, a file, a result. A row is a link, a button or plain. It has what stands before the words (`leading`),

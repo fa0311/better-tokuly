@@ -125,8 +125,9 @@ function PersonCard({ suggestion }: { suggestion: social.Suggestion }) {
   const user = suggestion.user;
   if (!user) return null;
   return (
-    <li className="sticker flex w-36 shrink-0 flex-col items-center gap-2 rounded-card bg-surface p-3 text-center lg:w-auto">
-      <UserLink user={user} className="flex w-full min-w-0 flex-col items-center gap-1.5">
+    // As wide as its button's words; the name beside takes what that leaves.
+    <li className="sticker flex w-fit min-w-36 shrink-0 flex-col items-center gap-2 rounded-card bg-surface p-3 text-center lg:w-auto">
+      <UserLink user={user} className="flex w-0 min-w-full flex-col items-center gap-1.5">
         <Avatar user={user} size="lg" outlined />
         <UserName user={user} link={false} className="justify-center text-sm font-black" />
         <span className="w-full truncate text-xs text-ink-soft">
