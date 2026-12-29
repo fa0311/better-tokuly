@@ -86,30 +86,29 @@ function Saved({
     collectionId ? collection.id === collectionId : holdsEverything(collection),
   );
 
+  // A phone has no column for them; a second rail over the kinds would look like the first.
+  const choice = (
+    <SelectField
+      label={t("bookmarks.collections")}
+      disabled={collections.isPending}
+      value={collectionId}
+      onChange={onSelect}
+      options={(collections.data ?? []).map((collection) => ({
+        value: holdsEverything(collection) ? "" : collection.id,
+        label: `${collectionName(collection)} ${collection.itemCount}`,
+      }))}
+    />
+  );
+
   return (
     <div className="grid gap-4 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-6">
-      {/* A phone has no column for them; a second rail over the kinds would look like the first. */}
-      {collections.isLoadingError ? (
-        <Button
-          variant="secondary"
-          onClick={() => void collections.refetch()}
-          className="md:hidden"
-        >
-          {t("common:actions.retry")}
-        </Button>
-      ) : (
-        <SelectField
-          className="md:hidden"
-          label={t("bookmarks.collections")}
-          disabled={collections.isPending}
-          value={collectionId}
-          onChange={onSelect}
-          options={(collections.data ?? []).map((collection) => ({
-            value: holdsEverything(collection) ? "" : collection.id,
-            label: `${collectionName(collection)} ${collection.itemCount}`,
-          }))}
-        />
-      )}
+      <div className="md:hidden">
+        {notRead(collections) ? (
+          <NotRead query={collections} namespace="engagement" compact loading={choice} />
+        ) : (
+          choice
+        )}
+      </div>
       <nav aria-label={t("bookmarks.collections")} className="hidden flex-col gap-1 md:flex">
         {collections.isPending && <Skeleton className="h-11 w-full" />}
         {collections.isLoadingError && (
