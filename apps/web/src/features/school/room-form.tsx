@@ -22,6 +22,7 @@ import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { showRefusal, useAppForm, withForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { Notice } from "#/components/ui/notice";
 import { useTranslation } from "#/lib/use-translation";
 import { roomClient } from "./api";
 import { Segmented } from "./parts";
@@ -57,11 +58,7 @@ export function RoomDialog({ room, onClose }: { room: school.StudyRoom; onClose(
         submitLabel={t("common:actions.save")}
       >
         <RoomFields form={form} />
-        {mode !== roomFormOf(room).mode && (
-          <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-            {t("rooms.modeChangeNote")}
-          </p>
-        )}
+        {mode !== roomFormOf(room).mode && <Notice>{t("rooms.modeChangeNote")}</Notice>}
       </FormDialog>
     </form.AppForm>
   );

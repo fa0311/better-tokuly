@@ -22,10 +22,12 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm } from "#/components/form";
 import { FormScrollView } from "#/components/reveal";
+import { Row, Section } from "#/components/row";
 import { Sheet } from "#/components/sheet";
 import { Field, FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -105,31 +107,29 @@ function ChangeForm({
 
   return (
     <FormScrollView contentContainerClassName="gap-4 pb-4">
-      <View className="gap-0.5">
-        <Text className="text-xl font-black text-ink">
-          {t("change.title", { date: dayLabel(day.date, i18n.language), period })}
-        </Text>
-        <Text className="text-sm text-ink-soft">{t("change.lead")}</Text>
-      </View>
-      {changes.map((item) => (
-        <View
-          key={item.changeId}
-          className="flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2"
-        >
-          <Text className="flex-1 text-sm font-bold text-ink" numberOfLines={1}>
-            {t(`day.status.${classStatusKey(item.status) ?? "replaced"}`)} · {item.subject?.name}
-          </Text>
-          <Button
-            testID={`change-undo-${item.changeId}`}
-            size="sm"
-            variant="secondary"
-            loading={undo.isPending}
-            onPress={() => undo.mutate(item.changeId)}
-          >
-            {t("change.undo")}
-          </Button>
-        </View>
-      ))}
+      <Heading lead={t("change.lead")}>
+        {t("change.title", { date: dayLabel(day.date, i18n.language), period })}
+      </Heading>
+      {changes.length > 0 && (
+        <Section>
+          {changes.map((item) => (
+            <Row
+              key={item.changeId}
+              title={`${t(`day.status.${classStatusKey(item.status) ?? "replaced"}`)} · ${item.subject?.name}`}
+            >
+              <Button
+                testID={`change-undo-${item.changeId}`}
+                size="sm"
+                variant="secondary"
+                loading={undo.isPending}
+                onPress={() => undo.mutate(item.changeId)}
+              >
+                {t("change.undo")}
+              </Button>
+            </Row>
+          ))}
+        </Section>
+      )}
       {kinds.length > 1 && (
         <Chips
           label={t("change.kind")}

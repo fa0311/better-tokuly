@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { UserFace, UserName, useHandleOf } from "#/components/identity";
 import { friendClient } from "#/features/friends/data";
 import { FriendButton } from "#/features/friends/relation";
@@ -37,7 +38,8 @@ export function Explore() {
   );
 }
 
-function Block({
+/** A block whose content runs to the screen's edges: its heading stands in from them. */
+function Shelf({
   title,
   more,
   children,
@@ -49,15 +51,23 @@ function Block({
 }) {
   return (
     <View className="gap-2">
-      <View className="flex-row items-center justify-between gap-3 px-4">
-        <Text accessibilityRole="header" className="shrink text-lg font-black text-ink">
+      <View className="px-4">
+        <Heading
+          action={
+            more && (
+              <Pressable
+                testID={more.testID}
+                accessibilityRole="link"
+                hitSlop={12}
+                onPress={more.open}
+              >
+                <Text className="text-sm font-black text-brand">{more.label}</Text>
+              </Pressable>
+            )
+          }
+        >
           {title}
-        </Text>
-        {more && (
-          <Pressable testID={more.testID} accessibilityRole="link" hitSlop={12} onPress={more.open}>
-            <Text className="text-sm font-black text-brand">{more.label}</Text>
-          </Pressable>
-        )}
+        </Heading>
       </View>
       {children}
     </View>
@@ -69,7 +79,7 @@ function HotTags() {
   const tags = useTrendingHashtags().data ?? [];
   if (tags.length === 0) return null;
   return (
-    <Block title={t("explore.hashtags")}>
+    <Shelf title={t("explore.hashtags")}>
       <View className="flex-row flex-wrap gap-2 px-4">
         {tags.map(({ hashtag }) => (
           <Pill
@@ -83,7 +93,7 @@ function HotTags() {
           />
         ))}
       </View>
-    </Block>
+    </Shelf>
   );
 }
 
@@ -93,7 +103,7 @@ function PeopleYouMayKnow() {
   const people = found.filter(({ user }) => user && !user.deleted).slice(0, PEOPLE);
   if (people.length === 0) return null;
   return (
-    <Block
+    <Shelf
       title={t("explore.people")}
       more={{
         testID: "explore-people-more",
@@ -111,7 +121,7 @@ function PeopleYouMayKnow() {
           <PersonCard key={suggestion.user?.id} suggestion={suggestion} />
         ))}
       </ScrollView>
-    </Block>
+    </Shelf>
   );
 }
 
@@ -153,7 +163,7 @@ function FreshNews() {
   const articles = useQuery(newsQueries.fresh(newsClient, ARTICLES)).data?.articles ?? [];
   if (articles.length === 0) return null;
   return (
-    <Block
+    <Shelf
       title={t("fresh.title")}
       more={{
         testID: "explore-news-more",
@@ -166,7 +176,7 @@ function FreshNews() {
           <ArticleRow key={article.id} article={article} />
         ))}
       </View>
-    </Block>
+    </Shelf>
   );
 }
 

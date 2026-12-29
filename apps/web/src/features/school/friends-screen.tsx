@@ -1,18 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type common, errorReason, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { clock, dayLabel, friendNow, schoolKeys, schoolQueries } from "@tokuly/core/school";
-import { ChevronRight, Copy, MessageCircle } from "lucide-react";
+import { Copy, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Block, Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { Tabs } from "#/components/ui/tabs";
 import { openDirectChat } from "#/features/chat";
@@ -23,7 +24,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, useTerms } from "./api";
 import { DayView } from "./day-view";
 import { TimetableGrid } from "./grid";
-import { Block, RowsSkeleton, SchoolPage, SubjectPill, useNow } from "./parts";
+import { RowsSkeleton, SchoolPage, SubjectPill, useNow } from "./parts";
 import { CopyDialog } from "./term-dialogs";
 
 export type FriendsTab = "timetables" | "free";
@@ -84,16 +85,12 @@ function FriendTimetables() {
         const next = shown.kind === "next" ? shown.item : undefined;
         return (
           <li key={item.user?.id}>
-            <Link
-              to="/school/timetable/$userId"
-              params={{ userId: item.user?.id ?? "" }}
-              className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
-            >
-              <Avatar user={item.user} outlined />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-black">
-                  <UserName user={item.user} link={false} />
-                </span>
+            <Row
+              card
+              link={{ to: "/school/timetable/$userId", params: { userId: item.user?.id ?? "" } }}
+              leading={<Avatar user={item.user} outlined />}
+              title={<UserName user={item.user} link={false} />}
+              below={
                 <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-soft">
                   {current ? (
                     <>
@@ -119,9 +116,8 @@ function FriendTimetables() {
                     <span>{t("friends.noClassNow")}</span>
                   )}
                 </span>
-              </span>
-              <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-            </Link>
+              }
+            />
           </li>
         );
       })}
@@ -189,6 +185,7 @@ function FreePeriods() {
       ) : (
         dates.map((date) => (
           <Block
+            className="mt-6 first:mt-0"
             key={date}
             title={
               date === start
@@ -321,7 +318,9 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
                 options={terms.map((item) => ({ value: item.id, label: item.name }))}
               />
             ) : (
-              <h2 className="min-w-0 flex-1 truncate text-lg font-black">{term.name}</h2>
+              <Heading oneLine className="flex-1">
+                {term.name}
+              </Heading>
             )}
             {current && (
               <span className="flex items-center gap-1.5 text-xs font-bold text-ink-soft">
@@ -335,7 +334,10 @@ export function FriendTimetableScreen({ userId }: { userId: string }) {
           <TimetableGrid layout={term.layout} entries={timetable.data.entries} />
         </div>
         <aside className="beside-lg mt-6 lg:mt-0">
-          <Block title={t("friends.todayOf", { date: dayLabel(date, i18n.language) })}>
+          <Block
+            className="mt-6 first:mt-0"
+            title={t("friends.todayOf", { date: dayLabel(date, i18n.language) })}
+          >
             {notRead(today) || !today.data ? (
               <NotRead
                 query={today}
