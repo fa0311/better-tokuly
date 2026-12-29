@@ -3,7 +3,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { type common, errorReason, media, type notes, social } from "@tokuly/api";
 import { AFTER, noteThings } from "@tokuly/core/actions";
 import { withSharedLink } from "@tokuly/core/engagement";
-import { charCount, NOTE_MAX_CHARS, notesKeys, postsIntoChannel } from "@tokuly/core/notes";
+import {
+  charCount,
+  losesOnLeaving,
+  NOTE_MAX_CHARS,
+  notesKeys,
+  postsIntoChannel,
+} from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { ImagePlus, Smile, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -13,6 +19,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Notice } from "#/components/ui/notice";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { StampImage, StampPicker } from "#/features/stamps";
@@ -21,6 +28,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { takeShared } from "#/lib/shared-in";
+import { askUnsent } from "#/lib/unsent";
 import { useTranslation } from "#/lib/use-translation";
 import { type ComposeContext, closeCompose } from "./compose-store";
 import { discardDraft, draftKey, loadDraft, saveDraft } from "./drafts";
@@ -76,7 +84,8 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
     inChannel,
     onTouched: () => setTouched(true),
   });
-  const { chosen, contentWarning, adultsOnly, everyone, scheduleOpen, scheduleAt } = options;
+  const { chosen, contentWarning, warningText, adultsOnly, everyone, scheduleOpen, scheduleAt } =
+    options;
   const uploads = useUploads({
     purposes: (kind) => [
       kind === "video" ? media.AssetPurpose.NOTE_VIDEO : media.AssetPurpose.NOTE_IMAGE,
@@ -115,16 +124,19 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   // Drafts are kept as people type, a moment after they pause.
   useEffect(() => {
     if (!touched) return;
-    const timer = setTimeout(
-      () => saveDraft(user.id, key, { text, audience: chosen, contentWarning, adultsOnly }),
-      500,
-    );
+    const timer = setTimeout(() => saveDraft(user.id, key, { text, ...options.kept }), 500);
     return () => clearTimeout(timer);
-  }, [touched, user.id, key, text, chosen, contentWarning, adultsOnly]);
+  }, [touched, user.id, key, text, chosen, contentWarning, warningText, adultsOnly]);
 
+  const loses = losesOnLeaving(
+    { pictures: attached, stamp, placeFound: place !== undefined, poll: options.poll, scheduleAt },
+    { text, over: contentWarning ? warningText : "", kept: true },
+  );
   const close = () => {
-    if (touched) {
-      saveDraft(user.id, key, { text, audience: chosen, contentWarning, adultsOnly });
+    // Asked about and given up (`UnsentChoices`).
+    if (loses) discardDraft(user.id, key);
+    else if (touched) {
+      saveDraft(user.id, key, { text, ...options.kept });
       if (text.trim()) say(NOTES_ANSWERS, "compose.draftSaved");
     }
     closeCompose();
@@ -184,6 +196,13 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const submit = () =>
     scheduleOpen && scheduleAt ? saveToServer.mutate(scheduleAt) : post.mutate();
 
+  const mayKeep =
+    hasContent && !over && !uploads.busy && !post.isPending && !saveToServer.isPending;
+  const keep = {
+    label: t(scheduleAt ? "compose.schedule.submit" : "compose.saveDraft"),
+    run: () => saveToServer.mutate(scheduleAt),
+  };
+
   const title = mustAgree
     ? t("rules.title")
     : context.replyTo
@@ -211,7 +230,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
             </span>
             <Button
               variant="ghost"
-              disabled={!hasContent || over || uploads.busy || saveToServer.isPending}
+              disabled={!mayKeep}
               onClick={() => saveToServer.mutate(undefined)}
             >
               {t("compose.saveDraft")}
@@ -231,12 +250,13 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
         )
       }
     >
+      <UnsentChoices changed={loses} keep={mayKeep && !mustAgree ? keep : undefined} />
       {mustAgree ? (
         <RulesAgreement
           rules={rules.data}
           error={rules.error}
           onRetry={() => void rules.refetch()}
-          onCancel={closeCompose}
+          onCancel={() => (loses ? askUnsent(close) : close())}
         />
       ) : (
         <div
@@ -265,6 +285,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
                   className="shrink-0 rounded-full px-2 py-0.5 text-brand hover:underline"
                   onClick={() => {
                     setText(context.text ?? "");
+                    options.forget();
                     setRestored(false);
                     discardDraft(user.id, key);
                   }}

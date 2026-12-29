@@ -16,6 +16,15 @@ export default function UnsentQuestion() {
       confirmLabel={t("unsent.discard")}
       cancelLabel={t("unsent.keep")}
       danger
+      instead={
+        question?.keep && {
+          label: question.keep.label,
+          onClick: () => {
+            answered();
+            question.keep?.run();
+          },
+        }
+      }
       onConfirm={() => {
         answered();
         question?.discard();

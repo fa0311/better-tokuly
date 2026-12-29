@@ -151,6 +151,15 @@ function account(
 /** With the app's retry policy: a stamp that is gone is not asked for again. */
 const newCache = () => testQueryClient({ defaultOptions: { queries: { retry: shouldRetry } } });
 
+async function takePhoto() {
+  await fireEvent.press(await screen.findByTestId("note-add-photo"));
+  await fireEvent.press(screen.getByTestId("sheet-take"));
+  await fireEvent(await screen.findByTestId("camera-shutter"), "accessibilityAction", {
+    nativeEvent: { actionName: "activate" },
+  });
+  await fireEvent.press(await screen.findByTestId("media-editor-skip"));
+}
+
 async function open(element: React.ReactElement) {
   await render(
     <SafeAreaProvider
@@ -348,12 +357,7 @@ describe("ComposeScreen", () => {
     jest.mocked(api).mockReturnValue(alice.object as never);
     await open(<ComposeScreen />);
     await fireEvent.changeText(await screen.findByTestId("note-text"), "いまの空");
-    await fireEvent.press(screen.getByTestId("note-add-photo"));
-    await fireEvent.press(screen.getByTestId("sheet-take"));
-    await fireEvent(await screen.findByTestId("camera-shutter"), "accessibilityAction", {
-      nativeEvent: { actionName: "activate" },
-    });
-    await fireEvent.press(await screen.findByTestId("media-editor-skip"));
+    await takePhoto();
     await waitFor(() => expect(uploadFile).toHaveBeenCalled());
     expect(jest.mocked(uploadFile).mock.calls[0]?.[0]).toBe(mockSignedIn);
     await waitFor(() => expect(screen.getByTestId("note-post")).not.toBeDisabled());
@@ -370,12 +374,7 @@ describe("ComposeScreen", () => {
     const alice = account();
     jest.mocked(api).mockReturnValue(alice.object as never);
     await open(<ComposeScreen />);
-    await fireEvent.press(await screen.findByTestId("note-add-photo"));
-    await fireEvent.press(screen.getByTestId("sheet-take"));
-    await fireEvent(await screen.findByTestId("camera-shutter"), "accessibilityAction", {
-      nativeEvent: { actionName: "activate" },
-    });
-    await fireEvent.press(await screen.findByTestId("media-editor-skip"));
+    await takePhoto();
     await fireEvent.changeText(await screen.findByTestId("note-photo-alt-0"), " 夕焼けの川 ");
     await fireEvent.press(screen.getByTestId("note-photo-sensitive-0"));
     await waitFor(() => expect(screen.getByTestId("note-post")).not.toBeDisabled());
@@ -423,6 +422,8 @@ describe("ComposeScreen", () => {
     jest.mocked(api).mockReturnValue(alice.object as never);
     await open(<ComposeScreen />);
     await fireEvent.changeText(await screen.findByTestId("note-text"), "投稿したよ");
+    await takePhoto();
+    await waitFor(() => expect(screen.getByTestId("note-post")).not.toBeDisabled());
     expect(mockLeaveGuard).toBeDefined();
 
     await fireEvent.press(screen.getByTestId("note-post"));
@@ -439,11 +440,29 @@ describe("ComposeScreen", () => {
     expect(mockLeaveGuard).toBeUndefined();
   });
 
-  it("offers to keep what was written as a draft when leaving", async () => {
+  it("keeps words alone without a question, says so, and brings them back", async () => {
+    jest.mocked(api).mockReturnValue(account().object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.changeText(await screen.findByTestId("note-text"), "あとで書く");
+    await fireEvent.press(screen.getByTestId("note-warning"));
+    await fireEvent.changeText(screen.getByTestId("note-warning-text"), "ネタバレ");
+    expect(mockLeaveGuard).toBeUndefined();
+    await screen.unmount();
+    expect(said).toHaveBeenCalledWith("下書きに保存したよ");
+    await open(<ComposeScreen />);
+    expect(await screen.findByTestId("note-text")).toHaveDisplayValue("あとで書く");
+    expect(screen.getByTestId("note-warning-text")).toHaveDisplayValue("ネタバレ");
+    // The words over nothing are kept nowhere.
+    await fireEvent.changeText(screen.getByTestId("note-text"), "");
+    expect(mockLeaveGuard).toBeDefined();
+  });
+
+  it("offers to keep what was written as a draft when leaving with a poll", async () => {
     const alice = account();
     jest.mocked(api).mockReturnValue(alice.object as never);
     await open(<ComposeScreen />);
     await fireEvent.changeText(await screen.findByTestId("note-text"), "あとで書く");
+    await fireEvent.press(screen.getByTestId("note-add-poll"));
     expect(mockLeaveGuard).toBeDefined();
     await act(async () => mockLeaveGuard?.({ repeat: jest.fn() }));
     await fireEvent.press(await screen.findByTestId("sheet-draft"));
@@ -464,12 +483,16 @@ describe("ComposeScreen", () => {
     jest.mocked(api).mockReturnValue(account().object as never);
     await open(<ComposeScreen />);
     await fireEvent.changeText(await screen.findByTestId("note-text"), "やっぱりやめる");
+    await fireEvent.press(screen.getByTestId("note-add-poll"));
     const repeat = jest.fn();
     await act(async () => mockLeaveGuard?.({ repeat }));
     expect(repeat).not.toHaveBeenCalled();
     await fireEvent.press(await screen.findByTestId("sheet-discard"));
     expect(repeat).toHaveBeenCalledTimes(1);
     expect(mockLeaveGuard).toBeUndefined();
+    await screen.unmount();
+    expect(said).not.toHaveBeenCalled();
+    expect(loadDraft("note:new")).toBe("");
   });
 
   it("says who the note goes to when nothing is picked: the account's usual audience", async () => {

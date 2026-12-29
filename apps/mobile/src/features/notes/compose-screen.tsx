@@ -6,6 +6,7 @@ import { withSharedLink } from "@tokuly/core/engagement";
 import { sentState } from "@tokuly/core/media";
 import {
   charCount,
+  losesOnLeaving,
   NOTE_MAX_CHARS,
   type NotePlace,
   postsIntoChannel,
@@ -64,6 +65,7 @@ import {
 } from "./note-options";
 import { NoteWords, useNoteWords } from "./note-words";
 import { useNotePlace } from "./place-field";
+import { useSaysKept } from "./says-kept";
 
 /** The most photos a note takes (the server's limit). */
 const MAX_PHOTOS = 10;
@@ -276,11 +278,26 @@ function Composer({
   const over = length > NOTE_MAX_CHARS;
   const hasContent =
     text.trim() !== "" || photos.photos.length > 0 || stampId !== "" || poll !== undefined;
+  const mayKeep = hasContent && !over && !photos.busy && !photos.failed && !busy;
   const canPost = hasContent && !over && !photos.busy && !photos.failed && !busy && options.ready;
-  // Set once the words are posted or kept: the screen goes without asking. Kept out of
+  // Set once the words are posted, kept or thrown away: the screen goes without asking. Kept out of
   // `unsaved` too, or the guard comes back when `busy` clears while the screen is leaving.
   const done = useRef(false);
-  const unsaved = touched && hasContent && !busy && !done.current;
+  const loses = losesOnLeaving(
+    {
+      pictures: photos.photos.length,
+      stamp: stampId || undefined,
+      placeFound: place !== undefined,
+      poll,
+      scheduleAt,
+    },
+    { text, over: warning ? warningText : "", kept: unsent !== undefined },
+  );
+  // A draft of the server holds all of it until something is changed.
+  const unsaved = loses && (touched || !draft) && !busy && !done.current;
+  useSaysKept(
+    () => touched && unsent !== undefined && text.trim() !== "" && !busy && !done.current,
+  );
 
   const draftContent = (stampIdOverride = stampId): NoteContent =>
     noteContent(options, {
@@ -361,7 +378,7 @@ function Composer({
     }
   };
 
-  // Leaving with words not posted: keep them as a draft, throw them away, or go on writing.
+  // Leaving with what no draft of the device keeps: keep it on the server, throw it away, or go on writing.
   const [leaving, setLeaving] = useState<{ leave(): void } | null>(null);
   useLeaveGuard(unsaved, (goOn) => {
     if (done.current) goOn();
@@ -563,15 +580,22 @@ function Composer({
               label: t("compose.discardDraft"),
               destructive: true,
               onPress: () => {
+                done.current = true;
                 forgetUnsent();
                 leaving?.leave();
               },
             },
-            {
-              key: "draft",
-              label: t(scheduleAt === undefined ? "compose.saveDraft" : "compose.schedule.submit"),
-              onPress: () => void keepAsDraft(),
-            },
+            ...(mayKeep
+              ? [
+                  {
+                    key: "draft",
+                    label: t(
+                      scheduleAt === undefined ? "compose.saveDraft" : "compose.schedule.submit",
+                    ),
+                    onPress: () => void keepAsDraft(),
+                  },
+                ]
+              : []),
             { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
           ]}
           onClose={() => setLeaving(null)}

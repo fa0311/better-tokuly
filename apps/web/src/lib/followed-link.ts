@@ -1,6 +1,6 @@
 import type { AnyRouter } from "@tanstack/react-router";
 import { type Overlay, overlaysOpen } from "./overlay-history";
-import { askUnsent, holdsUnsent } from "./unsent";
+import { askUnsent, holdsUnsent, keepUnsent } from "./unsent";
 
 /**
  * A link that is followed shows its page: what lies over that page closes, as in the app
@@ -64,9 +64,13 @@ function closeOver(before: Before, here = ""): void {
   const unsent = over.filter(unsentIn);
   for (const overlay of over) if (!unsent.includes(overlay)) overlay.close();
   if (unsent.length > 0)
-    askUnsent(() => {
-      for (const overlay of unsent) if (overlay.dismissible) overlay.close();
-    });
+    askUnsent(
+      () => {
+        for (const overlay of unsent) if (overlay.dismissible) overlay.close();
+      },
+      // Of several, one answer could not keep them all.
+      unsent.length === 1 ? keepUnsent(unsent[0]!.element()) : undefined,
+    );
 }
 
 /**

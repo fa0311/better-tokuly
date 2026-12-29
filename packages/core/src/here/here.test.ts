@@ -5,7 +5,6 @@ import {
   keptKinds,
   kindsAt,
   leftToMake,
-  losesOnLeaving,
   makeHere,
   notePlaceAt,
   textMaxOf,
@@ -24,30 +23,6 @@ it("takes back the kinds that were kept, and none it does not know", () => {
   expect(keptKinds(["drop", "note", "letter"])).toEqual(["note", "drop"]);
   expect(keptKinds([])).toBeUndefined();
   expect(keptKinds(undefined)).toBeUndefined();
-});
-
-it("loses on leaving all that was put in, but not the words that are kept", () => {
-  const nothing = {
-    pictures: 0,
-    stamp: undefined,
-    people: 0,
-    placeFound: false,
-    poll: undefined,
-    scheduleAt: undefined,
-  };
-  const kept = { text: "ベンチの裏", kept: true };
-  expect(losesOnLeaving(nothing, kept)).toBe(false);
-  expect(losesOnLeaving(nothing, { text: " ", kept: false })).toBe(false);
-  expect(losesOnLeaving(nothing, { ...kept, kept: false })).toBe(true);
-  for (const put of [
-    { pictures: 1 },
-    { stamp: {} },
-    { people: 1 },
-    { placeFound: true },
-    { poll: {} },
-    { scheduleAt: 1 },
-  ])
-    expect(losesOnLeaving({ ...nothing, ...put }, kept)).toBe(true);
 });
 
 it("offers a place that is not passed on for a check-in only, as its sheet does", () => {

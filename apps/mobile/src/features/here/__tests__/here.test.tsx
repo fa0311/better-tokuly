@@ -305,13 +305,20 @@ describe("a note", () => {
     await waitFor(() => expect(mockAnswers.createNote).toHaveBeenCalled());
   });
 
-  it("is asked about before it is left, and its words wait here", async () => {
+  it("keeps its words without a question and says so, and can be kept over a poll", async () => {
     await show({ kind: "note", spot: CAFE });
     expect(await screen.findByTestId("note-place")).toBeOnTheScreen();
     expect(mockLeaveGuard).toBeUndefined();
     await write(WORDS);
-    expect(mockLeaveGuard).toBeDefined();
+    expect(mockLeaveGuard).toBeUndefined();
     expect(loadDraft("note:here")).toBe(WORDS);
+    await screen.unmount();
+    expect(said).toHaveBeenCalledWith("下書きに保存したよ");
+
+    await show({ kind: "note", spot: CAFE });
+    await fireEvent.press(await screen.findByTestId("note-add-poll"));
+    await act(async () => (mockLeaveGuard as (event: unknown) => void)({ repeat: jest.fn() }));
+    expect(await screen.findByTestId("sheet-draft")).toBeOnTheScreen();
   });
 });
 

@@ -11,6 +11,7 @@ export interface Draft {
   visibility?: common.Visibility;
   audience?: Audience;
   contentWarning?: boolean;
+  contentWarningText?: string;
   adultsOnly?: boolean;
   /** What the words become, of the form for "I'm here". */
   kinds?: string[];
@@ -49,6 +50,7 @@ const DraftSchema: v.GenericSchema<unknown, Draft> = v.object({
     undefined,
   ),
   contentWarning: v.fallback(v.optional(v.boolean()), undefined),
+  contentWarningText: v.fallback(v.optional(v.string()), undefined),
   adultsOnly: v.fallback(v.optional(v.boolean()), undefined),
   kinds: v.fallback(v.optional(v.array(v.string())), undefined),
   savedAt: v.fallback(v.number(), 0),

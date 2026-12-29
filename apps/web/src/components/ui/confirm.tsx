@@ -19,6 +19,7 @@ export function ConfirmDialog({
   loading,
   confirmDisabled,
   layer,
+  instead,
   onConfirm,
   children,
 }: {
@@ -36,6 +37,8 @@ export function ConfirmDialog({
   confirmDisabled?: boolean;
   /** Its layer (`z-…`), as `Dialog` has it. */
   layer?: string;
+  /** A third answer, between the way out and the one that is confirmed. */
+  instead?: { label: string; onClick(): void };
   onConfirm(): void;
   /** Extra content between the description and the buttons (a summary, a reason field). */
   children?: ReactNode;
@@ -54,6 +57,11 @@ export function ConfirmDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={loading}>
             {cancelLabel ?? t("actions.cancel")}
           </Button>
+          {instead && (
+            <Button variant="ghost" onClick={instead.onClick} disabled={loading}>
+              {instead.label}
+            </Button>
+          )}
           <Button
             variant={danger ? "danger" : "primary"}
             onClick={onConfirm}
