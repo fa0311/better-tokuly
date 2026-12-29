@@ -1,5 +1,5 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import {
   keepPagePlace,
   revealTabbedView,
@@ -11,6 +11,8 @@ import { cn } from "#/lib/cn";
 export interface TabItem<T extends string> {
   value: T;
   label: string;
+  /** A mark before the label. */
+  icon?: ReactNode;
   /** A small count on the tab's corner: it takes no room, so it comes and goes without moving a tab. */
   badge?: number;
 }
@@ -67,11 +69,12 @@ export function Tabs<T extends string>({
             value={item.value}
             className={cn(
               // The chosen tab's outline has its room on every tab.
-              "relative flex h-9 shrink-0 items-center rounded-full border-2 border-transparent px-4 text-sm font-bold text-ink-soft transition-colors outline-none hover:text-ink",
+              "relative flex h-9 shrink-0 items-center gap-1.5 rounded-full border-2 border-transparent px-4 text-sm font-bold text-ink-soft transition-colors outline-none hover:text-ink",
               "focus-visible:ring-[3px] focus-visible:ring-brand/40",
               "data-[active]:sticker-sm data-[active]:bg-surface data-[active]:text-ink",
             )}
           >
+            {item.icon}
             {item.label}
             {item.badge ? (
               <span className="absolute -top-1 -right-0.5 min-w-4 rounded-full bg-pink px-1 text-center text-[10px] leading-4 font-black text-white tabular-nums">

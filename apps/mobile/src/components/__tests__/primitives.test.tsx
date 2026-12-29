@@ -85,6 +85,27 @@ describe("Tabs", () => {
     await fireEvent.press(screen.getByTestId("tab-requests"));
     expect(onChange).toHaveBeenCalledWith("requests");
   });
+
+  it("draws the marks of views that have one, and answers the same way", async () => {
+    const onChange = jest.fn();
+    await render(
+      <Tabs
+        testID="tab"
+        items={[
+          { value: "all", label: "すべて", icon: <Text>*</Text> },
+          { value: "unread", label: "未読", badge: 3, icon: <Text>+</Text> },
+        ]}
+        value={"all" as "all" | "unread"}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: "すべて", selected: true })).toBeTruthy();
+    expect(screen.getByText("+")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("tab-all"));
+    expect(onChange).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("tab", { name: "未読 3", selected: false }));
+    expect(onChange).toHaveBeenCalledWith("unread");
+  });
 });
 
 type View3 = "a" | "b" | "c";

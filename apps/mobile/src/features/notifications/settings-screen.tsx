@@ -21,6 +21,7 @@ import { useRequestRules } from "#/lib/request-rules";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CallScreenSection } from "./call-screen-row";
+import { CategoryIcon } from "./category";
 import { DevicesSection } from "./devices-section";
 import { quietHoursOf, usePreferenceActions, usePreferences } from "./preferences";
 import { PushCard } from "./push-card";
@@ -302,6 +303,7 @@ function CategoriesSection({ preferences }: { preferences: notify.Preferences })
       {preferences.categories.map((category) => (
         <Row
           key={category.category}
+          leading={<CategoryIcon category={category.category} size="row" />}
           title={category.label}
           note={category.description}
           below={

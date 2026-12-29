@@ -15,7 +15,7 @@ import { ArchiveRestore, Check, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
-import { ConfirmDialog } from "#/components/ui/confirm";
+import { ConfirmDialog, ThreeAnswers } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -127,18 +127,26 @@ export function SubjectsDialog({
         onOpenChange={close}
         title={draft ? (draft.id ? t("subjects.edit") : t("subjects.add")) : t("subjects.title")}
         footer={
-          draft ? (
+          draft?.id ? (
+            <ThreeAnswers>
+              <form.SubmitButton form={formId} block>
+                {t("common:actions.save")}
+              </form.SubmitButton>
+              <Button
+                variant="ghost"
+                block
+                className="text-danger"
+                icon={<Trash2 className="size-4" />}
+                onClick={() => setRemoving(list.find((subject) => subject.id === draft.id))}
+              >
+                {t("common:actions.delete")}
+              </Button>
+              <Button variant="ghost" block onClick={() => setDraft(undefined)}>
+                {t("common:actions.back")}
+              </Button>
+            </ThreeAnswers>
+          ) : draft ? (
             <>
-              {draft.id && (
-                <Button
-                  variant="ghost"
-                  className="mr-auto text-danger"
-                  icon={<Trash2 className="size-4" />}
-                  onClick={() => setRemoving(list.find((subject) => subject.id === draft.id))}
-                >
-                  {t("common:actions.delete")}
-                </Button>
-              )}
               <Button variant="ghost" onClick={() => setDraft(undefined)}>
                 {t("common:actions.back")}
               </Button>

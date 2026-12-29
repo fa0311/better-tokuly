@@ -44,7 +44,8 @@ function filterOf(tab: InboxTab): InboxFilter {
 interface TabEntry {
   value: InboxTab;
   label: string;
-  icon: ReactNode;
+  /** Its icon, in a tab or in the side list. */
+  icon(size: "tab" | "sm"): ReactNode;
   /** Unread entries behind the tab. */
   unread: number;
 }
@@ -68,18 +69,18 @@ export function InboxScreen({
 
   const categories = preferences.data?.categories ?? [];
   const tabs: TabEntry[] = [
-    { value: "all", label: t("tabs.all"), icon: <Inbox className="size-4" />, unread: 0 },
+    { value: "all", label: t("tabs.all"), icon: () => <Inbox className="size-4" />, unread: 0 },
     {
       value: "unread",
       label: t("tabs.unread"),
-      icon: <MailOpen className="size-4" />,
+      icon: () => <MailOpen className="size-4" />,
       unread: unread.total,
     },
     ...categories.map(
       (category): TabEntry => ({
         value: `c:${category.category}`,
         label: category.label,
-        icon: <CategoryIcon category={category.category} />,
+        icon: (size) => <CategoryIcon category={category.category} size={size} />,
         unread: unread.byCategory[category.category] ?? 0,
       }),
     ),
@@ -157,6 +158,7 @@ export function InboxScreen({
           items={tabs.map((entry) => ({
             value: entry.value,
             label: entry.label,
+            icon: entry.icon("tab"),
             badge: entry.unread,
           }))}
         />
@@ -180,7 +182,7 @@ export function InboxScreen({
                   "data-[active]:sticker-sm data-[active]:bg-surface data-[active]:text-ink data-[active]:hover:bg-surface",
                 )}
               >
-                <span className="grid size-8 shrink-0 place-items-center">{entry.icon}</span>
+                <span className="grid size-8 shrink-0 place-items-center">{entry.icon("sm")}</span>
                 <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                 <CountBadge count={entry.unread} className="border-0" />
               </BaseTabs.Tab>
