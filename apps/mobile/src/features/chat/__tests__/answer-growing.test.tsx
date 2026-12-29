@@ -60,7 +60,7 @@ async function show(message: chat.Message, myId = "me") {
           first
           last={false}
           group={false}
-          onLongPress={() => {}}
+          menu={() => ({ actions: [] })}
           onReact={() => {}}
           onUnsent={() => {}}
         />

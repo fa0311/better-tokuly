@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { common, community } from "@tokuly/api";
+import { common, community, toMillis } from "@tokuly/api";
 import {
   communityHref,
   communityKeys,
@@ -31,26 +31,19 @@ import {
   threadBodyRule,
   threadTagsRule,
 } from "@tokuly/core/community/rules";
-import {
-  ArrowDownUp,
-  Bell,
-  BellOff,
-  CornerDownRight,
-  Eye,
-  History,
-  Lock,
-  Megaphone,
-  MoreHorizontal,
-  Pencil,
-  Pin,
-  Reply as ReplyIcon,
-  Trash2,
-  Unlock,
-} from "lucide-react";
+import { ArrowDownUp, Bell, BellOff, CornerDownRight, Lock } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
-import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
+import {
+  copyLine,
+  type LineAction,
+  LineMenu,
+  MessageComposer,
+  MessageLine,
+  useComposerField,
+  usePeopleSuggestions,
+} from "#/components/message";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -58,13 +51,12 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
-import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
-import { ReactionBar } from "#/features/engagement";
+import { ReactionBar, ReportDialog } from "#/features/engagement";
 import { useTextInLine } from "#/features/engagement/link-target";
-import { StampImage, StampSheet } from "#/features/stamps";
+import { SentStamp, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
@@ -74,7 +66,7 @@ import { boardClient, NS, useChannels, useReplies, useThread } from "./api";
 import { ReplyComposer } from "./composer";
 import { useCurrentCommunity } from "./context";
 import { ContentHistoryDialog, ReasonDialog, RevealAuthorDialog } from "./mod-dialogs";
-import { Notice, PostAuthor, PostBody, PostImages, TagList } from "./parts";
+import { Notice, PostAuthor, PostBody, PostFace, PostImages, PostName, TagList } from "./parts";
 import { ThreadPoll } from "./poll";
 import { useShareMenu } from "./share";
 import { ThreadFlags } from "./thread-card";
@@ -217,14 +209,7 @@ function ThreadBody({
           </div>
         )}
         {thread.stamp && (
-          <button
-            type="button"
-            className="mt-3 block"
-            onClick={() => setStampId(thread.stamp?.id)}
-            aria-label={thread.stamp.name || t("compose.stamp")}
-          >
-            <StampImage stamp={thread.stamp} size={128} />
-          </button>
+          <SentStamp stamp={thread.stamp} size={128} onOpen={setStampId} className="mt-3" />
         )}
         {thread.poll && (
           <div className="mt-4">
@@ -354,10 +339,12 @@ function ThreadActions({
   const [deleting, setDeleting] = useState(false);
   const [revealing, setRevealing] = useState(false);
   const [history, setHistory] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
   const share = useShareMenu({
     title: thread.title,
-    subject: { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id },
-    report: !viewer?.mine,
+    subject,
+    report: false,
     share: c.visibility !== community.CommunityVisibility.HIDDEN,
   });
 
@@ -400,44 +387,31 @@ function ThreadActions({
     },
   });
 
-  const entries: Record<ThreadAction, Omit<MenuAction, "label"> & { label?: string }> = {
-    edit: { label: t("edit"), icon: <Pencil />, onSelect: () => setEditing(true) },
-    pin: { icon: <Pin />, onSelect: () => pin.mutate(true) },
-    unpin: { icon: <Pin />, onSelect: () => pin.mutate(false) },
-    lock: { icon: <Lock />, onSelect: () => lock.mutate(true) },
-    unlock: { icon: <Unlock />, onSelect: () => lock.mutate(false) },
-    announce: { icon: <Megaphone />, onSelect: () => announce.mutate(true) },
-    unannounce: { icon: <Megaphone />, onSelect: () => announce.mutate(false) },
-    history: { label: t("history.action"), icon: <History />, onSelect: () => setHistory(true) },
-    reveal: { label: t("reveal.action"), icon: <Eye />, onSelect: () => setRevealing(true) },
-    delete: {
-      label: t("delete"),
-      icon: <Trash2 />,
-      danger: true,
-      onSelect: () => setDeleting(true),
-    },
+  const run: Record<ThreadAction, () => void> = {
+    edit: () => setEditing(true),
+    pin: () => pin.mutate(true),
+    unpin: () => pin.mutate(false),
+    lock: () => lock.mutate(true),
+    unlock: () => lock.mutate(false),
+    announce: () => announce.mutate(true),
+    unannounce: () => announce.mutate(false),
+    history: () => setHistory(true),
+    reveal: () => setRevealing(true),
+    delete: () => setDeleting(true),
   };
-  const own = threadActions(c, thread).map((action) => ({
-    action,
-    entry: { label: t(`thread.${action}`), ...entries[action] },
-  }));
-  const actions: MenuAction[] = [
-    ...own.filter(({ action }) => action !== "delete").map(({ entry }) => entry),
-    ...share.actions,
-    ...own.filter(({ action }) => action === "delete").map(({ entry }) => entry),
+  const actions: LineAction[] = [
+    ...copyLine(thread.body),
+    ...threadActions(c, thread).map((key) => ({ key, onSelect: run[key] })),
+    ...share.actions.map((action) => ({ ...action, key: "share" as const })),
+    ...(viewer?.mine ? [] : [{ key: "report" as const, onSelect: () => setReporting(true) }]),
   ];
 
   return (
     <>
-      <Menu
-        title={thread.title}
-        trigger={
-          <Button variant="ghost" size="icon-sm" aria-label={t("thread.more")}>
-            <MoreHorizontal className="size-5" />
-          </Button>
-        }
-        actions={actions}
-      />
+      <LineMenu title={thread.title} label={t("thread.more")} actions={actions} />
+      {reporting && (
+        <ReportDialog subject={subject} open onOpenChange={setReporting} label={thread.title} />
+      )}
       {share.sheets}
       {editing && <EditThreadDialog thread={thread} onClose={() => setEditing(false)} />}
       {viewer?.mine ? (
@@ -575,6 +549,7 @@ function ReplyItem({
   const [deleting, setDeleting] = useState(false);
   const [revealing, setRevealing] = useState(false);
   const [history, setHistory] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const viewer = reply.viewer;
   const subject = { type: common.SubjectType.COMMUNITY_REPLY, id: reply.id };
   const root = useRef<HTMLElement>(null);
@@ -582,12 +557,6 @@ function ReplyItem({
   useLayoutEffect(() => {
     if (focused) root.current?.scrollIntoView({ block: "center" });
   }, [focused]);
-  const share = useShareMenu({
-    title: reply.body.slice(0, 60) || thread.title,
-    subject,
-    share: false,
-    report: !viewer?.mine,
-  });
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
   const remove = useMutation({
     mutationFn: (reason: string) => boardClient().deleteReply({ replyId: reply.id, reason }),
@@ -598,136 +567,104 @@ function ReplyItem({
     },
   });
 
-  const entries: Record<ReplyAction, MenuAction> = {
-    edit: { label: t("edit"), icon: <Pencil />, onSelect: () => setEditing(true) },
-    history: { label: t("history.action"), icon: <History />, onSelect: () => setHistory(true) },
-    reveal: { label: t("reveal.action"), icon: <Eye />, onSelect: () => setRevealing(true) },
-    delete: {
-      label: t("delete"),
-      icon: <Trash2 />,
-      danger: true,
-      onSelect: () => setDeleting(true),
-    },
+  const run: Record<ReplyAction, () => void> = {
+    edit: () => setEditing(true),
+    history: () => setHistory(true),
+    reveal: () => setRevealing(true),
+    delete: () => setDeleting(true),
   };
-  const own = replyActions(c, reply);
-  const actions: MenuAction[] = [
-    ...own.filter((action) => action !== "delete").map((action) => entries[action]),
-    ...share.actions,
-    ...own.filter((action) => action === "delete").map((action) => entries[action]),
+  const actions: LineAction[] = [
+    ...(onReplyTo ? [{ key: "reply" as const, onSelect: onReplyTo }] : []),
+    ...copyLine(reply.body),
+    ...replyActions(c, reply).map((key) => ({ key, onSelect: run[key] })),
+    ...(viewer?.mine ? [] : [{ key: "report" as const, onSelect: () => setReporting(true) }]),
   ];
 
   const quoted = reply.replyTo;
   const quote = useTextInLine(quoted?.excerpt ?? "");
   return (
-    <article
-      ref={root}
-      data-testid="community-reply"
-      data-focused={focused || undefined}
-      className={cn(
-        "rounded-card bg-surface p-4",
-        reply.state === community.PostState.HIDDEN && "border-2 border-dashed border-coral",
-        focused && "bg-brand-soft/60 ring-2 ring-brand",
-      )}
-    >
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <PostAuthor
-            size="sm"
-            author={reply.author}
-            pseudonym={reply.pseudonym}
-            mine={viewer?.mine}
-            createdAtMs={Number(reply.createdAt?.seconds ?? 0n) * 1000}
-            edited={Boolean(reply.editedAt)}
-            badges={
-              reply.byThreadAuthor ? (
-                <Chip className="bg-lime text-[#17122b]">{t("reply.byThreadAuthor")}</Chip>
-              ) : undefined
-            }
-          />
-        </div>
-        <span className="pt-1 text-xs font-bold text-ink-faint">#{reply.number}</span>
-        {actions.length > 0 && (
-          <Menu
-            title={t("reply.more", { number: reply.number })}
-            trigger={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("reply.more", { number: reply.number })}
-              >
-                <MoreHorizontal className="size-5" />
-              </Button>
-            }
-            actions={actions}
+    <>
+      <MessageLine
+        look="post"
+        ref={root}
+        data-testid="community-reply"
+        data-focused={focused || undefined}
+        lit={focused}
+        className={cn(
+          "rounded-card bg-surface p-4",
+          reply.state === community.PostState.HIDDEN && "border-2 border-dashed border-coral",
+        )}
+        face={<PostFace author={reply.author} pseudonym={reply.pseudonym} />}
+        name={<PostName author={reply.author} pseudonym={reply.pseudonym} mine={viewer?.mine} />}
+        badges={
+          <>
+            {reply.byThreadAuthor && (
+              <Chip className="bg-lime text-[#17122b]">{t("reply.byThreadAuthor")}</Chip>
+            )}
+            <span className="text-xs font-bold text-ink-faint">#{reply.number}</span>
+          </>
+        }
+        time={toMillis(reply.createdAt)}
+        edited={Boolean(reply.editedAt)}
+        menuTitle={`#${reply.number}`}
+        menuDescription={reply.body.slice(0, 80)}
+        menuLabel={t("reply.more", { number: reply.number })}
+        actions={editing ? [] : actions}
+        foot={<ReactionBar subject={subject} className="min-w-0 flex-1" />}
+      >
+        {reply.state === community.PostState.HIDDEN && (
+          <Notice tone="warn" className="mt-2">
+            {reply.hiddenReason === community.HiddenReason.MUTED_WORD
+              ? t("hidden.mutedWord")
+              : t("hidden.reports")}
+          </Notice>
+        )}
+        {quoted && (
+          <div className="mt-2 flex items-start gap-1.5 rounded-xl bg-surface-2 px-3 py-2 text-sm text-ink-soft">
+            <CornerDownRight className="mt-0.5 size-4 shrink-0" />
+            <p className="min-w-0 flex-1 break-words">
+              {quoted.unavailable ? (
+                t("reply.quoteGone")
+              ) : (
+                <>
+                  <span className="font-bold">
+                    {quoted.pseudonym
+                      ? pseudonymName(quoted.pseudonym, i18n.language)
+                      : nameOf({ user: quoted.author })}
+                  </span>{" "}
+                  <EmojiText text={quote} />
+                </>
+              )}
+            </p>
+          </div>
+        )}
+        {editing ? (
+          <EditReplyForm reply={reply} onClose={() => setEditing(false)} />
+        ) : (
+          <PostBody
+            body={reply.body}
+            mentions={reply.mentions}
+            preview={reply.linkPreview}
+            className="mt-2"
           />
         )}
-      </div>
-      {reply.state === community.PostState.HIDDEN && (
-        <Notice tone="warn" className="mt-2">
-          {reply.hiddenReason === community.HiddenReason.MUTED_WORD
-            ? t("hidden.mutedWord")
-            : t("hidden.reports")}
-        </Notice>
-      )}
-      {quoted && (
-        <div className="mt-2 flex items-start gap-1.5 rounded-xl bg-surface-2 px-3 py-2 text-sm text-ink-soft">
-          <CornerDownRight className="mt-0.5 size-4 shrink-0" />
-          <p className="min-w-0 flex-1 break-words">
-            {quoted.unavailable ? (
-              t("reply.quoteGone")
-            ) : (
-              <>
-                <span className="font-bold">
-                  {quoted.pseudonym
-                    ? pseudonymName(quoted.pseudonym, i18n.language)
-                    : nameOf({ user: quoted.author })}
-                </span>{" "}
-                <EmojiText text={quote} />
-              </>
-            )}
-          </p>
-        </div>
-      )}
-      {editing ? (
-        <EditReplyForm reply={reply} onClose={() => setEditing(false)} />
-      ) : (
-        <PostBody
-          body={reply.body}
-          mentions={reply.mentions}
-          preview={reply.linkPreview}
-          className="mt-2"
+        {reply.images.length > 0 && (
+          <div className="mt-2">
+            <PostImages images={reply.images} mine={viewer?.mine ?? false} />
+          </div>
+        )}
+        {reply.stamp && (
+          <SentStamp stamp={reply.stamp} size={104} onOpen={onOpenStamp} className="mt-2" />
+        )}
+      </MessageLine>
+      {reporting && (
+        <ReportDialog
+          subject={subject}
+          open
+          onOpenChange={setReporting}
+          label={reply.body.slice(0, 60) || thread.title}
         />
       )}
-      {reply.images.length > 0 && (
-        <div className="mt-2">
-          <PostImages images={reply.images} mine={viewer?.mine ?? false} />
-        </div>
-      )}
-      {reply.stamp && (
-        <button
-          type="button"
-          className="mt-2 block"
-          onClick={() => reply.stamp && onOpenStamp(reply.stamp.id)}
-          aria-label={reply.stamp.name || t("compose.stamp")}
-        >
-          <StampImage stamp={reply.stamp} size={104} />
-        </button>
-      )}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <ReactionBar subject={subject} className="min-w-0 flex-1" />
-        {onReplyTo && (
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<ReplyIcon className="size-4" />}
-            onClick={onReplyTo}
-            aria-label={t("reply.replyTo", { number: reply.number })}
-          >
-            {t("reply.action")}
-          </Button>
-        )}
-      </div>
-      {share.sheets}
       {viewer?.mine ? (
         <ConfirmDialog
           open={deleting}
@@ -757,7 +694,7 @@ function ReplyItem({
         content={history ? { case: "replyId", value: reply.id } : undefined}
         onClose={() => setHistory(false)}
       />
-    </article>
+    </>
   );
 }
 

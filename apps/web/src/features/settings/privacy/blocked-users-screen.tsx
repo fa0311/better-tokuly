@@ -15,7 +15,8 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -98,21 +99,20 @@ export function BlockedUsersScreen() {
           <ul className="sticker rounded-card bg-surface p-2">
             {users.map((user) => (
               <li key={user.id} data-testid="blocked-user">
-                <ListRow
+                <Row
                   leading={<Avatar user={user} outlined />}
                   title={nameOf({ user })}
-                  subtitle={handleOf({ user })}
-                  trailing={
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="shrink-0"
-                      onClick={() => setConfirming({ user, open: true })}
-                    >
-                      {t("privacy.blocked.unblock")}
-                    </Button>
-                  }
-                />
+                  note={handleOf({ user })}
+                >
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="shrink-0"
+                    onClick={() => setConfirming({ user, open: true })}
+                  >
+                    {t("privacy.blocked.unblock")}
+                  </Button>
+                </Row>
               </li>
             ))}
           </ul>

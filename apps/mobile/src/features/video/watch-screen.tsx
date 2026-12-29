@@ -46,7 +46,7 @@ import { useTheme } from "#/lib/theme";
 import { useBeingChecked } from "#/lib/withheld";
 import { useCaptions, useStreams } from "./captions";
 import { usePlaylistQueue, useRate, useRelated, useSaveTo, useVideo } from "./data";
-import { Chapters, Description, LinkedText } from "./description";
+import { Chapters, Description } from "./description";
 import { usePlaybackReport } from "./playback";
 import { useReplacedFile } from "./replaced";
 import { openSaveSheet } from "./save-sheet";
@@ -304,19 +304,16 @@ function Watch({
         subject={{ type: common.SubjectType.VIDEO, id: summary.id }}
         visible={comments}
         onClose={() => setComments(false)}
-        playing={{ currentTime: () => player.currentTime, seekTo: seek }}
+        subjectAuthor={{ channel: summary.channel }}
+        // A time in a comment (`3:15`) jumps the player there, with the comments out of its way.
+        playing={{
+          currentTime: () => player.currentTime,
+          seekTo: (seconds) => {
+            setComments(false);
+            seek(seconds);
+          },
+        }}
         defaultChannelId={isOwner ? summary.channel?.id : undefined}
-        // A time in a comment (`3:15`) jumps the player there.
-        renderText={(text) => (
-          <LinkedText
-            text={text}
-            onSeek={(seconds) => {
-              setComments(false);
-              seek(seconds);
-            }}
-            className="text-base text-ink"
-          />
-        )}
       />
     </SafeAreaView>
   );

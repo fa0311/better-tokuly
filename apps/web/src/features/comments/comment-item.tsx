@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { common, create, engagement, toMillis } from "@tokuly/api";
+import { commentParts } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import {
   COMMENT_INPUT_MAX,
@@ -14,37 +15,28 @@ import {
 } from "@tokuly/core/engagement/rules";
 import { sameAuthor } from "@tokuly/core/identity";
 import { journal } from "@tokuly/core/query";
-import {
-  Ban,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  EyeOff,
-  Heart,
-  MoreVertical,
-  Pencil,
-  Pin,
-  PinOff,
-  ThumbsDown,
-  ThumbsUp,
-  Trash2,
-} from "lucide-react";
+import { ChevronDown, ChevronUp, Clock, Heart, Pin, ThumbsDown, ThumbsUp } from "lucide-react";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { OwnPicture } from "#/components/being-checked";
-import { UserByline, UserLink, useNameOf } from "#/components/identity";
-import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
+import { UserFace, UserLink, UserName, useNameOf } from "#/components/identity";
+import {
+  copyLine,
+  type LineAction,
+  MessageComposer,
+  MessageLine,
+  useComposerField,
+  usePeopleSuggestions,
+} from "#/components/message";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
-import { TextLinkCard, useSubjectMenu } from "#/features/engagement";
-import { StampImage, StampSheet } from "#/features/stamps";
+import { ReportDialog, TextLinkCard } from "#/features/engagement";
+import { SentStamp, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
-import { compactAge } from "#/lib/format";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import {
@@ -69,7 +61,6 @@ import {
 } from "./cache";
 import { formatClock } from "./clock";
 import { Composer } from "./composer";
-import { tokenize } from "./text";
 import { useThread } from "./thread-context";
 
 type Comment = engagement.Comment;
@@ -118,18 +109,6 @@ function dropComment(
   }
 }
 
-/** When a comment was written: an age for recent ones, the date after a month. */
-function writtenAt(comment: Comment, language: string): string {
-  const at = toMillis(comment.createdAt);
-  return Date.now() - at < 30 * 86_400_000
-    ? compactAge(at)
-    : new Date(at).toLocaleDateString(language, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      });
-}
-
 export interface CommentItemProps {
   comment: Comment;
   /** Draws attention to this comment and scrolls it into view (a `?comment=` deep link). */
@@ -147,7 +126,7 @@ export interface CommentItemProps {
  */
 export function CommentItem({ comment, focused, focusReply, onReply }: CommentItemProps) {
   const nameOf = useNameOf();
-  const { t, i18n } = useTranslation(["comments", "stamps"]);
+  const { t, i18n } = useTranslation(["comments", "stamps", "message"]);
   const thread = useThread();
   const queryClient = useQueryClient();
   const root = useRef<HTMLElement>(null);
@@ -161,6 +140,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   const [replyingTo, setReplyingTo] = useState<Comment | null>(null);
   const [openStamp, setOpenStamp] = useState<string | undefined>();
   const [imageOpen, setImageOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
 
   // Before it is painted: the page is first seen with the comment in view.
   useLayoutEffect(() => {
@@ -279,45 +259,6 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     },
   });
 
-  const actions: MenuAction[] = [];
-  if (viewer?.canEdit && thread.open)
-    actions.push({ label: t("actions.edit"), icon: <Pencil />, onSelect: () => setEditing(true) });
-  if (viewer?.canModerate && !isReply && published) {
-    actions.push(
-      comment.pinned
-        ? { label: t("actions.unpin"), icon: <PinOff />, onSelect: () => pin.mutate(false) }
-        : { label: t("actions.pin"), icon: <Pin />, onSelect: () => pin.mutate(true) },
-    );
-  }
-  if (viewer?.canModerate && !viewer.isAuthor) {
-    if (published)
-      actions.push({ label: t("actions.hide"), icon: <EyeOff />, onSelect: () => hide.mutate() });
-    actions.push({
-      label: t("actions.block"),
-      icon: <Ban />,
-      onSelect: () => setConfirming("block"),
-    });
-  }
-  // Anyone but its author can report a comment that is up.
-  const reportMenu = useSubjectMenu(
-    { type: common.SubjectType.COMMENT, id: comment.id },
-    {
-      share: false,
-      report: Boolean(viewer) && !viewer?.isAuthor && published,
-      label: `${nameOf({ author: comment.author })}: ${comment.text.slice(0, 80)}`,
-    },
-  );
-  actions.push(...reportMenu.actions);
-  if (viewer?.canDelete)
-    actions.push({
-      label: t("actions.delete"),
-      icon: <Trash2 />,
-      danger: true,
-      onSelect: () => setConfirming("delete"),
-    });
-
-  const isCreator = sameAuthor(comment.author, thread.subjectAuthor);
-  const name = nameOf({ author: comment.author });
   const startReply = () => {
     if (onReply) onReply(comment);
     else {
@@ -326,23 +267,40 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     }
   };
 
+  const actions: LineAction[] = [...copyLine(comment.text)];
+  if (published && viewer && thread.open) actions.push({ key: "reply", onSelect: startReply });
+  if (viewer?.canEdit && thread.open)
+    actions.push({ key: "edit", onSelect: () => setEditing(true) });
+  if (viewer?.canModerate && !isReply && published)
+    actions.push({
+      key: comment.pinned ? "unpin" : "pin",
+      onSelect: () => pin.mutate(!comment.pinned),
+    });
+  if (viewer?.canModerate && !viewer.isAuthor) {
+    if (published) actions.push({ key: "hide", onSelect: () => hide.mutate() });
+    actions.push({ key: "block", onSelect: () => setConfirming("block") });
+  }
+  // Anyone but its author can report a comment that is up.
+  if (viewer && !viewer.isAuthor && published)
+    actions.push({ key: "report", onSelect: () => setReporting(true) });
+  if (viewer?.canDelete) actions.push({ key: "delete", onSelect: () => setConfirming("delete") });
+
+  const isCreator = sameAuthor(comment.author, thread.subjectAuthor);
+  const name = nameOf({ author: comment.author });
   return (
-    <article
-      ref={root}
-      data-testid="comment"
-      data-comment-id={comment.id}
-      aria-label={t("item.label", { name })}
-      className={cn(
-        "flex gap-3 rounded-2xl",
-        focused && "bg-brand-soft/60 p-3 ring-2 ring-brand",
-        !published && "opacity-80",
-      )}
-    >
-      <UserByline
-        author={comment.author}
-        size={isReply ? "xs" : "sm"}
-        showHandle={false}
-        className="flex-1"
+    <>
+      <MessageLine
+        look="post"
+        ref={root}
+        data-testid="comment"
+        data-comment-id={comment.id}
+        aria-label={t("item.label", { name })}
+        className={cn(!published && "opacity-80")}
+        lit={focused}
+        face={<UserFace author={comment.author} besideName size={isReply ? "xs" : "sm"} />}
+        name={<UserName author={comment.author} className="font-black" />}
+        time={toMillis(comment.createdAt)}
+        edited={comment.edited}
         above={
           comment.pinned && (
             <p className="mb-0.5 flex items-center gap-1 text-xs font-black text-ink-soft">
@@ -351,17 +309,13 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
             </p>
           )
         }
-        meta={
+        badges={
           <>
             {isCreator && (
               <span className="inline-flex h-5 items-center rounded-full bg-ink px-2 text-[11px] font-black text-bg">
                 {t("item.creator")}
               </span>
             )}
-            <span className="text-xs text-ink-faint">
-              {writtenAt(comment, i18n.language)}
-              {comment.edited && ` · ${t("item.edited")}`}
-            </span>
             {comment.status === CommentStatus.HELD && (
               <StatusChip tone="held">{t("status.held")}</StatusChip>
             )}
@@ -370,73 +324,12 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
             )}
           </>
         }
-      >
-        {editing ? (
-          <EditForm comment={comment} onDone={() => setEditing(false)} />
-        ) : (
-          <>
-            {comment.timestampSeconds !== undefined && (
-              <button
-                type="button"
-                className="mt-1 inline-flex h-7 items-center gap-1 rounded-full bg-brand-soft px-2.5 text-xs font-black text-brand-strong disabled:cursor-default"
-                disabled={!thread.video}
-                onClick={() => thread.video?.seekTo(comment.timestampSeconds ?? 0)}
-                aria-label={t("item.jumpTo", { time: formatClock(comment.timestampSeconds) })}
-              >
-                <Clock className="size-3.5" />
-                {formatClock(comment.timestampSeconds)}
-              </button>
-            )}
-            {comment.text && <CommentText comment={comment} />}
-            {comment.text && (
-              <TextLinkCard text={comment.text} preview={comment.linkPreview} className="mt-1.5" />
-            )}
-            {comment.stamp &&
-              (comment.stamp.imageUrl || comment.stamp.animationUrl ? (
-                <button
-                  type="button"
-                  className="mt-1.5 block rounded-2xl"
-                  aria-label={t("stamps:stamp.open", { name: comment.stamp.name })}
-                  onClick={() => setOpenStamp(comment.stamp?.id)}
-                >
-                  <StampImage stamp={comment.stamp} size={isReply ? 88 : 112} />
-                </button>
-              ) : (
-                <p className="mt-1.5 inline-block rounded-xl border-2 border-dashed border-line px-3 py-2 text-xs font-bold text-ink-faint">
-                  {t("item.stampGone")}
-                </p>
-              ))}
-            {comment.image?.url && (
-              <button
-                type="button"
-                className="relative mt-1.5 block max-w-full overflow-hidden rounded-2xl border-2 border-line"
-                style={pictureBox(comment.image)}
-                aria-label={t("item.openImage")}
-                onClick={() => setImageOpen(true)}
-              >
-                <OwnPicture
-                  image={comment.image}
-                  mine={comment.viewer?.isAuthor ?? false}
-                  src={
-                    comment.image.variants.find((variant) => variant.size >= 480)?.url ??
-                    comment.image.url
-                  }
-                  alt=""
-                  loading="lazy"
-                  className="size-full object-cover"
-                  style={
-                    comment.image.dominantColor
-                      ? { background: comment.image.dominantColor }
-                      : undefined
-                  }
-                />
-              </button>
-            )}
-            {comment.status === CommentStatus.HELD && viewer?.isAuthor && (
-              <p className="mt-1 text-xs leading-relaxed text-ink-soft">{t("status.heldHint")}</p>
-            )}
-
-            <div className="-ml-2 mt-0.5 flex flex-wrap items-center gap-0.5">
+        menuTitle={name}
+        menuDescription={comment.text.slice(0, 80)}
+        actions={editing ? [] : actions}
+        foot={
+          !editing && (
+            <div className="-ml-2 flex flex-wrap items-center gap-0.5">
               <button
                 type="button"
                 aria-pressed={liked}
@@ -493,68 +386,111 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                   </span>
                 )
               )}
-              {published && viewer && thread.open && (
+            </div>
+          )
+        }
+        under={
+          !isReply &&
+          (comment.replyCount > 0 || replyingTo || focusReply) && (
+            <div className="mt-1">
+              {(comment.replyCount > 0 || focusReply) && (
                 <button
                   type="button"
-                  className="h-8 rounded-full px-3 text-xs font-black text-ink-soft hover:bg-surface-2"
-                  onClick={startReply}
+                  aria-expanded={repliesOpen}
+                  className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-black text-brand hover:bg-brand-soft"
+                  onClick={() => setRepliesOpen((open) => !open)}
                 >
-                  {t("actions.reply")}
+                  {repliesOpen ? (
+                    <ChevronUp className="size-4" />
+                  ) : (
+                    <ChevronDown className="size-4" />
+                  )}
+                  {t("replies.toggle", { count: Math.max(comment.replyCount, focusReply ? 1 : 0) })}
                 </button>
               )}
-              {actions.length > 0 && (
-                <Menu
-                  title={nameOf({ author: comment.author })}
-                  trigger={
-                    <button
-                      type="button"
-                      aria-label={t("actions.more")}
-                      className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-surface-2"
-                    >
-                      <MoreVertical className="size-4" />
-                    </button>
-                  }
-                  actions={actions}
-                />
+              {repliesOpen && (
+                <Replies parent={comment} focusReply={focusReply} onReply={setReplyingTo} />
+              )}
+              {replyingTo && (
+                <div className="mt-3">
+                  <Composer
+                    key={replyingTo.id}
+                    replyTo={replyingTo}
+                    autoFocus
+                    onCancel={() => setReplyingTo(null)}
+                    onPosted={() => setReplyingTo(null)}
+                  />
+                </div>
               )}
             </div>
-          </>
-        )}
-
-        {!isReply && (comment.replyCount > 0 || replyingTo || focusReply) && (
-          <div className="mt-1">
-            {(comment.replyCount > 0 || focusReply) && (
+          )
+        }
+      >
+        {editing ? (
+          <EditForm comment={comment} onDone={() => setEditing(false)} />
+        ) : (
+          <>
+            {comment.timestampSeconds !== undefined && (
               <button
                 type="button"
-                aria-expanded={repliesOpen}
-                className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-sm font-black text-brand hover:bg-brand-soft"
-                onClick={() => setRepliesOpen((open) => !open)}
+                className="mt-1 inline-flex h-7 items-center gap-1 rounded-full bg-brand-soft px-2.5 text-xs font-black text-brand-strong disabled:cursor-default"
+                disabled={!thread.video}
+                onClick={() => thread.video?.seekTo(comment.timestampSeconds ?? 0)}
+                aria-label={t("item.jumpTo", { time: formatClock(comment.timestampSeconds) })}
               >
-                {repliesOpen ? (
-                  <ChevronUp className="size-4" />
-                ) : (
-                  <ChevronDown className="size-4" />
-                )}
-                {t("replies.toggle", { count: Math.max(comment.replyCount, focusReply ? 1 : 0) })}
+                <Clock className="size-3.5" />
+                {formatClock(comment.timestampSeconds)}
               </button>
             )}
-            {repliesOpen && (
-              <Replies parent={comment} focusReply={focusReply} onReply={setReplyingTo} />
+            {comment.text && <CommentText comment={comment} />}
+            {comment.text && (
+              <TextLinkCard text={comment.text} preview={comment.linkPreview} className="mt-1.5" />
             )}
-            {replyingTo && (
-              <div className="mt-3">
-                <Composer
-                  key={replyingTo.id}
-                  replyTo={replyingTo}
-                  autoFocus
-                  onCancel={() => setReplyingTo(null)}
-                  onPosted={() => setReplyingTo(null)}
+            {comment.stamp &&
+              (comment.stamp.imageUrl || comment.stamp.animationUrl ? (
+                <SentStamp
+                  stamp={comment.stamp}
+                  size={isReply ? 88 : 112}
+                  onOpen={setOpenStamp}
+                  className="mt-1.5"
                 />
-              </div>
+              ) : (
+                <p className="mt-1.5 inline-block rounded-xl border-2 border-dashed border-line px-3 py-2 text-xs font-bold text-ink-faint">
+                  {t("item.stampGone")}
+                </p>
+              ))}
+            {comment.image?.url && (
+              <button
+                type="button"
+                className="relative mt-1.5 block max-w-full overflow-hidden rounded-2xl border-2 border-line"
+                style={pictureBox(comment.image)}
+                aria-label={t("item.openImage")}
+                onClick={() => setImageOpen(true)}
+              >
+                <OwnPicture
+                  image={comment.image}
+                  mine={comment.viewer?.isAuthor ?? false}
+                  src={
+                    comment.image.variants.find((variant) => variant.size >= 480)?.url ??
+                    comment.image.url
+                  }
+                  alt=""
+                  loading="lazy"
+                  className="size-full object-cover"
+                  style={
+                    comment.image.dominantColor
+                      ? { background: comment.image.dominantColor }
+                      : undefined
+                  }
+                />
+              </button>
             )}
-          </div>
+            {comment.status === CommentStatus.HELD && viewer?.isAuthor && (
+              <p className="mt-1 text-xs leading-relaxed text-ink-soft">{t("status.heldHint")}</p>
+            )}
+          </>
         )}
-      </UserByline>
+      </MessageLine>
 
       <ConfirmDialog
         open={confirming === "delete"}
@@ -565,7 +501,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
             ? t("confirm.deleteWithReplies", { count: comment.replyCount })
             : t("confirm.deleteBody")
         }
-        confirmLabel={t("actions.delete")}
+        confirmLabel={t("message:actions.delete")}
         danger
         loading={remove.isPending}
         onConfirm={() => remove.mutate()}
@@ -575,7 +511,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         onOpenChange={(open) => !open && setConfirming(null)}
         title={t("confirm.blockTitle", { name })}
         description={t("confirm.blockBody")}
-        confirmLabel={t("actions.block")}
+        confirmLabel={t("message:actions.block")}
         danger
         loading={block.isPending}
         onConfirm={() => block.mutate()}
@@ -600,8 +536,15 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
           </div>
         </Dialog>
       )}
-      {reportMenu.dialogs}
-    </article>
+      {reporting && (
+        <ReportDialog
+          subject={{ type: common.SubjectType.COMMENT, id: comment.id }}
+          open
+          onOpenChange={setReporting}
+          label={`${name}: ${comment.text.slice(0, 80)}`}
+        />
+      )}
+    </>
   );
 }
 
@@ -630,20 +573,13 @@ function pictureBox({ width, height }: common.Image): CSSProperties {
   };
 }
 
-/** Above this the text is folded behind "read more". */
-const FOLD_CHARACTERS = 360;
-const FOLD_LINES = 6;
-
 /** The comment's words, with mentions, links and — on videos — clock times made tappable. */
 function CommentText({ comment }: { comment: Comment }) {
   const { t } = useTranslation("comments");
   // Unread is quiet: it is what the thread knows of its page, not a read.
   const thread = useThread();
   const [expanded, setExpanded] = useState(false);
-  const handles = new Set(comment.mentions.map((user) => user.handle.toLowerCase()));
-  const tokens = tokenize(comment.text, handles, Boolean(thread.video));
-  const long =
-    comment.text.length > FOLD_CHARACTERS || comment.text.split("\n").length > FOLD_LINES;
+  const { parts, long } = commentParts(comment, Boolean(thread.video));
 
   return (
     <div className="mt-0.5">
@@ -654,7 +590,7 @@ function CommentText({ comment }: { comment: Comment }) {
           long && !expanded && "line-clamp-6",
         )}
       >
-        {tokens.map((token, index) => {
+        {parts.map((token, index) => {
           if (token.kind === "mention") {
             return (
               <UserLink key={index} user={token} className="font-bold text-brand hover:underline">
@@ -706,7 +642,7 @@ function CommentText({ comment }: { comment: Comment }) {
 
 /** Changing the words of one's own comment, in place. */
 function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
-  const { t } = useTranslation("comments");
+  const { t } = useTranslation(["comments", "message"]);
   const thread = useThread();
   const queryClient = useQueryClient();
   const field = useComposerField({
@@ -739,7 +675,7 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
       className="mt-1.5"
       testId="comment-editor"
       field={field}
-      label={t("actions.edit")}
+      label={t("message:actions.edit")}
       sendLabel={t("composer.save")}
       max={COMMENT_MAX}
       length={commentLength(text)}

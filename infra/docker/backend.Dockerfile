@@ -89,6 +89,7 @@ RUN find crates/proto /src/proto /src/buf.yaml /src/buf.lock -exec touch -d @0 {
 # here already.
 COPY --from=about /usr/local/cargo/bin/cargo-about /usr/local/cargo/bin/
 COPY tools/ci/third-party-notices.sh /src/tools/ci/
+COPY tools/lib/sha256.sh /src/tools/lib/
 RUN /src/tools/ci/third-party-notices.sh /THIRD-PARTY-NOTICES.html
 
 # ffmpeg/ffprobe for the media pipeline: the BtbN build (libx264, SVT-AV1, Opus, zimg… linked in,

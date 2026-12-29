@@ -84,6 +84,8 @@ export interface MessageComposerProps {
   rows?: number;
   /** A room whose messages are one line: the keyboard's own key sends. */
   singleLine?: boolean;
+  /** It is what its sheet opened for: ready to write in at once. */
+  autoFocus?: boolean;
   onBlur?(): void;
 }
 
@@ -153,6 +155,7 @@ export function MessageComposer({
   look = "line",
   rows = 1,
   singleLine = false,
+  autoFocus = false,
   onBlur,
 }: MessageComposerProps) {
   const { t } = useTranslation("common");
@@ -258,6 +261,7 @@ export function MessageComposer({
       placeholder={placeholder}
       placeholderTextColor={colors["ink-faint"]}
       value={field.text}
+      autoFocus={autoFocus}
       maxLength={inputMax}
       onChangeText={field.typed}
       onSelectionChange={(event) => field.moved(event.nativeEvent.selection.end)}

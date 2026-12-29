@@ -22,8 +22,8 @@ export function DecisionList({
         <Row
           key={decision.id}
           testID={`decision-${decision.id}`}
-          label={t(decisionTitleKey(decision))}
-          hint={[
+          title={t(decisionTitleKey(decision))}
+          note={[
             decision.subjectTitle || decision.reason,
             `${moment(decision.createdAt)} · ${t(`states.${decisionState(decision)}`)}`,
           ]

@@ -246,14 +246,14 @@ export function StageSettings({
               <>
                 <Row
                   testID="form-date"
-                  label={t("form.date")}
-                  hint={draft.date}
+                  title={t("form.date")}
+                  note={draft.date}
                   onPress={() => setPicking("date")}
                 />
                 <Row
                   testID="form-time"
-                  label={t("form.time")}
-                  hint={draft.time}
+                  title={t("form.time")}
+                  note={draft.time}
                   onPress={() => setPicking("time")}
                 />
                 <Text className="px-4 py-2 text-xs text-ink-soft">

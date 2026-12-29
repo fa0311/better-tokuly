@@ -9,7 +9,8 @@ import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -77,29 +78,28 @@ function ListChoices({ user }: { user: common.UserSummary }) {
         />
       ) : (
         rows.map((list) => (
-          <ListRow
+          <Row
             key={list.id}
             title={list.name}
-            subtitle={t("lists.members", { count: list.memberCount })}
-            trailing={
-              added.has(list.id) ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
-                  <Check className="size-3.5" aria-hidden />
-                  {t("add.added")}
-                </span>
-              ) : (
-                <Button
-                  size="sm"
-                  icon={<Plus className="size-4" />}
-                  disabled={add.isPending}
-                  aria-label={`${t("add.add")}: ${list.name}`}
-                  onClick={() => add.mutate(list.id)}
-                >
-                  {t("add.add")}
-                </Button>
-              )
-            }
-          />
+            note={t("lists.members", { count: list.memberCount })}
+          >
+            {added.has(list.id) ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
+                <Check className="size-3.5" aria-hidden />
+                {t("add.added")}
+              </span>
+            ) : (
+              <Button
+                size="sm"
+                icon={<Plus className="size-4" />}
+                disabled={add.isPending}
+                aria-label={`${t("add.add")}: ${list.name}`}
+                onClick={() => add.mutate(list.id)}
+              >
+                {t("add.add")}
+              </Button>
+            )}
+          </Row>
         ))
       )}
       <ListEditor open={creating} onOpenChange={setCreating} />

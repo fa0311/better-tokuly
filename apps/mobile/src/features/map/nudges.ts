@@ -7,7 +7,7 @@ import {
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { nameAsGiven } from "#/components/identity";
-import { toast } from "#/components/toast";
+import { staysFor, toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -61,6 +61,7 @@ export const knock = ({ user, name }: Whom, count = 1) =>
 /** A refused position, with a retry. */
 const showClaimProblem = (problem: ClaimProblem, retry: () => void): void =>
   void toast.error(reasonText(problem) ?? "", {
+    duration: staysFor(),
     action: { label: i18n.t("common:actions.retry"), onClick: retry },
   });
 

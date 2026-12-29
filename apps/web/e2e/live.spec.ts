@@ -640,8 +640,8 @@ test("chat lines arrive live, the streamer deletes one, and slow mode holds a se
   await expect(doomed).toBeVisible();
 
   // The streamer moderates it away; it leaves everyone's chat.
-  await doomed.getByRole("button", { name: "メッセージの操作" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "メッセージを削除" }).click();
+  await doomed.getByRole("button", { name: "その他" }).click();
+  await page.getByRole("menuitem", { name: "削除する" }).click();
   await expect(chatLines(viewer).filter({ hasText: "これは消される" })).toHaveCount(0);
   await expect(chatLines(page).filter({ hasText: "これは消される" })).toHaveCount(0);
 

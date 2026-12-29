@@ -1,25 +1,23 @@
-import { common, live } from "@tokuly/api";
-import type { Subject } from "@tokuly/core/engagement";
+import { live } from "@tokuly/api";
 import { activeHighlights, canSendGift, mentionOf, pollVisible } from "@tokuly/core/live";
 import { Pin, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { useNameOf, useNewest } from "#/components/identity";
+import { LineMenus } from "#/components/message";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
-import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
-import { MessageActions } from "./actions";
+import { useChatActions } from "./actions";
 import { ChatLine, GiftBubble } from "./chat-line";
 import { ChatComposer, type ComposerHandle } from "./composer";
 import { chatClient, useBlockedIds, useGiftTiers } from "./data";
 import { GiftSheet } from "./gift-sheet";
 import { StreamPoll } from "./poll";
-import { RestrictSheet } from "./restrict-sheet";
 import { useChatMessages } from "./room";
 
 const { StreamStatus } = live;
@@ -102,8 +100,7 @@ function Highlights({ stream, tiers }: { stream: live.Stream; tiers: live.GiftTi
 /**
  * The live chat of a stream: the pinned message, highlighted gifts and the
  * open poll on top, the lines (newest at the bottom), and the composer
- * with the gift button. A long press on a line opens what can be done with
- * it.
+ * with the gift button.
  */
 export function LiveChat({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("live");
@@ -114,9 +111,6 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
   const tiers = useGiftTiers().data?.tiers ?? [];
   const now = useNow(1000);
   const composer = useRef<ComposerHandle>(null);
-  const [selected, setSelected] = useState<live.ChatMessage | null>(null);
-  const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
-  const [reporting, setReporting] = useState<Subject | null>(null);
   const [gifting, setGifting] = useState(false);
 
   const viewer = stream.viewer;
@@ -127,6 +121,8 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
   const newest = useNewest();
   const mention = (message: live.ChatMessage) =>
     composer.current?.insert(mentionOf(message, newest));
+  const onMention = writable ? mention : undefined;
+  const { menuOf, sheets } = useChatActions({ stream, selfId: me?.user?.id, onMention });
   // Newest first for the inverted list, so the newest line sits on the composer.
   const lines = [...(chat.data ?? [])].reverse();
 
@@ -154,23 +150,25 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
           />
         </View>
       ) : (
-        <FlatList
-          testID="live-chat-lines"
-          inverted
-          data={lines}
-          keyExtractor={(message) => message.id}
-          keyboardShouldPersistTaps="handled"
-          contentContainerClassName="py-2"
-          renderItem={({ item }) => (
-            <ChatLine
-              message={item}
-              tiers={tiers}
-              selfHandle={selfHandle}
-              onMention={writable ? mention : undefined}
-              onMore={setSelected}
-            />
-          )}
-        />
+        <LineMenus>
+          <FlatList
+            testID="live-chat-lines"
+            inverted
+            data={lines}
+            keyExtractor={(message) => message.id}
+            keyboardShouldPersistTaps="handled"
+            contentContainerClassName="py-2"
+            renderItem={({ item }) => (
+              <ChatLine
+                message={item}
+                tiers={tiers}
+                selfHandle={selfHandle}
+                onMention={onMention}
+                menu={() => menuOf(item)}
+              />
+            )}
+          />
+        </LineMenus>
       )}
       {writable && (
         <ChatComposer
@@ -179,25 +177,7 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
           onGift={canGift ? () => setGifting(true) : undefined}
         />
       )}
-      <MessageActions
-        message={selected}
-        stream={stream}
-        selfId={me?.user?.id}
-        onClose={() => setSelected(null)}
-        onMention={mention}
-        onReport={(message) =>
-          setReporting({ type: common.SubjectType.LIVE_CHAT_MESSAGE, id: message.id })
-        }
-        onRestrict={setRestricting}
-      />
-      {restricting && (
-        <RestrictSheet
-          channelId={stream.summary?.channel?.id ?? ""}
-          user={restricting}
-          onClose={() => setRestricting(null)}
-        />
-      )}
-      <ReportSheet subject={reporting} onClose={() => setReporting(null)} />
+      {sheets}
       {canGift && <GiftSheet stream={stream} visible={gifting} onClose={() => setGifting(false)} />}
     </View>
   );

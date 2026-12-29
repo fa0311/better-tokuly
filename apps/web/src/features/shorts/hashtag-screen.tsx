@@ -7,7 +7,8 @@ import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { discoveryClient, shortKeys } from "./api";
@@ -117,18 +118,16 @@ export function TrendingTagsScreen() {
         <ol className="flex flex-col gap-1">
           {query.data.map((hashtag, index) => (
             <li key={hashtag.tag}>
-              <Link to="/shorts/tags/$tag" params={{ tag: hashtag.tag }} className="block">
-                <ListRow
-                  className="hover:bg-surface-2"
-                  leading={
-                    <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun font-black text-[#17122b]">
-                      {index + 1}
-                    </span>
-                  }
-                  title={`#${hashtag.tag}`}
-                  subtitle={hashtagCounts(t, i18n.language, hashtag)}
-                />
-              </Link>
+              <Row
+                link={{ to: "/shorts/tags/$tag", params: { tag: hashtag.tag } }}
+                leading={
+                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun font-black text-[#17122b]">
+                    {index + 1}
+                  </span>
+                }
+                title={`#${hashtag.tag}`}
+                note={hashtagCounts(t, i18n.language, hashtag)}
+              />
             </li>
           ))}
         </ol>

@@ -13,7 +13,7 @@ import { formatterLocale } from "@tokuly/i18n/language";
 import { EyeOff, Lock, Users } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
-import { UserByline, UserLink } from "#/components/identity";
+import { UserFace, UserLink, UserName } from "#/components/identity";
 import { usePictureUploads } from "#/components/picture-upload";
 import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
@@ -233,67 +233,76 @@ export function CommunityRow({
 // ───────────── Posts ─────────────
 
 /**
- * Who wrote a post, as the server names them: a member, or — in an
- * anonymous channel — the pseudonym of that thread. A pseudonym is never
- * tied to an account here; "you" is shown only where the server says the
- * post is the viewer's own.
+ * Who wrote a post, as the server names them: a member, or — in an anonymous channel — the
+ * pseudonym of that thread. A pseudonym is never tied to an account here; "you" is shown only
+ * where the server says the post is the viewer's own.
  */
-export function PostAuthor({
-  author,
-  pseudonym,
-  mine,
-  createdAtMs,
-  edited,
-  badges,
-  size = "md",
-}: {
+export interface PostBy {
   author?: common.UserSummary;
   pseudonym?: community.Pseudonym;
   /** `viewer.mine` of the post. */
   mine?: boolean;
+}
+
+export function PostFace({ author, pseudonym, size = "sm" }: PostBy & { size?: "sm" | "md" }) {
+  if (!pseudonym) return <UserFace user={author} besideName size={size} />;
+  const color = safeColor(pseudonym.color);
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid shrink-0 place-items-center rounded-[0.85rem] border-2 border-ink bg-surface-3",
+        size === "sm" ? "size-8 text-base" : "size-11 text-2xl",
+      )}
+      style={color ? { background: color } : undefined}
+    >
+      {pseudonym.emoji || "🫥"}
+    </span>
+  );
+}
+
+export function PostName({ author, pseudonym, mine }: PostBy) {
+  const { t, i18n } = useTranslation(NS);
+  if (!pseudonym) return <UserName user={author} className="font-black" />;
+  return (
+    <>
+      <span className="truncate font-bold">{pseudonymName(pseudonym, i18n.language)}</span>
+      <Chip>{t("anonymous.chip")}</Chip>
+      {mine && <Chip className="bg-brand-soft text-brand-strong">{t("post.mine")}</Chip>}
+    </>
+  );
+}
+
+/** The head of a thread, on its page and on a board. */
+export function PostAuthor({
+  createdAtMs,
+  edited,
+  badges,
+  size = "md",
+  ...by
+}: PostBy & {
   createdAtMs: number;
   edited?: boolean;
   /** Chips after the name (thread author, role). */
   badges?: ReactNode;
   size?: "sm" | "md";
 }) {
-  const { t, i18n } = useTranslation(NS);
-  const meta = (
-    <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-faint">
-      <Age ms={createdAtMs} />
-      {edited && <span>· {t("post.edited")}</span>}
-    </span>
-  );
-  if (pseudonym) {
-    const color = safeColor(pseudonym.color);
-    return (
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span
-          aria-hidden
-          className={cn(
-            "grid shrink-0 place-items-center rounded-[0.85rem] border-2 border-ink bg-surface-3",
-            size === "sm" ? "size-8 text-base" : "size-11 text-2xl",
-          )}
-          style={color ? { background: color } : undefined}
-        >
-          {pseudonym.emoji || "🫥"}
-        </span>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate font-bold">{pseudonymName(pseudonym, i18n.language)}</span>
-            <Chip>{t("anonymous.chip")}</Chip>
-            {mine && <Chip className="bg-brand-soft text-brand-strong">{t("post.mine")}</Chip>}
-            {badges}
-          </div>
-          {meta}
-        </div>
-      </div>
-    );
-  }
+  const { t } = useTranslation(NS);
   return (
-    <UserByline user={author} size={size} showHandle={false} meta={badges}>
-      {meta}
-    </UserByline>
+    // Own layout, not UserRow or UserByline: an anonymous post has a pseudonym's face and name.
+    <div className="flex min-w-0 items-center gap-3">
+      <PostFace {...by} size={size} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+          <PostName {...by} />
+          {badges}
+        </div>
+        <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-faint">
+          <Age ms={createdAtMs} />
+          {edited && <span>· {t("post.edited")}</span>}
+        </span>
+      </div>
+    </div>
   );
 }
 

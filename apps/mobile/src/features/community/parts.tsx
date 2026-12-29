@@ -105,21 +105,51 @@ function Flag({ icon, label }: { icon?: ReactNode; label: string }) {
   );
 }
 
-/**
- * Who wrote a post: the person (avatar, name), or in an anonymous channel
- * the thread's pseudonym on its colour. Nothing else names the author of an
- * anonymous post; the author alone sees "あなた".
- */
+/** Who wrote a post: a person, or the pseudonym they have in an anonymous thread. */
+interface PostBy {
+  author?: common.UserSummary;
+  pseudonym?: community.Pseudonym;
+}
+
+/** The face of who wrote a post: theirs, or in an anonymous channel the pseudonym's emoji on its colour. */
+export function PostFace({ author, pseudonym }: PostBy) {
+  if (!pseudonym) return <UserFace user={author} size="sm" />;
+  const color = safeColor(pseudonym.color);
+  return (
+    <View
+      className="size-8 items-center justify-center rounded-lg bg-surface-3"
+      style={color ? { backgroundColor: color } : null}
+    >
+      <Text className="text-base">{pseudonym.emoji || "🫥"}</Text>
+    </View>
+  );
+}
+
+/** Their name, or the pseudonym's: nothing else names who wrote an anonymous post. */
+export function PostName({ author, pseudonym }: PostBy) {
+  const { i18n } = useTranslation();
+  if (!pseudonym) return <UserName user={author} size="sm" />;
+  return (
+    <Text numberOfLines={1} className="shrink text-sm font-black text-ink">
+      {pseudonymName(pseudonym, i18n.language)}
+    </Text>
+  );
+}
+
+/** That the viewer wrote it: the author alone sees it, also of an anonymous post. */
+export function PostMine() {
+  const { t } = useTranslation(NS);
+  return <Text className="text-xs font-bold text-brand">{t("post.mine")}</Text>;
+}
+
+/** Who wrote a post and when, over a post that is not a line. */
 export function Byline({
-  author,
-  pseudonym,
   mine,
   at,
   edited,
   extra,
-}: {
-  author?: common.UserSummary;
-  pseudonym?: community.Pseudonym;
+  ...by
+}: PostBy & {
   mine?: boolean;
   at?: community.Thread["createdAt"];
   edited?: boolean;
@@ -128,27 +158,10 @@ export function Byline({
   const { t, i18n } = useTranslation(NS);
   return (
     <View className="flex-row items-center gap-2">
-      {pseudonym ? (
-        <View
-          className="size-8 items-center justify-center rounded-lg bg-surface-3"
-          style={
-            safeColor(pseudonym.color) ? { backgroundColor: safeColor(pseudonym.color) } : null
-          }
-        >
-          <Text className="text-base">{pseudonym.emoji || "🫥"}</Text>
-        </View>
-      ) : (
-        <UserFace user={author} size="sm" />
-      )}
+      <PostFace {...by} />
       <View className="flex-1 flex-row flex-wrap items-center gap-x-1.5">
-        {pseudonym ? (
-          <Text numberOfLines={1} className="shrink text-sm font-black text-ink">
-            {pseudonymName(pseudonym, i18n.language)}
-          </Text>
-        ) : (
-          <UserName user={author} size="sm" />
-        )}
-        {mine && <Text className="text-xs font-bold text-brand">{t("post.mine")}</Text>}
+        <PostName {...by} />
+        {mine && <PostMine />}
         {extra}
         {at && <Text className="text-xs text-ink-faint">{compactAge(i18n, toMillis(at))}</Text>}
         {edited && <Text className="text-xs text-ink-faint">{t("post.edited")}</Text>}

@@ -52,27 +52,27 @@ export function SchoolScreen() {
         <Section>
           <Row
             testID="school-exams"
-            label={t("exams.title")}
+            title={t("exams.title")}
             onPress={() => router.push("/school/exams")}
           />
           <Row
             testID="school-timetable"
-            label={t("mobile:school.timetableRow")}
+            title={t("mobile:school.timetableRow")}
             onPress={() => router.push("/school/timetable")}
           />
           <Row
             testID="school-rooms"
-            label={t("rooms.one")}
+            title={t("rooms.one")}
             onPress={() => router.push("/school/rooms")}
           />
           <Row
             testID="school-friends"
-            label={t("friends.title")}
+            title={t("friends.title")}
             onPress={() => router.push("/school/friends")}
           />
           <Row
             testID="school-free"
-            label={t("free.title")}
+            title={t("free.title")}
             onPress={() => router.push({ pathname: "/school/friends", params: { tab: "free" } })}
           />
         </Section>

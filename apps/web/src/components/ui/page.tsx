@@ -499,18 +499,33 @@ export function BackRow() {
   );
 }
 
-/** Friendly placeholder for lists with nothing in them. */
+/** Friendly placeholder for lists with nothing in them. `compact`: one list among others on a page, or in a sheet. */
 export function EmptyState({
   emoji,
   title,
   body,
   action,
+  compact,
 }: {
   emoji: string;
   title: string;
   body?: string;
   action?: ReactNode;
+  compact?: boolean;
 }) {
+  if (compact)
+    return (
+      <div className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3">
+        <span className="text-3xl" aria-hidden>
+          {emoji}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-black">{title}</p>
+          {body && <p className="text-xs leading-relaxed text-ink-soft">{body}</p>}
+          {action && <div className="mt-1.5">{action}</div>}
+        </div>
+      </div>
+    );
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-14 text-center">
       <div className="animate-float text-6xl">{emoji}</div>
@@ -518,52 +533,6 @@ export function EmptyState({
       {body && <p className="max-w-xs text-sm leading-relaxed text-ink-soft">{body}</p>}
       {action && <div className="mt-3">{action}</div>}
     </div>
-  );
-}
-
-/** A tappable row in a list: leading visual, text, trailing controls. */
-export function ListRow({
-  leading,
-  title,
-  subtitle,
-  trailing,
-  onClick,
-  className,
-}: {
-  leading?: ReactNode;
-  title: ReactNode;
-  subtitle?: ReactNode;
-  trailing?: ReactNode;
-  onClick?(): void;
-  className?: string;
-}) {
-  const body = (
-    <>
-      {leading}
-      <div className="min-w-0 flex-1 text-start">
-        <div className="truncate font-bold">
-          <bdi>{title}</bdi>
-        </div>
-        {subtitle && (
-          <div className="truncate text-sm text-ink-soft">
-            <bdi>{subtitle}</bdi>
-          </div>
-        )}
-      </div>
-      {trailing}
-    </>
-  );
-  const classes = cn(
-    "flex w-full items-center gap-3 rounded-2xl px-3 py-2.5",
-    onClick && "transition-colors hover:bg-surface-2",
-    className,
-  );
-  return onClick ? (
-    <button type="button" onClick={onClick} className={classes}>
-      {body}
-    </button>
-  ) : (
-    <div className={classes}>{body}</div>
   );
 }
 

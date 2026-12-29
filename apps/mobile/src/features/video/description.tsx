@@ -13,7 +13,7 @@ import { HashtagLink } from "#/components/named-links";
 import { ownLinkIn, TextLinkCard } from "#/features/engagement/link-card";
 
 /** A creator's free text with its web addresses (the browser) and clock times (the player) tappable. */
-export function LinkedText({
+function LinkedText({
   text,
   onSeek,
   className,

@@ -28,6 +28,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
+import { type LineMenuContent, MessageLine } from "#/components/message";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { LinkCard, TextLinkCard } from "#/features/engagement/link-card";
 import { SiteCard } from "#/features/engagement/site-card";
@@ -41,7 +42,6 @@ import {
 } from "#/features/miniapps/card";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import { SERVER_URL } from "#/lib/config";
-import { useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { Attachments, isVisual } from "./attachments";
 import { useStopAnswer } from "./bot";
@@ -288,7 +288,7 @@ export function MessageBubble({
   once,
   mayVote = false,
   mayEndPoll = false,
-  onLongPress,
+  menu,
   onReact,
   onShowReactions,
   onUnsent,
@@ -313,7 +313,8 @@ export function MessageBubble({
   /** The viewer may vote in its poll, and end it. */
   mayVote?: boolean;
   mayEndPoll?: boolean;
-  onLongPress(): void;
+  /** What can be done to it. */
+  menu(): LineMenuContent;
   onReact(emoji: string): void;
   /** A long press on a reaction: who reacted. */
   onShowReactions?(): void;
@@ -324,7 +325,6 @@ export function MessageBubble({
 }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
-  const wide = useLayout().widthClass !== "compact";
   const { colors } = useTheme();
   const who = useWho(message.conversationId);
   const reader = { myId, who };
@@ -346,8 +346,6 @@ export function MessageBubble({
     );
 
   const mine = personId(message.sender) === myId;
-  // The cards in it take the press themselves, so they open its menu too.
-  const menu = pending ? undefined : onLongPress;
   const hasText = message.text.length > 0 && !message.deleted;
   // The cards of an answer of Tokuly Bot come with the whole of it.
   const plain = message.encrypted !== undefined || isBeingWritten(message);
@@ -383,36 +381,122 @@ export function MessageBubble({
     !opensOnce &&
     message.attachments.length === 0;
   return (
-    <View
+    <MessageLine
+      look="bubble"
+      own={mine}
+      lit={marked}
       testID={marked ? "message-marked" : undefined}
-      className={`flex-row gap-2 px-3 ${first ? "mt-2" : "mt-0.5"} ${mine ? "justify-end" : ""} ${marked ? "bg-brand-soft" : ""}`}
+      className={`px-3 ${first ? "mt-2" : "mt-0.5"}`}
+      face={
+        mine || !group ? undefined : first ? (
+          <UserFace testID="message-sender-face" user={sender} size="sm" />
+        ) : null
+      }
+      name={
+        !mine &&
+        group &&
+        first && (
+          <UserName
+            testID="message-sender"
+            user={sender}
+            size="xs"
+            className="font-bold text-ink-soft"
+          />
+        )
+      }
+      menu={pending ? undefined : menu}
+      bubbleTestID={`message-${message.clientId || message.id}`}
+      bubble={`gap-1.5 rounded-3xl ${stamp || poll || photosAlone ? "" : `px-3.5 py-2 ${mine ? "bg-brand" : "bg-surface"}`} ${
+        pending && pending.status !== "failed" ? "opacity-60" : ""
+      }`}
+      under={
+        <>
+          {message.aiMessagesLeftOut && (
+            <Text testID="bot-left-out" className="px-1 text-xs text-ink-soft">
+              {t("bot.leftOut")}
+            </Text>
+          )}
+          {(message.botRemembered || message.botForgot) && (
+            <Text testID="bot-memory-line" className="px-1 text-xs text-ink-soft">
+              {t(message.botRemembered ? "bot.memory.remembered" : "bot.memory.forgot")}
+              {" · "}
+              <Text
+                accessibilityRole="link"
+                className="font-bold text-brand"
+                onPress={() => router.push("/settings/chat-ai-memory")}
+              >
+                {t("bot.memory.see")}
+              </Text>
+            </Text>
+          )}
+          {below}
+          {message.reactions.length > 0 && (
+            <View className="flex-row flex-wrap gap-1">
+              {message.reactions.map((reaction) => (
+                <Pressable
+                  key={reaction.emoji}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("message.reactionCount", {
+                    emoji: reaction.emoji,
+                    count: reaction.count,
+                  })}
+                  accessibilityState={{ selected: reaction.reactedByMe }}
+                  onPress={() => onReact(reaction.emoji)}
+                  onLongPress={onShowReactions}
+                  delayLongPress={300}
+                  className={`flex-row items-center gap-1 rounded-full border px-2 py-0.5 ${
+                    reaction.reactedByMe ? "border-brand bg-brand-soft" : "border-line bg-surface"
+                  }`}
+                >
+                  <Text className="text-sm">{reaction.emoji}</Text>
+                  <Text className="text-xs font-black text-ink">{reaction.count}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {pending?.status === "failed" ? (
+            <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-retry">
+              <Text className="px-1 text-xs font-black text-danger">
+                {t("message.failed")} · {t("message.retry")}
+              </Text>
+            </Pressable>
+          ) : pending?.status === "waiting" ? (
+            <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-waiting">
+              <Text className="px-1 text-xs font-black text-ink-soft">
+                {tm("chat.waiting")} · {t("message.discard")}
+              </Text>
+            </Pressable>
+          ) : pending ? (
+            <Text className="px-1 text-xs font-bold text-ink-faint">
+              {pending.progress !== undefined && pending.progress < 1
+                ? tm("chat.uploading", { percent: Math.round(pending.progress * 100) })
+                : tm("chat.sending")}
+            </Text>
+          ) : (
+            (last || isAnswer(message)) &&
+            (isBeingWritten(message) ? (
+              <AnswerGrowing
+                message={message}
+                mayStop={personId(message.replyTo?.sender) === myId}
+              />
+            ) : (
+              <Text className="px-1 text-xs font-bold text-ink-faint">
+                {mine && readLabel ? `${readLabel} · ` : ""}
+                {message.answerState === chat.AnswerState.STOPPED
+                  ? `${t("bot.stopped")} · `
+                  : message.answerState === chat.AnswerState.INTERRUPTED
+                    ? `${t("bot.interrupted")} · `
+                    : ""}
+                {clock(toMillis(message.createdAt))}
+                {message.editedAt && !message.deleted ? ` · ${t("message.edited")}` : ""}
+              </Text>
+            ))
+          )}
+        </>
+      }
     >
-      {!mine && group && (
-        <View style={{ width: 32 }}>
-          {first && <UserFace testID="message-sender-face" user={sender} size="sm" />}
-        </View>
-      )}
-      <View
-        className={`${wide ? "max-w-[70%]" : "max-w-[78%]"} gap-1 ${mine ? "items-end" : "items-start"}`}
-      >
-        {!mine && group && first && (
-          <View className="flex-row items-center px-1">
-            <UserName
-              testID="message-sender"
-              user={sender}
-              size="xs"
-              className="font-bold text-ink-soft"
-            />
-          </View>
-        )}
-        <Pressable
-          testID={`message-${message.clientId || message.id}`}
-          onLongPress={menu}
-          delayLongPress={300}
-          className={`gap-1.5 rounded-3xl ${stamp || poll || photosAlone ? "" : `px-3.5 py-2 ${mine ? "bg-brand" : "bg-surface"}`} ${
-            pending && pending.status !== "failed" ? "opacity-60" : ""
-          }`}
-        >
+      {(press) => (
+        <>
           {message.forwarded && !message.deleted && (
             <View className="flex-row items-center gap-1">
               <CornerUpRight size={12} color={onBrand ? colors["on-brand"] : colors["ink-soft"]} />
@@ -456,7 +540,7 @@ export function MessageBubble({
                 attachments={message.attachments}
                 mine={mine}
                 passing={isPassing(message)}
-                onLongPress={menu}
+                onLongPress={press}
                 secretIn={message.encrypted && message}
               />
             )
@@ -467,7 +551,7 @@ export function MessageBubble({
               myId={myId}
               group={group}
               opener={once}
-              onLongPress={menu}
+              onLongPress={press}
             />
           )}
           {poll && (
@@ -477,11 +561,11 @@ export function MessageBubble({
               question={hasText && <MessageText message={message} mine={false} asks />}
               mayVote={mayVote}
               mayEnd={mayEndPoll}
-              onLongPress={menu}
+              onLongPress={press}
             />
           )}
           {place && <PlaceCard place={place} mine={mine} />}
-          {stamp && <SentStamp stamp={stamp} size={STAMP_SIZE} onLongPress={menu} />}
+          {stamp && <SentStamp stamp={stamp} size={STAMP_SIZE} onLongPress={press} />}
           {poll ? null : message.deleted ? (
             <Text className={`text-sm italic ${mine ? "text-on-brand" : "text-ink-soft"}`}>
               {t("message.deleted")}
@@ -504,31 +588,31 @@ export function MessageBubble({
               link={alone}
               conversationId={message.conversationId}
               mine={mine}
-              onLongPress={menu}
+              onLongPress={press}
               fallback={<MessageText message={message} mine={mine} />}
             />
           ) : ownAlone ? (
             // Nothing but a link to one of this server's things (shared from the app): its card.
-            <LinkCard url={ownAlone} actions onLongPress={menu} />
+            <LinkCard url={ownAlone} actions onLongPress={press} />
           ) : hasText ? (
             <>
               <MessageText message={message} mine={mine} />
               <MessageMiniAppCard
                 message={message}
                 mine={mine}
-                onLongPress={menu}
+                onLongPress={press}
                 otherwise={
                   <TextLinkCard
                     text={message.text}
                     actions
-                    onLongPress={menu}
+                    onLongPress={press}
                     // The server looks up the link of a text; one said about a picture has no card, as on the web.
                     fallback={
                       message.kind === chat.MessageKind.TEXT && message.linkPreview ? (
                         <SiteCard
                           key={message.id}
                           preview={message.linkPreview}
-                          onLongPress={menu}
+                          onLongPress={press}
                         />
                       ) : null
                     }
@@ -548,86 +632,8 @@ export function MessageBubble({
           {message.povReply && !message.deleted && !povGone && (
             <PovReplyFooter message={message} myId={myId} onBrand={onBrand} />
           )}
-        </Pressable>
-        {message.aiMessagesLeftOut && (
-          <Text testID="bot-left-out" className="px-1 text-xs text-ink-soft">
-            {t("bot.leftOut")}
-          </Text>
-        )}
-        {(message.botRemembered || message.botForgot) && (
-          <Text testID="bot-memory-line" className="px-1 text-xs text-ink-soft">
-            {t(message.botRemembered ? "bot.memory.remembered" : "bot.memory.forgot")}
-            {" · "}
-            <Text
-              accessibilityRole="link"
-              className="font-bold text-brand"
-              onPress={() => router.push("/settings/chat-ai-memory")}
-            >
-              {t("bot.memory.see")}
-            </Text>
-          </Text>
-        )}
-        {below}
-        {message.reactions.length > 0 && (
-          <View className="flex-row flex-wrap gap-1">
-            {message.reactions.map((reaction) => (
-              <Pressable
-                key={reaction.emoji}
-                accessibilityRole="button"
-                accessibilityLabel={t("message.reactionCount", {
-                  emoji: reaction.emoji,
-                  count: reaction.count,
-                })}
-                accessibilityState={{ selected: reaction.reactedByMe }}
-                onPress={() => onReact(reaction.emoji)}
-                onLongPress={onShowReactions}
-                delayLongPress={300}
-                className={`flex-row items-center gap-1 rounded-full border px-2 py-0.5 ${
-                  reaction.reactedByMe ? "border-brand bg-brand-soft" : "border-line bg-surface"
-                }`}
-              >
-                <Text className="text-sm">{reaction.emoji}</Text>
-                <Text className="text-xs font-black text-ink">{reaction.count}</Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-        {pending?.status === "failed" ? (
-          <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-retry">
-            <Text className="px-1 text-xs font-black text-danger">
-              {t("message.failed")} · {t("message.retry")}
-            </Text>
-          </Pressable>
-        ) : pending?.status === "waiting" ? (
-          <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-waiting">
-            <Text className="px-1 text-xs font-black text-ink-soft">
-              {tm("chat.waiting")} · {t("message.discard")}
-            </Text>
-          </Pressable>
-        ) : pending ? (
-          <Text className="px-1 text-xs font-bold text-ink-faint">
-            {pending.progress !== undefined && pending.progress < 1
-              ? tm("chat.uploading", { percent: Math.round(pending.progress * 100) })
-              : tm("chat.sending")}
-          </Text>
-        ) : (
-          (last || isAnswer(message)) &&
-          (isBeingWritten(message) ? (
-            <AnswerGrowing message={message} mayStop={personId(message.replyTo?.sender) === myId} />
-          ) : (
-            <Text className="px-1 text-xs font-bold text-ink-faint">
-              {mine && readLabel ? `${readLabel} · ` : ""}
-              {message.answerState === chat.AnswerState.STOPPED
-                ? `${t("bot.stopped")} · `
-                : message.answerState === chat.AnswerState.INTERRUPTED
-                  ? `${t("bot.interrupted")} · `
-                  : ""}
-              {clock(toMillis(message.createdAt))}
-              {message.editedAt && !message.deleted ? ` · ${t("message.edited")}` : ""}
-            </Text>
-          ))
-        )}
-      </View>
-    </View>
+        </>
+      )}
+    </MessageLine>
   );
 }

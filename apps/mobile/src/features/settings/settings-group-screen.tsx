@@ -14,9 +14,9 @@ function SettingRow({ row }: { row: SettingsEntry }) {
   return (
     <Row
       testID={`settings-${row.id}`}
-      icon={<SettingIcon icon={row.icon} tint={row.tint} />}
-      label={t(row.label)}
-      hint={attention ?? t(row.hint)}
+      leading={<SettingIcon icon={row.icon} tint={row.tint} />}
+      title={t(row.label)}
+      note={attention ?? t(row.hint)}
       attention={Boolean(attention)}
       onWeb={row.onWeb}
       onPress={row.onPress}

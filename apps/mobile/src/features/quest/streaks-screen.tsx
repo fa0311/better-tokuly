@@ -16,9 +16,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Fact, Facts } from "#/components/facts";
 import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { StreakCard } from "#/components/streak-card";
@@ -114,16 +117,19 @@ export function StreaksScreen() {
           <>
             {lost.length > 0 && (
               <View className="gap-3">
-                <Text className="px-1 text-lg font-black text-ink">{t("streaks.lost")}</Text>
-                <Text className="px-1 text-sm text-ink-soft">
-                  {offer?.available
-                    ? t("streaks.restoreHint", { count: cost, coins: cost })
-                    : t("streaks.restoreUsed", {
-                        date: offer?.availableAgainOn
-                          ? formatDay(offer.availableAgainOn, i18n.language)
-                          : "",
-                      })}
-                </Text>
+                <Heading
+                  lead={
+                    offer?.available
+                      ? t("streaks.restoreHint", { count: cost, coins: cost })
+                      : t("streaks.restoreUsed", {
+                          date: offer?.availableAgainOn
+                            ? formatDay(offer.availableAgainOn, i18n.language)
+                            : "",
+                        })
+                  }
+                >
+                  {t("streaks.lost")}
+                </Heading>
                 {lost.map(({ streak }) => (
                   <LostRow
                     key={streak.friend?.id}
@@ -141,21 +147,16 @@ export function StreaksScreen() {
             )}
             {running.length > 0 && (
               <View className="gap-3">
-                <View className="flex-row items-center justify-between px-1">
-                  <Text className="text-lg font-black text-ink">{t("streaks.running")}</Text>
-                  <Text className="text-sm font-bold text-ink-soft">
-                    {t("streaks.count", { count: running.length })}
-                  </Text>
-                </View>
+                <Heading action={t("streaks.count", { count: running.length })}>
+                  {t("streaks.running")}
+                </Heading>
                 {running.map(({ streak }) => (
                   <FriendStreak key={streak.friend?.id} streak={streak} now={now} />
                 ))}
               </View>
             )}
             <LoadMore button query={query} />
-            <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-              {t("streaks.rules")}
-            </Text>
+            <Notice>{t("streaks.rules")}</Notice>
           </>
         )}
       </ScrollView>
@@ -214,26 +215,20 @@ function RestoreConfirm({
   return (
     <View className="gap-4">
       <View className="gap-1">
-        <Text className="text-xl font-black text-ink">
+        <Heading>
           {t("streaks.restoreConfirm.title", {
             name: nameOf({ user: streak.friend }),
             count: streak.lostDays,
           })}
-        </Text>
+        </Heading>
         <Text className="text-sm text-ink-soft">{t("streaks.restoreConfirm.body")}</Text>
       </View>
-      <View className="gap-2 rounded-2xl bg-surface-2 p-4">
-        <View className="flex-row justify-between">
-          <Text className="text-sm font-bold text-ink">{t("streaks.restoreConfirm.cost")}</Text>
-          <Text className="text-sm font-black text-ink">{`🪙${formatCoins(BigInt(cost))}`}</Text>
-        </View>
-        <View className="flex-row justify-between">
-          <Text className="text-sm font-bold text-ink">{t("streaks.restoreConfirm.balance")}</Text>
-          <Text className="text-sm font-black text-ink">
-            {coins === undefined ? "…" : `🪙${formatCoins(coins)}`}
-          </Text>
-        </View>
-      </View>
+      <Facts>
+        <Fact label={t("streaks.restoreConfirm.cost")}>{`🪙${formatCoins(BigInt(cost))}`}</Fact>
+        <Fact label={t("streaks.restoreConfirm.balance")}>
+          {coins === undefined ? "…" : `🪙${formatCoins(coins)}`}
+        </Fact>
+      </Facts>
       <FormError testID="streak-restore-wrong">
         {state === "short"
           ? t("streaks.restoreConfirm.short")

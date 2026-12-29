@@ -1,0 +1,104 @@
+import type { ReactNode } from "react";
+import { Text, View } from "react-native";
+import { Card } from "./card";
+
+const LEVELS = {
+  1: "text-2xl text-ink",
+  2: "text-lg text-ink",
+  3: "text-base text-ink",
+  4: "text-sm text-ink-soft",
+} as const;
+
+/**
+ * A heading inside a screen, whose own name is in its header. By level: 1 is the name of the one thing the
+ * screen shows, 2 a block of the page, 3 a card, a sheet or a part of a block, 4 a group of rows (`Section`
+ * has it).
+ */
+export function Heading({
+  level = 2,
+  icon,
+  lead,
+  action,
+  oneLine,
+  centered,
+  children,
+  testID,
+}: {
+  level?: keyof typeof LEVELS;
+  icon?: ReactNode;
+  /** A line under it: what the block is about. */
+  lead?: string;
+  /** At its end: a link to more, a control, or a word on it. */
+  action?: ReactNode;
+  /** Cut short instead of wrapped (a name somebody gave). */
+  oneLine?: boolean;
+  /** Over the middle of a sheet. */
+  centered?: boolean;
+  children: ReactNode;
+  testID?: string;
+}) {
+  const middle = centered ? "text-center" : "";
+  return (
+    <View className="flex-row items-end justify-between gap-3">
+      {/* As wide as its words: a heading also stands in a line with other things. */}
+      <View className={`min-w-0 ${centered ? "flex-1" : "shrink"}`}>
+        <View className={`flex-row items-center gap-2 ${centered ? "justify-center" : ""}`}>
+          {icon}
+          <Text
+            testID={testID}
+            accessibilityRole="header"
+            numberOfLines={oneLine ? 1 : undefined}
+            className={`shrink font-black ${LEVELS[level]} ${middle}`}
+          >
+            {children}
+          </Text>
+        </View>
+        {lead && <Text className={`text-sm leading-5 text-ink-soft ${middle}`}>{lead}</Text>}
+      </View>
+      {typeof action === "string" ? (
+        <Text className="text-sm font-bold text-ink-soft">{action}</Text>
+      ) : (
+        action
+      )}
+    </View>
+  );
+}
+
+/** A block of a page under its heading. `card`: a panel of its own. */
+export function Block({
+  title,
+  level,
+  icon,
+  lead,
+  action,
+  card,
+  children,
+  testID,
+}: {
+  title: string;
+  level?: 2 | 3;
+  icon?: ReactNode;
+  lead?: string;
+  action?: ReactNode;
+  card?: boolean;
+  children: ReactNode;
+  testID?: string;
+}) {
+  const inside = (
+    <>
+      <Heading level={level} icon={icon} lead={lead} action={action}>
+        {title}
+      </Heading>
+      {children}
+    </>
+  );
+  return card ? (
+    <Card testID={testID} className="gap-3 p-4">
+      {inside}
+    </Card>
+  ) : (
+    <View testID={testID} className="gap-3">
+      {inside}
+    </View>
+  );
+}

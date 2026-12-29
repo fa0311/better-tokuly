@@ -190,7 +190,7 @@ test("a viewer comments; the owner replies, pins and hearts it; the viewer delet
   await expect(commentWith(ownerPage, text)).toBeVisible();
 
   // The owner answers (as the channel the video is on, which earns the creator badge).
-  await commentWith(ownerPage, text).getByRole("button", { name: "返信", exact: true }).click();
+  await commentWith(ownerPage, text).getByRole("button", { name: "返信する" }).click();
   await thread(ownerPage).getByLabel("返信を書く…").fill("見てくれてありがとう！");
   await thread(ownerPage).getByRole("button", { name: "返信", exact: true }).last().click();
   const reply = thread(ownerPage)
@@ -211,9 +211,9 @@ test("a viewer comments; the owner replies, pins and hearts it; the viewer delet
     .getByRole("button", { name: "その他" })
     .first()
     .click();
-  await ownerPage.getByRole("menuitem", { name: "固定する" }).click();
-  await expect(ownerPage.getByText("コメントを固定したよ！")).toBeVisible();
-  await expect(commentWith(page, text).first().getByText("固定されたコメント")).toBeVisible();
+  await ownerPage.getByRole("menuitem", { name: "ピン留めする" }).click();
+  await expect(ownerPage.getByText("コメントをピン留めしたよ！")).toBeVisible();
+  await expect(commentWith(page, text).first().getByText("ピン留めされたコメント")).toBeVisible();
   await commentWith(ownerPage, text)
     .first()
     .getByRole("button", { name: "ハートをつける" })

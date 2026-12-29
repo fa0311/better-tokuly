@@ -29,9 +29,9 @@ export function CallScreenSection() {
     <Section title={t("callScreen.title")} lead={t("callScreen.lead")}>
       <Row
         testID="call-screen-setting"
-        icon={<PhoneIncoming size={20} color={colors.ink} />}
-        label={t("callScreen.row")}
-        hint={ready === null ? undefined : ready ? t("callScreen.on") : t("callScreen.off")}
+        leading={<PhoneIncoming size={20} color={colors.ink} />}
+        title={t("callScreen.row")}
+        note={ready === null ? undefined : ready ? t("callScreen.on") : t("callScreen.off")}
         onPress={() => void enableCallScreen().then(setReady)}
       />
     </Section>
