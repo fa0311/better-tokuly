@@ -21,7 +21,9 @@ import { useAuthCapabilities } from "./auth-capabilities";
 export function NewPasswordField({
   owner,
   ...props
-}: Omit<ComponentProps<typeof FormTextField>, "hint" | "otherHints"> & { owner: PasswordOwner }) {
+}: Omit<ComponentProps<typeof FormTextField>, "hint" | "otherHints" | "hintGood"> & {
+  owner: PasswordOwner;
+}) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
   const { t } = useTranslation("common");
@@ -50,6 +52,7 @@ export function NewPasswordField({
     <FormTextField
       hint={strength === "weak" ? weak : strength === "strong" ? strong : plain}
       otherHints={[plain, strong, weak]}
+      hintGood={strength === "strong"}
       secureTextEntry
       autoCapitalize="none"
       autoComplete="new-password"
