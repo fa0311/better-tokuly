@@ -435,6 +435,8 @@ jobs:
           echo 'TOKULY_MEDIA_SCREENING_DEVICE=off' >> .env
       - name: Start the stack
         run: tools/ci/stack-up.sh
+      - name: Make what the flows need and cannot make
+        run: tools/ci/flow-world.sh "$SERVER"
 
       - name: Enable KVM
         run: |

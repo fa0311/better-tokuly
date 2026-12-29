@@ -13,17 +13,8 @@ MAILPIT_URL="${MAILPIT_URL:-http://localhost:8025}"
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 
 step() { printf '\n== %s\n' "$*"; }
-fail() { printf 'FAILED: %s\n' "$*" >&2; exit 1; }
-
-# rpc <Service/Method> <json body> [<access token>] → response JSON on stdout
-rpc() {
-  local procedure="$1" body="$2" token="${3:-}" auth=()
-  [ -n "$token" ] && auth=(-H "authorization: Bearer $token")
-  local status
-  status="$(curl -sS -o "$WORK/response.json" -w '%{http_code}' -X POST "$ORIGIN/api/$procedure" -H 'content-type: application/json' "${auth[@]}" -d "$body")"
-  [ "$status" = 200 ] || fail "$procedure answered HTTP $status: $(head -c 400 "$WORK/response.json")"
-  cat "$WORK/response.json"
-}
+# shellcheck source=tools/ci/api.sh
+. "$(dirname "$0")/api.sh"
 
 step "The web app is served through the edge"
 page="$(curl -fsS "$ORIGIN/")" || fail "the landing page did not load"
@@ -62,13 +53,7 @@ rows = b"".join(b"\x00" + b"".join(bytes((x * 4, y * 4, 200)) for x in range(64)
 png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 open(sys.argv[1], "wb").write(png)
 PY
-size="$(stat -c %s "$WORK/avatar.png")"
-upload="$(rpc tokuly.media.v1.MediaService/CreateUpload "{\"purpose\":\"ASSET_PURPOSE_AVATAR\",\"fileName\":\"avatar.png\",\"contentType\":\"image/png\",\"sizeBytes\":\"$size\"}" "$token")"
-put_url="$(jq -r .putUrl <<<"$upload")"; upload_id="$(jq -r .uploadId <<<"$upload")"; asset_id="$(jq -r .assetId <<<"$upload")"
-[ -n "$put_url" ] && [ "$put_url" != null ] || fail "CreateUpload returned no upload URL"
-headers=(); while IFS=$'\t' read -r name value; do headers+=(-H "$name: $value"); done < <(jq -r '.putHeaders // {} | to_entries[] | "\(.key)\t\(.value)"' <<<"$upload")
-curl -fsS -X PUT "${headers[@]}" --data-binary "@$WORK/avatar.png" "$put_url" >/dev/null || fail "the upload to object storage was refused ($put_url)"
-rpc tokuly.media.v1.MediaService/CompleteUpload "{\"uploadId\":\"$upload_id\"}" "$token" >/dev/null
+asset_id="$(upload "$WORK/avatar.png" image/png ASSET_PURPOSE_AVATAR "$token")"
 for _ in $(seq 1 60); do
   asset="$(rpc tokuly.media.v1.MediaService/GetAsset "{\"assetId\":\"$asset_id\"}" "$token")"
   status="$(jq -r .asset.status <<<"$asset")"

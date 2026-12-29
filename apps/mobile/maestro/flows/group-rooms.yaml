@@ -130,7 +130,7 @@ env:
 - waitForAnimationToEnd
 - takeScreenshot: group-rooms-11-study-room
 
-# The party itself, where the server has a video to watch.
+# The party itself, with a video the server has (`tools/ci/flow-world.sh`).
 - openLink: "tokuly://chat/${output.group}/info"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
@@ -154,19 +154,18 @@ env:
     visible: { id: "start-from-group" }
     timeout: 10000
 - waitForAnimationToEnd
-- runFlow:
-    when:
-      visible: { id: "pick-video" }
-    commands:
-      - tapOn: { id: "pick-video", index: 0 }
-      - scrollUntilVisible:
-          element: { id: "party-start" }
-      - tapOn: { id: "party-start" }
-      - extendedWaitUntil:
-          visible: { id: "party-room" }
-          timeout: 20000
-      - waitForAnimationToEnd
-      - takeScreenshot: group-rooms-13-party-room
+- extendedWaitUntil:
+    visible: { id: "pick-video" }
+    timeout: 15000
+- tapOn: { id: "pick-video", index: 0 }
+- scrollUntilVisible:
+    element: { id: "party-start" }
+- tapOn: { id: "party-start" }
+- extendedWaitUntil:
+    visible: { id: "party-room" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-13-party-room
 
 # Left, and nobody else in it: what one started from the group is still found on its page.
 - runScript: ../scripts/group-rooms-left.js
@@ -188,17 +187,13 @@ env:
     timeout: 40000
 - waitForAnimationToEnd
 - takeScreenshot: group-rooms-14-running
-- runFlow:
-    when:
-      true: ${output.partyRuns}
-    commands:
-      - scrollUntilVisible:
-          element: { id: "together-join-party" }
-      - takeScreenshot: group-rooms-15-running-party
-      - tapOn: { id: "together-join-party" }
-      - extendedWaitUntil:
-          visible: { id: "party-room" }
-          timeout: 20000
+- scrollUntilVisible:
+    element: { id: "together-join-party" }
+- takeScreenshot: group-rooms-15-running-party
+- tapOn: { id: "together-join-party" }
+- extendedWaitUntil:
+    visible: { id: "party-room" }
+    timeout: 20000
 
 # Closing it says that the messages go too.
 - openLink: "tokuly://chat/${output.group}/info"
