@@ -67,8 +67,11 @@ function Editor({ appearance }: { appearance: identity.AppearanceSettings }) {
   const queryClient = useQueryClient();
   // The theme the app shows now is the one edited first.
   const [editing, setEditing] = useState<ThemeName>(resolvedTheme);
-  const { accent } = accountColors(appearance);
-  const [custom, setCustom] = useState<ThemeColors>(() => accountColors(appearance).custom);
+  // The account's own colours are what is edited, also when they are read again behind the editor (it opens on
+  // what this browser kept of the last visit). Only a change that is not saved yet stands before them.
+  const { accent, custom: saved } = accountColors(appearance);
+  const [changed, setChanged] = useState<ThemeColors | null>(null);
+  const custom = changed ?? saved;
   const [importing, setImporting] = useState(false);
   const [resetting, setResetting] = useState(false);
 
@@ -88,7 +91,7 @@ function Editor({ appearance }: { appearance: identity.AppearanceSettings }) {
   );
 
   const change = (next: ThemeColors) => {
-    setCustom(next);
+    setChanged(next);
     const look: AccountColors = { accent, custom: next };
     applyColors(look);
     if (unsaved.current) window.clearTimeout(unsaved.current.timer);
@@ -96,7 +99,9 @@ function Editor({ appearance }: { appearance: identity.AppearanceSettings }) {
       custom: next,
       timer: window.setTimeout(() => {
         unsaved.current = null;
+        // The settings show it from here on, before it is saved.
         save(next);
+        setChanged(null);
       }, SAVE_DELAY),
     };
   };

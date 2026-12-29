@@ -188,7 +188,11 @@ async function cutOut(page: Page, file: TestFile): Promise<void> {
   await page.getByTestId("stamp-source").setInputFiles(file);
   const dialog = page.getByRole("dialog", { name: "切り抜く" });
   await expect(dialog.getByTestId("cutout-stage")).toBeVisible();
-  await dialog.getByRole("button", { name: "背景を消す" }).click();
+  const remove = dialog.getByRole("button", { name: "背景を消す" });
+  await remove.click();
+  // The server's model finds what the picture shows: on a busy machine for longer than a step of a page
+  // takes, and the button says that it goes on until it has.
+  await expect(remove).not.toHaveAttribute("aria-busy", { timeout: 30_000 });
   // The removal is one undoable step.
   await expect(dialog.getByRole("button", { name: "もとに戻す" })).toBeEnabled();
   await dialog.getByRole("button", { name: "つぎへ" }).click();
