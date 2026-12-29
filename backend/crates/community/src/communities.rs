@@ -1,11 +1,12 @@
 //! Communities themselves: creating, editing, closing and handing over.
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use sqlx::{Postgres, Transaction};
 use tokuly_core::{
     events as core_events,
     outbound::{self, SearchDoc},
     prelude::*,
+    subject::Numbers,
 };
 use tokuly_media::{assets, text_links};
 use tokuly_proto::{
@@ -89,9 +90,21 @@ pub fn search_doc(community: &CommunityRow) -> SearchDoc {
             "handle": community.handle,
             "category": community.category,
             "visibility": community.visibility,
-            "member_count": community.member_count,
             "school_name": community.school_name,
         }),
+    }
+}
+
+impl Community {
+    /// The number of members of each of these communities, by its name in search.
+    pub(crate) async fn member_counts(&self, ids: &[Uuid]) -> AppResult<HashMap<Uuid, Numbers>> {
+        let rows: Vec<(Uuid, i32)> =
+            sqlx::query_as("SELECT id, member_count FROM communities WHERE id = ANY($1) AND deleted_at IS NULL")
+                .bind(ids)
+                .fetch_all(&self.core.db)
+                .await?;
+        let named = |members: i32| Numbers::from_iter([("member_count".to_owned(), members.into())]);
+        Ok(rows.into_iter().map(|(id, members)| (id, named(members))).collect())
     }
 }
 

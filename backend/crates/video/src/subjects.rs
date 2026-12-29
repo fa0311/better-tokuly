@@ -21,7 +21,8 @@ use tokuly_proto::common::SubjectType;
 
 use crate::{
     access::Viewer,
-    channels, party, playlists,
+    channels::{self, ChannelRow},
+    party, playlists,
     videos::{self, VideoRow},
 };
 
@@ -68,6 +69,15 @@ impl SubjectResolver for ChannelSubjects {
         let mut channels = channels::find_many(&self.core, ids).await?;
         channels.retain(|channel| viewer.may_see_owner(channel.owner_id, channel.suspended));
         Ok(channels.into_iter().map(|channel| (channel.id, channel.owner_id)).collect())
+    }
+
+    /// How many subscribers a channel has, as its page says.
+    async fn numbers_now(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
+        let channels = channels::find_many(&self.core, ids).await?;
+        let numbers = |channel: &ChannelRow| {
+            Numbers::from_iter([("subscriber_count".to_owned(), channel.subscriber_count.into())])
+        };
+        Ok(channels.iter().map(|channel| (channel.id, numbers(channel))).collect())
     }
 
     /// A channel stays reportable when it hides itself from the reporter by

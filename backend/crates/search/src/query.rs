@@ -46,10 +46,13 @@ use crate::{
 /// their domain is asked for each page (`SubjectResolver::pictures_now`).
 const PICTURE_OF_OTHERS: &[&str] = &["playlist"];
 
-/// The numbers of a hit that are another for each reader. The index has one
-/// document for all of them, so their domain is asked for each page
-/// (`SubjectResolver::numbers_now`), and what an older document says is not shown.
-const READERS_NUMBERS: &[(&str, &str)] = &[
+/// The numbers of a hit that a document cannot hold: they are another for each
+/// reader, or they move without the document being written. Their domain is
+/// asked for each page (`SubjectResolver::numbers_now`), and what an older
+/// document says is not shown.
+const LIVE_NUMBERS: &[(&str, &str)] = &[
+    ("channel", "subscriber_count"),
+    ("community", "member_count"),
     ("playlist", "item_count"),
     ("thread", "reply_count"),
     ("answer", "comment_count"),
@@ -549,7 +552,7 @@ impl Search {
                 hit.doc.image_url = pictures.remove(&hit.doc.id);
             }
             if let Some(extra) = hit.doc.extra.as_object_mut() {
-                for (_, number) in READERS_NUMBERS.iter().filter(|(name, _)| *name == kind.name) {
+                for (_, number) in LIVE_NUMBERS.iter().filter(|(name, _)| *name == kind.name) {
                     extra.remove(*number);
                 }
                 extra.extend(numbers.remove(&hit.doc.id).unwrap_or_default());
@@ -598,9 +601,9 @@ impl Search {
         Ok(try_join_all(found).await?.into_iter().flatten().collect())
     }
 
-    /// The numbers of the hits of [`READERS_NUMBERS`], as the caller reads them right now.
+    /// The numbers of the hits of [`LIVE_NUMBERS`], as the caller reads them right now.
     async fn numbers_now(&self, hits: &[RawHit], caller: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
-        let asked = READERS_NUMBERS.iter().filter_map(|(kind, _)| self.hits_of(hits, kind));
+        let asked = LIVE_NUMBERS.iter().filter_map(|(kind, _)| self.hits_of(hits, kind));
         let found = asked.map(|(kind, ids)| async move { self.core.subjects.numbers_now(kind, &ids, caller).await });
         Ok(try_join_all(found).await?.into_iter().flatten().collect())
     }

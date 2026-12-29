@@ -26,7 +26,6 @@ fn channel_doc(channel: &ChannelRow) -> SearchDoc {
         extra: serde_json::json!({
             "handle": channel.handle,
             "verified": channel.verified,
-            "subscriber_count": channel.subscriber_count,
         }),
     }
 }
