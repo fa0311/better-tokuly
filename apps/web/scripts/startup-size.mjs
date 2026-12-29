@@ -176,6 +176,9 @@
  * (#3050), some tens of bytes in what every page shares. The budget is 299 kB, about 1.5 % above.
  * Main had grown to 233.0 kB for a signed-in page, its whole budget, and a pull request that changed only a type on
  * the web failed on a few bytes of packing (#3319). The budget is 236.5 kB, about 1.5 % above.
+ * Main had grown to 299.0 kB for the root, its whole budget; that a toast's button is heard as a link, and that a page's
+ * question stands for what lies over it (#3050), is 0.1 kB in what every page shares. The budget is 303.5 kB, about
+ * 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

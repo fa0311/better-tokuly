@@ -4,6 +4,7 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -11,6 +12,7 @@ import {
 } from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { UnsentChoices } from "#/components/unsent-choices";
+import { guardsPage } from "#/lib/followed-link";
 import { InOverlay } from "#/lib/overlay-history";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
@@ -48,6 +50,7 @@ export function useLeaveGuard(unsaved: boolean): LeaveGuard {
       ({ current, next }: { current: { pathname: string }; next: { pathname: string } }) =>
         !inOverlay && held() && next.pathname !== current.pathname,
   );
+  useEffect(() => (inOverlay ? undefined : guardsPage(held)), [inOverlay, held]);
   const [leave] = useState(() => async (go: () => Promise<void> | void) => {
     leaving.current = true;
     try {

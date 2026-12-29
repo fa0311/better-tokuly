@@ -518,6 +518,9 @@ written in a screen.
   プロフ帳, the AI keys).
 - **One press gets one question.** A form in something open over the page (a group's name in its panel, a dialog) is asked
   about by that, before the page is left, and by nothing else; the guard knows where it lies and only says what is unsaved.
+  A dialog over a page that holds unsaved work of its own: closed, it asks about its own words, and the page stays as it
+  is; left for another page (a link, a notification, a toast's button), the page's question stands for both
+  (`apps/web/e2e/one-question.spec.ts`).
 - **What is saved at once asks nothing**: switches, choices, and a list a word or a person is added to by its own button.
 - **A page whose thing was deleted or left goes without a question** (`leave` of the guard).
 
@@ -753,7 +756,7 @@ open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
 A question with a third answer (`instead` of `ConfirmDialog`) has the three one under the other, the confirmed one first;
 a dialog of its own with three answers lays them in the same `ThreeAnswers`.
 A link that is followed (an `<a>` that is pressed, a notification, a path the server handed out: `followLink` of
-`#/lib/followed-link`) closes what lies over the page it opens, and nothing has to be done for it; what the link
+`#/lib/followed-link`; the page a toast's button opens) closes what lies over the page it opens, and nothing has to be done for it; what the link
 itself opens stays, and so does what waits for its answer. Over something unsent it asks
 first: what belongs to no page (`OfPage`: the create button's forms, what runs in the background) over the link's page,
 where it stays on a no; what goes with its page before that page is left, and a no stays there.
