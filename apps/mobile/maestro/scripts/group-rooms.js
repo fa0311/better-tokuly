@@ -25,6 +25,9 @@ function signUp(prefix) {
 
 // `me`, a `friend`, and a group of the two that is no たまり場.
 const me = signUp("me");
+// A party is started with a video of the server's: a script cannot upload one.
+if (!(call("tokuly.video.v1.VideoFeedService/GetHomeFeed", {}, me.token).videos || []).length)
+  throw new Error(`${SERVER} has no video to watch together: tools/ci/flow-world.sh makes one`);
 const friend = signUp("fr");
 const sent = call(
   "tokuly.social.v1.FriendService/SendFriendRequest",

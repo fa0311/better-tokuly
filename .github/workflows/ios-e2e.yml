@@ -186,6 +186,9 @@ jobs:
         run: |
           tar -C "$RUNNER_TEMP/backend" -xf "$RUNNER_TEMP/backend/tokuly.tar"
           tools/ci/native-stack.sh "$RUNNER_TEMP/backend/tokuly"
+      - name: Make what the flows need and cannot make
+        timeout-minutes: 5
+        run: tools/ci/flow-world.sh "$SERVER"
 
       # Maestro runs on Java 17, which the runner's image has. actions/setup-java downloads it all the
       # same, and three shards never ran while that server was away.
