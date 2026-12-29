@@ -729,6 +729,15 @@ test("chapters, a thumbnail and subtitles set in the studio show up for viewers"
   await expect(page.getByText("字幕を追加したよ！")).toBeVisible();
   await expect(page.getByTestId("subtitle-track")).toContainText("日本語");
   await expect(page.getByTestId("subtitle-track")).toContainText("デフォルト");
+  // What can be done with it is behind its ⋯: it stops being the default, and is it again.
+  const track = page.getByTestId("subtitle-track");
+  await track.getByRole("button").click();
+  await page.getByRole("menuitem", { name: "デフォルトを外す" }).click();
+  await expect(page.getByText("デフォルトを外したよ")).toBeVisible();
+  await expect(track).not.toContainText("デフォルト");
+  await track.getByRole("button").click();
+  await page.getByRole("menuitem", { name: "デフォルトにする" }).click();
+  await expect(track).toContainText("デフォルト");
 
   // On the watch page the default track is on, the tag is listed and the chapter is named.
   await page.goto(`/watch/${video.shortId}`);
