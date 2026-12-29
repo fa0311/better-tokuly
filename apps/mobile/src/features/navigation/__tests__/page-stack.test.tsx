@@ -3,6 +3,7 @@ import { act, fireEvent, renderRouter, screen } from "expo-router/testing-librar
 import { useEffect, useState } from "react";
 import { Text } from "react-native";
 import { answerConfirm, pendingConfirms } from "#/components/confirm";
+import { FullScreenModal } from "#/components/full-screen-modal";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { coversTabBar, SCREENS } from "#/seams/screens";
@@ -327,6 +328,74 @@ describe("a link followed with a sheet open", () => {
     await follow("tokuly://chat/c1/info");
     await act(async () => answerConfirm(true));
     expect(screen.queryByText("a sheet of c1")).toBeNull();
+  });
+});
+
+describe("a link followed with a full-screen modal open", () => {
+  function Caption() {
+    const [text, setText] = useState("");
+    return <TextField label="caption" value={text} onChangeText={setText} />;
+  }
+  /** The conversation's page with a viewer over it, which has a field of its own. */
+  const viewer = (stays?: boolean) =>
+    function Page() {
+      const { id } = useLocalSearchParams<{ id: string }>();
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <Text>{`the page of ${id}`}</Text>
+          <FullScreenModal visible={open} stays={stays} onClose={() => setOpen(false)}>
+            <Text>the viewer</Text>
+            <Caption />
+          </FullScreenModal>
+        </>
+      );
+    };
+  const render = (stays?: boolean) =>
+    renderRouter(
+      { ...APP, "(app)/chat/[id]/info": viewer(stays) },
+      { initialUrl: "/chat/c1/info" },
+    );
+  const follow = (link: string) => go(() => void followLink(link));
+
+  // A window of its own: what a phone shows of it does not hang on the screen that opened it.
+  const HIDDEN_TOO = { includeHiddenElements: true };
+  const viewing = () => screen.queryAllByText("the viewer", HIDDEN_TOO).length > 0;
+  const caption = () => screen.getByLabelText("caption", HIDDEN_TOO);
+
+  it("closes it over the page it leads to", async () => {
+    await render();
+    expect(viewing()).toBe(true);
+    await follow("tokuly://chat/c1/info");
+    expect(viewing()).toBe(false);
+    expect(screen.getByText("the page of c1")).toBeOnTheScreen();
+  });
+
+  it("keeps what is in it for when its page is back from another one", async () => {
+    await render();
+    await fireEvent.changeText(caption(), "a long caption");
+    await follow("tokuly://settings");
+    expect(pendingConfirms()).toHaveLength(0);
+    await go(() => router.back());
+    expect(caption().props.value).toBe("a long caption");
+  });
+
+  it("asks before words typed in it are lost", async () => {
+    await render();
+    await fireEvent.changeText(caption(), "a long caption");
+    await follow("tokuly://chat/c1/info");
+    expect(pendingConfirms()).toHaveLength(1);
+    await act(async () => answerConfirm(false));
+    expect(caption().props.value).toBe("a long caption");
+    await follow("tokuly://chat/c1/info");
+    await act(async () => answerConfirm(true));
+    expect(viewing()).toBe(false);
+  });
+
+  it("leaves the one no link closes", async () => {
+    await render(true);
+    await follow("tokuly://chat/c1/info");
+    expect(viewing()).toBe(true);
   });
 });
 

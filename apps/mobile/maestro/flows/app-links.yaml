@@ -40,3 +40,50 @@ env:
     visible: { id: "web-view" }
     timeout: 30000
 - takeScreenshot: app-links-03-web-only
+
+# A full-screen picker is a window of its own: it goes with its page when a link opens another one, and
+# is back with it, words and all. A link to the page under it closes it, and asks over words first.
+- openLink: "tokuly://chat/${output.groupId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "composer-add" }
+    timeout: 15000
+- tapOn: { id: "composer-add" }
+- tapOn: { id: "sheet-place" }
+- extendedWaitUntil:
+    visible: { id: "chat-place-name" }
+    timeout: 15000
+- tapOn: { id: "chat-place-name" }
+- inputText: "bench"
+- runFlow: ../subflows/done-typing.yaml
+- openLink: "tokuly://u/${output.friend}/followers"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "follow-list-followers" }
+    timeout: 15000
+- assertNotVisible: { id: "chat-place-share" }
+- runFlow: ../subflows/back.yaml
+- extendedWaitUntil:
+    visible: { id: "chat-place-name", text: "bench" }
+    timeout: 15000
+- openLink: "tokuly://chat/${output.groupId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "confirm-cancel" }
+    timeout: 15000
+- takeScreenshot: app-links-04-asked
+- tapOn: { id: "confirm-cancel" }
+- extendedWaitUntil:
+    notVisible: { id: "confirm-cancel" }
+    timeout: 15000
+- assertVisible: { id: "chat-place-name", text: "bench" }
+- openLink: "tokuly://chat/${output.groupId}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "confirm-ok" }
+    timeout: 15000
+- tapOn: { id: "confirm-ok" }
+- extendedWaitUntil:
+    notVisible: { id: "chat-place-share" }
+    timeout: 15000
+- assertVisible: { id: "composer-add" }

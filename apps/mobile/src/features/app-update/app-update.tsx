@@ -207,6 +207,7 @@ function OverEverything({ children }: { children(otherServer: React.ReactNode): 
   return (
     <FullScreenModal
       visible
+      stays
       animation="fade"
       onClose={() => (choosing ? back() : BackHandler.exitApp())}
     >
