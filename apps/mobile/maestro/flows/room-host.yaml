@@ -1,0 +1,89 @@
+appId: app.tokuly.mobile
+name: The host of a room brings a raised hand on stage and back, and has the pages of a room ahead and one that is over
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/room-host.js
+- runFlow:
+    file: ../subflows/launch.yaml
+    env:
+      BLUETOOTH: deny
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# A room is opened, and the friend comes in and raises a hand.
+- runFlow:
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: spaces }
+- tapOn: { id: "spaces-create" }
+- extendedWaitUntil:
+    visible: { id: "space-form-title" }
+    timeout: 10000
+- tapOn: { id: "space-form-title" }
+- inputText: "Host room"
+- runFlow: ../subflows/done-typing.yaml
+- scrollUntilVisible:
+    element: { id: "space-form-save" }
+- tapOn: { id: "space-form-save" }
+- extendedWaitUntil:
+    visible: { id: "voice-leave" }
+    timeout: 20000
+- runScript: ../scripts/room-host-hand.js
+- extendedWaitUntil:
+    visible: { id: "space-hands" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: room-host-1-hand
+
+# The button of the hand's row brings them up: the hand is gone, and they stand on the stage.
+- tapOn: { id: "hand-bring-up" }
+- extendedWaitUntil:
+    notVisible: { id: "space-hands" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: { id: "stage-person", index: 1 }
+    timeout: 15000
+# What a host can do about a person is behind their picture.
+- tapOn: { id: "stage-person", index: 1 }
+- extendedWaitUntil:
+    visible: { id: "sheet-audience" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: room-host-2-person
+- tapOn: { id: "sheet-audience" }
+- extendedWaitUntil:
+    visible: { id: "audience-person" }
+    timeout: 15000
+
+# A room ahead: the host changes it from its page.
+- openLink: "tokuly://spaces/${output.planned}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "space-upcoming" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-host-3-planned
+- assertVisible: { id: "my-space-start" }
+- assertVisible: { id: "my-space-cancel" }
+- tapOn: { id: "my-space-edit" }
+- extendedWaitUntil:
+    visible: { id: "space-form-title" }
+    timeout: 10000
+- runFlow: ../subflows/dismiss-sheet.yaml
+
+# One that is over: how it went, and who was there.
+- openLink: "tokuly://spaces/${output.over}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "space-past" }
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: room-host-4-over
+- assertVisible: { id: "my-space-delete" }
+- tapOn: { id: "${'space-past-report-' + output.friend}" }
+- waitForAnimationToEnd
+- takeScreenshot: room-host-5-report
