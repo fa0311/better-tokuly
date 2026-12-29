@@ -54,10 +54,7 @@ test("an anonymous group is made, joined and talked in without either side seein
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
   const conversationId = /\/chat\/([0-9a-f-]{36})/.exec(page.url())![1]!;
 
-  await page
-    .getByRole("button", { name: /そうだん室/ })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "そうだん室のトーク情報" }).click();
   const owner = await shownAs(page);
   await page.getByRole("button", { name: "招待リンク" }).click();
   await page.getByRole("switch", { name: /参加を承認制にする/ }).click();
@@ -81,10 +78,7 @@ test("an anonymous group is made, joined and talked in without either side seein
 
   const answers = await chatAnswers(page);
   await page.goto(`/chat/${conversationId}`);
-  await page
-    .getByRole("button", { name: /そうだん室/ })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "そうだん室のトーク情報" }).click();
   await page.getByRole("button", { name: /参加リクエスト/ }).click();
   const waiting = page.getByTestId("join-requests");
   await expect(waiting).toContainText("1年のだれかです");
@@ -105,10 +99,7 @@ test("an anonymous group is made, joined and talked in without either side seein
   // What was read, not by whom; no call, and nobody to add.
   await expect(page.getByTestId("message-list")).toContainText("既読 1");
   await expect(theirs.getByRole("button", { name: "音声通話をかける" })).toHaveCount(0);
-  await theirs
-    .getByRole("button", { name: /そうだん室/ })
-    .first()
-    .click();
+  await theirs.getByRole("button", { name: "そうだん室のトーク情報" }).click();
   await expect(theirs.getByTestId("member-list").getByTestId("member-row")).toHaveCount(2);
   await expect(theirs.getByTestId("member-list").getByRole("link")).toHaveCount(0);
 
@@ -158,9 +149,6 @@ test("a group where only managers post is read, without a field to write in or a
   await page.goto(`/chat/${conversationId}`);
   await expect(page.getByTestId("message-list")).toContainText("あしたは休みだよ");
   await expect(page.getByText("送れるのは、オーナーと管理者だけだよ")).toBeVisible();
-  await page
-    .getByRole("button", { name: /おしらせ/ })
-    .first()
-    .click();
+  await page.getByRole("button", { name: "おしらせのトーク情報" }).click();
   await expect(page.getByTestId("members-hidden")).toBeVisible();
 });
