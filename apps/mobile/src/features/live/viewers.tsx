@@ -6,6 +6,7 @@ import { Timer } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
+import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
@@ -42,9 +43,9 @@ export function ViewersSheet({ stream, onClose }: { stream: live.Stream; onClose
     <>
       <Sheet visible onClose={onClose} testID="viewers-sheet">
         <View className="-mx-2" style={{ height: height * 0.6 }}>
-          <Text accessibilityRole="header" className="px-4 text-lg font-black text-ink">
-            {t("viewersList.title")}
-          </Text>
+          <View className="px-4">
+            <Heading>{t("viewersList.title")}</Heading>
+          </View>
           <ViewerList stream={stream} query={query} onRestrict={setRestricting} />
         </View>
       </Sheet>

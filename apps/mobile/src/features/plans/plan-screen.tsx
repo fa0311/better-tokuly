@@ -42,6 +42,7 @@ import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentsSheet } from "#/features/comments";
@@ -326,26 +327,26 @@ function LoadedPlan({
           </View>
         </View>
         {cancelled && (
-          <View className="rounded-2xl bg-danger/10 px-4 py-3">
-            <Text className="text-sm font-bold text-ink">
-              {t("plans:plan.cancelledBanner", {
+          <Notice tone="danger">
+            {[
+              t("plans:plan.cancelledBanner", {
                 date: cancelledAt
                   ? formatDay(ymd(cancelledAt, zone), i18n.language, todayYmd(zone))
                   : "",
-              })}
-            </Text>
-            {plan.cancelReason ? (
-              <Text className="mt-1 text-sm text-ink">「{plan.cancelReason}」</Text>
-            ) : null}
-          </View>
+              }),
+              plan.cancelReason && `「${plan.cancelReason}」`,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+          </Notice>
         )}
-        <Fact icon={<CalendarClock size={20} color={INK_ON_BRIGHT} />} box="bg-sun">
+        <PlanFact icon={<CalendarClock size={20} color={INK_ON_BRIGHT} />} box="bg-sun">
           <Text testID="plan-time" className="font-bold text-ink">
             {planTimeText(i18n, plan.time, zone)}
           </Text>
-        </Fact>
+        </PlanFact>
         {plan.online && (
-          <Fact icon={<Video size={20} color={INK_ON_BRIGHT} />} box="bg-sky">
+          <PlanFact icon={<Video size={20} color={INK_ON_BRIGHT} />} box="bg-sky">
             <Text className="font-bold text-ink">{t("plans:plan.online")}</Text>
             {/^https?:\/\//.test(plan.onlineUrl) ? (
               <Pressable
@@ -365,10 +366,10 @@ function LoadedPlan({
                 )}
               </Text>
             )}
-          </Fact>
+          </PlanFact>
         )}
         {plan.place?.name ? (
-          <Fact icon={<MapPin size={20} color={INK_ON_BRIGHT} />} box="bg-sky">
+          <PlanFact icon={<MapPin size={20} color={INK_ON_BRIGHT} />} box="bg-sky">
             <PlaceLink
               testID="plan-place"
               placeId={plan.place.placeId}
@@ -380,14 +381,14 @@ function LoadedPlan({
               <Text className="text-sm text-ink-soft">{plan.place.address}</Text>
             ) : null}
             {plan.place.location ? <PlaceMap location={plan.place.location} /> : null}
-          </Fact>
+          </PlanFact>
         ) : null}
         {!cancelled && !plan.over && plan.time?.start.case && reminders.length > 0 && (
-          <Fact icon={<BellRing size={20} color="#ffffff" />} box="bg-pink">
+          <PlanFact icon={<BellRing size={20} color="#ffffff" />} box="bg-pink">
             <Text testID="plan-reminders" className="text-sm font-bold text-ink-soft">
               {reminders.join(" · ")}
             </Text>
-          </Fact>
+          </PlanFact>
         )}
         {plan.description ? <Text className="leading-6 text-ink">{plan.description}</Text> : null}
         <TextLinkCard text={plan.description} preview={plan.linkPreview} />
@@ -549,7 +550,7 @@ function RowIcon({ icon, box }: { icon: ReactNode; box: string }) {
 }
 
 /** One line of what the plan is: a coloured icon and its text. */
-function Fact({ icon, box, children }: { icon: ReactNode; box: string; children: ReactNode }) {
+function PlanFact({ icon, box, children }: { icon: ReactNode; box: string; children: ReactNode }) {
   return (
     <View className="flex-row items-start gap-3">
       <View className={`size-9 items-center justify-center rounded-xl ${box}`}>{icon}</View>

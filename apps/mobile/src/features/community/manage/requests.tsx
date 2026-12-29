@@ -7,9 +7,9 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
+import { Notice } from "#/components/notice";
 import { say } from "#/lib/say";
 import { NS, useJoinRequests } from "../data";
-import { Notice } from "../parts";
 import { StaffList } from "./list";
 import { useStaffWrite } from "./write";
 

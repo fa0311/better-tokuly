@@ -15,6 +15,7 @@ import { ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useDebounce } from "use-debounce";
 import { UserName, UserRow } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead } from "#/components/ui/not-read";
@@ -25,7 +26,6 @@ import { ConversationAvatar } from "./conversation-avatar";
 import { MessageSummary } from "./message-result";
 import { useOpenDirect } from "./open-direct";
 import { askedNow } from "./opening";
-import { SectionTitle } from "./parts";
 import { useFriends, useTitleOf } from "./people";
 
 /**
@@ -71,7 +71,9 @@ export function ListSearch({
         <HitsSkeleton key="everything" />
       ) : reading ? (
         <>
-          <SectionTitle>{t("list.messages")}</SectionTitle>
+          <Heading level={4} className="px-3 pt-3 pb-1">
+            {t("list.messages")}
+          </Heading>
           <HitsSkeleton />
         </>
       ) : !searchable ? (
@@ -80,7 +82,9 @@ export function ListSearch({
         <LoadFailed error={messages.error} namespace="chat" retry={() => void messages.refetch()} />
       ) : found.length > 0 ? (
         <section data-testid="message-hits">
-          <SectionTitle>{t("list.messages")}</SectionTitle>
+          <Heading level={4} className="px-3 pt-3 pb-1">
+            {t("list.messages")}
+          </Heading>
           {found.map((hits) => (
             <Hits
               key={hits.conversation.id}
@@ -133,17 +137,19 @@ function Hits({
       className="pb-2"
       data-testid="conversation-hits"
     >
-      <h3 className="flex items-center gap-2 px-3 py-1.5">
-        <ConversationAvatar conversation={conversation} myId={myId} size="sm" />
+      <Heading
+        level={3}
+        oneLine
+        icon={<ConversationAvatar conversation={conversation} myId={myId} size="sm" />}
+        action={t("list.hits", { shown: hitCount(hits) })}
+        className="items-center px-3 py-1.5"
+      >
         {isGroup(conversation) ? (
-          <span className="truncate font-black">{titleOf(conversation, myId)}</span>
+          titleOf(conversation, myId)
         ) : (
-          <UserName user={peerOf(conversation, myId)} link={false} className="font-black" />
+          <UserName user={peerOf(conversation, myId)} link={false} />
         )}
-        <span className="ml-auto shrink-0 pl-2 text-xs font-bold text-ink-faint">
-          {t("list.hits", { shown: hitCount(hits) })}
-        </span>
-      </h3>
+      </Heading>
       {hits.messages.map((message) => (
         <Link
           key={message.id}
@@ -195,7 +201,9 @@ function FriendMatches({
   if (friends.length === 0) return null;
   return (
     <>
-      <SectionTitle>{t("list.friends")}</SectionTitle>
+      <Heading level={4} className="px-3 pt-3 pb-1">
+        {t("list.friends")}
+      </Heading>
       <ul>
         {friends.map((user) => (
           <li key={user.id}>

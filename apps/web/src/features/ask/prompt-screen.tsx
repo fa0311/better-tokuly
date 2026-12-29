@@ -15,6 +15,7 @@ import { Flag, Lock, MoreHorizontal, ShieldBan, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { UserLink, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -36,7 +37,7 @@ import {
   usePrompt,
   usePromptResponses,
 } from "./api";
-import { Picture, SectionTitle, Sender, toastError } from "./parts";
+import { Picture, Sender, toastError } from "./parts";
 import { PromptState } from "./prompt-card";
 import { SendForm } from "./send-form";
 
@@ -437,7 +438,9 @@ function FriendView({
         )
       )}
 
-      <SectionTitle>{t("prompts.page.publishedTitle")}</SectionTitle>
+      <Heading oneLine className="mt-7 mb-3 px-1">
+        {t("prompts.page.publishedTitle")}
+      </Heading>
       {notRead(published) ? (
         <NotRead query={published} loading={<Skeleton className="h-24" />} />
       ) : responses.length === 0 ? (

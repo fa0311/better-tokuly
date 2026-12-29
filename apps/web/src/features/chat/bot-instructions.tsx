@@ -7,7 +7,7 @@ import {
   BOT_INSTRUCTIONS_MAX,
   botInstructionsRule,
 } from "@tokuly/core/chat/rules";
-import { Bot, ChevronRight } from "lucide-react";
+import { Bot } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import * as v from "valibot";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -15,6 +15,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AiMessageConsentSwitch } from "./ai-consent-switch";
@@ -31,19 +32,14 @@ export function BotInstructionsRow({ conversation }: { conversation: chat.Conver
   if (!conversation.botMember) return null;
   return (
     <section className="-mx-3">
-      <button
-        type="button"
+      <Row
         data-testid="bot-instructions"
         onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-surface-2"
-      >
-        <Bot className="size-5 shrink-0" />
-        <span className="min-w-0 flex-1">
-          <span className="block font-bold">{t("bot.instructions.title")}</span>
-          <span className="block text-sm text-ink-soft">{t("bot.instructions.hint")}</span>
-        </span>
-        <ChevronRight className="size-5 shrink-0 text-ink-soft" />
-      </button>
+        leading={<Bot className="size-5 shrink-0" />}
+        title={t("bot.instructions.title")}
+        note={t("bot.instructions.hint")}
+        leads
+      />
       {open && <InstructionsDialog conversation={conversation} onClose={() => setOpen(false)} />}
     </section>
   );

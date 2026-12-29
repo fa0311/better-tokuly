@@ -80,6 +80,7 @@ function TopBar({ title, lead, onClose }: { title: string; lead?: string; onClos
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   return (
+    // Drawn by hand: the bar of a page that lies over the chat.
     <View
       className="flex-row items-center gap-3 border-b border-line bg-surface px-4 pb-3"
       style={{ paddingTop: insets.top + 12 }}

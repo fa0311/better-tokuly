@@ -43,6 +43,7 @@ import { UserLink, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -51,6 +52,7 @@ import { refuseFields, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Page, Skeleton } from "#/components/ui/page";
 import {
   CommentThread,
@@ -311,9 +313,9 @@ function LoadedPlan({
             <div className="flex items-start gap-4">
               <PlanEmoji emoji={plan.emoji} day={planDay(plan.time, planTimeZone())} size="lg" />
               <div className="min-w-0 flex-1">
-                <h2 className="text-2xl leading-tight font-black break-words">
+                <Heading level={1}>
                   <EmojiText text={plan.title} />
-                </h2>
+                </Heading>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {cancelled && <Chip className="bg-danger text-white">{t("plan.cancelled")}</Chip>}
                   {!cancelled && plan.over && <Chip>{t("plan.over")}</Chip>}
@@ -339,14 +341,14 @@ function LoadedPlan({
             </div>
 
             {cancelled && (
-              <p className="mt-4 rounded-2xl bg-danger/10 px-4 py-3 text-sm font-bold">
+              <Notice tone="danger" className="mt-4">
                 {t("plan.cancelledBanner", {
                   date: cancelledAt ? formatDay(ymd(cancelledAt), i18n.language) : "",
                 })}
                 {plan.cancelReason && (
                   <span className="mt-1 block font-normal">「{plan.cancelReason}」</span>
                 )}
-              </p>
+              </Notice>
             )}
 
             <dl className="mt-4 flex flex-col gap-2.5">

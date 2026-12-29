@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { usePictureUpload } from "#/components/picture-upload";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -130,7 +131,7 @@ function Group({ title, lead, children }: { title: string; lead?: string; childr
   return (
     <section className="flex flex-col gap-3 border-line pb-6 not-last:mb-6 not-last:border-b-2 last:pb-0">
       <div>
-        <h3 className="text-base font-black">{title}</h3>
+        <Heading level={3}>{title}</Heading>
         {lead && <p className="text-xs text-ink-soft">{lead}</p>}
       </div>
       {children}

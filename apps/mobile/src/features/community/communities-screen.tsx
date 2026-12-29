@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips, FilterChip } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
@@ -199,7 +200,7 @@ function MyPlans() {
   if (coming.length === 0 && !paging.hasNextPage) return null;
   return (
     <View testID="my-community-plans" className="gap-3 px-4">
-      <Text className="text-lg font-black text-ink">{t("discover.myEvents")}</Text>
+      <Heading>{t("discover.myEvents")}</Heading>
       {coming.map((plan) => (
         <PlanCard key={plan.id} plan={plan} zone={zone} />
       ))}
@@ -215,7 +216,9 @@ function UnreadThreads() {
   if (unread.length === 0) return null;
   return (
     <View testID="unread-threads" className="gap-3">
-      <Text className="px-4 text-lg font-black text-ink">{t("discover.unreadThreads")}</Text>
+      <View className="px-4">
+        <Heading>{t("discover.unreadThreads")}</Heading>
+      </View>
       <View>
         {unread.map((thread) => (
           <ThreadCard key={thread.id} thread={thread} handle={handleOfPath(thread.path)} />

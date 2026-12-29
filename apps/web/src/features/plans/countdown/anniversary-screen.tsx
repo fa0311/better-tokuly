@@ -16,6 +16,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -23,6 +24,7 @@ import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/engagement";
 import { cn } from "#/lib/cn";
@@ -32,7 +34,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { anniversaryClient, keys, useAnniversaries } from "../api";
 import { formatDay, todayYmd } from "../dates";
-import { SectionTitle } from "../parts";
 import { localized } from "./model";
 import { markMomentSeen, momentSeen, TodayMoment } from "./today-moment";
 
@@ -150,7 +151,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
           </span>
           <Avatar user={anniversary.partner} size="lg" outlined />
         </div>
-        <h2 className="mt-4 text-xl font-black">{t("anniv.with", { name })}</h2>
+        <Heading className="mt-4">{t("anniv.with", { name })}</Heading>
         {pending ? (
           <p className="mt-3 max-w-xs font-bold text-ink-soft">
             {anniversary.invitedByMe
@@ -223,35 +224,34 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         <>
           {anniversary.upcoming.length > 0 && (
             <section className="mt-6">
-              <SectionTitle>{t("anniv.milestones")}</SectionTitle>
+              <Heading level={3} oneLine className="mb-2 px-1">
+                {t("anniv.milestones")}
+              </Heading>
               <ul className="rounded-card bg-surface p-1.5">
                 {anniversary.upcoming.map((milestone) => (
-                  <li
-                    key={`${milestone.kind}-${milestone.number}`}
-                    className="flex items-center gap-3 rounded-2xl px-3 py-2.5"
-                    data-testid="milestone"
-                  >
-                    <span className="text-2xl" aria-hidden>
-                      {milestoneEmoji(milestone)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-black">
-                        {localized(milestone.label, i18n.language)}
-                      </span>
-                      <span className="block text-sm text-ink-soft">
-                        {formatDay(milestone.date, i18n.language)}
-                      </span>
-                    </span>
-                    <span
-                      className={cn(
-                        "shrink-0 rounded-full px-3 py-1 text-sm font-black",
-                        milestone.daysLeft === 0
-                          ? "bg-lime text-[#17122b]"
-                          : "bg-surface-2 text-ink-soft",
-                      )}
-                    >
-                      {inDaysText(i18n, milestone.daysLeft)}
-                    </span>
+                  <li key={`${milestone.kind}-${milestone.number}`}>
+                    <Row
+                      data-testid="milestone"
+                      leading={
+                        <span className="text-2xl" aria-hidden>
+                          {milestoneEmoji(milestone)}
+                        </span>
+                      }
+                      title={localized(milestone.label, i18n.language)}
+                      note={formatDay(milestone.date, i18n.language)}
+                      trailing={
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-full px-3 py-1 text-sm font-black",
+                            milestone.daysLeft === 0
+                              ? "bg-lime text-[#17122b]"
+                              : "bg-surface-2 text-ink-soft",
+                          )}
+                        >
+                          {inDaysText(i18n, milestone.daysLeft)}
+                        </span>
+                      }
+                    />
                   </li>
                 ))}
               </ul>
@@ -259,7 +259,9 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
           )}
 
           <section className="mt-6">
-            <SectionTitle>{t("anniv.settings")}</SectionTitle>
+            <Heading level={3} oneLine className="mb-2 px-1">
+              {t("anniv.settings")}
+            </Heading>
             <div className="flex flex-col gap-3 rounded-card bg-surface p-4">
               <TitleForm
                 anniversary={anniversary}

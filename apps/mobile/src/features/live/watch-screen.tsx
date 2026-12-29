@@ -209,6 +209,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
             </Text>
           </>
         ) : (
+          // Drawn by hand: words on the dark stage.
           <Text className="text-xl font-black text-white">{t("upcoming.unscheduled")}</Text>
         )}
         {stream.viewer?.isOwner ? (
@@ -277,6 +278,7 @@ function EndedStage({
         />
       )}
       <View className="items-center gap-2 p-4">
+        {/* Drawn by hand: words on the dark stage. */}
         <Text className="text-lg font-black text-white">{t("ended.title")}</Text>
         {stream.archiveVideoId ? (
           <Button center size="sm" onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}>
@@ -429,6 +431,7 @@ function RaidBanner({
   }, [left, targetId]);
   if (!summary) return null;
   return (
+    // Drawn by hand: a raid's card, with the stream it goes to.
     <View testID="raid-banner" className="mx-3 mt-2 gap-2 rounded-2xl bg-brand-soft p-3">
       <View className="flex-row items-center gap-2">
         <Swords size={16} color="#5f3df0" />

@@ -12,7 +12,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { UserFace, UserRow, useNameOf } from "#/components/identity";
 import { notRead, Page } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { TextLinkCard } from "#/features/engagement/link-card";
@@ -293,13 +293,12 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
         </Text>
         <View className="rounded-card bg-surface p-1.5">
           {poll.participants.map((participant) => (
-            <View
+            <UserRow
               key={participant.user?.id}
-              className="flex-row items-center gap-3 rounded-2xl px-2 py-1.5"
-            >
-              <UserFace user={participant.user} size="sm" />
-              <View className="flex-1">
-                <UserName user={participant.user} size="md" className="font-bold text-ink" />
+              user={participant.user}
+              size="sm"
+              hideHandle
+              note={
                 <Text className="text-sm text-ink-soft">
                   {participant.comment
                     ? `「${participant.comment}」`
@@ -307,7 +306,8 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                       ? t("plans:poll.didAnswer")
                       : t("plans:poll.notAnswered")}
                 </Text>
-              </View>
+              }
+            >
               {poll.mine && participant.user && participant.user.id !== myId && (
                 <Pressable
                   testID={`poll-remove-${participant.user.handle}`}
@@ -330,7 +330,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                   <UserMinus size={18} color={colors["ink-soft"]} />
                 </Pressable>
               )}
-            </View>
+            </UserRow>
           ))}
         </View>
       </View>

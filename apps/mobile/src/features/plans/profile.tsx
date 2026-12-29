@@ -97,6 +97,7 @@ function FreeCard({
   const line = "text-xs font-bold opacity-75";
   const ink = { color: INK_ON_BRIGHT };
   return (
+    // Drawn by hand: the card of somebody who is free, in its colour.
     <View
       testID="profile-free"
       className="min-h-20 flex-row items-center gap-3 rounded-card bg-lime p-4"

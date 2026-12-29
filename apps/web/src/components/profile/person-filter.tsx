@@ -3,6 +3,7 @@ import { personQuery } from "@tokuly/core/profile";
 import { X } from "lucide-react";
 import { UserLink, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Row } from "#/components/ui/row";
 import { profileClient } from "#/lib/api";
 
 /**
@@ -24,22 +25,22 @@ export function PersonFilter({
   const nameOf = useNameOf();
   const user = useQuery(personQuery(profileClient, userId)).data?.profile?.user;
   return (
-    <div
+    <Row
+      card
       data-testid="person-filter"
-      className="sticker flex items-center gap-3 rounded-card bg-surface p-3"
-    >
-      <Avatar user={user} size="md" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate font-black">{title(nameOf({ user }) || "…")}</p>
-        {/* The line keeps its height until the handle is there. */}
-        <p className="min-h-5 truncate text-sm font-bold">
+      leading={<Avatar user={user} size="md" />}
+      title={title(nameOf({ user }) || "…")}
+      below={
+        // The line keeps its height until the handle is there.
+        <span className="min-h-5 truncate text-sm font-bold">
           {user && (
             <UserLink user={user} className="text-brand">
               {handleOf({ user })}
             </UserLink>
           )}
-        </p>
-      </div>
+        </span>
+      }
+    >
       <button
         type="button"
         onClick={onClear}
@@ -49,6 +50,6 @@ export function PersonFilter({
       >
         <X className="size-5" />
       </button>
-    </div>
+    </Row>
   );
 }

@@ -100,6 +100,7 @@ export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: 
   const { t } = useTranslation("chat");
   const link = useNamedLink(reply.text, conversation);
   return (
+    // Drawn by hand: the message that is answered, quoted in the bubble.
     <button
       type="button"
       disabled={reply.unavailable}

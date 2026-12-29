@@ -43,6 +43,7 @@ export function Suggestions({
           contentContainerClassName="p-1.5"
         >
           {suggestions.map((suggestion) => (
+            // Drawn by hand: a suggestion of the field.
             <Pressable
               key={suggestion.key}
               testID={`suggestion-${suggestion.insert.slice(1)}`}

@@ -4,6 +4,7 @@ import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { KeyRound, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -56,7 +57,7 @@ export function IngestPanel({ streamId }: { streamId: string }) {
     <div className="flex flex-col gap-4" data-testid="ingest-panel">
       <p className="text-sm leading-relaxed text-ink-soft">{t("ingest.lead")}</p>
       <div className="flex flex-col gap-3">
-        <h3 className="text-sm font-black">{t("ingest.rtmp")}</h3>
+        <Heading level={4}>{t("ingest.rtmp")}</Heading>
         <CopyField label={t("ingest.rtmpServer")} value={ingest.rtmpServerUrl} />
         <SecretField
           label={t("ingest.streamKey")}
@@ -65,7 +66,7 @@ export function IngestPanel({ streamId }: { streamId: string }) {
         />
       </div>
       <div className="flex flex-col gap-3">
-        <h3 className="text-sm font-black">{t("ingest.other")}</h3>
+        <Heading level={4}>{t("ingest.other")}</Heading>
         <SecretField label={t("ingest.srt")} value={ingest.srtUrl} kind="url" />
         <CopyField label={t("ingest.whip")} value={ingest.whipUrl} />
         <SecretField label={t("ingest.whipToken")} value={ingest.whipBearerToken} />

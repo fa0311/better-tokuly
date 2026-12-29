@@ -5,6 +5,7 @@ import { BarChart3, Pin, Settings2, Users, X } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserName, useNameOf, useNewest } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { PaneSpinner } from "#/components/ui/spinner";
@@ -41,6 +42,7 @@ function PinnedMessage({ stream }: { stream: live.Stream }) {
   });
   if (!pinned) return null;
   return (
+    // Drawn by hand: the pinned message over the chat.
     <div
       className="mx-3 mt-2 flex items-start gap-2 rounded-2xl bg-brand-soft px-3 py-2"
       data-testid="pinned-message"
@@ -176,7 +178,9 @@ export function LiveChat({
     >
       {header && (
         <header className="flex h-12 shrink-0 items-center gap-1 border-b-2 border-line pr-1.5 pl-4">
-          <h2 className="min-w-0 flex-1 truncate font-black">{t("chat.title")}</h2>
+          <Heading level={3} oneLine className="flex-1">
+            {t("chat.title")}
+          </Heading>
           {stream.chat && stream.chat.slowModeSeconds > 0 && (
             <span className="mr-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">
               {t("chat.slowBadge", { count: stream.chat.slowModeSeconds })}

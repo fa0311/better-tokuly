@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 
 import { Button } from "./button";
 import { currentSheetHost, Sheet, SheetHostScope } from "./sheet";
@@ -55,9 +56,7 @@ export function ConfirmDialog({
       testID={testID}
     >
       <View className="gap-3 px-3 pt-2 pb-1">
-        <Text accessibilityRole="header" className="text-center text-lg font-black text-ink">
-          {title}
-        </Text>
+        <Heading centered>{title}</Heading>
         {description ? (
           <Text className="text-center text-sm leading-5 text-ink-soft">{description}</Text>
         ) : null}

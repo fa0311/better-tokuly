@@ -8,6 +8,7 @@ import { CornerUpRight } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
@@ -69,7 +70,9 @@ export function ReactionsSheet({
   return (
     <Sheet visible={message !== null} onClose={onClose} testID="message-reactions-sheet">
       <View className="-mx-2" style={{ height: height * SHEET_HEIGHT }}>
-        <Text className="px-5 pb-2 text-lg font-black text-ink">{t("reactions.title")}</Text>
+        <View className="px-5 pb-2">
+          <Heading>{t("reactions.title")}</Heading>
+        </View>
         <View className="px-4 pb-2">
           <ChoiceChips
             testID="reactions-emoji"
@@ -131,7 +134,9 @@ export function ReceiptsSheet({
   return (
     <Sheet visible={message !== null} onClose={onClose} testID="message-receipts-sheet">
       <View className="-mx-2" style={{ height: height * SHEET_HEIGHT }}>
-        <Text className="px-5 text-lg font-black text-ink">{t("receipts.title")}</Text>
+        <View className="px-5">
+          <Heading>{t("receipts.title")}</Heading>
+        </View>
         {receipts.data && (
           <Text testID="receipts-summary" className="px-5 pb-2 text-sm text-ink-soft">
             {t("receipts.summary", {
@@ -217,10 +222,9 @@ export function ForwardSheet({
   return (
     <Sheet visible={open} onClose={onClose} dismissible={!sending} testID="forward-sheet">
       <View className="-mx-2" style={{ height: height * 0.75 }}>
-        <Text className="px-5 text-lg font-black text-ink">{t("forward.title")}</Text>
-        <Text className="px-5 pb-2 text-sm text-ink-soft">
-          {t("forward.lead", { count: MAX_TARGETS })}
-        </Text>
+        <View className="px-5 pb-2">
+          <Heading lead={t("forward.lead", { count: MAX_TARGETS })}>{t("forward.title")}</Heading>
+        </View>
         <TargetPicker testID="forward" selected={picked} onChange={setPicked} limit={MAX_TARGETS} />
         <View className="px-4 pt-2">
           <Button

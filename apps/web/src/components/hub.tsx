@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { type ComponentType, Suspense } from "react";
 import { CountBadge } from "#/components/ui/badge";
+import { Heading } from "#/components/ui/block";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { HUB_NAMESPACES, type HubTile, hubSections } from "#/seams/hub";
@@ -27,9 +28,9 @@ function Sections({ cards }: { cards?: Record<string, ComponentType> }) {
     <div className="flex flex-col gap-7">
       {hubSections().map((section) => (
         <section key={section.id} aria-labelledby={`hub-${section.id}`}>
-          <h2 id={`hub-${section.id}`} className="px-1 text-lg font-black">
+          <Heading className="px-1" id={`hub-${section.id}`}>
             {t(`hub.sections.${section.id}`)}
-          </h2>
+          </Heading>
           <ul className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {section.tiles.map((tile) => {
               const Card = cards?.[tile.id];

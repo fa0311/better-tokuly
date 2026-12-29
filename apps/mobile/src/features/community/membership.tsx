@@ -8,8 +8,10 @@ import { Bell } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { confirm } from "#/components/confirm";
 import { useAppForm } from "#/components/form";
+import { Notice } from "#/components/notice";
 import { RelationButton } from "#/components/relation-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -149,17 +151,14 @@ export function MembershipButton({
   if (status === S.BANNED) {
     const until = c.viewer?.banExpiresAt;
     return (
-      <View testID="community-banned" className="gap-1 rounded-control bg-danger/10 px-4 py-3">
-        <Text className="text-sm font-black text-danger">{t("ban.you")}</Text>
-        {c.viewer?.banReason ? (
-          <Text className="text-xs text-danger">
-            {t("ban.reason", { reason: c.viewer.banReason })}
-          </Text>
-        ) : null}
-        <Text className="text-xs text-danger">
-          {until ? t("ban.until", { time: when(toMillis(until)) }) : t("ban.forever")}
-        </Text>
-      </View>
+      <Notice testID="community-banned" tone="danger" title={t("ban.you")}>
+        {[
+          c.viewer?.banReason ? t("ban.reason", { reason: c.viewer.banReason }) : "",
+          until ? t("ban.until", { time: when(toMillis(until)) }) : t("ban.forever"),
+        ]
+          .filter(Boolean)
+          .join("\n")}
+      </Notice>
     );
   }
 
@@ -262,9 +261,7 @@ function JoinRequestSheet({
     <Sheet visible={visible} onClose={onClose} testID="join-request-sheet">
       <View className="flex-shrink px-2 pt-1">
         <FormScrollView contentContainerClassName="gap-3 pb-2">
-          <Text className="text-lg font-black text-ink">
-            {t("join.requestTitle", { name: c.name })}
-          </Text>
+          <Heading>{t("join.requestTitle", { name: c.name })}</Heading>
           <Text className="text-sm text-ink-soft">{t("join.requestBody")}</Text>
           {c.joinQuestions.map((question, index) => (
             <form.AppField

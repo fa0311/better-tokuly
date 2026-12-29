@@ -14,6 +14,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings } from "./ai-settings";
@@ -160,39 +161,44 @@ function NoteRow({
 }) {
   const { t } = useTranslation("chat");
   return (
-    <li className="flex items-center gap-1 px-2 py-2" data-testid="bot-memory">
-      <div className="min-w-0 flex-1">
-        <p className="font-bold break-words">{note.text}</p>
-        <p className="flex flex-wrap gap-x-2 text-xs text-ink-soft">
-          <time>{dateTime(toMillis(note.createdAt))}</time>
-          {note.messageId && (
-            <Link
-              to="/chat/$conversationId"
-              params={{ conversationId: note.conversationId }}
-              search={{ message: note.messageId }}
-              className="font-bold text-brand underline-offset-2 hover:underline"
-            >
-              {t("bot.memory.source")}
-            </Link>
-          )}
-        </p>
-      </div>
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label={t("bot.memory.editOne", { text: note.text })}
-        onClick={onEdit}
+    <li>
+      <Row
+        data-testid="bot-memory"
+        title={note.text}
+        whole
+        below={
+          <span className="flex flex-wrap gap-x-2 text-xs text-ink-soft">
+            <time>{dateTime(toMillis(note.createdAt))}</time>
+            {note.messageId && (
+              <Link
+                to="/chat/$conversationId"
+                params={{ conversationId: note.conversationId }}
+                search={{ message: note.messageId }}
+                className="font-bold text-brand underline-offset-2 hover:underline"
+              >
+                {t("bot.memory.source")}
+              </Link>
+            )}
+          </span>
+        }
       >
-        <Pencil className="size-4" />
-      </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label={t("bot.memory.deleteOne", { text: note.text })}
-        onClick={onDelete}
-      >
-        <Trash2 className="size-4" />
-      </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={t("bot.memory.editOne", { text: note.text })}
+          onClick={onEdit}
+        >
+          <Pencil className="size-4" />
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={t("bot.memory.deleteOne", { text: note.text })}
+          onClick={onDelete}
+        >
+          <Trash2 className="size-4" />
+        </Button>
+      </Row>
     </li>
   );
 }

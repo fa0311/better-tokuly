@@ -17,6 +17,7 @@ import { UserFace, UserLink, UserName } from "#/components/identity";
 import { usePictureUploads } from "#/components/picture-upload";
 import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
+import { Row } from "#/components/ui/row";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard } from "#/features/engagement";
 import { useAccountTimeZone } from "#/lib/account-time";
@@ -197,31 +198,24 @@ export function CommunityRow({
 }) {
   const { t } = useTranslation(NS);
   return (
-    <Link
-      to="/g/$handle"
-      params={{ handle: c.handle }}
-      className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-surface-2"
-    >
-      <span className="relative">
-        <CommunityIcon community={c} />
-        {c.viewer?.hasUnread && (
-          <span
-            role="img"
-            aria-label={t("unread")}
-            className="absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-pink"
-          />
-        )}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold">
-          <EmojiText text={c.name} />
+    <Row
+      link={{ to: "/g/$handle", params: { handle: c.handle } }}
+      leading={
+        <span className="relative">
+          <CommunityIcon community={c} />
+          {c.viewer?.hasUnread && (
+            <span
+              role="img"
+              aria-label={t("unread")}
+              className="absolute -top-1 -right-1 size-3.5 rounded-full border-2 border-surface bg-pink"
+            />
+          )}
         </span>
-        <span className="block truncate text-sm text-ink-soft">
-          {subtitle ?? <MemberCount count={c.memberCount} />}
-        </span>
-      </span>
-      {trailing}
-    </Link>
+      }
+      title={<EmojiText text={c.name} />}
+      note={subtitle ?? <MemberCount count={c.memberCount} />}
+      trailing={trailing}
+    />
   );
 }
 
@@ -473,16 +467,6 @@ export function Notice({
     >
       {icon && <span className="mt-0.5 shrink-0 [&>svg]:size-4">{icon}</span>}
       <div className="min-w-0 flex-1">{children}</div>
-    </div>
-  );
-}
-
-/** A heading of a block inside a page. */
-export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="mt-6 mb-2 flex items-center gap-2 px-1">
-      <h2 className="min-w-0 flex-1 text-base font-black">{children}</h2>
-      {action}
     </div>
   );
 }

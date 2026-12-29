@@ -14,7 +14,9 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { BeingChecked } from "#/components/being-checked";
+import { Fact, Facts } from "#/components/facts";
 import { loadMore } from "#/components/load-more";
+import { Notice } from "#/components/notice";
 import { EmptyState, NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import {
   ProfileBio,
@@ -115,11 +117,11 @@ function Header({
         primary={<MembershipButton community={c} block />}
         about={
           timedOut > 0 ? (
-            <Text className="rounded-control bg-sun/30 px-3 py-2 text-xs font-bold text-ink">
+            <Notice tone="warn">
               {t("timeout.you", {
                 time: when(timedOut),
               })}
-            </Text>
+            </Notice>
           ) : undefined
         }
       />
@@ -239,36 +241,25 @@ function About({ community: c }: { community: community.Community }) {
         </View>
       )}
       <View className="gap-2 rounded-card bg-surface p-4">
-        <Fact
-          label={t("about.visibility")}
-          value={t(`visibility.${VISIBILITY_KEYS[c.visibility]}Hint`)}
-        />
-        <Fact
-          label={t("about.members")}
-          value={t("about.memberOf", {
-            count: formatNumber(i18n.language, c.memberCount),
-            max: formatNumber(i18n.language, c.maxMembers),
-          })}
-        />
-        <Fact label={t("about.threads")} value={formatNumber(i18n.language, c.threadCount)} />
-        <Fact
-          label={t("about.created")}
-          value={c.createdAt ? formatDate(i18n.language, toMillis(c.createdAt), "date") : "—"}
-        />
-        <Fact
-          label={t("about.active")}
-          value={c.lastActivityAt ? when(toMillis(c.lastActivityAt)) : "—"}
-        />
+        <Facts>
+          <Fact label={t("about.visibility")}>
+            {t(`visibility.${VISIBILITY_KEYS[c.visibility]}Hint`)}
+          </Fact>
+          <Fact label={t("about.members")}>
+            {t("about.memberOf", {
+              count: formatNumber(i18n.language, c.memberCount),
+              max: formatNumber(i18n.language, c.maxMembers),
+            })}
+          </Fact>
+          <Fact label={t("about.threads")}>{formatNumber(i18n.language, c.threadCount)}</Fact>
+          <Fact label={t("about.created")}>
+            {c.createdAt ? formatDate(i18n.language, toMillis(c.createdAt), "date") : "—"}
+          </Fact>
+          <Fact label={t("about.active")}>
+            {c.lastActivityAt ? when(toMillis(c.lastActivityAt)) : "—"}
+          </Fact>
+        </Facts>
       </View>
-    </View>
-  );
-}
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <View className="flex-row gap-3">
-      <Text className="w-24 text-sm font-bold text-ink-soft">{label}</Text>
-      <Text className="flex-1 text-sm text-ink">{value}</Text>
     </View>
   );
 }

@@ -44,7 +44,9 @@ export function Heading({
 }) {
   const middle = centered ? "text-center" : "";
   return (
-    <View className={`flex-row items-end justify-between gap-3 ${inLine ? IN_LINE[inLine] : ""}`}>
+    <View
+      className={`flex-row justify-between gap-3 ${lead ? "items-end" : "items-center"} ${inLine ? IN_LINE[inLine] : ""}`}
+    >
       {/* As wide as its words: a heading also stands in a line with other things. */}
       <View className={`min-w-0 ${centered ? "flex-1" : "shrink"}`}>
         <View className={`flex-row items-center gap-2 ${centered ? "justify-center" : ""}`}>

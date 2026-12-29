@@ -28,6 +28,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { OwnPicture } from "#/components/being-checked";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { usePictureUpload } from "#/components/picture-upload";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { withForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
@@ -35,7 +36,6 @@ import { type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS } from "./api";
-import { SectionTitle } from "./parts";
 
 const ICON: MediaRules = { kinds: ["image"], max: 1, aspect: 1 };
 const BANNER: MediaRules = { kinds: ["image"], max: 1 };
@@ -218,7 +218,9 @@ export const CommunityFields = withForm({
           </form.AppField>
         </div>
 
-        <SectionTitle>{t("form.rules")}</SectionTitle>
+        <Heading level={3} className="mt-6 mb-2 px-1">
+          {t("form.rules")}
+        </Heading>
         <p className="-mt-2 px-1 text-sm text-ink-soft">{t("form.rulesHint")}</p>
         <form.AppField name="rules" mode="array">
           {(rules) => (
@@ -280,7 +282,9 @@ export const CommunityFields = withForm({
 
         {visibility === V.RESTRICTED && (
           <>
-            <SectionTitle>{t("form.questions")}</SectionTitle>
+            <Heading level={3} className="mt-6 mb-2 px-1">
+              {t("form.questions")}
+            </Heading>
             <p className="-mt-2 px-1 text-sm text-ink-soft">{t("form.questionsHint")}</p>
             <form.AppField name="questions" mode="array">
               {(questions) => (
@@ -329,7 +333,9 @@ export const CommunityFields = withForm({
           </>
         )}
 
-        <SectionTitle>{t("form.permissions")}</SectionTitle>
+        <Heading level={3} className="mt-6 mb-2 px-1">
+          {t("form.permissions")}
+        </Heading>
         <div className="rounded-card bg-surface p-1.5">
           <form.AppField name="membersCanInvite">
             {(field) => (

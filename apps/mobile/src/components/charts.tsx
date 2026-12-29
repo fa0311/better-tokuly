@@ -2,6 +2,7 @@ import { axisTop, positionScale, trendPaths, valueScale } from "@tokuly/core/cha
 import { type ReactNode, useState } from "react";
 import { type GestureResponderEvent, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { Heading } from "#/components/block";
 import { useTheme } from "#/lib/theme";
 import { Card } from "./card";
 
@@ -40,9 +41,9 @@ export function ChartCard({
   return (
     <Card testID={testID} className="gap-3 p-4">
       <View className="flex-row flex-wrap items-center justify-between gap-x-3">
-        <Text accessibilityRole="header" className="shrink font-black text-ink">
+        <Heading level={3} inLine="shrinks">
           {title}
-        </Text>
+        </Heading>
         {typeof figure === "string" ? (
           <Text className="text-sm font-bold text-ink-soft">{figure}</Text>
         ) : (
@@ -278,47 +279,6 @@ export function RankedBars({
             </View>
           </View>
         ))}
-    </View>
-  );
-}
-
-/** Headline numbers, two in a row. */
-export function StatTiles({ children }: { children: ReactNode }) {
-  return <View className="-m-1 flex-row flex-wrap">{children}</View>;
-}
-
-/** A headline number with its name, and optionally a second line that puts it in context. */
-export function StatTile({
-  label,
-  value,
-  detail,
-  testID,
-}: {
-  label: string;
-  value: string;
-  detail?: string;
-  testID?: string;
-}) {
-  return (
-    <View className="w-1/2 p-1">
-      <View accessible className="flex-1 rounded-2xl border-2 border-line bg-surface px-3 py-2.5">
-        <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
-          {label}
-        </Text>
-        <Text
-          testID={testID}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          className="text-2xl font-black text-ink"
-        >
-          {value}
-        </Text>
-        {detail && (
-          <Text numberOfLines={2} className="text-xs font-bold text-ink-faint">
-            {detail}
-          </Text>
-        )}
-      </View>
     </View>
   );
 }

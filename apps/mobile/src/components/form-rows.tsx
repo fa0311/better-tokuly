@@ -24,6 +24,7 @@ export function SwitchRow({
 }) {
   const { colors } = useTheme();
   return (
+    // Drawn by hand: the one line with a switch.
     <View
       className={`min-h-14 flex-row items-center gap-3 border-b border-line px-4 py-3 ${disabled ? "opacity-50" : ""}`}
     >
@@ -79,6 +80,7 @@ export function SelectField<T extends string>(given: {
   const current = options.find((choice) => choice.value === value);
   return (
     <>
+      {/* Drawn by hand: the one line with a choice behind it. */}
       <Pressable
         ref={frame}
         testID={testID}
@@ -114,6 +116,7 @@ export function SelectField<T extends string>(given: {
           {options.map((choice) => {
             const selected = choice.value === value;
             return (
+              // Drawn by hand: a choice of the field.
               <Pressable
                 key={choice.value}
                 testID={testID && `${testID}-${choice.value}`}

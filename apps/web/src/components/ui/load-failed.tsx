@@ -99,7 +99,8 @@ function SmallState({
 }) {
   return (
     <div className="h-full rounded-2xl bg-surface-2">
-      {/* At its top, so that it is in sight however large the place is. */}
+      {/* Drawn by hand: what stands in the place of a loading, at its top, so that it is in sight
+          however large the place is. */}
       <div className="flex min-h-14 items-center gap-3 px-4 py-2">
         <div className="min-w-0 flex-1">
           <p className="text-sm leading-snug font-bold text-ink-soft">{title}</p>

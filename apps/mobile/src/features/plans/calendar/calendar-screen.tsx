@@ -20,20 +20,20 @@ import {
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { localized } from "@tokuly/core/quest";
 import { router, Stack } from "expo-router";
-import { CalendarArrowDown, CalendarPlus, ChevronRight, Hourglass } from "lucide-react-native";
+import { CalendarArrowDown, CalendarPlus, Hourglass } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { FilterChip } from "#/components/choice-chips";
 import { UserFace } from "#/components/identity";
 import { MonthGrid } from "#/components/month-grid";
-import { NotRead, notRead, Page } from "#/components/page";
+import { NotRead, notRead, Page, Row } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { WEB_URL } from "#/lib/config";
 import { say } from "#/lib/say";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
 import { showPlanError } from "../actions";
 import { shareCalendar } from "../calendar-file";
@@ -173,22 +173,18 @@ export function CalendarScreen() {
             const { start, until } = entryTimes(entry, day);
             const label = entry.title ? localized(entry.label, i18n.language) : "";
             return (
-              <Pressable
+              <Row
                 key={`${entry.kind}-${entry.refId}-${index}`}
+                card
                 testID="calendar-entry"
-                accessibilityRole="button"
-                disabled={!entry.path}
-                onPress={() => openPath(entry.path)}
-                className="flex-row items-center gap-3 rounded-card bg-surface p-3"
-                style={sticker(colors, "sm")}
-              >
-                <View className="size-12 items-center justify-center rounded-2xl bg-surface-2">
-                  <Text className="text-2xl leading-8">{entry.emoji || kind.emoji}</Text>
-                </View>
-                <View className="flex-1">
-                  <Text numberOfLines={1} className="font-black text-ink">
-                    {entryTitle(entry, i18n.language)}
-                  </Text>
+                onPress={entry.path ? () => openPath(entry.path) : undefined}
+                leading={
+                  <View className="size-12 items-center justify-center rounded-2xl bg-surface-2">
+                    <Text className="text-2xl leading-8">{entry.emoji || kind.emoji}</Text>
+                  </View>
+                }
+                title={entryTitle(entry, i18n.language)}
+                below={
                   <View className="flex-row flex-wrap items-center gap-x-2">
                     <View className="flex-row items-center gap-1">
                       <View
@@ -215,14 +211,17 @@ export function CalendarScreen() {
                       </Text>
                     )}
                   </View>
-                </View>
-                {entry.kind === plans.CalendarEntryKind.PLAN &&
-                  entry.rsvp !== plans.Rsvp.UNSPECIFIED && <RsvpChip rsvp={entry.rsvp} />}
-                {entry.user && entry.kind !== plans.CalendarEntryKind.PLAN && (
-                  <UserFace link={false} user={entry.user} size="sm" />
-                )}
-                {entry.path ? <ChevronRight size={16} color={colors["ink-faint"]} /> : null}
-              </Pressable>
+                }
+                trailing={
+                  <>
+                    {entry.kind === plans.CalendarEntryKind.PLAN &&
+                      entry.rsvp !== plans.Rsvp.UNSPECIFIED && <RsvpChip rsvp={entry.rsvp} />}
+                    {entry.user && entry.kind !== plans.CalendarEntryKind.PLAN && (
+                      <UserFace link={false} user={entry.user} size="sm" />
+                    )}
+                  </>
+                }
+              />
             );
           })
         )}

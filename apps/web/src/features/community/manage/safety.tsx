@@ -12,6 +12,7 @@ import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { communityMutedWordRule, MUTED_WORD_FIELD_OF_REASON } from "@tokuly/core/community/rules";
 import { X } from "lucide-react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
@@ -22,7 +23,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS, useChannels, useSafetySettings } from "../api";
-import { Notice, SectionTitle, useDurationLabel } from "../parts";
+import { Notice, useDurationLabel } from "../parts";
 
 /** Muted words, the auto-hide threshold and each channel's slow mode. */
 export function SafetySection({ community: c }: { community: community.Community }) {
@@ -74,7 +75,9 @@ export function SafetySection({ community: c }: { community: community.Community
   const words = safety.data?.mutedWords ?? [];
   return (
     <div>
-      <SectionTitle>{t("manage.safety.words")}</SectionTitle>
+      <Heading level={3} className="mt-6 mb-2 px-1">
+        {t("manage.safety.words")}
+      </Heading>
       <p className="px-1 text-sm text-ink-soft">{t("manage.safety.wordsHint")}</p>
       <AddMutedWord communityId={c.id} onAdded={stored} />
       {words.length === 0 ? (
@@ -101,7 +104,9 @@ export function SafetySection({ community: c }: { community: community.Community
         </ul>
       )}
 
-      <SectionTitle>{t("manage.safety.autoHide")}</SectionTitle>
+      <Heading level={3} className="mt-6 mb-2 px-1">
+        {t("manage.safety.autoHide")}
+      </Heading>
       <SelectField
         hint={t("manage.safety.autoHideHint", {
           count: safety.data?.effectiveAutoHideReports ?? 0,
@@ -117,7 +122,9 @@ export function SafetySection({ community: c }: { community: community.Community
         }))}
       />
 
-      <SectionTitle>{t("manage.safety.slow")}</SectionTitle>
+      <Heading level={3} className="mt-6 mb-2 px-1">
+        {t("manage.safety.slow")}
+      </Heading>
       <p className="px-1 text-sm text-ink-soft">{t("manage.safety.slowHint")}</p>
       <div className="mt-2 flex flex-col gap-2">
         {notRead(channels) && (

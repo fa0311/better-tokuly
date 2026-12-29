@@ -5,6 +5,7 @@ import { liveQueries } from "@tokuly/core/live";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Coins } from "#/components/ui/coins";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
 import { accountTimeZone } from "#/lib/account-time";
@@ -12,7 +13,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { analyticsClient } from "../api";
 import { formatCount, formatMoment } from "../parts";
 import { clock } from "../player/live-player";
-import { Section, Stat } from "./shared";
+import { Section } from "./shared";
 
 /** Viewers over time as an area chart. The numbers at its ends and its peak are written out next to it. */
 export function ViewerChart({ samples, label }: { samples: live.ViewerSample[]; label: string }) {
@@ -90,27 +91,30 @@ export function StreamAnalyticsScreen({ streamId }: { streamId: string }) {
                 : undefined
             }
           >
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Stat label={t("analytics.duration")} value={clock(Number(report.durationSeconds))} />
-              <Stat label={t("analytics.peak")} value={count(report.peakViewers)} />
-              <Stat label={t("analytics.average")} value={report.averageViewers.toFixed(1)} />
-              <Stat label={t("analytics.unique")} value={count(analytics.uniqueViewers)} />
-              <Stat
+            <StatTiles>
+              <StatTile
+                label={t("analytics.duration")}
+                value={clock(Number(report.durationSeconds))}
+              />
+              <StatTile label={t("analytics.peak")} value={count(report.peakViewers)} />
+              <StatTile label={t("analytics.average")} value={report.averageViewers.toFixed(1)} />
+              <StatTile label={t("analytics.unique")} value={count(analytics.uniqueViewers)} />
+              <StatTile
                 label={t("analytics.watchTime")}
                 value={t("analytics.minutes", {
                   count: Math.round(Number(analytics.watchSeconds) / 60),
                 })}
               />
-              <Stat
+              <StatTile
                 label={t("analytics.averageWatch")}
                 value={clock(analytics.averageWatchSeconds)}
               />
-              <Stat label={t("analytics.chat")} value={count(report.chatMessageCount)} />
-              <Stat label={t("analytics.chatters")} value={count(analytics.uniqueChatters)} />
-              <Stat label={t("analytics.likes")} value={count(report.likeCount)} />
-              <Stat label={t("analytics.subscribers")} value={count(report.newSubscribers)} />
-              <Stat label={t("analytics.gifts")} value={count(report.giftCount)} />
-              <Stat
+              <StatTile label={t("analytics.chat")} value={count(report.chatMessageCount)} />
+              <StatTile label={t("analytics.chatters")} value={count(analytics.uniqueChatters)} />
+              <StatTile label={t("analytics.likes")} value={count(report.likeCount)} />
+              <StatTile label={t("analytics.subscribers")} value={count(report.newSubscribers)} />
+              <StatTile label={t("analytics.gifts")} value={count(report.giftCount)} />
+              <StatTile
                 label={t("analytics.giftCoins")}
                 value={
                   <span className="flex flex-wrap items-baseline gap-x-2">
@@ -121,7 +125,7 @@ export function StreamAnalyticsScreen({ streamId }: { streamId: string }) {
                   </span>
                 }
               />
-            </div>
+            </StatTiles>
           </Section>
           {analytics.viewerSamples.length > 1 && (
             <Section title={t("analytics.viewers")}>

@@ -3,14 +3,13 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import { chatKeys, isGroup, missedBy, playTime, readConversation } from "@tokuly/core/chat";
 import { compactAge } from "@tokuly/core/format";
-import { router } from "expo-router";
 import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useMe } from "#/features/session/store";
@@ -120,37 +119,33 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
   });
   const tint = missed ? colors.danger : colors["ink-soft"];
   return (
-    <View testID="call-row" className="flex-row items-center gap-3 px-4 py-2.5">
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.push(`/chat/${call.conversationId}`)}
-        className="flex-1 flex-row items-center gap-3"
-      >
-        <UserFace link={false} user={face} />
-        <View className="flex-1">
-          {face && others.length <= 1 && !(conversation && isGroup(conversation)) ? (
-            <UserName
-              link={false}
-              user={face}
-              className={`font-black ${missed ? "text-danger" : "text-ink"}`}
-            />
-          ) : (
-            <Text
-              numberOfLines={1}
-              className={`text-base font-black ${missed ? "text-danger" : "text-ink"}`}
-            >
-              {name}
-            </Text>
-          )}
-          <View className="flex-row items-center gap-1.5">
-            <Icon size={14} color={tint} />
-            {call.video && <Video size={14} color={tint} />}
-            <Text numberOfLines={1} className="shrink text-sm text-ink-soft">
-              {outcome} · {compactAge(i18n, toMillis(call.startedAt))}
-            </Text>
-          </View>
+    <Row
+      testID="call-row"
+      link={`/chat/${call.conversationId}`}
+      leading={<UserFace link={false} user={face} />}
+      name={name}
+      danger={missed}
+      title={
+        face && others.length <= 1 && !(conversation && isGroup(conversation)) ? (
+          <UserName
+            link={false}
+            user={face}
+            className={`font-bold ${missed ? "text-danger" : "text-ink"}`}
+          />
+        ) : (
+          name
+        )
+      }
+      below={
+        <View className="flex-row items-center gap-1.5">
+          <Icon size={14} color={tint} />
+          {call.video && <Video size={14} color={tint} />}
+          <Text numberOfLines={1} className="shrink text-sm text-ink-soft">
+            {outcome} · {compactAge(i18n, toMillis(call.startedAt))}
+          </Text>
         </View>
-      </Pressable>
+      }
+    >
       {live && (
         <Button size="sm" onPress={() => void joinCall(queryClient, call)}>
           {t("call.join")}
@@ -172,6 +167,6 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
           )}
         </Pressable>
       )}
-    </View>
+    </Row>
   );
 }

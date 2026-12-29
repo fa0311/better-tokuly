@@ -44,6 +44,7 @@ import {
   useComposerField,
   usePeopleSuggestions,
 } from "#/components/message";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -187,9 +188,9 @@ function ThreadBody({
           )}
           <ThreadFlags thread={thread} />
         </div>
-        <h2 className="mt-2 break-words text-2xl font-black leading-snug">
+        <Heading level={1} className="mt-2">
           <EmojiText text={thread.title} />
-        </h2>
+        </Heading>
         {thread.state === community.PostState.HIDDEN && (
           <Notice tone="warn" className="mt-3">
             {thread.hiddenReason === community.HiddenReason.MUTED_WORD
@@ -229,9 +230,9 @@ function ThreadBody({
       </article>
 
       <div className="mt-6 mb-2 flex items-center gap-2 px-1">
-        <h3 className="flex-1 text-base font-black">
+        <Heading level={3} className="flex-1">
           {t("thread.replies", { count: thread.replyCount })}
-        </h3>
+        </Heading>
         <Button
           variant="ghost"
           size="sm"

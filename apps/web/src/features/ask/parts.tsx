@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { UploadVeil } from "#/components/being-checked";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Heading } from "#/components/ui/block";
 import { Segmented as PillChoice } from "#/components/ui/choice-chips";
 import { TextLinkCard } from "#/features/engagement";
 import { useAddMedia } from "#/features/media";
@@ -313,25 +312,5 @@ export function ImageAttachmentField({
         </button>
       )}
     </>
-  );
-}
-
-/** A section heading inside a page, with an optional control on the right. */
-export function SectionTitle({
-  children,
-  action,
-  className,
-}: {
-  children: ReactNode;
-  action?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("mt-7 mb-3 flex items-center gap-2 px-1", className)}>
-      <Heading oneLine className="flex-1">
-        {children}
-      </Heading>
-      {action}
-    </div>
   );
 }

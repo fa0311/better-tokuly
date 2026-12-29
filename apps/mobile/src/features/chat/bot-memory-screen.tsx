@@ -8,11 +8,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import * as v from "valibot";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -183,14 +184,13 @@ function NoteRow({
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   return (
-    <View
+    <Row
       testID="bot-memory"
-      className="flex-row items-center gap-1 border-b border-line py-2 pr-2 pl-4"
-    >
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-base font-bold text-ink">{note.text}</Text>
-        <Text className="text-xs text-ink-soft">{dateTime(toMillis(note.createdAt))}</Text>
-        {note.messageId !== "" && (
+      title={note.text}
+      whole
+      note={dateTime(toMillis(note.createdAt))}
+      below={
+        note.messageId !== "" && (
           <Pressable
             testID="bot-memory-source"
             accessibilityRole="link"
@@ -200,8 +200,9 @@ function NoteRow({
           >
             <Text className="text-xs font-bold text-brand">{t("bot.memory.source")}</Text>
           </Pressable>
-        )}
-      </View>
+        )
+      }
+    >
       <Pressable
         testID="bot-memory-change"
         accessibilityRole="button"
@@ -220,7 +221,7 @@ function NoteRow({
       >
         <Trash2 size={18} color={colors["ink-soft"]} />
       </Pressable>
-    </View>
+    </Row>
   );
 }
 
@@ -257,9 +258,7 @@ function NoteForm({
   const { submitting } = useSubmitting(form);
   return (
     <FormScrollView contentContainerClassName="gap-3 px-3 pt-2 pb-1">
-      <Text accessibilityRole="header" className="text-center text-lg font-black text-ink">
-        {t(note ? "bot.memory.editTitle" : "bot.memory.add")}
-      </Text>
+      <Heading centered>{t(note ? "bot.memory.editTitle" : "bot.memory.add")}</Heading>
       <SentFields sending={submitting}>
         <form.AppField name="text" validators={{ onChange: botMemoryRule }}>
           {(field) => (

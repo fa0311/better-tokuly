@@ -8,11 +8,12 @@ import { ChevronLeft, Globe, Laptop, MonitorSmartphone, Smartphone } from "lucid
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
-import { LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { LoadFailed, NotRead, notRead, Row, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -54,16 +55,16 @@ function DeviceRow({
   children?: ReactNode;
 }) {
   return (
-    <View testID="secret-device" className="min-h-14 flex-row items-center gap-3 py-1.5">
-      <View className="size-10 items-center justify-center rounded-xl bg-surface-2">{icon}</View>
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-bold text-ink">
-          {title}
-        </Text>
-        {detail && <Text className="text-sm text-ink-soft">{detail}</Text>}
-      </View>
+    <Row
+      testID="secret-device"
+      leading={
+        <View className="size-10 items-center justify-center rounded-xl bg-surface-2">{icon}</View>
+      }
+      title={title}
+      note={detail}
+    >
       {children}
-    </View>
+    </Row>
   );
 }
 
@@ -165,23 +166,14 @@ export function SecretDevicesSheet({
               icon={<ChevronLeft size={22} color={colors.ink} />}
               onPress={() => setComparing(undefined)}
             />
-            <Text
-              accessibilityRole="header"
-              numberOfLines={1}
-              className="min-w-0 flex-1 text-lg font-black text-ink"
-            >
+            <Heading oneLine inLine="fills">
               {t("mobile:safety.with", { name: nameOf({ user: comparing }) })}
-            </Text>
+            </Heading>
           </View>
         ) : (
-          <>
-            <Text accessibilityRole="header" className="px-3 text-lg font-black text-ink">
-              {t("secret.devices.title")}
-            </Text>
-            <Text className="px-3 pt-1 pb-3 text-sm leading-5 text-ink-soft">
-              {t("secret.devices.lead")}
-            </Text>
-          </>
+          <View className="px-3 pb-3">
+            <Heading lead={t("secret.devices.lead")}>{t("secret.devices.title")}</Heading>
+          </View>
         )}
         {comparing ? (
           <ScrollView className="px-3" contentContainerClassName="pb-4">

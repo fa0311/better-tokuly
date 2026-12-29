@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { live, video } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { type ReactNode, useEffect, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -33,7 +34,7 @@ function Shelf({
   if (streams.length === 0) return null;
   return (
     <section className="mb-6" data-testid={testId}>
-      <h2 className="mb-2 text-lg font-black">{title}</h2>
+      <Heading className="mb-2">{title}</Heading>
       <div className="scrollbar-none -mx-4 flex gap-4 overflow-x-auto px-4 pb-1">
         {streams.map((stream) => (
           <StreamCard key={stream.id} stream={stream} className="w-64 shrink-0" />
@@ -137,7 +138,7 @@ function LiveNow() {
         streams={(subscribed.data ?? []).filter((stream) => !friendIds.has(stream.id))}
         testId="subscribed-streams"
       />
-      <h2 className="mb-2 text-lg font-black">{t("browse.liveNow")}</h2>
+      <Heading className="mb-2">{t("browse.liveNow")}</Heading>
       <CategoryChips value={category} onChange={setCategory} />
       <SearchField
         className="mt-3 mb-4"

@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { PAGE_SIZE, QUESTION_MAX } from "@tokuly/core/ask";
 import { useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { useAppForm } from "#/components/ui/form";
@@ -18,7 +19,7 @@ import { useSessionRead, useSessionStatus } from "#/stores/session";
 import { boxClient } from "./api";
 import { BoxHeader } from "./box-screen";
 import { rememberPendingAsk } from "./guest-return";
-import { Counter, SectionTitle } from "./parts";
+import { Counter } from "./parts";
 import { QaCard } from "./qa-card";
 
 /**
@@ -151,8 +152,9 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
             </div>
 
             <section className="beside-lg">
-              <SectionTitle
-                className="lg:mt-0"
+              <Heading
+                oneLine
+                className="mt-7 mb-3 px-1 lg:mt-0"
                 action={
                   <span className="text-sm font-bold text-ink-faint">
                     {t("box.answersCount", { count: box.data.answerCount })}
@@ -160,7 +162,7 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
                 }
               >
                 {t("box.answers")}
-              </SectionTitle>
+              </Heading>
               {shared.isLoading || (notRead(answers) && !sharedQuestion) ? (
                 <NotRead
                   query={answers}

@@ -90,6 +90,7 @@ export function AudienceField<T>({
             const disabled = tooWide?.(key) ?? false;
             const Icon = AUDIENCE_ICONS[key];
             return (
+              // Drawn by hand: a choice of the field.
               <Pressable
                 key={key}
                 testID={`${testID}-${key}`}

@@ -32,6 +32,7 @@ import {
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
@@ -233,15 +234,16 @@ function NewOverlay({
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="overlay-new">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {t("overlays.addTitle")}
-        </Text>
+        </Heading>
         <Field label={t("overlays.kind")}>
           <View accessibilityRole="radiogroup" className="gap-2">
             {OVERLAY_KINDS.map((entry) => {
               const Icon = ICONS[entry.key];
               const chosen = kind === entry.kind;
               return (
+                // Drawn by hand: a choice of the form.
                 <Pressable
                   key={entry.key}
                   testID={`overlay-kind-${entry.key}`}

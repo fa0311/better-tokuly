@@ -8,11 +8,13 @@ import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { accountClient } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
@@ -42,18 +44,23 @@ function DeviceRow({
   children?: ReactNode;
 }) {
   return (
-    <li className="flex min-h-14 items-center gap-3 py-1.5" data-testid="secret-device">
-      <span
-        className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-line bg-surface-2"
-        aria-hidden
+    <li>
+      <Row
+        className="px-0"
+        data-testid="secret-device"
+        leading={
+          <span
+            className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-line bg-surface-2"
+            aria-hidden
+          >
+            {icon}
+          </span>
+        }
+        title={title}
+        note={detail}
       >
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold">{title}</span>
-        {detail && <span className="block text-sm text-ink-soft">{detail}</span>}
-      </span>
-      {children}
+        {children}
+      </Row>
     </li>
   );
 }
@@ -140,7 +147,9 @@ export function SecretDevicesDialog({
         ) : (
           <div className="flex flex-col gap-4">
             <section>
-              <h3 className="mb-1 text-sm font-black">{t("secret.devices.yours")}</h3>
+              <Heading level={4} className="mb-1">
+                {t("secret.devices.yours")}
+              </Heading>
               <ul>
                 {own.map((device) => {
                   if (awaited(device.deviceId))
@@ -179,11 +188,11 @@ export function SecretDevicesDialog({
               const user = accountOf(people.find((person) => personId(person) === id));
               return (
                 <section key={id} data-testid="secret-devices-of">
-                  <h3 className="mb-1 text-sm font-black">
+                  <Heading level={4} className="mb-1">
                     {t("secret.devices.theirs", {
                       name: nameOf({ user }) || t("people.someone"),
                     })}
-                  </h3>
+                  </Heading>
                   {theirs.length === 0 ? (
                     <p className="py-2 text-sm text-ink-soft">{t("secret.devices.theirsNone")}</p>
                   ) : (

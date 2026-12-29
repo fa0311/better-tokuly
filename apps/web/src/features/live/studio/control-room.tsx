@@ -4,7 +4,9 @@ import { live } from "@tokuly/api";
 import { lastStreamQuery, liveQueries } from "@tokuly/core/live";
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FillPage } from "#/components/ui/page";
@@ -24,7 +26,7 @@ import { clock } from "../player/live-player";
 import { CreatePollDialog, StreamPoll } from "../polls";
 import { useLiveRoom } from "../room";
 import { ViewerChart } from "./analytics";
-import { NoChannel, Section, Stat } from "./shared";
+import { NoChannel, Section } from "./shared";
 import { type NewStream, Stage } from "./stage";
 
 const { StreamStatus } = live;
@@ -216,19 +218,23 @@ function Health({ streamId }: { streamId: string }) {
   const uptime = Number(stats.uptimeSeconds) + Math.floor((now - query.dataUpdatedAt) / 1000);
   return (
     <Section title={t("health.title")}>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="health">
-        <Stat label={t("health.viewers")} value={count(stats.viewers)} testId="health-viewers" />
-        <Stat label={t("health.peak")} value={count(stats.peakViewers)} />
-        <Stat
+      <StatTiles>
+        <StatTile
+          label={t("health.viewers")}
+          value={count(stats.viewers)}
+          data-testid="health-viewers"
+        />
+        <StatTile label={t("health.peak")} value={count(stats.peakViewers)} />
+        <StatTile
           label={t("health.uptime")}
           value={stats.status === StreamStatus.LIVE ? clock(uptime) : "–"}
         />
-        <Stat label={t("health.likes")} value={count(stats.likeCount)} />
-        <Stat label={t("health.chat")} value={count(stats.chatMessageCount)} />
-        <Stat label={t("health.chatRate")} value={count(stats.chatMessagesPerMinute)} />
-        <Stat label={t("health.gifts")} value={count(stats.giftCoins)} />
-        <Stat label={t("health.subscribers")} value={count(stats.newSubscribers)} />
-      </div>
+        <StatTile label={t("health.likes")} value={count(stats.likeCount)} />
+        <StatTile label={t("health.chat")} value={count(stats.chatMessageCount)} />
+        <StatTile label={t("health.chatRate")} value={count(stats.chatMessagesPerMinute)} />
+        <StatTile label={t("health.gifts")} value={count(stats.giftCoins)} />
+        <StatTile label={t("health.subscribers")} value={count(stats.newSubscribers)} />
+      </StatTiles>
       {stats.viewerSamples.length > 1 && (
         <ViewerChart samples={stats.viewerSamples} label={t("health.chart")} />
       )}
@@ -254,7 +260,9 @@ function PollsPane({ stream }: { stream: live.Stream }) {
       )}
       {open && <StreamPoll poll={open} canVote={false} canManage />}
       {past.length > 0 && (
-        <h3 className="mt-2 text-sm font-black text-ink-soft">{t("poll.past")}</h3>
+        <Heading level={4} className="mt-2">
+          {t("poll.past")}
+        </Heading>
       )}
       {past.map((poll) => (
         <StreamPoll key={poll.id} poll={poll} canVote={false} canManage={false} />

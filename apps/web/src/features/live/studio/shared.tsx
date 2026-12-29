@@ -3,6 +3,7 @@ import { live } from "@tokuly/api";
 import { maskSecret, maskUrl } from "@tokuly/core/live";
 import { Check, Copy, Eye, EyeOff } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { EmptyState } from "#/components/ui/page";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
@@ -49,7 +50,7 @@ export function Section({
     <section className={cn("sticker rounded-card bg-surface p-4 sm:p-5", className)}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-black">{title}</h2>
+          <Heading>{title}</Heading>
           {lead && <p className="mt-0.5 text-sm leading-relaxed text-ink-soft">{lead}</p>}
         </div>
         {actions}
@@ -168,24 +169,6 @@ export function CopyField({ label, value }: { label: string; value: string }) {
           <Copy className="size-4" />
         </button>
       </div>
-    </div>
-  );
-}
-
-/** A number with its name, for dashboards. */
-export function Stat({
-  label,
-  value,
-  testId,
-}: {
-  label: string;
-  value: ReactNode;
-  testId?: string;
-}) {
-  return (
-    <div className="rounded-2xl bg-surface-2 px-3 py-2.5" data-testid={testId}>
-      <div className="text-xl font-black tabular-nums">{value}</div>
-      <div className="text-xs font-bold text-ink-faint">{label}</div>
     </div>
   );
 }

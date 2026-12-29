@@ -6,6 +6,7 @@ import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { PROMPT_FIELD_OF_REASON, promptRule } from "@tokuly/core/ask/rules";
 import { SmilePlus } from "lucide-react";
 import { useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
@@ -19,7 +20,7 @@ import { EmojiPicker } from "#/features/engagement";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { promptClient, useFriendPrompts, usePromptsOf } from "./api";
-import { Counter, SectionTitle } from "./parts";
+import { Counter } from "./parts";
 import { PromptCard } from "./prompt-card";
 
 /** Prompts (お題): the ones friends are collecting responses for, and the viewer's own. */
@@ -41,7 +42,9 @@ export function PromptsScreen() {
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("prompts.lead")}</p>
       <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-2">
         <section>
-          <SectionTitle>{t("prompts.friends")}</SectionTitle>
+          <Heading oneLine className="mt-7 mb-3 px-1">
+            {t("prompts.friends")}
+          </Heading>
           {notRead(friends) ? (
             <NotRead
               query={friends}
@@ -66,7 +69,9 @@ export function PromptsScreen() {
           )}
         </section>
         <section className="beside-lg">
-          <SectionTitle>{t("prompts.mine")}</SectionTitle>
+          <Heading oneLine className="mt-7 mb-3 px-1">
+            {t("prompts.mine")}
+          </Heading>
           {notRead(mine) ? (
             <NotRead query={mine} compact loading={<Skeleton className="h-20" />} />
           ) : myPrompts.length === 0 ? (

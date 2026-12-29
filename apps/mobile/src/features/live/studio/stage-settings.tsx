@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Row } from "#/components/page";
@@ -72,9 +73,7 @@ function useSheetEdits({ visible, onClose, form, onDone }: Omit<StageSheetProps,
 function SheetTitle({ title, lead }: { title: string; lead?: string }) {
   return (
     <View className="gap-1 px-4 pb-3">
-      <Text accessibilityRole="header" className="text-xl font-black text-ink">
-        {title}
-      </Text>
+      <Heading level={1}>{title}</Heading>
       {lead && <Text className="text-sm text-ink-soft">{lead}</Text>}
     </View>
   );
@@ -125,9 +124,7 @@ function Group({ title, lead, children }: { title: string; lead?: string; childr
   return (
     <View className="pb-5">
       <View className="px-4 pb-1">
-        <Text accessibilityRole="header" className="text-base font-black text-ink">
-          {title}
-        </Text>
+        <Heading level={3}>{title}</Heading>
         {lead && <Text className="text-xs text-ink-soft">{lead}</Text>}
       </View>
       {children}

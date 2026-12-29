@@ -7,6 +7,7 @@ import { QrCode } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { Sheet } from "#/components/sheet";
@@ -32,9 +33,7 @@ export function CheckIn({ plan }: { plan: plans.Plan }) {
       className="gap-3 rounded-card bg-surface p-4"
       style={sticker(colors, "sm")}
     >
-      <Text accessibilityRole="header" className="text-lg font-black text-ink">
-        {t("checkIn.title")}
-      </Text>
+      <Heading>{t("checkIn.title")}</Heading>
       {waits && <CodeForm planId={plan.id} />}
       {runsPlan(plan) && (
         <Button
@@ -117,9 +116,9 @@ function Code({ planId }: { planId: string }) {
   const query = useQuery(planQueries.checkInCode(planClient, planId));
   return (
     <View className="items-center gap-4 px-2 pb-4">
-      <Text accessibilityRole="header" className="text-center text-xl font-black text-ink">
+      <Heading level={1} centered>
         {t("checkIn.showTitle")}
-      </Text>
+      </Heading>
       <Text className="text-center text-sm leading-5 text-ink-soft">{t("checkIn.showBody")}</Text>
       {query.error ? (
         <Text className="text-center text-sm font-bold text-danger">

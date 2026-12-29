@@ -11,13 +11,15 @@ import {
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { shownName } from "@tokuly/core/hosts";
 import { router } from "expo-router";
-import { Bot, ChevronRight } from "lucide-react-native";
+import { Bot } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { BotMark, UserFace } from "#/components/identity";
+import { Notice } from "#/components/notice";
+import { Row } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
@@ -131,26 +133,24 @@ export function BotOffBanner({ peer }: { peer?: common.UserSummary }) {
   // Without a recipient the bot itself says what to do.
   if (!off && (!data.recipient || data.botRecipientAgreed)) return null;
   return (
-    <View
-      testID="bot-off"
-      className="mx-3 mb-2 flex-row items-center gap-3 rounded-2xl bg-sky px-4 py-3"
-    >
-      <View className="min-w-0 flex-1">
-        <Text className="font-black text-[#17122b]">
-          {t(off ? "bot.offTitle" : "bot.notAgreedTitle")}
-        </Text>
-        <Text className="text-sm text-[#17122b]">
-          {t(off ? "bot.offBody" : "bot.notAgreedBody")}
-        </Text>
-      </View>
-      <Button
-        testID="bot-off-turn-on"
-        size="sm"
-        loading={enable.isPending}
-        onPress={() => enable.mutate(undefined)}
+    <View className="mx-3 mb-2">
+      <Notice
+        testID="bot-off"
+        tone="good"
+        title={t(off ? "bot.offTitle" : "bot.notAgreedTitle")}
+        action={
+          <Button
+            testID="bot-off-turn-on"
+            size="sm"
+            loading={enable.isPending}
+            onPress={() => enable.mutate(undefined)}
+          >
+            {t(off ? "bot.turnOn" : "bot.confirm")}
+          </Button>
+        }
       >
-        {t(off ? "bot.turnOn" : "bot.confirm")}
-      </Button>
+        {t(off ? "bot.offBody" : "bot.notAgreedBody")}
+      </Notice>
     </View>
   );
 }
@@ -213,7 +213,6 @@ export function BotMentionHint({ text }: { text: string }) {
  */
 export function TalkToBotCard() {
   const { t } = useTranslation("chat");
-  const { colors } = useTheme();
   const settings = useAssistSettings();
   const bot = useOpenBot(settings.data, (id) =>
     router.replace({ pathname: "/chat/[id]", params: { id } }),
@@ -224,27 +223,16 @@ export function TalkToBotCard() {
 
   return (
     <View className="mx-4 my-2 overflow-hidden rounded-2xl border-2 border-ink bg-surface">
-      <Pressable
+      <Row
         testID="talk-to-bot"
-        accessibilityRole="button"
         disabled={!data.botEnabled || bot.opening}
         onPress={bot.open}
-        className={`flex-row items-center gap-3 px-4 py-3 ${data.botEnabled ? "" : "opacity-50"}`}
-      >
-        <UserFace link={false} user={data.bot} size="md" />
-        <View className="min-w-0 flex-1">
-          <View className="flex-row items-center gap-1.5">
-            <Text numberOfLines={1} className="shrink font-black text-ink">
-              {t("bot.talk")}
-            </Text>
-            <BotMark />
-          </View>
-          <Text numberOfLines={1} className="text-sm font-bold text-ink-soft">
-            {t("bot.talkLead")}
-          </Text>
-        </View>
-        <ChevronRight size={20} color={colors["ink-faint"]} />
-      </Pressable>
+        leading={<UserFace link={false} user={data.bot} size="md" />}
+        title={t("bot.talk")}
+        badges={<BotMark />}
+        note={t("bot.talkLead")}
+        leads
+      />
       {!data.botEnabled && (
         <SwitchRow
           testID="bot-enabled"

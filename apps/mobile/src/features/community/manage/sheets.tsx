@@ -5,17 +5,19 @@ import { Eye } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
 import { refuseFields, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { RoleChip, UserRow } from "#/components/identity";
+import { Notice } from "#/components/notice";
 import { NotRead, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 import { NS, useContentHistory } from "../data";
-import { Notice, useWhen } from "../parts";
+import { useWhen } from "../parts";
 import { useStaffWrite } from "./write";
 
 /**
@@ -129,9 +131,9 @@ export function RevealSheet({
   return (
     <Sheet visible onClose={onClose} dismissible={!reveal.isPending} testID="reveal-sheet">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {t("reveal.title")}
-        </Text>
+        </Heading>
         {found ? (
           <>
             <View testID="reveal-author" className="overflow-hidden rounded-card">
@@ -147,7 +149,7 @@ export function RevealSheet({
           </>
         ) : (
           <>
-            <Notice warn>{t("reveal.warning")}</Notice>
+            <Notice tone="warn">{t("reveal.warning")}</Notice>
             <form.AppField name="reason" validators={{ onChange: staffReasonRule(true) }}>
               {(field) => (
                 <field.TextField
@@ -195,9 +197,9 @@ export function HistorySheet({
   return (
     <Sheet visible onClose={onClose} testID="history-sheet">
       <ScrollView contentContainerClassName="gap-3 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {t("history.title")}
-        </Text>
+        </Heading>
         {data ? (
           <>
             <Revision

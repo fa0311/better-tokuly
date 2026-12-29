@@ -31,6 +31,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -42,7 +43,6 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { keys, planClient } from "../api";
-import { SectionTitle } from "../parts";
 
 type Kind = ChecklistKindKey;
 
@@ -155,7 +155,9 @@ export function Checklist({ plan }: { plan: plans.Plan }) {
 
   return (
     <section>
-      <SectionTitle>{t("checklist.title")}</SectionTitle>
+      <Heading level={3} oneLine className="mb-2 px-1">
+        {t("checklist.title")}
+      </Heading>
       <div className="rounded-card bg-surface p-3">
         <Tabs<Kind>
           value={kind}

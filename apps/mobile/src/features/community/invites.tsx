@@ -2,11 +2,11 @@ import type { community } from "@tokuly/api";
 import { communityLinks } from "@tokuly/core/community";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Notice } from "#/components/notice";
 import { LinksPanel } from "#/features/invites/link";
 import type { InviteRoom } from "#/features/invites/room";
 import { InviteSheet, type InviteView } from "#/features/invites/sheet";
 import { communityClient, NS } from "./data";
-import { Notice } from "./parts";
 
 /**
  * A community as a room to invite to (`#/features/invites`), for whoever may make invites there: its

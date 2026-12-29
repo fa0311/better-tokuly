@@ -21,12 +21,12 @@ import { Button } from "#/components/button";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm } from "#/components/form";
 import { useLeaveGuard } from "#/components/leave-guard";
+import { Notice } from "#/components/notice";
 import { FormError, TextField } from "#/components/text-field";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { CommunityFields, useCommunityArt } from "../community-fields";
 import { NS } from "../data";
-import { Notice } from "../parts";
 import { useStaffWrite } from "./write";
 
 /** The community's profile, rules, join questions, visibility and switches; closing it for good. */
@@ -103,7 +103,7 @@ export function SettingsSection({ community: c }: { community: community.Communi
         <CommunityFields form={form} current={c} pictures={pictures} />
       </SentFields>
       {visibility !== before.visibility && (
-        <Notice warn>{t("manage.settings.visibilityChange")}</Notice>
+        <Notice tone="warn">{t("manage.settings.visibilityChange")}</Notice>
       )}
       <form.AppForm>
         <form.SubmitButton

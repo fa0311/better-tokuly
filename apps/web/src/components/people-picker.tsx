@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
 import { UserName, UserRow, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
@@ -151,12 +152,12 @@ export function PeoplePicker({
           />
         ) : (
           <>
-            {everybody && people.length > 0 && <Heading>{t("tabs.friends")}</Heading>}
+            {everybody && people.length > 0 && <PickerHeading>{t("tabs.friends")}</PickerHeading>}
             <ul>{people.map(row)}</ul>
             <LoadMore query={pages} />
             {everybody && query !== "" && (
               <>
-                {others.length > 0 && <Heading>{t("picker.others")}</Heading>}
+                {others.length > 0 && <PickerHeading>{t("picker.others")}</PickerHeading>}
                 <ul>{others.map(row)}</ul>
                 {found.isLoadingError && <NotRead query={found} compact />}
               </>
@@ -177,8 +178,10 @@ export function PeoplePicker({
   );
 }
 
-const Heading = ({ children }: { children: ReactNode }) => (
-  <h3 className="px-3 pt-2 pb-1 text-sm font-black text-ink-soft">{children}</h3>
+const PickerHeading = ({ children }: { children: ReactNode }) => (
+  <Heading level={4} className="px-3 pt-2 pb-1">
+    {children}
+  </Heading>
 );
 
 /** The round tick at the end of a row that can be picked. */

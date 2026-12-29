@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -26,7 +27,7 @@ import { useMe } from "#/stores/session";
 import { answerFreeStatus, freeClient, keys, useFreeAnswers, useFreeBoard } from "../api";
 import { planTimeZone } from "../dates";
 import { type PlanDraft, setPlanDraft } from "../draft";
-import { AvatarStack, SectionTitle, useNow } from "../parts";
+import { AvatarStack, useNow } from "../parts";
 import { useAnswerFree, useFreeAlerts } from "./answer";
 import { PulseFace } from "./free-strip";
 import { FreeFriendSheet } from "./friend-sheet";
@@ -74,14 +75,14 @@ export function FreeScreen() {
           {mine && <Answers />}
         </div>
         <section className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <SectionTitle>
+          <Heading level={3} oneLine className="mb-2 px-1">
             {/* Its place is known with the person's own status above it, of the same read. */}
             {notRead(board.paging) ? (
               <Skeleton>{t("free.friendsTitle")}</Skeleton>
             ) : (
               t("free.friendsTitle")
             )}
-          </SectionTitle>
+          </Heading>
           {notRead(board.paging) ? (
             <NotRead
               query={board.paging}
@@ -212,7 +213,9 @@ function Answers() {
 
   return (
     <section>
-      <SectionTitle>{t("free.answers.title")}</SectionTitle>
+      <Heading level={3} oneLine className="mb-2 px-1">
+        {t("free.answers.title")}
+      </Heading>
       {notRead(answers.paging) ? (
         <NotRead query={answers.paging} loading={<Skeleton className="h-16" />} />
       ) : answers.data?.length ? (
@@ -273,53 +276,54 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
         {statuses.map((status) => {
           const userId = status.user?.id ?? "";
           return (
-            <li
-              key={userId}
-              className="sticker flex items-center gap-3 rounded-card bg-surface p-3"
-              data-testid="free-friend"
-            >
-              <button
-                type="button"
-                className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            <li key={userId}>
+              <Row
+                card
+                data-testid="free-friend"
                 onClick={() => setOpened({ userId })}
-              >
-                <PulseFace user={status.user} live={isFreeRunning(status, now)} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-black">
-                    <UserName user={status.user} link={false} />
-                  </span>
-                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                    <Chip
-                      className={isFreeRunning(status, now) ? "bg-lime text-[#17122b]" : undefined}
-                    >
-                      {freeBadge(i18n, status, planTimeZone(), now)}
-                    </Chip>
-                    <span className="text-xs font-bold text-ink-soft">
-                      {freeWhen(i18n, status, planTimeZone(), now)}
+                leading={<PulseFace user={status.user} live={isFreeRunning(status, now)} />}
+                title={<UserName user={status.user} link={false} />}
+                below={
+                  <>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <Chip
+                        className={
+                          isFreeRunning(status, now) ? "bg-lime text-[#17122b]" : undefined
+                        }
+                      >
+                        {freeBadge(i18n, status, planTimeZone(), now)}
+                      </Chip>
+                      <span className="text-xs font-bold text-ink-soft">
+                        {freeWhen(i18n, status, planTimeZone(), now)}
+                      </span>
                     </span>
-                  </span>
-                  {status.note && (
-                    <span className="mt-1 block truncate text-sm font-bold">「{status.note}」</span>
-                  )}
-                </span>
-              </button>
-              <Button
-                variant={status.answeredByMe ? "secondary" : "lime"}
-                size="sm"
-                className="shrink-0"
-                onClick={() =>
-                  status.answeredByMe
-                    ? setOpened({ userId })
-                    : answer.mutate(
-                        { status },
-                        {
-                          onSuccess: (response) => setOpened({ userId, draft: response.planDraft }),
-                        },
-                      )
+                    {status.note && (
+                      <span className="mt-1 block truncate text-sm font-bold">
+                        「{status.note}」
+                      </span>
+                    )}
+                  </>
                 }
               >
-                {status.answeredByMe ? `✓ ${t("free.asoboSent")}` : t("free.asobo")}
-              </Button>
+                <Button
+                  variant={status.answeredByMe ? "secondary" : "lime"}
+                  size="sm"
+                  className="shrink-0"
+                  onClick={() =>
+                    status.answeredByMe
+                      ? setOpened({ userId })
+                      : answer.mutate(
+                          { status },
+                          {
+                            onSuccess: (response) =>
+                              setOpened({ userId, draft: response.planDraft }),
+                          },
+                        )
+                  }
+                >
+                  {status.answeredByMe ? `✓ ${t("free.asoboSent")}` : t("free.asobo")}
+                </Button>
+              </Row>
             </li>
           );
         })}
@@ -342,7 +346,10 @@ function Alerts() {
 
   return (
     <section>
-      <SectionTitle
+      <Heading
+        level={3}
+        oneLine
+        className="mb-2 px-1"
         action={
           <Button
             variant="ghost"
@@ -359,7 +366,7 @@ function Alerts() {
           <BellRing className="size-4" />
           {t("free.alerts.title")}
         </span>
-      </SectionTitle>
+      </Heading>
       {notRead(alerts.query) ? (
         <NotRead
           query={alerts.query}

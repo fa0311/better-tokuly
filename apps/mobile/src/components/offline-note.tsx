@@ -52,6 +52,7 @@ export function HeaderTitle({ children }: { children?: string }) {
   const { colors } = useTheme();
   return (
     <View className="justify-center">
+      {/* Drawn by hand: a screen's title in its bar. */}
       <Text
         accessibilityRole="header"
         numberOfLines={1}

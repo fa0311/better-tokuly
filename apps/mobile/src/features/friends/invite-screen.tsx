@@ -7,6 +7,7 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, UserHandle, useNameOf } from "#/components/identity";
+import { Notice } from "#/components/notice";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
 import { notThere } from "#/lib/errors";
 import { friendClient, useSendRequest } from "./data";
@@ -42,7 +43,7 @@ export function InviteScreen({ code }: { code: string }) {
         <Text className="text-center text-sm text-ink-soft">{t("link.lead")}</Text>
       </View>
       {relationship === identity.Relationship.SELF ? (
-        <Note testID="invite-mine">{t("link.mine")}</Note>
+        <Notice testID="invite-mine">{t("link.mine")}</Notice>
       ) : relationship === identity.Relationship.FRIENDS ? (
         <View className="gap-3">
           <Text testID="invite-friends" className="text-center font-black text-success">
@@ -53,7 +54,7 @@ export function InviteScreen({ code }: { code: string }) {
           </Button>
         </View>
       ) : relationship === identity.Relationship.REQUEST_SENT ? (
-        <Note testID="invite-sent">{t("link.sent")}</Note>
+        <Notice testID="invite-sent">{t("link.sent")}</Notice>
       ) : (
         <Button
           testID="invite-send"
@@ -72,16 +73,5 @@ export function InviteScreen({ code }: { code: string }) {
         </Button>
       )}
     </Page>
-  );
-}
-
-function Note({ testID, children }: { testID: string; children: string }) {
-  return (
-    <Text
-      testID={testID}
-      className="rounded-2xl bg-surface-2 px-4 py-3 text-center text-sm font-bold text-ink"
-    >
-      {children}
-    </Text>
   );
 }
