@@ -370,7 +370,9 @@ what it names is gone:
 - `video.channel.subscribed` — counted in `new_subscribers` and announced by alert boxes once per person and stream;
   `video.channel.deleted` — the channel's streams end and are deleted, its clips, overlays, moderators and
   restrictions removed; `video.video.deleted` — clips of the video are deleted (either with `taken_down`: as taken down); `video.video.published` /
-  `.unpublished` / `.visibility_changed` — the search documents of the video's clips are rewritten.
+  `.unpublished` / `.visibility_changed` — the search documents of the video's clips are rewritten. These and
+  `video.video.processed`, of an archive — the stream's page is told (`stream_updated`), whose `archive_status` follows
+  the video.
 - `admin.content.removed` — `LIVE_STREAM`: ended (no archive) and deleted as taken down, and then its archive video too, also when the
   streamer had deleted the stream before (its clips follow `video.video.deleted`); `CLIP`: deleted, its upload removed by
   force; `LIVE_CHAT_MESSAGE`: removed from the chat.
@@ -393,8 +395,8 @@ what it names is gone:
 
 `LiveEvent`. On `live:<id>`:
 
-- `stream_updated` — went on air, ended, edited (also to the owner and the channel's widgets; archive finished, owner
-  only); `stats` — the viewer count changed, or a like.
+- `stream_updated` — went on air, ended, edited (also to the owner and the channel's widgets), or its archive is
+  further, plays, failed or is gone; `stats` — the viewer count changed, or a like.
 - `chat_message`, `chat_message_deleted`, `chat_user_cleared`, `chat_pin_changed`, `chat_settings_changed` — chat and
   its moderation (also to chat boxes); `poll_updated` — opened, votes (throttled), closed.
 - `raid` — to the raiding stream's topic, without the people in a block with the target's streamer (they are neither
@@ -464,7 +466,8 @@ there waits for a stream.
 - Job `live.archive` (media role) — queued with the end of the stream; joins the recording segments from going on air to the end and creates the asset; then,
   in one transaction under the lock of the stream's row, writes the video (same title, description, tags, audience,
   circle included; `VIDEO_ORIGIN_LIVE_ARCHIVE`) and the links of the stream and its clips to it, so an archive never
-  exists without its stream naming it; then deletes the segments. A stream deleted meanwhile gets no video, one edited
+  exists without its stream naming it; then deletes the segments. The stream's `archive_status` is PROCESSING until that
+  video plays for the caller (`recordings::archive_for`). A stream deleted meanwhile gets no video, one edited
   meanwhile is tried again as it is now. Resumable, FAILED keeps the recording for a retry.
   One attempt has a stream at a time: it renews `archive_changed_at` while it joins and stores.
 - Job `live.clip` (media role) — queued with the clip; cuts a clip and stores it as an asset. A recording is a stream copy when a keyframe is

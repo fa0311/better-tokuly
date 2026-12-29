@@ -13,12 +13,13 @@ import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { FileUp, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Heading } from "#/components/ui/block";
+import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -92,10 +93,8 @@ function MyPlaces() {
     <div className="flex flex-col gap-6">
       <Suggestions />
 
-      <section aria-label={t("mine.usual")}>
-        <Heading>{t("mine.usual")}</Heading>
-        <p className="text-sm text-ink-soft">{t("mine.usualBody")}</p>
-        <ul className="mt-3 flex flex-col gap-3">
+      <Block title={t("mine.usual")} lead={t("mine.usualBody")}>
+        <ul className="flex flex-col gap-3">
           {([geo.PlaceLabel.HOME, geo.PlaceLabel.SCHOOL, geo.PlaceLabel.WORK] as const).map(
             (label) => {
               const place = places.find((candidate) => candidate.label === label);
@@ -125,14 +124,13 @@ function MyPlaces() {
             },
           )}
         </ul>
-      </section>
+      </Block>
 
-      <section aria-label={t("mine.custom")}>
-        <Heading>{t("mine.custom")}</Heading>
+      <Block title={t("mine.custom")}>
         {custom.length === 0 ? (
           <Nothing of="myPlaces" />
         ) : (
-          <ul className="mt-3 flex flex-col gap-3">
+          <ul className="flex flex-col gap-3">
             {custom.map((place) => (
               <li key={place.id}>
                 <PlaceRow place={place} />
@@ -140,7 +138,7 @@ function MyPlaces() {
             ))}
           </ul>
         )}
-      </section>
+      </Block>
     </div>
   );
 }
@@ -180,23 +178,23 @@ function Suggestions() {
   const shown = shownSuggestions(userId, stays, dismissed);
   if (shown.length === 0 && imported === 0) return null;
   return (
-    <section aria-label={t("suggestions.title")}>
-      <Heading>{t("suggestions.title")}</Heading>
+    <Block title={t("suggestions.title")}>
       {imported > 0 && (
-        <Link
-          to="/settings/import"
-          className="pressable mt-3 flex items-center gap-3 rounded-card bg-surface p-4"
-        >
-          <FileUp className="size-6 shrink-0 text-brand" />
-          <span className="min-w-0 flex-1 font-bold">
-            {footprints("import.placesHint", { count: imported })}
-          </span>
-          <span className="shrink-0 text-sm font-black text-brand">
-            {footprints("import.placesOpen")}
-          </span>
-        </Link>
+        <Row
+          card
+          link={{ to: "/settings/import" }}
+          leads={false}
+          leading={<FileUp className="size-6 shrink-0 text-brand" />}
+          title={footprints("import.placesHint", { count: imported })}
+          twoLines
+          trailing={
+            <span className="shrink-0 text-sm font-black text-brand">
+              {footprints("import.placesOpen")}
+            </span>
+          }
+        />
       )}
-      <ul className="mt-3 flex flex-col gap-3">
+      <ul className="flex flex-col gap-3">
         {shown.map((suggestion) => {
           const meta = labelMeta(suggestion.suggestedLabel);
           const name = suggestion.suggestedName || t(`labels.${meta.key}`);
@@ -241,7 +239,7 @@ function Suggestions() {
           );
         })}
       </ul>
-    </section>
+    </Block>
   );
 }
 

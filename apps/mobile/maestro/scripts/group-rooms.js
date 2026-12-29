@@ -37,6 +37,7 @@ call(
   me.token,
 );
 output.me = me.handle;
+output.meToken = me.token;
 output.friend = friend.handle;
 output.friendToken = friend.token;
 output.group = call(

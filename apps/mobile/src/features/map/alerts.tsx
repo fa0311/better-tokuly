@@ -23,7 +23,7 @@ import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
-import { NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
@@ -34,7 +34,7 @@ import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { safetyClient, usePlaceAlerts, words } from "./data";
 import { useLocations } from "./locations-store";
-import { PanelEmpty, PanelLoading, PanelSection } from "./panel-parts";
+import { PanelLoading, PanelSection } from "./panel-parts";
 import { SosPanel } from "./sos";
 
 /**
@@ -300,7 +300,12 @@ export function SafetyPanel() {
         ) : alerts.data.mine.length > 0 ? (
           alerts.data.mine.map((alert) => <AlertRow key={alert.id} alert={alert} mine />)
         ) : (
-          <PanelEmpty emoji="🔔" title={t("safety.emptyTitle")} body={t("safety.emptyBody")} />
+          <EmptyState
+            compact
+            emoji="🔔"
+            title={t("safety.emptyTitle")}
+            body={t("safety.emptyBody")}
+          />
         )}
       </PanelSection>
       {Boolean(alerts.data?.aboutMe.length) && (

@@ -383,7 +383,8 @@ repository; jobs stay isolated per runner.
   `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py` (tested by `domain-boundaries-test.py`), `test-modules.sh`, `migration-numbers.sh`, `backend-image-files.py`, `unified-features.sh`, `proto-reasons.py`, `api-version.py` (tested by `api-version-test.py`), `doc-links.py`, `npx-versions.sh`,
   `env-example.sh`.
 - Maestro shards are balanced by each flow's time on CI (`tools/ci/maestro-durations.txt`,
-  refreshed with `tools/ci/maestro-shards.py durations <junit…>`).
+  refreshed with `tools/ci/maestro-shards.py durations <junit…>`). `e2e.yml` takes as many as it needs for none to
+  have more than `MAESTRO_MINUTES` of flows by that table, so a new flow adds a shard before a job reaches its limit.
 - Backend CI uses `compose.dev.yaml` for its backing services.
 
 ### Runs nobody needs

@@ -2,6 +2,7 @@ import { type common, type geo, type social, toMillis } from "@tokuly/api";
 import { distanceTo, ghostRuleFor, isBlurred, seeEachOther } from "@tokuly/core/map";
 import { useState } from "react";
 import { UserRow } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { SearchField } from "#/components/ui/search-field";
@@ -174,9 +175,9 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
           )}
           {hidden.length > 0 && (
             <>
-              <p className="mt-4 mb-1 px-2 text-xs font-black text-ink-soft">
+              <Heading level={4} className="mt-4 mb-1 px-2">
                 {t("list.notOnMap")}
-              </p>
+              </Heading>
               <ul className="space-y-0.5">
                 {hidden.map((entry) => (
                   <li key={entry.user.id}>

@@ -7,6 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
+import { Row } from "#/components/row";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
@@ -124,22 +125,23 @@ function SharingPart({
         {notRead(views) ? (
           <NotRead compact query={views} namespace="map" loading={<PanelLoading />} />
         ) : (
-          <View
+          <Row
             testID="map-views"
-            className="min-h-14 flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3"
-          >
-            <Text className="text-2xl">👀</Text>
-            <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
-              {views.data.viewerCount
+            leading={<Text className="text-2xl">👀</Text>}
+            title={
+              views.data.viewerCount
                 ? t("me.viewers", { count: views.data.viewerCount })
-                : t("me.noViewers")}
-            </Text>
-            <View className="flex-row gap-1">
-              {views.data.viewers.slice(0, 5).map((viewer) => (
-                <UserFace key={viewer.id} user={viewer} size="xs" />
-              ))}
-            </View>
-          </View>
+                : t("me.noViewers")
+            }
+            twoLines
+            trailing={
+              <View className="flex-row gap-1">
+                {views.data.viewers.slice(0, 5).map((viewer) => (
+                  <UserFace key={viewer.id} user={viewer} size="xs" />
+                ))}
+              </View>
+            }
+          />
         )}
       </PanelSection>
       {notRead(reel) ? (

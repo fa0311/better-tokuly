@@ -113,7 +113,7 @@ export function FogLayer({ userId }: { userId: string }) {
           count,
           name: nameOf({ user: person.data?.profile?.user }),
           here,
-          failed: errorMessage(cells.error, { namespace: "footprints" }),
+          failed: cells.error ? errorMessage(cells.error, { namespace: "footprints" }) : undefined,
         })}
         cells={count}
         retry={() => void cells.refetch()}

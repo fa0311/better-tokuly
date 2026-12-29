@@ -91,7 +91,8 @@ Audio runs through `tokuly_core::livekit` (`core.livekit`, settings
 ## Who is together right now
 
 `ListTogether` answers with every place somebody the caller knows is in and the caller may enter: rooms, those of groups
-too, study rooms, watch parties and group calls. Each domain says of its own places which those are and who is named in
+too, study rooms, watch parties and group calls. A study room or a watch party is also found by whoever started it or was
+asked into it, for as long as it is open and with nobody else inside too. Each domain says of its own places which those are and who is named in
 them (`TogetherSource`); the list adds no rule, puts friends first in each place and the places with the most friends
 first, and shows an API token another domain's places only with the scope that reads them there.
 
@@ -99,8 +100,8 @@ first, and shows an API token another domain's places only with the scope that r
 |---|---|---|
 | Room | whoever may enter, when a friend is inside: on the stage, or listening and sharing that they are online | those friends |
 | Voice room of a group (`HANGOUT`) | the members of the group, when somebody else is inside; a token needs `chat:read` | everybody inside, as on its page |
-| Study room | whoever may enter, when a friend is inside and the room is a friend's, the caller's or one they were invited to, or the friend shows that they study | everybody inside, as in the list of rooms |
-| Watch party | who is in it, and whoever was invited to it and may watch the video | everybody in it to those in it, the host to the invited, as on the page of the invitation |
+| Study room | whoever opened it or is invited to it (`school_rooms.host_id`, `school_room_invites`), and may enter; and whoever may enter, when a friend is inside and the room is a friend's or the friend shows that they study | everybody inside, as in the list of rooms |
+| Watch party | who is in it with somebody else, and whoever started it (`watch_parties.created_by`) or was invited to it (`watch_party_invites`) and may watch the video | everybody in it to those in it, the host to the others, as on the page of the invitation |
 | Group call | the members of the group | everybody connected, as in the group |
 
 A call of two people rings and is not listed.

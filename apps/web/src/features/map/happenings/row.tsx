@@ -3,13 +3,11 @@ import { geo } from "@tokuly/api";
 import { foundWords } from "@tokuly/core/drops";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { type Happening, mayTakeOff, takeOffMap } from "@tokuly/core/happenings";
-import { MapPinOff, MoreVertical } from "lucide-react";
+import { MapPinOff } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
-import { Menu } from "#/components/ui/menu";
 import { Row, type RowProps } from "#/components/ui/row";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -47,13 +45,29 @@ export function HappeningLines({
 
 /** One thing that happened; a tap opens it. What can be done with a post is on its card. */
 function HappeningRow({ thing, unseen }: { thing: Happening; unseen: boolean }) {
+  const { t } = useTranslation("map");
   const open = useOpenHappening();
+  const takeOff = useTakeOff(thing);
   const viewerId = useMe()?.user?.id ?? "";
   return (
     <li data-testid="happening-row">
-      <HappeningFace thing={thing} unseen={unseen} onClick={() => open(thing)}>
-        {!thing.post && mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
-      </HappeningFace>
+      <HappeningFace
+        thing={thing}
+        unseen={unseen}
+        onClick={() => open(thing)}
+        menu={
+          !thing.post && mayTakeOff(thing, viewerId)
+            ? [
+                {
+                  label: t("happenings.takeOff"),
+                  icon: <MapPinOff />,
+                  danger: true,
+                  onSelect: () => takeOff.mutate(),
+                },
+              ]
+            : undefined
+        }
+      />
     </li>
   );
 }
@@ -63,7 +77,7 @@ export function HappeningFace({
   thing,
   unseen = false,
   ...row
-}: { thing: Happening; unseen?: boolean } & Pick<RowProps, "onClick" | "children">) {
+}: { thing: Happening; unseen?: boolean } & Pick<RowProps, "onClick" | "menu">) {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const until = useUntil();
@@ -115,37 +129,12 @@ export function HappeningFace({
 }
 
 /** Taking a thing of the viewer's that is no post (a check-in, a trip) off the map; the thing itself stays. */
-function OwnMenu({ thing }: { thing: Happening }) {
-  const { t } = useTranslation("map");
+function useTakeOff(thing: Happening) {
   const queryClient = useQueryClient();
-  const what = (thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`);
-  const takeOff = useMutation({
+  return useMutation({
     mutationFn: () =>
       takeOffMap(queryClient, () => api().service(geo.WhereService), thing.where?.id ?? ""),
     onSuccess: () => say(ENGAGEMENT_ANSWERS, "map:happenings.takenOff"),
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
-  return (
-    <Menu
-      title={what}
-      actions={[
-        {
-          label: t("happenings.takeOff"),
-          icon: <MapPinOff />,
-          danger: true,
-          onSelect: () => takeOff.mutate(),
-        },
-      ]}
-      trigger={
-        <Button
-          variant="ghost"
-          size="icon"
-          loading={takeOff.isPending}
-          aria-label={t("happenings.menu", { what })}
-        >
-          <MoreVertical className="size-5" />
-        </Button>
-      }
-    />
-  );
 }

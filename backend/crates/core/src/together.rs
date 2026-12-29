@@ -29,7 +29,7 @@ pub enum Kind {
     Call,
 }
 
-/// One place somebody is in right now.
+/// One place that is open right now.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Together {
     pub kind: Kind,
@@ -43,7 +43,8 @@ pub struct Together {
     pub group: Option<Uuid>,
     /// Where it opens.
     pub path: PagePath,
-    /// Who is inside and since when, as far as the person is told there.
+    /// Who is inside and since when, as far as the person is told there. Nobody
+    /// where the person is alone, or the place waits for who comes next.
     pub people: Vec<(Uuid, Time)>,
     /// How many are inside, as the person is told there: more than `people`
     /// where not everybody is named.
@@ -58,7 +59,9 @@ pub trait TogetherSource: Send + Sync + 'static {
     /// (`<domain>:read`): a token without it is not shown them here either.
     fn scope(&self) -> &'static str;
     /// The places `user_id` may enter now that have somebody they know in them
-    /// (a friend, or in the place of a group somebody of it), in any order.
+    /// (a friend, or in the place of a group somebody of it), and those they
+    /// started or were asked into, whoever is inside, where the domain keeps
+    /// that; in any order.
     async fn together(&self, user_id: Uuid) -> AppResult<Vec<Together>>;
 }
 

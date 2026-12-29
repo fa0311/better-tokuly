@@ -1393,6 +1393,64 @@ async fn the_archive_of_a_circle_stream_is_for_the_circle() {
     }
 }
 
+/// The page of a stream says of its archive what its video is, to each viewer, and is told when that changes.
+#[tokio::test]
+async fn a_stream_says_how_far_its_archive_is() {
+    let ctx = start().await;
+    let core = &ctx.app.core;
+    let alice = ctx.app.user("alice").await;
+    let bob = ctx.app.user("bob").await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let stream = ctx.on_air(&alice, &channel, "配信").await;
+    ctx.end(&alice, &stream).await;
+    let archive = video(&ctx, &alice, &channel, Visibility::VISIBILITY_PUBLIC).await;
+    sqlx::query("UPDATE live_streams SET archive_status = $2, archive_video_id = $3 WHERE id = $1")
+        .bind(sid(&stream))
+        .bind(tokuly_live::streams::ARCHIVE_READY)
+        .bind(archive.id)
+        .execute(&core.db)
+        .await
+        .unwrap();
+    let mut frames = ctx.app.listen_topic(&stream.realtime_topic).await;
+    let stream_id = card(&stream).id.clone();
+    let shown = async |viewer| {
+        let stream = ctx.get_stream(Some(viewer), &stream_id).await.unwrap();
+        (stream.archive_status.as_known().unwrap(), stream.archive_video_id)
+    };
+    let none = (ArchiveStatus::ARCHIVE_STATUS_NONE, String::new());
+    let preparing = (ArchiveStatus::ARCHIVE_STATUS_PROCESSING, String::new());
+    let failed = (ArchiveStatus::ARCHIVE_STATUS_FAILED, String::new());
+    let ready = (ArchiveStatus::ARCHIVE_STATUS_READY, archive.short_id.clone());
+
+    // (processing, status, visibility) of the video, what its owner and another viewer are told, and the event of it.
+    let (private, public) = (Visibility::VISIBILITY_PRIVATE as i32, Visibility::VISIBILITY_PUBLIC as i32);
+    let published = tokuly_video::access::PUBLISHED;
+    for (processing, status, visibility, to_owner, to_viewer, topic) in [
+        (videos::PROCESSING, videos::SCHEDULED, public, &preparing, &preparing, None),
+        (videos::PROCESSING, videos::SCHEDULED, private, &preparing, &none, None),
+        (videos::FAILED, videos::DRAFT, public, &failed, &failed, Some("video.video.processed")),
+        (videos::READY, published, public, &ready, &ready, Some("video.video.published")),
+        (videos::READY, published, private, &ready, &none, Some("video.video.visibility_changed")),
+        (videos::READY, videos::DRAFT, public, &ready, &none, Some("video.video.unpublished")),
+    ] {
+        sqlx::query("UPDATE videos SET processing = $2, status = $3, visibility = $4 WHERE id = $1")
+            .bind(archive.id)
+            .bind(processing)
+            .bind(status)
+            .bind(visibility)
+            .execute(&core.db)
+            .await
+            .unwrap();
+        let state = (processing, status, visibility);
+        assert_eq!(&shown(&alice).await, to_owner, "{state:?}");
+        assert_eq!(&shown(&bob).await, to_viewer, "{state:?}");
+        if let Some(topic) = topic {
+            ctx.deliver_event(topic, None, serde_json::json!({ "video_id": archive.id, "short_id": archive.short_id, "channel_id": archive.channel_id, "owner_id": alice.id, "visibility": visibility, "origin": 2 })).await;
+            wait_for(&mut frames, |push| matches!(push, Push::StreamUpdated(_)).then_some(())).await;
+        }
+    }
+}
+
 /// 0901, run twice. The tests of this binary share one database and both of the
 /// tests below run the migration on all of it, so one waits for the other.
 async fn link_archives(ctx: &Ctx) {

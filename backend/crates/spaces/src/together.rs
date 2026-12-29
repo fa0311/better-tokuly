@@ -30,8 +30,9 @@ fn kind_of(kind: Kind) -> pb::TogetherKind {
 
 impl Spaces {
     /// Every place somebody `viewer` knows is in right now and `viewer` may
-    /// enter, with the most friends first and then the one somebody came to
-    /// last. Friends lead in each. Its domain decides whether a place is
+    /// enter, and the study rooms and parties `viewer` started or was asked into,
+    /// with the most friends first and then the one somebody came to last; those
+    /// with nobody else inside end the list. Friends lead in each. Its domain decides whether a place is
     /// listed and who is named in it; `allowed` says which scopes the caller has.
     /// The group a place is of is told to whoever is in it: an invitation reaches
     /// others too, and says nothing of the group.

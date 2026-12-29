@@ -9,6 +9,8 @@ export const videoKeys = {
   trending: (category: video.VideoCategory) => ["video", "feed", "trending", category] as const,
   related: (videoId: string) => ["video", "feed", "related", videoId] as const,
   video: (videoId: string) => ["video", "video", videoId] as const,
+  /** Outside `videos`: it is about one that cannot be read yet. */
+  prepared: (videoId: string) => ["video", "prepared", videoId] as const,
   videos: ["video", "video"] as const,
   channels: ["video", "channel"] as const,
   channel: (handle: string) => ["video", "channel", "page", handle] as const,

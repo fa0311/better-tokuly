@@ -50,7 +50,7 @@ impl Video {
     async fn party_admission(&self, viewer: &Viewer, video_id: Uuid) -> AppResult<()> {
         let missing = || AppError::not_found("VIDEO_NOT_FOUND", "video not found");
         let video = videos::find_by_id(&self.core, video_id).await?.ok_or_else(missing)?;
-        viewer.ensure_watches(&self.core, &video.facts()).await?;
+        videos::ensure_watches(&self.core, viewer, &video).await?;
         ensure_playable(&video)
     }
 
