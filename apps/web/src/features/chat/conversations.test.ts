@@ -1,6 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { chat, create, fromDate } from "@tokuly/api";
-import type { ListData } from "@tokuly/core/chat";
+import { conversationListQuery, type ListData } from "@tokuly/core/chat";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The server, as far as the lists need it: every answer is handed out by the test.
@@ -17,8 +17,8 @@ vi.mock("./api", async (original) => ({
   }),
 }));
 
-const { chatKeys } = await import("./api");
-const { conversationListQuery, fetchConversation } = await import("./conversations");
+const { chatKeys, conversationClient } = await import("./api");
+const { fetchConversation } = await import("./conversations");
 const { applyChatEvent } = await import("./events");
 
 const conversation = (id: string) =>
@@ -51,7 +51,9 @@ beforeEach(() => {
 
 describe("a conversation the viewer was removed from", () => {
   it("does not come back with a list read before the removal", async () => {
-    const loading = queryClient.fetchInfiniteQuery(conversationListQuery(queryClient, "inbox"));
+    const loading = queryClient.fetchInfiniteQuery(
+      conversationListQuery(queryClient, conversationClient, "inbox"),
+    );
     await settled();
     answers[0]?.([conversation("c1"), conversation("c2")]);
     await loading;
@@ -59,7 +61,7 @@ describe("a conversation the viewer was removed from", () => {
 
     // Read again (a Welcome)…
     const again = queryClient.fetchInfiniteQuery({
-      ...conversationListQuery(queryClient, "inbox"),
+      ...conversationListQuery(queryClient, conversationClient, "inbox"),
       staleTime: 0,
     });
     await settled();

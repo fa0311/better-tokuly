@@ -63,8 +63,8 @@ export function useNotificationsSync(): void {
     ).catch(() => {});
     // While the app is open, a push about the conversation being read stays quiet.
     showWhileOpen((path) => {
-      const reading = useLive.getState().readingId;
-      return reading !== null && pushRoute(path) === `/chat/${reading}`;
+      const route = pushRoute(path);
+      return useLive.getState().readingIds.some((id) => route === `/chat/${id}`);
     });
   }, []);
 

@@ -25,50 +25,23 @@ const chatSync: sync.ChatSync = {
     withDisappeared((disappeared) => disappeared.messagesExpired(queryClient, event, chatSync)),
 };
 
-/** What an event says that is not cached: the live store, the outbox, the call in progress. */
-function noteLive(
+/** A message the server has: the one sent from here leaves the outbox, one of a secret talk is read. */
+function noteMessage(
   queryClient: QueryClient,
   event: chat.ChatEvent["event"],
   context: sync.EventContext,
 ): void {
-  const live = useLive.getState();
-  switch (event.case) {
-    case "messageCreated": {
-      const message = event.value.message;
-      if (!message) break;
-      const conversation = readConversation(queryClient, message.conversationId);
-      if (personId(message.sender) === viewerIdIn(conversation, context.myId) && message.clientId)
-        settle(message.conversationId, message.clientId);
-      if (message.kind === chat.MessageKind.POV_REQUEST)
-        live.setOpenPov(message.conversationId, message.povRequest);
-      if (message.encrypted) secretMessage(message, context.myId);
-      break;
-    }
-    case "messageUpdated": {
-      const message = event.value.message;
-      if (event.value.reason === chat.MessageUpdateReason.POV && message?.povRequest)
-        live.setOpenPov(message.conversationId, message.povRequest);
-      // An unsent secret message comes back as a tombstone, without its ciphertext.
-      if (message && (message.encrypted || message.kind === chat.MessageKind.ENCRYPTED))
-        secretMessage(message, context.myId);
-      break;
-    }
-    case "readReceipt":
-      // Without a reader it is a count (an anonymous group), which the messages hold.
-      if (event.value.userId) live.setCursors(event.value.conversationId, [event.value]);
-      break;
-    case "typing":
-      live.setTyping(event.value.conversationId, event.value.userId, event.value.typing);
-      break;
-    case "presence":
-      live.setPresent(event.value.conversationId, event.value.presentUserIds);
-      break;
-    case "call":
-      if (event.value.call) live.setCall(event.value.call);
-      break;
-    default:
-      break;
+  if (event.case !== "messageCreated" && event.case !== "messageUpdated") return;
+  const message = event.value.message;
+  if (!message) return;
+  if (event.case === "messageCreated" && message.clientId) {
+    const conversation = readConversation(queryClient, message.conversationId);
+    if (personId(message.sender) === viewerIdIn(conversation, context.myId))
+      settle(message.conversationId, message.clientId);
   }
+  // An unsent secret message comes back as a tombstone, without its ciphertext.
+  if (message.encrypted || message.kind === chat.MessageKind.ENCRYPTED)
+    secretMessage(message, context.myId);
 }
 
 /** Secret talks load with their first event (nothing of them is in every signed-in page). */
@@ -105,7 +78,8 @@ export function applyChatEvent(
   event: chat.ChatEvent["event"],
   context: sync.EventContext,
 ): void {
-  noteLive(queryClient, event, context);
+  sync.noteLive(useLive.getState(), event);
+  noteMessage(queryClient, event, context);
   if (event.case === "secretTalk")
     noteSecretTalk(queryClient, event.value.conversationId, context.myId);
   if (event.case === "conversationRemoved") noteRemoved(queryClient, event.value, context.myId);

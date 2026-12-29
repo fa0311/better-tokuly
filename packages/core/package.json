@@ -35,6 +35,7 @@
     "./audience/spaces": "./src/audience/spaces.ts",
     "./chart": "./src/chart/index.ts",
     "./chat": "./src/chat/index.ts",
+    "./chat/contents": "./src/chat/contents.ts",
     "./chat/disappeared": "./src/chat/disappeared.ts",
     "./chat/personas": "./src/chat/personas.ts",
     "./chat/sealed": "./src/chat/sealed.ts",
