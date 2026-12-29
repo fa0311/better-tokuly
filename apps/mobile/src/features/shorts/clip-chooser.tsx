@@ -3,7 +3,7 @@ import type { live } from "@tokuly/api";
 import { canMakeShort, clock } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
-import { useWindowDimensions, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
@@ -60,7 +60,11 @@ export function ClipChooser({
                     />
                   </View>
                 }
-                title={emojiText(item.title, 16)}
+                title={
+                  <Text numberOfLines={1} className="text-base font-bold text-ink">
+                    {emojiText(item.title, 16)}
+                  </Text>
+                }
                 note={emojiText(`${clock(item.durationSeconds)} · ${item.sourceTitle}`, 14)}
                 onPress={() => onPick(item)}
               />

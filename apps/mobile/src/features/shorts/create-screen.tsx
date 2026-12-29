@@ -235,11 +235,13 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
             testID="short-video"
             leading={<Text className="text-3xl">{source.kind === "clip" ? "✂️" : "🎬"}</Text>}
             title={
-              source.kind === "clip"
-                ? emojiText(t("create.clipSource", { title: source.clip.title }), 15)
-                : source.file.duration
-                  ? clock(source.file.duration)
-                  : source.file.name
+              <Text numberOfLines={1} className="shrink text-base font-bold text-ink">
+                {source.kind === "clip"
+                  ? emojiText(t("create.clipSource", { title: source.clip.title }), 16)
+                  : source.file.duration
+                    ? clock(source.file.duration)
+                    : source.file.name}
+              </Text>
             }
             note={source.kind === "clip" && clock(source.clip.durationSeconds)}
           >
