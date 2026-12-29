@@ -45,9 +45,5 @@ export function useBlockedIds(enabled: boolean) {
 
 /** Friends' streams (friends-only ones included): on air first, then the scheduled ones. */
 export function useFriendStreams() {
-  return useQuery({
-    queryKey: liveKeys.friends,
-    queryFn: async () => (await streamClient().listFriendStreams({ page: { limit: 20 } })).streams,
-    staleTime: 30_000,
-  });
+  return useQuery(liveQueries.friendStreams(streamClient));
 }

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { shorts } from "@tokuly/api";
-import { shortKeys } from "@tokuly/core/shorts";
+import { shortKeys, shortQueries } from "@tokuly/core/shorts";
 import { api } from "#/lib/api";
 
 export const shortClient = () => api().service(shorts.ShortService);
@@ -13,12 +13,7 @@ export { shortKeys };
 
 /** One short as the viewer may see it. `shortId` is the UUID or the 11-character ID. */
 export function useShort(shortId: string | undefined) {
-  return useQuery({
-    queryKey: shortKeys.short(shortId ?? ""),
-    queryFn: async () => (await shortClient().getShort({ shortId })).short!,
-    enabled: Boolean(shortId),
-    retry: false,
-  });
+  return useQuery(shortQueries.short(shortClient, shortId));
 }
 
 export { nextCursor } from "@tokuly/core/query";

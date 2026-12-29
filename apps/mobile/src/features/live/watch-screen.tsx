@@ -56,7 +56,14 @@ import { LiveChat } from "./chat-panel";
 import { ChatSettingsSheet } from "./chat-settings";
 import { chatClient, streamClient, useGiftTiers, useStream } from "./data";
 import { StreamDetailsSheet } from "./details-sheet";
-import { Countdown, formatMoment, LiveMark, StreamCard, thumbnailOf, ViewerCount } from "./parts";
+import {
+  Countdown,
+  LiveMark,
+  StreamCard,
+  thumbnailOf,
+  useFormatMoment,
+  ViewerCount,
+} from "./parts";
 import { LivePlayer } from "./player";
 import { StreamPollSheet } from "./poll";
 import { useLiveRoom, useWatchingReport } from "./room";
@@ -156,7 +163,8 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
 
 /** A stream that has not started: its picture, when it starts, and "tell me when it does". */
 function UpcomingStage({ stream }: { stream: live.Stream }) {
-  const { t, i18n } = useTranslation("live");
+  const formatMoment = useFormatMoment();
+  const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const summary = stream.summary;
   const streamId = summary?.id ?? "";
@@ -197,7 +205,7 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
           <>
             <Countdown targetMs={scheduledMs} className="text-3xl font-black text-white" />
             <Text className="text-sm font-bold text-white/85">
-              {t("upcoming.startsAt", { time: formatMoment(scheduledMs, i18n.language) })}
+              {t("upcoming.startsAt", { time: formatMoment(scheduledMs) })}
             </Text>
           </>
         ) : (

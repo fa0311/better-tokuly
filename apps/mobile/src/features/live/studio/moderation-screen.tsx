@@ -39,7 +39,7 @@ import {
   useRaidSettings,
   useRestrictions,
 } from "../data";
-import { formatMoment } from "../parts";
+import { useFormatMoment } from "../parts";
 import { NoChannel } from "./parts";
 import { useWrite } from "./write";
 
@@ -295,7 +295,8 @@ function RowButton({
 
 /** Who is timed out or banned on the channel, and the way to let them back in. */
 function Restrictions({ channelId }: { channelId: string }) {
-  const { t, i18n } = useTranslation("live");
+  const formatMoment = useFormatMoment();
+  const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const query = useRestrictions(channelId);
   const lift = useWrite(
@@ -325,7 +326,7 @@ function Restrictions({ channelId }: { channelId: string }) {
             note={[
               restriction.expiresAt
                 ? t("moderation.until", {
-                    time: formatMoment(toMillis(restriction.expiresAt), i18n.language),
+                    time: formatMoment(toMillis(restriction.expiresAt)),
                   })
                 : t("moderation.forGood"),
               restriction.reason,

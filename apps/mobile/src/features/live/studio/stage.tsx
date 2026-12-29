@@ -14,6 +14,7 @@ import {
   newStreamForm,
   plannedAt,
   refreshStream,
+  STAGE_ACTION_KEYS,
   STREAM_END_REASON_KEYS,
   type StageEdits,
   type StageSource,
@@ -68,7 +69,7 @@ import { errorMessage } from "#/lib/errors";
 import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { openPermissionSettings } from "#/platform/permissions";
-import { formatMoment, thumbnailOf } from "../parts";
+import { thumbnailOf, useFormatMoment } from "../parts";
 import { LivePlayer } from "../player";
 import {
   closeBroadcast,
@@ -97,14 +98,6 @@ export interface NewStream {
   channels: ReactNode;
 }
 
-const ACTION_KEYS = {
-  schedule: "form.createScheduled",
-  resume: "stage.resume",
-  end: "control.end",
-  results: "analytics.open",
-  again: "stage.again",
-} as const;
-
 const GLASS = "border border-white/25 bg-black/50";
 
 /**
@@ -125,8 +118,9 @@ export function Stage({
   /** Its pane is shown, and no other screen is over it. */
   inFront: boolean;
 }) {
+  const formatMoment = useFormatMoment();
   const nameOf = useNameOf();
-  const { t, i18n } = useTranslation("live");
+  const { t } = useTranslation("live");
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -505,9 +499,7 @@ export function Stage({
         </View>
         {/* Its room is there whether a start is planned or not. */}
         <Text testID="control-scheduled" numberOfLines={1} className="h-5 px-1 text-xs text-white">
-          {planned === undefined
-            ? ""
-            : t("upcoming.startsAt", { time: formatMoment(planned, i18n.language) })}
+          {planned === undefined ? "" : t("upcoming.startsAt", { time: formatMoment(planned) })}
         </Text>
       </View>
 
@@ -606,7 +598,7 @@ export function Stage({
                   </Text>
                 </View>
               ) : (
-                t(ACTION_KEYS[view.action])
+                t(STAGE_ACTION_KEYS[view.action])
               )}
             </Button>
           </View>

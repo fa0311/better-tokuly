@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { video } from "@tokuly/api";
-import { nextInQueue, playlistTitle } from "@tokuly/core/video";
+import { nextInQueue, playlistTitle, videoQueries } from "@tokuly/core/video";
 import { ListVideo, Play } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { UserName } from "#/components/identity";
@@ -9,7 +9,7 @@ import { Heading } from "#/components/ui/block";
 import { LoadMore } from "#/components/ui/load-more";
 import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
-import { nextCursor, playlistClient, videoKeys } from "../api";
+import { playlistClient, videoKeys } from "../api";
 import { announceTrafficSource } from "../playback-session";
 import { Thumbnail } from "../video-card";
 
@@ -22,17 +22,7 @@ export interface PlaylistQueueState {
 }
 
 function usePlaylistItems(playlistId: string | undefined) {
-  return useInfiniteQuery({
-    queryKey: videoKeys.playlistItems(playlistId ?? ""),
-    queryFn: ({ pageParam }) =>
-      playlistClient().listPlaylistItems({
-        playlistId: playlistId ?? "",
-        page: { limit: 50, cursor: pageParam },
-      }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled: Boolean(playlistId),
-  });
+  return useInfiniteQuery(videoQueries.playlistItems(playlistClient, playlistId));
 }
 
 /** The playlist a video is being played from (`?list=`): its videos and which one comes next. */

@@ -11,6 +11,7 @@ import {
   newStreamChat,
   newStreamForm,
   plannedAt,
+  STAGE_ACTION_KEYS,
   type StageEdits,
   type StageSource,
   saveStage,
@@ -549,7 +550,7 @@ export function Stage({
                         </span>
                       </span>
                     ) : (
-                      t(ACTION_KEYS[view.action])
+                      t(STAGE_ACTION_KEYS[view.action])
                     )}
                   </Button>
                 </div>
@@ -624,14 +625,6 @@ export function Stage({
     </>
   );
 }
-
-const ACTION_KEYS = {
-  schedule: "form.createScheduled",
-  resume: "stage.resume",
-  end: "control.end",
-  results: "analytics.open",
-  again: "stage.again",
-} as const;
 
 function ActionIcon({ action }: { action: ReturnType<typeof stageView>["action"] }) {
   if (action === "end") return <Square className="size-5 fill-current" />;

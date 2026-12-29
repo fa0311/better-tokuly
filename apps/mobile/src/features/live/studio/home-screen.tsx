@@ -20,7 +20,7 @@ import { useStudioChannel } from "#/features/video/studio/data";
 import { useTheme } from "#/lib/theme";
 import { MyClips } from "../clips";
 import { useChannelStreams, useModeratedChannels } from "../data";
-import { Countdown, formatMoment, thumbnailOf } from "../parts";
+import { Countdown, thumbnailOf, useFormatMoment } from "../parts";
 import { NoChannel, StatusChip } from "./parts";
 
 const { StreamStatus } = live;
@@ -167,6 +167,7 @@ function ChannelStreams({ channelId }: { channelId: string }) {
 
 /** A stream of the person: where it stands, who may watch, and the way into its control room. */
 function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
+  const formatMoment = useFormatMoment();
   const { t, i18n } = useTranslation("live");
   const emojiText = useEmojiText();
   const picture = thumbnailOf(stream);
@@ -202,9 +203,7 @@ function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
         </View>
         {stream.status === StreamStatus.UPCOMING && stream.scheduledAt ? (
           <View className="flex-row flex-wrap items-center gap-x-2">
-            <Text className={small}>
-              {formatMoment(toMillis(stream.scheduledAt), i18n.language)}
-            </Text>
+            <Text className={small}>{formatMoment(toMillis(stream.scheduledAt))}</Text>
             <Countdown targetMs={toMillis(stream.scheduledAt)} className={small} />
           </View>
         ) : (
@@ -214,7 +213,7 @@ function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
                   formatted: compactCount(Number(stream.viewerCount), i18n.language),
                 })
               : stream.endedAt
-                ? formatMoment(toMillis(stream.endedAt), i18n.language)
+                ? formatMoment(toMillis(stream.endedAt))
                 : t("status.waiting")}
           </Text>
         )}

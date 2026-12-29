@@ -6,6 +6,8 @@ import {
   playbackSourceKey,
   SHORT_DAILY_METRICS,
   type ShortDailyMetric,
+  type ShortReport,
+  shortQueries,
 } from "@tokuly/core/shorts";
 import type { SpanOfAYear } from "@tokuly/core/span";
 import { useState } from "react";
@@ -19,15 +21,7 @@ import { compactCount } from "#/features/engagement";
 import { formatWatchTime } from "#/features/video/format";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { analyticsClient, shortKeys, useShort } from "../api";
-
-interface Report {
-  totals?: shorts.ShortAnalyticsTotals;
-  daily: shorts.DailyShortAnalytics[];
-  trafficSources: shorts.PlaybackSourceStats[];
-  topShorts?: shorts.ShortStats[];
-  shortCount?: bigint;
-}
+import { analyticsClient, useShort } from "../api";
 
 /**
  * How the shorts of a channel are doing over a span: counts as they are now, how people watched
@@ -71,17 +65,7 @@ export function ShortSubject({ short: name, span }: { short: string; span?: Span
 }
 
 function useReport(of: "short" | "channel", id: string, span: SpanOfAYear) {
-  const range = useSpanDays(span);
-  return useQuery({
-    queryKey: shortKeys.analytics(of, id, range.startDate, range.endDate),
-    queryFn: (): Promise<Report> =>
-      of === "short"
-        ? analyticsClient().getShortAnalytics({ shortId: id, range })
-        : analyticsClient().getChannelShortsAnalytics({ channelId: id, range }),
-    enabled: Boolean(id),
-    // While another span loads, the previous one stays on screen.
-    placeholderData: (previous) => previous,
-  });
+  return useQuery(shortQueries.report(analyticsClient, of, id, useSpanDays(span)));
 }
 
 function Cover({
@@ -112,7 +96,7 @@ function ReportView({
   stale,
   span,
 }: {
-  report: Report;
+  report: ShortReport;
   /** Another span is loading: hold this one, dimmed. */
   stale: boolean;
   span: SpanOfAYear;

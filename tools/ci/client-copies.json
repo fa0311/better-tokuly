@@ -88,7 +88,6 @@
         "useUploadState",
         "useWatchedAsset"
       ],
-      "live": ["ACTION_KEYS", "formatMoment", "ICONS", "Room", "useFriendStreams"],
       "lookback": ["CLIENTS"],
       "map": [
         "clearHappenings",
@@ -170,7 +169,6 @@
       "seams": ["forgetUser"],
       "search": ["useHistoryActions", "useInApp"],
       "settings": ["changesOf", "useBirthdate", "useFormatDistance", "useOnTheMap"],
-      "shorts": ["reportStay", "useReport", "useShort", "useSound"],
       "spaces": [
         "newBurstNonce",
         "SpacesBackground",
@@ -186,15 +184,6 @@
         "useUserStories",
         "useWhole"
       ],
-      "video": [
-        "channelHandle",
-        "useChannelPage",
-        "useMyChannels",
-        "usePartyPreview",
-        "usePlaylistItems",
-        "useReplacedFile",
-        "useVideo"
-      ],
       "wallet": ["ACCOUNTS", "providerName", "useNow"]
     }
   },
@@ -202,7 +191,7 @@
     "reason": "Hooks with nothing in them but their client's own around what packages/core does: its connection, its account, when its screen closes.",
     "copies": {
       "live": ["useLiveRoom"],
-      "video": ["usePartyRoom"]
+      "video": ["usePartyRoom", "useReplacedFile"]
     }
   },
   {
@@ -225,9 +214,11 @@
         "ChatSettingsFields",
         "ClipEditorScreen",
         "Countdown",
+        "ICONS",
         "NoChannel",
         "RaidBanner",
         "ReceivedTab",
+        "Room",
         "StreamPoll"
       ],
       "lookback": ["Corner", "LookbackDayScreen", "Month", "NothingOf", "Part", "Summary"],

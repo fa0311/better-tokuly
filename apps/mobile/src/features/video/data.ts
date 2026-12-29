@@ -16,6 +16,7 @@ import {
   patchVideoEverywhere,
   rateVideo,
   videoKeys,
+  videoQueries,
 } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { toast } from "#/components/toast";
@@ -50,11 +51,7 @@ export function useFeed(feed: Feed, category: video.VideoCategory) {
 
 /** A video as the watch screen shows it. `videoId` is the UUID or the short ID. */
 export function useVideo(videoId: string) {
-  return useQuery({
-    queryKey: videoKeys.video(videoId),
-    queryFn: async () => (await videoClient().getVideo({ videoId })).video ?? null,
-    enabled: Boolean(videoId),
-  });
+  return useQuery(videoQueries.video(videoClient, videoId));
 }
 
 export function useRelated(videoId: string, enabled: boolean) {
@@ -75,17 +72,7 @@ export function usePlaylist(playlistId: string | undefined) {
 }
 
 export function usePlaylistItems(playlistId: string | undefined) {
-  return useInfiniteQuery({
-    queryKey: videoKeys.playlistItems(playlistId ?? ""),
-    queryFn: ({ pageParam }) =>
-      playlistClient().listPlaylistItems({
-        playlistId: playlistId ?? "",
-        page: { limit: 50, cursor: pageParam },
-      }),
-    initialPageParam: "",
-    getNextPageParam: nextCursor,
-    enabled: Boolean(playlistId),
-  });
+  return useInfiniteQuery(videoQueries.playlistItems(playlistClient, playlistId));
 }
 
 /**
@@ -147,11 +134,7 @@ export function useMyPlaylists(containsVideoId = "") {
 
 /** A channel page by handle (or ID): its header and the sections of its home. */
 export function useChannelPage(handle: string) {
-  return useQuery({
-    queryKey: videoKeys.channel(handle),
-    queryFn: () => channelClient().getChannelPage({ channelId: handle }),
-    enabled: Boolean(handle),
-  });
+  return useQuery(videoQueries.channelPage(channelClient, handle));
 }
 
 export function useChannelVideos(

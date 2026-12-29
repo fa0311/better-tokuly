@@ -9,7 +9,7 @@ export interface TopicConnection {
   onFrame(listener: (frame: TopicFrame) => void): () => void;
   subscribe(
     topic: string,
-    options: { onSubscribed(): void; onRevoked(reason: string): void },
+    options: { onSubscribed?(): void; onRevoked?(reason: string): void },
   ): { release(): void };
   start(): void;
 }
@@ -21,9 +21,9 @@ export interface TopicListener {
    * In effect, first or back after a gap: what was read before may lack what was pushed in between, so it is
    * read again (`docs/domains/realtime.md#client-contract`).
    */
-  onSubscribed(): void;
+  onSubscribed?(): void;
   /** Taken away: the person may not hear it any more, or it closed (`TOPIC_CLOSED`). */
-  onRevoked(reason: string): void;
+  onRevoked?(reason: string): void;
 }
 
 /** Follows `topic` until the returned function is called. */
