@@ -1,0 +1,15 @@
+appId: app.tokuly.mobile
+name: The room the friend is in (space-room.js, together-room.js) is on the list of ルーム
+---
+# The friend is inside as long as they come in again; the list asks anew every half a minute.
+- repeat:
+    while:
+      notVisible: { id: "together-room" }
+    times: 8
+    commands:
+      - runScript: ../scripts/space-host.js
+      - extendedWaitUntil:
+          visible: { id: "together-room" }
+          timeout: 10000
+          optional: true
+- assertVisible: { id: "together-room" }
