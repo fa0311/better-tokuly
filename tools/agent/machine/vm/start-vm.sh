@@ -6,7 +6,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 if [ -f qemu.pid ] && kill -0 "$(cat qemu.pid)" 2>/dev/null; then echo "VM already running (pid $(cat qemu.pid))"; exit 0; fi
-FWD="hostfwd=tcp:127.0.0.1:2222-:22"
+# SSH on whatever port is free: a fixed one may be another program's here. `ssh-vm.sh` reads it.
+python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])' > ssh-port
+FWD="hostfwd=tcp:127.0.0.1:$(cat ssh-port)-:22"
 # tcp:host-guest pairs for the app; extended as the stack grows
 for p in 8080:80 8443:443 11935:1935 18888:8888 18889:8889 13000:3000 19000:9000; do FWD="$FWD,hostfwd=tcp:127.0.0.1:${p%%:*}-:${p##*:}"; done
 for p in 8443:443 4433:4433 18189:8189; do FWD="$FWD,hostfwd=udp:127.0.0.1:${p%%:*}-:${p##*:}"; done

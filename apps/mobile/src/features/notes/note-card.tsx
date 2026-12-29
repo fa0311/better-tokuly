@@ -1,6 +1,5 @@
 import { common, type notes, toMillis } from "@tokuly/api";
-import { compactAge } from "@tokuly/core/format";
-import { audienceOption, noteAudience } from "@tokuly/core/notes";
+import { noteAge as ageOf, audienceOption, noteAudience, noteSubject } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import { Pin, Repeat2 } from "lucide-react-native";
 import { memo, useState } from "react";
@@ -15,7 +14,7 @@ import { SiteCard } from "#/features/engagement/site-card";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
-import { noteSubject } from "./actions";
+
 import { BotAnswer } from "./bot-answer";
 import { useNoteTopic } from "./live";
 import { NoteMedia } from "./media";
@@ -23,20 +22,8 @@ import { NoteActions, NoteMenu } from "./note-actions";
 import { NotePoll } from "./poll";
 import { NoteRichText, openLink } from "./rich-text";
 
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
 /** "3分前" for a week, then the date (with the year once it is not this one). */
-export function noteAge(postedMs: number, nowMs = Date.now()): string {
-  if (nowMs - postedMs < WEEK_MS) return compactAge(i18n, postedMs, nowMs);
-  const posted = new Date(postedMs);
-  const sameYear = posted.getFullYear() === new Date(nowMs).getFullYear();
-  return posted.toLocaleDateString(
-    i18n.language,
-    sameYear
-      ? { month: "short", day: "numeric" }
-      : { year: "numeric", month: "short", day: "numeric" },
-  );
-}
+export const noteAge = (postedMs: number, nowMs?: number): string => ageOf(i18n, postedMs, nowMs);
 
 const openNote = (noteId: string) => router.push(`/notes/${noteId}`);
 const openProfile = (handle: string) => router.push(`/u/${handle}`);

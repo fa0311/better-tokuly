@@ -13,6 +13,7 @@ import {
   removeVideoEverywhere,
   type StudioFilter,
   videoKeys,
+  videoQueries,
 } from "@tokuly/core/video";
 import { asAccount } from "#/features/session/as-account";
 import { channelClient, videoClient } from "../data";
@@ -21,11 +22,7 @@ export { asAccount };
 
 /** The signed-in person's channels (the main one first) and how many they may have. */
 export function useMyChannels() {
-  return useQuery({
-    queryKey: videoKeys.myChannels,
-    queryFn: () => channelClient().listMyChannels({}),
-    staleTime: 60_000,
-  });
+  return useQuery(videoQueries.myChannels(channelClient));
 }
 
 /**

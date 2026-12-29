@@ -13,23 +13,24 @@ import { SubscribeButton } from "#/features/video/subscribe-button";
 import { useNow } from "#/lib/clock";
 import { ClipStrip } from "./clips";
 import { useTopSupporters } from "./data";
-import { formatMoment, LiveMark, ViewerCount } from "./parts";
+import { LiveMark, useFormatMoment, ViewerCount } from "./parts";
 
 const { StreamStatus } = live;
 
 /** When it started, ended or starts. */
 function useMoment(summary: live.StreamSummary): string | undefined {
-  const { t, i18n } = useTranslation("live");
+  const formatMoment = useFormatMoment();
+  const { t } = useTranslation("live");
   const now = useNow(30_000);
   if (summary.status === StreamStatus.LIVE && summary.startedAt)
     return t("info.startedAgo", {
       minutes: Math.max(1, Math.round((now - toMillis(summary.startedAt)) / 60_000)),
     });
   if (summary.status === StreamStatus.ENDED && summary.endedAt)
-    return t("info.endedAt", { time: formatMoment(toMillis(summary.endedAt), i18n.language) });
+    return t("info.endedAt", { time: formatMoment(toMillis(summary.endedAt)) });
   if (summary.scheduledAt)
     return t("upcoming.startsAt", {
-      time: formatMoment(toMillis(summary.scheduledAt), i18n.language),
+      time: formatMoment(toMillis(summary.scheduledAt)),
     });
   return undefined;
 }

@@ -1,4 +1,5 @@
 import type { SessionState } from "@tokuly/api";
+import { Code, ConnectError } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 
 /** The API's session, told by the test what it becomes. */
@@ -59,8 +60,8 @@ const signedIn: SessionState = {
 describe("the session store", () => {
   it("forgets the account once it was signed in and signs out, not on a start that finds nobody", () => {
     startSession();
-    // An offline start: signed out here, its session kept for later. Its drafts stay.
-    fake.become({ status: "signedOut", resumable: true });
+    // A start the server does not answer says nothing about the account: its drafts stay.
+    fake.become({ status: "unknown", unanswered: new ConnectError("away", Code.Unavailable) });
     expect(forget).not.toHaveBeenCalled();
     // The next load still knows that there is a session to ask for.
     expect(stored.has("tokuly.signedIn")).toBe(true);

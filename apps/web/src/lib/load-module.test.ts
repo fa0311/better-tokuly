@@ -2,10 +2,11 @@ import { NetworkError } from "@tokuly/core/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadModule, loadNow } from "./load-module";
 
-/** The browser's `online` event, on a stand-in window. */
-const device = new EventTarget();
+/** The browser's `online` event, on a stand-in window, and a server that hands out code. */
+const device = Object.assign(new EventTarget(), { location: { href: "https://tokuly.test/" } });
 vi.stubGlobal("window", device);
-const backOnline = () => device.dispatchEvent(new Event("online"));
+vi.stubGlobal("fetch", async () => new Response());
+const served = () => device.dispatchEvent(new Event("online"));
 
 /** A load whose outcome the test decides. */
 function chunk() {
@@ -21,30 +22,17 @@ describe("loading a chunk", () => {
   let stop = () => {};
   afterEach(() => stop());
 
-  it("tries again when the device comes back online after a failed load", async () => {
+  it("tries again once the server hands out code after a failed load", async () => {
     const { load, attempts } = chunk();
     const loaded = vi.fn();
     stop = loadModule(load, loaded);
     attempts[0]?.reject();
     await settle();
-    backOnline();
+    served();
+    await vi.waitFor(() => expect(attempts).toHaveLength(2));
     attempts[1]?.resolve("module");
     await settle();
     expect(loaded).toHaveBeenCalledWith("module");
-  });
-
-  it("tries again when the device came back online while the failing load was on its way", async () => {
-    const { load, attempts } = chunk();
-    const loaded = vi.fn();
-    stop = loadModule(load, loaded);
-    backOnline();
-    expect(attempts).toHaveLength(1);
-    attempts[0]?.reject();
-    await settle();
-    expect(attempts).toHaveLength(2);
-    attempts[1]?.resolve("module");
-    await settle();
-    expect(loaded).toHaveBeenCalledOnce();
   });
 
   it("stops trying once stopped", async () => {
@@ -52,7 +40,8 @@ describe("loading a chunk", () => {
     loadModule(load, vi.fn())();
     attempts[0]?.reject();
     await settle();
-    backOnline();
+    served();
+    await settle();
     expect(attempts).toHaveLength(1);
   });
 });

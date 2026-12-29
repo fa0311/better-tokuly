@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
-import { PartySeat, videoKeys } from "@tokuly/core/video";
+import { PartySeat, videoQueries } from "@tokuly/core/video";
 import { useEffect, useRef, useState } from "react";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
@@ -9,11 +9,7 @@ export const partyClient = () => api().service(video.WatchPartyService);
 
 /** What an invite link shows before joining: the video, who hosts, how many are in. */
 export function usePartyPreview(code: string) {
-  return useQuery({
-    queryKey: videoKeys.partyPreview(code),
-    queryFn: () => partyClient().previewParty({ code }),
-    retry: false,
-  });
+  return useQuery(videoQueries.partyPreview(partyClient, code));
 }
 
 /**

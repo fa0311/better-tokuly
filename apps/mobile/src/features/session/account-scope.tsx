@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { keepAnswered } from "@tokuly/core/chat";
 import { holdNamed } from "@tokuly/core/identity/held";
+import { rereadWhenBack } from "@tokuly/core/query";
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "#/lib/api";
 import { createQueryClient } from "#/lib/query";
@@ -25,6 +26,7 @@ export function AccountScope({ children }: { children: ReactNode }) {
       holdNamed(queryClient, schema, answer);
       keepAnswered(queryClient, answer);
     });
+    const stopRereading = rereadWhenBack(queryClient, api().reach);
     const { state } = useSessionStore.getState();
     const keeping =
       state.status === "signedIn"
@@ -33,11 +35,11 @@ export function AccountScope({ children }: { children: ReactNode }) {
             handle: state.me.user?.handle ?? "",
           })
         : null;
-    return { queryClient, keeping, stopListening };
+    return { queryClient, keeping, stopListening, stopRereading };
   });
   const [ready, setReady] = useState(!scope.keeping);
   useEffect(() => {
-    const { queryClient, keeping, stopListening } = scope;
+    const { queryClient, keeping, stopListening, stopRereading } = scope;
     let live = true;
     const show = () => live && setReady(true);
     const late = setTimeout(show, RESTORE_WAIT_MS);
@@ -46,6 +48,7 @@ export function AccountScope({ children }: { children: ReactNode }) {
       live = false;
       clearTimeout(late);
       stopListening();
+      stopRereading();
       // Before the cache is emptied: an emptied cache is not what is kept.
       keeping?.stop();
       queryClient.clear();

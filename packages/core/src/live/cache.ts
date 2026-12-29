@@ -59,6 +59,13 @@ export const liveQueries = {
     persister: journal,
   }),
 
+  /** Friends' streams (friends-only ones included): on air first, then the scheduled ones. */
+  friendStreams: (client: ClientSource<typeof live.LiveStreamService>) => ({
+    queryKey: liveKeys.friends,
+    queryFn: async () => (await client().listFriendStreams({ page: { limit: 20 } })).streams,
+    staleTime: 30_000,
+  }),
+
   /** Every stream of a channel, whatever its state, newest first. */
   channelStreams: (client: ClientSource<typeof live.LiveStreamService>, channelId: string) => ({
     queryKey: liveKeys.channelStreams(channelId, live.StreamStatus.UNSPECIFIED),

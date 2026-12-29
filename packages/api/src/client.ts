@@ -8,7 +8,9 @@ import {
   type Transport,
 } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
-import { isAccountTooYoung, isStaleToken } from "./errors.js";
+import { isAccountTooYoung, isNoAnswer, isStaleToken } from "./errors.js";
+import { AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
+import { ServerReach } from "./reach.js";
 import { type OwedSignOut, type RefreshTokenStore, Session } from "./session.js";
 import { API_VERSION, API_VERSION_HEADER } from "./version.js";
 import { VersionGate } from "./version-gate.js";
@@ -38,6 +40,9 @@ export interface ApiOptions {
   versionGate?: VersionGate;
 }
 
+/** The longest the server is waited for when it is asked whether it is there. */
+const PROBE_LIMIT_MS = 10_000;
+
 /** `schema` describes `answer`, a message of any service. */
 export type AnswerListener = (answer: Message, schema: DescMessage) => void;
 
@@ -46,6 +51,8 @@ export interface Api {
   readonly transport: Transport;
   /** Whether the server still takes this build's version of the API. */
   readonly versionGate: VersionGate;
+  /** Whether the server answers, and when it is back. */
+  readonly reach: ServerReach;
   /**
    * Tells `listener` of the answer to every call, of each message of a stream and of every event of
    * the realtime connection (`tell`), before anybody else has it: what it says of accounts, or
@@ -76,15 +83,31 @@ export function createApi(options: ApiOptions): Api {
     baseFetch(input, { ...init, credentials: "include" });
 
   const versionGate = options.versionGate ?? new VersionGate();
+  const reach: ServerReach = new ServerReach(() => {
+    // A session that could not be asked for is what is asked for then, by itself.
+    if (session.state.status === "unknown" && session.state.unanswered) return;
+    // How it ends is noticed by `common`, as of every call.
+    createClient(AuthService, bare)
+      .getAuthCapabilities({}, { timeoutMs: PROBE_LIMIT_MS })
+      .catch(() => {});
+  });
   const common: Interceptor = (next) => async (request) => {
     versionGate.check();
     request.header.set(API_VERSION_HEADER, API_VERSION);
     if (options.client === "web") request.header.set("x-tokuly-client", "web");
     const language = options.language?.();
     if (language) request.header.set("accept-language", language);
-    const notice = (error: unknown) => versionGate.notice(error);
+    const begun = reach.begin();
+    // Asked without a session: the probe itself, or a refresh.
+    const probing = !request.header.has("authorization") && request.service === AuthService;
+    const notice = (error: unknown) => {
+      versionGate.notice(error);
+      if (isNoAnswer(error)) reach.missed(begun, probing);
+      else if (!request.signal.aborted) reach.answered();
+    };
     try {
       const response = await next(request);
+      reach.answered();
       return response.stream
         ? { ...response, message: noticing(response.message, notice) }
         : response;
@@ -161,6 +184,7 @@ export function createApi(options: ApiOptions): Api {
     session,
     transport,
     versionGate,
+    reach,
     onAnswer(listener) {
       answerListeners.add(listener);
       return () => answerListeners.delete(listener);

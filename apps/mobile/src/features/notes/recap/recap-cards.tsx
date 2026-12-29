@@ -270,8 +270,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
 }
 
 /**
- * Counts up to `value` once `active`; at once when the system asks for less motion. (The web's
- * time follows its ドパガキ度, a setting the app does not have yet.)
+ * Counts up to `value` once `active`, over a time that follows the ドパガキ度 (at once when motion is off).
  */
 function useCountUp(value: number, active: boolean): number {
   const duration = 900 * useLiveliness();

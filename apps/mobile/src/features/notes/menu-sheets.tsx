@@ -1,8 +1,16 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { engagement, type notes, toMillis } from "@tokuly/api";
+import { type notes, toMillis } from "@tokuly/api";
 import { engagementKeys } from "@tokuly/core/engagement";
-import { type Audience, noteAudience, notesKeys, sameAudience } from "@tokuly/core/notes";
+import {
+  type Audience,
+  noteAudience,
+  noteQueries,
+  noteSubject,
+  notesKeys,
+  sameAudience,
+  shareTargetKey,
+} from "@tokuly/core/notes";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,7 +20,7 @@ import { UserRow } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { engagementClient, useEngagement } from "#/features/engagement/data";
-import { noteSubject, useSetVisibility } from "./actions";
+import { useSetVisibility } from "./actions";
 import { AudienceSheet } from "./audience-sheet";
 import { noteClient } from "./data";
 
@@ -107,15 +115,6 @@ export function VisibilitySheet({ note, onClose }: { note: notes.Note; onClose()
   );
 }
 
-const SHARE_TARGET_KEYS: Partial<Record<engagement.ShareTarget, string>> = {
-  [engagement.ShareTarget.LINK_COPY]: "linkCopy",
-  [engagement.ShareTarget.CHAT]: "chat",
-  [engagement.ShareTarget.EXTERNAL]: "external",
-  [engagement.ShareTarget.NOTE]: "note",
-  [engagement.ShareTarget.COMMUNITY]: "community",
-  [engagement.ShareTarget.STORY]: "story",
-};
-
 /**
  * The numbers of one of the viewer's own notes: views, likes, renotes,
  * quotes, replies, reactions, saves, collections and shares, how it was seen hour
@@ -187,7 +186,7 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
                   className="flex-row items-center justify-between rounded-xl bg-surface-2 px-3 py-2"
                 >
                   <Text className="text-sm font-bold text-ink">
-                    {t(`stats.targets.${SHARE_TARGET_KEYS[entry.target] ?? "other"}`)}
+                    {t(`stats.targets.${shareTargetKey(entry.target)}`)}
                   </Text>
                   <Text className="text-sm font-bold text-ink">{number(entry.count)}</Text>
                 </View>
@@ -200,11 +199,7 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
   );
 }
 
-const useNoteAnalytics = (noteId: string) =>
-  useQuery({
-    queryKey: notesKeys.analytics(noteId),
-    queryFn: () => noteClient().getNoteAnalytics({ noteId }),
-  });
+const useNoteAnalytics = (noteId: string) => useQuery(noteQueries.analytics(noteClient, noteId));
 
 /** Impressions by hour over the last two days, and the engagement rate. Author only. */
 function Analytics({ noteId }: { noteId: string }) {

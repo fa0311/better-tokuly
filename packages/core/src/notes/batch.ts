@@ -55,3 +55,17 @@ export async function readNoteAgain(
   });
   return gone;
 }
+
+/**
+ * The same for a card: it is hidden when the note is gone. Not read, the next push, or the next time the topic
+ * takes effect, tries again.
+ */
+export async function readCardAgain(
+  queryClient: QueryClient,
+  load: NoteLoader,
+  noteId: string,
+  hide: (noteId: string) => void,
+): Promise<void> {
+  const gone = await readNoteAgain(queryClient, load, noteId).catch(() => false);
+  if (gone) hide(noteId);
+}

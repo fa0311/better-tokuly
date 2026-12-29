@@ -3,6 +3,11 @@
 delete (Intl as { Segmenter?: unknown }).Segmenter;
 require("#/lib/intl");
 
+// The first screen a file shows loads its modules while a `findBy…` already waits for it: on a busy
+// machine longer than the library's one second. Shorter than a test may take (jest's five), so that a
+// find that fails still says what it looked for.
+require("@testing-library/react-native").configure({ asyncUtilTimeout: 4000 });
+
 // Screens are drawn on a phone, unless a test makes the window another; the preset's is a tablet's.
 const phone = { width: 411, height: 914, scale: 2.625, fontScale: 1 };
 require("react-native").Dimensions.set({ window: phone, screen: phone });

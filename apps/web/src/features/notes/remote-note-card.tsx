@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { notes, toMillis } from "@tokuly/api";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
+import { noteSubject } from "@tokuly/core/notes";
 import { BarChart3, ExternalLink, EyeOff, Flag, Globe, ImageIcon } from "lucide-react";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
@@ -10,7 +11,7 @@ import { ReportDialog } from "#/features/engagement";
 import { RemoteEmojiText } from "#/features/federation/remote-emoji-text";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { noteSubject } from "./note-actions";
+
 import { NotePoll } from "./poll";
 import { NoteRichText } from "./rich-text";
 import { noteAge, noteDateTime, useClock } from "./time";
@@ -68,9 +69,7 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
               className="shrink-0 text-sm text-ink-faint hover:underline"
               title={noteDateTime(posted, i18n.language)}
             >
-              <time dateTime={new Date(posted).toISOString()}>
-                {noteAge(posted, i18n.language)}
-              </time>
+              <time dateTime={new Date(posted).toISOString()}>{noteAge(posted)}</time>
             </a>
           </header>
           <p className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-sky/40 px-2 py-0.5 text-[11px] font-black text-ink-soft">

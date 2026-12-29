@@ -3,6 +3,7 @@ import type { common } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { answers } from "../answers";
 
+export { READ_AS_OPENED } from "./landing";
 export {
   ROOM_INVITE_REFUSALS,
   type RoomKindKey,

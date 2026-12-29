@@ -1,5 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import type { notes } from "@tokuly/api";
+import { noteSubject } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,7 +14,7 @@ import { CommentsSheet, CommentThread } from "#/features/comments";
 import { useEngagement } from "#/features/engagement/data";
 import { useMe } from "#/features/session/store";
 import { usePullRefresh } from "#/lib/pull-refresh";
-import { noteSubject } from "./actions";
+
 import { composeHref } from "./compose-href";
 import { useDeletedNotes, useQuotes, useThread } from "./data";
 import { NoteCard } from "./note-card";

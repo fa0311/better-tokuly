@@ -3,12 +3,13 @@ import type { MessageInitShape, notes } from "@tokuly/api";
 import {
   type Audience,
   addPostedNote,
+  audienceFields,
   countsBefore,
+  deleteNote,
   notesKeys,
   patchNote,
-  settleDeletedNote,
-  withConfirmed,
-  withToggle,
+  showVisibility,
+  toggleNote,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { toast } from "sonner";
@@ -25,21 +26,9 @@ import { openCompose } from "./compose-store";
 export function useLike(): (note: notes.Note) => Promise<void> {
   const queryClient = useQueryClient();
   return async (note) => {
-    const liked = !note.viewer?.liked;
-    patchNote(queryClient, note.id, (current) => withToggle(current, "like", liked));
     try {
-      const response = liked
-        ? await noteClient().likeNote({ noteId: note.id })
-        : await noteClient().unlikeNote({ noteId: note.id });
-      patchNote(queryClient, note.id, (current) =>
-        withConfirmed(current, "like", liked, response.counters),
-      );
-      void queryClient.invalidateQueries({ queryKey: notesKeys.likers(note.id) });
+      await toggleNote(queryClient, noteClient(), note, "like");
     } catch (error) {
-      // Take back only this tap: counts that moved meanwhile (other people, realtime) stay.
-      patchNote(queryClient, note.id, (current) =>
-        current.viewer?.liked === liked ? withToggle(current, "like", !liked) : current,
-      );
       toast.error(errorMessage(error, { namespace: "notes" }));
     }
   };
@@ -49,47 +38,21 @@ export function useLike(): (note: notes.Note) => Promise<void> {
 export function useRenote(): (note: notes.Note) => Promise<void> {
   const queryClient = useQueryClient();
   return async (note) => {
-    const renoted = !note.viewer?.renoted;
-    patchNote(queryClient, note.id, (current) => withToggle(current, "renote", renoted));
     try {
-      const response = renoted
-        ? await noteClient().renoteNote({ noteId: note.id })
-        : await noteClient().undoRenote({ noteId: note.id });
-      patchNote(queryClient, note.id, (current) =>
-        withConfirmed(current, "renote", renoted, response.counters),
-      );
-      void queryClient.invalidateQueries({ queryKey: notesKeys.renoters(note.id) });
+      const renoted = await toggleNote(queryClient, noteClient(), note, "renote");
       say(NOTES_ANSWERS, renoted ? "toast.renoted" : "toast.renoteUndone");
     } catch (error) {
-      patchNote(queryClient, note.id, (current) =>
-        current.viewer?.renoted === renoted ? withToggle(current, "renote", !renoted) : current,
-      );
       toast.error(errorMessage(error, { namespace: "notes" }));
     }
   };
 }
 
-/** Deletes one of the viewer's notes, of which only the ID may be at hand. It disappears from every list on screen. */
-export async function deleteNote(
-  queryClient: QueryClient,
-  noteId: string,
-  held?: notes.Note,
-): Promise<void> {
-  const note = held ?? (await loadNote(noteId));
-  const before = countsBefore(queryClient, {
-    replyToId: note?.replyTo?.noteId,
-    quoteOfId: note?.quote?.noteId,
-  });
-  await noteClient().deleteNote({ noteId });
-  markNoteDeleted(noteId);
-  if (note) settleDeletedNote(queryClient, note, before);
-}
-
+/** Deletes one of the viewer's notes; `false` when it was refused. */
 export function useDeleteNote(): (note: notes.Note) => Promise<boolean> {
   const queryClient = useQueryClient();
   return async (note) => {
     try {
-      await deleteNote(queryClient, note.id, note);
+      await deleteNote(queryClient, noteClient(), note.id, { held: note, hide: markNoteDeleted });
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
       return false;
@@ -149,24 +112,9 @@ export function useSetVisibility(): (note: notes.Note, audience: Audience) => Pr
     try {
       const response = await noteClient().setNoteVisibility({
         noteId: note.id,
-        visibility: audience.visibility,
-        circleId: audience.circleId ?? "",
-        directUserIds: audience.directUserIds ?? [],
+        ...audienceFields(audience),
       });
-      const applied = response.note;
-      patchNote(queryClient, note.id, (current) =>
-        applied
-          ? {
-              ...current,
-              visibility: applied.visibility,
-              circleId: applied.circleId,
-              directRecipients: applied.directRecipients,
-              viewer: applied.viewer,
-              // Gone when more people see it.
-              botAnswer: applied.botAnswer,
-            }
-          : current,
-      );
+      showVisibility(queryClient, response.note);
       say(NOTES_ANSWERS, "toast.visibilityChanged");
       return true;
     } catch (error) {

@@ -1,6 +1,5 @@
 import { notes } from "@tokuly/api";
-import { shortAddress } from "@tokuly/core/hosts";
-import { parseNoteText } from "@tokuly/core/notes";
+import { linkText, parseNoteText } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Image, Linking, Text, View } from "react-native";
@@ -9,13 +8,7 @@ import { targetOf } from "#/features/notifications/target";
 import { SERVER_URL } from "#/lib/config";
 
 /** Links are shown without their scheme and cut after this many characters. */
-const LINK_TEXT_MAX = 36;
 const EMOJI_SIZE = 20;
-
-function linkText(url: string): string {
-  const bare = shortAddress(url);
-  return bare.length > LINK_TEXT_MAX ? `${bare.slice(0, LINK_TEXT_MAX)}…` : bare;
-}
 
 /** A link to a screen the app has opens it; anything else goes to the system browser. */
 export function openLink(url: string): void {

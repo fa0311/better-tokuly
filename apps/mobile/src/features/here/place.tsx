@@ -1,12 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import type { HereSpot } from "@tokuly/core/here";
-import {
-  type FoundPlace,
-  mayNamePlace,
-  nearbyPlaces,
-  placeEmoji,
-  placeKeys,
-} from "@tokuly/core/places";
+import { FOUND, type HereSpot, placeChoices } from "@tokuly/core/here";
+import { type FoundPlace, placeQueries } from "@tokuly/core/places";
 import { MapPinned } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -20,12 +14,6 @@ import { isRecent, placeClient, useDevicePosition } from "#/features/places/data
 import { PickPlaceSheet } from "#/features/places/place-finder";
 import { useMe } from "#/features/session/store";
 import { useTheme } from "#/lib/theme";
-
-interface PlaceChoice {
-  key: string;
-  label: string;
-  spot: HereSpot;
-}
 
 /**
  * Where it is, as on the web: the spot the form was opened at, or without one where the phone is
@@ -41,72 +29,29 @@ export function useHerePlace(given: HereSpot | undefined) {
   const recent = !given && isRecent(device.data) ? device.data : undefined;
   const position = recent ? { lat: recent.lat, lng: recent.lng } : undefined;
   // Unread is quiet: only the name beside "here" is missing.
-  const area = useQuery({
-    queryKey: position ? placeKeys.reverse(position, i18n.language) : ["geo", "reverse", "none"],
-    queryFn: () => placeClient().reverseGeocode({ position, language: i18n.language }),
-    enabled: position !== undefined,
-    staleTime: 10 * 60_000,
-    retry: false,
-  });
-  const around = useQuery({
-    queryKey: placeKeys.search("", position ?? null),
-    queryFn: () => placeClient().searchPlaces({ query: "", near: position, limit: 10 }),
-    enabled: position !== undefined,
-    staleTime: 60_000,
-    retry: false,
-  });
+  const area = useQuery(placeQueries.spotName(placeClient, position, i18n.language));
+  const around = useQuery(placeQueries.around(placeClient, position));
   const areaName = area.data?.result?.name;
 
-  const choices: PlaceChoice[] = [
-    ...(found
-      ? [
-          {
-            key: "found",
-            label: `${found.emoji} ${found.name}`,
-            spot: {
-              placeId: found.placeId || undefined,
-              name: found.name,
-              lat: found.location.lat,
-              lng: found.location.lng,
-              named: found.named,
-            },
-          },
-        ]
-      : []),
-    ...(given ? [{ key: "given", label: `📍 ${given.name ?? t("here.point")}`, spot: given }] : []),
-    ...(position
-      ? [
-          {
-            key: "here",
-            label: `📍 ${areaName ? t("checkIn.hereNamed", { name: areaName }) : t("checkIn.here")}`,
-            spot: position,
-          },
-          ...nearbyPlaces(around.data?.results ?? [], position)
-            .filter(({ id }) => id !== found?.placeId)
-            .map((place) => ({
-              key: place.id,
-              label: `${placeEmoji(place)} ${place.name}`,
-              spot: {
-                placeId: place.id,
-                name: place.name,
-                lat: place.center?.lat ?? 0,
-                lng: place.center?.lng ?? 0,
-                named: mayNamePlace(place, myId),
-              },
-            })),
-        ]
-      : []),
-  ];
+  const choices = placeChoices(t, {
+    found,
+    given,
+    position,
+    areaName,
+    around: around.data?.results,
+    viewerId: myId,
+  });
+  // Until somebody chooses, the first of what does not wait for a search.
+  const current = choices.find(({ key }) => key === chosen) ?? choices[0];
   return {
     choices,
     /** The places around, for when they could not be read. */
     around,
-    // Until somebody chooses, the first of what does not wait for a search.
-    current: choices.find(({ key }) => key === chosen) ?? choices[0],
+    current,
     choose,
     take: (place: FoundPlace) => {
       setFound(place);
-      choose("found");
+      choose(FOUND);
     },
     /** The name of the area is the gazetteer's. */
     credited: Boolean(areaName),

@@ -27,7 +27,7 @@ import i18n, { createI18n, normalizeLanguage, wordsFor } from "#/lib/i18n";
 import { openOverlays, watchOverlays } from "#/lib/overlay-history";
 import { getRequestStart, type RequestStart } from "#/lib/request-start";
 import { useTranslation } from "#/lib/use-translation";
-import { startSession, useSessionStatus } from "#/stores/session";
+import { startSession, useSessionRead } from "#/stores/session";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -146,8 +146,8 @@ function RootComponent() {
   const handedOff = (Route.useLoaderData() as RequestStart | undefined)?.handedOff ?? false;
   const router = useRouter();
   // Inside the app's web screen (`#/lib/embedded`) the app shows its own loading state until the
-  // session is settled here: from then on a page, a gate before it or the sign-in draws.
-  const settled = useSessionStatus() !== "unknown";
+  // session is settled here: from then on a page, a gate before it, the sign-in or what failed draws.
+  const settled = !useSessionRead().isPending;
   useEffect(() => {
     if (settled) tellApp({ type: "ready" });
   }, [settled]);

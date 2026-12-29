@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { create, shorts, video } from "@tokuly/api";
+import { shorts } from "@tokuly/api";
 import type { ShareSurface } from "@tokuly/core/engagement";
 import { nextCursor } from "@tokuly/core/query";
 import {
@@ -19,11 +19,10 @@ import {
   removeShortEverywhere,
   SHORT_SHARE_TARGET,
   type ShortClients,
-  type Stay,
   shortKeys,
+  shortQueries,
 } from "@tokuly/core/shorts";
 import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
-import { videoKeys } from "@tokuly/core/video";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { api } from "#/lib/api";
@@ -129,33 +128,12 @@ export function useHashtag(tag: string) {
 }
 
 export function useSound(soundId: string | undefined) {
-  return useQuery({
-    queryKey: shortKeys.sound(soundId ?? ""),
-    queryFn: async () => (await discoveryClient().getSound({ soundId: soundId ?? "" })).sound,
-    enabled: Boolean(soundId),
-  });
+  return useQuery(shortQueries.sound(discoveryClient, soundId));
 }
 
 /** One short by its ID or short ID (a remix is made of it). */
 export function useShort(shortId: string | undefined) {
-  return useQuery({
-    queryKey: shortKeys.short(shortId ?? ""),
-    queryFn: async () => (await shortClient().getShort({ shortId: shortId ?? "" })).short!,
-    enabled: Boolean(shortId),
-    retry: false,
-    // One's own, still being processed or with a new cover on its way, is looked at again.
-    refetchInterval: ({ state: { data } }) =>
-      data?.status === shorts.ShortStatus.PROCESSING || data?.studio?.coverPending ? 5_000 : false,
-  });
-}
-
-/** The signed-in person's channels, default first: a short is posted to one of them. */
-export function useMyChannels() {
-  return useQuery({
-    queryKey: videoKeys.myChannels,
-    queryFn: () => api().service(video.ChannelService).listMyChannels({}),
-    staleTime: 60_000,
-  });
+  return useQuery(shortQueries.short(shortClient, shortId));
 }
 
 /** Sounds to attach to a new short, the ones in use first. */
@@ -194,26 +172,4 @@ export function useShortShareLink(short: shorts.Short): (way: ShareSurface) => P
     }));
     return response.url;
   };
-}
-
-/**
- * Hands a finished stay to the server through `feed`, the client of the
- * account that watched: taken when the stay began, so a stay that ends after
- * a switch is never reported as the next account. A lost report is a lost
- * view, not something to bother the viewer with.
- */
-export function reportStay(
-  feed: ReturnType<typeof feedClient>,
-  shortId: string,
-  source: shorts.PlaybackSource,
-  stay: Stay,
-): void {
-  if (stay.watchedMs <= 0 && stay.completions === 0) return;
-  const report = create(shorts.PlaybackReportSchema, {
-    shortId,
-    source,
-    watchedMs: BigInt(stay.watchedMs),
-    completions: stay.completions,
-  });
-  feed.reportPlayback({ reports: [report] }).catch(() => {});
 }
