@@ -14,7 +14,8 @@ export default {
     label: "サーバーのアドレス",
     submit: "このサーバーにつなぐ",
     change: "サーバーを変える · {{host}}",
-    switchNote: "いまのアカウントはこのデバイスに残るよ。このサーバーにもどると、また続けられるよ。",
+    switchNote:
+      "いまのアカウントはこのデバイスに残るよ。このサーバーにもどると、また続けられるよ。",
     invalid:
       "アドレスの形がちがうみたい。tokuly.example や https://tokuly.example のように入れてね。",
     insecure: "https のサーバーにだけつなげるよ。アドレスが https:// ではじまるか確認してね。",

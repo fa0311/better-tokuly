@@ -95,7 +95,8 @@ export default {
   UPLOAD_INCOMPLETE: "アップロードが途中で止まったよ。もう一度ためしてね",
   // accounts
   ACCOUNT_ALREADY_ACTIVE: "このアカウントはもう使用中だよ",
-  ACCOUNT_NOT_ON_DEVICE: "このアカウントはこのデバイスからログアウトしているよ。もう一度ログインしてね",
+  ACCOUNT_NOT_ON_DEVICE:
+    "このアカウントはこのデバイスからログアウトしているよ。もう一度ログインしてね",
   SWITCH_REQUIRED: "アカウントを切り替えてね",
   TOO_MANY_ACCOUNTS: "このデバイスにはこれ以上アカウントを追加できないよ",
   // admin
