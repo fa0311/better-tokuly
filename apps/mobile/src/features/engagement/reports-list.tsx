@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Row, Skeleton } from "#/components/page";
+import { EmptyState, LoadFailed, Row, RowBlock, Skeleton } from "#/components/page";
 import { openPath } from "#/features/history/open";
 import { api } from "#/lib/api";
 
@@ -76,7 +76,7 @@ export function ReportsList({ testID }: { testID?: string }) {
                 <Text className="ml-auto text-xs font-bold text-ink-faint">{date(created)}</Text>
               ) : null}
             </View>
-            <View className="rounded-2xl bg-surface-2">
+            <RowBlock card quiet>
               <Row
                 onPress={report.subjectPath ? () => openPath(report.subjectPath) : undefined}
                 leads={Boolean(report.subjectPath)}
@@ -91,7 +91,7 @@ export function ReportsList({ testID }: { testID?: string }) {
                 twoLines
                 note={t(`subjects.${subjectTypeKey(report.subject?.type)}`)}
               />
-            </View>
+            </RowBlock>
             {report.text ? (
               <Text className="text-sm leading-relaxed text-ink-soft">{report.text}</Text>
             ) : null}

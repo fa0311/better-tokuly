@@ -8,6 +8,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow } from "#/components/identity";
 import { Notice } from "#/components/notice";
+import { RowBlock } from "#/components/page";
 import { say } from "#/lib/say";
 import { NS, useJoinRequests } from "../data";
 import { StaffList } from "./list";
@@ -45,11 +46,7 @@ export function RequestsSection({ community: c }: { community: community.Communi
         {(request) => {
           const asked = respond.asked?.requestId === request.id ? respond.asked : undefined;
           return (
-            <View
-              key={request.id}
-              testID={`request-${request.user?.handle}`}
-              className="overflow-hidden rounded-card bg-surface"
-            >
+            <RowBlock card key={request.id} testID={`request-${request.user?.handle}`}>
               <UserRow
                 user={request.user}
                 detail={
@@ -57,12 +54,12 @@ export function RequestsSection({ community: c }: { community: community.Communi
                 }
               />
               {request.answers.map((answer, index) => (
-                <View key={index} className="mx-4 mt-3 gap-0.5 rounded-2xl bg-surface-2 px-3 py-2">
+                <View key={index} className="mx-4 mb-3 gap-0.5 rounded-2xl bg-surface-2 px-3 py-2">
                   <Text className="text-xs font-bold text-ink-soft">{answer.question}</Text>
                   <Text className="text-sm text-ink">{answer.answer}</Text>
                 </View>
               ))}
-              <View className="flex-row justify-end gap-2 p-4">
+              <View className="flex-row justify-end gap-2 px-4 pb-4">
                 <Button
                   testID="request-decline"
                   size="sm"
@@ -84,7 +81,7 @@ export function RequestsSection({ community: c }: { community: community.Communi
                   {t("manage.requests.approve")}
                 </Button>
               </View>
-            </View>
+            </RowBlock>
           );
         }}
       </StaffList>

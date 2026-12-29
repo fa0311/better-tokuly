@@ -424,6 +424,9 @@ arrow of a way back, the same as in the phone's header. A profile, a channel and
 no bar, the banner on top, and the way back over its corner while the page scrolls under it. Reporting anything is
 `ReportSheet` of `features/engagement`.
 
+A title longer than its room is not cut at once: it is written smaller, as far as it still reads well, in both apps.
+On the web one that is too long for that too takes a second line; the bar keeps its height.
+
 In the app the navigator draws the header of every screen. A screen that cannot use it, since the title's
 place holds more than a name (a conversation, a mini app), draws `ScreenHeader` of
 `components/screen-header.tsx`; a player has `FloatingBack` over its stage. Both hold `BackButton`, which goes
@@ -543,6 +546,9 @@ value, a notice, a number with its caption, a progress bar or a chip drawn by ha
 - **A thing is a card** when its picture is what people look for (a video, a stamp pack, a community in a
   gallery), or when it holds content or actions of its own that a line has no room for (a poll, a mission with
   its bar and its reward). A single row that stands alone on a page is a `Row` with `card`.
+- **What belongs to a row and stands under it is one block with it** (the buttons that answer a request, the reason
+  of a ban): the line to the next thing is under all of it. The app has `RowBlock` for that, since its rows draw the
+  line; the web's rows draw none.
 - **Rows that belong together stand in a `Section`**: one quiet box under a small heading. A list that is the page
   itself has its rows bare.
 - **A `Heading` has a level, never a size**: 1 the thing the page is about, 2 a block of the page, 3 a card or a

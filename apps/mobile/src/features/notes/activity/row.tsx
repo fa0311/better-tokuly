@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
-import { Row } from "#/components/page";
+import { Row, RowBlock } from "#/components/page";
 import { openPath } from "#/features/history/open";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
@@ -59,7 +59,7 @@ export function ActivityRow({
   const hidden = activity.hiddenFromOthers;
   const AudienceIcon = hidden ? Lock : audience.Icon;
   return (
-    <View className="overflow-hidden rounded-2xl bg-surface">
+    <RowBlock card>
       <Row
         testID={`activity-${activity.id}`}
         onPress={activity.path ? () => openPath(activity.path) : undefined}
@@ -87,7 +87,7 @@ export function ActivityRow({
       >
         {trailing}
       </Row>
-    </View>
+    </RowBlock>
   );
 }
 

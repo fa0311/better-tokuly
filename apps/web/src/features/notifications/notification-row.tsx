@@ -63,6 +63,7 @@ export function NotificationRow({
           )}
           leading={<NotificationFace entry={entry} />}
           name={entry.title}
+          twoLines
           title={
             <span className={cn(!entry.read && "font-black")}>
               {!entry.read && (

@@ -8,7 +8,7 @@ import { Pressable, Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { ListSkeleton, NotRead, notRead, Skeleton } from "#/components/page";
+import { ListSkeleton, NotRead, notRead, RowBlock, Skeleton } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { ReportsList } from "#/features/engagement/reports-list";
@@ -104,9 +104,10 @@ function CompactCard({ activity, count }: { activity: feed.Activity; count: numb
   const { t } = useTranslation("notes");
   const { colors } = useTheme();
   return (
-    <View
+    <RowBlock
+      card
       testID={`activity-card-${activity.id}`}
-      className="gap-2 rounded-[20px] border-2 border-line bg-surface py-2"
+      className="border-2 border-line pt-1 pb-3"
     >
       <UserRow
         user={activity.actor}
@@ -126,6 +127,6 @@ function CompactCard({ activity, count }: { activity: feed.Activity; count: numb
         </Text>
         {activity.path ? <ChevronRight size={18} color={colors["ink-faint"]} /> : null}
       </Pressable>
-    </View>
+    </RowBlock>
   );
 }

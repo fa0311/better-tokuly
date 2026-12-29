@@ -11,7 +11,7 @@ import { ConfirmDialog } from "#/components/confirm";
 import { refuseFields, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { RoleChip, UserRow } from "#/components/identity";
 import { Notice } from "#/components/notice";
-import { NotRead, Skeleton } from "#/components/page";
+import { NotRead, RowBlock, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
@@ -136,11 +136,11 @@ export function RevealSheet({
         </Heading>
         {found ? (
           <>
-            <View testID="reveal-author" className="overflow-hidden rounded-card">
+            <RowBlock card testID="reveal-author">
               <UserRow user={found.author} onOpen={onClose}>
                 <RoleChip personRole={ROLE_KEYS[found.role]} />
               </UserRow>
-            </View>
+            </RowBlock>
             {!found.role && <Text className="text-sm text-ink-soft">{t("reveal.notMember")}</Text>}
             <Notice>{t("reveal.shownOnce")}</Notice>
             <Button testID="reveal-close" block variant="secondary" onPress={onClose}>

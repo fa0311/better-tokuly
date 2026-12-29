@@ -7,7 +7,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, RowBlock, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -41,13 +41,13 @@ export function RemovedMembersScreen({ conversationId }: { conversationId: strin
       {rows.length === 0 ? (
         <EmptyState emoji="🕊️" title={t("invite.removedNone")} />
       ) : (
-        <View className="overflow-hidden rounded-card bg-surface">
+        <Section>
           {rows.map((member) => {
             const user = who(member.user);
             return (
-              <View key={personId(member.user)} className="border-b border-line">
+              <RowBlock key={personId(member.user)}>
                 <UserRow user={user} detail={dateTime(toMillis(member.removedAt))} />
-                <View className="px-4 py-3">
+                <View className="px-4 pb-3">
                   <Button
                     testID={`allow-${user && mentionNameOf(user)}`}
                     size="sm"
@@ -58,10 +58,10 @@ export function RemovedMembersScreen({ conversationId }: { conversationId: strin
                     {t("invite.allow")}
                   </Button>
                 </View>
-              </View>
+              </RowBlock>
             );
           })}
-        </View>
+        </Section>
       )}
       <LoadMore query={removed} button />
     </Page>

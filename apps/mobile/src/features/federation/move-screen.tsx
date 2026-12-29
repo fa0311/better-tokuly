@@ -22,7 +22,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { UserFace } from "#/components/identity";
-import { NotRead, Page, Row, Section } from "#/components/page";
+import { NotRead, Page, Row, RowBlock, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
@@ -336,7 +336,7 @@ function ConfirmMove({
       }
       onDone={() => say(FEDERATION_ANSWERS, "move.confirm.done")}
     >
-      <View className="rounded-2xl bg-surface-2">
+      <RowBlock card quiet>
         <Row
           leading={
             <UserFace
@@ -357,7 +357,7 @@ function ConfirmMove({
           title={target.displayName}
           note={address}
         />
-      </View>
+      </RowBlock>
       <Consequences cooldownDays={cooldownDays} />
     </OwnerSheet>
   );
