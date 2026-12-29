@@ -325,4 +325,17 @@ describe("FullScreenModal", () => {
     );
     expect(screen.queryByText("カメラ")).toBeNull();
   });
+
+  // React Native asks the parents of a modal, the screen under it, once nothing in it takes a touch.
+  it("takes a touch nothing in it took, and keeps it", async () => {
+    await render(
+      <FullScreenModal visible onClose={() => {}}>
+        <Text>カメラ</Text>
+      </FullScreenModal>,
+    );
+    let part = screen.getByText("カメラ").parent;
+    while (part && !part.props.onStartShouldSetResponder) part = part.parent;
+    expect(part?.props.onStartShouldSetResponder()).toBe(true);
+    expect(part?.props.onResponderTerminationRequest()).toBe(false);
+  });
 });
