@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -85,17 +86,20 @@ function useFreeNow() {
 export function FreeRow({
   className,
   label,
+  waiting = false,
   children,
 }: {
   className?: string;
   /** What the row is, where it holds more than who is free. */
   label?: string;
+  /** What the host has to say is not known yet: what stands after it is not shown before it. */
+  waiting?: boolean;
   children?: ReactNode;
 }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   // Unread is quiet: the row then offers to say ひま oneself, as it does while nobody is free.
-  const { now, statuses, mine, say, open, asobo, sheets } = useFreeNow();
+  const { now, board, statuses, mine, say, open, asobo, sheets } = useFreeNow();
   const quiet = !mine && statuses.length === 0 && !children;
   return (
     <section
@@ -103,7 +107,11 @@ export function FreeRow({
       className={className}
       data-testid="free-row"
     >
-      <div className="scrollbar-none -mx-4 flex h-14 items-start gap-2 overflow-x-auto px-4">
+      {/* Its height is known: only the pills wait for those before them (`data-room`), not the page. */}
+      <div
+        data-room=""
+        className="fills-down scrollbar-none -mx-4 flex h-14 items-start gap-2 overflow-x-auto px-4"
+      >
         {mine ? (
           <Link
             to="/plans/free"
@@ -142,6 +150,7 @@ export function FreeRow({
             )}
           </button>
         )}
+        {(waiting || board.paging.isLoading) && <Held />}
         {children}
         {statuses.map((status) => (
           <div

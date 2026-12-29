@@ -6,6 +6,7 @@ import { placeEmoji, placeQueries } from "@tokuly/core/places";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FieldRow, TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -92,7 +93,9 @@ export function VisitsList() {
             />
           </FieldRow>
         )}
-        {(places.data?.places.length ?? 0) > 0 && (
+        {places.isLoading ? (
+          <Held />
+        ) : (places.data?.places.length ?? 0) > 0 ? (
           <SelectField
             label={t("visits.place")}
             value={placeId}
@@ -105,7 +108,7 @@ export function VisitsList() {
               })),
             ]}
           />
-        )}
+        ) : null}
       </div>
 
       <div className="mt-4">
