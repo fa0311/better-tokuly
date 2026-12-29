@@ -1275,7 +1275,8 @@ bar with the three buttons, which Android draws on a ground of its own). `app/_l
 `FullScreenModal` for its window; a dark surface draws `<SystemBars on="dark" />` inside itself, and what it covers has
 its bars back as it goes or as another screen comes in front of it. `DarkStage` does it by itself; `bars` says which
 lie on it where a header is above it (`bottom`) or the tabs are below as well (`none`). A sheet, which the system draws,
-has the bars of its own colour. Android 11 to 14 heeds only one of two ways to say it once that way was used, so
+has the bars of its own colour. **No control lies under them**, a player's own included: a film full screen stands
+clear of the navigation bar, and so does what waits in its place (`useFilmRoom`). Android 11 to 14 heeds only one of two ways to say it once that way was used, so
 the two libraries that used the other are patched to use the same as React Native
 (`patches/react-native-keyboard-controller@*.patch`, `patches/expo-navigation-bar@*.patch`): without it a bar stays in
 the theme the app started in.
