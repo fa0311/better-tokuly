@@ -24,7 +24,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { NewButton } from "#/components/new-button";
 import { Notice } from "#/components/notice";
-import { NotRead, notRead, Row, Skeleton } from "#/components/page";
+import { NotRead, notRead, Row, Section, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Sortable, SortableGrip } from "#/components/sortable";
@@ -250,7 +250,7 @@ function ChannelSheet({
               />
             )}
           </form.AppField>
-          <View className="overflow-hidden rounded-card bg-surface-2">
+          <Section onSheet>
             <SwitchRow
               testID="channel-staff-only"
               label={t("manage.channels.staffOnly")}
@@ -268,7 +268,7 @@ function ChannelSheet({
               disabled={modeLocked}
               onChange={(next) => form.setFieldValue("anonymous", next)}
             />
-          </View>
+          </Section>
           {anonymous && <Notice>{t("anonymous.staffNote")}</Notice>}
         </SentFields>
         <FormError testID="channel-form-error">{error}</FormError>

@@ -214,14 +214,14 @@ export const PlanFields = withForm({
               </form.AppField>
               <form.AppField name="hasEnd">
                 {(field) => (
-                  <View className="overflow-hidden rounded-card bg-surface">
+                  <Section>
                     <SwitchRow
                       testID="plan-form-has-end"
                       label={t("plans:plan.form.hasEnd")}
                       value={value.hasEnd}
                       onChange={(next) => field.handleChange(next)}
                     />
-                  </View>
+                  </Section>
                 )}
               </form.AppField>
               {value.hasEnd && (
@@ -256,7 +256,7 @@ export const PlanFields = withForm({
           )}
         </Field>
 
-        <View className="overflow-hidden rounded-card bg-surface">
+        <Section>
           <SwitchRow
             testID="plan-form-online"
             label={t("plans:plan.form.online")}
@@ -264,7 +264,7 @@ export const PlanFields = withForm({
             value={value.online}
             onChange={(online) => set({ online })}
           />
-        </View>
+        </Section>
         {value.online ? (
           <form.AppField name="onlineUrl" validators={{ onChange: onlineUrlRule }}>
             {(field) => (
@@ -332,14 +332,14 @@ export const PlanFields = withForm({
               </form.AppField>
             )}
             {value.placeName.trim() !== "" && (
-              <View className="overflow-hidden rounded-card bg-surface">
+              <Section>
                 <SwitchRow
                   testID="plan-form-pinning"
                   label={t("plans:plan.form.pin")}
                   value={value.pinning}
                   onChange={(pinning) => set({ pinning })}
                 />
-              </View>
+              </Section>
             )}
             {value.placeName.trim() !== "" && value.pinning && (
               <PlanPin value={value.pin} onChange={(pin) => set({ pin })} />

@@ -305,7 +305,7 @@ function ImportCard({ item }: { item: geo.Import }) {
               {t("import.span", { from: day(item.oldestAt), to: day(item.newestAt) })}
             </Text>
           )}
-          <View className="-mx-4">
+          <Section onSheet>
             <SwitchRow
               label={t("import.share")}
               hint={t("import.shareHint")}
@@ -314,7 +314,7 @@ function ImportCard({ item }: { item: geo.Import }) {
               onChange={(on) => share.mutate(on)}
               testID="import-card-share"
             />
-          </View>
+          </Section>
           {item.suggestionCount > 0 && <ImportSuggestions importId={item.id} />}
           <View className="flex-row">
             <Button variant="ghost" size="sm" onPress={confirmUndo} testID="import-undo">

@@ -19,6 +19,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
+import { Section } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { type PictureHandle, pictureFile } from "#/components/picture-file";
 import { Sheet } from "#/components/sheet";
@@ -88,14 +89,14 @@ function ShareSheet({ card, title, onClose }: { card: Shared; title: string; onC
           />
         </View>
         {card.kind === "box" && (
-          <View className="-mx-4">
+          <Section onSheet>
             <SwitchRow
               testID="ask-share-qr"
               label={t("share.qr")}
               value={withQr}
               onChange={setWithQr}
             />
-          </View>
+          </Section>
         )}
         <Text
           testID="ask-share-url"

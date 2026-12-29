@@ -31,7 +31,7 @@ import {
 } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
-import { NotRead, notRead } from "#/components/page";
+import { NotRead, notRead, Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -241,7 +241,7 @@ export function AntennaEditor({
               />
             )}
           </form.AppField>
-          <View className="overflow-hidden rounded-card bg-surface-2">
+          <Section onSheet>
             {SWITCHES.map((name) => (
               <form.AppField key={name} name={name}>
                 {(field) => (
@@ -258,7 +258,7 @@ export function AntennaEditor({
                 )}
               </form.AppField>
             ))}
-          </View>
+          </Section>
         </SentFields>
         <form.AppForm>
           <form.SubmitButton testID="antenna-save" block>

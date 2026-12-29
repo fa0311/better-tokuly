@@ -52,7 +52,7 @@ import { FilterChip } from "#/components/choice-chips";
 import { KeyboardFormWithBar } from "#/components/keyboard";
 import { LeaveQuestion, useLeaveGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
-import { Spinner } from "#/components/page";
+import { Section, Spinner } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { type Part, Reveal } from "#/components/reveal";
 import { Field, FieldMessage } from "#/components/text-field";
@@ -614,7 +614,7 @@ export function HereScreen({ context }: { context: HereContext }) {
             made={isMade(outcome, "drop") ? t("map:drops.form.done") : undefined}
             {...status("drop", dropHasSomething ? undefined : t("here.empty"))}
           >
-            <View className="overflow-hidden rounded-2xl bg-surface-2">
+            <Section onSheet>
               <AudienceField<Whom>
                 testID="here-whom"
                 offer={DROP_FOR}
@@ -637,7 +637,7 @@ export function HereScreen({ context }: { context: HereContext }) {
                   />
                 }
               />
-            </View>
+            </Section>
             <GiftFields
               coins={giftCoins}
               shares={giftShares}

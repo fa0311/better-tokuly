@@ -60,6 +60,7 @@ export function Section({
   title,
   lead,
   action,
+  onSheet,
   children,
   testID,
 }: {
@@ -68,6 +69,8 @@ export function Section({
   lead?: string;
   /** A control beside the heading. */
   action?: ReactNode;
+  /** On a sheet or a card, whose paper is the box's own: the box is a shade darker. */
+  onSheet?: boolean;
   children: ReactNode;
   testID?: string;
 }) {
@@ -78,7 +81,7 @@ export function Section({
           {title}
         </Heading>
       )}
-      <View className="overflow-hidden rounded-card bg-surface">
+      <View className={`overflow-hidden rounded-card ${onSheet ? "bg-surface-2" : "bg-surface"}`}>
         {/* The last row's line lies outside the box. */}
         <View className="-mb-px">
           <InSection.Provider value>{children}</InSection.Provider>

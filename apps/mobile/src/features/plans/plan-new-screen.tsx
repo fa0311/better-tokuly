@@ -23,7 +23,7 @@ import { Text } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
-import { NotRead, notRead, Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { useCommunity } from "#/features/community/data";
 import { noteMade } from "#/features/engagement/next-step";
 import { useAllFriends } from "#/features/map/data";
@@ -163,13 +163,15 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
         <PlanFields form={form} withInvitees offered={offered} cover={undefined} onBusy={setBusy} />
       </form.AppForm>
       {people.data?.tellsGroup && (
-        <SwitchRow
-          testID="plan-to-group"
-          label={t("plan.start.share")}
-          hint={t("plan.start.shareHint")}
-          value={toGroup}
-          onChange={setToGroup}
-        />
+        <Section>
+          <SwitchRow
+            testID="plan-to-group"
+            label={t("plan.start.share")}
+            hint={t("plan.start.shareHint")}
+            value={toGroup}
+            onChange={setToGroup}
+          />
+        </Section>
       )}
       <form.AppForm>
         <form.Subscribe selector={(state) => Boolean(state.values.circle)}>

@@ -26,7 +26,7 @@ import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
-import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Page, Section, Spinner } from "#/components/page";
 import { SteadyText } from "#/components/steady-text";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -436,15 +436,17 @@ function MomentComposer() {
         />
 
         <View pointerEvents={busy ? "none" : "auto"} className={busy ? "opacity-50" : ""}>
-          <AudienceField
-            testID="moment-audience"
-            offer={MOMENT_FOR}
-            value={audience}
-            note={t("camera.audienceHint")}
-            onChange={(value) => {
-              if (currentPromptKey) setAudienceOverride({ promptKey: currentPromptKey, value });
-            }}
-          />
+          <Section onSheet>
+            <AudienceField
+              testID="moment-audience"
+              offer={MOMENT_FOR}
+              value={audience}
+              note={t("camera.audienceHint")}
+              onChange={(value) => {
+                if (currentPromptKey) setAudienceOverride({ promptKey: currentPromptKey, value });
+              }}
+            />
+          </Section>
         </View>
 
         {/* Its room is there before it is needed: the button pressed to share stays under the finger. */}

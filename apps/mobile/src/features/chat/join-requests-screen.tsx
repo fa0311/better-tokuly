@@ -4,10 +4,10 @@ import { chatKeys, groupInviteQueries, mentionNameOf, personId } from "@tokuly/c
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { Check, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -52,7 +52,7 @@ export function JoinRequestsScreen({ conversationId }: { conversationId: string 
     <Page testID="join-requests" refresh={() => requests.refetch()}>
       <Text className="px-1 text-sm leading-5 text-ink-soft">{t("invite.requestsLead")}</Text>
       {requests.data?.length ? (
-        <View className="overflow-hidden rounded-card bg-surface">
+        <Section>
           {requests.data.map((request) => {
             const user = who(request.user);
             const name = nameOf({ user });
@@ -88,7 +88,7 @@ export function JoinRequestsScreen({ conversationId }: { conversationId: string 
               </UserRow>
             );
           })}
-        </View>
+        </Section>
       ) : (
         <EmptyState emoji="🚪" title={t("invite.requestsNone")} />
       )}

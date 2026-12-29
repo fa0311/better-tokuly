@@ -774,7 +774,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
       ) : notRead(members) ? (
         <NotRead compact query={members} namespace="chat" />
       ) : (
-        <View testID="member-list" className="overflow-hidden rounded-card bg-surface">
+        <Section testID="member-list">
           {rows.map((member) => {
             const user = who(member.user);
             if (!user) return null;
@@ -800,7 +800,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
               />
             );
           })}
-        </View>
+        </Section>
       )}
       {visible && <LoadMore query={members} button />}
       {hasRooms(conversation) && <Asked conversation={conversation} myId={me.id} />}

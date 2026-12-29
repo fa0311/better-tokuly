@@ -18,6 +18,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
+import { Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { PlaceFinder } from "#/features/places/place-finder";
@@ -147,13 +148,15 @@ function Trip({
               label: t(`travel.${option.key}`),
             }))}
           />
-          <SwitchRow
-            testID="trip-notify"
-            label={t("trips.notify")}
-            hint={t("trips.notifyHint")}
-            value={notify}
-            onChange={setNotify}
-          />
+          <Section onSheet>
+            <SwitchRow
+              testID="trip-notify"
+              label={t("trips.notify")}
+              hint={t("trips.notifyHint")}
+              value={notify}
+              onChange={setNotify}
+            />
+          </Section>
         </>
       )}
       <Button

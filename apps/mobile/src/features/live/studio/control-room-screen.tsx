@@ -15,7 +15,7 @@ import { StatTile, StatTiles } from "#/components/facts";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useHandleOf, useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead, Section } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMyChannels } from "#/features/video/studio/data";
 import { useNow } from "#/lib/clock";
@@ -105,17 +105,19 @@ export function ControlRoomScreen({ streamId: given = "" }: { streamId?: string 
         last: last.data ?? null,
         ready: !last.isPlaceholderData,
         channels: channels.length > 1 && (
-          <SelectField
-            testID="form-channel"
-            label={t("studio.channelPicker")}
-            value={channel?.id ?? ""}
-            options={channels.map(({ summary }) => ({
-              value: summary?.id ?? "",
-              label: nameOf({ channel: summary }),
-              hint: handleOf({ channel: summary }),
-            }))}
-            onChange={setChannelId}
-          />
+          <Section>
+            <SelectField
+              testID="form-channel"
+              label={t("studio.channelPicker")}
+              value={channel?.id ?? ""}
+              options={channels.map(({ summary }) => ({
+                value: summary?.id ?? "",
+                label: nameOf({ channel: summary }),
+                hint: handleOf({ channel: summary }),
+              }))}
+              onChange={setChannelId}
+            />
+          </Section>
         ),
       }}
     />

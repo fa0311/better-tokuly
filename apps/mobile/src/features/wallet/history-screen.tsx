@@ -9,7 +9,7 @@ import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { NotRead, notRead } from "#/components/page";
+import { NotRead, notRead, Section } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useLedger } from "./data";
 import { EntryRow, EntrySheet } from "./parts";
@@ -59,11 +59,11 @@ export function HistoryScreen() {
             <Text testID="wallet-history-day" className="px-1 text-xs font-black text-ink-soft">
               {dayLabel(day.date)}
             </Text>
-            <View className="overflow-hidden rounded-card bg-surface">
+            <Section>
               {day.items.map((entry) => (
                 <EntryRow key={entry.id} entry={entry} when="time" onPress={() => setOpen(entry)} />
               ))}
-            </View>
+            </Section>
           </View>
         )}
         ListEmptyComponent={

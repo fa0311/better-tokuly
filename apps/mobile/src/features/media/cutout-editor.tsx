@@ -28,6 +28,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
+import { Section } from "#/components/page";
 import { UnsentChoices } from "#/components/sheet-text";
 import { Slider } from "#/components/slider";
 import { toast } from "#/components/toast";
@@ -267,14 +268,14 @@ export function CutoutEditor({
           />
         </View>
       </View>
-      <View className="overflow-hidden rounded-2xl bg-surface">
+      <Section>
         <SwitchRow
           testID="cutout-outline"
           label={t("editor.cutout.outline")}
           value={outline}
           onChange={(value) => change({ outline: value })}
         />
-      </View>
+      </Section>
     </View>
   );
 }

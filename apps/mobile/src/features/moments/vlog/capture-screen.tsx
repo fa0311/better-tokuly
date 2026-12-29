@@ -26,7 +26,7 @@ import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { FullScreenModal } from "#/components/full-screen-modal";
-import { NotRead, notRead, Page, Spinner } from "#/components/page";
+import { NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { useNextStep } from "#/features/engagement/next-step";
 import { CameraScreen } from "#/features/media/camera-screen";
 import type { LocalMedia } from "#/features/media/posts";
@@ -197,7 +197,7 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
                   />
                 )}
               </form.AppField>
-              <View className="overflow-hidden rounded-card bg-surface">
+              <Section>
                 <AudienceField<VlogAudienceChoice>
                   testID="vlog-audience"
                   offer={VLOG_FOR}
@@ -235,7 +235,7 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
                     )
                   }
                 />
-              </View>
+              </Section>
               <form.AppField name="adultsOnly">
                 {(field) => (
                   <field.Control>

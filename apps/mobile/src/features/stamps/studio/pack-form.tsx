@@ -25,6 +25,7 @@ import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Heading } from "#/components/block";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { NS } from "../data";
@@ -131,7 +132,7 @@ export function PackForm({
               />
             )}
           </form.AppField>
-          <View className="overflow-hidden rounded-card bg-surface-2">
+          <Section onSheet>
             <form.AppField name="paid">
               {(field) => (
                 <field.Control>
@@ -147,7 +148,7 @@ export function PackForm({
                 </field.Control>
               )}
             </form.AppField>
-          </View>
+          </Section>
           {paid && (
             <View className="gap-1.5">
               <form.AppField

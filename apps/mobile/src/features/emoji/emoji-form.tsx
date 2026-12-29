@@ -24,6 +24,7 @@ import { UploadVeil } from "#/components/being-checked";
 import { ChipsField } from "#/components/chips-field";
 import { useFieldContext, useFieldError, useFieldPlace, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { Section } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { useAddMedia } from "#/features/media/add-media";
 import type { LocalMedia } from "#/features/media/posts";
@@ -126,7 +127,7 @@ export const EmojiFields = withForm({
             />
           )}
         </form.AppField>
-        <View className="overflow-hidden rounded-2xl bg-surface">
+        <Section>
           <form.AppField name="category">
             {(field) => (
               <field.Select
@@ -163,7 +164,7 @@ export const EmojiFields = withForm({
               </field.Control>
             )}
           </form.AppField>
-        </View>
+        </Section>
         <form.AppField name="aliases">
           {(field) => (
             <field.Control>

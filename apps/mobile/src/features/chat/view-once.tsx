@@ -9,6 +9,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SwitchRow } from "#/components/form-rows";
+import { Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { PhotoViewer, VideoModal, viewerPicture } from "#/features/notes/media";
 import { currentAccount } from "#/features/session/account";
@@ -35,12 +36,14 @@ export function OnceChoice({ once, onChange }: { once: boolean; onChange(once: b
           {`${t("viewOnce.lead")}\n${t("viewOnce.caution")}`}
         </Text>
       )}
-      <SwitchRow
-        testID="once-switch"
-        label={t("viewOnce.toggle")}
-        value={once}
-        onChange={onChange}
-      />
+      <Section onSheet>
+        <SwitchRow
+          testID="once-switch"
+          label={t("viewOnce.toggle")}
+          value={once}
+          onChange={onChange}
+        />
+      </Section>
     </View>
   );
 }

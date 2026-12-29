@@ -23,7 +23,7 @@ import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead, Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { Sheet } from "#/components/sheet";
 import { Field } from "#/components/text-field";
@@ -151,13 +151,15 @@ function AlertForm({ fixed, onDone }: { fixed?: { id: string; name: string }; on
           ]}
         />
       </Field>
-      <SwitchRow
-        testID="alert-recurring"
-        label={t("safety.recurring")}
-        hint={t("safety.recurringHint")}
-        value={recurring}
-        onChange={setRecurring}
-      />
+      <Section onSheet>
+        <SwitchRow
+          testID="alert-recurring"
+          label={t("safety.recurring")}
+          hint={t("safety.recurringHint")}
+          value={recurring}
+          onChange={setRecurring}
+        />
+      </Section>
       <Button
         testID="alert-create"
         size="lg"

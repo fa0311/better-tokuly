@@ -12,6 +12,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
+import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field, FormError } from "#/components/text-field";
@@ -111,7 +112,7 @@ export function RestrictSheet({
               />
             )}
           </form.AppField>
-          <View className="overflow-hidden rounded-card bg-surface-2">
+          <Section onSheet>
             <form.AppField name="deleteMessages">
               {(field) => (
                 <field.Control>
@@ -127,7 +128,7 @@ export function RestrictSheet({
                 </field.Control>
               )}
             </form.AppField>
-          </View>
+          </Section>
         </SentFields>
         <FormError testID="restrict-error">{refused}</FormError>
         <form.AppForm>

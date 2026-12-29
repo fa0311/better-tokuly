@@ -2,9 +2,9 @@ import { live } from "@tokuly/api";
 import { boundedNumber } from "@tokuly/core/live";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
+import { Section } from "#/components/page";
 import { Field, TextField } from "#/components/text-field";
 
 const { GoalKind } = live;
@@ -47,7 +47,7 @@ function NumberField({
 }
 
 const Switches = ({ children }: { children: React.ReactNode }) => (
-  <View className="overflow-hidden rounded-card bg-surface-2">{children}</View>
+  <Section onSheet>{children}</Section>
 );
 
 /** The options of a widget, by its kind (the same as the web's configurator). */

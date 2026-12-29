@@ -4,9 +4,9 @@ import { STUDY_ROOM_FOR } from "@tokuly/core/audience/school";
 import type { RoomForm } from "@tokuly/core/school";
 import { roomCapRule, roomTitleRule, SCHOOL_NAME_MAX } from "@tokuly/core/school/rules";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { withForm } from "#/components/form";
+import { Section } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Field } from "#/components/text-field";
 import { NS } from "./data";
@@ -39,7 +39,7 @@ export const RoomFormFields = withForm({
             />
           )}
         </form.AppField>
-        <View className="overflow-hidden rounded-2xl bg-surface-2">
+        <Section onSheet>
           <AudienceField
             testID="room-audience"
             offer={STUDY_ROOM_FOR}
@@ -47,7 +47,7 @@ export const RoomFormFields = withForm({
             onChange={(next) => form.setFieldValue("audience", next)}
             note={t("rooms.audienceNote")}
           />
-        </View>
+        </Section>
         <Field label={t("timer.mode")}>
           <Tabs
             testID="room-mode"

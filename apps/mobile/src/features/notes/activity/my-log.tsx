@@ -17,7 +17,7 @@ import { Heading } from "#/components/block";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { NotRead, notRead, Spinner } from "#/components/page";
+import { NotRead, notRead, Section, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -161,29 +161,31 @@ export function LogVisibilitySheet({ visible, onClose }: { visible: boolean; onC
         {notRead(preferences) ? (
           <NotRead query={preferences} compact loading={<Spinner />} />
         ) : (
-          kinds.map((entry) => (
-            <SwitchRow
-              key={entry.kind}
-              testID={`activity-kind-${entry.kind}`}
-              label={entry.label}
-              // Several kinds can share a name (a family and its members): the kind tells them apart.
-              hint={
-                [
-                  kinds.some((other) => other.kind !== entry.kind && other.label === entry.label)
-                    ? entry.kind
-                    : "",
-                  entry.entryCount > 0
-                    ? t("activity.preferences.count", { count: entry.entryCount })
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || undefined
-              }
-              value={entry.visibleToOthers}
-              disabled={busy}
-              onChange={(next) => void change(entry.kind, next)}
-            />
-          ))
+          <Section onSheet>
+            {kinds.map((entry) => (
+              <SwitchRow
+                key={entry.kind}
+                testID={`activity-kind-${entry.kind}`}
+                label={entry.label}
+                // Several kinds can share a name (a family and its members): the kind tells them apart.
+                hint={
+                  [
+                    kinds.some((other) => other.kind !== entry.kind && other.label === entry.label)
+                      ? entry.kind
+                      : "",
+                    entry.entryCount > 0
+                      ? t("activity.preferences.count", { count: entry.entryCount })
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || undefined
+                }
+                value={entry.visibleToOthers}
+                disabled={busy}
+                onChange={(next) => void change(entry.kind, next)}
+              />
+            ))}
+          </Section>
         )}
         <Text className="rounded-2xl bg-surface-2 px-3 py-2.5 text-sm leading-relaxed text-ink-soft">
           {t("activity.preferences.note")}
