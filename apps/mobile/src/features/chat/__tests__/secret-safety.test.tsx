@@ -127,7 +127,7 @@ describe("the number in the sheet of devices", () => {
   it("says when there is none yet, and when it could not be worked out", async () => {
     mockSafety.mockResolvedValue(undefined);
     const shown = await section();
-    expect(await screen.findByTestId("safety-none")).toHaveTextContent(/aoiの端末がつながると/);
+    expect(await screen.findByTestId("safety-none")).toHaveTextContent(/aoiのデバイスがつながると/);
     expect(screen.queryByTestId("safety-scan")).toBeNull();
     await shown.unmount();
     mockSafety.mockRejectedValue(new Error("no store"));
@@ -143,7 +143,7 @@ describe("the number in the sheet of devices", () => {
     mockSafety.mockResolvedValue({ digits: "98765".repeat(12), code: "another" });
     await act(async () => put(devices({ at: 1, current: false }, "3")));
     expect(screen.getByTestId("safety-state")).toHaveTextContent(
-      "端末が変わってから、まだくらべていないよ",
+      "デバイスが変わってから、まだくらべていないよ",
     );
     expect(screen.getAllByText("98765")).toHaveLength(12);
   });
@@ -210,7 +210,7 @@ describe("scanning the other phone", () => {
     await open();
     await scan("theirs");
     expect(screen.getByText("おなじじゃなかったよ")).toBeOnTheScreen();
-    expect(screen.getByText(/端末の一覧をくらべてみてね/)).toBeOnTheScreen();
+    expect(screen.getByText(/デバイスの一覧をくらべてみてね/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("safety-again"));
     await screen.findByTestId("safety-scan-screen");
     mockCompare.mockResolvedValue({ same: "aoi" });
@@ -275,10 +275,10 @@ describe("the devices of a group's talk", () => {
       changes: [],
     });
     await show(<SecretDevicesSheet visible conversation={group} myId="me" onClose={() => {}} />);
-    expect(await screen.findByText("aoiの端末")).toBeOnTheScreen();
-    expect(screen.getAllByText(/^端末 [12]$/)).toHaveLength(2);
+    expect(await screen.findByText("aoiのデバイス")).toBeOnTheScreen();
+    expect(screen.getAllByText(/^デバイス [12]$/)).toHaveLength(2);
     // Nobody can compare with who has no device in the talk yet.
-    expect(screen.getByText("rikuの端末")).toBeOnTheScreen();
+    expect(screen.getByText("rikuのデバイス")).toBeOnTheScreen();
     expect(screen.queryByTestId("safety-open-riku")).toBeNull();
     expect(screen.queryByTestId("safety")).toBeNull();
 
@@ -286,8 +286,8 @@ describe("the devices of a group's talk", () => {
     await screen.findByTestId("safety-digits");
     expect(mockSafety).toHaveBeenCalledWith(TALK, "me", "aoi");
     expect(screen.getByText("aoiとくらべる")).toBeOnTheScreen();
-    expect(screen.queryByText("rikuの端末")).toBeNull();
+    expect(screen.queryByText("rikuのデバイス")).toBeNull();
     await fireEvent.press(screen.getByTestId("safety-back"));
-    expect(await screen.findByText("rikuの端末")).toBeOnTheScreen();
+    expect(await screen.findByText("rikuのデバイス")).toBeOnTheScreen();
   });
 });

@@ -360,7 +360,7 @@ export default {
     },
     stopFailed: {
       title: "共有を止めたことを、まだ伝えられていないよ。",
-      body: "この端末からはもう送っていないけど、ともだちにはまだ動いているように見えるかも。",
+      body: "このデバイスからはもう送っていないけど、ともだちにはまだ動いているように見えるかも。",
     },
     // The app, where it is to be had, while this device shares from the web (`LocationAppCard`).
     app: {

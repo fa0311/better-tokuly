@@ -66,7 +66,7 @@ test("a secret group is made, talked in, joined and left, and who is gone reads 
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}/);
   const conversationId = /\/chat\/([0-9a-f-]{36})/.exec(page.url())![1]!;
   await expect(page.getByTestId("conversation-title")).toHaveText(/^(Aoi、Ren|Ren、Aoi)$/);
-  await expect(page.getByTestId("secret-banner")).toContainText("メンバーの端末でだけ読めるよ");
+  await expect(page.getByTestId("secret-banner")).toContainText("メンバーのデバイスでだけ読めるよ");
   await expect(page.getByTestId("message-list")).toContainText("シークレットグループをつくったよ");
 
   const [aoiPage, renPage] = [await browserOf(browser, aoi), await browserOf(browser, ren)];
@@ -217,10 +217,10 @@ test("the devices of a group are listed by person, and a plan from it is not sen
   await openTalk(page, conversation.id);
   const theirs = await browserOf(browser, aoi);
   await openTalk(theirs, conversation.id);
-  await expect(page.getByText("Aoiの端末が増えたよ")).toBeVisible();
-  await page.getByRole("button", { name: "端末", exact: true }).click();
+  await expect(page.getByText("Aoiのデバイスが増えたよ")).toBeVisible();
+  await page.getByRole("button", { name: "デバイス", exact: true }).click();
   const of = (name: string) =>
-    page.getByTestId("secret-devices-of").filter({ hasText: `${name}の端末` });
+    page.getByTestId("secret-devices-of").filter({ hasText: `${name}のデバイス` });
   await expect(of("Aoi").getByTestId("secret-device")).toHaveCount(1);
   await expect(of("Ren")).toContainText("まだつながっていないよ");
 

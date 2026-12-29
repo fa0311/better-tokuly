@@ -29,6 +29,7 @@ the code (addresses, RPCs, enums, keys) are older and stay.
 | カウントダウン | Countdown | A day one made to count down to |
 | あと◯日 | Days to go | Everything counted down to: countdowns, exams, anniversaries |
 | 持ち物・やること | Checklist | What a plan needs |
+| デバイス | Device | What one is signed in on: a phone, a computer, a browser. Never 端末 |
 | サークル | Club | A club at school, as a kind of community; nothing in Tokuly is called so |
 
 - What merely stands on the screen one under the other is an 一覧, or is named by what is in it (視聴者, BANした人). In
@@ -702,7 +703,7 @@ nobody can see is not worth work.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
   call.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
-- **In the app a full-screen photo or video can be kept**: 端末に保存 and ほかのアプリに送る stand under the close
+- **In the app a full-screen photo or video can be kept**: デバイスに保存 and ほかのアプリに送る stand under the close
   button at the right edge, the same in every viewer (`ViewerControls`, `ViewerActions` of `features/media`; the
   subject `media` of `@tokuly/core/actions`). What came in a message or a note may be kept; of stories and moments
   only one's own; never what goes away by itself (`isPassing`: a disappearing message, a POV answer), nor what has no file (a long video only streams).

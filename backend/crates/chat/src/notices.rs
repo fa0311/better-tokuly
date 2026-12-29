@@ -358,7 +358,7 @@ pub(crate) fn answered_elsewhere(recipient: Uuid, conversation_id: Uuid, call_id
         recipient,
         conversation_id,
         call_id,
-        Localized::new("ほかの端末で応答したよ", "Answered on another device"),
+        Localized::new("ほかのデバイスで応答したよ", "Answered on another device"),
     )
 }
 

@@ -93,7 +93,7 @@ Start it with `npm run dev`.
 ### Opening it in Tokuly
 
 1. On `https://tokuly.example/developers/apps`, register an application. As 「アプリの種類」 (Kind of app) choose
-   「端末で動くアプリ」 (Runs on the device): it has no client secret, and this page has no server to keep one. The form also wants a
+   「デバイスで動くアプリ」 (Runs on the device): it has no client secret, and this page has no server to keep one. The form also wants a
    redirect URI and a permission. A mini app uses neither: `https://example.com/callback` and `identity` 「読む」 (Read) will do.
 2. On its page, under 「ミニアプリ」 (Mini app), turn on [developer mode](#developer-mode), enter the launch URL
    `http://127.0.0.1:5173/`, tick `profile`, set `plans` to 「読む」 (Read), and save.

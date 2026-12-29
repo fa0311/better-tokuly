@@ -39,7 +39,7 @@ test("the studio says why a second encoder is refused, and nothing in it moves",
     const second = await startEncoder(request, { ...streamer, accessToken: secret }, streamId);
     try {
       await expect(state).toHaveText(
-        "もうべつの配信ソフトや端末が映像を送っているから、あとからつないだほうはつながらなかったよ。",
+        "もうべつの配信ソフトやデバイスが映像を送っているから、あとからつないだほうはつながらなかったよ。",
       );
     } finally {
       second.kill();

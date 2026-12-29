@@ -43,7 +43,7 @@ test("a second account is added beside the first and the two switch back and for
   await page
     .getByTestId("device-account")
     .filter({ hasText: `@${second.handle}` })
-    .getByRole("button", { name: /この端末からログアウト/ })
+    .getByRole("button", { name: /このデバイスからログアウト/ })
     .click();
   await page.getByRole("dialog").getByRole("button", { name: "ログアウト", exact: true }).click();
   await expect(page.getByTestId("device-account")).toHaveCount(1);
@@ -71,7 +71,7 @@ test("signing out of one account offers the others on the sign-in screen", async
   // Leaving before the server has heard of the sign-out would call the request off.
   await page.waitForURL(/\/(login)?(\?.*)?$/);
   await page.goto("/login", { waitUntil: "networkidle" });
-  const offered = page.getByRole("region", { name: "この端末のアカウントで続ける" });
+  const offered = page.getByRole("region", { name: "このデバイスのアカウントで続ける" });
   await expect(offered).toContainText(`@${me.handle}`);
   await expect(offered).not.toContainText(`@${second.handle}`);
   await offered.getByRole("button", { name: new RegExp(me.handle) }).click();
@@ -181,7 +181,9 @@ test("signing every account out of a shared computer leaves none on it", async (
   await page.waitForURL((url) => url.pathname === "/");
   await page.goto("/login", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "おかえりなさい！" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "この端末のアカウントで続ける" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "このデバイスのアカウントで続ける" })).toHaveCount(
+    0,
+  );
   expect(me.handle).toBeTruthy();
 });
 

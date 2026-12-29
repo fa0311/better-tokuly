@@ -85,7 +85,7 @@ export default {
     lead: "ともだちのQRコードを枠に合わせてね！",
     refused: "これはTokulyのQRコードじゃないみたい！",
     reason: "ともだちのQRコードを読みとるのにカメラを使うよ。",
-    unsupported: "この端末ではQRコードを読みとれないよ。招待リンクを送ってもらってね！",
+    unsupported: "このデバイスではQRコードを読みとれないよ。招待リンクを送ってもらってね！",
   },
   link: {
     from: "{{name}}さんからの招待だよ！",

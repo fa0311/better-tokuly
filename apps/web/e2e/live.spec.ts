@@ -542,7 +542,7 @@ test("the control room says why a second encoder is refused, and nothing in it m
     me,
   );
   const second = await startEncoder(request, { ...me, accessToken: secret }, stream);
-  const says = "もうべつの配信ソフトや端末が映像を送っているから";
+  const says = "もうべつの配信ソフトやデバイスが映像を送っているから";
   await expect(note).toContainText(says);
   baseExpect(await places()).toEqual(before);
   await page.screenshot({ path: testInfo.outputPath("second-encoder.png") });

@@ -58,7 +58,7 @@ export default {
       totalDetail: "削除済みをのぞく {{total}} 件",
       newToday: "今日の新規",
       new7d: "7日間の新規",
-      sessions: "ログイン中の端末",
+      sessions: "ログイン中のデバイス",
       verified: "認証バッジ",
       suspended: "停止中",
       deletionScheduled: "削除予定",
@@ -294,7 +294,7 @@ export default {
       save: "保存する",
       fromReporter: "通報した人が送ったファイル",
       unverified:
-        "暗号化されたトークのファイルを、通報した人の端末が復号して送ったものだよ。トークで実際に送られたファイルと同じかどうかを、サーバーは確かめられないよ。",
+        "暗号化されたトークのファイルを、通報した人のデバイスが復号して送ったものだよ。トークで実際に送られたファイルと同じかどうかを、サーバーは確かめられないよ。",
       gone: "ファイルは残っていないよ",
       shownIn: "使われている場所",
       elsewhere: "ほかのサーバーのファイル（開くと、見たことが相手のサーバーに伝わるよ）:",
@@ -513,7 +513,7 @@ export default {
       roles: "ロール",
       created: "登録日",
       lastActive: "最終アクティブ",
-      sessions: "端末",
+      sessions: "デバイス",
     },
     facts: {
       title: "アカウント情報",
@@ -574,7 +574,7 @@ export default {
       openReplace: "停止内容を変更",
       title: "@{{handle}} さんを停止する？",
       description:
-        "すべての端末からログアウトされ、ログインできなくなるよ。理由はメールで伝わるよ。",
+        "すべてのデバイスからログアウトされ、ログインできなくなるよ。理由はメールで伝わるよ。",
       descriptionReplace: "いまの停止を、この内容で置きかえるよ。",
       timed: "期間を決める",
       permanent: "無期限（BAN）",
@@ -621,8 +621,8 @@ export default {
       },
     },
     revoke: {
-      open: "全端末からログアウトさせる",
-      title: "@{{handle}} さんを全端末からログアウトさせる？",
+      open: "全デバイスからログアウトさせる",
+      title: "@{{handle}} さんを全デバイスからログアウトさせる？",
       description:
         "いまログイン中の {{count}}台すべてでログインし直しが必要になるよ。乗っ取りが疑われるときに使ってね。",
       confirm: "ログアウトさせる",
@@ -684,7 +684,7 @@ export default {
       targetHint: "IPv6のアドレスは /64 まるごと、ドメインはサブドメインもふくむよ。",
       coversSignIn: "ログインも止める",
       coversSignInHint:
-        "ここにいる全員が、正しいパスワードでもログインできなくなるよ。いまログイン中の端末はそのまま。",
+        "ここにいる全員が、正しいパスワードでもログインできなくなるよ。いまログイン中のデバイスはそのまま。",
       duration: "ブロックする期間",
       reasonHint: "スタッフだけが見られるよ。500文字まで。",
     },
@@ -1077,7 +1077,7 @@ export default {
         verified_changed: "認証バッジを変更",
         birthdate_changed: "生年月日を修正",
         roles_changed: "ロールを変更",
-        sessions_revoked: "全端末ログアウト",
+        sessions_revoked: "全デバイスログアウト",
         viewed: "アカウントの詳細を表示",
         cases_viewed: "この人のケースの一覧を表示",
         actions_viewed: "この人への対応の履歴を表示",
