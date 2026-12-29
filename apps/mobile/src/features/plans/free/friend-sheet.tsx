@@ -12,6 +12,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
+import { Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { messageFriend } from "#/features/friends/message";
@@ -143,7 +144,7 @@ export function FreeFriendSheet({
             </Button>
           </View>
         </View>
-        <View className="overflow-hidden rounded-2xl bg-surface-2">
+        <Section onSheet>
           <SwitchRow
             testID="free-alert"
             label={t("free.alerts.toggle")}
@@ -152,7 +153,7 @@ export function FreeFriendSheet({
             disabled={!alerts.query.data || alerts.set.isPending}
             onChange={(enabled) => alerts.set.mutate({ userIds: [user.id], enabled })}
           />
-        </View>
+        </Section>
       </View>
     </Sheet>
   );

@@ -21,7 +21,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
-import { NotRead, notRead } from "#/components/page";
+import { NotRead, notRead, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FieldRow } from "#/components/text-field";
@@ -107,17 +107,19 @@ export function CollectionChooser({
         ) : named.length === 0 ? (
           <Text className="py-2 text-sm text-ink-soft">{t("bookmarks.noCollections")}</Text>
         ) : (
-          named.map((collection) => (
-            <SwitchRow
-              key={collection.id}
-              testID={`collection-${collection.id}`}
-              label={collectionName(collection)}
-              hint={String(collection.itemCount)}
-              value={collection.containsSubject}
-              disabled={busy || creating}
-              onChange={() => void toggle(collection)}
-            />
-          ))
+          <Section onSheet>
+            {named.map((collection) => (
+              <SwitchRow
+                key={collection.id}
+                testID={`collection-${collection.id}`}
+                label={collectionName(collection)}
+                hint={String(collection.itemCount)}
+                value={collection.containsSubject}
+                disabled={busy || creating}
+                onChange={() => void toggle(collection)}
+              />
+            ))}
+          </Section>
         )}
         <FieldRow>
           <View className="min-w-0 flex-1">

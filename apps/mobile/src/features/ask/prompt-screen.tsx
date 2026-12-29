@@ -31,7 +31,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
@@ -493,20 +493,22 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
             />
           )}
         </form.AppField>
-        <form.AppField name="signed">
-          {(field) => (
-            <field.Control>
-              {(on: boolean, change) => (
-                <SwitchRow
-                  testID="prompt-response-signed"
-                  label={t("askForm.signed")}
-                  value={on}
-                  onChange={change}
-                />
-              )}
-            </field.Control>
-          )}
-        </form.AppField>
+        <Section onSheet>
+          <form.AppField name="signed">
+            {(field) => (
+              <field.Control>
+                {(on: boolean, change) => (
+                  <SwitchRow
+                    testID="prompt-response-signed"
+                    label={t("askForm.signed")}
+                    value={on}
+                    onChange={change}
+                  />
+                )}
+              </field.Control>
+            )}
+          </form.AppField>
+        </Section>
       </SentFields>
       <Text className="text-xs text-ink-soft">
         {signed ? t("askForm.signedNote", { name }) : t("askForm.anonymousNote")}

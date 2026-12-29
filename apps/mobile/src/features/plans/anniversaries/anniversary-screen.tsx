@@ -327,18 +327,20 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
                 />
               </View>
               {couple && (
-                <SwitchRow
-                  testID="anniversary-profile"
-                  label={t("plans:anniv.showOnProfile")}
-                  hint={
-                    anniversary.showOnProfile && !anniversary.partnerShowsOnProfile
-                      ? t("plans:anniv.showOnProfileWaiting", { name })
-                      : t("plans:anniv.showOnProfileHint")
-                  }
-                  value={anniversary.showOnProfile}
-                  disabled={update.isPending}
-                  onChange={(showOnProfile) => update.mutate({ showOnProfile })}
-                />
+                <Section onSheet>
+                  <SwitchRow
+                    testID="anniversary-profile"
+                    label={t("plans:anniv.showOnProfile")}
+                    hint={
+                      anniversary.showOnProfile && !anniversary.partnerShowsOnProfile
+                        ? t("plans:anniv.showOnProfileWaiting", { name })
+                        : t("plans:anniv.showOnProfileHint")
+                    }
+                    value={anniversary.showOnProfile}
+                    disabled={update.isPending}
+                    onChange={(showOnProfile) => update.mutate({ showOnProfile })}
+                  />
+                </Section>
               )}
               <Text className="px-1 text-xs text-ink-faint">
                 {t("plans:anniv.sharedHint", { name })}

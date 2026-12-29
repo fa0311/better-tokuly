@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { ConfirmDialog } from "#/components/confirm";
 import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { Section } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
 import { say } from "#/lib/say";
 import { bookmarkClient, refreshBookmarks } from "./bookmarks";
@@ -106,21 +107,23 @@ export function CollectionDialog({
           />
         )}
       </form.AppField>
-      <form.AppField name="public">
-        {(field) => (
-          <field.Control>
-            {(value: boolean, change) => (
-              <SwitchRow
-                testID="collection-public"
-                label={t("bookmarks.publicLabel")}
-                hint={t("bookmarks.publicHint")}
-                value={value}
-                onChange={change}
-              />
-            )}
-          </field.Control>
-        )}
-      </form.AppField>
+      <Section onSheet>
+        <form.AppField name="public">
+          {(field) => (
+            <field.Control>
+              {(value: boolean, change) => (
+                <SwitchRow
+                  testID="collection-public"
+                  label={t("bookmarks.publicLabel")}
+                  hint={t("bookmarks.publicHint")}
+                  value={value}
+                  onChange={change}
+                />
+              )}
+            </field.Control>
+          )}
+        </form.AppField>
+      </Section>
     </ConfirmDialog>
   );
 }

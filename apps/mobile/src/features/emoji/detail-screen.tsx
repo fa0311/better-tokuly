@@ -11,7 +11,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { useNameOf } from "#/components/identity";
-import { Gone, NotRead, notRead, Page } from "#/components/page";
+import { Gone, NotRead, notRead, Page, Section } from "#/components/page";
 import { toast } from "#/components/toast";
 import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
@@ -90,7 +90,7 @@ export function DetailScreen({ name }: { name: string }) {
           />
         )}
       </View>
-      <View className="overflow-hidden rounded-card bg-surface">
+      <Section>
         {facts.map(([label, value]) => (
           <View key={label} className="flex-row gap-3 border-b border-line px-4 py-3">
             <Text className="w-28 text-sm font-bold text-ink-soft">{label}</Text>
@@ -99,7 +99,7 @@ export function DetailScreen({ name }: { name: string }) {
             </Text>
           </View>
         ))}
-      </View>
+      </Section>
     </Page>
   );
 }

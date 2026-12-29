@@ -158,7 +158,7 @@ function AddDays({ term }: { term: school.Term }) {
   return (
     <Card className="gap-3 p-4">
       <Heading>{t("overrides.add")}</Heading>
-      <View className="-mx-4">
+      <Section onSheet>
         <SelectField
           testID="day-off-kind"
           label={t("overrides.kind")}
@@ -201,7 +201,7 @@ function AddDays({ term }: { term: school.Term }) {
             ]}
           />
         )}
-      </View>
+      </Section>
       {kind === school.DayOverrideKind.WEEK_PATTERN && (
         <Field label={t("overrides.weekPattern")}>
           <ChoiceChips

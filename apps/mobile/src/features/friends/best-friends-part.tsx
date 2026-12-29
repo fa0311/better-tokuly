@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { friendQueries } from "@tokuly/core/friends";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { UserRow } from "#/components/identity";
-import { NotRead, notRead, Spinner } from "#/components/page";
+import { NotRead, notRead, Section, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { FriendRowActions } from "./actions";
 import { friendClient } from "./data";
@@ -20,14 +20,14 @@ export function BestFriendsPart() {
       ) : best.data.length === 0 ? (
         <Nothing of="bestFriends" />
       ) : (
-        <View testID="best-friends" className="overflow-hidden rounded-card bg-surface">
+        <Section testID="best-friends">
           {best.data.map((friend) => (
             <UserRow key={friend.user?.id} user={friend.user} nickname={friend.nickname}>
               {friend.favorite && <Text>⭐</Text>}
               {friend.user && <FriendRowActions friend={friend} user={friend.user} />}
             </UserRow>
           ))}
-        </View>
+        </Section>
       )}
     </>
   );

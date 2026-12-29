@@ -9,12 +9,12 @@ import {
   playlistTitleRule,
 } from "@tokuly/core/video/rules";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Heading } from "#/components/block";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { useHandleOf, useNameOf } from "#/components/identity";
+import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { useWrite } from "#/features/session/use-write";
@@ -125,7 +125,7 @@ export function PlaylistForm({
               />
             )}
           </form.AppField>
-          <View className="overflow-hidden rounded-card bg-surface-2">
+          <Section onSheet>
             <form.AppField name="visibility">
               {(field) => (
                 <field.Control>
@@ -166,7 +166,7 @@ export function PlaylistForm({
                 )}
               </form.AppField>
             )}
-          </View>
+          </Section>
         </SentFields>
         <form.AppForm>
           <form.SubmitButton testID="playlist-form-save" block>

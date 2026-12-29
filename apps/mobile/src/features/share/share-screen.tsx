@@ -186,7 +186,7 @@ export function ShareScreen() {
         ) : conversations.length === 0 ? (
           <Text className="text-sm text-ink-soft">{t("shareIn.noChats")}</Text>
         ) : (
-          <View className="overflow-hidden rounded-card bg-surface">
+          <Section>
             {conversations.map((conversation) => (
               <Pressable
                 key={conversation.id}
@@ -215,7 +215,7 @@ export function ShareScreen() {
                 )}
               </Pressable>
             ))}
-          </View>
+          </Section>
         )}
       </Section>
 

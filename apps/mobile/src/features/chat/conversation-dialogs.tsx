@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ActionSheet } from "#/components/action-sheet";
 import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
+import { Section } from "#/components/page";
 import { voice } from "#/features/voice/session";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
@@ -87,13 +88,15 @@ export function ConversationDialogs({
         loading={busy}
         onConfirm={() => void finish(actions.hide(conversation, clearHistory))}
       >
-        <SwitchRow
-          testID="hide-clear"
-          label={t("hide.clear")}
-          hint={t("hide.clearHint")}
-          value={clearHistory}
-          onChange={setClearHistory}
-        />
+        <Section onSheet>
+          <SwitchRow
+            testID="hide-clear"
+            label={t("hide.clear")}
+            hint={t("hide.clearHint")}
+            value={clearHistory}
+            onChange={setClearHistory}
+          />
+        </Section>
       </ConfirmDialog>
     );
 

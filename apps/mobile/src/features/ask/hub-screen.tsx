@@ -81,7 +81,7 @@ export function HubScreen() {
             {!isOpen && (
               <Text className="px-1 text-sm font-bold text-ink-soft">{t("hub.closedLead")}</Text>
             )}
-            <View className="-mx-4">
+            <Section onSheet>
               <SwitchRow
                 testID="ask-open"
                 label={t("hub.openSwitch")}
@@ -89,7 +89,7 @@ export function HubScreen() {
                 value={isOpen}
                 onChange={(next) => void setOpen(next)}
               />
-            </View>
+            </Section>
             {/* A closed box is not shared: nobody could ask it anything. */}
             {isOpen ? (
               <ShareBoxButton block />

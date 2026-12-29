@@ -3,9 +3,10 @@ import type { notes } from "@tokuly/api";
 import { charCount, LIST_LIMITS } from "@tokuly/core/notes";
 import { listDescriptionRule, listNameRule, NAMED_FIELD_OF_REASON } from "@tokuly/core/notes/rules";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { useSaveList } from "./actions";
@@ -77,7 +78,7 @@ export function ListEditor({
               />
             )}
           </form.AppField>
-          <View className="overflow-hidden rounded-card bg-surface-2">
+          <Section onSheet>
             <form.AppField name="public">
               {(field) => (
                 <field.Control>
@@ -93,7 +94,7 @@ export function ListEditor({
                 </field.Control>
               )}
             </form.AppField>
-          </View>
+          </Section>
         </SentFields>
         <form.AppForm>
           <form.SubmitButton testID="list-save" block>

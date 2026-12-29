@@ -11,7 +11,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { UserRow } from "#/components/identity";
-import { Gone, NotRead, notRead, Page } from "#/components/page";
+import { Gone, NotRead, notRead, Page, Section } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { useMe } from "#/features/session/store";
 import { useWrite } from "#/features/session/use-write";
@@ -147,7 +147,7 @@ function Moderators({ channel }: { channel: notes.NoteChannel }) {
       {notRead(moderators) ? (
         <NotRead query={moderators} compact namespace={NS} />
       ) : moderators.data?.length ? (
-        <View className="overflow-hidden rounded-card bg-surface">
+        <Section>
           {moderators.data.map((user) => (
             <UserRow key={user.id} testID={`moderator-${user.handle}`} user={user}>
               {channel.isOwner && (
@@ -163,7 +163,7 @@ function Moderators({ channel }: { channel: notes.NoteChannel }) {
               )}
             </UserRow>
           ))}
-        </View>
+        </Section>
       ) : (
         <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
           {t("manage.moderatorsEmpty")}

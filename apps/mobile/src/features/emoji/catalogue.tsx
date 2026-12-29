@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, NotRead, notRead, Section, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { emojiClient, syncCatalog, useCatalog } from "./catalog";
 import { NS } from "./data";
@@ -71,14 +71,16 @@ export function Catalogue() {
     </View>
   );
   const footer = catalog.emojis.some((entry) => entry.sensitive) ? (
-    <View className="mt-6 rounded-2xl bg-surface">
-      <SwitchRow
-        testID="emoji-show-sensitive"
-        label={t("browse.showSensitive")}
-        hint={t("browse.showSensitiveHint")}
-        value={showSensitive}
-        onChange={setShowSensitive}
-      />
+    <View className="mt-6">
+      <Section>
+        <SwitchRow
+          testID="emoji-show-sensitive"
+          label={t("browse.showSensitive")}
+          hint={t("browse.showSensitiveHint")}
+          value={showSensitive}
+          onChange={setShowSensitive}
+        />
+      </Section>
     </View>
   ) : undefined;
   const list = { header, footer, category };

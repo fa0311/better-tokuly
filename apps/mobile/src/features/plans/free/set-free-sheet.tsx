@@ -26,6 +26,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, submitForm, useAppForm, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { askPermission } from "#/components/permission";
 import { FormScrollView } from "#/components/reveal";
@@ -154,7 +155,7 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
             />
           )}
         </form.AppField>
-        <View className="overflow-hidden rounded-2xl bg-surface-2">
+        <Section onSheet>
           <AudienceField
             testID="free-audience"
             offer={FREE_FOR}
@@ -177,7 +178,7 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
               </>
             }
           />
-        </View>
+        </Section>
         <Disclosure
           testID="free-place"
           label={t("free.sheet.place")}
@@ -197,7 +198,7 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
                 />
               )}
             </form.AppField>
-            <View className="overflow-hidden rounded-2xl bg-surface-2">
+            <Section onSheet>
               <form.AppField name="withArea">
                 {(field) => (
                   <field.Control>
@@ -218,7 +219,7 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
                   </field.Control>
                 )}
               </form.AppField>
-            </View>
+            </Section>
           </View>
         )}
         <Text className="text-sm font-bold text-ink-soft">{t("free.sheet.when")}</Text>

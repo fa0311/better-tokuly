@@ -6,7 +6,7 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SelectField } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead, Section } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useMyChannels } from "#/features/video/studio/data";
@@ -82,13 +82,18 @@ function ReceivedTab() {
       channelId={channelId}
       header={
         channels.length > 1 && (
-          <SelectField
-            testID="gifts-channel"
-            label={t("giftHistory.channel")}
-            value={channelId}
-            onChange={setChosen}
-            options={channels.map((channel) => ({ value: channel.id, label: nameOf({ channel }) }))}
-          />
+          <Section>
+            <SelectField
+              testID="gifts-channel"
+              label={t("giftHistory.channel")}
+              value={channelId}
+              onChange={setChosen}
+              options={channels.map((channel) => ({
+                value: channel.id,
+                label: nameOf({ channel }),
+              }))}
+            />
+          </Section>
         )
       }
     />

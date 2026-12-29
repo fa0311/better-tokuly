@@ -22,6 +22,7 @@ import { Pressable, Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Heading } from "#/components/block";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { PickerSheet } from "#/components/picker-sheet";
 import { FormScrollView } from "#/components/reveal";
@@ -193,7 +194,7 @@ export function SpaceFields({
           )}
         </form.AppField>
         {ahead && (
-          <View className="overflow-hidden rounded-2xl bg-surface-2">
+          <Section onSheet>
             <AudienceField<spaces.SpaceAudience>
               testID="space-form-audience"
               offer={SPACE_FOR}
@@ -201,21 +202,23 @@ export function SpaceFields({
               onChange={(next) => form.setFieldValue("audience", next)}
               note={t("form.audienceNote")}
             />
-          </View>
+          </Section>
         )}
-        <form.AppField name="language">
-          {(field) => (
-            <field.Select<Language>
-              testID="space-form-language"
-              label={t("form.language")}
-              options={[
-                { value: "none", label: t("language.none") },
-                { value: "ja", label: t("language.ja") },
-                { value: "en", label: t("language.en") },
-              ]}
-            />
-          )}
-        </form.AppField>
+        <Section onSheet>
+          <form.AppField name="language">
+            {(field) => (
+              <field.Select<Language>
+                testID="space-form-language"
+                label={t("form.language")}
+                options={[
+                  { value: "none", label: t("language.none") },
+                  { value: "ja", label: t("language.ja") },
+                  { value: "en", label: t("language.en") },
+                ]}
+              />
+            )}
+          </form.AppField>
+        </Section>
         {!space && (
           <form.AppField name="mode">
             {(field) => (

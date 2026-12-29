@@ -11,7 +11,7 @@ import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { usePullRefresh } from "#/lib/pull-refresh";
@@ -157,16 +157,18 @@ function GroupHours({
         renderItem={({ item }) => <HourBlock hour={item} dated />}
         ListHeaderComponent={
           <View className="gap-3">
-            <SelectField
-              testID="vlog-group-choose"
-              label={t("vlog.group")}
-              value={conversationId}
-              onChange={onGroupChange}
-              options={groups.map(({ conversationId: value, name, count }) => ({
-                value,
-                label: count ? t("vlog.groupCount", { name, count }) : name,
-              }))}
-            />
+            <Section>
+              <SelectField
+                testID="vlog-group-choose"
+                label={t("vlog.group")}
+                value={conversationId}
+                onChange={onGroupChange}
+                options={groups.map(({ conversationId: value, name, count }) => ({
+                  value,
+                  label: count ? t("vlog.groupCount", { name, count }) : name,
+                }))}
+              />
+            </Section>
             <Button
               testID="vlog-play-group"
               variant="secondary"

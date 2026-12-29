@@ -27,7 +27,7 @@ import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
-import { notRead, Page } from "#/components/page";
+import { notRead, Page, Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
 import { FieldRow } from "#/components/text-field";
@@ -173,7 +173,7 @@ function Checklist({ plan }: { plan: plans.Plan }) {
         ]}
       />
 
-      <View className="overflow-hidden rounded-card bg-surface">
+      <Section>
         {items.length === 0 ? (
           <Text className="px-4 py-8 text-center text-sm font-bold text-ink-soft">
             {kind === "bring" ? t("plans:checklist.emptyBring") : t("plans:checklist.emptyTodo")}
@@ -248,7 +248,7 @@ function Checklist({ plan }: { plan: plans.Plan }) {
             );
           })
         )}
-      </View>
+      </Section>
 
       {allowed ? (
         <form.AppForm>

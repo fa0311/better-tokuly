@@ -14,6 +14,7 @@ import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
+import { Section } from "#/components/page";
 import { PeoplePicker } from "#/components/people-picker";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
@@ -218,7 +219,7 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
           />
         </View>
         <View className="gap-2">
-          <View className="overflow-hidden rounded-card bg-surface">
+          <Section>
             <AudienceField<common.Visibility>
               testID="story-audience"
               offer={STORY_FOR}
@@ -234,7 +235,7 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
                 />
               }
             />
-          </View>
+          </Section>
           {items.some(({ content }) => "thingUrl" in content) && (
             <Text testID="story-thing-audience" className="px-1 text-xs text-ink-soft">
               {t("create.thingAudience")}

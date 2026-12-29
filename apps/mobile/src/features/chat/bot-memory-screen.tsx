@@ -13,7 +13,7 @@ import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, NotRead, notRead, Page, Row, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -122,7 +122,7 @@ export function BotMemoryScreen() {
           body={on ? t("bot.memory.emptyBody") : undefined}
         />
       ) : (
-        <View className="overflow-hidden rounded-card bg-surface">
+        <Section>
           {memories.map((note) => (
             <NoteRow
               key={note.id}
@@ -132,7 +132,7 @@ export function BotMemoryScreen() {
               onDelete={() => setDeleting({ note, open: true })}
             />
           ))}
-        </View>
+        </Section>
       )}
       {dropped > 0 && (
         <Text testID="bot-memories-dropped" className="px-1 text-sm text-ink-soft">

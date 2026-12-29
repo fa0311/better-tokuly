@@ -40,7 +40,7 @@ import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/componen
 import { SelectField } from "#/components/form-rows";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field, FormError } from "#/components/text-field";
@@ -446,7 +446,7 @@ function OverlayEditor({
           />
         )}
       </form.AppField>
-      <View className="overflow-hidden rounded-card bg-surface-2">
+      <Section onSheet>
         <SelectField
           testID="overlay-preset"
           label={t("overlays.preset")}
@@ -459,7 +459,7 @@ function OverlayEditor({
               candidate.id,
           }))}
         />
-      </View>
+      </Section>
       <OverlaySettingsFields
         settings={settings}
         onChange={(next) => form.setFieldValue("touched", next)}

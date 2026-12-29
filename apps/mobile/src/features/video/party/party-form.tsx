@@ -10,7 +10,7 @@ import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, notRead } from "#/components/page";
+import { NotRead, notRead, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { SearchField } from "#/components/search-field";
 import type { FromGroup } from "#/features/create/start-together";
@@ -95,7 +95,7 @@ export function NewPartyFields({
       ) : (
         <PickVideo onPick={setPicked} />
       )}
-      <View className="overflow-hidden rounded-card bg-surface-2">
+      <Section onSheet>
         <SwitchRow
           testID="party-start-guests"
           label={t("party.allowGuests")}
@@ -104,7 +104,7 @@ export function NewPartyFields({
           disabled={starting}
           onChange={setGuests}
         />
-      </View>
+      </Section>
       <Button
         testID="party-start"
         size="lg"
