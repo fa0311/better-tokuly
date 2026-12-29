@@ -90,7 +90,10 @@ const FULL: { [K in SubjectKind]: { subject: Subjects[K]; said: Said[K] } } = {
     subject: { handle: "cats" },
     said: { viewer: MEMBER, visibility: PUBLIC, posts: true, now: NOW },
   },
-  group: { subject: { conversationId: "c1" }, said: { open: true, calls: true, full: false } },
+  group: {
+    subject: { conversationId: "c1" },
+    said: { open: true, calls: true, full: false, adds: true },
+  },
   gathering: {
     subject: { id: "g1", memberIds: ["u1", "u2"], at: HERE },
     said: { own: HERE, among: false },
@@ -589,10 +592,6 @@ describe("offers", () => {
     expect(dimmed({ today: { posted: false } })).toEqual(["moment errors:NO_PROMPT_YET"]);
     expect(dimmed({ today: { day, posted: true } })).toEqual(["moment errors:ALREADY_POSTED"]);
     expect(dimmed({ today: { day, posted: false } })).toEqual([]);
-    expect(dimmed({ hangouts: { owned: 3, most: 3 } })).toEqual([
-      "hangout errors:TOO_MANY_HANGOUTS",
-    ]);
-    expect(dimmed({ hangouts: { owned: 2, most: 3 } })).toEqual([]);
   });
 
   it("starts a plan with what the create sheet was opened on", () => {

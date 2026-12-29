@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import {
   answerSpace,
+  type HangoutRoom,
   hangoutDoor,
   onStage,
   rememberSpace,
@@ -110,14 +111,14 @@ export function createSpaceNow(
 /** Enters a hangout's voice room; everyone inside can talk, so the microphone opens. */
 export async function enterHangout(
   queryClient: QueryClient,
-  hangout: Pick<spaces.Hangout, "id" | "name" | "emoji">,
+  hangout: HangoutRoom,
 ): Promise<boolean> {
   const account = await accountFor({ kind: "hangout", id: hangout.id });
   return account
     ? voice.enter(
         hangoutDoor(hangout, {
           queryClient,
-          service: account.api.service(spaces.HangoutService),
+          service: account.api.service(spaces.GroupRoomService),
           stands: () => isActive(account),
           onFailed: fail,
         }),

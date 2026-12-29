@@ -1,4 +1,4 @@
-//! Links that invite to a room, whatever the room is: a group, a community, a hangout, a space or a study room.
+//! Links that invite to a room, whatever the room is: a group, a community, a space or a study room.
 //!
 //! A link belongs to a room of another domain and is its creator's word. This crate keeps the links and who came by them
 //! ([`links`]): their codes, ends, limits and counts, the same for every kind of room. Who may make one, whom one lets in

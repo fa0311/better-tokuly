@@ -61,7 +61,7 @@ impl Rooms for StudyRoomLinks {
         if !inside && room.member_count >= room.member_cap {
             return Err(full());
         }
-        Ok(Seen { title: room.title, emoji: String::new(), people: room.member_count, inside })
+        Ok(Seen { title: room.title, people: room.member_count, inside })
     }
 
     /// They may enter from now on; entering starts their session, which is the room's page's.

@@ -96,6 +96,12 @@ pub trait ProfileExtension: Send + Sync + 'static {
         Ok(())
     }
 
+    /// The scope an API token needs for what [`Self::enrich_profile`] adds, where the one for reading profiles is not
+    /// enough.
+    fn token_scope(&self) -> Option<&'static str> {
+        None
+    }
+
     /// Relationship and mutual-friend count between `viewer` and each user.
     /// Users missing from the map are treated as unrelated.
     async fn relationships(&self, _viewer: Uuid, _user_ids: &[Uuid]) -> AppResult<HashMap<Uuid, (Relationship, i32)>> {

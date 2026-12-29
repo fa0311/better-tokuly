@@ -9,13 +9,12 @@ use crate::model::{audience, end, leave, role};
 pub const MAX_TITLE_CHARS: usize = 80;
 pub const MAX_TAGS: usize = 5;
 pub const MAX_TAG_CHARS: usize = 30;
-pub const MAX_HANGOUT_NAME_CHARS: usize = 40;
 pub const MAX_PIN_CHARS: usize = 200;
 pub const MAX_PIN_URL_BYTES: usize = 2000;
 /// A scheduled room starts at least this far in the future.
 pub const MIN_SCHEDULE_LEAD_SECONDS: i64 = 60;
-/// The emoji of a hangout whose owner did not pick one.
-pub const DEFAULT_HANGOUT_EMOJI: &str = "🛋️";
+/// The emoji of a group's room where the group has none.
+pub const DEFAULT_GROUP_EMOJI: &str = "🛋️";
 
 // ───────────────────────────── text ─────────────────────────────
 
@@ -92,19 +91,6 @@ pub fn emoji(input: &str) -> AppResult<String> {
         "send one emoji, or a custom emoji as :shortcode:"
     );
     Ok(emoji.to_owned())
-}
-
-/// A hangout name: 1–40 characters on one line.
-pub fn hangout_name(input: &str) -> AppResult<String> {
-    let name = input.trim();
-    let length = name.chars().count();
-    ensure!(
-        (1..=MAX_HANGOUT_NAME_CHARS).contains(&length) && !has_control_chars(name),
-        invalid,
-        "INVALID_NAME",
-        "a hangout name has 1 to {MAX_HANGOUT_NAME_CHARS} characters on one line"
-    );
-    Ok(name.to_owned())
 }
 
 /// A pinned note and link. Both empty unpins.
@@ -364,14 +350,7 @@ mod tests {
         for bad in ["", "🔥🔥", "a", "ok", "猫", "1", ":Bad:", "::", ":a b:", "🔥!", " "] {
             assert_eq!(reason(emoji(bad)), "INVALID_EMOJI", "{bad:?}");
         }
-        assert!(emoji(DEFAULT_HANGOUT_EMOJI).is_ok());
-    }
-
-    #[test]
-    fn hangout_names_are_bounded() {
-        assert_eq!(hangout_name(" いつメン ").unwrap(), "いつメン");
-        assert_eq!(reason(hangout_name("")), "INVALID_NAME");
-        assert_eq!(reason(hangout_name(&"あ".repeat(41))), "INVALID_NAME");
+        assert!(emoji(DEFAULT_GROUP_EMOJI).is_ok());
     }
 
     #[test]

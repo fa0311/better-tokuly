@@ -32,7 +32,7 @@ async fn the_config_says_what_the_server_offers() {
     assert!(config.audio_enabled);
     assert_eq!((config.max_speakers, config.max_cohosts, config.max_listeners), (10, 2, 3000));
     assert_eq!((config.max_title_length, config.max_tags, config.max_schedule_days), (80, 5, 30));
-    assert_eq!((config.host_grace_seconds, config.max_hangouts, config.max_hangout_members), (180, 10, 50));
+    assert_eq!(config.host_grace_seconds, 180);
 }
 
 #[tokio::test]

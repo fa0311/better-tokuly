@@ -8,6 +8,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  createHangout,
   needsOwnOrigin,
   rpc,
   signInAs,
@@ -208,19 +209,12 @@ test("the card of a hangout says to its members that somebody is inside, in one 
     createAccount(request, "hangcarol"),
   ]);
   await Promise.all([befriend(request, alice, bob), befriend(request, alice, carol)]);
-  const HANGOUTS = "tokuly.spaces.v1.HangoutService";
-  const { hangout } = await rpc<{ hangout: { id: string } }>(
-    request,
-    `${HANGOUTS}/CreateHangout`,
-    { name: "いつもの部屋", inviteeIds: [bob.userId, carol.userId] },
-    alice,
-  );
-  await rpc(
-    request,
-    `${HANGOUTS}/RespondToHangoutInvite`,
-    { hangoutId: hangout.id, accept: true },
-    bob,
-  );
+  const GROUP_ROOMS = "tokuly.spaces.v1.GroupRoomService";
+  const hangoutId = await createHangout(request, alice, {
+    name: "いつもの部屋",
+    asked: [bob, carol],
+    joined: [bob],
+  });
   const { conversation } = await rpc<{ conversation: { id: string } }>(
     request,
     "tokuly.chat.v1.ConversationService/CreateGroup",
@@ -232,7 +226,7 @@ test("the card of a hangout says to its members that somebody is inside, in one 
     "tokuly.chat.v1.MessageService/SendMessage",
     {
       conversationId: conversation.id,
-      text: `いるよ ${origin}/hangouts/${hangout.id}`,
+      text: `いるよ ${origin}/hangouts/${hangoutId}`,
       clientId: crypto.randomUUID(),
     },
     alice,
@@ -246,15 +240,15 @@ test("the card of a hangout says to its members that somebody is inside, in one 
   const empty = await card.boundingBox();
 
   // Without a reload: somebody enters, then leaves.
-  await rpc(request, `${HANGOUTS}/JoinHangout`, { hangoutId: hangout.id }, alice);
+  await rpc(request, `${GROUP_ROOMS}/JoinGroupRoom`, { groupId: hangoutId }, alice);
   await expect(state).toHaveText("いまやってるよ");
   expect(await card.boundingBox()).toEqual(empty);
-  await rpc(request, `${HANGOUTS}/LeaveHangout`, { hangoutId: hangout.id }, alice);
+  await rpc(request, `${GROUP_ROOMS}/LeaveGroupRoom`, { groupId: hangoutId }, alice);
   await expect(state).toHaveCount(0);
   expect(await card.boundingBox()).toEqual(empty);
 
   // The page of somebody asked in is the invitation, and says nothing of who is inside: nor does the card.
-  await rpc(request, `${HANGOUTS}/JoinHangout`, { hangoutId: hangout.id }, alice);
+  await rpc(request, `${GROUP_ROOMS}/JoinGroupRoom`, { groupId: hangoutId }, alice);
   await signInAs(page, carol);
   await openConversation(page, conversation.id);
   await expect(card).toContainText("いつもの部屋");

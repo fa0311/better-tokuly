@@ -4,6 +4,10 @@
 //! [`tokuly_core::events::Event::data`]. Every event is written in the
 //! transaction that makes the change it describes.
 use serde::{Deserialize, Serialize};
+pub use tokuly_chat::events::{
+    CONVERSATION_CREATED, ConversationCreated, GROUP_ENDED, GroupEnded, INVITATION_ENDED, InvitationEnded, MEMBER_LEFT,
+    MemberLeft,
+};
 use uuid::Uuid;
 
 // ── emitted ──

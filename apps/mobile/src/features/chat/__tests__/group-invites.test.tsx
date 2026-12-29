@@ -82,7 +82,10 @@ function server(answers: Record<string, unknown> = {}, role = chat.MemberRole.OW
   return sent;
 }
 
-const show = (screenOf: ReactNode) =>
+const show = (
+  screenOf: ReactNode,
+  client = testQueryClient({ defaultOptions: { queries: { retry: false } } }),
+) =>
   render(
     <SafeAreaProvider
       initialMetrics={{
@@ -90,11 +93,7 @@ const show = (screenOf: ReactNode) =>
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider
-        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
-        {screenOf}
-      </QueryClientProvider>
+      <QueryClientProvider client={client}>{screenOf}</QueryClientProvider>
     </SafeAreaProvider>,
   );
 
@@ -244,6 +243,20 @@ describe("the page an invite opens", () => {
     await show(<GroupInviteScreen code="abc" />);
     expect(await screen.findByTestId("invitation-asked")).toBeTruthy();
     expect(screen.queryByTestId("invitation-join")).toBeNull();
+  });
+
+  it("asks what a link says each time it is opened", async () => {
+    const client = testQueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    server({ previewGroupInvite: preview });
+    const first = await show(<GroupInviteScreen code="abc" />, client);
+    expect(await screen.findByTestId("invitation-join")).toBeTruthy();
+    await first.unmount();
+    const ended = new Headers({ "x-tokuly-error": "INVITE_INVALID" });
+    server({ previewGroupInvite: new ConnectError("no", Code.NotFound, ended) });
+    await show(<GroupInviteScreen code="abc" />, client);
+    expect(await screen.findByTestId("invitation-invalid")).toBeTruthy();
   });
 
   it.each([

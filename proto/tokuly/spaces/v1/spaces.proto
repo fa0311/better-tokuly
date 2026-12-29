@@ -1,22 +1,23 @@
 syntax = "proto3";
 
-// Drop-in audio rooms and always-on hangout rooms (たまり場) on LiveKit.
+// Drop-in audio rooms and the voice rooms of groups (たまり場) on LiveKit.
 // Behaviour rules: docs/domains/spaces.md.
 //
 // Two products share this package:
 // - A **room** (`Space`, SpaceService) is a talk with a stage and an audience:
 //   a host, co-hosts and speakers talk, listeners listen, raise a hand and
 //   send emoji. It is scheduled or started on the spot, runs once and ends.
-// - A **hangout** (`Hangout`, HangoutService) is a voice room that belongs to
-//   a group of friends and never ends: it is open whenever someone is inside.
+// - A **group's room** (`GroupRoom`, GroupRoomService) is the one voice room
+//   of a group chat (たまり場): open whenever someone is inside. Who is in the
+//   group, who runs it and how it is called is tokuly.chat.v1's.
 //
 // Conventions of this package:
-// - Audio never passes through this API. JoinSpace / JoinHangout return
+// - Audio never passes through this API. JoinSpace / JoinGroupRoom return
 //   `AudioCredentials`: a LiveKit URL, room name and access token a LiveKit
 //   client SDK connects with. What the token allows follows the role
 //   (listeners can only subscribe), and a role change takes effect on the
 //   connection at once.
-// - A person is inside one room or hangout at a time: joining another leaves
+// - A person is inside one room at a time, a group's or another: joining another leaves
 //   the first.
 // - The server keeps "who is inside" true by comparing with LiveKit: someone
 //   whose app crashed disappears after a short grace period, and a room whose
@@ -42,7 +43,7 @@ import "tokuly/common/v1/options.proto";
 // "Moderator" below means the host or a co-host.
 service SpaceService {
   // What this server offers: whether audio is configured and the limits
-  // rooms and hangouts are held to. Callable without signing in.
+  // rooms are held to. Callable without signing in.
   rpc GetSpacesConfig(GetSpacesConfigRequest) returns (GetSpacesConfigResponse);
 
   // Creates a room that goes live at once, with the caller inside as host.
@@ -98,8 +99,8 @@ service SpaceService {
   // (SPACE_NOT_FOUND); BANNED_FROM_SPACE is only the answer to a ban that
   // lands while they are on their way in.
   // Errors: SPACE_NOT_FOUND, SPACE_NOT_LIVE, BANNED_FROM_SPACE, SPACE_FULL,
-  // ENTERING_ELSEWHERE (unavailable: the caller is entering another room or
-  // hangout at this very moment; try again), AUDIO_NOT_CONFIGURED,
+  // ENTERING_ELSEWHERE (unavailable: the caller is entering another room at
+  // this very moment; try again), AUDIO_NOT_CONFIGURED,
   // AUDIO_UNAVAILABLE, RATE_LIMITED.
   rpc JoinSpace(JoinSpaceRequest) returns (JoinSpaceResponse);
   // Leaves a room. A speaker returns as a listener; the host keeps the room
@@ -238,82 +239,45 @@ service SpaceService {
   // Callable without signing in.
   rpc ListPopularTags(ListPopularTagsRequest) returns (ListPopularTagsResponse);
   // Every place somebody the caller knows is in right now and the caller may
-  // enter: rooms, hangouts, study rooms, watch parties and group calls. Each
+  // enter: rooms, those of groups too, study rooms, watch parties and group calls. Each
   // domain says by its own rule which those are and who is named in them: a
-  // room by what a friend shares, a hangout and a group call to their members,
+  // room by what a friend shares, a group's room and call to its members,
   // a study room to those it lets in, a watch party to those in it or invited.
-  // The most friends first. A token is told of rooms and hangouts, and of the
-  // others with `school:read`, `video:read` and `chat:read`.
+  // The most friends first. A token is told of rooms, and of the others with
+  // `chat:read` (groups' rooms and calls), `school:read` and `video:read`.
   rpc ListTogether(ListTogetherRequest) returns (ListTogetherResponse);
 }
 
-// Always-on voice rooms of friend groups (たまり場).
+// The voice room every group has (たまり場; tokuly.chat.v1.Conversation of kind
+// GROUP). It never rings.
 //
-// Every RPC needs a signed-in caller and answers HANGOUT_NOT_FOUND for a
-// hangout the caller neither belongs nor is invited to.
-service HangoutService {
-  // Creates a hangout owned by the caller and invites `invitee_ids` to it.
-  // Errors: INVALID_NAME, INVALID_EMOJI, TOO_MANY_HANGOUTS, NOT_FRIENDS,
-  // HANGOUT_FULL, RATE_LIMITED.
-  rpc CreateHangout(CreateHangoutRequest) returns (CreateHangoutResponse);
-  // Renames a hangout, changes its emoji or who may invite. Owner only.
-  // Errors: HANGOUT_NOT_FOUND, NOT_OWNER, INVALID_NAME, INVALID_EMOJI,
+// Every RPC needs a signed-in caller and answers CONVERSATION_NOT_FOUND for a group
+// the caller is not in. Whether they are is asked of the group each time.
+service GroupRoomService {
+  // The voice room of a group, with who is inside. Somebody who was asked into
+  // the group and has not answered may look, too.
+  // Errors: CONVERSATION_NOT_FOUND.
+  rpc GetGroupRoom(GetGroupRoomRequest) returns (GetGroupRoomResponse);
+  // The rooms of the caller's groups: open ones first, then the most recently
+  // used.
+  rpc ListGroupRooms(ListGroupRoomsRequest) returns (ListGroupRoomsResponse);
+  // Enters the room and returns the credentials to connect; everyone inside can
+  // talk. The other members see the caller inside at once, and friends among
+  // them are notified when the caller is the first one in. Joining again returns
+  // fresh credentials.
+  // Errors: CONVERSATION_NOT_FOUND, GROUP_ROOM_CLOSED (a moderator closed it),
+  // ENTERING_ELSEWHERE (unavailable: the caller is entering another room at this
+  // very moment; try again), AUDIO_NOT_CONFIGURED, AUDIO_UNAVAILABLE,
   // RATE_LIMITED.
-  rpc UpdateHangout(UpdateHangoutRequest) returns (UpdateHangoutResponse);
-  // Closes a hangout for good; anyone inside is disconnected. Owner only.
-  // People who belonged to it can still report it for a while.
-  // Errors: HANGOUT_NOT_FOUND, NOT_OWNER.
-  rpc DeleteHangout(DeleteHangoutRequest) returns (DeleteHangoutResponse);
-  // One hangout with its members and who is inside right now.
-  // Errors: HANGOUT_NOT_FOUND.
-  rpc GetHangout(GetHangoutRequest) returns (GetHangoutResponse);
-  // The caller's hangouts — open ones first, then the most recently used —
-  // each with who is inside right now, and the invitations waiting for an
-  // answer.
-  rpc ListHangouts(ListHangoutsRequest) returns (ListHangoutsResponse);
-  // Invites friends of the caller. The owner always may; members when the
-  // hangout allows it. People who are already part of it, or in a block
-  // with the owner, are skipped without a word. Someone the caller keeps
-  // inviting is told only the first few times a day.
-  // Errors: HANGOUT_NOT_FOUND, INVITES_NOT_ALLOWED, NOT_FRIENDS (someone is
-  // not the caller's friend), TOO_MANY_INVITES (more than 50 at a time),
-  // HANGOUT_FULL, RATE_LIMITED.
-  rpc InviteToHangout(InviteToHangoutRequest) returns (InviteToHangoutResponse);
-  // Accepts or declines an invitation.
-  // Errors: HANGOUT_NOT_FOUND, NO_INVITATION, HANGOUT_FULL,
-  // TOO_MANY_HANGOUTS (the caller belongs to too many).
-  rpc RespondToHangoutInvite(RespondToHangoutInviteRequest) returns (RespondToHangoutInviteResponse);
-  // Removes a member, or takes an invitation back. The owner may remove
-  // anyone; a member may take back an invitation they sent.
-  // Errors: HANGOUT_NOT_FOUND, NOT_OWNER, TARGET_NOT_A_MEMBER,
-  // INVALID_USER (the owner themselves).
-  rpc RemoveHangoutMember(RemoveHangoutMemberRequest) returns (RemoveHangoutMemberResponse);
-  // Stops being a member. The owner hands the hangout over first
-  // (TransferHangout) or deletes it.
-  // Errors: HANGOUT_NOT_FOUND, OWNER_CANNOT_QUIT.
-  rpc QuitHangout(QuitHangoutRequest) returns (QuitHangoutResponse);
-  // Makes another member the owner. Owner only.
-  // Errors: HANGOUT_NOT_FOUND, NOT_OWNER, TARGET_NOT_A_MEMBER, INVALID_USER,
-  // TOO_MANY_HANGOUTS (the new owner owns too many).
-  rpc TransferHangout(TransferHangoutRequest) returns (TransferHangoutResponse);
-  // Silences (or restores) the caller's "someone is in the hangout"
-  // notifications for one hangout.
-  // Errors: HANGOUT_NOT_FOUND.
-  rpc SetHangoutMuted(SetHangoutMutedRequest) returns (SetHangoutMutedResponse);
-
-  // Enters the hangout's voice room and returns the credentials to
-  // connect; everyone inside can talk. The other members see the caller
-  // inside at once, and friends among them are notified when the caller is
-  // the first one in. Joining again returns fresh credentials. Members only.
-  // Errors: HANGOUT_NOT_FOUND, NOT_A_MEMBER (invited, not yet accepted),
-  // ENTERING_ELSEWHERE (unavailable: the caller is entering another room or
-  // hangout at this very moment; try again), AUDIO_NOT_CONFIGURED,
-  // AUDIO_UNAVAILABLE, RATE_LIMITED.
-  rpc JoinHangout(JoinHangoutRequest) returns (JoinHangoutResponse);
-  // Leaves the voice room; the membership stays. Leaving when not inside
+  rpc JoinGroupRoom(JoinGroupRoomRequest) returns (JoinGroupRoomResponse);
+  // Leaves the voice; the caller stays in the group. Leaving when not inside
   // succeeds.
-  // Errors: HANGOUT_NOT_FOUND.
-  rpc LeaveHangout(LeaveHangoutRequest) returns (LeaveHangoutResponse);
+  // Errors: CONVERSATION_NOT_FOUND.
+  rpc LeaveGroupRoom(LeaveGroupRoomRequest) returns (LeaveGroupRoomResponse);
+  // Silences (or restores) the caller's "someone is inside" notifications of one
+  // room. The group's messages have a mute of their own.
+  // Errors: CONVERSATION_NOT_FOUND.
+  rpc SetGroupRoomMuted(SetGroupRoomMutedRequest) returns (SetGroupRoomMutedResponse);
 }
 
 // ───────────────────────────── rooms ─────────────────────────────
@@ -500,7 +464,7 @@ message GetSpacesConfigRequest {}
 // Limits of this server.
 message SpacesConfig {
   // False when the server runs without LiveKit: rooms cannot go live and
-  // nobody can enter a hangout.
+  // nobody can enter a group's.
   bool audio_enabled = 1;
   // Seats on stage, the host's included.
   int32 max_speakers = 2;
@@ -514,9 +478,8 @@ message SpacesConfig {
   // How long a room waits for its host before it is handed to a co-host
   // or ended.
   int32 host_grace_seconds = 8;
-  // Hangouts one person may own.
-  int32 max_hangouts = 9;
-  int32 max_hangout_members = 10;
+  reserved 9, 10;
+  reserved "max_hangouts", "max_hangout_members";
 }
 
 message GetSpacesConfigResponse {
@@ -916,6 +879,7 @@ enum TogetherKind {
   TOGETHER_KIND_UNSPECIFIED = 0;
   // An audio room.
   TOGETHER_KIND_ROOM = 1;
+  // The voice room of a group (たまり場).
   TOGETHER_KIND_HANGOUT = 2;
   // A study room.
   TOGETHER_KIND_STUDY = 3;
@@ -928,8 +892,8 @@ enum TogetherKind {
 // Somebody inside a place.
 message TogetherPerson {
   tokuly.common.v1.UserSummary user = 1;
-  // A friend of the caller; in a hangout, a study room, a party or a group's
-  // call there may be others.
+  // A friend of the caller; in a group's room or call, a study room or a party
+  // there may be others.
   bool friend = 2;
   // Since when, as far as the caller is told.
   google.protobuf.Timestamp since = 3;
@@ -938,12 +902,13 @@ message TogetherPerson {
 // A place somebody is in right now.
 message TogetherPlace {
   TogetherKind kind = 1;
-  // The ID of the room, hangout, study room, party or call.
+  // The ID of the room, the group whose voice room it is, the study room, party
+  // or call.
   string id = 2;
-  // The room's title, the hangout's or the group's name, the video of the
+  // The room's title, the group's name, the video of the
   // party. Empty when it has none the caller may see.
   string title = 3;
-  // The hangout's emoji; empty for the others.
+  // The emoji of the group whose voice room it is; empty for the others.
   string emoji = 4;
   // Where it opens in the web app, e.g. `/spaces/<id>`.
   string path = 5;
@@ -960,180 +925,86 @@ message ListTogetherResponse {
   repeated TogetherPlace places = 1;
 }
 
-// ───────────────────────────── hangouts ─────────────────────────────
+// ───────────────────────────── group rooms ─────────────────────────────
 
-enum HangoutMemberState {
-  HANGOUT_MEMBER_STATE_UNSPECIFIED = 0;
-  // Invited; has not answered yet.
-  HANGOUT_MEMBER_STATE_INVITED = 1;
-  HANGOUT_MEMBER_STATE_MEMBER = 2;
-}
-
-// A persistent voice room of a friend group.
-message Hangout {
-  string id = 1;
-  // 1–40 characters.
+// The voice room of a group.
+message GroupRoom {
+  // The group: tokuly.chat.v1.Conversation.id.
+  string group_id = 1;
+  // The group's name, icon, emoji and size, as its members know it now.
   string name = 2;
-  // One emoji standing in for an icon.
-  string emoji = 3;
-  tokuly.common.v1.UserSummary owner = 4;
-  // Members may invite their friends too; otherwise only the owner.
-  bool members_can_invite = 5;
-  // Members, the owner included; invitations are not counted.
-  int32 member_count = 6;
-  // People in the voice room right now. The hangout is "open" when > 0.
-  int32 inside_count = 7;
-  // Members first (those inside leading), then open invitations. Invitees
-  // only see the members.
-  repeated HangoutMember members = 8;
+  tokuly.common.v1.Image icon = 3;
+  string emoji = 4;
+  int32 member_count = 5;
+  // Who is inside right now, whoever came first leading. The room is "open"
+  // when there is anybody.
+  repeated GroupRoomPerson inside = 6;
   // The last time somebody was inside.
-  google.protobuf.Timestamp last_active_at = 9;
-  google.protobuf.Timestamp created_at = 10;
-  // The caller's own relation to the hangout. Unset in realtime pushes.
-  HangoutViewer viewer = 11;
+  google.protobuf.Timestamp last_active_at = 7;
+  // A moderator closed it: nobody can enter. The group stays as it is.
+  bool closed = 8;
+  // The caller silenced "someone is inside". Unset in realtime pushes.
+  bool muted = 9;
 }
 
-message HangoutMember {
+message GroupRoomPerson {
   tokuly.common.v1.UserSummary user = 1;
-  HangoutMemberState state = 2;
-  bool owner = 3;
-  // In the voice room right now.
-  bool inside = 4;
-  google.protobuf.Timestamp inside_since = 5;
-  // Who invited them; empty for the owner.
-  string invited_by_id = 6;
-  // When they became a member (or were invited).
-  google.protobuf.Timestamp joined_at = 7;
+  google.protobuf.Timestamp since = 2;
 }
 
-// The caller's relation to a hangout.
-message HangoutViewer {
-  HangoutMemberState state = 1;
-  bool owner = 2;
-  bool inside = 3;
-  // "Someone is in the hangout" notifications are silenced.
-  bool muted = 4;
-  // The caller may invite friends.
-  bool can_invite = 5;
+message GetGroupRoomRequest {
+  string group_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
 }
 
-message CreateHangoutRequest {
-  // 1–40 characters.
-  string name = 1;
-  // One emoji; empty picks the default.
-  string emoji = 2;
-  bool members_can_invite = 3;
-  // Friends to invite right away.
-  repeated string invitee_ids = 4;
+message GetGroupRoomResponse {
+  GroupRoom room = 1;
 }
 
-message CreateHangoutResponse {
-  Hangout hangout = 1;
+message ListGroupRoomsRequest {
+  // Default 50, at most 100.
+  tokuly.common.v1.PageRequest page = 1;
 }
 
-message UpdateHangoutRequest {
-  string hangout_id = 1;
-  optional string name = 2;
-  optional string emoji = 3;
-  optional bool members_can_invite = 4;
+message ListGroupRoomsResponse {
+  repeated GroupRoom rooms = 1;
+  tokuly.common.v1.PageInfo page = 2;
 }
 
-message UpdateHangoutResponse {
-  Hangout hangout = 1;
+message JoinGroupRoomRequest {
+  string group_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
 }
 
-message DeleteHangoutRequest {
-  string hangout_id = 1;
-}
-
-message DeleteHangoutResponse {}
-
-message GetHangoutRequest {
-  string hangout_id = 1;
-}
-
-message GetHangoutResponse {
-  Hangout hangout = 1;
-}
-
-message ListHangoutsRequest {}
-
-message ListHangoutsResponse {
-  // Hangouts the caller is a member of.
-  repeated Hangout hangouts = 1;
-  // Hangouts the caller is invited to and has not answered.
-  repeated Hangout invitations = 2;
-}
-
-message InviteToHangoutRequest {
-  string hangout_id = 1;
-  // Up to 50 friends of the caller per call.
-  repeated string user_ids = 2;
-}
-
-message InviteToHangoutResponse {
-  Hangout hangout = 1;
-  // How many new invitations went out.
-  int32 invited_count = 2;
-}
-
-message RespondToHangoutInviteRequest {
-  string hangout_id = 1;
-  bool accept = 2;
-}
-
-message RespondToHangoutInviteResponse {
-  // Set when the invitation was accepted.
-  Hangout hangout = 1;
-}
-
-message RemoveHangoutMemberRequest {
-  string hangout_id = 1;
-  string user_id = 2;
-}
-
-message RemoveHangoutMemberResponse {
-  Hangout hangout = 1;
-}
-
-message QuitHangoutRequest {
-  string hangout_id = 1;
-}
-
-message QuitHangoutResponse {}
-
-message TransferHangoutRequest {
-  string hangout_id = 1;
-  string user_id = 2;
-}
-
-message TransferHangoutResponse {
-  Hangout hangout = 1;
-}
-
-message SetHangoutMutedRequest {
-  string hangout_id = 1;
-  bool muted = 2;
-}
-
-message SetHangoutMutedResponse {
-  Hangout hangout = 1;
-}
-
-message JoinHangoutRequest {
-  string hangout_id = 1;
-}
-
-message JoinHangoutResponse {
-  Hangout hangout = 1;
+message JoinGroupRoomResponse {
+  GroupRoom room = 1;
   AudioCredentials credentials = 2;
 }
 
-message LeaveHangoutRequest {
-  string hangout_id = 1;
+message LeaveGroupRoomRequest {
+  string group_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
 }
 
-message LeaveHangoutResponse {}
+message LeaveGroupRoomResponse {}
+
+message SetGroupRoomMutedRequest {
+  string group_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  bool muted = 2;
+}
+
+message SetGroupRoomMutedResponse {
+  GroupRoom room = 1;
+}
 
 // ───────────────────────────── realtime ─────────────────────────────
 
@@ -1141,9 +1012,11 @@ message LeaveHangoutResponse {}
 //
 // Events about a room go to the topic `space:<space id>`, which may be
 // followed by anyone who may see the room (public rooms: anyone, signed in
-// or not). Events about one person, and everything about hangouts, go to
+// or not). Events about one person, and everything about a group's room, go to
 // the users concerned.
 message SpacesEvent {
+  reserved 9 to 12;
+  reserved "hangout_updated", "hangout_removed", "hangout_presence", "hangout_invitation";
   oneof event {
     // Topic: the room started, ended, was handed over, or its title, tags,
     // audience, schedule or pin changed.
@@ -1169,15 +1042,11 @@ message SpacesEvent {
     StageInvitation stage_invitation = 7;
     // User: they were invited to a room.
     SpaceInvitation space_invitation = 8;
-    // Members and invitees: the hangout or its members changed.
-    HangoutUpdated hangout_updated = 9;
-    // Members and invitees: the hangout is gone, or they are no longer part
-    // of it.
-    HangoutRemoved hangout_removed = 10;
-    // Members: someone entered or left the voice room.
-    HangoutPresence hangout_presence = 11;
-    // User: they were invited to a hangout.
-    HangoutInvitation hangout_invitation = 12;
+    // The group's members: someone entered or left its voice room.
+    GroupRoomPresence group_room_presence = 13;
+    // The group's members: a moderator closed its voice room, or it is open
+    // again.
+    GroupRoomUpdated group_room_updated = 14;
   }
 }
 
@@ -1235,17 +1104,8 @@ message SpaceInvitation {
   tokuly.common.v1.UserSummary invited_by = 2;
 }
 
-message HangoutUpdated {
-  // Without `viewer`.
-  Hangout hangout = 1;
-}
-
-message HangoutRemoved {
-  string hangout_id = 1;
-}
-
-message HangoutPresence {
-  string hangout_id = 1;
+message GroupRoomPresence {
+  string group_id = 1;
   tokuly.common.v1.UserSummary user = 2;
   // True: entered; false: left.
   bool inside = 3;
@@ -1253,8 +1113,7 @@ message HangoutPresence {
   int32 inside_count = 4;
 }
 
-message HangoutInvitation {
-  // Without `viewer`.
-  Hangout hangout = 1;
-  tokuly.common.v1.UserSummary invited_by = 2;
+message GroupRoomUpdated {
+  // Without `muted`.
+  GroupRoom room = 1;
 }

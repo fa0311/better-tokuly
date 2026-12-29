@@ -8,7 +8,12 @@
 //! how things are now rather than taking the event's word for it.
 use std::time::Duration;
 
-use tokuly_core::{events::Event, outbound, prelude::*};
+use tokuly_core::{
+    events::Event,
+    outbound,
+    prelude::*,
+    takedown::{RESTORED_TOPIC, Restored},
+};
 use tokuly_identity::users;
 use tokuly_invites::{RoomKind, links};
 use tokuly_proto::common::SubjectType;
@@ -17,11 +22,11 @@ use tokuly_social::graph;
 use crate::{
     Spaces,
     events::{
-        CONTENT_REMOVED, ContentRemoved, FRIEND_REMOVED, FriendRemoved, ROOM_STARTED, RoomStarted, USER_BANNED,
-        USER_BLOCKED, USER_DELETED, UserBlocked, UserGone,
+        CONTENT_REMOVED, CONVERSATION_CREATED, ContentRemoved, ConversationCreated, FRIEND_REMOVED, FriendRemoved,
+        GROUP_ENDED, INVITATION_ENDED, MEMBER_LEFT, ROOM_STARTED, RoomStarted, USER_BANNED, USER_BLOCKED, USER_DELETED,
+        UserBlocked, UserGone,
     },
-    hangouts::lock_hangout,
-    model::{audience, end, leave, member, role, state},
+    model::{audience, end, leave, role, state},
     notices,
     rooms::lock_space,
 };
@@ -60,6 +65,20 @@ impl Spaces {
                 Ok(())
             }
             CONTENT_REMOVED => self.on_content_removed(event.data()?).await,
+            RESTORED_TOPIC => {
+                let restored: Restored = event.data()?;
+                if restored.subject_type == SubjectType::SUBJECT_TYPE_SPACE as i32 {
+                    self.open_group_room_again(&restored).await?;
+                }
+                Ok(())
+            }
+            CONVERSATION_CREATED => {
+                let made: ConversationCreated = event.data()?;
+                if made.asks_first { self.on_group_made(made.conversation_id).await } else { Ok(()) }
+            }
+            MEMBER_LEFT => self.on_member_left(event.data()?).await,
+            INVITATION_ENDED => self.on_invitation_ended(event.data()?).await,
+            GROUP_ENDED => self.on_group_ended(event.data()?).await,
             ROOM_STARTED => self.announce_start(event.data()?).await,
             _ => Ok(()),
         }
@@ -201,75 +220,23 @@ impl Spaces {
     /// `identity.user.deleted`: erases what the account left in this
     /// domain. Its rooms go (live ones end first), with everything on
     /// them; its places in other people's rooms, its invitations,
-    /// reminders and bans go. A hangout it owned passes to the member who
-    /// has belonged longest, or is closed when there is none; its other
-    /// memberships end.
+    /// reminders and bans go. Its groups are the chat domain's to hand on:
+    /// the voice rooms follow (`chat.member.left`, `chat.group.ended`), and
+    /// the record of a room whose group was the account's goes.
     pub(crate) async fn on_user_deleted(&self, user_id: Uuid) -> AppResult<()> {
         let db = &self.core.db;
         self.close_account_rooms(user_id).await?;
 
-        let owned: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM hangouts WHERE owner_id = $1 AND deleted_at IS NULL")
-            .bind(user_id)
-            .fetch_all(db)
-            .await?;
-        for hangout_id in owned {
-            let mut tx = db.begin().await?;
-            let Ok(hangout) = lock_hangout(&mut tx, hangout_id).await else { continue };
-            if hangout.owner_id != user_id {
-                continue;
-            }
-            let heir: Option<Uuid> = sqlx::query_scalar(
-                "SELECT user_id FROM hangout_members WHERE hangout_id = $1 AND state = $2 AND user_id <> $3
-                 ORDER BY joined_at, user_id LIMIT 1",
-            )
-            .bind(hangout_id)
-            .bind(member::MEMBER)
-            .bind(user_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-            match heir {
-                Some(heir) => {
-                    sqlx::query("UPDATE hangouts SET owner_id = $2 WHERE id = $1")
-                        .bind(hangout_id)
-                        .bind(heir)
-                        .execute(&mut *tx)
-                        .await?;
-                    tx.commit().await?;
-                    // The former owner is an ordinary member now and leaves below.
-                }
-                None => {
-                    drop(tx);
-                    self.dissolve_hangout(hangout_id).await?;
-                }
-            }
-        }
-        let memberships: Vec<Uuid> =
-            sqlx::query_scalar("SELECT hangout_id FROM hangout_members WHERE user_id = $1 AND state <> $2")
-                .bind(user_id)
-                .bind(member::FORMER)
-                .fetch_all(db)
-                .await?;
-        for hangout_id in memberships {
-            self.drop_from_hangout(hangout_id, user_id).await?;
-        }
-
         let mut tx = db.begin().await?;
-        // Every room the account still hosts is over by now, and every
-        // hangout it still owns is closed. Here "deleted" means gone: the
+        // Every room the account still hosts is over by now. Here "deleted" means gone: the
         // account's time to be reported ran out with identity's grace period.
         let rooms: Vec<Uuid> = sqlx::query_scalar("DELETE FROM spaces WHERE host_id = $1 RETURNING id")
             .bind(user_id)
             .fetch_all(&mut *tx)
             .await?;
-        let hangouts: Vec<Uuid> = sqlx::query_scalar("DELETE FROM hangouts WHERE owner_id = $1 RETURNING id")
-            .bind(user_id)
-            .fetch_all(&mut *tx)
-            .await?;
-        for (kind, gone) in [(RoomKind::Space, rooms), (RoomKind::Hangout, hangouts)] {
-            links::forget_rooms(&mut *tx, kind, &gone).await?;
-            links::end_by_person(&mut *tx, kind, user_id).await?;
-            links::forget_person(&mut *tx, kind, user_id).await?;
-        }
+        links::forget_rooms(&mut *tx, RoomKind::Space, &rooms).await?;
+        links::end_by_person(&mut *tx, RoomKind::Space, user_id).await?;
+        links::forget_person(&mut *tx, RoomKind::Space, user_id).await?;
         sqlx::query(
             "WITH gone AS (DELETE FROM space_reminders WHERE user_id = $1 RETURNING space_id)
              UPDATE spaces s SET reminder_count = GREATEST(s.reminder_count - 1, 0) WHERE s.id IN (SELECT space_id FROM gone)",
@@ -281,12 +248,12 @@ impl Spaces {
             "DELETE FROM space_participants WHERE user_id = $1",
             "DELETE FROM space_bans WHERE user_id = $1",
             "DELETE FROM space_invites WHERE user_id = $1 OR invited_by = $1",
-            "DELETE FROM hangout_members WHERE user_id = $1",
-            "DELETE FROM hangout_presence WHERE user_id = $1",
+            "DELETE FROM group_rooms WHERE owner_id = $1",
+            "DELETE FROM group_room_people WHERE user_id = $1",
+            "DELETE FROM group_room_mutes WHERE user_id = $1",
             "UPDATE space_bans SET banned_by = NULL WHERE banned_by = $1",
             "UPDATE space_participants SET stage_invited_at = NULL, stage_invited_by = NULL WHERE stage_invited_by = $1",
             "UPDATE spaces SET pinned_by = NULL WHERE pinned_by = $1",
-            "UPDATE hangout_members SET invited_by = NULL WHERE invited_by = $1",
         ] {
             sqlx::query(sql).bind(user_id).execute(&mut *tx).await?;
         }
@@ -296,20 +263,18 @@ impl Spaces {
 
     // ───────────────────────────── blocks ─────────────────────────────
 
-    /// `social.user.blocked`: the two cannot be in each other's rooms and
-    /// hangouts any more.
+    /// `social.user.blocked`: the two cannot be in each other's rooms any
+    /// more. A group and its voice room are touched by no block.
     ///
     /// Blocks are silent, so nothing the *blocked* person can see may tell
     /// them. In what the blocker runs, the blocked person is put out the
     /// way a moderator would: removed from the live room, their invitation
-    /// taken back, a co-host role kept for later dropped, out of the
-    /// blocker's hangouts. In what the blocked person runs, the blocker
-    /// simply walks away — leaves the room, quits the hangout or declines
-    /// its invitation — and nothing else changes: no invitation or
-    /// reminder disappears from the blocked person's lists. An open
-    /// invitation between the two to somebody else's hangout goes, like a
-    /// declined one. (Both keep their places in rooms and hangouts of
-    /// third people; reminders are left alone and simply never fire.)
+    /// taken back, a co-host role kept for later dropped. In what the
+    /// blocked person runs, the blocker simply walks away — leaves the
+    /// room — and nothing else changes: no invitation or reminder
+    /// disappears from the blocked person's lists. (Both keep their places
+    /// in rooms of third people; reminders are left alone and simply never
+    /// fire.)
     pub(crate) async fn on_user_blocked(&self, blocker: Uuid, blocked: Uuid) -> AppResult<()> {
         let db = &self.core.db;
         let rooms_with = |host: Uuid, guest: Uuid| async move {
@@ -324,19 +289,6 @@ impl Spaces {
             .fetch_all(db)
             .await
         };
-        let hangouts_with = |owner: Uuid, other: Uuid| async move {
-            sqlx::query_scalar::<_, Uuid>(
-                "SELECT h.id FROM hangouts h
-                 JOIN hangout_members m ON m.hangout_id = h.id AND m.user_id = $2 AND m.state <> $3
-                 WHERE h.owner_id = $1 AND h.deleted_at IS NULL",
-            )
-            .bind(owner)
-            .bind(other)
-            .bind(member::FORMER)
-            .fetch_all(db)
-            .await
-        };
-
         // What the blocker runs: the blocked person is put out.
         for space_id in rooms_with(blocker, blocked).await? {
             self.remove_from_space(space_id, &[blocked], leave::REMOVED).await?;
@@ -361,30 +313,10 @@ impl Spaces {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        for hangout_id in hangouts_with(blocker, blocked).await? {
-            self.drop_from_hangout(hangout_id, blocked).await?;
-        }
 
         // What the blocked person runs: the blocker walks away.
         for space_id in rooms_with(blocked, blocker).await? {
             self.remove_from_space(space_id, &[blocker], leave::LEFT).await?;
-        }
-        for hangout_id in hangouts_with(blocked, blocker).await? {
-            self.drop_from_hangout(hangout_id, blocker).await?;
-        }
-
-        // Open invitations between the two to somebody else's hangout.
-        let invitations: Vec<(Uuid, Uuid)> = sqlx::query_as(
-            "SELECT hangout_id, user_id FROM hangout_members
-             WHERE state = $3 AND ((user_id = $1 AND invited_by = $2) OR (user_id = $2 AND invited_by = $1))",
-        )
-        .bind(blocker)
-        .bind(blocked)
-        .bind(member::INVITED)
-        .fetch_all(db)
-        .await?;
-        for (hangout_id, invitee) in invitations {
-            self.drop_from_hangout(hangout_id, invitee).await?;
         }
         // Either may follow a room of the other without being inside (an
         // upcoming room, a friends room): the guard decides for each.
@@ -395,9 +327,8 @@ impl Spaces {
 
     // ───────────────────────────── moderation ─────────────────────────────
 
-    /// `admin.content.removed`: a moderator took a room or a hangout down.
-    /// A live room ends, an upcoming one is called off, a hangout is
-    /// closed. Subjects of other domains, unknown IDs and rooms that are
+    /// `admin.content.removed`: a moderator took a room down. A live room
+    /// ends, an upcoming one is called off, a group's room is closed. Subjects of other domains, unknown IDs and rooms that are
     /// over already are done.
     pub(crate) async fn on_content_removed(&self, removal: ContentRemoved) -> AppResult<()> {
         if removal.subject_type != SubjectType::SUBJECT_TYPE_SPACE as i32 {
@@ -406,7 +337,7 @@ impl Spaces {
         let mut tx = self.core.db.begin().await?;
         let Ok(space) = lock_space(&mut tx, removal.subject_id).await else {
             drop(tx);
-            return self.dissolve_hangout(removal.subject_id).await;
+            return self.close_group_room(removal.subject_id).await;
         };
         if space.is_live() {
             let finished = self.finish(&mut tx, &space, end::MODERATION).await?;

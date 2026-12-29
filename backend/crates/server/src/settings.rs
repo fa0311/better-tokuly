@@ -315,6 +315,10 @@ const RETIRED: &[Retired] = &[
     Retired { section: "live", key: "playback_url", env: "TOKULY_LIVE_PLAYBACK_URL" },
     // A saved short is a bookmark, and `[engagement] max_bookmarks` counts it (#3054).
     Retired { section: "shorts", key: "max_saves", env: "TOKULY_SHORTS_MAX_SAVES" },
+    // A hangout is a group with its voice room, and the group's own limits hold (#3201).
+    Retired { section: "spaces", key: "max_hangouts", env: "TOKULY_SPACES_MAX_HANGOUTS" },
+    Retired { section: "spaces", key: "max_hangout_members", env: "TOKULY_SPACES_MAX_HANGOUT_MEMBERS" },
+    Retired { section: "spaces", key: "max_hangout_memberships", env: "TOKULY_SPACES_MAX_HANGOUT_MEMBERSHIPS" },
 ];
 
 /// The command line, the environment and `tokuly.toml`, and the console
@@ -743,6 +747,9 @@ mod tests {
                 "[community] check_in_code_seconds is now [plans] check_in_code_seconds; it is read as that (rename it there)",
                 "[live] playback_url is no longer a setting",
                 "[shorts] max_saves is no longer a setting",
+                "[spaces] max_hangout_members is no longer a setting",
+                "[spaces] max_hangout_memberships is no longer a setting",
+                "[spaces] max_hangouts is no longer a setting",
             ]
         );
         let layers = Layers { file: values, ..Default::default() };

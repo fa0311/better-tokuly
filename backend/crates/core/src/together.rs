@@ -1,5 +1,5 @@
 //! Who is together right now, asked of the domains that have places for it:
-//! rooms, hangouts, study rooms, watch parties and group calls stand in one
+//! rooms, those of groups too, study rooms, watch parties and group calls stand in one
 //! list.
 //!
 //! Each domain answers for its own ([`TogetherSource`]) by the rule it has for
@@ -19,7 +19,7 @@ use crate::{error::AppResult, pages::PagePath, time::Time};
 pub enum Kind {
     /// An audio room.
     Room,
-    /// The always-open voice room of a group of friends.
+    /// The voice room of a group (たまり場).
     Hangout,
     /// A study room.
     Study,

@@ -132,8 +132,8 @@ pub struct SpacesConfig {
     )]
     pub retention_days: i64,
 
-    /// Days a room or hangout stays on record after its owner deleted it,
-    /// and a former member's trace in a hangout after they left: time in
+    /// Days a room stays on record after its host deleted it or its group is gone,
+    /// and that somebody was in a group with one after they left: time in
     /// which it can still be reported and moderators can look at it.
     #[arg(
         id = "spaces_evidence_days",
@@ -162,35 +162,8 @@ pub struct SpacesConfig {
     )]
     pub reactions_per_10s: u32,
 
-    /// Hangouts one person may own.
-    #[arg(
-        id = "spaces_max_hangouts",
-        long = "spaces-max-hangouts",
-        env = "TOKULY_SPACES_MAX_HANGOUTS",
-        default_value_t = 10
-    )]
-    pub max_hangouts: i64,
-
-    /// Members of a hangout, open invitations included.
-    #[arg(
-        id = "spaces_max_hangout_members",
-        long = "spaces-max-hangout-members",
-        env = "TOKULY_SPACES_MAX_HANGOUT_MEMBERS",
-        default_value_t = 50
-    )]
-    pub max_hangout_members: i64,
-
-    /// Hangouts one person may be a member of.
-    #[arg(
-        id = "spaces_max_hangout_memberships",
-        long = "spaces-max-hangout-memberships",
-        env = "TOKULY_SPACES_MAX_HANGOUT_MEMBERSHIPS",
-        default_value_t = 100
-    )]
-    pub max_hangout_memberships: i64,
-
     /// Seconds between two "someone is in the hangout" announcements of the
-    /// same hangout.
+    /// same group.
     #[arg(
         id = "spaces_hangout_announce_seconds",
         long = "spaces-hangout-announce-seconds",
@@ -219,9 +192,6 @@ impl Default for SpacesConfig {
             evidence_days: 30,
             started_announce_seconds: 1800,
             reactions_per_10s: 20,
-            max_hangouts: 10,
-            max_hangout_members: 50,
-            max_hangout_memberships: 100,
             hangout_announce_seconds: 600,
         }
     }
@@ -261,12 +231,6 @@ impl SpacesConfig {
         anyhow::ensure!(self.retention_days >= 1, "TOKULY_SPACES_RETENTION_DAYS must be at least 1");
         anyhow::ensure!(self.evidence_days >= 1, "TOKULY_SPACES_EVIDENCE_DAYS must be at least 1");
         anyhow::ensure!(self.reactions_per_10s >= 1, "TOKULY_SPACES_REACTIONS_PER_10S must be at least 1");
-        anyhow::ensure!(self.max_hangouts >= 1, "TOKULY_SPACES_MAX_HANGOUTS must be at least 1");
-        anyhow::ensure!(self.max_hangout_members >= 2, "TOKULY_SPACES_MAX_HANGOUT_MEMBERS must be at least 2");
-        anyhow::ensure!(
-            self.max_hangout_memberships >= self.max_hangouts,
-            "TOKULY_SPACES_MAX_HANGOUT_MEMBERSHIPS must be at least TOKULY_SPACES_MAX_HANGOUTS"
-        );
         Ok(())
     }
 }
@@ -294,9 +258,6 @@ impl SpacesConfig {
         "evidence_days",
         "started_announce_seconds",
         "reactions_per_10s",
-        "max_hangouts",
-        "max_hangout_members",
-        "max_hangout_memberships",
         "hangout_announce_seconds",
     ];
 }
@@ -336,7 +297,6 @@ mod tests {
         assert!(SpacesConfig { max_cohosts: 10, ..ok.clone() }.validate().is_err());
         assert!(SpacesConfig { max_listeners: 5, ..ok.clone() }.validate().is_err());
         assert!(SpacesConfig { host_grace_seconds: -1, ..ok.clone() }.validate().is_err());
-        assert!(SpacesConfig { reconcile_interval_seconds: 0, ..ok.clone() }.validate().is_err());
-        assert!(SpacesConfig { max_hangout_members: 1, ..ok }.validate().is_err());
+        assert!(SpacesConfig { reconcile_interval_seconds: 0, ..ok }.validate().is_err());
     }
 }

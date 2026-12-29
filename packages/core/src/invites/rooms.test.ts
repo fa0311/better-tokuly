@@ -46,7 +46,7 @@ describe("the links of a hangout, a space and a study room", () => {
   });
 
   it("know each kind of room, and none of a newer server's", () => {
-    expect(roomKindOf(RoomKind.HANGOUT)).toBe("hangout");
+    expect(roomKindOf(RoomKind.SPACE)).toBe("space");
     expect(roomKindOf(RoomKind.STUDY_ROOM)).toBe("studyRoom");
     expect(roomKindOf(99 as roomInvites.RoomKind)).toBeUndefined();
   });

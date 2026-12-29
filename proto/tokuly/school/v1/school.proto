@@ -1335,7 +1335,8 @@ service StudyRoomService {
   // is logged), and a room of theirs that stands empty closes.
   // Errors: ROOM_TITLE_INVALID, AUDIENCE_INVALID, MEMBER_CAP_INVALID,
   // POMODORO_INVALID, STUDY_MODE_REQUIRED, SUBJECT_NOT_FOUND, NOT_FRIENDS
-  // (an invitee), ALREADY_HOSTING (one open room per host), RATE_LIMITED.
+  // (an invitee), CONVERSATION_NOT_FOUND (`group_id`), ALREADY_HOSTING (one open room
+  // per host), RATE_LIMITED.
   rpc CreateStudyRoom(CreateStudyRoomRequest) returns (CreateStudyRoomResponse);
   // A room with its members. Errors: ROOM_NOT_FOUND.
   rpc GetStudyRoom(GetStudyRoomRequest) returns (GetStudyRoomResponse);
@@ -1474,6 +1475,10 @@ message CreateStudyRoomRequest {
     (buf.validate.field).repeated.max_items = 50,
     (tokuly.common.v1.reason) = "TOO_MANY_USERS"
   ];
+  // A group chat of the caller's (tokuly.chat.v1.Conversation of kind GROUP):
+  // everyone in it is invited at once, friends of the caller or not. A token
+  // needs `chat:read` for it.
+  string group_id = 8;
 }
 
 message CreateStudyRoomResponse {

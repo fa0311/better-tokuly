@@ -139,8 +139,6 @@ export interface Said {
   me: {
     /** `MomentsService/GetToday`. */
     today?: Pick<moments.GetTodayResponse, "day" | "posted">;
-    /** The hangouts the viewer owns (`ListHangouts`), and the most one may (`GetSpacesConfig`). */
-    hangouts?: { owned: number; most: number };
   };
   start: Record<never, never>;
   post: {
@@ -182,6 +180,8 @@ export interface Said {
     calls: Told;
     /** Whether it holds as many people as a group can (`Capabilities.max_group_members`). */
     full: boolean;
+    /** The viewer may bring friends in by name (`canAdd`). */
+    adds: boolean;
   };
   gathering: {
     own?: OwnPosition;
@@ -330,7 +330,7 @@ const FRIEND: readonly Action<"friend">[] = [
           ? true
           : { key: "map:rules.needPin" },
   },
-  // `HangoutService/CreateHangout`
+  // `ConversationService/CreateGroup`
   { id: "hangout", allowed: friendsOnly },
   {
     // `MapStoryService/ListMapStories`
@@ -443,12 +443,8 @@ const ME: readonly Action<"me">[] = [
         name: here?.placeId ? undefined : here?.name,
       }),
   },
-  {
-    // `HangoutService/CreateHangout`
-    id: "hangout",
-    allowed: ({ hangouts }) =>
-      hangouts && hangouts.owned >= hangouts.most ? { key: "errors:TOO_MANY_HANGOUTS" } : true,
-  },
+  // `ConversationService/CreateGroup`
+  { id: "hangout" },
   { id: "video", path: () => "/studio/upload" },
 ];
 
@@ -684,8 +680,8 @@ const GROUP: readonly Action<"group">[] = [
   // `ConversationService/AddMembers`
   {
     id: "invite",
-    allowed: ({ open, full }) =>
-      !open ? "never" : full ? { key: "errors:TOO_MANY_MEMBERS" } : true,
+    allowed: ({ open, adds, full }) =>
+      !open || !adds ? "never" : full ? { key: "errors:TOO_MANY_MEMBERS" } : true,
   },
 ];
 
@@ -712,7 +708,7 @@ const GATHERING: readonly Action<"gathering">[] = [
   { id: "showOnMap", path: ({ id }) => address("/map", { gathering: id }) },
 ];
 
-/** `HangoutService/InviteToHangout` */
+/** `ConversationService/AddMembers` */
 const HANGOUT: readonly Action<"hangout">[] = [{ id: "invite" }];
 
 // ── A photo or video ──────────────────────────────────────────

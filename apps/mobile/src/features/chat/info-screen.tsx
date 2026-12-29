@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, type common, fromDate, media } from "@tokuly/api";
 import {
+  canAdd,
   canInvite,
   chatKeys,
   groupInviteQueries,
@@ -660,7 +661,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         <Text className="grow px-1 text-xs font-black tracking-wider text-ink-soft uppercase">
           {t("members.title", { count: conversation.memberCount })}
         </Text>
-        {room > 0 && !isAnonymous(conversation) && (
+        {room > 0 && canAdd(conversation) && (
           <>
             {/* It would send what is said to an AI. */}
             {!isSecret(conversation) && (

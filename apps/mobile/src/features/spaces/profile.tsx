@@ -9,7 +9,7 @@ import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { useFriendsInRooms } from "./data";
 import { inHangout, venueHref } from "./venue";
 
-/** Under a friend's bio: the room or hangout they are in right now, as a way to drop in. */
+/** Under a friend's bio: the room they are in right now, as a way to drop in. */
 function InRoomNow({ user, isSelf, isFriend }: ProfileSectionProps) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");

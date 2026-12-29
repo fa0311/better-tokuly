@@ -73,7 +73,7 @@ async fn who_is_together_is_listed_from_every_domain_by_its_own_rule() {
     }
     assert!(places(&app, &me).await.is_empty());
 
-    // The friend is in a room, a study room, a party and a group's call; the mate in a hangout.
+    // The friend is in a room, a study room, a party and a group's call; the mate in the voice room of another group.
     let room = json!({ "title": "夜のラジオ", "audience": "SPACE_AUDIENCE_FRIENDS" });
     made(&app, &friend, "spaces.v1.SpaceService/CreateSpace", "/space/id", room).await;
     let study = json!({ "title": "英語", "audience": "ROOM_AUDIENCE_FRIENDS" });
@@ -84,14 +84,14 @@ async fn who_is_together_is_listed_from_every_domain_by_its_own_rule() {
     let group = json!({ "name": "班", "memberIds": [me.id] });
     let group = made(&app, &friend, "chat.v1.ConversationService/CreateGroup", "/conversation/id", group).await;
     done(&app, &friend, "chat.v1.CallService/StartCall", json!({ "conversationId": group })).await;
-    let hangout = json!({ "name": "いつメン", "inviteeIds": [me.id] });
-    let hangout = made(&app, &mate, "spaces.v1.HangoutService/CreateHangout", "/hangout/id", hangout).await;
-    done(&app, &mate, "spaces.v1.HangoutService/JoinHangout", json!({ "hangoutId": hangout })).await;
+    let hangout = json!({ "name": "いつメン", "memberIds": [me.id], "asksFirst": true });
+    let hangout = made(&app, &mate, "chat.v1.ConversationService/CreateGroup", "/conversation/id", hangout).await;
+    done(&app, &mate, "spaces.v1.GroupRoomService/JoinGroupRoom", json!({ "groupId": hangout })).await;
 
-    // Not a member of the hangout yet, and nobody told me of the party.
+    // Asked into that group and not in it yet, and nobody told me of the party.
     assert_eq!(kinds(&places(&app, &me).await), ["CALL", "ROOM", "STUDY"]);
-    let accept = json!({ "hangoutId": hangout, "accept": true });
-    done(&app, &me, "spaces.v1.HangoutService/RespondToHangoutInvite", accept).await;
+    let accept = json!({ "conversationId": hangout, "accept": true });
+    done(&app, &me, "chat.v1.GroupInviteService/RespondToGroupInvitation", accept).await;
     let invite = json!({ "partyId": party, "userIds": [me.id] });
     done(&app, &friend, "video.v1.WatchPartyService/InviteToParty", invite).await;
     let everything = places(&app, &me).await;
@@ -110,8 +110,8 @@ async fn who_is_together_is_listed_from_every_domain_by_its_own_rule() {
 
     // A token reads here what its scopes read elsewhere.
     for (scopes, sees) in [
-        (vec!["spaces:read", "social:read"], vec!["HANGOUT", "ROOM"]),
-        (vec!["spaces:read", "social:read", "school:read"], vec!["HANGOUT", "ROOM", "STUDY"]),
+        (vec!["spaces:read", "social:read"], vec!["ROOM"]),
+        (vec!["spaces:read", "social:read", "school:read"], vec!["ROOM", "STUDY"]),
         (vec!["spaces:read", "social:read", "video:read", "chat:read"], vec!["CALL", "HANGOUT", "PARTY", "ROOM"]),
     ] {
         let token = json!({ "name": "t", "scopes": scopes });

@@ -3,7 +3,7 @@ import { type ClientSource, journal } from "../query";
 import { spacesKeys } from "./keys";
 
 type Spaces = ClientSource<typeof spaces.SpaceService>;
-type Hangouts = ClientSource<typeof spaces.HangoutService>;
+type GroupRooms = ClientSource<typeof spaces.GroupRoomService>;
 
 const PAGE_SIZE = 30;
 
@@ -20,10 +20,10 @@ export interface ParticipantPage {
   nextCursor: string;
 }
 
-/** The caller's hangouts and the invitations waiting for an answer. */
-export interface HangoutBoard {
-  hangouts: spaces.Hangout[];
-  invitations: spaces.Hangout[];
+/** One page of the voice rooms of the caller's groups. */
+export interface GroupRoomPage {
+  rooms: spaces.GroupRoom[];
+  nextCursor: string;
 }
 
 const nextCursorOf = (page: { nextCursor: string }) => page.nextCursor || undefined;
@@ -36,7 +36,7 @@ function toPage(response: {
 }
 
 /**
- * Query options of rooms and hangouts. Each app adds `enabled` and its hooks
+ * Query options of rooms, those of groups too. Each app adds `enabled` and its hooks
  * around them. What realtime changes reads through the journal (`pushTo` in `./cache`).
  */
 export const spacesQueries = {
@@ -164,26 +164,40 @@ export const spacesQueries = {
     getNextPageParam: nextCursorOf,
   }),
 
-  /** The caller's hangouts and invitations. Pushes reach it through `pushTo` (`applySpacesEvent`). */
-  hangouts: (client: Hangouts) => ({
-    queryKey: spacesKeys.hangouts,
-    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<HangoutBoard> => {
-      const response = await client().listHangouts({}, { signal });
-      return { hangouts: response.hangouts, invitations: response.invitations };
+  /**
+   * The voice rooms of the caller's groups: open ones first, then the most recently used. Pushes
+   * reach it through `pushTo` (`applySpacesEvent`, `applyGroupEvent`).
+   */
+  groupRooms: (client: GroupRooms) => ({
+    queryKey: spacesKeys.groupRooms,
+    queryFn: async ({
+      pageParam,
+      signal,
+    }: {
+      pageParam: string;
+      signal: AbortSignal;
+    }): Promise<GroupRoomPage> => {
+      const response = await client().listGroupRooms(
+        { page: { limit: PAGE_SIZE, cursor: pageParam } },
+        { signal },
+      );
+      return { rooms: response.rooms, nextCursor: response.page?.nextCursor ?? "" };
     },
+    initialPageParam: "",
+    getNextPageParam: nextCursorOf,
     persister: journal,
   }),
 
   /**
-   * One hangout; `null` when the caller is no part of it (any more). Pushes
-   * reach it through `pushTo` (`applySpacesEvent`).
+   * The voice room of one group; `null` when the caller is not in it (any more) and not asked
+   * either. Pushes reach it as the list's do.
    */
-  hangout: (client: Hangouts, hangoutId: string) => ({
-    queryKey: spacesKeys.hangout(hangoutId),
+  groupRoom: (client: GroupRooms, groupId: string) => ({
+    queryKey: spacesKeys.groupRoom(groupId),
     persister: journal,
-    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<spaces.Hangout | null> => {
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<spaces.GroupRoom | null> => {
       try {
-        return (await client().getHangout({ hangoutId }, { signal })).hangout ?? null;
+        return (await client().getGroupRoom({ groupId }, { signal })).room ?? null;
       } catch (error) {
         if (isNotFound(error)) return null;
         throw error;

@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { NO_CONTROLS, NO_CONTROLS_BUT_BREAKS, textRule, webAddressRule } from "../text-rules";
+import { NO_CONTROLS_BUT_BREAKS, textRule, webAddressRule } from "../text-rules";
 import { parseTags } from "./model";
 
 /**
@@ -56,7 +56,7 @@ export function spaceStartRule(now: number, maxDays: number) {
   );
 }
 
-/** Which field a refusal of the server belongs under: of a room, a hangout and what is pinned. */
+/** Which field a refusal of the server belongs under: of a room and what is pinned. */
 export const SPACE_FIELD_OF_REASON = {
   INVALID_TITLE: "title",
   INVALID_TAGS: "tags",
@@ -66,18 +66,7 @@ export const PLANNED_SPACE_FIELD_OF_REASON = {
   ...SPACE_FIELD_OF_REASON,
   INVALID_SCHEDULE: "date",
 } as const;
-export const HANGOUT_FIELD_OF_REASON = { INVALID_NAME: "name" } as const;
 export const PIN_FIELD_OF_REASON = { INVALID_PIN: "url" } as const;
-
-export const HANGOUT_NAME_MAX = 40;
-
-/** A hangout's name: 1–40 characters on one line (`hangout_name`). */
-export const hangoutNameRule = textRule({
-  max: HANGOUT_NAME_MAX,
-  reason: "INVALID_NAME",
-  required: true,
-  pattern: NO_CONTROLS,
-});
 
 export const PIN_TEXT_MAX = 200;
 export const PIN_URL_MAX = 2000;

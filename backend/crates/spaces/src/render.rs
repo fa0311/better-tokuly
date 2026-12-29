@@ -1,6 +1,6 @@
-//! Stored rooms and hangouts → API messages, per viewer.
+//! Stored rooms → API messages, per viewer.
 //!
-//! A room or hangout is rendered either for one person (their own relation
+//! A room is rendered either for one person (their own relation
 //! to it filled in as `viewer`) or for nobody in particular (realtime
 //! pushes, which many people receive).
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ use tokuly_proto::{common::UserSummary, spaces as pb};
 
 use crate::{
     Spaces,
-    model::{HANGOUT, HangoutRow, PARTICIPANT, ParticipantRow, SpaceRow, end, member, role},
+    model::{PARTICIPANT, ParticipantRow, SpaceRow, end, role},
     rules,
 };
 
@@ -38,19 +38,6 @@ struct ViewerFacts {
     stage_invited: bool,
     reminder_set: bool,
     invited: bool,
-}
-
-/// A hangout member with whether they are in the voice room.
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub(crate) struct MemberView {
-    pub hangout_id: Uuid,
-    pub user_id: Uuid,
-    pub state: i16,
-    pub invited_by: Option<Uuid>,
-    pub muted: bool,
-    pub joined_at: Option<Time>,
-    pub created_at: Time,
-    pub inside_since: Option<Time>,
 }
 
 /// How much of a participant a reader gets to see.
@@ -272,122 +259,5 @@ impl Spaces {
                 }
             })
             .collect())
-    }
-
-    // ───────────────────────────── hangouts ─────────────────────────────
-
-    /// Everyone who is part of the given hangouts: members first (those in
-    /// the voice room leading), then open invitations.
-    pub(crate) async fn hangout_members(&self, hangout_ids: &[Uuid]) -> AppResult<Vec<MemberView>> {
-        Ok(sqlx::query_as(
-            "SELECT m.hangout_id, m.user_id, m.state, m.invited_by, m.muted, m.joined_at, m.created_at,
-                    pr.joined_at AS inside_since
-             FROM hangout_members m
-             LEFT JOIN hangout_presence pr ON pr.hangout_id = m.hangout_id AND pr.user_id = m.user_id
-             WHERE m.hangout_id = ANY($1) AND m.state <> $3
-             ORDER BY m.hangout_id, (m.state = $2) DESC, (pr.user_id IS NOT NULL) DESC, pr.joined_at,
-                      COALESCE(m.joined_at, m.created_at), m.user_id",
-        )
-        .bind(hangout_ids)
-        .bind(member::MEMBER)
-        .bind(member::FORMER)
-        .fetch_all(&self.core.db)
-        .await?)
-    }
-
-    /// One hangout as `viewer` sees it (`None`: as nobody in particular).
-    pub(crate) async fn render_hangout(&self, hangout: &HangoutRow, viewer: Option<Uuid>) -> AppResult<pb::Hangout> {
-        let mut rendered = self.render_hangouts(std::slice::from_ref(hangout), viewer).await?;
-        Ok(rendered.pop().expect("one hangout in, one hangout out"))
-    }
-
-    /// Several hangouts, in the order given.
-    pub(crate) async fn render_hangouts(
-        &self,
-        hangouts: &[HangoutRow],
-        viewer: Option<Uuid>,
-    ) -> AppResult<Vec<pb::Hangout>> {
-        if hangouts.is_empty() {
-            return Ok(Vec::new());
-        }
-        let ids: Vec<Uuid> = hangouts.iter().map(|hangout| hangout.id).collect();
-        let members = self.hangout_members(&ids).await?;
-        let mut user_ids: Vec<Uuid> = hangouts.iter().map(|hangout| hangout.owner_id).collect();
-        user_ids.extend(members.iter().map(|member| member.user_id));
-        user_ids.sort_unstable();
-        user_ids.dedup();
-        let users = tokuly_identity::summaries(&self.core, &user_ids).await?;
-
-        Ok(hangouts
-            .iter()
-            .map(|hangout| {
-                let of_hangout = || members.iter().filter(|member| member.hangout_id == hangout.id);
-                let me = viewer.and_then(|viewer| of_hangout().find(|member| member.user_id == viewer));
-                // Someone who is only invited sees who they would be joining, not who else was asked.
-                let sees_invitations = viewer.is_none() || me.is_some_and(|me| me.state == member::MEMBER);
-                pb::Hangout {
-                    id: hangout.id.to_string(),
-                    name: hangout.name.clone(),
-                    emoji: hangout.emoji.clone(),
-                    owner: users::pick(&users, hangout.owner_id).into(),
-                    members_can_invite: hangout.members_can_invite,
-                    member_count: hangout.member_count,
-                    inside_count: hangout.inside_count,
-                    members: of_hangout()
-                        .filter(|member| member.state == member::MEMBER || sees_invitations)
-                        .map(|member| pb::HangoutMember {
-                            user: users::pick(&users, member.user_id).into(),
-                            state: i32::from(member.state).into(),
-                            owner: member.user_id == hangout.owner_id,
-                            inside: member.inside_since.is_some(),
-                            inside_since: opt_ts(member.inside_since),
-                            // Who brought whom in is the members' business.
-                            invited_by_id: member
-                                .invited_by
-                                .filter(|_| sees_invitations)
-                                .map(|id| id.to_string())
-                                .unwrap_or_default(),
-                            joined_at: ts(member.joined_at.unwrap_or(member.created_at)),
-                            ..Default::default()
-                        })
-                        .collect(),
-                    last_active_at: opt_ts(hangout.last_active_at),
-                    created_at: ts(hangout.created_at),
-                    viewer: me
-                        .map(|me| {
-                            let is_member = me.state == member::MEMBER;
-                            let owner = me.user_id == hangout.owner_id;
-                            pb::HangoutViewer {
-                                state: i32::from(me.state).into(),
-                                owner,
-                                inside: me.inside_since.is_some(),
-                                muted: me.muted,
-                                can_invite: is_member && (owner || hangout.members_can_invite),
-                                ..Default::default()
-                            }
-                        })
-                        .into(),
-                    ..Default::default()
-                }
-            })
-            .collect())
-    }
-
-    /// A hangout by ID, rendered for nobody in particular; `None` when it
-    /// is gone.
-    pub(crate) async fn hangout_snapshot(&self, hangout_id: Uuid) -> AppResult<Option<(HangoutRow, pb::Hangout)>> {
-        let hangout: Option<HangoutRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "SELECT {HANGOUT} FROM hangouts h WHERE h.id = $1 AND h.deleted_at IS NULL"
-        )))
-        .bind(hangout_id)
-        .fetch_optional(&self.core.db)
-        .await?;
-        match hangout {
-            Some(hangout) => {
-                let proto = self.render_hangout(&hangout, None).await?;
-                Ok(Some((hangout, proto)))
-            }
-            None => Ok(None),
-        }
     }
 }

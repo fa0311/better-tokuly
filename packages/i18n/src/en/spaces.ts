@@ -244,6 +244,7 @@ export default {
     open: "Open now",
     closed: "Quiet…",
     nobody: "Nobody is inside",
+    shut: "The moderators closed this room. Nobody can come in for now; the members and messages are as they were.",
     join: "Come in",
     joinFirst: "Be the first in",
     members: "Members",
@@ -258,7 +259,7 @@ export default {
     mutedLabel: "Alerts off",
     delete: "Close the hangout",
     withdraw: "Take the invitation back",
-    invitedTitle: "{{name}} invited you to their hangout",
+    invitedTitle: "{{name}} invited you to a hangout",
     invitedBody: "As a member you can drop by whenever someone's in.",
   },
   hangoutForm: {
@@ -268,7 +269,7 @@ export default {
     namePlaceholder: "e.g. The usual gang",
     emoji: "Icon emoji",
     membersCanInvite: "Members can invite",
-    membersCanInviteHint: "Off: only the owner can invite",
+    membersCanInviteHint: "Off: only the owner and admins can invite",
     invitees: "Invite",
     pickInvitees: "Who's invited?",
     create: "Create!",
@@ -290,9 +291,9 @@ export default {
     hangoutQuitTitle: "Leave this hangout?",
     hangoutQuitBody: "Someone has to invite you again to come back.",
     hangoutDeleteTitle: "Close this hangout?",
-    hangoutDeleteBody: "It's gone for everyone, for good.",
+    hangoutDeleteBody: "The hangout and everyone's messages in it are gone, for good.",
     hangoutRemoveBody: "If they're inside, they are disconnected at once.",
-    hangoutTransferBody: "You become a regular member.",
+    hangoutTransferBody: "You stay as an admin.",
   },
   toast: {
     open: "Open",
@@ -328,9 +329,7 @@ export default {
   errors: {
     ALREADY_HOSTING: "You're already hosting a room. End that one first",
     INVALID_SCHEDULE: "Pick a time at least a minute away and within the scheduling window",
-    INVALID_NAME: "The name needs 1–40 characters",
     NOT_FRIENDS: "You can only invite friends",
     TOO_MANY_INVITES: "Up to 50 people at a time",
-    NOT_A_MEMBER: "Become a member first",
   },
 };

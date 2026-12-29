@@ -257,7 +257,7 @@ fit their order; "new" is an entity the transaction creates.
 | `ask.response.stored` | `prompt_response` | new |
 | `ask.round.completed` | `round` | the round |
 | `chat.call.ended` | `call` | the call |
-| `chat.conversation.created`, `chat.member.left` | `conversation` | the conversation |
+| `chat.conversation.created`, `chat.member.left`, `chat.invitation.ended`, `chat.group.ended` | `conversation` | the conversation |
 | `chat.message.deleted` | `message` | the message |
 | `community.deleted`, `community.updated`, `community.member.left` | `community` | the community |
 | `community.thread.deleted` | `thread` | the thread |
