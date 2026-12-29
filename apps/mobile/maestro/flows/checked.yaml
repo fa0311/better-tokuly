@@ -8,6 +8,7 @@ env:
 # Needs the stand-in for the server's screening between the app and the server (its header says how):
 #   node apps/mobile/maestro/checked.mjs http://localhost:53000 58096
 #   maestro test maestro/flows/checked.yaml --env SERVER=… --env CHECKED=http://localhost:58096
+# In CI: tools/ci/stand-in-flows.sh.
 - runScript: ../scripts/checked.js
 - addMedia:
     - "../fixtures/short.mp4"

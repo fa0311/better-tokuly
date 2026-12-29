@@ -8,6 +8,7 @@ env:
 # Needs a post that is days old, which only the host can make (its header says how):
 #   TOKULY_E2E_DATABASE_URL=… node apps/mobile/maestro/past.mjs 58097
 #   maestro test maestro/flows/map-echo.yaml --env SERVER=… --env PAST=http://localhost:58097
+# In CI: tools/ci/stand-in-flows.sh.
 - runScript: ../scripts/map-echo.js
 - runFlow: ../subflows/launch.yaml
 - setLocation:

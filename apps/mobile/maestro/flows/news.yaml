@@ -10,6 +10,7 @@ env:
 #   node apps/mobile/maestro/news-feed.mjs 58095
 #   maestro test maestro/flows/news.yaml --env SERVER=… --env FEED=http://127.0.0.1:58095
 # What needs no article is `news-settings.yaml`.
+# In CI: tools/ci/stand-in-flows.sh.
 - runScript: ../scripts/news-feed.js
 - runFlow: ../subflows/launch.yaml
 - tapOn: { id: "welcome-sign-in" }
