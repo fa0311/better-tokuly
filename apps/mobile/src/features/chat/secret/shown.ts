@@ -86,7 +86,7 @@ export function useShown(conversation: chat.Conversation, me: common.UserSummary
         myId: me.id,
         people,
         words,
-        origins: [new URL(SERVER_URL).origin],
+        origins: [SERVER_URL],
         devices,
         hasOlder: timeline?.hasOlder ?? false,
         hasNewer: timeline?.hasNewer ?? false,

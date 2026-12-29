@@ -1,4 +1,5 @@
 import type { RefreshTokenStore } from "@tokuly/api";
+import { builtServer } from "@tokuly/core/server";
 import { recordOf } from "@tokuly/core/stored";
 import * as v from "valibot";
 import { CHOSEN_SERVER_KEY, SERVER_URL, serverScope } from "#/lib/config";
@@ -189,8 +190,7 @@ export async function departPreviousInstall(): Promise<void> {
  * (`EXPO_PUBLIC_TOKULY_URL`, else the web dev server): that server issued
  * whatever the old vault holds.
  */
-const UNSCOPED_ORIGIN = new URL(process.env.EXPO_PUBLIC_TOKULY_URL ?? "http://localhost:3000")
-  .origin;
+const UNSCOPED_ORIGIN = builtServer(process.env.EXPO_PUBLIC_TOKULY_URL) || "http://localhost:3000";
 
 /**
  * The vault of an install from before vaults were per server moves into the
