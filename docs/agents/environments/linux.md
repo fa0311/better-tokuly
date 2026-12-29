@@ -104,9 +104,9 @@ Copy this section into each delegate's brief.
   line says which (`gpu: …`). Do not add Chrome flags of your own: `TOKULY_E2E_CHROME_FLAGS` adds some for a try.
 - The shared Metro serves the main checkout as it was when Metro started, so that no file change reloads the app in the
   middle of a Maestro flow. The main checkout is pulled with
-  `tools/agent/pull-main.sh` (`merge-pr.sh` and the watchdog do), which starts Metro again when the pull changes
-  `apps/mobile`, `packages` or the lockfile. It waits for the locks of all emulators for that, and does not pull when a
-  flow still holds one after twenty seconds (`--wait <seconds>` waits longer). In the main checkout the same script then makes what is
+  `tools/agent/pull-main.sh`, from any worktree (`merge-pr.sh`, `dev-api-build.sh` and the watchdog do), which starts Metro again when the pull changes
+  `apps/mobile`, `packages` or the lockfile. It waits for the locks of all emulators for that, except of flows that run against
+  a Metro of their own, and does not pull when a flow still holds one after twenty seconds (`--wait <seconds>` waits longer). The same script then makes what is
   behind the files, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile` and
   `pnpm --filter @tokuly/api run generate` each leave a note of what they were made from, which every pull compares
   with the checkout, so one that failed or was skipped is made up for at the next pull (and it exits 1, naming them, if
