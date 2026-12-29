@@ -7,6 +7,7 @@ import { AdultsRating } from "#/components/adults-rating";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -94,9 +95,9 @@ export function MomentScreen({ momentId }: { momentId: string }) {
           <MomentActions moment={moment} />
           {!moment.locked && (
             <section>
-              <h2 className="mb-2 text-base font-black">
+              <Heading level={3} className="mb-2">
                 {t("card.reactions", { count: moment.reactionCount })}
-              </h2>
+              </Heading>
               <ul className="flex flex-col gap-2" data-testid="moment-reaction-list">
                 {list.map((reaction) => (
                   <li key={reaction.id} className="flex items-center gap-3">

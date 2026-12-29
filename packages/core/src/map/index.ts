@@ -64,9 +64,11 @@ export {
   effectVibration,
   effectWords,
   type Flying,
+  fliesAsPicture,
   giftFlying,
   type MapEffect,
   reactionFlying,
+  SAID_WITH_EFFECTS,
   type Shake,
   socialEffect,
   stepsFlying,
@@ -128,6 +130,7 @@ export {
   geoEventTold,
   type MapNews,
   type MapWords,
+  SAID_AS_NEWS,
   tripDestinationName,
 } from "./news";
 export { isTurned } from "./north";

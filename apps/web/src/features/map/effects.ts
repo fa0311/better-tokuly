@@ -1,9 +1,9 @@
-import { effectHub } from "@tokuly/core/map";
+import { effectHub, type MapNews } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { nameAsGiven } from "#/components/identity";
 import { dopamineFactor } from "#/lib/appearance";
 import { useMediaQuery } from "#/lib/media-query";
-import { say } from "#/lib/say";
+import { say, tell } from "#/lib/say";
 import { useHappenings } from "./happenings-store";
 import { isReplaying } from "./replay-store";
 
@@ -25,3 +25,17 @@ export const { emitEffect, onEffect, sayEffect } = effectHub(
   (user) => nameAsGiven({ user }),
   (line, values) => say(MAP_ANSWERS, line, values),
 );
+
+const boards = new Set<(news: MapNews) => void>();
+
+/** Where the open map writes what it says: until the returned function is called, `sayNews` says it there. */
+export function onNews(board: (news: MapNews) => void): () => void {
+  boards.add(board);
+  return () => void boards.delete(board);
+}
+
+/** Says what happened to somebody on the map: on the open map, and in a toast where there is none (the deck). */
+export function sayNews(news: MapNews): void {
+  if (boards.size === 0) tell(news);
+  for (const board of boards) board(news);
+}

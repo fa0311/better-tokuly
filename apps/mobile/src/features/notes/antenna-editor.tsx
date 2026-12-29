@@ -18,6 +18,7 @@ import {
 import { Plus, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import {
@@ -84,9 +85,9 @@ export function AntennaEditor({
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="antenna-editor">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {antenna ? t("antennaEditor.editTitle") : t("antennaEditor.createTitle")}
-        </Text>
+        </Heading>
         <SentFields sending={submitting}>
           <form.AppField name="name" validators={{ onChange: antennaNameRule }}>
             {(field) => (

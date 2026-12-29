@@ -5,15 +5,18 @@ import { type Account, expect as baseExpect, rpc, signInAs, test } from "./suppo
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 
-/** They are off by default: a server without TOKULY_CHAT_E2EE_ENABLED=true skips the test. */
-export async function skipWithoutSecretTalks(request: APIRequestContext, me: Account) {
+/** They are off by default: a server without TOKULY_CHAT_E2EE_ENABLED=true fails the test, which could show nothing. */
+export async function requireSecretTalks(request: APIRequestContext, me: Account) {
   const { capabilities } = await rpc<{ capabilities: { secretTalkEnabled?: boolean } }>(
     request,
     "tokuly.chat.v1.ConversationService/GetCapabilities",
     {},
     me,
   );
-  test.skip(!capabilities.secretTalkEnabled, "secret talks are switched off on this server");
+  expect(
+    capabilities.secretTalkEnabled,
+    "secret talks are off on this server: start it with TOKULY_CHAT_E2EE_ENABLED=true",
+  ).toBe(true);
 }
 
 /** Another browser of `account`, with a storage of its own, at the size of the running project; `at` starts a clock the test moves. */

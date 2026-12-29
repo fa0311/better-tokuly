@@ -13,6 +13,7 @@ import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { FileUp, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
@@ -92,7 +93,7 @@ function MyPlaces() {
       <Suggestions />
 
       <section aria-label={t("mine.usual")}>
-        <h2 className="text-lg font-black">{t("mine.usual")}</h2>
+        <Heading>{t("mine.usual")}</Heading>
         <p className="text-sm text-ink-soft">{t("mine.usualBody")}</p>
         <ul className="mt-3 flex flex-col gap-3">
           {([geo.PlaceLabel.HOME, geo.PlaceLabel.SCHOOL, geo.PlaceLabel.WORK] as const).map(
@@ -127,7 +128,7 @@ function MyPlaces() {
       </section>
 
       <section aria-label={t("mine.custom")}>
-        <h2 className="text-lg font-black">{t("mine.custom")}</h2>
+        <Heading>{t("mine.custom")}</Heading>
         {custom.length === 0 ? (
           <Nothing of="myPlaces" />
         ) : (
@@ -180,7 +181,7 @@ function Suggestions() {
   if (shown.length === 0 && imported === 0) return null;
   return (
     <section aria-label={t("suggestions.title")}>
-      <h2 className="text-lg font-black">{t("suggestions.title")}</h2>
+      <Heading>{t("suggestions.title")}</Heading>
       {imported > 0 && (
         <Link
           to="/settings/import"

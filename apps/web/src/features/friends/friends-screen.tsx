@@ -17,6 +17,7 @@ import { Check, Radar, ScanQrCode, Search, Send, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { LoadFailed } from "#/components/ui/load-failed";
@@ -259,7 +260,9 @@ function Requests() {
         )}
       </section>
       <div className="border-t-2 border-line pt-5">
-        <h2 className="px-3 pb-3 text-base font-black">{t("requests.followTitle")}</h2>
+        <Heading level={3} className="px-3 pb-3">
+          {t("requests.followTitle")}
+        </Heading>
         <FollowRequests />
       </div>
     </div>

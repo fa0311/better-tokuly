@@ -88,10 +88,8 @@ function admin() {
 }
 
 // `me`, with 100 coins, and the approved sample 割り勘 app of another person, which may ask for
-// coins once it is allowed to. Where the API refuses a loopback launch URL or no sample runs, the
-// flow is skipped (as `miniapp-split.js`).
+// coins once it is allowed to.
 function arrange() {
-  if (typeof MINIAPP === "undefined") return false;
   const me = signUp("me");
   const developer = signUp("dev");
   const { app } = call(
@@ -112,7 +110,10 @@ function arrange() {
       developer.token,
     ).review;
   } catch (error) {
-    if (/LAUNCH_URL_INVALID/.test(String(error))) return false;
+    if (/LAUNCH_URL_INVALID/.test(String(error)))
+      throw new Error(
+        "This server refuses a mini app on this machine: start it with TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true.",
+      );
     throw error;
   }
   call("tokuly.dev.v1.MiniAppService/SubmitMiniApp", { appId: app.id }, developer.token);
@@ -138,15 +139,12 @@ function arrange() {
   output.token = me.token;
   output.hundred = JSON.stringify(agreed);
   output.link = `tokuly://miniapps/${app.id}`;
-  return true;
 }
-if (typeof MINIAPP !== "undefined") {
-  requireLoopback("SERVER", typeof SERVER === "undefined" ? undefined : SERVER);
-  requireLoopback("MINIAPP", MINIAPP);
-  requireLoopback("MAILPIT", MAIL);
-}
-const arranged = arrange();
-output.run = arranged ? "yes" : "no";
-if (typeof REQUIRE_RUN !== "undefined" && REQUIRE_RUN === "yes" && !arranged) {
-  throw new Error("This Maestro flow requires MiniApp setup, but the local API rejected it.");
-}
+if (typeof MINIAPP === "undefined")
+  throw new Error(
+    "Give MINIAPP, the address of the mini app on the host (the flow's header says how).",
+  );
+requireLoopback("SERVER", typeof SERVER === "undefined" ? undefined : SERVER);
+requireLoopback("MINIAPP", MINIAPP);
+requireLoopback("MAILPIT", MAIL);
+arrange();

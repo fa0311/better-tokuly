@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { pushes } from "./races";
-import { browserOf, openTalk, say, skipWithoutSecretTalks } from "./secret";
+import { browserOf, openTalk, requireSecretTalks, say } from "./secret";
 import {
   type Account,
   expect as baseExpect,
@@ -17,7 +17,7 @@ import {
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 120_000 });
 test.use({ actionTimeout: 20_000 });
-test.beforeEach(({ request, me }) => skipWithoutSecretTalks(request, me));
+test.beforeEach(({ request, me }) => requireSecretTalks(request, me));
 
 /** Friends of `me`, and of each other. */
 async function friendsOf(request: APIRequestContext, me: Account, ...names: string[]) {

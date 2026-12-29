@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts } from "#/components/ui/facts";
 import { FormError } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -103,40 +104,27 @@ export function PurchaseDialog({
         </div>
       </div>
 
-      <dl className="mt-5 flex flex-col gap-2.5 rounded-2xl bg-surface-2 p-4 font-bold">
-        <div className="flex items-center justify-between">
-          <dt className="text-ink-soft">{t("purchase.price")}</dt>
-          <dd data-testid="purchase-price">
-            <Coins amount={price} />
-          </dd>
-        </div>
+      <Facts className="mt-5 rounded-2xl bg-surface-2 px-4 py-2">
+        <Fact label={t("purchase.price")} data-testid="purchase-price">
+          <Coins amount={price} />
+        </Fact>
         {!balanceFailed && (
           <>
-            <div className="flex items-center justify-between">
-              <dt className="text-ink-soft">{t("purchase.balance")}</dt>
-              <dd data-testid="purchase-balance" className="flex h-6.5 items-center">
-                {coins === undefined ? (
-                  <Skeleton className="h-6.5 w-16" />
-                ) : (
-                  <Coins amount={coins} />
-                )}
-              </dd>
-            </div>
-            <div className="flex items-center justify-between border-t-2 border-line pt-2.5">
-              <dt className="text-ink-soft">{t("purchase.after")}</dt>
-              <dd data-testid="purchase-after" className="flex h-6.5 items-center">
-                {coins === undefined ? (
-                  <Skeleton className="h-6.5 w-16" />
-                ) : short > 0n ? (
-                  "－"
-                ) : (
-                  <Coins amount={coins - price} />
-                )}
-              </dd>
-            </div>
+            <Fact label={t("purchase.balance")} data-testid="purchase-balance" held>
+              {coins === undefined ? <Skeleton className="h-6.5 w-16" /> : <Coins amount={coins} />}
+            </Fact>
+            <Fact label={t("purchase.after")} data-testid="purchase-after" held>
+              {coins === undefined ? (
+                <Skeleton className="h-6.5 w-16" />
+              ) : short > 0n ? (
+                "－"
+              ) : (
+                <Coins amount={coins - price} />
+              )}
+            </Fact>
           </>
         )}
-      </dl>
+      </Facts>
       {balanceFailed && <NotRead compact query={balance} />}
 
       <div className="mt-4">

@@ -1,6 +1,6 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { createContext, type ReactNode, use } from "react";
+import { createContext, type MouseEvent, type ReactNode, use } from "react";
 import type { MenuAction } from "#/components/ui/menu";
 import { cn } from "#/lib/cn";
 import { Heading } from "./block";
@@ -55,6 +55,8 @@ export interface RowProps {
   title: ReactNode;
   /** The title may take two lines, where a name cut short says too little. */
   twoLines?: boolean;
+  /** The title is a sentence somebody wrote (a question): all of it is shown. */
+  whole?: boolean;
   /** After the title, on its line: a state, a mark. */
   badges?: ReactNode;
   /** What is said under the title, up to two lines long. */
@@ -70,7 +72,7 @@ export interface RowProps {
   /** With `href`: an address a person wrote. It opens in a tab of its own and is vouched for by nobody. */
   written?: boolean;
   /** What it does, when it opens no page; with `link`, what runs before the page opens. */
-  onClick?(): void;
+  onClick?(event: MouseEvent<HTMLElement>): void;
   disabled?: boolean;
   /** It takes something away. */
   danger?: boolean;
@@ -100,6 +102,7 @@ export function Row({
   leading,
   title,
   twoLines,
+  whole,
   badges,
   note,
   below,
@@ -124,7 +127,12 @@ export function Row({
   const opens = link !== undefined || href !== undefined;
   const pressed = opens || onClick !== undefined;
   const words = (
-    <span className={cn("min-w-0 font-bold", twoLines ? "line-clamp-2 leading-snug" : "truncate")}>
+    <span
+      className={cn(
+        "min-w-0 font-bold",
+        whole ? "leading-snug break-words" : twoLines ? "line-clamp-2 leading-snug" : "truncate",
+      )}
+    >
       <bdi>{title}</bdi>
     </span>
   );

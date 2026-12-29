@@ -2,9 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { type common, identity, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
-import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Music, Pencil } from "lucide-react-native";
+import { Pencil } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
@@ -40,6 +39,7 @@ import {
   profileTabs,
   useProfileMenu,
 } from "#/seams/profile";
+import { SongLine } from "./profile-book";
 
 /**
  * A person's profile in the one profile layout (`ProfileLayout`, as on the
@@ -290,26 +290,8 @@ function NowPlaying({ profile }: { profile: identity.Profile }) {
       disabled={!trackUrl}
       onPress={() => void Linking.openURL(trackUrl)}
     >
-      <Card className="flex-row items-center gap-3 p-3">
-        {playing.artworkUrl ? (
-          <Image
-            source={{ uri: playing.artworkUrl }}
-            style={{ width: 56, height: 56, borderRadius: 12 }}
-          />
-        ) : (
-          <View className="size-14 items-center justify-center rounded-xl bg-mint">
-            <Music size={24} color={INK_ON_BRIGHT} />
-          </View>
-        )}
-        <View className="flex-1">
-          <Text className="text-xs font-black text-success">{t("nowPlaying")}</Text>
-          <Text numberOfLines={1} className="font-black text-ink">
-            {playing.title}
-          </Text>
-          <Text numberOfLines={1} className="text-sm text-ink-soft">
-            {playing.artist}
-          </Text>
-        </View>
+      <Card className="p-3">
+        <SongLine song={playing} lead={t("nowPlaying")} />
       </Card>
     </Pressable>
   );

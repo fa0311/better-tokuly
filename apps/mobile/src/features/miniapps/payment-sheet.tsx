@@ -7,6 +7,7 @@ import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Fact, Facts } from "#/components/facts";
 import { NotRead } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { useBalance } from "#/features/wallet/data";
@@ -120,23 +121,19 @@ export function PaymentQuestion({
         {unreadBecause(balance) === "failed" ? (
           <NotRead compact query={balance} />
         ) : (
-          <View className="gap-2.5 rounded-2xl bg-surface-2 p-4">
-            <Line
-              label={t("appPayment.balance")}
-              value={coins === undefined ? "…" : coinText(coins)}
-              testID="mini-app-payment-balance"
-            />
-            <Line
-              label={t("appPayment.after")}
-              value={
-                coins === undefined
+          <View className="rounded-2xl bg-surface-2 px-4 py-2">
+            <Facts>
+              <Fact label={t("appPayment.balance")} testID="mini-app-payment-balance">
+                {coins === undefined ? "…" : coinText(coins)}
+              </Fact>
+              <Fact label={t("appPayment.after")} testID="mini-app-payment-after">
+                {coins === undefined
                   ? "…"
                   : short
                     ? "－"
-                    : coinText(coins - (trial ? 0n : payment.amount))
-              }
-              testID="mini-app-payment-after"
-            />
+                    : coinText(coins - (trial ? 0n : payment.amount))}
+              </Fact>
+            </Facts>
           </View>
         )}
         <Text className="text-sm leading-5 text-ink-soft">
@@ -199,16 +196,5 @@ export function PaymentSheet({
         </MiniAppSheet>
       )}
     />
-  );
-}
-
-function Line({ label, value, testID }: { label: string; value: string; testID: string }) {
-  return (
-    <View className="flex-row items-center justify-between gap-3">
-      <Text className="font-bold text-ink-soft">{label}</Text>
-      <Text testID={testID} className="font-bold text-ink">
-        {value}
-      </Text>
-    </View>
   );
 }

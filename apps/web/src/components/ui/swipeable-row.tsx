@@ -113,6 +113,8 @@ export function SwipeableRow({
       )}
       <div
         {...bind()}
+        // A link in it is not picked up by the browser's own drag, which would end the swipe.
+        onDragStart={(event) => event.preventDefault()}
         data-testid={testId}
         className={cn(
           // Up and down stay the page's scroll; sideways is the row's.

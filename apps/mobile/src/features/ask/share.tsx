@@ -15,6 +15,7 @@ import { Download, Link2, Send, Share2 } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { useNameOf } from "#/components/identity";
@@ -77,10 +78,7 @@ function ShareSheet({ card, title, onClose }: { card: Shared; title: string; onC
   return (
     <Sheet visible onClose={onClose} testID="ask-share-sheet">
       <ScrollView contentContainerClassName="gap-3 px-4 pb-6">
-        <Text accessibilityRole="header" className="text-lg font-black text-ink">
-          {title}
-        </Text>
-        <Text className="text-sm text-ink-soft">{t("share.lead")}</Text>
+        <Heading lead={t("share.lead")}>{title}</Heading>
         <View className="self-center overflow-hidden rounded-2xl">
           <CardPicture
             ref={picture}

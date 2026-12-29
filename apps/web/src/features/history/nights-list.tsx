@@ -1,5 +1,4 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { historyQueries, parseDay } from "@tokuly/core/history";
@@ -8,6 +7,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
@@ -55,38 +55,40 @@ export function NightsList() {
                   : night.place?.name || night.name || t("nights.somewhere");
                 return (
                   <li key={night.date}>
-                    <Link
-                      to="/lookback/$date"
-                      params={{ date: night.date }}
-                      className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
-                    >
-                      <span
-                        className={cn(
-                          "grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink text-2xl",
-                          night.atHome ? "bg-sun" : "bg-brand",
-                        )}
-                        aria-hidden
-                      >
-                        {night.atHome ? "🏠" : "🌙"}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-black">{name}</span>
-                        <span className="block truncate text-sm text-ink-soft tabular-nums">
+                    <Row
+                      card
+                      link={{ to: "/lookback/$date", params: { date: night.date } }}
+                      leading={
+                        <span
+                          className={cn(
+                            "grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink text-2xl",
+                            night.atHome ? "bg-sun" : "bg-brand",
+                          )}
+                          aria-hidden
+                        >
+                          {night.atHome ? "🏠" : "🌙"}
+                        </span>
+                      }
+                      title={name}
+                      note={
+                        <span className="tabular-nums">
                           {formatDate(i18n.language, date, "dayWeekday")}{" "}
                           {clock(toDate(night.from))}–{clock(toDate(night.to))}
                         </span>
-                      </span>
-                      {night.withFriends.length > 0 && (
-                        <span
-                          className="flex shrink-0 -space-x-2"
-                          title={t("visit.with", { count: night.withFriends.length })}
-                        >
-                          {night.withFriends.slice(0, 3).map((friend) => (
-                            <Avatar key={friend.id} user={friend} size="xs" />
-                          ))}
-                        </span>
-                      )}
-                    </Link>
+                      }
+                      trailing={
+                        night.withFriends.length > 0 && (
+                          <span
+                            className="flex shrink-0 -space-x-2"
+                            title={t("visit.with", { count: night.withFriends.length })}
+                          >
+                            {night.withFriends.slice(0, 3).map((friend) => (
+                              <Avatar key={friend.id} user={friend} size="xs" />
+                            ))}
+                          </span>
+                        )
+                      }
+                    />
                   </li>
                 );
               })}

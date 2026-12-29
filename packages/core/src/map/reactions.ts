@@ -8,10 +8,9 @@ export const RECAP_LIMIT = 12;
 export const RECAP_AFTER_MS = 600;
 export const RECAP_APART_MS = 450;
 
-/** What flies over the map for a reaction (with a stamp, its picture among the glyphs), and what it is called in words. */
+/** What flies over the map for a reaction (a stamp's picture joins it: `stampPicture`), and what it is called in words. */
 export function reactionLook(reaction: social.MapReaction): {
   glyphs: readonly string[];
-  stamp?: common.StampRef;
   label: string;
 } {
   switch (reaction.kind) {
@@ -24,7 +23,7 @@ export function reactionLook(reaction: social.MapReaction): {
       return { glyphs: [emoji], label: emoji };
     }
     case social.MapReactionKind.STAMP:
-      return { glyphs: ["✨"], stamp: reaction.stamp, label: reaction.stamp?.name || "🖼️" };
+      return { glyphs: ["✨"], label: reaction.stamp?.name || "🖼️" };
     default:
       return { glyphs: ["❤️", "💖", "💗", "💕"], label: "❤️" };
   }

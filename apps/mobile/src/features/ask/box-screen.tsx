@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { Inbox } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
@@ -86,7 +87,7 @@ export function BoxScreen({ handle }: { handle: string }) {
       </Card>
 
       <View className="flex-row items-baseline justify-between px-1 pt-2">
-        <Text className="text-lg font-black text-ink">{t("box.answers")}</Text>
+        <Heading>{t("box.answers")}</Heading>
         <Text className="text-sm font-bold text-ink-faint">
           {t("box.answersCount", { count: box.answerCount })}
         </Text>

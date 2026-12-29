@@ -4,6 +4,7 @@ import { friendQueries } from "@tokuly/core/friends";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, UserHandle, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Page, Spinner } from "#/components/page";
@@ -34,9 +35,9 @@ export function InviteScreen({ code }: { code: string }) {
     <Page testID="invite-screen">
       <View className="items-center gap-3 py-6">
         <UserFace user={inviter} size="xl" outlined />
-        <Text className="text-center text-xl font-black text-ink">
+        <Heading level={1} centered>
           {t("link.from", { name: nameOf({ user: inviter }) })}
-        </Text>
+        </Heading>
         <UserHandle user={inviter} />
         <Text className="text-center text-sm text-ink-soft">{t("link.lead")}</Text>
       </View>

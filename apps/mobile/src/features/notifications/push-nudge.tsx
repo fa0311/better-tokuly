@@ -129,6 +129,7 @@ function Card({ moment }: { moment: PushMoment }) {
       className="absolute right-0 left-0 items-center px-3"
       style={{ bottom: insets.bottom + ABOVE_BOTTOM_BARS, zIndex: 40, elevation: 8 }}
     >
+      {/* Drawn by hand: an offer that floats over the page. */}
       <View
         testID="push-nudge"
         className="w-full max-w-md flex-row items-center gap-3 rounded-3xl bg-lime p-3"

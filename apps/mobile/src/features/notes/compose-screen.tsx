@@ -18,10 +18,12 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNewest } from "#/components/identity";
 import { KeyboardFormWithBar } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
+import { Notice } from "#/components/notice";
 import { Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import {
@@ -118,7 +120,7 @@ function RulesAgreement({ rules }: { rules: notes.GetNoteRulesResponse }) {
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="note-rules">
       <ScrollView contentContainerClassName="gap-3 px-4 pt-4 pb-6">
-        <Text className="text-lg font-black text-ink">{t("rules.title")}</Text>
+        <Heading>{t("rules.title")}</Heading>
         <RulesText rules={rules} />
       </ScrollView>
       <View className="px-4 pb-3">
@@ -468,27 +470,27 @@ function Composer({
           />
         )}
         {restored && (
-          <View
+          <Notice
             testID="note-restored"
-            className="flex-row items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
+            tone="good"
+            action={
+              <Pressable
+                testID="note-restored-discard"
+                accessibilityRole="button"
+                onPress={() => {
+                  words.clear();
+                  options.forget();
+                  setRestored(false);
+                  forgetUnsent();
+                }}
+                className="min-h-11 justify-center self-start"
+              >
+                <Text className="text-sm font-bold text-brand">{t("compose.discardDraft")}</Text>
+              </Pressable>
+            }
           >
-            <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
-              {t("compose.draftRestored")}
-            </Text>
-            <Pressable
-              testID="note-restored-discard"
-              accessibilityRole="button"
-              onPress={() => {
-                words.clear();
-                options.forget();
-                setRestored(false);
-                forgetUnsent();
-              }}
-              className="min-h-11 justify-center px-2"
-            >
-              <Text className="text-sm font-bold text-brand">{t("compose.discardDraft")}</Text>
-            </Pressable>
-          </View>
+            {t("compose.draftRestored")}
+          </Notice>
         )}
         <NoteAudience options={options} />
         <NoteWords

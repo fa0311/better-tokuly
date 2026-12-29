@@ -64,6 +64,7 @@ export function VlogPlayer({
           contentFit="contain"
           pointerEvents="none"
         />
+        {/* Drawn by hand: over the film, whose colours are its own. */}
         <View
           className="absolute inset-x-0 flex-row items-center gap-3 px-4"
           style={{ top: insets.top + 8 }}

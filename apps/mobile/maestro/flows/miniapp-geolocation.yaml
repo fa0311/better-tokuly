@@ -1,5 +1,7 @@
 appId: app.tokuly.mobile
 name: Deny geolocation requests from dynamically-created MiniApp frames
+tags:
+  - stand-in
 env:
   PASSWORD: tokuly-e2e-pass
 ---
@@ -24,46 +26,42 @@ env:
 #   UDID=<isolated-simulator-udid>
 # With an isolated stack's web and Mailpit endpoints on 53258 and 58058, run once
 # on iOS 26 and once on iOS 27+:
-#   apps/mobile/maestro/scripts/run-miniapp-geolocation.sh "$UDID" --env SERVER=http://localhost:53258 --env MINIAPP=http://127.0.0.1:5181 --env MAILPIT=http://127.0.0.1:58058 --env REQUIRE_RUN=yes --env EXPECTED_GEO_MODE='JS shim geolocation denial E2E' --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A8084'
-#   apps/mobile/maestro/scripts/run-miniapp-geolocation.sh "$UDID" --env SERVER=http://localhost:53258 --env MINIAPP=http://127.0.0.1:5181 --env MAILPIT=http://127.0.0.1:58058 --env REQUIRE_RUN=yes --env EXPECTED_GEO_MODE='Native geolocation denial E2E' --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A8084'
+#   apps/mobile/maestro/scripts/run-miniapp-geolocation.sh "$UDID" --env SERVER=http://localhost:53258 --env MINIAPP=http://127.0.0.1:5181 --env MAILPIT=http://127.0.0.1:58058 --env EXPECTED_GEO_MODE='JS shim geolocation denial E2E' --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A8084'
+#   apps/mobile/maestro/scripts/run-miniapp-geolocation.sh "$UDID" --env SERVER=http://localhost:53258 --env MINIAPP=http://127.0.0.1:5181 --env MAILPIT=http://127.0.0.1:58058 --env EXPECTED_GEO_MODE='Native geolocation denial E2E' --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A8084'
 - runScript: ../scripts/miniapp-split.js
 - runFlow:
-    when:
-      true: ${output.run == 'yes'}
-    commands:
-      - runFlow:
-          file: ../subflows/launch-dev-client.yaml
-          env:
-            DEV_CLIENT_URL: "${DEV_CLIENT_URL}"
-      - tapOn: { id: "welcome-sign-in" }
-      - runFlow:
-          file: ../subflows/sign-in.yaml
-          env:
-            ACCOUNT: ${output.me}
-            PASSWORD: ${PASSWORD}
-      - runFlow:
-          file: ../subflows/open-tab.yaml
-          env: { TAB: "tab-chats" }
-      - extendedWaitUntil:
-          visible: { id: "${'conversation-' + output.yuiName}" }
-          timeout: 20000
-      - tapOn: { id: "${'conversation-' + output.yuiName}" }
-      - extendedWaitUntil:
-          visible: { id: "mini-app-card" }
-          timeout: 20000
-      - tapOn: { id: "mini-app-card" }
-      - assertVisible: ${EXPECTED_GEO_MODE}
-      - extendedWaitUntil:
-          visible: "MiniApp geolocation fixture"
-          timeout: 20000
-      - takeScreenshot: 01-geolocation-fixture
-      - tapOn: "Run frame checks"
-      - extendedWaitUntil:
-          visible: "about:blank: denied.*"
-          timeout: 12000
-      - extendedWaitUntil:
-          visible: "srcdoc: denied.*"
-          timeout: 12000
-      - assertNotVisible: "about:blank: granted"
-      - assertNotVisible: "srcdoc: granted"
-      - takeScreenshot: 02-geolocation-denied
+    file: ../subflows/launch-dev-client.yaml
+    env:
+      DEV_CLIENT_URL: "${DEV_CLIENT_URL}"
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- runFlow:
+    file: ../subflows/open-tab.yaml
+    env: { TAB: "tab-chats" }
+- extendedWaitUntil:
+    visible: { id: "${'conversation-' + output.yuiName}" }
+    timeout: 20000
+- tapOn: { id: "${'conversation-' + output.yuiName}" }
+- extendedWaitUntil:
+    visible: { id: "mini-app-card" }
+    timeout: 20000
+- tapOn: { id: "mini-app-card" }
+- assertVisible: ${EXPECTED_GEO_MODE}
+- extendedWaitUntil:
+    visible: "MiniApp geolocation fixture"
+    timeout: 20000
+- takeScreenshot: 01-geolocation-fixture
+- tapOn: "Run frame checks"
+- extendedWaitUntil:
+    visible: "about:blank: denied.*"
+    timeout: 12000
+- extendedWaitUntil:
+    visible: "srcdoc: denied.*"
+    timeout: 12000
+- assertNotVisible: "about:blank: granted"
+- assertNotVisible: "srcdoc: granted"
+- takeScreenshot: 02-geolocation-denied

@@ -2,7 +2,6 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { dopamineFactor } from "#/lib/appearance";
 
-const DEFAULT_GLYPHS = ["🎉", "✨", "👣", "🗺️", "⭐"];
 const listeners = new Set<(glyphs: string[]) => void>();
 
 /**
@@ -11,7 +10,7 @@ const listeners = new Set<(glyphs: string[]) => void>();
  * ドパガキ度; with motion off nothing does (the toast or card that goes with
  * it says the same thing in words).
  */
-export function celebrate(glyphs: string[] = DEFAULT_GLYPHS): void {
+export function celebrate(glyphs: string[]): void {
   for (const listener of listeners) listener(glyphs);
 }
 

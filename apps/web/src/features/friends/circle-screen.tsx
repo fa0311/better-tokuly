@@ -17,6 +17,7 @@ import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -110,18 +111,20 @@ export function CircleScreen({ circleId }: { circleId: string }) {
         <NotRead query={circle} namespace={NS.namespace} loading={<RowsSkeleton />} />
       ) : (
         <>
-          <div className="sticker flex items-center gap-3 rounded-card bg-surface p-4">
-            <CircleBadge circle={current} className="size-14" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-lg font-black">{circleName(current)}</p>
-              <p className="text-sm text-ink-soft" data-testid="circle-member-count">
+          <Row
+            card
+            leading={<CircleBadge circle={current} className="size-14" />}
+            title={circleName(current)}
+            note={
+              <span data-testid="circle-member-count">
                 {t("members", { count: current.memberCount })}
-              </p>
-            </div>
+              </span>
+            }
+          >
             <Button icon={<UserPlus className="size-4" />} onClick={() => setAdding(true)}>
               {t("add")}
             </Button>
-          </div>
+          </Row>
           <p className="mt-3 flex items-center gap-2 px-1 text-sm font-bold text-ink-soft">
             <BellOff className="size-4 shrink-0" aria-hidden />
             {t("silent")}

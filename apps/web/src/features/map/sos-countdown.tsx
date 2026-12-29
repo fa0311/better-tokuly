@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
+import { Notice } from "#/components/ui/notice";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { safetyClient } from "./data";
@@ -64,14 +65,9 @@ function SosCountdown() {
       }
     >
       {trigger.error ? (
-        <div
-          role="alert"
-          data-testid="sos-failed"
-          className="rounded-2xl border-2 border-danger bg-danger/10 p-4 text-sm leading-relaxed font-bold text-danger"
-        >
-          <p className="font-black">{t("sos.failedBody")}</p>
-          <p className="mt-1">{errorMessage(trigger.error, { namespace: "map" })}</p>
-        </div>
+        <Notice role="alert" tone="danger" data-testid="sos-failed" title={t("sos.failedBody")}>
+          {errorMessage(trigger.error, { namespace: "map" })}
+        </Notice>
       ) : (
         <p
           className="text-center text-7xl font-black text-danger tabular-nums"

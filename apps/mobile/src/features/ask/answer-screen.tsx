@@ -74,6 +74,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
 
   return (
     <Page testID="ask-answer-screen">
+      {/* Drawn by hand: the question that is being answered, in its own bubble. */}
       <View className="gap-1 rounded-2xl bg-brand-soft px-4 py-3">
         <Sender anonymous={question.anonymous} user={question.asker} />
         <Text className="text-base leading-6 font-black text-ink">{question.text}</Text>

@@ -138,6 +138,7 @@ export {
   stageChanged,
   stageView,
   startOnceArrived,
+  studioCameraQuestion,
   TITLE_LENGTH,
 } from "./stage";
 export {

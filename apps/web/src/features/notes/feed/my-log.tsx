@@ -6,6 +6,7 @@ import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Choice, ChoiceChips, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -84,9 +85,9 @@ export function MyLog() {
           {groupByDay(activities, (activity) => new Date(toMillis(activity.occurredAt))).map(
             (day) => (
               <section key={day.day}>
-                <h2 className="mb-1.5 px-1 text-sm font-black text-ink-soft">
+                <Heading level={4} className="mb-1.5 px-1">
                   {dayLabel(day.date, i18n.language, t)}
-                </h2>
+                </Heading>
                 <LogRows activities={day.items} />
               </section>
             ),

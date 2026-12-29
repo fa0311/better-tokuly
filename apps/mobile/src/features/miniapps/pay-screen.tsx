@@ -10,7 +10,8 @@ import {
 import { rereadCoins } from "@tokuly/core/wallet";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Text, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { FormError } from "#/components/text-field";
@@ -115,12 +116,7 @@ export function PayScreen({ id }: { id: string }) {
         onClose={() => void answer("decline")}
         frame={({ title, lead, body, buttons }) => (
           <View className="gap-3">
-            <View>
-              <Text accessibilityRole="header" className="text-xl font-black text-ink">
-                {title}
-              </Text>
-              <Text className="text-sm leading-5 text-ink-soft">{lead}</Text>
-            </View>
+            <Heading lead={lead}>{title}</Heading>
             {body}
             {buttons}
           </View>

@@ -2,8 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import { happenedAt, happenedQuery, type Spot } from "@tokuly/core/happenings";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
-import { LoadFailed, Spinner } from "#/components/page";
+import { View } from "react-native";
+import { Heading } from "#/components/block";
+import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { api } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import type { OpensOnMap } from "../happenings/open";
@@ -24,24 +25,14 @@ export function HappenedHere({ spot, ...opens }: { spot: Spot } & OpensOnMap) {
   const things = happenedAt(spot, read.data ?? [], standing, now);
   return (
     <View className="gap-1.5">
-      <Text accessibilityRole="header" className="text-xs font-black text-ink-soft">
-        {t("actions.happened")}
-      </Text>
+      <Heading level={4}>{t("actions.happened")}</Heading>
       <View testID="happened-here" className="gap-1">
         {read.isPending ? (
           <Spinner />
         ) : read.isError && !read.data ? (
           <LoadFailed error={read.error} retry={() => void read.refetch()} namespace="map" />
         ) : things.length === 0 ? (
-          <View className="flex-row items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3">
-            <Text allowFontScaling={false} className="text-3xl">
-              🍃
-            </Text>
-            <View className="min-w-0 flex-1">
-              <Text className="text-sm font-black text-ink">{t("spot.quiet")}</Text>
-              <Text className="text-xs text-ink-soft">{t("spot.quietBody")}</Text>
-            </View>
-          </View>
+          <EmptyState compact emoji="🍃" title={t("spot.quiet")} body={t("spot.quietBody")} />
         ) : (
           <HappeningLines things={things} {...opens} />
         )}

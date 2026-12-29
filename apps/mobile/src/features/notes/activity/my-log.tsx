@@ -13,6 +13,7 @@ import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
@@ -155,7 +156,7 @@ export function LogVisibilitySheet({ visible, onClose }: { visible: boolean; onC
   return (
     <Sheet visible={visible} onClose={onClose} testID="activity-preferences">
       <View className="gap-3 px-4 pb-6">
-        <Text className="text-lg font-black text-ink">{t("activity.preferences.title")}</Text>
+        <Heading>{t("activity.preferences.title")}</Heading>
         <Text className="text-sm text-ink-soft">{t("activity.preferences.body")}</Text>
         {notRead(preferences) ? (
           <NotRead query={preferences} compact loading={<Spinner />} />

@@ -72,6 +72,7 @@ export function AddColumnDialog({
             const Icon = each.icon;
             return (
               <li key={each.kind}>
+                {/* Drawn by hand: a tile of the picker. */}
                 <button
                   type="button"
                   disabled={full || there}

@@ -4,10 +4,12 @@ import { Flame, Heart, RotateCcw, ThumbsDown } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
-import { NotRead, notRead, Section } from "#/components/page";
+import { NotRead, notRead, Row, Section } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { sticker, useTheme } from "#/lib/theme";
 import {
@@ -49,12 +51,7 @@ export function InterestsScreen() {
             empty={t("interests.likedEmpty")}
           >
             {interests.map((interest) => (
-              <ScoreRow
-                key={interest.tag}
-                tag={interest.tag}
-                score={interest.score}
-                tone="bg-lime"
-              />
+              <ScoreRow key={interest.tag} tag={interest.tag} score={interest.score} tone="lime" />
             ))}
           </Group>
           <Group
@@ -67,7 +64,7 @@ export function InterestsScreen() {
                 key={interest.tag}
                 tag={interest.tag}
                 score={interest.score}
-                tone="bg-coral"
+                tone="danger"
               />
             ))}
           </Group>
@@ -75,7 +72,7 @@ export function InterestsScreen() {
             <View className="gap-2">
               <View className="flex-row items-center gap-2 px-1">
                 <Flame size={20} color={colors.coral} />
-                <Text className="text-lg font-black text-ink">{t("interests.popular")}</Text>
+                <Heading inLine="shrinks">{t("interests.popular")}</Heading>
               </View>
               <View className="flex-row flex-wrap gap-2">
                 {popular.map((entry) => (
@@ -142,7 +139,7 @@ function Reset() {
   return (
     <View className="gap-3">
       <View className="px-1">
-        <Text className="text-lg font-black text-ink">{t("interests.resetTitle")}</Text>
+        <Heading>{t("interests.resetTitle")}</Heading>
         <Text className="text-sm leading-5 text-ink-soft">{t("interests.resetLead")}</Text>
       </View>
       <Section>
@@ -180,40 +177,35 @@ function Group({
 }) {
   return (
     <View className="gap-2">
-      <View className="flex-row items-center gap-2 px-1">
-        {icon}
-        <Text className="text-lg font-black text-ink">{title}</Text>
-      </View>
+      <Heading icon={icon}>{title}</Heading>
       {children.length === 0 ? (
         <Text className="px-1 text-sm leading-5 text-ink-soft">{empty}</Text>
       ) : (
-        <View className="gap-1.5">{children}</View>
+        <Section>{children}</Section>
       )}
     </View>
   );
 }
 
 /** A tag with a bar for how strongly the reader leans towards (or away from) it. */
-function ScoreRow({ tag, score, tone }: { tag: string; score: number; tone: string }) {
+function ScoreRow({ tag, score, tone }: { tag: string; score: number; tone: "lime" | "danger" }) {
   const { t } = useTranslation(NS);
   const share = interestShare(score);
   return (
-    <Pressable
+    <Row
       testID={`news-interest-${tag}`}
-      accessibilityRole="link"
       accessibilityLabel={`#${tag} ${t("interests.strength", { percent: Math.round(share * 100) })}`}
-      onPress={() => router.push(newsHref({ tag }) as never)}
-      className="flex-row items-center gap-3 rounded-2xl border-2 border-line bg-surface px-3 py-2.5"
-    >
-      <Text numberOfLines={1} className="w-2/5 font-bold text-ink">
-        #{tag}
-      </Text>
-      <View className="h-3 flex-1 overflow-hidden rounded-full border-2 border-ink bg-surface-3">
-        <View
-          className={`h-full rounded-full ${tone}`}
-          style={{ width: `${Math.max(6, share * 100)}%` }}
-        />
-      </View>
-    </Pressable>
+      link={newsHref({ tag }) as never}
+      title={`#${tag}`}
+      below={
+        <View className="flex-row pt-1.5">
+          <ProgressBar
+            tone={tone}
+            label={t("interests.strength", { percent: Math.round(share * 100) })}
+            value={Math.max(0.06, share)}
+          />
+        </View>
+      }
+    />
   );
 }

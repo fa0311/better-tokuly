@@ -8,8 +8,9 @@ import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { EllipsisVertical, MapPinned, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserLink, UserName } from "#/components/identity";
+import { UserLink, UserName, UserRow } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -185,7 +186,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 <PlaceBubble place={place} size="lg" />
               )}
               <div className="min-w-0 flex-1">
-                <h2 className="break-words text-2xl font-black leading-tight">{place.name}</h2>
+                <Heading level={1}>{place.name}</Heading>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {place.label !== geo.PlaceLabel.CUSTOM &&
                     place.label !== geo.PlaceLabel.UNSPECIFIED && (
@@ -233,7 +234,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
           <FriendsHere place={place} />
 
           <section className="sticker rounded-card bg-surface p-5" aria-label={t("place.myVisits")}>
-            <h3 className="font-black">{t("place.myVisits")}</h3>
+            <Heading level={3}>{t("place.myVisits")}</Heading>
             {place.myVisitCount === 0 ? (
               <p className="mt-2 text-sm text-ink-soft">{t("place.noVisits")}</p>
             ) : (
@@ -283,7 +284,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
               className="sticker rounded-card bg-surface p-5"
               aria-label={t("place.regulars")}
             >
-              <h3 className="font-black">{t("place.regulars")}</h3>
+              <Heading level={3}>{t("place.regulars")}</Heading>
               <p className="text-sm font-bold text-ink-soft">
                 {t("place.totalVisits", { count: data?.totalVisitCount ?? 0 })}
               </p>
@@ -291,21 +292,20 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 {data!.regulars.map((regular) =>
                   regular.user ? (
                     <li key={regular.user.id}>
-                      <UserLink
+                      <UserRow
                         user={regular.user}
-                        className="flex items-center gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-surface-2"
+                        size="sm"
+                        leading={
+                          <span className="w-6 text-center font-black tabular-nums">
+                            {regular.rank}
+                          </span>
+                        }
+                        hideHandle
                       >
-                        <span className="w-6 text-center font-black tabular-nums">
-                          {regular.rank}
-                        </span>
-                        <Avatar user={regular.user} size="sm" />
-                        <span className="min-w-0 flex-1 truncate font-bold">
-                          <UserName user={regular.user} link={false} />
-                        </span>
                         <span className="shrink-0 text-sm text-ink-soft">
                           {t("row.visits", { count: regular.visitCount })}
                         </span>
-                      </UserLink>
+                      </UserRow>
                     </li>
                   ) : null,
                 )}
@@ -413,7 +413,7 @@ function FriendsHere({ place }: { place: geo.Place }) {
       className="sticker animate-pop-in rounded-card bg-lime p-5 text-[#17122b]"
       aria-label={t("place.friendsHere")}
     >
-      <h3 className="font-black">{t("place.friendsHereCount", { count: users.length })}</h3>
+      <Heading level={3}>{t("place.friendsHereCount", { count: users.length })}</Heading>
       <ul className="mt-3 flex flex-wrap gap-3">
         {users.map((user) => (
           <li key={user.id}>

@@ -12,7 +12,7 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ShareToChat } from "#/features/chat";
 import { copyAndSay, copyText } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
@@ -22,7 +22,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { locationClient, useLiveShares, useNow } from "./data";
 import { useSharingState } from "./own-location";
-import { SheetEmpty, SheetSection } from "./sheet";
+import { SheetSection } from "./sheet";
 
 /** The link as it works from where the app is open (the server names its own public address). */
 export function shareLink(share: geo.LiveShare): string {
@@ -131,7 +131,12 @@ export function SharesPart() {
         {notRead(shares) ? (
           <NotRead compact query={shares} namespace="map" loading={<Skeleton className="h-16" />} />
         ) : active.length === 0 ? (
-          <SheetEmpty emoji="🔗" title={t("shares.emptyTitle")} body={t("shares.emptyBody")} />
+          <EmptyState
+            compact
+            emoji="🔗"
+            title={t("shares.emptyTitle")}
+            body={t("shares.emptyBody")}
+          />
         ) : (
           <ul className="space-y-2">
             {active.map((share) => (

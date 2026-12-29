@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -214,10 +215,9 @@ function FollowingSheet({
         />
 
         <section aria-labelledby="follow-mute-title" className="px-3">
-          <h3 id="follow-mute-title" className="flex items-center gap-2 font-bold">
-            <VolumeX className="size-4" aria-hidden />
+          <Heading level={3} icon={<VolumeX aria-hidden />} id="follow-mute-title">
             {t("sheet.mute")}
-          </h3>
+          </Heading>
           <p className="text-sm text-ink-soft">{t("sheet.muteHint")}</p>
           {prefs?.muted ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">

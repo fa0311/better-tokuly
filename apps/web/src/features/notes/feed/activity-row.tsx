@@ -3,6 +3,7 @@ import { kindEmoji } from "@tokuly/core/feed";
 import { formatDate } from "@tokuly/core/format";
 import { Globe, Lock, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
+import { Row } from "#/components/ui/row";
 import { useOpenPath } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -39,17 +40,12 @@ export function ActivityRow({
     : t(`audience:who.${audience.key}.label`);
 
   return (
-    <div className="flex items-center gap-1 rounded-2xl bg-surface pr-1" data-testid="activity">
-      <button
-        type="button"
-        disabled={!activity.path}
-        onClick={() => open(activity.path)}
-        className={cn(
-          "flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2.5 text-left",
-          activity.path && "hover:bg-surface-2",
-        )}
-      >
-        {activity.imageUrl ? (
+    <Row
+      className="bg-surface"
+      data-testid="activity"
+      onClick={activity.path ? () => open(activity.path) : undefined}
+      leading={
+        activity.imageUrl ? (
           <img
             src={activity.imageUrl}
             alt=""
@@ -63,28 +59,28 @@ export function ActivityRow({
           >
             {kindEmoji(activity.kind)}
           </span>
-        )}
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-[15px] font-bold leading-snug">
-            {activity.summary}
-          </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-xs font-bold text-ink-faint">
-            <time dateTime={when.toISOString()}>{formatDate(i18n.language, when, "time")}</time>
-            <span aria-hidden>·</span>
-            <span className="truncate">{activity.kindLabel}</span>
-            {showAudience && (
-              <span
-                className={cn("inline-flex shrink-0 items-center gap-0.5", hidden && "text-coral")}
-                title={audienceLabel}
-              >
-                <AudienceIcon className="size-3.5" aria-hidden />
-                <span className="sr-only sm:not-sr-only">{audienceLabel}</span>
-              </span>
-            )}
-          </span>
+        )
+      }
+      title={activity.summary}
+      twoLines
+      below={
+        <span className="mt-0.5 flex items-center gap-1.5 text-xs font-bold text-ink-faint">
+          <time dateTime={when.toISOString()}>{formatDate(i18n.language, when, "time")}</time>
+          <span aria-hidden>·</span>
+          <span className="truncate">{activity.kindLabel}</span>
+          {showAudience && (
+            <span
+              className={cn("inline-flex shrink-0 items-center gap-0.5", hidden && "text-coral")}
+              title={audienceLabel}
+            >
+              <AudienceIcon className="size-3.5" aria-hidden />
+              <span className="sr-only sm:not-sr-only">{audienceLabel}</span>
+            </span>
+          )}
         </span>
-      </button>
+      }
+    >
       {trailing}
-    </div>
+    </Row>
   );
 }

@@ -23,6 +23,7 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
+import { StatTile, StatTiles } from "#/components/facts";
 import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
@@ -174,7 +175,7 @@ function SeasonCard() {
     return <NotRead query={query} namespace="quest" compact />;
   if (!season) return null;
   const standing = seasonStanding(season);
-  const stats = [
+  const stats: [string, string][] = [
     [t("season.xp"), formatNumber(i18n.language, Number(season.xp))],
     [
       t("season.rank"),
@@ -212,16 +213,12 @@ function SeasonCard() {
           )}
         </View>
       </View>
-      <View className="flex-row border-t-2 border-ink">
-        {stats.map(([label, value], index) => (
-          <View
-            key={label}
-            className={`flex-1 items-center px-2 py-3 ${index > 0 ? "border-l-2 border-line" : ""}`}
-          >
-            <Text className="text-lg font-black text-ink">{value}</Text>
-            <Text className="text-xs font-bold text-ink-faint">{label}</Text>
-          </View>
-        ))}
+      <View className="border-t-2 border-ink p-4">
+        <StatTiles>
+          {stats.map(([label, value]) => (
+            <StatTile key={label} label={label} value={value} />
+          ))}
+        </StatTiles>
       </View>
       <Text
         className={`border-t-2 border-line px-4 py-3 text-sm font-bold ${standing === "winning" ? "text-success" : "text-ink-soft"}`}

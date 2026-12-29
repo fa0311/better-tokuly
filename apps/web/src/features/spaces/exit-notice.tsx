@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ExitReason } from "@tokuly/core/voice";
 import type { ReactNode } from "react";
+import { Heading } from "#/components/ui/block";
 import { Page } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -36,7 +37,7 @@ export function ExitNotice({
         data-reason={reason}
       >
         <div className="text-6xl">{EMOJI[reason]}</div>
-        <h2 className="text-xl font-black">{t(`exit.${reason}.title`)}</h2>
+        <Heading>{t(`exit.${reason}.title`)}</Heading>
         <p className="max-w-xs text-sm leading-relaxed text-ink-soft">{t(`exit.${reason}.body`)}</p>
         <div className="mt-3 flex flex-wrap justify-center gap-2">
           {action}

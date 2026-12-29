@@ -15,12 +15,12 @@ import {
   stillThere,
 } from "@tokuly/core/meet";
 import { router } from "expo-router";
-import { ChevronRight, Plus } from "lucide-react-native";
+import { Plus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { LoadFailed, Skeleton } from "#/components/page";
+import { LoadFailed, Row, Skeleton } from "#/components/page";
 import { PeoplePickerSheet, PersonChip } from "#/components/people-picker";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -230,25 +230,15 @@ function Choice({
   testID: string;
   onPress(): void;
 }) {
-  const { colors } = useTheme();
   return (
-    <Pressable
+    <Row
       testID={testID}
-      accessibilityRole="button"
       onPress={onPress}
-      className="min-h-14 flex-row items-center gap-3 rounded-control px-2 py-2 active:bg-surface-2"
-    >
-      <Text className="text-xl">{emoji}</Text>
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-bold text-ink">
-          {title}
-        </Text>
-        <Text numberOfLines={1} className="text-xs text-ink-soft">
-          {line}
-        </Text>
-      </View>
-      <ChevronRight size={18} color={colors["ink-soft"]} />
-    </Pressable>
+      leads
+      leading={<Text className="text-xl">{emoji}</Text>}
+      title={title}
+      note={line}
+    />
   );
 }
 

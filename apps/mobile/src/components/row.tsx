@@ -99,6 +99,8 @@ export interface RowProps {
   title: ReactNode;
   /** The title may take two lines, where a name cut short says too little. */
   twoLines?: boolean;
+  /** The title is a sentence somebody wrote (a question): all of it is shown. */
+  whole?: boolean;
   /** After the title, on its line: a state, a mark. */
   badges?: ReactNode;
   /** What is said under the title, up to two lines long. */
@@ -147,6 +149,7 @@ export function Row({
   leading,
   title,
   twoLines,
+  whole,
   badges,
   note,
   below,
@@ -177,7 +180,7 @@ export function Row({
   const words =
     typeof title === "string" ? (
       <Text
-        numberOfLines={grouped ? undefined : twoLines ? 2 : 1}
+        numberOfLines={grouped || whole ? undefined : twoLines ? 2 : 1}
         style={{ writingDirection: "auto" }}
         className={`shrink text-base font-bold ${danger ? "text-danger" : "text-ink"}`}
       >

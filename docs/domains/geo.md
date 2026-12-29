@@ -431,7 +431,7 @@ names it, and what names no place within its radius (150 m at least); what names
 number and no face stands there that the list does not give.
 
 What goes between two people plays once and is not kept (`takeOff`). A gift the viewer gave or got is theirs to know:
-it flies between the two pins, or from and to the edge of the map when the other is not seen precisely. A bump of two
+it is said as soon as the device hears of it, in a replay too, and it flies between the two pins, or from and to the edge of the map when the other is not seen precisely. A bump of two
 friends plays only while both are seen precisely with a position since, by the layer's last sight of each (so a clock
 that runs ahead vouches for nothing), which it awaits for six seconds after the device heard of the bump; otherwise the
 map says nothing of it. The words are the notification's (`social.friends_bumped`), which names no place. Either leaves

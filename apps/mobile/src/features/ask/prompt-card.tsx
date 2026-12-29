@@ -2,11 +2,11 @@ import type { ask } from "@tokuly/api";
 import { promptTimeLeft } from "@tokuly/core/ask";
 import { compactDuration } from "@tokuly/core/format";
 import { router } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { UserFace, UserName } from "#/components/identity";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { Row } from "#/components/page";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 
 /** "あと3時間" while a prompt takes responses, "しめきり" afterwards. */
 export function PromptState({ prompt }: { prompt: ask.Prompt }) {
@@ -33,20 +33,19 @@ export function PromptState({ prompt }: { prompt: ask.Prompt }) {
  */
 export function PromptCard({ prompt, mine }: { prompt: ask.Prompt; mine?: boolean }) {
   const { t } = useTranslation("ask");
-  const { colors } = useTheme();
   return (
-    <Pressable
+    <Row
+      card
       testID={`prompt-card-${prompt.id}`}
-      accessibilityRole="button"
       onPress={() => router.push(`/ask/p/${prompt.id}`)}
-      className="flex-row items-center gap-3 rounded-card bg-surface p-4"
-      style={sticker(colors, "sm")}
-    >
-      <View className="size-12 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
-        <Text className="text-2xl">{prompt.emoji || "💭"}</Text>
-      </View>
-      <View className="flex-1 gap-1.5">
-        <Text className="font-black text-ink">{prompt.text}</Text>
+      leading={
+        <View className="size-12 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
+          <Text className="text-2xl">{prompt.emoji || "💭"}</Text>
+        </View>
+      }
+      title={prompt.text}
+      whole
+      below={
         <View className="flex-row flex-wrap items-center gap-1.5">
           {!mine && prompt.owner && (
             <View className="flex-row items-center gap-1">
@@ -85,8 +84,7 @@ export function PromptCard({ prompt, mine }: { prompt: ask.Prompt; mine?: boolea
             )
           )}
         </View>
-      </View>
-      <ChevronRight size={20} color={colors["ink-faint"]} />
-    </Pressable>
+      }
+    />
   );
 }

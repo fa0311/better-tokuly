@@ -15,6 +15,9 @@ const LOOK_AGAIN_MS = 500;
 /** What rains down over a region entered for the first time. */
 export const LANDED_GLYPHS = ["🎉", "🚩", "✨", "🗺️"];
 
+/** What rains down over a あしあとレポート with something new in it. */
+export const RECAP_GLYPHS = ["🎉", "✨", "👣", "🗺️", "⭐"];
+
 /**
  * What a pushed `FootprintProgress` does, by one rule for every app: the numbers are read again,
  * regions entered for the first time are told, those entered at once in one message, and new cells

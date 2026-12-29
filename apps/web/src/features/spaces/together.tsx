@@ -10,6 +10,7 @@ import {
 import { askToJoin } from "@tokuly/core/spaces/joining";
 import { LogIn } from "lucide-react";
 import { useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { buttonLook } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
@@ -39,7 +40,7 @@ export function TogetherList({
   const shown = kind ? entries.filter((entry) => entry.kind === kind) : entries;
   return (
     <section className="flex flex-col gap-3" data-testid="together">
-      <h2 className="text-lg font-black">{t("together.title")}</h2>
+      <Heading>{t("together.title")}</Heading>
       {notRead(together) ? (
         <NotRead
           query={together}
@@ -109,12 +110,12 @@ export function TogetherCard({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-bold text-ink-soft">{t(`together.kinds.${kind}`)}</p>
-          <h3 className="truncate text-lg leading-snug font-black">
+          <Heading oneLine>
             {/* The whole card is the link; the button stays above it. */}
             <Link to={place.path} className="after:absolute after:inset-0 after:rounded-card">
               <EmojiText text={title} />
             </Link>
-          </h3>
+          </Heading>
         </div>
       </div>
       <div className="flex items-center gap-2">

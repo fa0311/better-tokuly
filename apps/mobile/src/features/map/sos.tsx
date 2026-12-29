@@ -15,8 +15,10 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, useNameOf } from "#/components/identity";
+import { Notice } from "#/components/notice";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -130,22 +132,13 @@ export function SosCountdown() {
       testID="sos-countdown-sheet"
     >
       <View className="gap-3 px-3 pt-2 pb-1">
-        <Text accessibilityRole="header" className="text-center text-lg font-black text-ink">
-          {isError ? t("sos.failedTitle") : t("sos.countdownTitle")}
-        </Text>
+        <Heading centered>{isError ? t("sos.failedTitle") : t("sos.countdownTitle")}</Heading>
         {/* The seconds and, when it failed, what went wrong: in the same room. */}
         <View className="min-h-36 justify-center">
           {isError ? (
-            <View
-              testID="sos-failed"
-              accessibilityRole="alert"
-              className="gap-1 rounded-2xl border-2 border-danger bg-danger/10 p-4"
-            >
-              <Text className="text-sm font-black text-danger">{t("sos.failedBody")}</Text>
-              <Text className="text-sm font-bold text-danger">
-                {errorMessage(error, { namespace: "map" })}
-              </Text>
-            </View>
+            <Notice alert testID="sos-failed" tone="danger" title={t("sos.failedBody")}>
+              {errorMessage(error, { namespace: "map" })}
+            </Notice>
           ) : (
             <>
               <Text className="text-center text-sm leading-5 text-ink-soft">
@@ -217,6 +210,7 @@ export function MySos({ sos }: { sos: geo.Sos }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
   return (
+    // Drawn by hand: the alarm that runs, over the map in its own red.
     <View
       testID="sos-mine"
       accessibilityLiveRegion="assertive"
@@ -253,6 +247,7 @@ export function FriendSos({ sos, now, onPress }: { sos: geo.Sos; now: number; on
   const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   return (
+    // Drawn by hand: a friend's alarm, over the map in its own red.
     <Pressable
       testID="sos-friend"
       accessibilityRole="button"
@@ -312,6 +307,7 @@ export function SosAnswer({
   const sos = current ?? opened;
   const name = nameOf({ user: sos.user });
   return (
+    // Drawn by hand: a friend's alarm with every answer to it.
     <View
       testID="sos-answer"
       className={`mb-3 gap-2 rounded-control border-2 px-4 py-3 ${running ? "border-danger bg-danger/10" : "border-line bg-surface-2"}`}

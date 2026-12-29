@@ -2,13 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import { happenedAt, happenedQuery, type Spot } from "@tokuly/core/happenings";
 import { LoadFailed } from "#/components/ui/load-failed";
-import { Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useNow } from "../data";
 import { HappeningLines } from "../happenings/row";
 import { useStanding } from "../happenings/standing";
-import { SheetEmpty, SheetSection } from "../sheet";
+import { SheetSection } from "../sheet";
 
 const happeningClient = () => api().service(feed.HappeningService);
 
@@ -32,7 +32,7 @@ export function HappenedHere({ spot }: { spot: Spot }) {
         ) : read.isLoadingError ? (
           <LoadFailed error={read.error} retry={() => void read.refetch()} namespace="map" />
         ) : things.length === 0 ? (
-          <SheetEmpty emoji="🍃" title={t("spot.quiet")} body={t("spot.quietBody")} />
+          <EmptyState compact emoji="🍃" title={t("spot.quiet")} body={t("spot.quietBody")} />
         ) : (
           <HappeningLines things={things} />
         )}

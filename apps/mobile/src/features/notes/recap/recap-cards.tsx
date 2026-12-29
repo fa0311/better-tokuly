@@ -11,6 +11,7 @@ import { ChevronLeft, ChevronRight, Download, Share2 } from "lucide-react-native
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Share, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
@@ -152,7 +153,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
       tint: SURFACE,
       render: () => (
         <>
-          <Text className="text-xl font-black text-ink">{t("recap.kinds")}</Text>
+          <Heading>{t("recap.kinds")}</Heading>
           <View className="mt-3 w-full gap-2.5">
             {recap.kinds.slice(0, 6).map((kind) => (
               <View key={kind.kind}>
@@ -352,7 +353,7 @@ function Heat({ recap }: { recap: feed.Recap }) {
 
   return (
     <>
-      <Text className="text-xl font-black text-ink">{t("recap.calendar")}</Text>
+      <Heading>{t("recap.calendar")}</Heading>
       <View
         testID="recap-calendar"
         className="mt-3 w-full flex-row flex-wrap"
