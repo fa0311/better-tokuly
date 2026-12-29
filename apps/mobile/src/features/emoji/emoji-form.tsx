@@ -16,7 +16,7 @@ import {
 } from "@tokuly/core/emoji/rules";
 import { Image } from "expo-image";
 import { ImagePlus } from "lucide-react-native";
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, Image as TextImage, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
@@ -33,7 +33,7 @@ import { useUploadState } from "#/features/media/upload-stage";
 import { type Account, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import { AccountThemes, useTheme } from "#/lib/theme";
+import { useAccountThemes, useTheme } from "#/lib/theme";
 import { useCatalog } from "./catalog";
 import { NS } from "./data";
 import { emojiPicture } from "./emoji-picture";
@@ -292,7 +292,7 @@ function PictureField({
 /** A line of text with the picture in it and a reaction, on the light and the dark theme. */
 function ThemePreview({ uri }: { uri: string }) {
   const { t } = useTranslation(NS);
-  const themes = useContext(AccountThemes);
+  const themes = useAccountThemes();
   return (
     <View testID="emoji-preview" className="mt-1 flex-row gap-2">
       {(["light", "dark"] as const).map((name) => {

@@ -1,6 +1,6 @@
-import { type ReactNode, useContext } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
-import { AccountThemes, StageTheme } from "#/lib/theme";
+import { StageTheme, useAccountThemes } from "#/lib/theme";
 import { type Bars, SystemBars } from "./system-bars";
 
 /**
@@ -18,7 +18,7 @@ export function DarkStage({
   testID?: string;
   bars?: Bars | "none";
 }) {
-  const dark = useContext(AccountThemes).dark;
+  const dark = useAccountThemes().dark;
   return (
     <StageTheme.Provider value={dark}>
       <View testID={testID} className="flex-1 bg-black" style={dark.variables}>

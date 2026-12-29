@@ -23,7 +23,7 @@ import { WindowToaster } from "#/components/toast";
 import { useClosedByLink } from "#/lib/followed-link";
 import { sheetHeight, useLayout } from "#/lib/layout";
 import { useScreenInFront } from "#/lib/screen-in-front";
-import { AccountThemes, StageTheme, useTheme } from "#/lib/theme";
+import { StageTheme, useTheme } from "#/lib/theme";
 import { useAttention } from "#/lib/use-attention";
 
 /** Where every `Sheet` is drawn: once, in the root layout, inside the app's providers. */
@@ -125,7 +125,6 @@ export const Sheet = forwardRef<SheetRef, SheetProps>(function Sheet(props, ref)
 const OpenSheet = forwardRef<SheetRef, SheetProps & { onClosed(): void }>(
   function OpenSheet(props, ref) {
     const name = useId();
-    const themes = useContext(AccountThemes);
     const stage = useContext(StageTheme);
     const host = useContext(ModalHostName);
     const inFront = useScreenInFront();
@@ -141,11 +140,9 @@ const OpenSheet = forwardRef<SheetRef, SheetProps & { onClosed(): void }>(
     // itself (and what is typed in it) when one before it goes, as a row leaving a list does.
     return (
       <Portal name={`sheet${name}`} hostName={host}>
-        <AccountThemes.Provider key={name} value={themes}>
-          <StageTheme.Provider value={stage}>
-            <SheetBody {...props} ref={ref} inFront={inFront} leave={leave} />
-          </StageTheme.Provider>
-        </AccountThemes.Provider>
+        <StageTheme.Provider key={name} value={stage}>
+          <SheetBody {...props} ref={ref} inFront={inFront} leave={leave} />
+        </StageTheme.Provider>
       </Portal>
     );
   },

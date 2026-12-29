@@ -11,7 +11,7 @@ import { AccountTheme } from "../account-theme";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 
-/** What a component inside reads as its colours. */
+/** What a component reads as its colours: over the app's screens, as the toasts are. */
 function Probe() {
   const { colors } = useTheme();
   return <Text testID="probe">{JSON.stringify(colors)}</Text>;
@@ -29,14 +29,15 @@ async function themed(
   await render(
     <QueryClientProvider client={testQueryClient()}>
       <AccountTheme>
-        <Probe />
+        <Text>app</Text>
       </AccountTheme>
+      <Probe />
     </QueryClientProvider>,
   );
 }
 
-/** The colours inside, once the settings have loaded. */
-const colorsInside = () =>
+/** The colours read, once the settings have loaded. */
+const colorsRead = () =>
   JSON.parse(String(screen.getByTestId("probe").props.children)) as Record<string, string>;
 
 describe("the account's colours on the phone", () => {
@@ -50,7 +51,7 @@ describe("the account's colours on the phone", () => {
     });
     const accent = accentTokens("#12a36b").light;
     await waitFor(() =>
-      expect(colorsInside()).toEqual({
+      expect(colorsRead()).toEqual({
         ...colors.light,
         brand: accent.brand,
         "brand-strong": accent.brandStrong,
@@ -64,6 +65,13 @@ describe("the account's colours on the phone", () => {
   it("are the shipped tokens for an account that changed nothing", async () => {
     await themed({ accentColor: "" });
     await screen.findByTestId("probe");
-    expect(colorsInside()).toEqual(colors.light);
+    expect(colorsRead()).toEqual(colors.light);
+  });
+
+  it("go with the account", async () => {
+    await themed({ accentColor: "#12a36b" });
+    await waitFor(() => expect(colorsRead().brand).toBe(accentTokens("#12a36b").light.brand));
+    await screen.rerender(<Probe />);
+    expect(colorsRead()).toEqual(colors.light);
   });
 });

@@ -15,7 +15,7 @@ import { create } from "zustand";
  * Components use the Tailwind names (`bg-surface`, `text-ink-soft`); native
  * props that take a colour (icons, the status bar, the map) read
  * `useTheme().colors`. Signed in, the account's colours (its accent, what it
- * recoloured in the theme editor) replace them (`AccountThemes`).
+ * recoloured in the theme editor) replace them (`useAccountLook`).
  */
 const LIGHT = colors.light;
 const DARK = colors.dark;
@@ -54,23 +54,30 @@ export function accountThemes(look: AccountColors): Themes {
   };
 }
 
-/** The themes in the colours of whoever is signed in (`features/settings/account-theme.tsx`). */
-export const AccountThemes = createContext<Themes>(THEMES);
-
 /** Set by a part of the screen that is dark whatever the device says (`components/stage.tsx`). */
 export const StageTheme = createContext<Theme | null>(null);
 
 /**
- * Light or dark as the signed-in account chose it (`features/settings/account-theme.tsx`), unset
- * where the device decides. Kept here for everything that is drawn, what is above the signed-in app
- * (the status bar, the sheets) included: `useColorScheme` hears of a choice only when the system has
- * answered `Appearance.setColorScheme`, and whatever was drawn before that would keep the old colours.
+ * How the signed-in account has the app look (`features/settings/account-theme.tsx`): both themes in
+ * its colours, and light or dark where it chose one instead of the device. Kept here for everything
+ * that is drawn, what is above the signed-in app (the toasts, the questions, the status bar) included.
+ * `useColorScheme` hears of a choice only when the system has answered `Appearance.setColorScheme`,
+ * and whatever was drawn before that would keep the old colours.
  */
-export const useChosenScheme = create<{ scheme?: ThemeName }>(() => ({}));
+export const useAccountLook = create<{ themes: Themes; scheme?: ThemeName }>(() => ({
+  themes: THEMES,
+}));
+
+/** Nobody's look: the shipped colours, light or dark as the device is. */
+export const forgetAccountLook = () =>
+  useAccountLook.setState({ themes: THEMES, scheme: undefined });
+
+/** Both themes in the colours of whoever is signed in. */
+export const useAccountThemes = (): Themes => useAccountLook((look) => look.themes);
 
 /** Light or dark for the whole app: the account's choice, or else the device's setting. */
 function useScheme(): ThemeName {
-  const chosen = useChosenScheme((state) => state.scheme);
+  const chosen = useAccountLook((look) => look.scheme);
   const device = useColorScheme() === "dark" ? "dark" : "light";
   return chosen ?? device;
 }
@@ -78,7 +85,7 @@ function useScheme(): ThemeName {
 /** The theme everything is drawn in, headers included (or that of the dark stage around the component). */
 export function useTheme(): Theme {
   const stage = useContext(StageTheme);
-  const themes = useContext(AccountThemes);
+  const themes = useAccountThemes();
   const scheme = useScheme();
   return stage ?? themes[scheme];
 }
