@@ -66,9 +66,10 @@ export default {
   nearby: {
     title: "近くの人をさがす",
     lead: "あなたから50m以内にいるユーザーを検索中だよ...",
-    start: "近くの人をさがす",
+    idle: "50m以内でさがしている人が見えるよ。相手にもあなたが見えるよ！",
+    start: "はじめる",
     stop: "やめる",
-    needLocation: "位置情報が必要だよ",
+    needLocation: "マップで位置情報の共有をオンにすると、50m以内でさがしている人が見えるよ！",
     // The server reports a band (10 / 25 / 50 / 75 m), never the exact distance.
     distance: "{{meters}}m以内",
   },

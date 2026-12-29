@@ -69,9 +69,10 @@ export default {
   nearby: {
     title: "Find people nearby",
     lead: "Looking for people within 50 m of you...",
-    start: "Find people nearby",
+    idle: "See who is looking within 50 m of you. They see you too!",
+    start: "Start",
     stop: "Stop",
-    needLocation: "Location is required",
+    needLocation: "Share your location on the map to see who is looking within 50 m of you.",
     // The server reports a band (10 / 25 / 50 / 75 m), never the exact distance.
     distance: "within {{meters}} m",
   },
