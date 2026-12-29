@@ -1,0 +1,63 @@
+import { useIsFocused } from "expo-router";
+import { HeaderHeightContext } from "expo-router/react-navigation";
+import { type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import { type HostInstance, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BAR, endOf, type Frame, InFrame, type Part, useTops } from "#/components/stands-on-top";
+
+/** One screen of a navigator, its native header included: says how far down it has controls (`stands-on-top.tsx`). */
+export function ScreenTop({ children }: { children: ReactNode }) {
+  const id = useId();
+  const box = useRef<HostInstance>(null);
+  const focused = useIsFocused();
+  const header = useContext(HeaderHeightContext) ?? 0;
+  const { top } = useSafeAreaInsets();
+  const width = useRef(0);
+  const now = useRef({ focused, header, start: 0 });
+  now.current = { focused, header, start: Math.max(header, top + BAR) };
+  const [frame] = useState<Frame>(() => {
+    const held: Frame["parts"] = new Map();
+    const measure = () => {
+      const { focused, header, start } = now.current;
+      const around = box.current;
+      if (!around || !focused) return;
+      const parts: Part[] = [];
+      // Within the screen, not in the window: where it stands once a screen that slides in has.
+      for (const [ref, { beside }] of held)
+        ref.current?.measureLayout(around, (x, y, _width, height) => {
+          if (height > 0)
+            parts.push({
+              top: header + y,
+              bottom: header + y + height,
+              side: beside ? width.current - x : undefined,
+            });
+        });
+      const end = endOf(start, parts);
+      const side = Math.max(0, ...parts.map((part) => part.side ?? 0));
+      const before = useTops.getState().tops[id];
+      if (before?.end !== end || before.side !== side)
+        useTops.setState(({ tops }) => ({ tops: { ...tops, [id]: { end, side } } }));
+    };
+    return { parts: held, measure };
+  });
+  useEffect(() => {
+    if (!focused) return;
+    frame.measure();
+    return () => useTops.setState(({ tops: { [id]: _gone, ...tops } }) => ({ tops }));
+  }, [id, frame, focused, header, top]);
+  return (
+    <InFrame.Provider value={frame}>
+      <View
+        ref={box}
+        collapsable={false}
+        style={{ flex: 1 }}
+        onLayout={({ nativeEvent }) => {
+          width.current = nativeEvent.layout.width;
+          frame.measure();
+        }}
+      >
+        {children}
+      </View>
+    </InFrame.Provider>
+  );
+}

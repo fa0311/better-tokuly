@@ -8,6 +8,7 @@ import {
 } from "react-native-safe-area-context";
 import { Room } from "#/lib/layout";
 import { ModalSheetHost } from "./sheet";
+import { OnNoScreen } from "./stands-on-top";
 import { WindowToaster } from "./toast";
 
 /** The whole screen's insets, for a part of it that has fewer (a page above the tab bar). */
@@ -50,7 +51,9 @@ export function FullScreenModal({
           <SafeAreaInsetsContext.Provider value={insets}>
             {/* It has the whole window, whatever column what opened it stands in. */}
             <Room width={null}>
-              <ModalSheetHost>{children}</ModalSheetHost>
+              <OnNoScreen>
+                <ModalSheetHost>{children}</ModalSheetHost>
+              </OnNoScreen>
             </Room>
           </SafeAreaInsetsContext.Provider>
           <WindowToaster shown={visible} inSheet={false} />

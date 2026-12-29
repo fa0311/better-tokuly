@@ -31,9 +31,10 @@ env:
 - takeScreenshot: toast-01-over-a-sheet
 - tapOn: { id: "sheet-remove", waitToSettleTimeoutMs: 300 }
 - tapOn: { id: "confirm-cancel" }
-# Where toasts stay longer this one would still be there, saying the same as the next.
+# Where toasts stay longer this one would still be there, saying the same as the next. The
+# sheet is gone: it hangs under the profile's header now.
 - swipe:
-    start: "60%,10%"
+    start: "60%,18%"
     end: "60%,1%"
     duration: 700
 - extendedWaitUntil: { notVisible: "${SAID}", timeout: 15000 }
