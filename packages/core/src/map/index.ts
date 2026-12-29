@@ -48,7 +48,9 @@ export {
   bumpsQuery,
   type ClaimProblem,
   claimProblem,
+  GRAVITY,
   PRECISE_ENOUGH_METERS,
+  shakeListener,
 } from "./bump";
 export { type GhostClient, liftSharingDefault } from "./consent";
 export {
