@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { common, type video } from "@tokuly/api";
+import { videoQueries } from "@tokuly/core/video";
 import { Clapperboard, Pencil } from "lucide-react";
 import { ABOVE_FACE, OwnBackdrop, OwnFace } from "#/components/being-checked";
 import {
@@ -24,17 +25,14 @@ import { EmptyState } from "#/components/ui/page";
 import { useSubjectMenu } from "#/features/engagement";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
-import { channelClient, videoKeys } from "../api";
+import { channelClient } from "../api";
 import { formatCount } from "../format";
 import { SubscribeButton } from "../subscribe-button";
 import { CHANNEL_TABS } from "./tabs";
 
 /** The channel page's data: header and home sections in one read, shared by the layout and every tab. */
 export function useChannelPage(handle: string) {
-  return useQuery({
-    queryKey: videoKeys.channel(handle),
-    queryFn: () => channelClient().getChannelPage({ channelId: handle }),
-  });
+  return useQuery(videoQueries.channelPage(channelClient, handle));
 }
 
 /**

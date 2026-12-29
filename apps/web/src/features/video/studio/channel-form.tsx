@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, media, video } from "@tokuly/api";
-import type { HandleCheck } from "@tokuly/core/profile/rules";
+import { channelHandleCheck } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   CHANNEL_FIELD_OF_REASON,
@@ -100,10 +100,7 @@ export function EditChannelScreen({ channelId }: { channelId: string }) {
 }
 
 /** Whether a channel handle is free (channels have a namespace of their own): the reason it is not. */
-const channelHandle: HandleCheck = async (handle, signal) => {
-  const result = await channelClient().checkChannelHandle({ handle }, { signal });
-  return result.available ? undefined : result.reason || "HANDLE_INVALID";
-};
+const channelHandle = channelHandleCheck(channelClient);
 
 function ChannelForm({
   channel,

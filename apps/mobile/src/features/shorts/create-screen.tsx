@@ -33,6 +33,7 @@ import { useRecordingLimit } from "#/features/media/limits";
 import { type LocalMedia, submitPost } from "#/features/media/posts";
 import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
+import { useMyChannels } from "#/features/video/studio/data";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
@@ -40,7 +41,7 @@ import { useTheme } from "#/lib/theme";
 import { CaptionField } from "./caption-field";
 import { ClipChooser } from "./clip-chooser";
 import { type CoverChoice, CoverPicker } from "./cover-picker";
-import { useMyChannels, useShort, useSound } from "./data";
+import { useShort, useSound } from "./data";
 import { SettingsFields } from "./settings-fields";
 import { SoundField } from "./sound-field";
 

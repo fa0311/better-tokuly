@@ -34,6 +34,15 @@ export type StageAction =
   /** It was called off before it began: another one. */
   | "again";
 
+/** What the button says, as keys of the `live` strings; going on air has words of its own. */
+export const STAGE_ACTION_KEYS = {
+  schedule: "form.createScheduled",
+  resume: "stage.resume",
+  end: "control.end",
+  results: "analytics.open",
+  again: "stage.again",
+} as const;
+
 export interface StageView {
   action: StageAction;
   /** Whether it can be pressed. */

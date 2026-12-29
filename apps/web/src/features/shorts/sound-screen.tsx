@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { shorts } from "@tokuly/api";
-import { imageUrl } from "@tokuly/core/shorts";
+import { imageUrl, shortQueries } from "@tokuly/core/shorts";
 import { Music2, Plus } from "lucide-react";
 import { UserName, useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
@@ -10,17 +10,12 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
-import { discoveryClient, shortKeys } from "./api";
+import { discoveryClient } from "./api";
 import { ShortList } from "./short-tile";
 
 /** A sound by its ID. */
 export function useSound(soundId: string | undefined) {
-  return useQuery({
-    queryKey: shortKeys.sound(soundId ?? ""),
-    queryFn: async () => (await discoveryClient().getSound({ soundId })).sound!,
-    enabled: Boolean(soundId),
-    retry: false,
-  });
+  return useQuery(shortQueries.sound(discoveryClient, soundId));
 }
 
 /** `/sound/<id>`: a sound, the shorts set to it, and the way to make one more. */

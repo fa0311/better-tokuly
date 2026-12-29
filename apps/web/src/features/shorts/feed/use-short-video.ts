@@ -1,9 +1,9 @@
 import type { media } from "@tokuly/api";
+import { StayMeter } from "@tokuly/core/shorts";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { useAutoplay } from "#/features/settings/preferences";
 import { attachVideo, useVideoSource } from "#/lib/hls";
-import { StayMeter } from "../stay";
 
 const MUTED_KEY = "tokuly.shorts.muted";
 

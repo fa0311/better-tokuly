@@ -128,6 +128,7 @@ export {
   newStreamForm,
   plannedAt,
   type SendPhase,
+  STAGE_ACTION_KEYS,
   type StageAction,
   type StageEdits,
   type StageSource,
