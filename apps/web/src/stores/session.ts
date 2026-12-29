@@ -3,6 +3,7 @@ import type { FirstRead } from "@tokuly/core/query";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { api } from "#/lib/api";
+import { leaveWaitingWrites } from "#/lib/late-writes";
 import { loadNow } from "#/lib/load-module";
 import { owedSignOut } from "#/lib/owed-sign-out";
 import { keepTokenAhead } from "#/lib/token-ahead";
@@ -176,6 +177,7 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
     else if (state.status === "signedOut") forgetWhenIdle();
   });
   keepTokenAhead(session);
+  leaveWaitingWrites(api());
   // The hand-off may have brought another account than the one kept here: the server says who.
   if (handedOff) {
     // Its cookie is new, and no sign-out from before is for it.

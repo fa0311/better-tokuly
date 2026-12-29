@@ -10,7 +10,7 @@ import {
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { isAccountTooYoung, isNoAnswer, isStaleToken } from "./errors.js";
 import { AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
-import { outliving } from "./outlive.js";
+import { outliving, type WaitingWrite, WaitingWrites } from "./outlive.js";
 import { ServerReach } from "./reach.js";
 import { type OwedSignOut, type RefreshTokenStore, Session } from "./session.js";
 import { API_VERSION, API_VERSION_HEADER } from "./version.js";
@@ -63,6 +63,11 @@ export interface Api {
   onAnswer(listener: AnswerListener): () => void;
   /** Tells those who listen to answers of a message that came another way: a realtime event. */
   tell: AnswerListener;
+  /**
+   * The small writes that wait for the next access token, for whoever sends them once this page is gone: they are not
+   * sent from here any more. (One that was sent already outlives its page by itself.)
+   */
+  takeWaiting(): WaitingWrite[];
   /** A typed client for any generated service: `api.service(FriendService)`. */
   service<T extends DescService>(service: T): Client<T>;
 }
@@ -127,8 +132,9 @@ export function createApi(options: ApiOptions): Api {
   });
   const session = new Session(bare, options.refreshTokenStore, options.owedSignOut);
 
+  const waiting = new WaitingWrites();
   const authenticate: Interceptor = (next) => async (request) => {
-    const token = await session.accessToken();
+    const token = await waiting.until(request, session.accessToken());
     if (token) request.header.set("authorization", `Bearer ${token}`);
     /** What any refusal tells the session; a stream says it only while it is read. */
     const notice = async (error: unknown) => {
@@ -146,7 +152,7 @@ export function createApi(options: ApiOptions): Api {
       if (request.stream || !isStaleToken(error)) throw error;
       // A refresh that came back as another account leaves nothing to resend with; one that is
       // not answered fails the call as the network does.
-      if (!(await session.renew())) throw error;
+      if (!(await waiting.until(request, session.renew()))) throw error;
       const fresh = session.peekAccessToken();
       if (!fresh) throw error;
       request.header.set("authorization", `Bearer ${fresh}`);
@@ -192,6 +198,7 @@ export function createApi(options: ApiOptions): Api {
       return () => answerListeners.delete(listener);
     },
     tell,
+    takeWaiting: () => waiting.take(),
     service<T extends DescService>(service: T): Client<T> {
       let client = clients.get(service);
       if (!client) {
