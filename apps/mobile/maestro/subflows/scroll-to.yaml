@@ -5,6 +5,8 @@ name: Scroll an element into view
 # phone. The page is swiped in its left margin, outside every field and map: a
 # swipe that starts on a field scrolling its own text does not scroll the page on
 # Android, and one on a map pans the map. It stays above the keyboard.
+# Also for what stands at the end of a page or a sheet: `centerElement` swipes five times for what can never get
+# to the middle, and on a busy machine these took all of its 20 seconds with the element in view.
 - repeat:
     while:
       notVisible: { id: "${ID}" }
