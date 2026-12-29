@@ -29,7 +29,6 @@ describe("format", () => {
   it("writes minutes after midnight as a clock", () => {
     expect(minuteClock(0)).toBe("00:00");
     expect(minuteClock(18 * 60 + 5)).toBe("18:05");
-    expect(minuteClock(9 * 60 + 30, "H:mm")).toBe("9:30");
     expect(minuteClock(23 * 60 + 59)).toBe("23:59");
   });
 

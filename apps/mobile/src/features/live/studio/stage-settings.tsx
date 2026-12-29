@@ -1,5 +1,6 @@
 import { common, live, type video } from "@tokuly/api";
 import { PUBLISHED_FOR } from "@tokuly/core/audience";
+import { formatClock } from "@tokuly/core/format";
 import {
   editedForm,
   editStage,
@@ -147,7 +148,7 @@ export function StageSettings({
   /** The choice of channel for a new stream, for someone with several. */
   channels?: ReactNode;
 }) {
-  const { t } = useTranslation("live");
+  const { t, i18n } = useTranslation("live");
   const { edits, changed, draft, set, busy, done } = useSheetEdits(props);
   const status = props.stream?.summary?.status ?? StreamStatus.UPCOMING;
   const ended = status === StreamStatus.ENDED;
@@ -250,7 +251,7 @@ export function StageSettings({
                 <Row
                   testID="form-time"
                   title={t("form.time")}
-                  note={draft.time}
+                  note={formatClock(i18n.language, draft.time)}
                   onPress={() => setPicking("time")}
                 />
                 <Text className="px-4 py-2 text-xs text-ink-soft">

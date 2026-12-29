@@ -75,6 +75,8 @@ interface Handed {
   shared: Shared | null;
   /** The chooser hands what was shared to a composer, which opens next. */
   hand(target: ShareTarget, shared: Shared): void;
+  /** What waits for the composer of `target`: what it draws from its first frame on. */
+  waiting(target: ShareTarget): Shared | null;
   /** The composer of `target` takes what was handed to it, once. */
   take(target: ShareTarget): Shared | null;
   clear(): void;
@@ -89,11 +91,11 @@ export const useHanded = create<Handed>((set, get) => ({
   target: null,
   shared: null,
   hand: (target, shared) => set({ target, shared }),
+  waiting: (target) => (get().target === target ? get().shared : null),
   take(target) {
-    const held = get();
-    if (held.target !== target || !held.shared) return null;
-    set({ target: null, shared: null });
-    return held.shared;
+    const shared = get().waiting(target);
+    if (shared) set({ target: null, shared: null });
+    return shared;
   },
   clear: () => set({ target: null, shared: null }),
 }));

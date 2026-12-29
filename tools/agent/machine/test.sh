@@ -233,6 +233,11 @@ JS
 node "$T/api.mjs" >"$T/api.port" & made+=($!); api=$!; disown
 within 10 test -s "$T/api.port"
 is "a server says its version" "$(. "$here/own-server.sh"; api_version_at "$(cat "$T/api.port")" "$api")" 42.9
+mkdir -p "$T/known"; echo port=58999 >"$T/known/there.server"
+known() { (RUN="$T/known"; REPO=$(cd "$here/../../.." && pwd); . "$here/own-server.sh"; own_api_known "$1") 2>&1 && echo fine; }
+is "an API that was started is known, also while it is stopped" "$(known 58999)" fine
+is "so is one that answers" "$(known "$(cat "$T/api.port")")" fine
+is "for one that is not there no web is started" "$(known 58998 | cut -c1-41)" "dev.sh: there is no API at port 58998, so"
 kill "$api"
 is "one that ended says none" "$(. "$here/own-server.sh"; api_version_at "$(cat "$T/api.port")" "$api" || echo ended)" ended
 

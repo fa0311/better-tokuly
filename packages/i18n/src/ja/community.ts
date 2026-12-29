@@ -459,6 +459,18 @@ export default {
     bySite: "{{name}}（運営）",
     automatic: "自動",
     reason: "理由: {{reason}}",
+    detail: {
+      pair: "{{label}}: {{value}}",
+      comma: "・",
+      changed: "変えたところ",
+      before: "前の{{label}}",
+      added: "追加",
+      removed: "削除",
+      language: "言語",
+      accountDeleted: "オーナーのアカウントが削除された",
+      planCancelled: "中止にした",
+      planDeleted: "削除した",
+    },
     action: {
       other: "その他",
       memberRemoved: "メンバーを退出させた",

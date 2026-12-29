@@ -1,4 +1,5 @@
-import { classWhen, clock, currentClass } from "@tokuly/core/school";
+import { formatMinute } from "@tokuly/core/format";
+import { classWhen, currentClass } from "@tokuly/core/school";
 import { Row } from "#/components/ui/row";
 import { useAccountNow } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
@@ -15,7 +16,10 @@ export default function SchoolHubCard() {
   const current = currentClass(data, now);
   const next = data?.next;
   const line = current
-    ? t("now.tileCurrent", { subject: current.subject?.name ?? "", end: clock(current.endMinute) })
+    ? t("now.tileCurrent", {
+        subject: current.subject?.name ?? "",
+        end: formatMinute(i18n.language, current.endMinute),
+      })
     : next
       ? t("now.tileNext", {
           subject: next.subject?.name ?? "",

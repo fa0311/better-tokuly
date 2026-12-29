@@ -171,14 +171,14 @@ export function ShortSlide({
         </span>
       )}
       {fast && (
-        <span className="pointer-events-none absolute inset-x-0 top-20 flex justify-center">
+        <span className="pointer-events-none absolute inset-x-0 top-[var(--under-bar)] flex justify-center">
           <span className="rounded-full bg-black/55 px-3 py-1 text-sm font-black">
             {t("player.fast")}
           </span>
         </span>
       )}
       {active && blocked && (
-        <span className="pointer-events-none absolute inset-x-0 top-20 flex justify-center">
+        <span className="pointer-events-none absolute inset-x-0 top-[var(--under-bar)] flex justify-center">
           <span className="flex animate-pop-in items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-black text-[#17122b]">
             <Volume2 className="size-4" aria-hidden />
             {t("player.tapForSound")}

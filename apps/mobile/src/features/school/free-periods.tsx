@@ -1,7 +1,7 @@
 import type { common, school } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
-import { rangeMark } from "@tokuly/core/format";
-import { clock, dayLabel } from "@tokuly/core/school";
+import { formatMinute, rangeMark } from "@tokuly/core/format";
+import { dayLabel } from "@tokuly/core/school";
 import { MessageCircle } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -158,10 +158,10 @@ function FreePeriod({
     >
       <View className="w-[76px] items-center">
         <Text className="font-black text-ink">{t("day.period", { period: period.period })}</Text>
-        <Text numberOfLines={1} className="text-[11px] font-bold text-ink-faint">
-          {clock(period.startMinute)}
+        <Text className="text-center text-[11px] font-bold text-ink-faint">
+          {formatMinute(i18n.language, period.startMinute)}
           {rangeMark(i18n.language)}
-          {clock(period.endMinute)}
+          {formatMinute(i18n.language, period.endMinute)}
         </Text>
       </View>
       <View className="flex-1 flex-row flex-wrap gap-1.5">

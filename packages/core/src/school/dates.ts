@@ -9,6 +9,7 @@ import {
   startOfISOWeek,
 } from "date-fns";
 import { durationClock, minuteClock } from "../format/clock";
+import { formatMinute } from "../format/dates";
 import { zonedMoment, zonedTime } from "../format/zoned";
 
 /**
@@ -49,11 +50,6 @@ export function weekdayOf(value: string): school.Weekday {
 /** The Monday of the week a date is in (weeks start on Monday). */
 export function mondayOf(value: string): string {
   return ymd(startOfISOWeek(parseYmd(value)));
-}
-
-/** Minutes after midnight → "8:50". */
-export function clock(minute: number): string {
-  return minuteClock(minute, "H:mm");
 }
 
 /** "08:50" (a time input's value) → minutes after midnight; `undefined` when it is not a time. */
@@ -98,13 +94,7 @@ export function dayLabel(value: string, language: string): string {
 /** A moment as "5/12(火) 17:00" / "Tue, May 12, 5:00 PM", on the clock of `zone` (the account's). */
 export function momentLabel(date: Date, language: string, zone: string): string {
   const shown = zonedTime(date.getTime(), zone);
-  const time = language.startsWith("ja")
-    ? clock(shown.minute)
-    : new Date(2000, 0, 1, 0, shown.minute).toLocaleTimeString("en", {
-        hour: "numeric",
-        minute: "2-digit",
-      });
-  return `${dayLabel(shown.date, language)} ${time}`;
+  return `${dayLabel(shown.date, language)} ${formatMinute(language, shown.minute)}`;
 }
 
 /** A moment as the value of a `datetime-local` input, read on the clock of `zone` (the account's), and back. */

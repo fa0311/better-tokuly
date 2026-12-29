@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { fromDate, school, toDate } from "@tokuly/api";
+import { formatClock } from "@tokuly/core/format";
 import {
   endedSessions,
   fromLocalInput,
@@ -411,7 +412,7 @@ function MomentInput({
   value: string;
   onChange(value: string): void;
 }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const zone = useAccountTimeZone();
   const [picking, setPicking] = useState<"date" | "time">();
   const [date = "", time = ""] = value.split("T");
@@ -427,7 +428,11 @@ function MomentInput({
           label={date.replaceAll("-", "/")}
           onPress={() => setPicking("date")}
         />
-        <Chip testID={`${testID}-time`} label={time} onPress={() => setPicking("time")} />
+        <Chip
+          testID={`${testID}-time`}
+          label={formatClock(i18n.language, time)}
+          onPress={() => setPicking("time")}
+        />
       </View>
       <PickerSheet
         testID={testID}

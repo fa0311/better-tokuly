@@ -191,7 +191,7 @@ export default {
     title: "2-second vlog",
     capture: "Film a 2-second vlog",
     tabs: { friends: "Friends", groups: "Groups", mine: "Mine" },
-    hour: "{{hour}}:00",
+    dayHour: "{{day}}, {{time}}",
     today: "Today",
     yesterday: "Yesterday",
     friendsEmpty: "No vlogs from friends yet",
