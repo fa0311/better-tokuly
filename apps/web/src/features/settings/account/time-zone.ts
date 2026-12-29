@@ -1,8 +1,4 @@
-/** The time zone this browser runs in. */
-export function deviceTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
-
+import { deviceTimeZone } from "@tokuly/core/format";
 /** Every IANA time zone the browser knows, with UTC. */
 export function allTimeZones(): string[] {
   const zones =

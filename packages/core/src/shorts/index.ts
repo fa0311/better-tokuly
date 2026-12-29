@@ -43,7 +43,6 @@ export {
   captionParts,
   clock,
   completeToken,
-  MAX_ASPECT,
   MAX_CAPTION,
   MAX_SECONDS,
   playbackSource,
@@ -52,6 +51,7 @@ export {
   slideLoad,
   soundTitle,
   tokenAtCaret,
+  tooWide,
 } from "./model";
 export { type ShortReport, shortQueries } from "./queries";
 export {

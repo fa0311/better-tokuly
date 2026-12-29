@@ -1,5 +1,6 @@
 import { common, type notes, toMillis } from "@tokuly/api";
-import { noteAge as ageOf, audienceOption, noteAudience, noteSubject } from "@tokuly/core/notes";
+import { ageOrDay, formatDate } from "@tokuly/core/format";
+import { audienceOption, noteAudience, noteSubject } from "@tokuly/core/notes";
 import { router } from "expo-router";
 import { Pin, Repeat2 } from "lucide-react-native";
 import { memo, useState } from "react";
@@ -21,9 +22,6 @@ import { NoteMedia } from "./media";
 import { NoteActions, NoteMenu } from "./note-actions";
 import { NotePoll } from "./poll";
 import { NoteRichText, openLink } from "./rich-text";
-
-/** "3分前" for a week, then the date (with the year once it is not this one). */
-export const noteAge = (postedMs: number, nowMs?: number): string => ageOf(i18n, postedMs, nowMs);
 
 const openNote = (noteId: string) => router.push(`/notes/${noteId}`);
 const openProfile = (handle: string) => router.push(`/u/${handle}`);
@@ -73,6 +71,9 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
   useNoteTopic(note.id);
   const author = note.author;
   const posted = toMillis(note.createdAt);
+  // The note one opened says the day and the time, as on the web; in a list how long ago is enough.
+  const at = focused ? formatDate(i18n.language, posted, "dateWordsTime") : ageOrDay(i18n, posted);
+  const when = note.editedAt ? `${at} · ${t("card.edited")}` : at;
   return (
     <Pressable
       testID={`note-${note.id}`}
@@ -101,10 +102,8 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
         meta={
           <>
             <AudienceMark note={note} />
-            <Text className="ml-auto text-xs text-ink-faint">
-              {noteAge(posted)}
-              {note.editedAt ? ` · ${t("card.edited")}` : ""}
-            </Text>
+            {/* Pushes the menu to the end, with or without words in it. */}
+            <Text className="ml-auto text-xs text-ink-faint">{focused ? "" : when}</Text>
             <NoteMenu note={note} renoter={renote?.user} />
           </>
         }
@@ -121,6 +120,7 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
           </Text>
         )}
         <NoteBody note={note} />
+        {focused && <Text className="text-xs text-ink-faint">{when}</Text>}
       </UserByline>
       {/* As wide as the card, as on the web: beside the face, six buttons of 44 px pass its edge at 320 px. */}
       <ReactionChips subject={noteSubject(note.id)} />
@@ -205,7 +205,7 @@ function QuoteEmbed({ quote }: { quote: notes.QuotedNote }) {
       <View className="flex-row items-center gap-2">
         <UserFace link={false} user={note.author} size="xs" />
         <UserName link={false} user={note.author} />
-        <Text className="text-xs text-ink-faint">{noteAge(toMillis(note.createdAt))}</Text>
+        <Text className="text-xs text-ink-faint">{ageOrDay(i18n, toMillis(note.createdAt))}</Text>
       </View>
       {note.contentWarning ? (
         <Text className="text-sm text-ink-soft">

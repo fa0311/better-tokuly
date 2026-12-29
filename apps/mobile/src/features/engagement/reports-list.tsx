@@ -2,15 +2,14 @@ import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { engagementKeys, isDeletedAccount, subjectTypeKey } from "@tokuly/core/engagement";
-import { ChevronRight } from "lucide-react-native";
+import { formatDate } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
+import { EmptyState, LoadFailed, Row, Skeleton } from "#/components/page";
 import { openPath } from "#/features/history/open";
 import { api } from "#/lib/api";
-import { useTheme } from "#/lib/theme";
 
 const STATUS: Record<engagement.ReportStatus, string> = {
   [engagement.ReportStatus.UNSPECIFIED]: "submitted",
@@ -24,7 +23,6 @@ const STATUS: Record<engagement.ReportStatus, string> = {
 /** "通報履歴", as the web's `ReportsList`: what the viewer reported, newest first, each with where it stands. */
 export function ReportsList({ testID }: { testID?: string }) {
   const { t, i18n } = useTranslation("engagement");
-  const { colors } = useTheme();
   const query = useInfiniteQuery({
     queryKey: engagementKeys.reports,
     queryFn: ({ pageParam }) =>
@@ -47,8 +45,7 @@ export function ReportsList({ testID }: { testID?: string }) {
         <LoadFailed error={query.error} retry={() => void query.refetch()} />
       </View>
     );
-  const date = (value: Date) =>
-    value.toLocaleDateString(i18n.language, { year: "numeric", month: "short", day: "numeric" });
+  const date = (value: Date) => formatDate(i18n.language, value, "dateWords");
   return (
     <FlashList
       testID={testID}
@@ -79,27 +76,22 @@ export function ReportsList({ testID }: { testID?: string }) {
                 <Text className="ml-auto text-xs font-bold text-ink-faint">{date(created)}</Text>
               ) : null}
             </View>
-            <Pressable
-              accessibilityRole={report.subjectPath ? "link" : undefined}
-              disabled={!report.subjectPath}
-              onPress={() => openPath(report.subjectPath)}
-              className="flex-row items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2.5"
-            >
-              <View className="min-w-0 flex-1">
-                <Text className="text-xs font-black text-brand">
-                  {t(`subjects.${subjectTypeKey(report.subject?.type)}`)}
-                </Text>
-                <Text numberOfLines={2} className="text-[15px] font-bold text-ink">
-                  {report.subjectTitle ||
-                    t(
-                      isDeletedAccount(report.subject)
-                        ? "report.mine.deletedAccount"
-                        : "subjects.untitled",
-                    )}
-                </Text>
-              </View>
-              {report.subjectPath ? <ChevronRight size={18} color={colors["ink-faint"]} /> : null}
-            </Pressable>
+            <View className="rounded-2xl bg-surface-2">
+              <Row
+                onPress={report.subjectPath ? () => openPath(report.subjectPath) : undefined}
+                leads={Boolean(report.subjectPath)}
+                title={
+                  report.subjectTitle ||
+                  t(
+                    isDeletedAccount(report.subject)
+                      ? "report.mine.deletedAccount"
+                      : "subjects.untitled",
+                  )
+                }
+                twoLines
+                note={t(`subjects.${subjectTypeKey(report.subject?.type)}`)}
+              />
+            </View>
             {report.text ? (
               <Text className="text-sm leading-relaxed text-ink-soft">{report.text}</Text>
             ) : null}

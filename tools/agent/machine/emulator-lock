@@ -159,6 +159,19 @@ if [ "${self##*/} $subcommand" = "adb kill-server" ]; then
 fi
 
 changes_device "$@" || exec "$real" "$@"
+# A port of this machine nobody listens on is not forwarded: when the app then connects, adb waits for
+# the port, and where that is not refused but hangs (WSL's mirrored networking) it answers nobody
+# meanwhile. Perl, as in tools/dev/port-open, which is not beside this copy.
+if [ "${self##*/} $subcommand" = "adb reverse" ]; then
+  case " $* " in *" --remove"*) ;; *)
+    to=${*: -1}
+    if [[ $to =~ ^tcp:([0-9]+)$ ]] && ! perl -MIO::Socket::INET -e \
+      'exit(IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $ARGV[0], Timeout => 1) ? 0 : 1)' "${BASH_REMATCH[1]}"; then
+      echo "adb: nothing listens on port ${BASH_REMATCH[1]} of this machine, and forwarding it can hang adb for everybody: start the server first" >&2
+      exit 1
+    fi ;;
+  esac
+fi
 case "$serial" in *,*) echo "${self##*/}: one device at a time, not $serial: each emulator has a lock of its own" >&2; exit 1 ;; esac
 [ "$chosen" != emulator ] || number=${held:-1}
 [ -n "$number" ] || exec "$real" "$@" # a phone, a simulator, a browser

@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
+import { byteSize } from "@tokuly/core/format/bytes";
 import { ownAccount } from "@tokuly/core/hosts";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Download, PackageOpen, TriangleAlert } from "lucide-react-native";
@@ -46,8 +48,7 @@ export function ExportSection({ me }: { me: identity.Me }) {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
-  const when = (date: Date | undefined) =>
-    date?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }) ?? "";
+  const when = (date: Date | undefined) => formatDate(i18n.language, date, "dateTime") ?? "";
 
   if (exports.isLoadingError)
     return (
@@ -103,7 +104,7 @@ export function ExportSection({ me }: { me: identity.Me }) {
               void Linking.openURL(url).catch((error) => toast.error(errorMessage(error)))
             }
           >
-            {t("data.export.download", { size: fileSize(current.sizeBytes, i18n.language) })}
+            {t("data.export.download", { size: byteSize(current.sizeBytes, i18n.language) })}
           </Button>
         )}
         <Button
@@ -118,10 +119,4 @@ export function ExportSection({ me }: { me: identity.Me }) {
       </View>
     </Section>
   );
-}
-
-function fileSize(bytes: bigint, language: string): string {
-  const kilobytes = Number(bytes) / 1000;
-  const [value, unit] = kilobytes < 1000 ? [kilobytes, "KB"] : [kilobytes / 1000, "MB"];
-  return `${value.toLocaleString(language, { maximumFractionDigits: 1 })} ${unit}`;
 }

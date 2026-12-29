@@ -1,9 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import { flagEmoji } from "@tokuly/core/footprints";
+import { formatNumber } from "@tokuly/core/format";
 import { activityMeta, historyQueries } from "@tokuly/core/history";
 import { placeQueries } from "@tokuly/core/places";
 import type { ReactNode } from "react";
+import { Heading } from "#/components/ui/block";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
@@ -27,7 +30,7 @@ export function StatsPanel({
   children?: ReactNode;
 }) {
   const formatDistance = useFormatDistance();
-  const { t } = useTranslation("history");
+  const { t, i18n } = useTranslation("history");
   const stats = useQuery(historyQueries.stats(historyClient, { from, to }));
   // Unread is quiet: the numbers stand without the list of favourite places.
   // "Where I keep going" comes from my places: each carries how often I have been.
@@ -71,23 +74,39 @@ export function StatsPanel({
             )}
           </section>
 
-          <dl className="grid grid-cols-3 gap-3">
-            <Tile emoji="📍" value={data.visitCount} label={t("stats.visits")} />
-            <Tile emoji="🏷️" value={data.placeCount} label={t("stats.places")} />
-            <Tile emoji="✨" value={Number(data.cellCount)} label={t("stats.cells")} />
-            <Tile emoji="🗾" value={data.regionCount} label={t("stats.regions")} />
-            <Tile emoji="🌙" value={data.nightsAway} label={t("stats.nightsAway")} />
-            <Tile emoji="🤜" value={data.bumpCount} label={t("stats.bumps")} />
-          </dl>
+          <StatTiles>
+            <StatTile
+              label={`📍 ${t("stats.visits")}`}
+              value={formatNumber(i18n.language, data.visitCount)}
+            />
+            <StatTile
+              label={`🏷️ ${t("stats.places")}`}
+              value={formatNumber(i18n.language, data.placeCount)}
+            />
+            <StatTile
+              label={`✨ ${t("stats.cells")}`}
+              value={formatNumber(i18n.language, Number(data.cellCount))}
+            />
+            <StatTile
+              label={`🗾 ${t("stats.regions")}`}
+              value={formatNumber(i18n.language, data.regionCount)}
+            />
+            <StatTile
+              label={`🌙 ${t("stats.nightsAway")}`}
+              value={formatNumber(i18n.language, data.nightsAway)}
+            />
+            <StatTile
+              label={`🤜 ${t("stats.bumps")}`}
+              value={formatNumber(i18n.language, data.bumpCount)}
+            />
+          </StatTiles>
 
           {data.countryCodes.length > 0 && (
             <section
               className="sticker rounded-card bg-surface p-5"
               aria-label={t("stats.countries")}
             >
-              <h2 className="font-black">
-                {t("stats.countriesCount", { count: data.countryCount })}
-              </h2>
+              <Heading level={3}>{t("stats.countriesCount", { count: data.countryCount })}</Heading>
               <p className="mt-2 flex flex-wrap gap-2 text-3xl">
                 {data.countryCodes.map((code) => (
                   <span key={code} title={code} role="img" aria-label={code}>
@@ -103,7 +122,7 @@ export function StatsPanel({
               className="sticker rounded-card bg-surface p-5"
               aria-label={t("stats.byActivity")}
             >
-              <h2 className="font-black">{t("stats.byActivity")}</h2>
+              <Heading level={3}>{t("stats.byActivity")}</Heading>
               <ul className="mt-3 flex flex-col gap-3">
                 {moving
                   .sort((a, b) => b.distanceMeters - a.distanceMeters)
@@ -140,7 +159,7 @@ export function StatsPanel({
 
           {top.length > 0 && (
             <section aria-label={t("stats.topPlaces")}>
-              <h2 className="text-lg font-black">{t("stats.topPlaces")}</h2>
+              <Heading>{t("stats.topPlaces")}</Heading>
               <ol className="mt-3 flex flex-col gap-3">
                 {top.map((place) => (
                   <li key={place.id}>
@@ -154,17 +173,5 @@ export function StatsPanel({
       )}
       {!stats.isPending && !places.isPending && children}
     </>
-  );
-}
-
-function Tile({ emoji, value, label }: { emoji: string; value: number; label: string }) {
-  return (
-    <div className="sticker-sm rounded-2xl bg-surface p-3 text-center">
-      <div className="text-xl" aria-hidden>
-        {emoji}
-      </div>
-      <dd className="text-xl font-black tabular-nums">{value.toLocaleString()}</dd>
-      <dt className="text-[11px] font-bold text-ink-faint">{label}</dt>
-    </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   newWords,
   parseBlockedWords,
 } from "@tokuly/core/engagement/rules";
+import { formatDate } from "@tokuly/core/format";
 import { X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -199,7 +200,7 @@ export function BlockedCommenters() {
       renderItem={({ item }) => (
         <UserRow
           author={item.commenter}
-          detail={toDate(item.createdAt)?.toLocaleDateString(i18n.language)}
+          detail={formatDate(i18n.language, toDate(item.createdAt), "dateNumeric")}
         >
           <Button
             testID={`comment-unblock-${item.id}`}

@@ -776,6 +776,7 @@ function Open({
       },
     ];
     return {
+      id: message.id,
       actions: offered.filter((action) => action !== false),
       quick: can.react
         ? (close) => (
@@ -910,7 +911,16 @@ function Open({
               />
             ) : (
               <>
-                <LineMenus>
+                <LineMenus
+                  holds={(messageId) =>
+                    rows.some(
+                      (row) =>
+                        row.type === "message" &&
+                        row.message.id === messageId &&
+                        !row.message.deleted,
+                    )
+                  }
+                >
                   <FlashList
                     ref={list}
                     testID="message-list"

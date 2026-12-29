@@ -272,6 +272,7 @@ function NewVersion({
       style={{ position: "absolute", left: 0, right: 0, top: insets.top + 8 }}
       className="items-center px-4"
     >
+      {/* Drawn by hand: the update that waits, over the page, with its two ways. */}
       <View
         testID="app-update-card"
         accessibilityRole="alert"

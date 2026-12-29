@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { common, type engagement, toDate } from "@tokuly/api";
 import { SAVED_KINDS, type SavedKind, type Subject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
+import { formatDate } from "@tokuly/core/format";
 import { BookmarkX, FolderPlus } from "lucide-react-native";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,8 +19,7 @@ import { useBookmark, useBookmarks } from "./bookmarks";
 import { CollectionChooser } from "./collection-chooser";
 import { SubjectCard } from "./subject-card";
 
-export const shortDate = (value: Date, language: string) =>
-  value.toLocaleDateString(language, { month: "short", day: "numeric" });
+export const shortDate = (value: Date, language: string) => formatDate(language, value, "day");
 
 /** The subject of a preview, when the server named one. */
 export const subjectOf = (preview: engagement.SubjectPreview | undefined): Subject | undefined =>

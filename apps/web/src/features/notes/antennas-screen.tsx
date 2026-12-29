@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import type { notes } from "@tokuly/api";
 import { ANTENNAS_MAX, antennaSummary, dropAntenna } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
@@ -13,6 +13,7 @@ import { Menu } from "#/components/ui/menu";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -70,22 +71,20 @@ export function AntennasScreen() {
           {antennas.data.map((antenna) => {
             const line = summary(antenna);
             return (
-              <Link
+              <Row
                 key={antenna.id}
-                to="/notes/antennas/$antennaId"
-                params={{ antennaId: antenna.id }}
+                card
+                link={{ to: "/notes/antennas/$antennaId", params: { antennaId: antenna.id } }}
                 data-testid="antenna"
-                className="pressable sticker-sm flex items-center gap-3 rounded-card bg-surface p-3.5"
-              >
-                <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
-                  <Radio className="size-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-black">{antenna.name}</span>
-                  <span className="block truncate text-sm font-bold">{line.words}</span>
-                  <span className="block truncate text-xs text-ink-soft">{line.details}</span>
-                </span>
-              </Link>
+                leading={
+                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
+                    <Radio className="size-5" />
+                  </span>
+                }
+                title={antenna.name}
+                note={line.words}
+                below={<span className="truncate text-xs text-ink-soft">{line.details}</span>}
+              />
             );
           })}
         </div>
@@ -120,17 +119,17 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
     >
       {query.isLoading && <Held />}
       {antenna && line && (
-        <div className="sticker mb-3 flex items-center gap-3 rounded-card bg-surface p-4">
-          <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
-            <Radio className="size-6" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-black" data-testid="antenna-words">
-              {line.words}
-            </p>
-            <p className="truncate text-sm text-ink-soft">{line.details}</p>
-          </div>
-        </div>
+        <Row
+          card
+          className="mb-3"
+          leading={
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
+              <Radio className="size-6" />
+            </span>
+          }
+          title={<span data-testid="antenna-words">{line.words}</span>}
+          note={line.details}
+        />
       )}
       <Timeline
         ref={timeline}

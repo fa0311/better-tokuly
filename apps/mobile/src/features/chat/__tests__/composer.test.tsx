@@ -223,6 +223,16 @@ describe("Composer", () => {
     expect(drafts[2]?.viewOnce).toBeUndefined();
   });
 
+  it("says that a message request takes no files when some were shared to it", async () => {
+    useHanded.getState().hand("chat:c1", {
+      text: "みて",
+      files: [{ kind: "image", uri: "file:///a.png", name: "a.png", contentType: "image/png" }],
+    });
+    said.mockClear();
+    await openComposer({ requestLeft: 2 });
+    expect(said).toHaveBeenCalledWith("承認されるまではテキストとスタンプだけ送れるよ");
+  });
+
   it("counts what a message request may still send, and says when it waits", async () => {
     const view = await openComposer({ requestLeft: 2 });
     expect(screen.getByTestId("request-left")).toHaveTextContent(/2/);

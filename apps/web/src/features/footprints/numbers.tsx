@@ -7,6 +7,7 @@ import {
   formatPercent,
   topRegion,
 } from "@tokuly/core/footprints";
+import { formatNumber } from "@tokuly/core/format";
 import { personQuery } from "@tokuly/core/profile";
 import { unreadBecause } from "@tokuly/core/query";
 import { Gift } from "lucide-react";
@@ -14,9 +15,11 @@ import { useState } from "react";
 import { UserLink, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
 import { profileClient } from "#/lib/api";
@@ -24,7 +27,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { footprintClient, regionName } from "./api";
 import { type Board, Leaderboard } from "./leaderboard";
 import { useNewLevels } from "./level-ups";
-import { Meter } from "./meter";
 import { RecapDialog, RecapTeaser, useRecap } from "./recap";
 import { RegionList } from "./region-list";
 
@@ -117,20 +119,25 @@ function Record({ stats }: { stats: geo.GetFootprintStatsResponse }) {
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate font-black">{t(`titles.${explorer.title}`)}</p>
-            <Meter className="mt-1.5" value={explorer.progress} label={t("hero.levelProgress")} />
+            <ProgressBar
+              tone="lime"
+              className="mt-1.5"
+              value={explorer.progress}
+              label={t("hero.levelProgress")}
+            />
             <p className="mt-1 text-xs font-bold text-ink-soft">
               {t("hero.toNext", { count: explorer.next - total, level: explorer.level + 1 })}
             </p>
           </div>
         </div>
-        <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-          <Fact label={t("hero.cells")} value={total.toLocaleString()} />
-          <Fact
+        <StatTiles className="mt-4">
+          <StatTile label={t("hero.cells")} value={formatNumber(i18n.language, total)} />
+          <StatTile
             label={t("hero.countries", { count: stats.countryCount })}
             value={String(stats.countryCount)}
           />
-          <Fact label={t("hero.area")} value={`${km2.toFixed(km2 < 100 ? 1 : 0)} km²`} />
-        </dl>
+          <StatTile label={t("hero.area")} value={`${km2.toFixed(km2 < 100 ? 1 : 0)} km²`} />
+        </StatTiles>
       </section>
       <Button
         variant="secondary"
@@ -154,15 +161,6 @@ function Record({ stats }: { stats: geo.GetFootprintStatsResponse }) {
 function PrivacyNote() {
   const { t } = useTranslation("footprints");
   return <p className="text-center text-xs text-ink-faint">{t("privacyNote")}</p>;
-}
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-surface-2 px-2 py-2.5">
-      <dd className="truncate text-lg font-black tabular-nums">{value}</dd>
-      <dt className="text-[11px] font-bold text-ink-faint">{label}</dt>
-    </div>
-  );
 }
 
 /**

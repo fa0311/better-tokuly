@@ -5,6 +5,7 @@ import { HISTORY_ANSWERS } from "@tokuly/core/history/answers";
 import { DAY_MEMO_FIELD_OF_REASON, DAY_MEMO_MAX, dayMemoRule } from "@tokuly/core/history/rules";
 import { ImagePlus, X } from "lucide-react";
 import { PictureVeil, usePictureUploads } from "#/components/picture-upload";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useAddMedia } from "#/features/media";
@@ -63,7 +64,7 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
 
   return (
     <section className="sticker rounded-card bg-surface p-5" aria-label={t("memo.title")}>
-      <h2 className="font-black">📝 {t("memo.title")}</h2>
+      <Heading level={3}>📝 {t("memo.title")}</Heading>
       <form.AppForm>
         <form.Form>
           <form.AppField name="text" validators={{ onChange: dayMemoRule }}>

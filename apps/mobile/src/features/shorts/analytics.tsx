@@ -9,7 +9,7 @@ import {
   type ShortReport,
   shortQueries,
 } from "@tokuly/core/shorts";
-import type { SpanOfAYear } from "@tokuly/core/span";
+import { reportDay, type SpanOfAYear } from "@tokuly/core/span";
 import { formatWatchTime } from "@tokuly/core/video";
 import { numbersHref } from "@tokuly/core/video/numbers";
 import { router } from "expo-router";
@@ -20,7 +20,7 @@ import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChartCard, RankedBars, StatTile, StatTiles, TrendChart } from "#/components/charts";
 import { ChoiceChips } from "#/components/choice-chips";
-import { NoReport, reportDay, useSpanDays } from "#/features/video/studio/report";
+import { NoReport, useSpanDays } from "#/features/video/studio/report";
 import { api } from "#/lib/api";
 import { ShortCover } from "./cover";
 import { useShort } from "./data";

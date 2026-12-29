@@ -4,5 +4,5 @@
  * order of what can be done to a message.
  */
 export { ADDS, type AddKey, inComposerOrder, leftToSay } from "./composer";
-export { inMenuOrder, isGrave, LINE_ACTIONS, type LineActionKey } from "./line";
+export { followedMenu, inMenuOrder, isGrave, LINE_ACTIONS, type LineActionKey } from "./line";
 export { type Completes, completed, inserted, type Typing, typingAt } from "./typing";

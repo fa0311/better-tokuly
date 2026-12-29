@@ -36,6 +36,10 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(() => ({})),
   useNavigation: () => ({ setParams: jest.fn() }),
 }));
+// Nobody posted today: the stub below answers `{}` for every list.
+jest.mock("#/features/stories/day", () => ({
+  useDayRow: () => ({ reels: [], isPending: false, unread: [] }),
+}));
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => ({}) }));
 jest.mock("../happenings/sources", () => ({
   useHappeningSources: () => ({ happenings: [], withdrawn: new Set(), rooms: new Set() }),

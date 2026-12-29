@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { identity } from "@tokuly/api";
+import { deviceTimeZone } from "@tokuly/core/format";
 import { DISPLAY_NAME_MAX } from "@tokuly/core/profile/rules";
 import { withChallenge } from "@tokuly/core/session/challenge";
 import { SIGN_UP_FIELD_OF_REASON, signUpRules } from "@tokuly/core/session/sign-up";
@@ -73,7 +74,7 @@ function SignUp() {
               challengeResponse,
               client: {
                 locale: navigator.language,
-                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                timeZone: deviceTimeZone(),
               },
             }),
           () => authClient().getChallenge({}),

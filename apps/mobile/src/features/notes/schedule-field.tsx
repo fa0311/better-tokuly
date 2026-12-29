@@ -1,3 +1,4 @@
+import { formatDate } from "@tokuly/core/format";
 import { combine, timeOf, ymd } from "@tokuly/core/plans";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -73,15 +74,8 @@ export function ScheduleField({
         className="flex-row flex-wrap gap-2"
         error={canSchedule(value) ? undefined : t("errors.INVALID_SCHEDULE")}
       >
-        {part(
-          "date",
-          at.toLocaleDateString(i18n.language, {
-            month: "short",
-            day: "numeric",
-            weekday: "short",
-          }),
-        )}
-        {part("time", at.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" }))}
+        {part("date", formatDate(i18n.language, at, "dayWeekday"))}
+        {part("time", formatDate(i18n.language, at, "time"))}
       </FieldRow>
       <PickerSheet
         testID="note-schedule"

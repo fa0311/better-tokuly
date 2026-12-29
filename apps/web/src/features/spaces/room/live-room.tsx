@@ -19,8 +19,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserName, useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow, useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -274,13 +274,12 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
             )}
 
             <section aria-label={t("room.stage")}>
-              <h2 className="mb-2 flex items-center gap-2 text-sm font-black text-ink-soft">
-                <Mic className="size-4" />
-                {t("room.stage")}
+              <Heading level={4} icon={<Mic />} className="mb-2">
+                {t("room.stage")}{" "}
                 <span className="text-ink-faint">
                   {space.stage.length}/{space.maxSpeakers || config?.maxSpeakers || 10}
                 </span>
-              </h2>
+              </Heading>
               <ul
                 className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5"
                 data-testid="stage"
@@ -300,40 +299,35 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
           <div className="flex min-w-0 flex-col gap-5">
             {moderator && hands.length > 0 && (
               <section aria-label={t("room.hands")} data-testid="hands">
-                <h2 className="mb-2 text-sm font-black text-ink-soft">
+                <Heading level={4} className="mb-2">
                   ✋ {t("room.hands")}
                   <span className="ml-2 text-ink-faint">{hands.length}</span>
-                </h2>
+                </Heading>
                 <ul className="flex flex-col gap-1">
                   {hands.map((entry) => (
-                    <li
-                      key={entry.user?.id}
-                      className="flex items-center gap-3 rounded-2xl bg-surface px-3 py-2"
-                    >
-                      <Avatar user={entry.user} size="sm" outlined />
-                      <span className="min-w-0 flex-1 truncate text-sm font-bold">
-                        <UserName user={entry.user} link={false} />
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="lime"
-                        disabled={act.isPending}
-                        onClick={() =>
-                          act.mutate({
-                            call: () =>
-                              spaceClient().inviteToStage({
-                                spaceId,
-                                userId: entry.user?.id ?? "",
-                              }),
-                            said: () =>
-                              say(SPACES_ANSWERS, "toast.onStage", {
-                                name: nameOf({ user: entry.user }),
-                              }),
-                          })
-                        }
-                      >
-                        {t("room.bringUp")}
-                      </Button>
+                    <li key={entry.user?.id}>
+                      <UserRow user={entry.user} size="sm" outlined link={false} hideHandle>
+                        <Button
+                          size="sm"
+                          variant="lime"
+                          disabled={act.isPending}
+                          onClick={() =>
+                            act.mutate({
+                              call: () =>
+                                spaceClient().inviteToStage({
+                                  spaceId,
+                                  userId: entry.user?.id ?? "",
+                                }),
+                              said: () =>
+                                say(SPACES_ANSWERS, "toast.onStage", {
+                                  name: nameOf({ user: entry.user }),
+                                }),
+                            })
+                          }
+                        >
+                          {t("room.bringUp")}
+                        </Button>
+                      </UserRow>
                     </li>
                   ))}
                 </ul>
@@ -341,10 +335,9 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
             )}
 
             <section aria-label={t("room.audience")}>
-              <h2 className="mb-2 flex items-center gap-2 text-sm font-black text-ink-soft">
-                <Headphones className="size-4" />
+              <Heading level={4} icon={<Headphones />} className="mb-2">
                 {t("room.audience")}
-              </h2>
+              </Heading>
               {inside || moderator ? (
                 notRead(everyone.paging) ? (
                   <NotRead compact query={everyone.paging} namespace="spaces" loading={null} />

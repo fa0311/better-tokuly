@@ -1,7 +1,7 @@
 import { live } from "@tokuly/api";
 import { activeHighlights, canSendGift, mentionOf, pollVisible } from "@tokuly/core/live";
 import { Pin, X } from "lucide-react-native";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { useNameOf, useNewest } from "#/components/identity";
@@ -97,12 +97,41 @@ function Highlights({ stream, tiers }: { stream: live.Stream; tiers: live.GiftTi
   );
 }
 
+/** The chat's title, with slow mode beside it while it is on; it keeps its height either way. */
+function ChatHeader({ stream, children }: { stream: live.Stream; children?: ReactNode }) {
+  const { t } = useTranslation("live");
+  const slow = stream.chat?.slowModeSeconds ?? 0;
+  return (
+    <View className="min-h-9 flex-row items-center gap-2 border-b-2 border-line pr-2 pl-4">
+      <Text accessibilityRole="header" className="min-w-0 flex-1 font-black text-ink">
+        {t("chat.title")}
+      </Text>
+      {slow > 0 && (
+        <Text
+          testID="slow-mode"
+          className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft"
+        >
+          {t("chat.slowBadge", { count: slow })}
+        </Text>
+      )}
+      {children}
+    </View>
+  );
+}
+
 /**
- * The live chat of a stream: the pinned message, highlighted gifts and the
- * open poll on top, the lines (newest at the bottom), and the composer
+ * The live chat of a stream: its title, the pinned message, highlighted gifts
+ * and the open poll on top, the lines (newest at the bottom), and the composer
  * with the gift button.
  */
-export function LiveChat({ stream }: { stream: live.Stream }) {
+export function LiveChat({
+  stream,
+  headerActions,
+}: {
+  stream: live.Stream;
+  /** Buttons at the end of the title's row. */
+  headerActions?: ReactNode;
+}) {
   const { t } = useTranslation("live");
   const me = useMe();
   const streamId = stream.summary?.id ?? "";
@@ -128,6 +157,7 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
 
   return (
     <View testID="live-chat" className="min-h-0 flex-1 bg-surface">
+      <ChatHeader stream={stream}>{headerActions}</ChatHeader>
       <PinnedMessage stream={stream} />
       <Highlights stream={stream} tiers={tiers} />
       {poll && (
@@ -141,33 +171,35 @@ export function LiveChat({ stream }: { stream: live.Stream }) {
         <View className="flex-1">
           <NotRead query={chat} />
         </View>
-      ) : lines.length === 0 ? (
-        <View className="flex-1 justify-center">
-          <EmptyState
-            emoji="💬"
-            title={t(writable ? "chat.emptyTitle" : "chat.emptyEndedTitle")}
-            body={writable ? t("chat.emptyBody") : undefined}
-          />
-        </View>
       ) : (
-        <LineMenus>
-          <FlatList
-            testID="live-chat-lines"
-            inverted
-            data={lines}
-            keyExtractor={(message) => message.id}
-            keyboardShouldPersistTaps="handled"
-            contentContainerClassName="py-2"
-            renderItem={({ item }) => (
-              <ChatLine
-                message={item}
-                tiers={tiers}
-                selfHandle={selfHandle}
-                onMention={onMention}
-                menu={() => menuOf(item)}
+        <LineMenus holds={(id) => lines.some((line) => line.id === id)}>
+          {lines.length === 0 ? (
+            <View className="flex-1 justify-center">
+              <EmptyState
+                emoji="💬"
+                title={t(writable ? "chat.emptyTitle" : "chat.emptyEndedTitle")}
+                body={writable ? t("chat.emptyBody") : undefined}
               />
-            )}
-          />
+            </View>
+          ) : (
+            <FlatList
+              testID="live-chat-lines"
+              inverted
+              data={lines}
+              keyExtractor={(message) => message.id}
+              keyboardShouldPersistTaps="handled"
+              contentContainerClassName="py-2"
+              renderItem={({ item }) => (
+                <ChatLine
+                  message={item}
+                  tiers={tiers}
+                  selfHandle={selfHandle}
+                  onMention={onMention}
+                  menu={() => menuOf(item)}
+                />
+              )}
+            />
+          )}
         </LineMenus>
       )}
       {writable && (

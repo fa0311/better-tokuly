@@ -3,11 +3,13 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { federation, toDate } from "@tokuly/api";
 import { policyKey } from "@tokuly/core/federation";
 import { POLICY_REASON_MAX, policyReasonRule, serverHostRule } from "@tokuly/core/federation/rules";
+import { formatDate } from "@tokuly/core/format";
 import { shownName } from "@tokuly/core/hosts";
 import { nextCursor } from "@tokuly/core/query";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
@@ -17,6 +19,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
@@ -114,7 +117,7 @@ function Servers({
   });
   const rows = instances.data?.pages.flatMap((page) => page.instances) ?? [];
   const when = (at: Parameters<typeof toDate>[0]) =>
-    toDate(at)?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }) ?? "";
+    formatDate(i18n.language, toDate(at), "dateTime") ?? "";
 
   return (
     <div className="flex max-w-4xl flex-col gap-4">
@@ -150,38 +153,35 @@ function Servers({
         ) : (
           <ul className="divide-y-2 divide-line">
             {rows.map((instance) => (
-              <li
-                key={instance.host}
-                className="flex flex-wrap items-center gap-3 px-4 py-3"
-                data-testid="instance"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2">
-                    <span className="truncate font-mono font-black">
-                      {shownName(instance.host)}
-                    </span>
-                    <PolicyBadge policy={instance.policy} />
-                  </p>
-                  <p className="mt-0.5 text-xs text-ink-soft">
-                    {t("staff.counts", {
-                      accounts: instance.accountCount.toString(),
-                      followers: instance.followerCount.toString(),
-                      following: instance.followingCount.toString(),
-                      interactions: instance.interactionCount.toString(),
-                    })}
-                  </p>
-                  <p className="text-xs text-ink-faint">
-                    {t("staff.lastSeen", { when: when(instance.lastSeenAt) })}
-                  </p>
-                  {instance.reason && <p className="mt-1 text-sm">{instance.reason}</p>}
-                </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setDeciding({ host: instance.host, policy: instance.policy })}
+              <li key={instance.host} data-testid="instance">
+                <Row
+                  title={<span className="font-mono">{shownName(instance.host)}</span>}
+                  badges={<PolicyBadge policy={instance.policy} />}
+                  below={
+                    <>
+                      <span className="mt-0.5 text-xs text-ink-soft">
+                        {t("staff.counts", {
+                          accounts: instance.accountCount.toString(),
+                          followers: instance.followerCount.toString(),
+                          following: instance.followingCount.toString(),
+                          interactions: instance.interactionCount.toString(),
+                        })}
+                      </span>
+                      <span className="text-xs text-ink-faint">
+                        {t("staff.lastSeen", { when: when(instance.lastSeenAt) })}
+                      </span>
+                      {instance.reason && <span className="mt-1 text-sm">{instance.reason}</span>}
+                    </>
+                  }
                 >
-                  {t("staff.change")}
-                </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setDeciding({ host: instance.host, policy: instance.policy })}
+                  >
+                    {t("staff.change")}
+                  </Button>
+                </Row>
               </li>
             ))}
           </ul>
@@ -211,7 +211,9 @@ function Decisions() {
   const rows = actions.data?.pages.flatMap((page) => page.actions) ?? [];
   return (
     <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
-      <h2 className="border-b-2 border-line px-4 py-2 text-sm font-black">{t("staff.log")}</h2>
+      <div className="border-b-2 border-line px-4 py-2">
+        <Heading level={4}>{t("staff.log")}</Heading>
+      </div>
       {notRead(actions) ? (
         <NotRead
           query={actions}
@@ -233,10 +235,7 @@ function Decisions() {
                 <span aria-hidden>→</span>
                 <PolicyBadge policy={action.policyAfter} />
                 <span className="text-xs text-ink-faint">
-                  {toDate(action.createdAt)?.toLocaleString(i18n.language, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
+                  {formatDate(i18n.language, toDate(action.createdAt), "dateTime")}
                   {action.staff && ` · ${t("staff.by", { name: nameOf({ user: action.staff }) })}`}
                 </span>
               </p>

@@ -3,6 +3,7 @@ import type { moments } from "@tokuly/api";
 import { countdownText, momentPhase } from "@tokuly/core/moments";
 import { CalendarDays, Camera, Settings2, Smile } from "lucide-react";
 import { useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -78,7 +79,7 @@ export function MomentsTodayScreen() {
         <DayCard today={today.data} />
       )}
 
-      <h2 className="mt-6 mb-3 text-lg font-black">{t("today.friends")}</h2>
+      <Heading className="mt-6 mb-3">{t("today.friends")}</Heading>
       {notRead(friends) ? (
         <NotRead
           query={friends}
@@ -141,13 +142,13 @@ function DayCard({ today }: { today: moments.GetTodayResponse | undefined }) {
       data-testid="moment-day"
       data-phase={phase.kind}
     >
-      <h2 className="text-xl font-black">
+      <Heading>
         {open
           ? t("today.openTitle")
           : phase.kind === "late"
             ? t("today.lateTitle")
             : t("today.waitingTitle")}
-      </h2>
+      </Heading>
       <p
         className={cn(
           "mt-1.5 text-sm font-bold",

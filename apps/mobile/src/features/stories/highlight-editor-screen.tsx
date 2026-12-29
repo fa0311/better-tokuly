@@ -1,6 +1,7 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { notes, toMillis } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { charCount } from "@tokuly/core/notes";
 import {
   HIGHLIGHT_FIELD_OF_REASON,
@@ -9,7 +10,6 @@ import {
 } from "@tokuly/core/notes/rules";
 import { storyCover } from "@tokuly/core/stories";
 import { STORIES_ANSWERS } from "@tokuly/core/stories/answers";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { router, Stack } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -145,10 +145,7 @@ export function HighlightEditorScreen({
                 <View className="flex-row gap-2 pb-2">
                   {row.map((story) => {
                     const order = selected.indexOf(story.id);
-                    const day = new Intl.DateTimeFormat(
-                      formatterLocale(i18n.language, Intl.DateTimeFormat),
-                      { month: "short", day: "numeric" },
-                    ).format(new Date(toMillis(story.createdAt)));
+                    const day = formatDate(i18n.language, toMillis(story.createdAt), "dateNumeric");
                     return (
                       <Pressable
                         key={story.id}

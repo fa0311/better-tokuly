@@ -17,6 +17,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
@@ -99,7 +100,7 @@ export function CollectionChooser({
   return (
     <Sheet visible={visible} onClose={onClose} testID="collection-chooser">
       <FormScrollView contentContainerClassName="gap-3 px-4 pb-6">
-        <Text className="text-lg font-black text-ink">{t("bookmarks.chooserTitle")}</Text>
+        <Heading>{t("bookmarks.chooserTitle")}</Heading>
         <Text className="text-sm text-ink-soft">{t("bookmarks.chooserLead")}</Text>
         {notRead(collections) ? (
           <NotRead query={collections} compact />

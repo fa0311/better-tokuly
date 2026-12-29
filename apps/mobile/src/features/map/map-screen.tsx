@@ -74,6 +74,7 @@ import {
   useGatherings,
   useGhostSettings,
 } from "./data";
+import { DayRow } from "./day-row";
 import { DropPanel, useDropHead } from "./drops/panel";
 import { EffectsLayer } from "./effects-layer";
 import { FlagCard } from "./flag-card";
@@ -115,6 +116,7 @@ import { MeetBar, MeetLayer, MeetPanel } from "./meet";
 import { endMeet, pickToMeet, startMeet, useMeet } from "./meet-store";
 import { endReplay, isReplaying, openReplay, useReplay, useReplaying } from "./replay-store";
 import { useShake } from "./shake";
+import { useShakeToBump } from "./shake-to-bump";
 import { SosAnswer, SosPanel } from "./sos";
 import { PLACES_ZOOM, PlacesLayer } from "./spot/places-layer";
 import { PlaceSpot, PointBubble, PointSpot } from "./spot/sheets";
@@ -276,6 +278,7 @@ export function MapScreen() {
   const { data: gatherings = [] } = gatheringsRead;
   const [friendSearch, setFriendSearch] = useState("");
   const { style: shaken, shake } = useShake();
+  useShakeToBump();
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [mapView, setMapView] = useState({
@@ -981,6 +984,7 @@ export function MapScreen() {
           onLayout={({ nativeEvent: { layout } }) => setTitleTop(layout.y)}
         >
           <MapTitle center={opened ? mapView.center : null} zoom={mapView.zoom} />
+          <DayRow />
           <StatusLine
             now={now}
             ghost={ghostChip}

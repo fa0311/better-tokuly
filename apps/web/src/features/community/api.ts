@@ -1,12 +1,11 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import {
+  boardOf,
   communityQueries,
   type DirectoryOptions,
   type ThreadListOptions,
-  uniqueById,
 } from "@tokuly/core/community";
-import { TOGETHER_EVERY_MS } from "@tokuly/core/spaces";
 import { api } from "#/lib/api";
 
 export const communityClient = () => api().service(community.CommunityService);
@@ -95,13 +94,7 @@ export function useThreads(communityId: string, options: ThreadListOptions, enab
     ...communityQueries.threads(boardClient, communityId, options),
     enabled,
   });
-  const pages = query.data?.pages;
-  return {
-    ...query,
-    pinned: pages?.[0]?.pinned,
-    // The hot order moves while it is read: a later page may repeat a thread.
-    threads: pages && uniqueById(pages.flatMap((page) => page.items)),
-  };
+  return { ...query, ...boardOf(query.data?.pages) };
 }
 
 export function useAnnouncements(communityId: string, enabled = true) {
@@ -110,15 +103,8 @@ export function useAnnouncements(communityId: string, enabled = true) {
   );
 }
 
-/** The threads the caller follows, those with something new marked so: asked as `useTogether` is, as no push says that somebody answered. */
 export function useFollowedThreads() {
-  return withItems(
-    useInfiniteQuery({
-      ...communityQueries.followed(boardClient),
-      refetchOnMount: "always",
-      refetchInterval: TOGETHER_EVERY_MS,
-    }),
-  );
+  return withItems(useInfiniteQuery(communityQueries.followed(boardClient)));
 }
 
 /** One thread; `null` when it is gone (deleted, hidden) or not the caller's to read. */

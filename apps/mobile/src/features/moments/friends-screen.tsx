@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { type moments, toMillis } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { latenessText } from "@tokuly/core/moments";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { ChevronRight, LockKeyhole } from "lucide-react-native";
@@ -112,10 +112,7 @@ function MomentCard({ moment, onPress }: { moment: moments.Moment; onPress(): vo
   const { colors } = useTheme();
   const author = moment.author;
   const posted = moment.postedAt
-    ? new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(toMillis(moment.postedAt)))
+    ? formatDate(i18n.language, toMillis(moment.postedAt), "dateTime")
     : undefined;
   const lateSeconds = Number(moment.lateSeconds);
 

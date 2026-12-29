@@ -1,6 +1,7 @@
 import { type Timestamp, toDate } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import type { ReactNode } from "react";
+import { Heading } from "#/components/ui/block";
 import { Page } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -42,7 +43,9 @@ export function Pane({
     >
       {(title || aside) && (
         <header className="flex min-h-11 items-center gap-2 border-b-2 border-line px-4 py-2">
-          <h2 className="min-w-0 flex-1 truncate text-sm font-black">{title}</h2>
+          <Heading level={4} oneLine className="flex-1">
+            {title}
+          </Heading>
           {aside}
         </header>
       )}
@@ -88,13 +91,7 @@ export function ToneChip({
 export function formatDateTime(timestamp: Timestamp | undefined): string {
   const date = toDate(timestamp);
   if (!date) return "—";
-  return new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+  return formatDate(i18n.language, date, "dateTimeDigits");
 }
 
 /**

@@ -1,12 +1,13 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { dayLogQuery } from "@tokuly/core/feed";
-import { monthOf, parseDay, shiftDay } from "@tokuly/core/format";
+import { formatNearDate, monthOf, parseDay, shiftDay } from "@tokuly/core/format";
 import { plansOfDay } from "@tokuly/core/lookback";
 import { planQueries } from "@tokuly/core/plans";
 import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import { ChevronLeft, ChevronRight, EllipsisVertical, Map as MapIcon, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -75,11 +76,8 @@ function Day({ date }: { date: string }) {
     !moment;
   const onMap = !outing.empty && !notRead(outing.day);
 
-  const title = parseDay(date)!.toLocaleDateString(i18n.language, {
-    year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "short",
+  const title = formatNearDate(i18n.language, parseDay(date)!, "dayLongWeekday", {
+    now: parseDay(today)!,
   });
 
   return (
@@ -246,7 +244,7 @@ function Part({
   const name = t(`kind.${of}`);
   return (
     <section aria-label={name} data-testid={`day-${of}-part`}>
-      <h2 className="mb-2 text-lg font-black">{name}</h2>
+      <Heading className="mb-2">{name}</Heading>
       {unread ? <NotRead query={read} compact /> : children}
     </section>
   );

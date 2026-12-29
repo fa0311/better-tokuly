@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { geo } from "@tokuly/api";
 import { dropGiftTermsQuery, giftAmounts, giftFor, giftLine } from "@tokuly/core/drops";
+import { formatCoins } from "@tokuly/core/wallet";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { FieldMessage } from "#/components/ui/field";
@@ -40,7 +41,7 @@ export function GiftFields({
   const words = (amount: number) =>
     amount === 0
       ? t("drops.gift.none")
-      : t("drops.gift.coins", { count: amount, coins: amount.toLocaleString("en-US") });
+      : t("drops.gift.coins", { count: amount, coins: formatCoins(BigInt(amount)) });
   return (
     <section className="flex flex-col gap-2" data-testid="drop-gift">
       <p className="flex items-center justify-between gap-2 px-1 text-sm font-bold">
@@ -109,7 +110,7 @@ export function GiftNote({ drop }: { drop: geo.Drop }) {
       <p className={yours ? "text-base font-black" : "text-sm font-bold"}>
         <span aria-hidden>{yours ? "🎉 " : "🎁 "}</span>
         {line.key === "map:drops.gift.yours"
-          ? t(line.key, { count: Number(line.coins), coins: line.coins.toLocaleString("en-US") })
+          ? t(line.key, { count: Number(line.coins), coins: formatCoins(line.coins) })
           : t(line.key)}
       </p>
       {yours && (
@@ -131,7 +132,7 @@ export function OwnGift({ gift }: { gift: geo.DropGift }) {
         <span aria-hidden>🎁 </span>
         {t("drops.gift.mine", {
           count: Number(gift.coins),
-          coins: gift.coins.toLocaleString("en-US"),
+          coins: formatCoins(gift.coins),
         })}
       </p>
       <p className="text-xs font-bold text-ink-soft">

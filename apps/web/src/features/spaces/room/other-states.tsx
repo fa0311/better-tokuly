@@ -5,10 +5,13 @@ import { CalendarClock, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { UserName, UserRow, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Page } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { MoreAction, ReportButton } from "#/features/engagement";
@@ -53,9 +56,9 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
         </p>
         <div>
           <AudienceLabel audience={space.audience} className="text-ink-faint" />
-          <h2 className="mt-1 text-2xl leading-snug font-black break-words">
+          <Heading level={1} className="mt-1">
             <EmojiText text={space.title} />
-          </h2>
+          </Heading>
           <TagList tags={space.tags} className="mt-2" />
         </div>
         <div className="flex items-center gap-3">
@@ -92,11 +95,7 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
             </Button>
           )}
         </div>
-        {space.viewer?.invited && (
-          <p className="rounded-2xl bg-brand-soft px-4 py-3 text-sm font-bold">
-            💌 {t("scheduled.invited")}
-          </p>
-        )}
+        {space.viewer?.invited && <Notice tone="good">💌 {t("scheduled.invited")}</Notice>}
       </Card>
       <InvitesDialog
         space={space}
@@ -140,9 +139,9 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
       <Card className="flex flex-col gap-4" data-testid="ended-room">
         <div className="text-5xl">{cancelled ? "🫥" : "👋"}</div>
         <div>
-          <h2 className="text-2xl leading-snug font-black break-words">
+          <Heading level={1}>
             <EmojiText text={space.title} />
-          </h2>
+          </Heading>
           <p className="mt-1 text-sm font-bold text-ink-soft">{t(`ended.reason.${reason}`)}</p>
           <TagList tags={space.tags} className="mt-2" />
         </div>
@@ -153,18 +152,15 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
           </p>
         </div>
         {!cancelled && (
-          <dl className="grid grid-cols-3 gap-2 text-center">
+          <StatTiles>
             {[
               ["minutes", t("ended.minutes"), t("ended.minutesValue", { count: minutes })],
               ["peak", t("ended.peak"), space.peakListeners.toLocaleString()],
               ["total", t("ended.total"), space.totalListeners.toLocaleString()],
             ].map(([id, label, value]) => (
-              <div key={id} className="rounded-2xl bg-surface-2 px-2 py-3">
-                <dd className="text-xl font-black">{value}</dd>
-                <dt className="text-xs font-bold text-ink-faint">{label}</dt>
-              </div>
+              <StatTile key={id} label={label} value={value} />
             ))}
-          </dl>
+          </StatTiles>
         )}
         {host && (
           <div className="flex flex-wrap gap-2">
@@ -184,7 +180,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
       )}
       {past.data && past.data.length > 0 && (
         <section className="mt-6">
-          <h2 className="text-lg font-black">{t("ended.people")}</h2>
+          <Heading>{t("ended.people")}</Heading>
           <p className="mt-1 text-sm text-ink-soft">{t("ended.peopleBody")}</p>
           <ul className="mt-2 flex flex-col">
             {past.data.map((entry) => (

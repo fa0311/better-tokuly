@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { Code, ConnectError, create, fromDate, geo, identity } from "@tokuly/api";
 import { type ReactNode, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SheetHost } from "#/components/sheet";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api, profileClient } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
@@ -119,6 +120,7 @@ async function show(children: ReactNode) {
         client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
         {children}
+        <SheetHost />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -163,7 +165,7 @@ describe("one's own footprints in numbers", () => {
   it("dates the recap on the account's calendar, not the phone's", async () => {
     footprintsOf();
     await show(<Mine />);
-    await screen.findByTestId("footprints-recap");
+    await fireEvent.press(await screen.findByTestId("footprints-recap-teaser"));
     expect(screen.getByText(/5月2日 から/)).toBeTruthy();
   });
 
@@ -175,20 +177,25 @@ describe("one's own footprints in numbers", () => {
     expect(screen.queryByText("ともだちを追加")).toBeNull();
   });
 
-  it("marks the recap seen when the person says so", async () => {
+  it("marks the report seen as it is closed, and keeps its button", async () => {
     const asked = footprintsOf();
     await show(<Mine />);
-    await fireEvent.press(await screen.findByTestId("footprints-recap-seen"));
-    await waitFor(() => expect(screen.queryByTestId("footprints-recap")).toBeNull());
+    await fireEvent.press(await screen.findByTestId("footprints-recap-teaser"));
+    expect(asked).not.toContainEqual({ markSeen: true });
+    await fireEvent.press(await screen.findByTestId("sheet-outside"));
+    await waitFor(() => expect(screen.queryByTestId("footprints-recap-teaser")).toBeNull());
     expect(asked).toContainEqual({ markSeen: true });
+    await fireEvent.press(screen.getByTestId("footprints-recap-open"));
+    expect(await screen.findByTestId("nothing-footprintsRecap")).toBeTruthy();
   });
 
-  it("leaves the recap alone when another account took over meanwhile", async () => {
+  it("leaves the report alone when another account took over meanwhile", async () => {
     footprintsOf({ switchOnSeen: true });
     await show(<Mine />);
-    await fireEvent.press(await screen.findByTestId("footprints-recap-seen"));
+    await fireEvent.press(await screen.findByTestId("footprints-recap-open"));
+    await fireEvent.press(await screen.findByTestId("sheet-outside"));
     await waitFor(() => expect(currentAccount).toHaveBeenCalled());
-    expect(screen.getByTestId("footprints-recap")).toBeTruthy();
+    expect(screen.getByTestId("footprints-recap-teaser")).toBeTruthy();
   });
 });
 

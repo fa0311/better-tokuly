@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import { NO_PUBLIC_LISTS_EMOJI } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Check, Plus } from "lucide-react-native";
 import { useState } from "react";
@@ -6,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -70,19 +71,12 @@ function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): v
             />
           ) : (
             rows.map((list) => (
-              <View
+              <Row
                 key={list.id}
                 testID={`add-to-${list.id}`}
-                className="flex-row items-center gap-3 rounded-2xl px-2 py-2"
+                title={list.name}
+                note={t("lists.members", { count: list.memberCount })}
               >
-                <View className="min-w-0 flex-1">
-                  <Text numberOfLines={1} className="font-black text-ink">
-                    {list.name}
-                  </Text>
-                  <Text className="text-sm text-ink-soft">
-                    {t("lists.members", { count: list.memberCount })}
-                  </Text>
-                </View>
                 {added.has(list.id) ? (
                   <View className="flex-row items-center gap-1 rounded-full bg-surface-2 px-3 py-1">
                     <Check size={14} color={colors["ink-soft"]} />
@@ -111,7 +105,7 @@ function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): v
                     {t("add.add")}
                   </Button>
                 )}
-              </View>
+              </Row>
             ))
           )}
         </ScrollView>
@@ -127,7 +121,8 @@ export function ProfileLists({ user }: { user: common.UserSummary }) {
   const lists = useLists(user.id);
   const shown = (lists.data ?? []).filter((list) => list.public);
   if (notRead(lists)) return <NotRead query={lists} />;
-  if (shown.length === 0) return <EmptyState emoji="📋" title={t("profile.noPublicLists")} />;
+  if (shown.length === 0)
+    return <EmptyState emoji={NO_PUBLIC_LISTS_EMOJI} title={t("profile.noPublicLists")} />;
   return (
     <View testID="profile-lists" className="gap-2">
       {shown.map((list) => (

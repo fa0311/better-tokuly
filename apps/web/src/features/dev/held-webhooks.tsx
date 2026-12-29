@@ -1,3 +1,4 @@
+import { Heading } from "#/components/ui/block";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized } from "./api";
 import { WebhookStatusChip } from "./parts";
@@ -11,7 +12,7 @@ export function HeldWebhooks({ webhooks }: { webhooks: dev.HeldWebhook[] }) {
   if (webhooks.length === 0) return null;
   return (
     <section className="mt-3 rounded-2xl bg-surface-2 px-3.5 py-3">
-      <h3 className="text-xs font-bold text-ink-soft">{t("held.title")}</h3>
+      <Heading level={4}>{t("held.title")}</Heading>
       <ul className="mt-1.5 flex flex-col gap-2.5">
         {webhooks.map((webhook) => (
           <li key={webhook.id}>

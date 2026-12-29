@@ -13,9 +13,11 @@ import {
   newWords,
   parseBlockedWords,
 } from "@tokuly/core/engagement/rules";
+import { formatDate } from "@tokuly/core/format";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -74,7 +76,7 @@ export function Rules() {
   return (
     <div className="flex flex-col gap-6">
       <section>
-        <h2 className="px-1 text-lg font-black">{t("rules.reviewTitle")}</h2>
+        <Heading className="px-1">{t("rules.reviewTitle")}</Heading>
         <p className="mt-0.5 px-1 text-sm leading-relaxed text-ink-soft">{t("rules.reviewLead")}</p>
         <div className="sticker mt-3 rounded-card bg-surface p-2">
           <SwitchRow
@@ -93,7 +95,7 @@ export function Rules() {
       </section>
 
       <section>
-        <h2 className="px-1 text-lg font-black">{t("rules.wordsTitle")}</h2>
+        <Heading className="px-1">{t("rules.wordsTitle")}</Heading>
         <p className="mt-0.5 px-1 text-sm leading-relaxed text-ink-soft">{t("rules.wordsLead")}</p>
         <div className="sticker mt-3 rounded-card bg-surface p-4">
           <AddWords
@@ -236,7 +238,7 @@ export function BlockedCommenters() {
               key={blocked.id}
               author={blocked.commenter}
               className="px-3 py-2.5"
-              detail={toDate(blocked.createdAt)?.toLocaleDateString(i18n.language)}
+              detail={formatDate(i18n.language, toDate(blocked.createdAt), "dateNumeric")}
             >
               <Button
                 size="sm"

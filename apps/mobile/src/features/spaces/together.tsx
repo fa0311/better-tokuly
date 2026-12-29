@@ -11,6 +11,7 @@ import { type Href, router } from "expo-router";
 import { LogIn } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { useHeld } from "#/components/held";
@@ -40,7 +41,7 @@ export function TogetherList({
   const shown = kind ? entries.filter((entry) => entry.kind === kind) : entries;
   return (
     <View testID="spaces-together" className="gap-3 pb-6">
-      <Text className="text-lg font-black text-ink">{t("together.title")}</Text>
+      <Heading>{t("together.title")}</Heading>
       {notRead(together) ? (
         <NotRead query={together} namespace="spaces" compact />
       ) : (
@@ -75,7 +76,11 @@ export function TogetherList({
 }
 
 /** One place, the same card for every kind: what it is, who is in it, one button to join. */
-function TogetherCard({ entry: { place, kind, emoji, people, more } }: { entry: TogetherEntry }) {
+export function TogetherCard({
+  entry: { place, kind, emoji, people, more },
+}: {
+  entry: TogetherEntry;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const { colors } = useTheme();

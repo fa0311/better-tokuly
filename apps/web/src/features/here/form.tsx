@@ -34,14 +34,17 @@ import { type NotePlace, notesKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { checkInWhere } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
+import { formatCoins } from "@tokuly/core/wallet";
 import { Check, ImagePlus, Smile, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField, PeoplePicker } from "#/components/people-picker";
+import { Heading } from "#/components/ui/block";
 import { Button, buttonLook } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldMessage } from "#/components/ui/field";
+import { Notice } from "#/components/ui/notice";
 import { useNextStep } from "#/features/engagement/next-step";
 import { dropClient } from "#/features/map/data";
 import { GiftFields, useGiftChoice } from "#/features/map/drops/gift";
@@ -357,9 +360,9 @@ export function HereForm({ context, user }: { context: HereContext; user: common
           ? one
             ? t("map:drops.gift.submit", {
                 count: giftCoins,
-                coins: giftCoins.toLocaleString("en-US"),
+                coins: formatCoins(BigInt(giftCoins)),
               })
-            : t("here.submitGift", { count: giftCoins, coins: giftCoins.toLocaleString("en-US") })
+            : t("here.submitGift", { count: giftCoins, coins: formatCoins(BigInt(giftCoins)) })
           : one
             ? t("map:drops.form.submit")
             : t("here.submit");
@@ -394,20 +397,24 @@ export function HereForm({ context, user }: { context: HereContext; user: common
         }}
       >
         {restored && (
-          <p className="flex items-center gap-2 rounded-xl bg-brand-soft px-3 py-2 text-sm font-bold">
-            <span className="min-w-0 flex-1">{t("notes:compose.draftRestored")}</span>
-            <button
-              type="button"
-              className="shrink-0 rounded-full px-2 py-0.5 text-brand hover:underline"
-              onClick={() => {
-                setText("");
-                setRestored(false);
-                discardDraft(user.id, UNSENT);
-              }}
-            >
-              {t("notes:compose.discardDraft")}
-            </button>
-          </p>
+          <Notice
+            tone="good"
+            action={
+              <button
+                type="button"
+                className="shrink-0 rounded-full px-2 py-0.5 text-brand hover:underline"
+                onClick={() => {
+                  setText("");
+                  setRestored(false);
+                  discardDraft(user.id, UNSENT);
+                }}
+              >
+                {t("notes:compose.discardDraft")}
+              </button>
+            }
+          >
+            {t("notes:compose.draftRestored")}
+          </Notice>
         )}
 
         <HerePlaceField place={place} />
@@ -673,7 +680,7 @@ function Part({
       data-made={made !== undefined}
       className="min-w-0 rounded-card border-2 border-line p-4"
     >
-      <h3 className="font-black">{t(`here.kinds.${kind}`)}</h3>
+      <Heading level={3}>{t(`here.kinds.${kind}`)}</Heading>
       {made ? (
         <p role="status" className="flex items-center gap-2 text-sm font-bold text-success">
           <Check className="size-4" strokeWidth={3} />

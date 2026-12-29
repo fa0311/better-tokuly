@@ -1,5 +1,6 @@
 import { community } from "@tokuly/api";
 import { isMember } from "@tokuly/core/community";
+import { type BoardSort, THREAD_SORTS } from "@tokuly/core/community/boards";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -11,21 +12,13 @@ import { NS, useChannels, useThreads } from "./data";
 import { ThreadCard } from "./parts";
 import { SlowModeLine } from "./slow-mode";
 
-type Sort = "hot" | "new" | "top";
-
-const SORTS: Record<Sort, community.ThreadSort> = {
-  hot: community.ThreadSort.HOT,
-  new: community.ThreadSort.NEW,
-  top: community.ThreadSort.TOP,
-};
-
 /** The board's state above its list: which channel, which order. */
 export function useBoard(communityId: string) {
   const [channelId, setChannelId] = useState("");
-  const [sort, setSort] = useState<Sort>("hot");
+  const [sort, setSort] = useState<BoardSort>("hot");
   const threads = useThreads(communityId, {
     channelId,
-    sort: SORTS[sort],
+    sort: THREAD_SORTS[sort],
     window: community.TopWindow.ALL,
     tag: "",
   });
@@ -94,7 +87,7 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
 
 /** The threads of the board as rows of a list: the pinned ones first, once. */
 export function boardRows(board: Board): community.Thread[] {
-  const pinned = board.channelId === "" && board.sort === "hot" ? board.threads.pinned : [];
+  const pinned = board.channelId === "" && board.sort === "hot" ? (board.threads.pinned ?? []) : [];
   const pinnedIds = new Set(pinned.map((thread) => thread.id));
   return [...pinned, ...(board.threads.threads ?? []).filter((each) => !pinnedIds.has(each.id))];
 }

@@ -663,15 +663,16 @@ test("a file of many records goes in parts and comes out the same, and a damaged
 
   // More than one part of the upload, and more than a file could have when it was encrypted as a whole.
   const large = randomBytes(40 * 1024 * 1024 + 123);
-  let parts = 0;
-  let broken = false;
+  const asked: string[] = [];
+  let broken = "";
   await page.route(
     (url) => url.search.includes("partNumber="),
     (route) => {
-      parts += 1;
+      const part = new URL(route.request().url()).searchParams.get("partNumber") ?? "";
+      asked.push(part);
       // The last one does not arrive the first time: the message goes out again by itself.
-      if (parts !== 3 || broken) return route.continue();
-      broken = true;
+      if (asked.length !== 3 || broken) return route.continue();
+      broken = part;
       return route.abort();
     },
   );
@@ -682,6 +683,9 @@ test("a file of many records goes in parts and comes out the same, and a damaged
   const message = page.getByTestId("message").last();
   await expect(message).toHaveAttribute("data-pending", "waiting", { timeout: 60_000 });
   await sent(message);
+  // It went on where it broke off: what had arrived is not sent again.
+  expect(asked.slice(0, 3).sort()).toEqual(["1", "2", "3"]);
+  expect(asked.slice(3)).toEqual([broken]);
 
   const file = theirs.getByTestId("secret-file");
   const save = async () => {

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common, notes } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import {
   HIGHLIGHT_FIELD_OF_REASON,
   HIGHLIGHT_TITLE_MAX,
@@ -284,8 +285,10 @@ export function HighlightEditor({
                       aria-checked={order >= 0}
                       aria-label={
                         story.title ||
-                        new Date(Number(story.createdAt?.seconds ?? 0n) * 1000).toLocaleDateString(
+                        formatDate(
                           i18n.language,
+                          new Date(Number(story.createdAt?.seconds ?? 0n) * 1000),
+                          "dateNumeric",
                         )
                       }
                       onClick={() => toggle(story.id)}

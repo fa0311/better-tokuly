@@ -10,6 +10,7 @@ import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
+import { Row, type RowProps } from "#/components/ui/row";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
@@ -49,21 +50,20 @@ function HappeningRow({ thing, unseen }: { thing: Happening; unseen: boolean }) 
   const open = useOpenHappening();
   const viewerId = useMe()?.user?.id ?? "";
   return (
-    <li className="flex items-center" data-testid="happening-row">
-      <button
-        type="button"
-        onClick={() => open(thing)}
-        className="pressable min-w-0 flex-1 rounded-2xl px-2 text-left hover:bg-surface-2"
-      >
-        <HappeningFace thing={thing} unseen={unseen} />
-      </button>
-      {!thing.post && mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
+    <li data-testid="happening-row">
+      <HappeningFace thing={thing} unseen={unseen} onClick={() => open(thing)}>
+        {!thing.post && mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
+      </HappeningFace>
     </li>
   );
 }
 
 /** Who did what, when, with its picture. */
-export function HappeningFace({ thing, unseen = false }: { thing: Happening; unseen?: boolean }) {
+export function HappeningFace({
+  thing,
+  unseen = false,
+  ...row
+}: { thing: Happening; unseen?: boolean } & Pick<RowProps, "onClick" | "children">) {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const until = useUntil();
@@ -71,46 +71,46 @@ export function HappeningFace({ thing, unseen = false }: { thing: Happening; uns
   const found = foundWords(thing.drop?.foundBy.map((user) => nameOf({ user })) ?? []);
   const by = found ? t(found.key, found) : nameOf({ user: thing.user });
   return (
-    <span className="flex min-h-14 items-center gap-3 py-2">
-      <span className="relative shrink-0">
-        {unseen && (
-          <span
-            role="img"
-            aria-label={t("happenings.unseen")}
-            data-testid="unseen"
-            className="absolute -top-1 -left-1 z-1 size-3.5 rounded-full border-2 border-surface bg-danger"
-          />
-        )}
-        {thing.user ? (
-          <Avatar user={thing.user} size="md" />
-        ) : (
-          <span className="grid size-11 place-items-center rounded-2xl bg-surface-2 text-xl">
-            {thing.emoji}
-          </span>
-        )}
-        {thing.user && (
-          <span className="absolute -right-1.5 -bottom-1.5 text-base" aria-hidden>
-            {thing.emoji}
-          </span>
-        )}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-xs font-bold text-ink-soft">
-          {(thing.user
-            ? [by, compactAge(thing.startedAt)]
-            : [thing.called ?? t(`happenings.kinds.${thing.kind}`), until(thing)]
-          )
-            .filter(Boolean)
-            .join(" · ")}
+    <Row
+      {...row}
+      leading={
+        <span className="relative shrink-0">
+          {unseen && (
+            <span
+              role="img"
+              aria-label={t("happenings.unseen")}
+              data-testid="unseen"
+              className="absolute -top-1 -left-1 z-1 size-3.5 rounded-full border-2 border-surface bg-danger"
+            />
+          )}
+          {thing.user ? (
+            <Avatar user={thing.user} size="md" />
+          ) : (
+            <span className="grid size-11 place-items-center rounded-2xl bg-surface-2 text-xl">
+              {thing.emoji}
+            </span>
+          )}
+          {thing.user && (
+            <span className="absolute -right-1.5 -bottom-1.5 text-base" aria-hidden>
+              {thing.emoji}
+            </span>
+          )}
         </span>
-        <span className="line-clamp-2 text-sm font-black">
-          {(thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`)}
-        </span>
-      </span>
-      {thing.picture && (
-        <img src={thing.picture} alt="" className="size-11 shrink-0 rounded-xl object-cover" />
-      )}
-    </span>
+      }
+      title={(thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`)}
+      twoLines
+      note={(thing.user
+        ? [by, compactAge(thing.startedAt)]
+        : [thing.called ?? t(`happenings.kinds.${thing.kind}`), until(thing)]
+      )
+        .filter(Boolean)
+        .join(" · ")}
+      trailing={
+        thing.picture && (
+          <img src={thing.picture} alt="" className="size-11 shrink-0 rounded-xl object-cover" />
+        )
+      }
+    />
   );
 }
 

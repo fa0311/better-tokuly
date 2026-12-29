@@ -21,6 +21,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -200,6 +201,7 @@ export function MapSheet({
               className="absolute top-2 h-1.5 w-10 self-center rounded-full bg-surface-3"
             />
           )}
+          {/* Drawn by hand: the head of the map's sheet, with its way back and its cross. */}
           <View
             className={`min-h-14 flex-row items-center gap-1 px-3 ${peek === undefined ? "pt-2" : "pt-4"}`}
           >
@@ -213,9 +215,7 @@ export function MapSheet({
             )}
             {leading}
             <View className="min-w-0 flex-1 px-2">
-              <Text accessibilityRole="header" className="text-lg font-black text-ink">
-                {title}
-              </Text>
+              <Heading>{title}</Heading>
               {subtitle && <Text className="text-xs font-bold text-ink-soft">{subtitle}</Text>}
             </View>
             <IconButton

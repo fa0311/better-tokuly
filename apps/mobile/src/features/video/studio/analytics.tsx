@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { formatDate, formatNumber, relativeTime } from "@tokuly/core/format";
-import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
+import { DEFAULT_SPAN, reportDay, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import {
   formatClock,
   formatCount,
@@ -28,7 +28,7 @@ import { SpanPicker } from "#/components/span-picker";
 import { useAccountTimeZone } from "#/features/history/data";
 import { api } from "#/lib/api";
 import { Thumbnail } from "../video-card";
-import { NoReport, reportDay, useSpanDays } from "./report";
+import { NoReport, useSpanDays } from "./report";
 
 const analyticsClient = () => api().service(video.StudioAnalyticsService);
 

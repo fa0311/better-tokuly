@@ -2,7 +2,10 @@ import type { QueryClient } from "@tanstack/query-core";
 import { create, type identity, social } from "@tokuly/api";
 import { federationKeys } from "../federation";
 import { profileKeys } from "../profile/keys";
+import type { ClientSource } from "../query";
 import { followKeys } from "./keys";
+
+type Follows = ClientSource<typeof social.FollowService>;
 
 /** The profile card the social domain attaches: `social.follow` (counts and the viewer's relation). */
 export const FOLLOW_CARD = "social.follow";
@@ -64,3 +67,11 @@ export const FOLLOW_MUTES = [
   { key: "week", seconds: 604_800 },
   { key: "forever", seconds: 0 },
 ] as const;
+
+/** Someone's follow numbers and the viewer's relation to them, with their prefs when followed. */
+export const followSummaryQuery = (client: Follows, userId: string) => ({
+  queryKey: followKeys.summary(userId),
+  queryFn: async () =>
+    (await client().getFollowSummary({ userId })).summary ??
+    create(social.FollowSummarySchema, { userId }),
+});

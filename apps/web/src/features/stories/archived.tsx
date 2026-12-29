@@ -1,4 +1,5 @@
 import { type notes, toMillis } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { storyPosts } from "@tokuly/core/stories";
 import { Eye, Images, Sparkles } from "lucide-react";
 import { Chip } from "#/components/ui/card";
@@ -47,12 +48,7 @@ export function ArchivedStories({ stories }: { stories: notes.Story[] }) {
                 <span className="line-clamp-2 text-sm font-black leading-snug">{story.title}</span>
               )}
               <span className="mt-0.5 flex items-center gap-2 text-xs font-bold text-white/85">
-                <span>
-                  {new Date(toMillis(story.createdAt)).toLocaleDateString(i18n.language, {
-                    month: "short",
-                    day: "numeric",
-                  })}
-                </span>
+                <span>{formatDate(i18n.language, toMillis(story.createdAt), "day")}</span>
                 <span className="inline-flex items-center gap-0.5">
                   <Eye className="size-3.5" />
                   {story.viewCount}

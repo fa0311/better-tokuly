@@ -24,6 +24,7 @@ export default {
     restrict: "Time out or ban",
     delete: "Delete",
   },
+  gone: "This message is gone",
   more: "More",
   edited: "Edited",
 };

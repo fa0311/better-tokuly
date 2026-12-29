@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import { highlightEmoji, kindEmoji, recapQuery } from "@tokuly/core/feed";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { lookbackDay, type RecapPeriod, recapStart } from "@tokuly/core/lookback";
 import { lightFormat } from "date-fns";
 import { router } from "expo-router";
@@ -10,6 +11,7 @@ import { ChevronLeft, ChevronRight, Download, Share2 } from "lucide-react-native
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Share, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
@@ -151,7 +153,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
       tint: SURFACE,
       render: () => (
         <>
-          <Text className="text-xl font-black text-ink">{t("recap.kinds")}</Text>
+          <Heading>{t("recap.kinds")}</Heading>
           <View className="mt-3 w-full gap-2.5">
             {recap.kinds.slice(0, 6).map((kind) => (
               <View key={kind.kind}>
@@ -303,14 +305,19 @@ function BigNumber({
   caption?: string;
   color: string;
 }) {
+  const { i18n } = useTranslation();
   const shown = useCountUp(value, active);
   return (
-    <View className="my-2 items-center" accessible accessibilityLabel={`${value} ${caption ?? ""}`}>
+    <View
+      className="my-2 items-center"
+      accessible
+      accessibilityLabel={`${formatNumber(i18n.language, value)} ${caption ?? ""}`}
+    >
       <Text
         className="text-7xl font-black leading-[80px]"
         style={{ color, fontVariant: ["tabular-nums"] }}
       >
-        {shown.toLocaleString()}
+        {formatNumber(i18n.language, shown)}
       </Text>
       {caption && (
         <Text className="mt-1 text-lg font-black" style={{ color }}>
@@ -346,7 +353,7 @@ function Heat({ recap }: { recap: feed.Recap }) {
 
   return (
     <>
-      <Text className="text-xl font-black text-ink">{t("recap.calendar")}</Text>
+      <Heading>{t("recap.calendar")}</Heading>
       <View
         testID="recap-calendar"
         className="mt-3 w-full flex-row flex-wrap"
@@ -383,10 +390,7 @@ function Heat({ recap }: { recap: feed.Recap }) {
         >
           <Text className="shrink text-center text-sm font-black text-brand-strong">
             {t("recap.busiest", {
-              date: new Date(`${busiest.date}T00:00:00`).toLocaleDateString(i18n.language, {
-                month: "long",
-                day: "numeric",
-              }),
+              date: formatDate(i18n.language, new Date(`${busiest.date}T00:00:00`), "dayLong"),
               count: busiest.count,
             })}
           </Text>

@@ -2,7 +2,7 @@ import { Camera, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, geo, toDate, toMillis } from "@tokuly/api";
 import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
-import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
+import { compactAge, compactDuration, formatDate, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
 import { lookbackDay } from "@tokuly/core/lookback";
 import { wherePath } from "@tokuly/core/map";
@@ -17,7 +17,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { UserName } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { NotRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
@@ -225,14 +225,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 >
                   <Text>{visit.checkIn ? "✅" : "👣"}</Text>
                   <Text numberOfLines={1} className="flex-1 font-bold text-ink">
-                    {arrived.toLocaleString(i18n.language, {
-                      timeZone: zone,
-                      month: "short",
-                      day: "numeric",
-                      weekday: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    {formatDate(i18n.language, arrived, "dayWeekdayTime", zone)}
                   </Text>
                   <Text className="text-sm text-ink-soft">
                     {visit.departedAt
@@ -256,16 +249,19 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
           </Text>
           {regulars.map((regular) =>
             regular.user ? (
-              <View key={regular.user.id} className="flex-row items-center gap-3 py-1">
-                <Text className="w-6 text-center font-black text-ink">{regular.rank}</Text>
-                <Faces users={[regular.user]} />
-                <View className="min-w-0 flex-1">
-                  <UserName user={regular.user} className="font-bold text-ink" />
-                </View>
+              <UserRow
+                key={regular.user.id}
+                user={regular.user}
+                size="sm"
+                hideHandle
+                leading={
+                  <Text className="w-6 text-center font-black text-ink">{regular.rank}</Text>
+                }
+              >
                 <Text className="text-sm text-ink-soft">
                   {t("row.visits", { count: regular.visitCount })}
                 </Text>
-              </View>
+              </UserRow>
             ) : null,
           )}
           {friendsVisited.length > 0 && (

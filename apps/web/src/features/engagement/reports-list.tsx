@@ -1,10 +1,11 @@
 import { engagement, toDate } from "@tokuly/api";
 import { isDeletedAccount, subjectTypeKey } from "@tokuly/core/engagement";
-import { ChevronRight } from "lucide-react";
+import { formatDate } from "@tokuly/core/format";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMyReports } from "./api";
@@ -54,12 +55,7 @@ export function ReportsList() {
         const category = REPORT_CATEGORIES.find((entry) => entry.category === report.category);
         const created = toDate(report.createdAt);
         const resolved = toDate(report.resolvedAt);
-        const date = (value: Date) =>
-          value.toLocaleDateString(i18n.language, {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-          });
+        const date = (value: Date) => formatDate(i18n.language, value, "dateWords");
         return (
           <li key={report.id} data-testid="report" className="sticker rounded-card bg-surface p-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -74,27 +70,21 @@ export function ReportsList() {
                 {created && date(created)}
               </span>
             </div>
-            <button
-              type="button"
-              disabled={!report.subjectPath}
-              onClick={() => open(report.subjectPath)}
-              className="mt-3 flex w-full items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2.5 text-left enabled:hover:bg-surface-3"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-black text-brand">
-                  {t(`subjects.${subjectTypeKey(report.subject?.type)}`)}
-                </span>
-                <span className="line-clamp-2 text-[15px] font-bold leading-snug">
-                  {report.subjectTitle ||
-                    t(
-                      isDeletedAccount(report.subject)
-                        ? "report.mine.deletedAccount"
-                        : "subjects.untitled",
-                    )}
-                </span>
-              </span>
-              {report.subjectPath && <ChevronRight className="size-5 shrink-0 text-ink-faint" />}
-            </button>
+            <Row
+              className="mt-3 bg-surface-2"
+              onClick={report.subjectPath ? () => open(report.subjectPath) : undefined}
+              leads={Boolean(report.subjectPath)}
+              title={
+                report.subjectTitle ||
+                t(
+                  isDeletedAccount(report.subject)
+                    ? "report.mine.deletedAccount"
+                    : "subjects.untitled",
+                )
+              }
+              twoLines
+              note={t(`subjects.${subjectTypeKey(report.subject?.type)}`)}
+            />
             {report.text && (
               <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-ink-soft">
                 {report.text}

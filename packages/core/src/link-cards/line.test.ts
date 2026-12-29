@@ -2,7 +2,7 @@ import { common } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { type IdentityProps, identityOf } from "../identity";
 import { testI18n } from "../testing/i18n";
-import { type LinkCard, namedLink, ownLinkAlone, textInLine } from "./index";
+import { type LinkCard, linkCardOf, namedLink, ownLinkAlone, textInLine } from "./index";
 
 const ORIGIN = "https://tokuly.example";
 const NOTE = `${ORIGIN}/notes/1`;
@@ -34,6 +34,8 @@ describe("a link in a line of text", () => {
 
   it("never is the address while the thing is read, nor for one that names nothing a guess", () => {
     expect(namedLink(i18n, NOTE, undefined, nameOf)?.label).toBe("🔗 リンク");
+    const failed = linkCardOf({ data: undefined, isPending: false, isLoadingError: true });
+    expect(namedLink(i18n, NOTE, failed, nameOf)?.label).toBe("🔗 リンク");
     expect(namedLink(i18n, NOTE, { status: "plain" }, nameOf)).toBeUndefined();
   });
 

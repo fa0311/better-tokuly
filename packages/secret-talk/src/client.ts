@@ -5,6 +5,8 @@
  */
 import type { chat } from "@tokuly/api";
 import { isGroup, type OutgoingMessage, personId } from "@tokuly/core/chat";
+import { AssetFailedError } from "@tokuly/core/errors";
+import type { HeldUpload } from "@tokuly/core/media";
 import type { People, When } from "./engine";
 import type { DecryptedFile } from "./evidence";
 import type { PreparedFile, SealedFile, SealedUpload, StoredBytes } from "./files";
@@ -200,6 +202,45 @@ export const uploadsOf = <Stored extends StoredBytes>({
   file,
   preview,
 }: SealedFile<Stored>): SealedUpload<Stored>[] => (preview ? [preview, file] : [file]);
+
+/** How a client sends one encrypted file, going on from `held`; it says how far it came with `save`. */
+export type SendSealed<Stored extends StoredBytes> = (
+  bytes: Stored,
+  how: {
+    held: HeldUpload | undefined;
+    save(held: HeldUpload): void;
+    onProgress(fraction: number): void;
+  },
+) => Promise<{ id: string }>;
+
+/**
+ * Uploads what of an encrypted file is not on the server yet. A try that breaks off leaves how far it
+ * came with the file, and the next one goes on from there; what the server could not use is sent anew.
+ */
+export async function uploadSealed<Stored extends StoredBytes>(
+  sealed: SealedFile<Stored>,
+  send: SendSealed<Stored>,
+  report: (fraction: number) => void,
+): Promise<void> {
+  for (const upload of uploadsOf(sealed)) {
+    if (upload.assetId) continue;
+    try {
+      const { id } = await send(upload.bytes, {
+        held: upload.held,
+        save: (held) => {
+          upload.held = held;
+        },
+        // The preview goes first and is small: the bar is the file's.
+        onProgress: (fraction) => upload === sealed.file && report(fraction),
+      });
+      upload.assetId = id;
+    } catch (error) {
+      if (error instanceof AssetFailedError) upload.held = undefined;
+      throw error;
+    }
+  }
+  report(1);
+}
 
 /** What a message says of a file, once the server has all of it. */
 export function itemOf({ about, file, preview }: SealedFile): MediaItem {

@@ -105,6 +105,12 @@ first, and shows an API token another domain's places only with the scope that r
 
 A call of two people rings and is not listed.
 
+A place says which group it is of (`group_id`): the group whose voice room or call it is, or the one a study room or a party
+was started from, which their domains keep (`school_rooms.group_id`, `watch_parties.group_id`). It is told only to whoever
+is in that group, since an invitation reaches others too, and to a token only with `chat:read`. The group's page shows its
+parties and study rooms out of this list (`startedFrom` of `@tokuly/core/spaces`): it has no call and no rule of its own, so
+nobody finds there what the list does not show them.
+
 ## For other domains
 
 - `tokuly_core::together` — a domain where people can be together registers a `TogetherSource` with `core.together`

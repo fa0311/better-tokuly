@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { moments, toDate } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import { Zap } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -63,10 +65,6 @@ function Regions() {
       return queryClient.invalidateQueries({ queryKey: REGIONS_KEY });
     },
   });
-  const time = new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
   if (notRead(regions)) return <NotRead query={regions} loading={<Skeleton className="h-96" />} />;
 
@@ -74,35 +72,38 @@ function Regions() {
     <div className="flex max-w-3xl flex-col gap-4">
       <p className="text-sm text-ink-soft">{t("staff.lead")}</p>
       <section className="overflow-clip rounded-2xl border-2 border-line bg-surface">
-        <h2 className="border-b-2 border-line px-4 py-2 text-sm font-black">
-          {t("staff.regions")}
-        </h2>
+        <div className="border-b-2 border-line px-4 py-2">
+          <Heading level={4}>{t("staff.regions")}</Heading>
+        </div>
         <ul aria-label={t("staff.regions")} className="divide-y-2 divide-line">
           {regions.data.regions.map((row) => {
             const sentAt = toDate(row.sentAt);
             return (
-              <li
-                key={row.region}
-                data-testid="prompt-region"
-                aria-label={placeOf(row.region)}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm"
-              >
-                <div className="min-w-0 flex-1 basis-56">
-                  <p className="font-black">{placeOf(row.region)}</p>
-                  <p className="font-mono text-xs text-ink-faint">
-                    {row.region} · {row.date}
-                  </p>
-                </div>
-                {sentAt ? (
-                  <p className="font-bold">
-                    {t("staff.sentAt", { at: time.format(sentAt) })}
-                    <span className="ml-2 text-xs text-ink-soft">
-                      {t(row.sentBy ? "staff.byStaff" : "staff.byPlanner")}
+              <li key={row.region} data-testid="prompt-region" aria-label={placeOf(row.region)}>
+                <Row
+                  title={placeOf(row.region)}
+                  twoLines
+                  note={
+                    <span className="font-mono text-xs">
+                      {row.region} · {row.date}
                     </span>
-                  </p>
-                ) : (
-                  <>
-                    <p className="font-bold text-ink-soft">{t("staff.notYet")}</p>
+                  }
+                  trailing={
+                    <span className="text-end text-sm font-bold">
+                      {sentAt ? (
+                        <>
+                          {t("staff.sentAt", { at: formatDate(i18n.language, sentAt, "time") })}
+                          <span className="ml-2 text-xs text-ink-soft">
+                            {t(row.sentBy ? "staff.byStaff" : "staff.byPlanner")}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-ink-soft">{t("staff.notYet")}</span>
+                      )}
+                    </span>
+                  }
+                >
+                  {!sentAt && (
                     <Button
                       size="sm"
                       icon={<Zap className="size-4" />}
@@ -110,8 +111,8 @@ function Regions() {
                     >
                       {t("staff.sendNow")}
                     </Button>
-                  </>
-                )}
+                  )}
+                </Row>
               </li>
             );
           })}

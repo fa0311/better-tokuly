@@ -1,14 +1,6 @@
-import {
-  Bell,
-  Bluetooth,
-  Camera,
-  Contact,
-  Download,
-  Images,
-  MapPin,
-  Mic,
-  Navigation,
-} from "lucide-react-native";
+import { drawn } from "@tokuly/core/icons";
+import { PERMISSION_ICON_SHAPES } from "@tokuly/core/icons/permissions";
+import { createLucideIcon } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -43,17 +35,7 @@ export interface PermissionWords {
   fallback?: string;
 }
 
-const ICONS: Record<PermissionKind, typeof Camera> = {
-  location: MapPin,
-  backgroundLocation: Navigation,
-  camera: Camera,
-  microphone: Mic,
-  notifications: Bell,
-  photos: Images,
-  savePhotos: Download,
-  bluetooth: Bluetooth,
-  contacts: Contact,
-};
+const ICONS = drawn(createLucideIcon, PERMISSION_ICON_SHAPES);
 
 const tp = (key: string, options: Record<string, unknown> = {}) =>
   i18n.t(`permissions:${key}`, options) as string;

@@ -5,6 +5,7 @@ import { contentReturnKey } from "@tokuly/core/decisions";
 import { Hand } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Fact, Facts } from "#/components/ui/facts";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
@@ -13,7 +14,7 @@ import { useMe } from "#/stores/session";
 import { appealClient } from "../api";
 import { formatDateTime } from "../format";
 import { ActionChip, SubjectTypeChip } from "../moderation/parts";
-import { ConsolePage, Fact, Section } from "../ui/console-page";
+import { ConsolePage, Section } from "../ui/console-page";
 import { UserCell } from "../ui/user";
 import { type Answer, AnswerPanel } from "./answer-panel";
 import { AppealChip } from "./parts";
@@ -168,7 +169,7 @@ function DecisionCard({
   const { t } = useTranslation("admin");
   return (
     <Section title={t("appeals.decision")}>
-      <dl className="divide-y divide-line">
+      <Facts className="px-4 py-1">
         <Fact label={t("moderation.log.columns.action")}>
           <ActionChip kind={action.kind} />
         </Fact>
@@ -183,12 +184,12 @@ function DecisionCard({
           </Fact>
         )}
         {action.reason && (
-          <Fact label={t("common.reasonShort")}>
+          <Fact stack label={t("common.reasonShort")}>
             <span className="whitespace-pre-wrap">{action.reason}</span>
           </Fact>
         )}
         {action.note && (
-          <Fact label={t("common.note")}>
+          <Fact stack label={t("common.note")}>
             <span className="whitespace-pre-wrap">{action.note}</span>
           </Fact>
         )}
@@ -210,7 +211,7 @@ function DecisionCard({
             </Link>
           </Fact>
         )}
-      </dl>
+      </Facts>
     </Section>
   );
 }
@@ -221,7 +222,7 @@ function AnswerCard({ appeal }: { appeal: admin.Appeal }) {
   const content = contentReturnKey(appeal);
   return (
     <Section title={t("appeals.answer.done")}>
-      <dl className="divide-y divide-line">
+      <Facts className="px-4 py-1">
         <Fact label={t("moderation.resolution.outcome")}>
           <AppealChip state={appeal.state} outcome={appeal.outcome} />
         </Fact>
@@ -240,12 +241,12 @@ function AnswerCard({ appeal }: { appeal: admin.Appeal }) {
           </Fact>
         )}
         {appeal.answer && (
-          <Fact label={t("appeals.answer.words")}>
+          <Fact stack label={t("appeals.answer.words")}>
             <span className="whitespace-pre-wrap">{appeal.answer}</span>
           </Fact>
         )}
         {appeal.note && (
-          <Fact label={t("common.note")}>
+          <Fact stack label={t("common.note")}>
             <span className="whitespace-pre-wrap">{appeal.note}</span>
           </Fact>
         )}
@@ -253,7 +254,7 @@ function AnswerCard({ appeal }: { appeal: admin.Appeal }) {
           <UserCell user={appeal.answeredBy} fallback={t("common.system")} />
         </Fact>
         <Fact label={t("appeals.answer.at")}>{formatDateTime(appeal.answeredAt)}</Fact>
-      </dl>
+      </Facts>
     </Section>
   );
 }

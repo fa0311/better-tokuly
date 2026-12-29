@@ -154,3 +154,80 @@ async fn a_friend_who_hides_it_leads_nobody_to_a_strangers_room() {
     done(&app, &friend, "school.v1.SchoolService/UpdateSchoolSettings", hide).await;
     assert!(places(&app, &me).await.is_empty());
 }
+
+/// What `user` is shown of `group`, by kind and title, as the group's page asks it.
+async fn of_group(app: &TestApp, user: &TestUser, group: &str) -> Vec<(String, String)> {
+    let answer = done(app, user, "spaces.v1.SpaceService/ListTogether", json!({})).await;
+    let mut shown: Vec<_> = answer["places"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|place| place["groupId"].as_str().unwrap_or_default() == group)
+        .map(|place| {
+            let text = |field: &str| place[field].as_str().unwrap_or_default().to_owned();
+            (text("kind").trim_start_matches("TOGETHER_KIND_").to_owned(), text("title"))
+        })
+        .collect();
+    shown.sort();
+    shown
+}
+
+/// A party and a study room started from a group are on its page for whoever finds them in the list anyway:
+/// the group they are of is one word more about a place, and opens none.
+#[tokio::test]
+async fn what_was_started_from_a_group_says_so_to_its_members() {
+    let (app, _domains) = every_domain().await;
+    let (host, member) = (app.user("host").await, app.user("member").await);
+    let (late, guest) = (app.user("late").await, app.user("guest").await);
+    for other in [&member, &late, &guest] {
+        befriend(&app, &host, other).await;
+    }
+    let group = json!({ "name": "班", "memberIds": [member.id] });
+    let group = made(&app, &host, "chat.v1.ConversationService/CreateGroup", "/conversation/id", group).await;
+    let video = video_of(&app, &host, "文化祭").await;
+    let party = json!({ "videoId": video, "groupId": group });
+    let party = made(&app, &host, "video.v1.WatchPartyService/CreateParty", "/session/party/id", party).await;
+    let study = json!({ "title": "英語", "audience": "ROOM_AUDIENCE_INVITED", "groupId": group });
+    let study = made(&app, &host, "school.v1.StudyRoomService/CreateStudyRoom", "/room/id", study).await;
+    done(&app, &host, "spaces.v1.GroupRoomService/JoinGroupRoom", json!({ "groupId": group })).await;
+    done(&app, &host, "chat.v1.CallService/StartCall", json!({ "conversationId": group })).await;
+
+    let place = |kind: &str, title: &str| (kind.to_owned(), title.to_owned());
+    let everything = [place("CALL", "班"), place("HANGOUT", "班"), place("PARTY", "文化祭"), place("STUDY", "英語")];
+    assert_eq!(of_group(&app, &member, &group).await, everything);
+
+    // Without a group, a place is of none.
+    let other = video_of(&app, &member, "体育祭").await;
+    let other = json!({ "videoId": other });
+    let other = made(&app, &member, "video.v1.WatchPartyService/CreateParty", "/session/party/id", other).await;
+    let invite = json!({ "partyId": other, "userIds": [host.id] });
+    done(&app, &member, "video.v1.WatchPartyService/InviteToParty", invite).await;
+    assert_eq!(of_group(&app, &host, "").await, [place("PARTY", "体育祭")]);
+    assert!(!of_group(&app, &host, &group).await.contains(&place("PARTY", "体育祭")));
+
+    // Asked by name and not in the group: the places are theirs to enter, and nothing is said of the group.
+    let invite = json!({ "partyId": party, "userIds": [guest.id] });
+    done(&app, &host, "video.v1.WatchPartyService/InviteToParty", invite).await;
+    let invite = json!({ "roomId": study, "userIds": [guest.id] });
+    done(&app, &host, "school.v1.StudyRoomService/InviteToStudyRoom", invite).await;
+    assert_eq!(of_group(&app, &guest, &group).await, []);
+    assert_eq!(of_group(&app, &guest, "").await, [place("PARTY", "文化祭"), place("STUDY", "英語")]);
+
+    // In the group since, and asked to neither: no page tells them of what the list does not.
+    let add = json!({ "conversationId": group, "userIds": [late.id] });
+    done(&app, &host, "chat.v1.ConversationService/AddMembers", add).await;
+    assert_eq!(of_group(&app, &late, &group).await, [place("CALL", "班"), place("HANGOUT", "班")]);
+
+    // A token that may not read chats is not told which of them it is.
+    let token = json!({ "name": "t", "scopes": ["spaces:read", "social:read", "video:read", "school:read"] });
+    let token = made(&app, &member, "dev.v1.TokenService/CreateToken", "/secret", token).await;
+    let app_of_theirs = TestUser { token, ..member.clone() };
+    assert_eq!(of_group(&app, &app_of_theirs, &group).await, []);
+    assert!(of_group(&app, &app_of_theirs, "").await.contains(&place("PARTY", "文化祭")));
+
+    // Over, it is off the page; and behind a block so is what the other hosts.
+    done(&app, &host, "video.v1.WatchPartyService/EndParty", json!({ "partyId": party })).await;
+    assert!(!of_group(&app, &member, &group).await.contains(&place("PARTY", "文化祭")));
+    done(&app, &host, "social.v1.FriendService/BlockUser", json!({ "userId": member.id })).await;
+    assert_eq!(of_group(&app, &member, &group).await, [place("CALL", "班"), place("HANGOUT", "班")]);
+}

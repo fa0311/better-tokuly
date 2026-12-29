@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
-import { circleBg, circleKeys, isCloseFriends } from "@tokuly/core/friends";
+import { circleBg, circlesQuery, isCloseFriends } from "@tokuly/core/friends";
 import { Star } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -10,12 +10,7 @@ import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 export const circleClient = () => api().service(social.CircleService);
 
 /** The viewer's circles: 親しいともだち first, then their own lists in their order. */
-export function useCircles() {
-  return useQuery({
-    queryKey: circleKeys.list,
-    queryFn: async () => (await circleClient().listCircles({})).circles,
-  });
-}
+export const useCircles = () => useQuery(circlesQuery(circleClient));
 
 /** What a circle is called: close friends has the app's own words for it. */
 export function useCircleName() {

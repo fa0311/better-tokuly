@@ -1,8 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { Play } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { Fact, Facts } from "#/components/ui/facts";
 import { TextField } from "#/components/ui/field";
 import { FormError } from "#/components/ui/form";
 import { NeedsScript } from "#/components/ui/needs-script";
@@ -100,7 +102,7 @@ export function TryIt({ path, initialBody }: { path: string; initialBody: string
       aria-label={t("reference.tryIt.title")}
       className="sticker rounded-card bg-surface p-4"
     >
-      <h2 className="text-lg font-black">{t("reference.tryIt.title")}</h2>
+      <Heading>{t("reference.tryIt.title")}</Heading>
       <p className="mt-1 text-xs leading-relaxed text-ink-soft">{t("reference.tryIt.lead")}</p>
       <NeedsScript />
       <form method="post" onSubmit={send} className="mt-3 flex flex-col gap-3">
@@ -157,14 +159,13 @@ export function TryIt({ path, initialBody }: { path: string; initialBody: string
             </span>
           </p>
           {answer.headers.length > 0 && (
-            <dl className="rounded-2xl bg-surface-2 px-3 py-2 font-mono text-xs">
+            <Facts className="rounded-2xl bg-surface-2 px-3 font-mono text-xs">
               {answer.headers.map(([name, value]) => (
-                <div key={name} className="flex gap-2">
-                  <dt className="text-ink-soft">{name}:</dt>
-                  <dd className="min-w-0 font-bold break-all">{value}</dd>
-                </div>
+                <Fact key={name} label={name}>
+                  <span className="break-all">{value}</span>
+                </Fact>
               ))}
-            </dl>
+            </Facts>
           )}
           <CodeBlock
             code={answer.body || t("reference.tryIt.emptyBody")}

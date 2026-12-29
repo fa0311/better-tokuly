@@ -35,6 +35,18 @@ export {
   knownFlame,
   rememberFlame,
 } from "./flames";
+export {
+  CONFIRMED_ACTIONS,
+  type ConfirmedAction,
+  changeQuestion,
+  INBOX,
+  inboxTabs,
+  isGraveAction,
+  type QuestionActionKey,
+  type QuestionChange,
+  questionActions,
+  SeenQuestions,
+} from "./inbox";
 export { askKeys } from "./keys";
 export {
   ANSWER_MAX,
@@ -71,3 +83,4 @@ export {
   responseTabs,
 } from "./prompts";
 export { boxQueries, PAGE_SIZE } from "./queries";
+export { INBOX_TABS, type InboxTab } from "./tabs";

@@ -1,5 +1,5 @@
 "use no memo"; // The library calls these as plain functions: the compiler's hooks have no component here.
-import { compactAge } from "@tokuly/core/format";
+import { compactAge, formatDate } from "@tokuly/core/format";
 import { placeText } from "@tokuly/core/map";
 import { type Colors, colors, radius } from "@tokuly/core/tokens";
 import type { ReactElement } from "react";
@@ -311,5 +311,4 @@ function Line({
   );
 }
 
-const clock = (at: number) =>
-  new Date(at).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+const clock = (at: number) => formatDate(i18n.language, at, "time");

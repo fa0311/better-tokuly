@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, type identity, social, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { FOLLOW_MUTES } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { BellRing, Clock, UserMinus, VolumeX } from "lucide-react";
@@ -224,12 +225,7 @@ function FollowingSheet({
                 <Clock className="size-4" aria-hidden />
                 {mutedUntil
                   ? t("sheet.mutedUntil", {
-                      when: mutedUntil.toLocaleString(i18n.language, {
-                        month: "short",
-                        day: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      }),
+                      when: formatDate(i18n.language, mutedUntil, "dayTime"),
                     })
                   : t("sheet.mutedForever")}
               </span>

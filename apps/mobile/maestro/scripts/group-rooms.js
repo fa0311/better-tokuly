@@ -38,6 +38,7 @@ call(
 );
 output.me = me.handle;
 output.friend = friend.handle;
+output.friendToken = friend.token;
 output.group = call(
   "tokuly.chat.v1.ConversationService/CreateGroup",
   { name: "Study club", memberIds: [friend.id] },

@@ -7,6 +7,7 @@ import { Ellipsis, FolderOpen, Globe, Lock, Pencil, Trash2 } from "lucide-react"
 import { useState } from "react";
 import { toast } from "sonner";
 import { useNewest } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
@@ -66,7 +67,9 @@ export function CollectionHeader({
     <div className="mb-4">
       <div className="flex items-center gap-2">
         <FolderOpen className="size-5 shrink-0 text-brand" />
-        <h2 className="min-w-0 flex-1 truncate text-lg font-black">{name}</h2>
+        <Heading oneLine className="flex-1">
+          {name}
+        </Heading>
         <Menu
           title={name}
           trigger={

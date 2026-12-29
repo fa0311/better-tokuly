@@ -231,8 +231,8 @@ describe("who liked a note, and its numbers", () => {
         onClose={jest.fn()}
       />,
     );
-    expect(screen.getByTestId("note-stat-views").props.accessibilityLabel).toBe("表示 1,200");
-    expect(screen.getByTestId("note-stat-likes").props.accessibilityLabel).toBe("いいね 7");
+    expect(screen.getByTestId("note-stat-views")).toHaveTextContent("1,200");
+    expect(screen.getByTestId("note-stat-likes")).toHaveTextContent("7");
     expect(await screen.findByText("エンゲージメント率 25%")).toBeTruthy();
     expect(screen.getByText("まだ表示されてないよ")).toBeTruthy();
     expect(await screen.findByTestId("note-share-breakdown")).toBeTruthy();

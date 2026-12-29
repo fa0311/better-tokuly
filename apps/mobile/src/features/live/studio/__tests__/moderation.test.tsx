@@ -261,7 +261,7 @@ describe("restricting someone from their chat line", () => {
     const stream = create(live.StreamSchema, { viewer, summary: { channel: { id: "c1" } } });
     const { menuOf, sheets } = useChatActions({ stream, selfId: "me", onMention: () => {} });
     return (
-      <LineMenus>
+      <LineMenus holds={() => true}>
         <ChatLine message={message} tiers={[]} menu={() => menuOf(message)} />
         {sheets}
       </LineMenus>

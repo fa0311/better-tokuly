@@ -1,6 +1,7 @@
 import type { feed } from "@tokuly/api";
 import { router } from "expo-router";
 import { Pressable, Text, View } from "react-native";
+import { Row } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { ArticlePicture, FeedbackButtons, PublishedAt, RandomPickChip, SourceIcon } from "./parts";
 
@@ -47,5 +48,36 @@ export function ArticleRow({ article }: { article: feed.NewsArticle }) {
       </View>
       <ArticlePicture url={article.imageUrl} className="size-24 rounded-xl" />
     </Pressable>
+  );
+}
+
+/** Another article beside the one that is read: a row with its title, where it is from and its picture. */
+export function RelatedRow({ article, testID }: { article: feed.NewsArticle; testID: string }) {
+  return (
+    <Row
+      card
+      leads={false}
+      testID={testID}
+      link={`/news/${article.id}`}
+      title={
+        <Text
+          numberOfLines={2}
+          className={`leading-snug font-bold ${article.clicked ? "text-ink-soft" : "text-ink"}`}
+        >
+          {article.title}
+        </Text>
+      }
+      below={
+        <View className="min-w-0 flex-row items-center gap-1.5 pt-1">
+          <SourceIcon source={article.source} />
+          <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-soft">
+            {article.source?.name}
+          </Text>
+          <Text className="text-xs text-ink-soft">·</Text>
+          <PublishedAt at={article.publishedAt} />
+        </View>
+      }
+      trailing={<ArticlePicture url={article.imageUrl} className="size-16 rounded-xl" />}
+    />
   );
 }

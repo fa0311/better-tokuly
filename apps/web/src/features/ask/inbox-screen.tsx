@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ask, toMillis } from "@tokuly/api";
-import { rememberCounts } from "@tokuly/core/ask";
+import { INBOX, type InboxTab, inboxTabs, rememberCounts, SeenQuestions } from "@tokuly/core/ask";
 import { Archive, ArchiveRestore, MoreHorizontal, PenLine, Share2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button";
@@ -15,24 +15,10 @@ import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { boxClient, useInbox, useInboxCounts, useSettings } from "./api";
-import { INBOX_TABS, type InboxTab } from "./inbox-search";
 import { Picture, Sender } from "./parts";
 import { QaCard } from "./qa-card";
 import { useQuestionActions } from "./question-actions";
 import { BoxShareSheet } from "./share-sheet";
-
-const FOLDERS: Record<InboxTab, ask.QuestionFolder> = {
-  inbox: ask.QuestionFolder.INBOX,
-  answered: ask.QuestionFolder.ANSWERED,
-  archived: ask.QuestionFolder.ARCHIVED,
-  filtered: ask.QuestionFolder.FILTERED,
-};
-const EMPTY_EMOJI: Record<InboxTab, string> = {
-  inbox: "📭",
-  answered: "✍️",
-  archived: "🗄️",
-  filtered: "🧹",
-};
 
 /** The owner's inbox: new, answered, archived and filtered questions. */
 export function InboxScreen({
@@ -47,33 +33,21 @@ export function InboxScreen({
   const me = useMe();
   const settings = useSettings();
   const counts = useInboxCounts().data;
-  const query = useInbox(FOLDERS[tab]);
+  const query = useInbox(INBOX[tab].folder);
   const [sharing, setSharing] = useState(false);
   const questions = query.data?.pages.flatMap((page) => page.questions) ?? [];
 
-  // Seeing the new questions is reading them: the badge clears, the dots stay for this visit.
-  const marked = useRef(new Set<string>());
-  const unreadKey =
-    tab === "inbox"
-      ? questions.flatMap((question) => (question.read ? [] : [question.id])).join(",")
-      : "";
+  // The badge clears, the marks stay for this visit.
+  const seen = useRef(new SeenQuestions());
+  const pages = query.data?.pages;
   useEffect(() => {
-    const ids = unreadKey
-      .split(",")
-      .filter((id) => id && !marked.current.has(id))
-      .slice(0, 100);
+    const ids = tab === "inbox" ? seen.current.take(pages) : [];
     if (ids.length === 0) return;
-    for (const id of ids) marked.current.add(id);
     boxClient()
       .markQuestionsRead({ questionIds: ids })
       .then((response) => rememberCounts(queryClient, response.counts))
       .catch(() => {});
-  }, [unreadKey, queryClient]);
-
-  // The filter folder only gets a tab while something is held (or it is the one open).
-  const tabs = INBOX_TABS.filter(
-    (value) => value !== "filtered" || tab === "filtered" || (counts?.filtered ?? 0) > 0,
-  );
+  }, [tab, pages, queryClient]);
 
   return (
     <Page
@@ -93,15 +67,10 @@ export function InboxScreen({
       <Tabs
         value={tab}
         onChange={onTabChange}
-        items={tabs.map((value) => ({
+        items={inboxTabs(tab, counts).map(({ value, badge }) => ({
           value,
           label: t(`inbox.tabs.${value}`),
-          badge:
-            value === "inbox"
-              ? counts?.unread
-              : value === "filtered"
-                ? counts?.filtered
-                : undefined,
+          badge,
         }))}
       />
 
@@ -122,7 +91,7 @@ export function InboxScreen({
             <Nothing of="questions" runs={{ askBox: () => setSharing(true) }} />
           ) : (
             <EmptyState
-              emoji={EMPTY_EMOJI[tab]}
+              emoji={INBOX[tab].emoji}
               title={t(`inbox.empty.${tab}`)}
               body={t(`inbox.empty.${tab}Body`)}
             />

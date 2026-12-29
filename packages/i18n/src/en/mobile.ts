@@ -361,9 +361,6 @@ export default {
     pinHint: "Move the map to put the pin on the spot",
     tapPinHint: "Tap the map to put the pin there",
   },
-  footprints: {
-    recapSeen: "Got it!",
-  },
   quest: {
     coins: "Your coins",
     badgesHint: "{{count}} collected!",

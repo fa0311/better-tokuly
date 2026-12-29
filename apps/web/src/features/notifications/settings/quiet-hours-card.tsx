@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { create, identity, notify } from "@tokuly/api";
+import { deviceTimeZone } from "@tokuly/core/format";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { Globe, Moon } from "lucide-react";
 import { useState } from "react";
@@ -122,7 +123,7 @@ export function QuietHoursCard({ preferences }: { preferences: notify.Preference
 function TimeZone({ accountZone }: { accountZone: string }) {
   const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
-  const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const deviceZone = deviceTimeZone();
   const adopt = useMutation({
     mutationFn: () =>
       api().service(identity.AccountService).updateProfile({ timeZone: deviceZone }),

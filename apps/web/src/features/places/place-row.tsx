@@ -1,8 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { type geo, toMillis } from "@tokuly/api";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
-import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -46,19 +45,14 @@ export function PlaceRow({
     lastVisit > 0 ? t("row.lastVisit", { age: compactAge(lastVisit) }) : "",
   ].filter(Boolean);
   return (
-    <Link
-      to="/places/$placeId"
-      params={{ placeId: place.id }}
-      className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
-    >
-      <PlaceBubble place={place} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-black">{place.name}</span>
-        <span className="block truncate text-sm text-ink-soft">
-          {subtitle ?? (facts.join(" · ") || place.address || t("row.noVisits"))}
-        </span>
-      </span>
-      {trailing ?? <ChevronRight className="size-5 shrink-0 text-ink-faint" />}
-    </Link>
+    <Row
+      card
+      link={{ to: "/places/$placeId", params: { placeId: place.id } }}
+      leading={<PlaceBubble place={place} />}
+      title={place.name}
+      note={subtitle ?? (facts.join(" · ") || place.address || t("row.noVisits"))}
+      trailing={trailing}
+      leads={!trailing}
+    />
   );
 }

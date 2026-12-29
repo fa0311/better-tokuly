@@ -102,8 +102,8 @@ the code (addresses, RPCs, enums, keys) are older and stay.
   in it asked, in one step; it has no members, roles, invites or mute of its own beside the group's. The one setting
   apart is whether one hears that somebody is in the voice room, since that is not a message.
   - **The group's page is where its rooms are** (`GroupRooms` of `features/chat` in either client): the voice room
-    with who is inside, then what is started from the group. The way into the voice room stands at the foot of the
-    page, where the voice bar takes its place. Every group has them; an anonymous and a secret group have none.
+    with who is inside, then the watch parties and study rooms that run from the group, each with the card it has in
+    ルーム, then what is started from it. The way into the voice room stands at the foot of the page, where the voice bar takes its place. Every group has them; an anonymous and a secret group have none.
   - **Making a たまり場 is making a group**, with the one form of a group (`NewGroupFields`) and what a たまり場 is
     set to chosen beforehand (`newGroupDraft`). The three settings of its owner are switches there and on the group's
     page, from one list (`OWNERS_SWITCHES` of `@tokuly/core/chat/group-form`).
@@ -167,7 +167,7 @@ channel and a community.
   they posted, and a tap plays all of it in the order it was posted, then the next person's. The ring is coloured while
   something of it was not watched; a moment that is still locked is in it, blurred, and does not colour it. The viewer's
   own comes first. A new kind of post that is for today joins this row (`dayReels` of `@tokuly/core/stories`) and gets no row
-  of its own; the row over the web's map is the same one, smaller. A story answered in words becomes a message in their
+  of its own; the row over the map is the same one, smaller, in both apps. A story answered in words becomes a message in their
   chat; a moment and a vlog lead to their page, where their reactions and comments are. いまの瞬間 and 2秒Vlog are pages of
   ノート, for taking them and for looking back. What friends did besides posting is ログ's ともだち tab and the map, not a
   tab of the notes. A note one has just posted is on top of every tab that holds one's own (ともだち, フォロー中, and
@@ -817,6 +817,11 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - **How the menu opens**: 「…」 on the line, beside its time where it is a bubble (over the bubble with a mouse). A long press
   opens it on every line of the app and on a bubble of the web, where a right click does too. A talk's bubble has no
   time over it: by touch it has the long press alone.
+- **An open menu of the app says what is so now** (`useLineMenu`; the rule is `followedMenu` in
+  `@tokuly/core/message`): a message that
+  was pinned meanwhile is offered to be unpinned, in the same place. What can no longer be done stays where it was,
+  dimmed; what came to be possible is there when the menu is opened again. A message that is gone leaves its menu open
+  and says so in it.
 - **Reactions one tap away stand over the actions** where the room takes them (`QuickReactions`).
 - What an entry leads to (who has read it, reporting it, asking before it is deleted) belongs to the room.
 - Sending, drafts and the room's rules stay with the room. A secret talk seals what it sends itself; only what a

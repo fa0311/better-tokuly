@@ -68,6 +68,7 @@ export function useChatActions({
         },
       ];
       return {
+        id: message.id,
         title: t("chat.actionsTitle", { name: nameOf({ author: message.author }) }),
         actions: offered.filter((action) => action !== false && action !== undefined),
       };

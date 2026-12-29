@@ -14,10 +14,13 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
+import { Row } from "#/components/ui/row";
 import { useAppStoreUrl } from "#/lib/app-store";
 import { cn } from "#/lib/cn";
 import { loadNewBuild } from "#/lib/deploy";
@@ -96,7 +99,7 @@ function AppCard() {
       <div className="flex items-center gap-4">
         <img src="/icon.svg" alt="" className="sticker-sm size-16 shrink-0 rounded-[22%]" />
         <div className="min-w-0 flex-1 [word-break:auto-phrase]">
-          <h2 className="text-balance text-xl font-black leading-snug">{t("banner.appTitle")}</h2>
+          <Heading>{t("banner.appTitle")}</Heading>
           <p className="mt-0.5 text-sm font-normal leading-snug">{t("banner.appBody")}</p>
         </div>
       </div>
@@ -124,14 +127,15 @@ function InstallCard() {
 
   if (way === "installed" || justInstalled) {
     return (
+      // Drawn by hand: the card that says the app is there now.
       <section className="sticker flex items-center gap-4 rounded-card bg-lime p-5 text-[#17122b]">
         <span className="sticker-sm grid size-14 shrink-0 place-items-center rounded-2xl bg-white">
           <PartyPopper className="size-7 animate-wiggle" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-black leading-snug">
+          <Heading>
             {way === "installed" ? t("install.installedTitle") : t("install.justInstalledTitle")}
-          </h2>
+          </Heading>
           <p className="mt-0.5 text-sm font-normal leading-relaxed">
             {way === "installed" ? t("install.installedBody") : t("install.justInstalledBody")}
           </p>
@@ -150,9 +154,9 @@ function InstallCard() {
     <section className="sticker rounded-card bg-surface p-5">
       <div className="flex items-center gap-4">
         <img src="/icon.svg" alt="" className="sticker-sm size-16 shrink-0 rounded-[22%]" />
-        <h2 className="min-w-0 flex-1 text-balance text-xl font-black leading-snug [word-break:auto-phrase]">
+        <Heading level={1} className="flex-1 text-balance [word-break:auto-phrase]">
           {t("install.title")}
-        </h2>
+        </Heading>
       </div>
       <ul className="mt-4 flex flex-col gap-2.5">
         <Perk icon={<Zap />} tint="bg-sun">
@@ -217,7 +221,7 @@ function InstallRow() {
   const { t } = useTranslation("pwa");
   const installed = useIsStandalone();
   return (
-    <Row
+    <Standing
       icon={<Smartphone />}
       tint="bg-lime"
       label={t("status.install.label")}
@@ -260,7 +264,7 @@ function PushRow() {
       aria-label={t("status.push.open")}
       className="block rounded-2xl transition-colors hover:bg-surface-2"
     >
-      <Row
+      <Standing
         icon={<BellRing />}
         tint="bg-pink"
         label={t("status.push.label")}
@@ -300,7 +304,7 @@ function OfflineRow() {
         ? "ready"
         : "preparing";
   return (
-    <Row
+    <Standing
       icon={<Signal />}
       tint="bg-sky"
       label={t("status.offline.label")}
@@ -335,7 +339,7 @@ function VersionRow() {
   };
 
   return (
-    <Row
+    <Standing
       icon={<Sparkles />}
       tint="bg-sun"
       label={t("status.version.label")}
@@ -401,19 +405,11 @@ function StorageGroup() {
             </span>
             <span className="text-sm font-bold text-ink-soft">{t("storage.used")}</span>
           </p>
-          <div
-            role="progressbar"
-            aria-label={t("storage.meter")}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(usedPercent(use.data))}
-            className="mt-3 h-4 overflow-hidden rounded-full border-2 border-ink bg-surface-2"
-          >
-            <div
-              className="h-full rounded-full bg-brand transition-[width] duration-500"
-              style={{ width: `${usedPercent(use.data)}%` }}
-            />
-          </div>
+          <ProgressBar
+            className="mt-3"
+            label={t("storage.meter")}
+            value={usedPercent(use.data) / 100}
+          />
           <p className="mt-2 text-sm text-ink-soft">
             {t("storage.of", { quota: byteSize(use.data.quotaBytes, i18n.language) })}
           </p>
@@ -467,7 +463,7 @@ function Group({
 }) {
   return (
     <section className={cn("min-w-0", className)}>
-      <h2 className="px-1 text-lg font-black">{title}</h2>
+      <Heading className="px-1">{title}</Heading>
       {lead && <p className="mt-0.5 px-1 text-sm leading-relaxed text-ink-soft">{lead}</p>}
       <div className={cn("sticker mt-3 rounded-card bg-surface", padded ? "p-4" : "p-2")}>
         {children}
@@ -477,7 +473,7 @@ function Group({
 }
 
 /** One fact about the app on this device: what it is, how it stands, and (sometimes) what to do about it. */
-function Row({
+function Standing({
   icon,
   tint,
   label,
@@ -493,28 +489,29 @@ function Row({
   trailing?: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3 px-3 py-3">
-      <span
-        className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink text-[#17122b] [&>svg]:size-5",
-          tint,
-        )}
-      >
-        {icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-black">
-          {label}
-          {chip}
-        </div>
-        {hint && (
-          <p className="mt-0.5 text-sm leading-snug text-ink-soft [word-break:auto-phrase]">
+    <Row
+      leading={
+        <span
+          className={cn(
+            "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink text-[#17122b] [&>svg]:size-5",
+            tint,
+          )}
+        >
+          {icon}
+        </span>
+      }
+      title={label}
+      badges={chip}
+      below={
+        hint && (
+          <span className="mt-0.5 text-sm leading-snug text-ink-soft [word-break:auto-phrase]">
             {hint}
-          </p>
-        )}
-      </div>
+          </span>
+        )
+      }
+    >
       {trailing}
-    </div>
+    </Row>
   );
 }
 

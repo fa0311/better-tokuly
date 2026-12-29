@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
 import { formatDate, formatNumber, relativeTime } from "@tokuly/core/format";
-import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
+import { DEFAULT_SPAN, reportDay, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import { trafficSourceKey } from "@tokuly/core/video";
 import { type ReactNode, useState } from "react";
 import {
@@ -18,7 +18,7 @@ import { notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SpanPicker } from "#/components/ui/span-picker";
-import { NoReport, reportDay, TopCard, useSpanDays } from "#/features/creator-studio/report";
+import { NoReport, TopCard, useSpanDays } from "#/features/creator-studio/report";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";

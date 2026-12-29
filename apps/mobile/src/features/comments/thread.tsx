@@ -2,12 +2,13 @@ import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { common, engagement, toMillis } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import type { Subject } from "@tokuly/core/engagement";
-import { durationClock } from "@tokuly/core/format";
+import { durationClock, formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
 import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide-react-native";
 import { useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type ScrollViewInstance, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { type IdentityProps, UserFace, UserName, useNameOf } from "#/components/identity";
@@ -29,7 +30,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CommentText } from "./comment-text";
 import { CommentComposer, type CommentVideo } from "./composer";
-import { type CommentOrder, useCommentActions, useReplies, useThread } from "./data";
+import { type CommentOrder, useCommentActions, useHoldsReply, useReplies, useThread } from "./data";
 import { EditCommentSheet } from "./edit-sheet";
 import { useDecision } from "./moderation";
 import { CommentPicture } from "./picture";
@@ -104,6 +105,9 @@ export function Thread({
           ...read.filter((comment) => comment.id !== linked.root.id),
         ]
       : read;
+  const holdsReply = useHoldsReply(subject);
+  const holds = (id: string) =>
+    comments.some((comment) => comment.id === id) || linked?.reply?.id === id || holdsReply(id);
   const list = useRef<FlashListRef<engagement.Comment>>(null);
   const scroller = {
     get current() {
@@ -171,6 +175,7 @@ export function Thread({
       viewer?.canDelete && { key: "delete", onPress: () => confirmRemove(comment) },
     ];
     return {
+      id: comment.id,
       title: t("actions.moreOf", { name: nameOf(comment) }),
       actions: offered.filter((action) => action !== false && action !== undefined),
     };
@@ -234,15 +239,15 @@ export function Thread({
 
   const header = (
     <View className="flex-row items-center gap-3">
-      <Text numberOfLines={1} className="min-w-0 flex-1 text-lg font-black text-ink">
+      <Heading oneLine inLine="fills">
         {t("title")}
         {total > 0 && (
           <Text className="text-base font-bold text-ink-soft">
             {"  "}
-            {t("count", { formatted: total.toLocaleString(i18n.language) })}
+            {t("count", { formatted: formatNumber(i18n.language, total) })}
           </Text>
         )}
-      </Text>
+      </Heading>
       {/* At the end of the line: the number of comments comes later and moves nothing. */}
       <ChoiceChips<CommentOrder>
         label={t("common:choose.order")}
@@ -276,7 +281,7 @@ export function Thread({
       <View testID="comment-thread" className="h-[520px] flex-shrink gap-3">
         <View className="px-4">{header}</View>
         <Reveal value={reveal}>
-          <LineMenus>
+          <LineMenus holds={holds}>
             <FlashList
               // Another order begins at its start.
               key={order}
@@ -305,14 +310,14 @@ export function Thread({
     <View testID="comment-thread" className="gap-4">
       {header}
       {composer}
-      {state ?? (
-        <LineMenus>
+      <LineMenus holds={holds}>
+        {state ?? (
           <View className="gap-1">
             {comments.map(row)}
             <LoadMore query={thread} button />
           </View>
-        </LineMenus>
-      )}
+        )}
+      </LineMenus>
       {sheets}
     </View>
   );
@@ -549,7 +554,7 @@ function Thumbs({
       />
       {kind === LIKE && likes > 0 && (
         <Text className="text-xs font-black text-ink-soft">
-          {likes.toLocaleString(i18n.language)}
+          {formatNumber(i18n.language, likes)}
         </Text>
       )}
     </Pressable>

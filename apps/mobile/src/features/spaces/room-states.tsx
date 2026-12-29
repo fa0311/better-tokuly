@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserName, UserRow } from "#/components/identity";
@@ -170,7 +171,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
       )}
       {past.people.length > 0 && (
         <View testID="space-past" className="gap-1">
-          <Text className="text-lg font-black text-ink">{t("ended.people")}</Text>
+          <Heading>{t("ended.people")}</Heading>
           <Text className="text-sm text-ink-soft">{t("ended.peopleBody")}</Text>
           {past.people.map((entry) => (
             <UserRow key={entry.user?.id} user={entry.user}>

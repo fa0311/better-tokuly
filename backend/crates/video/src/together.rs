@@ -76,6 +76,7 @@ impl TogetherSource for Video {
                 id: party.id,
                 title: video.map(|video| video.title.clone()).unwrap_or_default(),
                 emoji: String::new(),
+                group: party.group_id,
                 path: party.path(),
                 people,
                 count: seats.len() as i32,

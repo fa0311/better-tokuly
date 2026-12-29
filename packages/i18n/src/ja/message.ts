@@ -24,6 +24,7 @@ export default {
     restrict: "タイムアウト・BAN",
     delete: "削除する",
   },
+  gone: "このメッセージはもうないよ",
   more: "その他",
   edited: "編集済み",
 };

@@ -4,6 +4,7 @@ import { DECK_MAX, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
 import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { formatDate } from "@tokuly/core/format";
 import { router } from "expo-router";
+import { Copy } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -11,8 +12,10 @@ import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
+import { canCopy, copyAndSay } from "#/lib/clipboard";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useTheme } from "#/lib/theme";
 import { NS, saveDeck, useDeck, useEmojiDetail } from "./data";
 import { EmojiImage } from "./emoji-image";
 import { OwnerActions, ReviewNote, StateChip } from "./submission-parts";
@@ -68,9 +71,7 @@ export function DetailScreen({ name }: { name: string }) {
             {reveal ? t("detail.hideSensitive") : t("detail.showSensitive")}
           </Text>
         )}
-        <Text selectable className="text-xl font-black text-ink">
-          {code}
-        </Text>
+        <Code code={code} />
         <View className="flex-row flex-wrap justify-center gap-1.5">
           {!approved && <StateChip state={data.state} />}
           {entry.animated && <Flag label={t("flags.animated")} />}
@@ -99,6 +100,32 @@ export function DetailScreen({ name }: { name: string }) {
         ))}
       </View>
     </Page>
+  );
+}
+
+/** What is typed for the emoji; a press copies it. */
+function Code({ code }: { code: string }) {
+  const { t } = useTranslation(NS);
+  const { colors } = useTheme();
+  if (!canCopy())
+    return (
+      <Text selectable className="text-xl font-black text-ink">
+        {code}
+      </Text>
+    );
+  return (
+    <Pressable
+      testID="emoji-copy"
+      accessibilityRole="button"
+      accessibilityLabel={t("detail.copy", { code })}
+      onPress={() => void copyAndSay(code, "emoji:detail.copied", { values: { code } })}
+      className="max-w-full flex-row items-center gap-2 rounded-full bg-surface-2 px-5 py-2.5 active:opacity-70"
+    >
+      <Text numberOfLines={1} className="shrink text-xl font-black text-ink">
+        {code}
+      </Text>
+      <Copy size={20} color={colors["ink-soft"]} />
+    </Pressable>
   );
 }
 

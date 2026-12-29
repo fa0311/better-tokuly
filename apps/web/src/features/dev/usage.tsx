@@ -1,13 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorReason } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, keys, type UsageSubject, usageClient } from "./api";
-import { Notice } from "./parts";
 
 const DAYS = 30;
 
@@ -52,11 +53,11 @@ export function UsagePanel({ subject }: { subject: UsageSubject }) {
   const peak = Math.max(1, ...days.map((day) => day.requests));
   return (
     <div className="flex flex-col gap-4">
-      <dl className="grid grid-cols-3 gap-2 text-center">
-        <Stat label={t("usage.requests")} value={formatNumber(i18n.language, total)} />
-        <Stat label={t("usage.errors")} value={formatNumber(i18n.language, errors)} />
-        <Stat label={t("usage.errorRate")} value={`${((errors / total) * 100).toFixed(1)}%`} />
-      </dl>
+      <StatTiles>
+        <StatTile label={t("usage.requests")} value={formatNumber(i18n.language, total)} />
+        <StatTile label={t("usage.errors")} value={formatNumber(i18n.language, errors)} />
+        <StatTile label={t("usage.errorRate")} value={`${((errors / total) * 100).toFixed(1)}%`} />
+      </StatTiles>
 
       <figure>
         <figcaption className="mb-1.5 px-1 text-xs font-bold text-ink-soft">
@@ -121,15 +122,6 @@ export function UsagePanel({ subject }: { subject: UsageSubject }) {
           </tbody>
         </table>
       </div>
-    </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-surface-2 px-2 py-2.5">
-      <dt className="text-xs font-bold text-ink-soft">{label}</dt>
-      <dd className="text-xl font-black tabular-nums">{value}</dd>
     </div>
   );
 }

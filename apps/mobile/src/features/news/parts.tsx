@@ -1,8 +1,7 @@
 import { feed, type Timestamp, toMillis } from "@tokuly/api";
-import { compactAge } from "@tokuly/core/format";
+import { ageOrDay } from "@tokuly/core/format";
 import { linkPreviewImage } from "@tokuly/core/media";
 import { toggledFeedback } from "@tokuly/core/news";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
 import { Dices, Globe, ThumbsDown, ThumbsUp } from "lucide-react-native";
 import { useState } from "react";
@@ -11,8 +10,6 @@ import { Pressable, Text, View } from "react-native";
 import { SERVER_URL } from "#/lib/config";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS, useFeedback } from "./data";
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The list, with the filters of `params` (the order is kept only when it is the only one). */
 export const newsHref = (params: Record<string, string>) => {
@@ -32,17 +29,7 @@ export function PublishedAt({ at, className }: { at: Timestamp | undefined; clas
   const { i18n } = useTranslation(NS);
   const millis = toMillis(at);
   if (!millis) return null;
-  const date = new Date(millis);
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  const label =
-    Date.now() - millis < WEEK_MS
-      ? compactAge(i18n, millis)
-      : new Intl.DateTimeFormat(
-          formatterLocale(i18n.language, Intl.DateTimeFormat),
-          sameYear
-            ? { month: "short", day: "numeric" }
-            : { year: "numeric", month: "short", day: "numeric" },
-        ).format(date);
+  const label = ageOrDay(i18n, millis);
   return <Text className={className ?? "text-xs text-ink-soft"}>{label}</Text>;
 }
 

@@ -31,7 +31,6 @@ const NO_FORM: Record<string, number> = {
   // The state of a row or a card, there when it is.
   "features/admin/settings/settings-screen.tsx": 1,
   "features/footprints/import-screen.tsx": 1,
-  "features/news/admin/admin-news-screen.tsx": 1,
   "features/notes/drafts-screen.tsx": 1,
   "features/polls/poll-card.tsx": 1,
   "features/shorts/studio/my-shorts-screen.tsx": 1,
@@ -49,6 +48,10 @@ const NO_FORM_NOTICES: Record<string, number> = {
   "features/dev/mini-app.tsx": 2,
   "features/dev/webhooks.tsx": 1,
   "features/search/admin/indexes.tsx": 1,
+  "features/map/me-sheet.tsx": 1,
+  "features/map/safety.tsx": 1,
+  "features/map/sos-countdown.tsx": 1,
+  "features/news/admin/admin-news-screen.tsx": 1,
   "features/wallet/admin/payout-queue.tsx": 1,
 };
 

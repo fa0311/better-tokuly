@@ -32,6 +32,7 @@ function group({
   others = ["aoi"],
   asked = [] as string[],
   inside = [] as string[],
+  started = [] as object[],
   extra = {} as object,
 } = {}) {
   const sent: [string, object][] = [];
@@ -63,6 +64,15 @@ function group({
         emoji: "🛋️",
         inside: inside.map((id) => ({ user: user(id) })),
       }),
+    }),
+    listTogether: async () => ({
+      places: started.map((place) =>
+        create(spaces.TogetherPlaceSchema, {
+          count: 1,
+          people: [{ user: user("aoi"), friend: true }],
+          ...place,
+        }),
+      ),
     }),
     listGroupInvitations: async () => ({ invitations: [] as chat.GroupInvitation[] }),
     getConversation: async () => ({ conversation, presentUserIds: [], readCursors: [] }),
@@ -118,6 +128,21 @@ it("offers the group's rooms: who is in its voice room, the way in, a party and 
   expect(useCreate.getState().starting).toMatchObject({ kind: "party", group: { id: "g1" } });
   await fireEvent.press(screen.getByTestId("group-starts-studyRoom"));
   expect(useCreate.getState().starting).toMatchObject({ kind: "study", group: { id: "g1" } });
+});
+
+it("shows the party and the study room that run from it, and none of another group's", async () => {
+  const { PARTY, STUDY } = spaces.TogetherKind;
+  const started = [
+    { kind: PARTY, id: "p1", title: "文化祭", path: "/party/abc", groupId: "g1" },
+    { kind: STUDY, id: "s1", title: "英語", path: "/school/rooms/s1", groupId: "g1" },
+    { kind: PARTY, id: "p2", title: "体育祭", path: "/party/def", groupId: "g2" },
+    { kind: STUDY, id: "s2", title: "数学", path: "/school/rooms/s2" },
+  ];
+  await show(group({ started }).service);
+  expect(await screen.findByTestId("together-party")).toHaveTextContent(/文化祭/);
+  expect(screen.getByTestId("together-study")).toHaveTextContent(/英語/);
+  await fireEvent.press(screen.getByTestId("together-join-party"));
+  expect(router.push).toHaveBeenCalledWith("/party/abc");
 });
 
 it.each([

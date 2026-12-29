@@ -12,15 +12,17 @@ import {
   suggestionsOfImport,
 } from "@tokuly/core/footprints";
 import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { labelMeta, placeKeys, placeQueries } from "@tokuly/core/places";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { FileUp, MapPin, ShieldCheck } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { SwitchRow } from "#/components/ui/switch";
 import { useFilePicker } from "#/features/media";
 import { accountTimeZone } from "#/lib/account-time";
@@ -29,7 +31,6 @@ import { say } from "#/lib/say";
 import { uploadFile, waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { importClient, placeClient } from "./api";
-import { Meter } from "./meter";
 
 /** How often an import being read is asked about. */
 const POLL_MS = 2_000;
@@ -57,9 +58,9 @@ export function ImportScreen() {
       <HowTo />
       <Privacy />
       <NewImport running={list.some(importRunning)} />
-      <h2 className="mt-8 mb-2 px-1 text-sm font-black text-ink-soft">
+      <Heading level={4} className="mt-8 mb-2 px-1">
         {t("import.historyTitle")}
-      </h2>
+      </Heading>
       {notRead(imports) ? (
         <NotRead query={imports} namespace="footprints" />
       ) : list.length === 0 ? (
@@ -81,7 +82,7 @@ function HowTo() {
   const { t } = useTranslation("footprints");
   return (
     <section className="mt-4 rounded-card bg-surface p-4">
-      <h2 className="font-black">{t("import.howTitle")}</h2>
+      <Heading level={3}>{t("import.howTitle")}</Heading>
       <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm leading-relaxed text-ink-soft">
         <li>{t("import.how.timeline")}</li>
         <li>{t("import.how.takeout")}</li>
@@ -95,10 +96,9 @@ function Privacy() {
   const { t } = useTranslation("footprints");
   return (
     <section className="mt-3 rounded-card bg-surface p-4">
-      <h2 className="flex items-center gap-2 font-black">
-        <ShieldCheck className="size-5 text-brand" />
+      <Heading level={3} icon={<ShieldCheck className="text-brand" />}>
         {t("import.privacyTitle")}
-      </h2>
+      </Heading>
       <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm leading-relaxed text-ink-soft">
         <li>{t("import.privacy.own")}</li>
         <li>{t("import.privacy.deleted")}</li>
@@ -178,7 +178,12 @@ function NewImport({ running }: { running: boolean }) {
                 ? t("import.uploading", { percent: Math.round(progress * 100) })
                 : t("import.starting")}
             </p>
-            <Meter value={progress} label={t("import.uploadLabel")} className="mt-2" />
+            <ProgressBar
+              tone="lime"
+              value={progress}
+              label={t("import.uploadLabel")}
+              className="mt-2"
+            />
             <Button
               variant="ghost"
               size="sm"
@@ -267,7 +272,11 @@ function ImportCard({ item }: { item: geo.Import }) {
 
       {running && (
         <div className="mt-3">
-          <Meter value={importProgress(item) ?? 0} label={t("import.progressLabel")} />
+          <ProgressBar
+            tone="lime"
+            value={importProgress(item) ?? 0}
+            label={t("import.progressLabel")}
+          />
           <p className="mt-1.5 text-xs text-ink-soft">
             {t("import.points", { count: Number(item.pointsRead) })}
           </p>
@@ -305,7 +314,7 @@ function ImportCard({ item }: { item: geo.Import }) {
               ? t("import.summary", {
                   cells: t("import.summaryCells", {
                     count: Number(item.newCellCount),
-                    formatted: Number(item.newCellCount).toLocaleString(),
+                    formatted: formatNumber(i18n.language, Number(item.newCellCount)),
                   }),
                   countries: t("import.summaryCountries", { count: item.newCountryCount }),
                   regions: t("import.summaryRegions", { count: item.newAdmin1Count }),
@@ -395,9 +404,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
       className="mt-3"
       aria-label={t("import.suggestionsTitle", { count: suggestions.length })}
     >
-      <h3 className="text-sm font-black text-ink-soft">
-        {t("import.suggestionsTitle", { count: suggestions.length })}
-      </h3>
+      <Heading level={4}>{t("import.suggestionsTitle", { count: suggestions.length })}</Heading>
       <ul className="mt-2 flex flex-col gap-2">
         {suggestions.slice(0, shown).map((suggestion) => (
           <li
@@ -451,11 +458,8 @@ function ImportSuggestions({ importId }: { importId: string }) {
   );
 }
 
-/** A day on the account's calendar, in the language shown ("2024/03/02", "Mar 2, 2024"). */
+/** A day on the account's calendar, in the language shown ("2024年3月2日", "Mar 2, 2024"). */
 function dayOf(at: Timestamp | undefined, language: string): string {
   if (!at) return "";
-  return new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-    dateStyle: "medium",
-    timeZone: accountTimeZone(),
-  }).format(toMillis(at));
+  return formatDate(language, toMillis(at), "dateWords", accountTimeZone());
 }

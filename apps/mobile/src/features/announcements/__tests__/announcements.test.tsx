@@ -13,7 +13,6 @@ import { testQueryClient } from "#/testing/query";
 import { AnnouncementScreen } from "../announcement-screen";
 import { AnnouncementsScreen } from "../announcements-screen";
 import { ANNOUNCEMENT_CATEGORIES, parseCategory } from "../data";
-import { safeHref, safeImageSrc } from "../markdown";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
@@ -236,17 +235,6 @@ describe("one announcement", () => {
     await show(<AnnouncementScreen announcementId="nope" />);
     await fireEvent.press(await screen.findByTestId("announcement-back"));
     expect(router.replace).toHaveBeenCalledWith("/announcements");
-  });
-
-  it("follows only web, mail and in-app addresses", () => {
-    expect(safeHref("https://example.com/a")).toBe("https://example.com/a");
-    expect(safeHref("mailto:hi@example.com")).toBe("mailto:hi@example.com");
-    expect(safeHref("/notes/1")).toBe("/notes/1");
-    expect(safeHref("//evil.example")).toBeUndefined();
-    expect(safeHref("javascript:alert(1)")).toBeUndefined();
-    expect(safeHref("tokuly://x")).toBeUndefined();
-    expect(safeImageSrc("data:image/png;base64,AAAA")).toBeUndefined();
-    expect(safeImageSrc("https://example.com/a.png")).toBe("https://example.com/a.png");
   });
 });
 

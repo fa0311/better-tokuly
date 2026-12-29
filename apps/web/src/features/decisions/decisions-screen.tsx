@@ -4,6 +4,7 @@ import { decisionQueries } from "@tokuly/core/decisions";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page } from "#/components/ui/page";
+import { Section } from "#/components/ui/row";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
 import { decisionClient } from "./api";
@@ -24,19 +25,16 @@ export function DecisionsScreen() {
       ) : (
         <>
           <p className="mb-4 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
-          <ul className="divide-y divide-line overflow-hidden rounded-card border-2 border-line bg-surface">
+          <Section as="ul">
             {decisions.map((decision) => (
               <li key={decision.id}>
-                <Link
-                  to="/decisions/$decisionId"
-                  params={{ decisionId: decision.id }}
-                  className="block hover:bg-surface-2"
-                >
-                  <DecisionRow decision={decision} />
-                </Link>
+                <DecisionRow
+                  decision={decision}
+                  link={{ to: "/decisions/$decisionId", params: { decisionId: decision.id } }}
+                />
               </li>
             ))}
-          </ul>
+          </Section>
           <LoadMore query={list} />
         </>
       )}

@@ -9,6 +9,7 @@ import {
   MOVE_TARGET_FIELD_OF_REASON,
   remoteAccountRule,
 } from "@tokuly/core/federation/rules";
+import { formatDate } from "@tokuly/core/format";
 import { ownAccount, shownAccount } from "@tokuly/core/hosts";
 import { profileKeys } from "@tokuly/core/profile";
 import { currentPasswordRule } from "@tokuly/core/session/rules";
@@ -17,6 +18,7 @@ import { Share2 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Share, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { UserFace } from "#/components/identity";
@@ -103,7 +105,7 @@ function Moved({
 }) {
   const { t, i18n } = useTranslation("federation");
   const [asking, setAsking] = useState(false);
-  const when = toDate(settings.movedAt)?.toLocaleDateString(i18n.language, { dateStyle: "long" });
+  const when = formatDate(i18n.language, toDate(settings.movedAt), "dateLong");
   return (
     <Section title={t("move.moved.title")}>
       <View testID="move-moved" className="gap-3 p-4">
@@ -256,7 +258,7 @@ function MoveAway({ settings }: { settings: federation.MoveSettings }) {
             className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink"
           >
             {t("move.out.wait", {
-              when: next.toLocaleString(i18n.language, { dateStyle: "long", timeStyle: "short" }),
+              when: formatDate(i18n.language, next, "dateTimeLong"),
             })}
           </Text>
         ) : (
@@ -334,25 +336,27 @@ function ConfirmMove({
       }
       onDone={() => say(FEDERATION_ANSWERS, "move.confirm.done")}
     >
-      <View className="flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3">
-        <UserFace
-          link={false}
-          user={{
-            id: target.actorUrl,
-            handle: target.address.replace(/^@/, ""),
-            // biome-ignore lint/plugin: the account may be of another server; the identity component shows it.
-            displayName: target.displayName || address,
-            deleted: false,
-            bot: false,
-            avatar: target.avatar,
-          }}
-          size="md"
+      <View className="rounded-2xl bg-surface-2">
+        <Row
+          leading={
+            <UserFace
+              link={false}
+              user={{
+                id: target.actorUrl,
+                handle: target.address.replace(/^@/, ""),
+                // biome-ignore lint/plugin: the account may be of another server; the identity component shows it.
+                displayName: target.displayName || address,
+                deleted: false,
+                bot: false,
+                avatar: target.avatar,
+              }}
+              size="md"
+            />
+          }
+          // biome-ignore lint/plugin: the account may be of another server, which is no Tokuly person.
+          title={target.displayName}
+          note={address}
         />
-        <View className="min-w-0 flex-1">
-          {/* biome-ignore lint/plugin: the account may be of another server, which is no Tokuly person. */}
-          <Text className="font-black text-ink">{target.displayName}</Text>
-          <Text className="text-sm text-ink-soft">{address}</Text>
-        </View>
       </View>
       <Consequences cooldownDays={cooldownDays} />
     </OwnerSheet>
@@ -411,9 +415,7 @@ function OwnerSheet({
   return (
     <Sheet visible={visible} onClose={close} dismissible={!submitting} testID={testID}>
       <FormScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-6">
-        <Text accessibilityRole="header" className="text-lg font-black text-ink">
-          {title}
-        </Text>
+        <Heading>{title}</Heading>
         {children}
         {me?.hasPassword && (
           <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>

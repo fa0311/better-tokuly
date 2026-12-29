@@ -20,7 +20,7 @@ export function Fact({
   selectable,
   testID,
 }: {
-  label: string;
+  label: ReactNode;
   icon?: ReactNode;
   children: ReactNode;
   stack?: boolean;
@@ -88,14 +88,8 @@ export function StatTile({
       >
         {value}
       </Text>
-      <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
-        {label}
-      </Text>
-      {detail && (
-        <Text numberOfLines={2} className="text-xs font-bold text-ink-faint">
-          {detail}
-        </Text>
-      )}
+      <Text className="text-xs font-bold text-ink-soft">{label}</Text>
+      {detail && <Text className="text-xs font-bold text-ink-faint">{detail}</Text>}
     </Pressable>
   );
 }

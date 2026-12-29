@@ -1,5 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { monthOf, parseDay } from "@tokuly/core/format";
+import { formatDate, monthOf, parseDay } from "@tokuly/core/format";
 import {
   type LookbackKind,
   lookbackDay,
@@ -17,8 +17,9 @@ import { ChevronRight } from "lucide-react-native";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { LoadMore, type PagedQuery } from "#/components/load-more";
-import { EmptyState, ListSkeleton, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, ListSkeleton, NotRead, notRead, Row, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/features/history/data";
 import { GazetteerCredit } from "#/features/history/parts";
@@ -31,7 +32,7 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { ArchivedStory } from "#/features/stories/archived";
 import { useArchivedStories } from "#/features/stories/data";
 import { pictureUrl } from "#/lib/picture";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { PlanRow } from "./plan-row";
 
 /** One row under the month: the screen is one list, whatever kind it shows. */
@@ -69,6 +70,7 @@ export function usePastRows({
   read: PastMonth;
   reads: readonly FirstRead[];
 }): PastRows {
+  const { t } = useTranslation("lookback");
   const today = useAccountToday();
   const stories = useArchivedStories("", kind === "story");
   const [logKind, setLogKind] = useState("");
@@ -77,7 +79,7 @@ export function usePastRows({
   if (kind === "story") {
     const kept = stories.data?.pages.flatMap((page) => page.stories) ?? [];
     return {
-      head: <Heading of="stories:archive.all" />,
+      head: <Heading>{t("stories:archive.all")}</Heading>,
       rows: Array.from({ length: Math.ceil(kept.length / STORY_COLUMNS) }, (_, row) => {
         const pair = kept.slice(row * STORY_COLUMNS, (row + 1) * STORY_COLUMNS);
         return {
@@ -194,26 +196,11 @@ function dayRows(kind: LookbackKind | undefined, days: PastDay[], read: PastMont
   }));
 }
 
-function Heading({ of }: { of: "stories:archive.all" }) {
-  const { t } = useTranslation("lookback");
-  return (
-    <Text accessibilityRole="header" className="text-lg font-black text-ink">
-      {t(of)}
-    </Text>
-  );
-}
-
 function DayPlans({ day }: { day: PastDay }) {
   const { i18n } = useTranslation("lookback");
   return (
     <View className="gap-2">
-      <Text accessibilityRole="header" className="px-1 text-sm font-black text-ink-soft">
-        {parseDay(day.date)?.toLocaleDateString(i18n.language, {
-          month: "long",
-          day: "numeric",
-          weekday: "short",
-        })}
-      </Text>
+      <Heading level={4}>{formatDate(i18n.language, parseDay(day.date), "dayLongWeekday")}</Heading>
       {day.plans.map((entry) => (
         <PlanRow key={entry.refId} entry={entry} />
       ))}
@@ -223,48 +210,41 @@ function DayPlans({ day }: { day: PastDay }) {
 
 function DayRow({ day, kind }: { day: PastDay; kind: LookbackKind | undefined }) {
   const { i18n } = useTranslation("lookback");
-  const { colors } = useTheme();
   const formatDistance = useFormatDistance();
   const date = parseDay(day.date);
   const picture = pastPicture(day, kind);
   return (
-    <Pressable
+    <Row
+      card
       testID={`lookback-row-${day.date}`}
-      accessibilityRole="button"
       onPress={() => router.push(lookbackDay(day.date))}
-      className="flex-row items-center gap-3 rounded-card bg-surface p-3 active:opacity-80"
-      style={sticker(colors, "sm")}
-    >
-      <View className="size-14 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
-        <Text className="text-xl leading-6 font-black text-[#17122b]">{date?.getDate()}</Text>
-        <Text className="text-[10px] font-black text-[#17122b]">
-          {date?.toLocaleDateString(i18n.language, { weekday: "short" })}
-        </Text>
-      </View>
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-black text-ink">
-          {pastTitle(i18n, day)}
-        </Text>
-        <Text numberOfLines={2} className="text-sm text-ink-soft">
-          {pastFacts(i18n, day, formatDistance)}
-        </Text>
-      </View>
-      {picture?.url ? (
-        <Image
-          source={{ uri: pictureUrl(picture, 48) }}
-          contentFit="cover"
-          style={{
-            width: 48,
-            height: 48,
-            borderRadius: 12,
-            backgroundColor: picture.dominantColor || undefined,
-          }}
-        />
-      ) : (
-        day.outing?.hasMemo && <Text className="text-xl">📝</Text>
-      )}
-      <ChevronRight size={18} color={colors["ink-faint"]} />
-    </Pressable>
+      leading={
+        <View className="size-14 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
+          <Text className="text-xl leading-6 font-black text-[#17122b]">{date?.getDate()}</Text>
+          <Text className="text-[10px] font-black text-[#17122b]">
+            {formatDate(i18n.language, date, "weekday")}
+          </Text>
+        </View>
+      }
+      title={pastTitle(i18n, day)}
+      below={<Text className="text-sm text-ink-soft">{pastFacts(i18n, day, formatDistance)}</Text>}
+      trailing={
+        picture?.url ? (
+          <Image
+            source={{ uri: pictureUrl(picture, 48) }}
+            contentFit="cover"
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 12,
+              backgroundColor: picture.dominantColor || undefined,
+            }}
+          />
+        ) : (
+          day.outing?.hasMemo && <Text className="text-xl">📝</Text>
+        )
+      }
+    />
   );
 }
 

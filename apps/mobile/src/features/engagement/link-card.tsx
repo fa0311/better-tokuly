@@ -5,6 +5,7 @@ import {
   actedLink,
   type LinkCard as Card,
   changedLinkTarget,
+  linkCardOf,
   linkCardTopic,
   linkStateKey,
   linkTargetKeys,
@@ -12,7 +13,6 @@ import {
   namedLink,
   pendingPreviewQuery,
   textInLine,
-  toLinkCard,
 } from "@tokuly/core/link-cards";
 import { firstOwnLink, ownLinkPath } from "@tokuly/core/links";
 import { reread } from "@tokuly/core/query";
@@ -47,8 +47,7 @@ export function useLinkCard(url: string | undefined): Card | undefined {
     // What no event tells (an event starting by the clock) is right the next time the card is shown.
     staleTime: 60_000,
   });
-  if (query.isLoadingError) return { status: "plain" };
-  return query.isSuccess ? toLinkCard(query.data) : undefined;
+  return linkCardOf(query);
 }
 
 /**

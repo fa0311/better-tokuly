@@ -1,5 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { common, engagement } from "@tokuly/api";
+import { RECEIVED_FILTERS } from "@tokuly/core/comments/moderation";
 import type { Subject } from "@tokuly/core/engagement";
 import {
   Ban,
@@ -85,13 +86,6 @@ export function CommentsScreen({ tab: initial }: { tab: ModerationTab }) {
   );
 }
 
-const STATUS_FILTERS = [
-  { value: CommentStatus.UNSPECIFIED, key: "moderation.filter.all" },
-  { value: CommentStatus.PUBLISHED, key: "moderation.filter.published" },
-  { value: CommentStatus.HELD, key: "moderation.filter.held" },
-  { value: CommentStatus.HIDDEN, key: "moderation.filter.hidden" },
-] as const;
-
 /** Comments other people wrote on the viewer's content: the ones to review (`queue`), or all of them with filters. */
 function Received({ queue = false }: { queue?: boolean }) {
   const nameOf = useNameOf();
@@ -168,7 +162,7 @@ function Received({ queue = false }: { queue?: boolean }) {
                   label={t("moderation.filter.label")}
                   value={status}
                   onChange={setStatus}
-                  options={STATUS_FILTERS.map(({ value, key }) => ({ value, label: t(key) }))}
+                  options={RECEIVED_FILTERS.map(({ value, key }) => ({ value, label: t(key) }))}
                 />
               </>
             )}

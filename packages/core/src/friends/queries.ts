@@ -24,6 +24,19 @@ export const followRequestCount = (follows: Follows, elsewhere: Federation) => (
   },
 });
 
+/** How others may follow the viewer. */
+export const followSettings = (follows: Follows) => ({
+  queryKey: followKeys.settings,
+  queryFn: () => follows().getFollowSettings({}),
+});
+
+/** Whether the viewer's account is locked (鍵アカウント): what it shares publicly reaches only its followers and friends. */
+export const accountLocked = (follows: Follows) => ({
+  ...followSettings(follows),
+  staleTime: 60_000,
+  select: ({ settings }: social.GetFollowSettingsResponse) => settings?.locked ?? false,
+});
+
 /** Query options of friends. Each app adds its hooks around them. */
 export const friendQueries = {
   /** The viewer's friends, optionally filtered by name or handle. */

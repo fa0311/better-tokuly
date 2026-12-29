@@ -24,6 +24,7 @@ export {
   type LinkCard,
   type LinkCardState,
   type LinkTargetLoader,
+  linkCardOf,
   linkTargetKeys,
   linkTargetLoader,
   toLinkCard,

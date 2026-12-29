@@ -4,14 +4,7 @@ import {
   createFormHookContexts,
   useStore,
 } from "@tanstack/react-form";
-import {
-  FORM_OPTIONS,
-  isBroken,
-  type RefusableForm,
-  refusedField,
-  shownProblem,
-  submitOnce,
-} from "@tokuly/core/form";
+import { FORM_OPTIONS, isBroken, refusals, shownProblem, submitOnce } from "@tokuly/core/form";
 import { type FormEvent, type ReactNode, useContext, useEffect, useId, useRef } from "react";
 import { toast } from "sonner";
 import { createStore, type StoreApi, useStore as useHolds } from "zustand";
@@ -429,28 +422,7 @@ export {
   useFormContext,
 };
 
-/**
- * `refusedField` with the words: the text to show for the whole form when the refusal belongs under
- * no field that is on screen.
- */
-export function refuseFields<Name extends string>(
-  form: RefusableForm<Name>,
-  error: unknown,
-  fieldOf: Partial<Record<string, Name>>,
-  namespace?: string,
-): string | undefined {
-  return refusedField(form, error, fieldOf, detailText(error))
-    ? undefined
-    : errorMessage(error, { namespace });
-}
-
-/** `refuseFields`, with the text for the whole form said in a toast. */
-export function showRefusal<Name extends string>(
-  form: RefusableForm<Name>,
-  error: unknown,
-  fieldOf: Partial<Record<string, Name>>,
-  namespace?: string,
-): void {
-  const text = refuseFields(form, error, fieldOf, namespace);
-  if (text) toast.error(text);
-}
+/** Puts a refusal of the server under its field, or gives (`showRefusal`: says) the words for the whole form. */
+export const { refuseFields, showRefusal } = refusals({ detailText, errorMessage }, (text) =>
+  toast.error(text),
+);

@@ -65,7 +65,7 @@ person is not on Tokuly.
 
 Nearby discovery pairs users with the add-friend screen open within a short
 radius.
-A bump is two shakes within a short time and distance; friends of both get
+A bump is two shakes (of the phone over the open map, or the button; what counts as a shake is `shakeListener` of `packages/core`) within a short time and distance; friends of both get
 "A and B bumped!"; strangers bump only when both allow nearby discovery. A buzz needs the two friends close by. Map reactions
 ("supersends": hearts, eyes, drinks, emoji, stamps) play live or are held
 until the recipient opens the app. Invite links and QR codes count "intros".

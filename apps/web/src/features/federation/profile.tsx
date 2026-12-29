@@ -19,6 +19,7 @@ function MovedNotice({ profile, isSelf }: ProfileSectionProps) {
   const moved = profile.movedTo;
   if (!moved) return null;
   return (
+    // Drawn by hand: where the account moved to, with the way to follow it there.
     <div
       data-testid="profile-moved"
       className="mt-4 flex min-h-14 items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2"

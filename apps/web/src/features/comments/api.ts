@@ -1,6 +1,7 @@
 import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { type common, create, engagement, video } from "@tokuly/api";
-import { journal, pushAfter, pushTo, pushToAll } from "@tokuly/core/query";
+import { heldCountKey, heldCountQuery } from "@tokuly/core/comments/moderation";
+import { pushAfter, pushTo, pushToAll } from "@tokuly/core/query";
 import { api } from "#/lib/api";
 import { findComment, type ReplyPages, type ThreadPages } from "./cache";
 
@@ -33,7 +34,7 @@ export const commentKeys = {
   mine: ["engagement", "comments", "mine"] as const,
   received: ["engagement", "comments", "received"] as const,
   receivedList: (filter: ReceivedFilter) => ["engagement", "comments", "received", filter] as const,
-  heldCount: ["engagement", "comments", "held-count"] as const,
+  heldCount: heldCountKey,
   rules: ["engagement", "comments", "rules"] as const,
   blocked: ["engagement", "comments", "blocked"] as const,
   identities: ["engagement", "comments", "identities"] as const,
@@ -161,20 +162,5 @@ export function useCommentIdentities(enabled: boolean) {
 }
 
 /** How many comments wait for the signed-in person's review, across everything they own. */
-export function useHeldCount(enabled = true) {
-  return useQuery({
-    queryKey: commentKeys.heldCount,
-    queryFn: async ({ signal }) =>
-      Number(
-        (
-          await moderationClient().listReceivedComments(
-            { status: engagement.CommentStatus.HELD, page: { limit: 1 } },
-            { signal },
-          )
-        ).heldCount,
-      ),
-    // `reviewQueueChanged` pushes the count.
-    persister: journal,
-    enabled,
-  });
-}
+export const useHeldCount = (enabled = true) =>
+  useQuery({ ...heldCountQuery(moderationClient), enabled });

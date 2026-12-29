@@ -9,6 +9,7 @@ import {
 } from "@tokuly/core/federation";
 import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { remoteAccountRule } from "@tokuly/core/federation/rules";
+import { formatDate } from "@tokuly/core/format";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import { KeyRound, MoreHorizontal, Share2 } from "lucide-react-native";
 import { useState } from "react";
@@ -326,9 +327,7 @@ function SigningKey({ settings }: { settings: federation.FederationSettings }) {
   const { t, i18n } = useTranslation("federation");
   const { colors } = useTheme();
   const query = useQueryClient();
-  const made = toDate(settings.keyCreatedAt)?.toLocaleDateString(i18n.language, {
-    dateStyle: "medium",
-  });
+  const made = formatDate(i18n.language, toDate(settings.keyCreatedAt), "date");
   const rotate = async () => {
     const account = currentAccount();
     if (!account) return;

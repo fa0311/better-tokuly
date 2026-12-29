@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { identity } from "@tokuly/api";
-import { graphemes } from "@tokuly/core/format";
+import { formatDate, graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import {
   BIO_MAX,
@@ -181,7 +181,7 @@ export function ProfileForm({ me }: { me: identity.Me }) {
                 className="flex h-12 items-center gap-2 rounded-control border-2 border-line bg-surface px-4 text-[15px] text-ink transition-colors hover:border-ink-faint"
               >
                 <span className="min-w-0 flex-1 truncate">
-                  {birthdate.toLocaleDateString(i18n.language, { dateStyle: "long" })}
+                  {formatDate(i18n.language, birthdate, "dateLong")}
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-ink-faint rtl:-scale-x-100" />
               </Link>

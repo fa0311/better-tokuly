@@ -1,5 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { type notes, toMillis } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { router } from "expo-router";
 import { Trash2 } from "lucide-react-native";
@@ -19,13 +20,7 @@ import { useDeleteDraft, usePublishDraft } from "./actions";
 import { composeHref } from "./compose-href";
 import { useDrafts } from "./data";
 
-const when = (ms: number) =>
-  new Date(ms).toLocaleString(i18n.language, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+const when = (ms: number) => formatDate(i18n.language, ms, "dateWordsTime");
 
 /**
  * The drafts kept on the server (they follow the account to every device)

@@ -1,6 +1,7 @@
 import { MAP_STATES, type MapState } from "@tokuly/core/map";
 import { Footprints, History, type LucideIcon, Sparkles, Target, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { Heading } from "#/components/ui/block";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { cn } from "#/lib/cn";
 import { useBackToClose } from "#/lib/overlay-history";
@@ -70,7 +71,9 @@ export function MapStateBar({
       <div className="flex h-12 items-center gap-2.5 pr-1 pl-4">
         <Icon className="size-5 shrink-0 text-brand" aria-hidden />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm leading-5 font-black">{name}</h2>
+          <Heading level={4} oneLine>
+            {name}
+          </Heading>
           <OfflineInstead className="text-xs">
             <p
               role="status"

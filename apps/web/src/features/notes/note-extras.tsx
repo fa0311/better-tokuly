@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type notes, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import {
   editChanges,
   editRequest,
@@ -20,6 +21,7 @@ import {
 } from "@tokuly/core/notes/rules";
 import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { Heading } from "#/components/ui/block";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -197,12 +199,10 @@ export function NoteAnalyticsPanel({ noteId }: { noteId: string }) {
   const highest = Math.max(1, ...hours.map((hour) => Number(hour.count)));
   return (
     <section className="mt-4" data-testid="note-analytics">
-      <h3 className="text-sm font-black text-ink-soft">{t("stats.byHour")}</h3>
+      <Heading level={4}>{t("stats.byHour")}</Heading>
       <p className="text-sm text-ink-soft">
         {t("stats.engagementRate", {
-          rate: (data.engagementRate * 100).toLocaleString(i18n.language, {
-            maximumFractionDigits: 1,
-          }),
+          rate: formatNumber(i18n.language, data.engagementRate * 100, { decimals: 1 }),
         })}
       </p>
       {hours.length === 0 ? (

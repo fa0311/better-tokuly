@@ -5,6 +5,7 @@ import { realmojiGlyph } from "@tokuly/core/moments";
 import { X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Heading } from "#/components/block";
 import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -53,9 +54,7 @@ export function MomentReactionsSheet({
       <View className="-mx-2 flex-shrink" style={{ height: height * 0.68 }}>
         <View className="flex-row items-center justify-between px-5 pb-2">
           <View>
-            <Text accessibilityRole="header" className="text-lg font-black text-ink">
-              {t("reactions.title")}
-            </Text>
+            <Heading>{t("reactions.title")}</Heading>
             <Text className="text-sm text-ink-soft">
               {t("card.reactions", { count: moment.reactionCount })}
             </Text>

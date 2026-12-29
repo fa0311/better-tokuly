@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, media } from "@tokuly/api";
-import { graphemes } from "@tokuly/core/format";
+import { formatDate, graphemes } from "@tokuly/core/format";
 import { profileKeys } from "@tokuly/core/profile";
 import {
   BIO_MAX,
@@ -296,7 +296,7 @@ function ProfileForm({ me }: { me: identity.Me }) {
   );
   const bio = useStore(form.store, ({ values }) => graphemes(values.bio.trim()).length);
   const birthdateText = me.birthdate
-    ? new Date(`${me.birthdate}T00:00:00`).toLocaleDateString(i18n.language, { dateStyle: "long" })
+    ? formatDate(i18n.language, new Date(`${me.birthdate}T00:00:00`), "dateLong")
     : "";
 
   return (

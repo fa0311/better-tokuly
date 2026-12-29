@@ -6,8 +6,9 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { errorReason, identity, social } from "@tokuly/api";
+import { errorReason, identity, type social } from "@tokuly/api";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
+import { FOLLOW_LISTS, type FollowListTab, followTabs } from "@tokuly/core/friends/follow-lists";
 import { profileQuery } from "@tokuly/core/profile";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -30,16 +31,6 @@ import { FollowButton } from "./follow-button";
 import { followClient, followKeys, refreshFollows } from "./follow-data";
 import { RowsSkeleton, Tag } from "./parts";
 
-/** The four lists of someone's follows, each at its own address under `/u/<handle>/`. */
-export type FollowListTab = "followers" | "following" | "mutuals" | "known-followers";
-
-const LISTS: Record<FollowListTab, social.FollowList> = {
-  followers: social.FollowList.FOLLOWERS,
-  following: social.FollowList.FOLLOWING,
-  mutuals: social.FollowList.MUTUALS,
-  "known-followers": social.FollowList.KNOWN_FOLLOWERS,
-};
-
 const ROUTES = {
   followers: "/u/$handle/followers",
   following: "/u/$handle/following",
@@ -56,10 +47,7 @@ export function FollowListsScreen({ handle, tab }: { handle: string; tab: Follow
   const profile = useQuery(profileQuery(profileClient, handle));
   const user = profile.data?.profile?.user;
   const isSelf = profile.data?.profile?.relationship === identity.Relationship.SELF;
-  // "Followed by people you follow" says nothing about your own account.
-  const tabs = (Object.keys(LISTS) as FollowListTab[]).filter(
-    (candidate) => !(isSelf && candidate === "known-followers"),
-  );
+  const tabs = followTabs(isSelf);
 
   return (
     <Page title={nameOf({ user }) || `@${handle}`} back={{ fallback: `/u/${handle}` }}>
@@ -92,13 +80,13 @@ function FollowList({
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState("");
   const [query] = useDebounce(filter.trim(), 300);
-  const key = followKeys.list(userId, LISTS[tab], query);
+  const key = followKeys.list(userId, FOLLOW_LISTS[tab], query);
   const list = useInfiniteQuery({
     queryKey: key,
     queryFn: ({ pageParam }) =>
       followClient().listFollows({
         userId,
-        list: LISTS[tab],
+        list: FOLLOW_LISTS[tab],
         query,
         page: { limit: 30, cursor: pageParam },
       }),

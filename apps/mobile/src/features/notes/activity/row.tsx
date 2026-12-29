@@ -1,11 +1,13 @@
 import { feed, toMillis } from "@tokuly/api";
 import { dayLabel, kindEmoji } from "@tokuly/core/feed";
-import { groupByDay } from "@tokuly/core/format";
+import { formatDate, groupByDay } from "@tokuly/core/format";
 import { Image } from "expo-image";
-import { ChevronRight, Globe, Lock, UsersRound } from "lucide-react-native";
+import { Globe, Lock, UsersRound } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
+import { Row } from "#/components/page";
 import { openPath } from "#/features/history/open";
 import { mediaUrl } from "#/lib/config";
 import { useTheme } from "#/lib/theme";
@@ -57,24 +59,18 @@ export function ActivityRow({
   const hidden = activity.hiddenFromOthers;
   const AudienceIcon = hidden ? Lock : audience.Icon;
   return (
-    <View
-      testID={`activity-${activity.id}`}
-      className="flex-row items-center gap-1 rounded-2xl bg-surface pr-1"
-    >
-      <Pressable
-        accessibilityRole={activity.path ? "link" : undefined}
-        disabled={!activity.path}
-        onPress={() => openPath(activity.path)}
-        className="min-w-0 flex-1 flex-row items-center gap-3 rounded-2xl px-3 py-2.5"
-      >
-        <ActivityThumb activity={activity} />
-        <View className="min-w-0 flex-1">
-          <Text numberOfLines={2} className="text-[15px] font-bold leading-snug text-ink">
-            {activity.summary}
-          </Text>
+    <View className="overflow-hidden rounded-2xl bg-surface">
+      <Row
+        testID={`activity-${activity.id}`}
+        onPress={activity.path ? () => openPath(activity.path) : undefined}
+        leads={Boolean(activity.path)}
+        leading={<ActivityThumb activity={activity} />}
+        title={activity.summary}
+        twoLines
+        below={
           <View className="mt-0.5 flex-row items-center gap-1.5">
             <Text className="text-xs font-bold text-ink-faint">
-              {when.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}
+              {formatDate(i18n.language, when, "time")}
               {" · "}
               {activity.kindLabel}
             </Text>
@@ -87,10 +83,10 @@ export function ActivityRow({
               </View>
             )}
           </View>
-        </View>
-        {activity.path ? <ChevronRight size={18} color={colors["ink-faint"]} /> : null}
-      </Pressable>
-      {trailing}
+        }
+      >
+        {trailing}
+      </Row>
     </View>
   );
 }
@@ -113,10 +109,12 @@ export function activityRows(activities: readonly feed.Activity[]): ActivityList
 export function ActivityDayLabel({ day }: { day: Date | undefined }) {
   const { t, i18n } = useTranslation("notes");
   return (
-    <Text accessibilityRole="header" className="px-1 pt-2.5 text-sm font-black text-ink-soft">
-      {day
-        ? dayLabel(day, i18n.language, { today: t("days.today"), yesterday: t("days.yesterday") })
-        : ""}
-    </Text>
+    <View className="px-1 pt-2.5">
+      <Heading level={4}>
+        {day
+          ? dayLabel(day, i18n.language, { today: t("days.today"), yesterday: t("days.yesterday") })
+          : ""}
+      </Heading>
+    </View>
   );
 }

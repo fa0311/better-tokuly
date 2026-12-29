@@ -1,3 +1,4 @@
+import { formatNumber } from "@tokuly/core/format";
 import { Dialog } from "#/components/ui/dialog";
 import { useEngagement } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
@@ -41,7 +42,7 @@ export function CommentsSheet({ open: asked, onOpenChange, ...thread }: Comments
               className="ml-2 text-base font-bold text-ink-soft tabular-nums"
               data-testid="comment-count"
             >
-              {t("count", { count, formatted: count.toLocaleString(i18n.language) })}
+              {t("count", { count, formatted: formatNumber(i18n.language, count) })}
             </span>
           )}
         </>

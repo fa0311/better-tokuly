@@ -170,6 +170,8 @@
  * A server that does not answer is no answer (#3050): the signed-in layout says so with `NotRead` where it cannot tell
  * who is there, and that cannot wait for code from the same server. It adds 2.0 kB to 227.3 kB; it is at 229.3 kB,
  * and the budget is 233 kB, about 1.5 % above.
+ * Main had grown to 1161.8 kB on the heaviest route (`/me`), 0.2 kB under its budget; the icons and rules its cards
+ * drew from now have files of their own in `packages/core` (#3205), 0.5 kB. The budget is 1178 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

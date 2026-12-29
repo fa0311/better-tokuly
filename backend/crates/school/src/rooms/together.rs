@@ -62,6 +62,7 @@ impl TogetherSource for School {
                 id: room.id,
                 title: room.title.clone(),
                 emoji: String::new(),
+                group: room.group_id,
                 path: path(room.id),
                 people,
                 count: seen.member_count,

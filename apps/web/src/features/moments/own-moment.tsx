@@ -6,6 +6,7 @@ import { latenessText, removeMoment } from "@tokuly/core/moments";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { EmojiText } from "#/features/emoji";
@@ -37,7 +38,7 @@ export function OwnMoment({ moment }: { moment: moments.Moment }) {
       data-phase="posted"
     >
       <div className="mb-3 flex items-center gap-2">
-        <h2 className="flex-1 text-lg font-black">{t("today.postedTitle")}</h2>
+        <Heading className="flex-1">{t("today.postedTitle")}</Heading>
         <span className="rounded-full bg-lime px-2 py-0.5 text-[11px] font-black text-[#17122b]">
           {latenessText(i18n, moment.lateSeconds)}
         </span>

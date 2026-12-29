@@ -1,6 +1,6 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { ConnectError, media } from "@tokuly/api";
-import { AssetFailedError } from "../errors";
+import { ConnectError, errorReason, media } from "@tokuly/api";
+import { AssetFailedError, TransferError } from "../errors";
 import { type ClientSource, retryDelay, shouldRetry } from "../query";
 import { learnRecordingLimit } from "./limits";
 
@@ -29,20 +29,133 @@ export interface UploadRequest {
   look?: MessageInitShape<typeof media.VideoLookSchema>;
 }
 
+/**
+ * How far the upload of one file came. Whoever keeps it (with the message or the post the file belongs
+ * to) can go on from here after the connection broke, or after the app was closed.
+ */
+export interface HeldUpload {
+  uploadId?: string;
+  assetId?: string;
+  /** A single-request upload: where the bytes go, and the headers its signature covers. */
+  putUrl?: string;
+  putHeaders?: Record<string, string>;
+  /** A multipart upload: every part is `partSize` bytes but the last. */
+  partSize?: number;
+  partCount?: number;
+  /** The single PUT went through. */
+  sent?: boolean;
+  /** CompleteUpload went through: the asset exists and is (being) processed. */
+  completed?: boolean;
+}
+
 export interface UploadOptions {
   /** 0..1 as bytes reach the object store. */
   onProgress?(fraction: number): void;
   signal?: AbortSignal;
 }
 
+export interface ContinueOptions extends UploadOptions {
+  /** Called with every change worth keeping: it began, its bytes are in, it is complete. */
+  save(held: HeldUpload): void;
+  /** Parts on their way at the same time, each in memory meanwhile. */
+  parallel?: number;
+}
+
 /** Parts uploaded at the same time for multipart uploads. */
 const PARALLEL_PARTS = 3;
 
+/** The server discarded the upload (it expired, or never finished in time), or a presigned URL of it expired. */
+const isGone = (error: unknown): boolean =>
+  ["UPLOAD_NOT_FOUND", "UPLOAD_NOT_ACTIVE"].includes(errorReason(error) ?? "") ||
+  (error instanceof TransferError && error.status === 403);
+
 /**
- * Uploads `body` straight to object storage and returns the created asset.
- * Small files go up in one request; large ones in parallel parts. The asset
- * usually still needs processing afterwards: see `processed`.
+ * Uploads `body` straight to object storage, going on from `held`, and returns the asset. Small files go
+ * up in one request, which is sent again as a whole; of a large one only the parts the store does not
+ * hold yet are sent. What fails is kept as it is, for the next try. An upload the server gave up
+ * meanwhile starts over, once. The asset usually still needs processing afterwards: see `processed`.
  */
+export async function continueUpload<B extends Bytes<B>>(
+  client: MediaClient,
+  request: UploadRequest,
+  body: B,
+  put: PutBytes<B>,
+  held: HeldUpload,
+  options: ContinueOptions,
+): Promise<media.Asset> {
+  try {
+    return await goOn(client, request, body, put, held, options);
+  } catch (error) {
+    if (!isGone(error)) throw error;
+    options.save({});
+    return goOn(client, request, body, put, {}, options);
+  }
+}
+
+async function goOn<B extends Bytes<B>>(
+  client: MediaClient,
+  request: UploadRequest,
+  body: B,
+  put: PutBytes<B>,
+  start: HeldUpload,
+  options: ContinueOptions,
+): Promise<media.Asset> {
+  const { signal, onProgress, save } = options;
+  let held = start;
+  const keep = (change: HeldUpload) => {
+    held = { ...held, ...change };
+    save(held);
+  };
+  signal?.throwIfAborted();
+  if (!held.uploadId) {
+    const created = await client().createUpload(
+      { ...request, sizeBytes: BigInt(body.size) },
+      { signal },
+    );
+    learnRecordingLimit(request.purpose, created.maxDurationSeconds);
+    keep({
+      uploadId: created.uploadId,
+      assetId: created.assetId,
+      putUrl: created.putUrl || undefined,
+      putHeaders: created.putUrl ? created.putHeaders : undefined,
+      partSize: Number(created.partSizeBytes),
+      partCount: created.partCount,
+    });
+  }
+  const { uploadId = "", assetId = "", putUrl } = held;
+  if (held.completed) {
+    const { asset } = await client().getAsset({ assetId }, { signal });
+    onProgress?.(1);
+    return known(asset);
+  }
+  if (!putUrl) await putParts(client, body, held, put, options);
+  else if (!held.sent) {
+    await put(putUrl, body, held.putHeaders ?? {}, (loaded) =>
+      onProgress?.(loaded / Math.max(1, body.size)),
+    );
+    keep({ sent: true });
+  }
+  const { asset } = await client().completeUpload({ uploadId }, { signal });
+  keep({ completed: true });
+  onProgress?.(1);
+  return known(asset);
+}
+
+function known(asset: media.Asset | undefined): media.Asset {
+  if (!asset) throw new AssetFailedError("PROCESSING_FAILED");
+  return asset;
+}
+
+/** Takes an upload that is not gone on with off the server; one that is complete stays. */
+export function abandonUpload(client: MediaClient, held: HeldUpload | undefined): void {
+  const { uploadId, completed } = held ?? {};
+  if (!uploadId || completed) return;
+  void client()
+    .abortUpload({ uploadId })
+    .catch(() => {});
+}
+
+/** `continueUpload` for a file that nothing goes on with: one that ends half-way is taken off the server. */
 export async function uploadBytes<B extends Bytes<B>>(
   client: MediaClient,
   request: UploadRequest,
@@ -50,65 +163,67 @@ export async function uploadBytes<B extends Bytes<B>>(
   put: PutBytes<B>,
   options: UploadOptions = {},
 ): Promise<media.Asset> {
-  const { signal } = options;
-  const created = await client().createUpload(
-    { ...request, sizeBytes: BigInt(body.size) },
-    { signal },
-  );
-  learnRecordingLimit(request.purpose, created.maxDurationSeconds);
+  let held: HeldUpload = {};
+  const save = (now: HeldUpload) => {
+    held = now;
+  };
   try {
-    if (created.putUrl) {
-      await put(created.putUrl, body, created.putHeaders, (loaded) =>
-        options.onProgress?.(loaded / body.size),
-      );
-    } else {
-      await putParts(client, body, created, put, options);
-    }
-    const completed = await client().completeUpload({ uploadId: created.uploadId }, { signal });
-    options.onProgress?.(1);
-    return completed.asset!;
+    return await continueUpload(client, request, body, put, held, { ...options, save });
   } catch (error) {
-    // Do not leave a half-finished upload behind.
-    void client()
-      .abortUpload({ uploadId: created.uploadId })
-      .catch(() => {});
+    abandonUpload(client, held);
     throw error;
   }
 }
 
+/** Sends the parts the store does not hold yet. */
 async function putParts<B extends Bytes<B>>(
   client: MediaClient,
   body: B,
-  created: media.CreateUploadResponse,
+  { uploadId = "", partSize = 0, partCount = 0 }: HeldUpload,
   put: PutBytes<B>,
-  options: UploadOptions,
+  { onProgress, signal, parallel = PARALLEL_PARTS }: ContinueOptions,
 ): Promise<void> {
-  const partSize = Number(created.partSizeBytes);
-  const loaded = new Array<number>(created.partCount).fill(0);
+  const ask = (partNumbers: number[]) =>
+    client().getUploadParts({ uploadId, partNumbers }, { signal });
+  const rangeOf = (part: number) =>
+    [(part - 1) * partSize, Math.min(body.size, part * partSize)] as const;
+  const stored = new Set((await ask([])).completedPartNumbers);
+  const parts = Array.from({ length: partCount }, (_, index) => index + 1);
+  const loaded = parts.map((part) => {
+    const [start, end] = rangeOf(part);
+    return stored.has(part) ? end - start : 0;
+  });
   const report = () =>
-    options.onProgress?.(loaded.reduce((sum, bytes) => sum + bytes, 0) / body.size);
-  let next = 1;
+    onProgress?.(loaded.reduce((sum, bytes) => sum + bytes, 0) / Math.max(1, body.size));
+  if (stored.size > 0) report();
+  const missing = parts.filter((part) => !stored.has(part));
+  let failed = false;
 
   const worker = async () => {
-    while (next <= created.partCount) {
-      const partNumber = next++;
-      const { parts } = await client().getUploadParts(
-        { uploadId: created.uploadId, partNumbers: [partNumber] },
-        { signal: options.signal },
-      );
-      const url = parts[0]?.putUrl;
-      if (!url) throw new Error(`no upload URL for part ${partNumber}`);
-      const start = (partNumber - 1) * partSize;
-      const chunk = body.slice(start, Math.min(body.size, start + partSize));
-      await put(url, chunk, {}, (bytes) => {
-        loaded[partNumber - 1] = bytes;
+    for (let part = missing.shift(); part !== undefined && !failed; part = missing.shift()) {
+      signal?.throwIfAborted();
+      const url = (await ask([part])).parts[0]?.putUrl;
+      if (!url) throw new Error(`no upload URL for part ${part}`);
+      const [start, end] = rangeOf(part);
+      const at = part - 1;
+      await put(url, body.slice(start, end), {}, (bytes) => {
+        loaded[at] = bytes;
         report();
       });
-      loaded[partNumber - 1] = chunk.size;
+      loaded[at] = end - start;
       report();
     }
   };
-  await Promise.all(Array.from({ length: Math.min(PARALLEL_PARTS, created.partCount) }, worker));
+  // What is on its way when one part fails still arrives, and need not be sent again.
+  const ends = await Promise.allSettled(
+    Array.from({ length: Math.min(parallel, missing.length) }, () =>
+      worker().catch((error: unknown) => {
+        failed = true;
+        throw error;
+      }),
+    ),
+  );
+  for (const end of ends) if (end.status === "rejected") throw end.reason;
 }
 
 /** Resolves after `ms`, or as soon as `signal` ends the wait. */

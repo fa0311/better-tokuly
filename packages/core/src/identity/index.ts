@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import type { i18n as I18n } from "i18next";
 
 export { type PersonRole, ROLE_TONE } from "./roles";
 
@@ -141,3 +142,13 @@ export function faceTint(seed: string, count: number): number {
   for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   return hash % count;
 }
+
+/** Somebody's name as plain text, in the app's words for a deleted account; empty for nobody. */
+export function nameText(i18n: I18n, identity: Identity | undefined): string {
+  if (!identity) return "";
+  return identity.deleted ? i18n.t("identity.deleted", { ns: "common" }) : identity.name;
+}
+
+/** `@handle` as plain text; empty for a deleted account or one without a handle. */
+export const handleText = (identity: Identity | undefined): string =>
+  identity && !identity.deleted && identity.handle ? `@${identity.handle}` : "";

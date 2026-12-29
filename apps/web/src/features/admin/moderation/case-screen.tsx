@@ -7,6 +7,7 @@ import { ExternalLink, Hand, RotateCcw, ShieldAlert, UserMinus, UserPlus } from 
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Fact, Facts } from "#/components/ui/facts";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -21,7 +22,7 @@ import { moderationClient } from "../api";
 import { formatDateTime } from "../format";
 import { categoryKey } from "../labels";
 import { ActionDialog } from "../ui/action-dialog";
-import { ConsolePage, Fact, Section } from "../ui/console-page";
+import { ConsolePage, Section } from "../ui/console-page";
 import { CopyableId } from "../ui/copy";
 import { useIsExtraWide } from "../ui/hooks";
 import { ToneChip } from "../ui/tone";
@@ -304,7 +305,7 @@ function ChatInstructions({ instructions }: { instructions: admin.CaseChatInstru
           {instructions.text}
         </p>
       </div>
-      <dl className="divide-y divide-line border-t-2 border-line">
+      <Facts className="px-4 py-1 border-t-2 border-line">
         <Fact label={t("moderation.chatInstructions.changedBy")}>
           <UserCell
             user={instructions.changedBy}
@@ -314,7 +315,7 @@ function ChatInstructions({ instructions }: { instructions: admin.CaseChatInstru
         <Fact label={t("moderation.chatInstructions.changedAt")}>
           {formatDateTime(instructions.changedAt)}
         </Fact>
-      </dl>
+      </Facts>
     </Section>
   );
 }
@@ -382,7 +383,7 @@ function SubjectCard({
           </p>
         )}
       </div>
-      <dl className="divide-y divide-line border-t-2 border-line">
+      <Facts className="px-4 py-1 border-t-2 border-line">
         <Fact label={t("moderation.case.subjectId")}>
           {moderationCase.subject?.id ? (
             <CopyableId value={moderationCase.subject.id} />
@@ -422,7 +423,7 @@ function SubjectCard({
             {formatDateTime(moderationCase.lastReportedAt)}
           </Fact>
         )}
-      </dl>
+      </Facts>
     </Section>
   );
 }
@@ -534,7 +535,7 @@ function ResolutionCard({
   });
   return (
     <Section title={t("moderation.resolution.title")}>
-      <dl className="divide-y divide-line">
+      <Facts className="px-4 py-1">
         <Fact label={t("moderation.resolution.outcome")}>
           <CaseStateChip moderationCase={moderationCase} />
         </Fact>
@@ -548,7 +549,7 @@ function ResolutionCard({
           </Fact>
         )}
         {moderationCase.resolutionReason && (
-          <Fact label={t("common.reasonShort")}>
+          <Fact stack label={t("common.reasonShort")}>
             <span className="whitespace-pre-wrap">{moderationCase.resolutionReason}</span>
           </Fact>
         )}
@@ -558,7 +559,7 @@ function ResolutionCard({
         <Fact label={t("moderation.resolution.at")}>
           {formatDateTime(moderationCase.resolvedAt)}
         </Fact>
-      </dl>
+      </Facts>
       {ended && (
         <p className="border-t-2 border-line p-4 text-xs text-ink-soft" data-testid="case-ended">
           {t("errors:CASE_ACCOUNT_DELETED")}

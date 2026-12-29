@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { formatNumber } from "@tokuly/core/format";
 import { peopleNamed } from "@tokuly/core/friends";
 import { fromTagQuery, isTagQuery, SORTS, type Sort, toTagQuery } from "@tokuly/core/search";
 import { Hash } from "lucide-react-native";
@@ -27,7 +28,7 @@ export function Filters({
   total: number | undefined;
   onChange(next: Narrowed): void;
 }) {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   const { colors } = useTheme();
   const tagsOnly = isTagQuery(asked.query);
   const { query, sort, owner } = asked;
@@ -57,7 +58,7 @@ export function Filters({
         {owner && <OwnerChip owner={owner} onClear={() => onChange({ query, sort })} />}
         {total !== undefined && total > 0 && (
           <Text testID="search-total" className="ml-auto text-xs font-bold text-ink-soft">
-            {t("results.total", { count: total, formatted: total.toLocaleString() })}
+            {t("results.total", { count: total, formatted: formatNumber(i18n.language, total) })}
           </Text>
         )}
       </View>

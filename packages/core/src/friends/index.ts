@@ -6,7 +6,7 @@
  * and who a people picker offers.
  */
 
-export { CIRCLE_COLORS, circleBg, circleChoice, customCirclesQuery } from "./circles";
+export { CIRCLE_COLORS, circleBg, circleChoice, circlesQuery, customCirclesQuery } from "./circles";
 export {
   CONTACT_CALLS,
   CONTACTS_PER_CALL,
@@ -15,10 +15,18 @@ export {
   contactEmails,
   contactsKey,
 } from "./contacts";
-export { findPeople, friendListView, idsAfterPick, peopleNamed, peopleQuery } from "./find";
+export {
+  findPeople,
+  friendListView,
+  idsAfterPick,
+  mentionable,
+  peopleNamed,
+  peopleQuery,
+} from "./find";
 export {
   FOLLOW_CARD,
   FOLLOW_MUTES,
+  followSummaryQuery,
   isCloseFriends,
   refreshFollows,
   summaryFromProfile,
@@ -40,7 +48,7 @@ export {
   peoplePages,
   pickedAfter,
 } from "./picker";
-export { followRequestCount, friendQueries } from "./queries";
+export { accountLocked, followRequestCount, followSettings, friendQueries } from "./queries";
 export { friendRequestRefused } from "./reach";
 export { mutualFriendsOf, requestNote } from "./requests";
 export { scannedFriendPath } from "./scan";

@@ -5,13 +5,15 @@ import { NEWS_ANSWERS } from "@tokuly/core/news/answers";
 import { Flame, Heart, RotateCcw, ThumbsDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
+import { Row, Section } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
-import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -67,12 +69,7 @@ export function InterestsScreen() {
             empty={t("interests.likedEmpty")}
           >
             {interests.map((interest) => (
-              <ScoreRow
-                key={interest.tag}
-                tag={interest.tag}
-                score={interest.score}
-                tone="bg-lime"
-              />
+              <ScoreRow key={interest.tag} tag={interest.tag} score={interest.score} tone="lime" />
             ))}
           </Group>
           <Group
@@ -85,16 +82,15 @@ export function InterestsScreen() {
                 key={interest.tag}
                 tag={interest.tag}
                 score={interest.score}
-                tone="bg-coral"
+                tone="danger"
               />
             ))}
           </Group>
           {popular.length > 0 && (
             <section aria-label={t("interests.popular")}>
-              <h2 className="mb-2 flex items-center gap-2 px-1 text-lg font-black">
-                <Flame className="size-5 text-coral" />
+              <Heading icon={<Flame className="text-coral" />} className="mb-2">
                 {t("interests.popular")}
-              </h2>
+              </Heading>
               <ul className="flex flex-wrap gap-2">
                 {popular.map((entry) => (
                   <li key={entry.tag} className="max-w-full">
@@ -115,7 +111,7 @@ export function InterestsScreen() {
           )}
           {signedIn && <TrainingConsent />}
           <section className="rounded-card bg-surface p-4">
-            <h2 className="font-black">{t("interests.resetTitle")}</h2>
+            <Heading level={3}>{t("interests.resetTitle")}</Heading>
             <p className="mt-0.5 mb-3 text-sm leading-relaxed text-ink-soft">
               {t("interests.resetLead")}
             </p>
@@ -191,44 +187,36 @@ function Group({
 }) {
   return (
     <section aria-label={title}>
-      <h2 className="mb-2 flex items-center gap-2 px-1 text-lg font-black">
-        {icon}
+      <Heading icon={icon} className="mb-2 px-1">
         {title}
-      </h2>
+      </Heading>
       {children.length === 0 ? (
         <p className="px-1 text-sm leading-relaxed text-ink-soft">{empty}</p>
       ) : (
-        <ul className="flex flex-col gap-1.5">{children}</ul>
+        <Section as="ul">{children}</Section>
       )}
     </section>
   );
 }
 
 /** A tag with a bar for how strongly the reader leans towards (or away from) it. */
-function ScoreRow({ tag, score, tone }: { tag: string; score: number; tone: string }) {
+function ScoreRow({ tag, score, tone }: { tag: string; score: number; tone: "lime" | "danger" }) {
   const { t } = useTranslation("news");
   const share = interestShare(score);
   return (
     <li>
-      <Link
-        to="/news"
-        search={{ tag }}
-        className="flex items-center gap-3 rounded-2xl border-2 border-line bg-surface px-3 py-2.5 transition-colors hover:border-ink-faint"
-      >
-        <span className="w-2/5 min-w-0 shrink-0 truncate font-bold">#{tag}</span>
-        <span
-          className="h-3 min-w-0 flex-1 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-          aria-hidden
-        >
-          <span
-            className={cn("block h-full rounded-full", tone)}
-            style={{ width: `${Math.max(6, share * 100)}%` }}
+      <Row
+        link={{ to: "/news", search: { tag } }}
+        title={`#${tag}`}
+        below={
+          <ProgressBar
+            className="mt-1.5"
+            tone={tone}
+            label={t("interests.strength", { percent: Math.round(share * 100) })}
+            value={Math.max(0.06, share)}
           />
-        </span>
-        <span className="sr-only">
-          {t("interests.strength", { percent: Math.round(share * 100) })}
-        </span>
-      </Link>
+        }
+      />
     </li>
   );
 }

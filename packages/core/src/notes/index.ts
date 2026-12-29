@@ -80,7 +80,7 @@ export {
   antennaSummary,
   CHANNELS_EMPTY,
   linkText,
-  noteAge,
+  NO_PUBLIC_LISTS_EMOJI,
   PROFILE_NOTES,
   type ProfileNotesTab,
   shareTargetKey,

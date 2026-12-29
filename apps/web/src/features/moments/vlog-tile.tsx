@@ -3,6 +3,7 @@ import type { moments } from "@tokuly/api";
 import { type VlogHour, vlogHourLabel, vlogTime } from "@tokuly/core/moments";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { EmojiText } from "#/features/emoji";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
@@ -12,7 +13,9 @@ export function Hour({ hour, today }: { hour: VlogHour; today?: string }) {
   const { i18n } = useTranslation("moments");
   return (
     <section data-testid="vlog-hour">
-      <h2 className="mb-2 text-sm font-black text-ink-soft">{vlogHourLabel(i18n, hour, today)}</h2>
+      <Heading level={4} className="mb-2">
+        {vlogHourLabel(i18n, hour, today)}
+      </Heading>
       <ul className={TILES}>
         {hour.vlogs.map((vlog) => (
           <li key={vlog.id}>

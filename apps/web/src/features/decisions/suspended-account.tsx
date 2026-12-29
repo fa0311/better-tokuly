@@ -6,6 +6,7 @@ import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Section } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 import { decisionClient } from "./api";
 import { DecisionRow } from "./decision-row";
@@ -41,21 +42,14 @@ export function SuspendedAccount({ appealToken, onBack }: { appealToken: string;
           <p className="text-sm leading-relaxed">{t("suspended.none")}</p>
         )}
         {others.length > 0 && (
-          <section aria-label={t("suspended.others")} className="flex flex-col gap-2">
-            <h2 className="text-sm font-black">{t("suspended.others")}</h2>
-            <ul className="divide-y divide-line overflow-hidden rounded-card border-2 border-line">
+          <section className="flex flex-col gap-2">
+            <Section as="ul" title={t("suspended.others")}>
               {others.map((decision) => (
                 <li key={decision.id}>
-                  <button
-                    type="button"
-                    className="block w-full hover:bg-surface-2"
-                    onClick={() => setOpenId(decision.id)}
-                  >
-                    <DecisionRow decision={decision} />
-                  </button>
+                  <DecisionRow decision={decision} onClick={() => setOpenId(decision.id)} />
                 </li>
               ))}
-            </ul>
+            </Section>
             <LoadMore query={list} />
           </section>
         )}

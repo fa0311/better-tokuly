@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
 import { submitPost } from "#/features/media/posts";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { CreateShortScreen } from "../create-screen";
 
@@ -165,6 +166,20 @@ describe("CreateShortScreen", () => {
     expect(await screen.findByTestId("short-video")).toHaveTextContent(/クリップ「神プレイ」/);
     await fireEvent.press(screen.getByText("動画をえらびなおす"));
     expect(await screen.findByTestId("short-from-clip")).toBeOnTheScreen();
+  });
+
+  it("does not take a video wider than a short may be, and says so", async () => {
+    account();
+    const wide = { kind: "video" as const, name: "v.mp4", contentType: "video/mp4", duration: 12 };
+    jest.mocked(pickFromLibrary).mockResolvedValue({
+      media: [{ uri: "file:///v.mp4", ...wide, width: 2560, height: 1080 }],
+    });
+    await open();
+    await fireEvent.press(await screen.findByTestId("short-pick"));
+    await waitFor(() =>
+      expect(said).toHaveBeenCalledWith("横に長すぎるよ。たて動画 (16:9まで) をえらんでね"),
+    );
+    expect(screen.getByTestId("short-pick")).toBeOnTheScreen();
   });
 
   it("posts a moment of the video as the cover", async () => {
