@@ -84,6 +84,11 @@ export function forAdults(error: unknown): boolean {
   return errorReason(error) === "ADULTS_ONLY";
 }
 
+/** Whether a video is there for this viewer, but not yet: its upload is still being processed. */
+export function beingPrepared(error: unknown): boolean {
+  return errorReason(error) === "VIDEO_PROCESSING";
+}
+
 /**
  * Whether a read failed because the thing is not there for this viewer: gone, or not theirs to
  * see (the server does not always tell the two apart). Such a read shows the screen's "not

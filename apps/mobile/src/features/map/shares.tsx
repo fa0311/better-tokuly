@@ -15,7 +15,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
-import { NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { canCopy, copyAndSay, copyText } from "#/lib/clipboard";
 import { webLink } from "#/lib/config";
@@ -23,7 +23,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { locationClient, useLiveShares } from "./data";
-import { PanelEmpty, PanelLoading, PanelSection } from "./panel-parts";
+import { PanelLoading, PanelSection } from "./panel-parts";
 import { useSharingState } from "./sharing";
 
 /** The link on the server this app talks to (the server names its own public address). */
@@ -125,7 +125,12 @@ export function SharesPanel({ now }: { now: number }) {
         {notRead(shares) ? (
           <NotRead compact query={shares} namespace="map" loading={<PanelLoading />} />
         ) : running.length === 0 ? (
-          <PanelEmpty emoji="🔗" title={t("shares.emptyTitle")} body={t("shares.emptyBody")} />
+          <EmptyState
+            compact
+            emoji="🔗"
+            title={t("shares.emptyTitle")}
+            body={t("shares.emptyBody")}
+          />
         ) : (
           running.map((share) => (
             <View

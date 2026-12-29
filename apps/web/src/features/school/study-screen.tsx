@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { school } from "@tokuly/api";
 import {
   dayLabel,
+  STATS_PERIODS,
   schoolQueries,
   studyTime,
   subjectShare,
@@ -159,18 +159,13 @@ function StudyStreak() {
   );
 }
 
-type PeriodTab = "day" | "week" | "month";
-const PERIODS: Record<PeriodTab, school.StatsPeriod> = {
-  day: school.StatsPeriod.DAY,
-  week: school.StatsPeriod.WEEK,
-  month: school.StatsPeriod.MONTH,
-};
+type PeriodTab = keyof typeof STATS_PERIODS;
 
 /** Study time of today, this week or this month: the total, each day as a bar, each subject's share. */
 function Summary() {
   const { t, i18n } = useTranslation("school");
   const [tab, setTab] = useState<PeriodTab>("week");
-  const summary = useQuery(schoolQueries.summary(studyClient, PERIODS[tab]));
+  const summary = useQuery(schoolQueries.summary(studyClient, STATS_PERIODS[tab]));
   const { data } = summary;
   const difference = data ? data.totalSeconds - data.previousTotalSeconds : 0;
   const today = useAccountToday();

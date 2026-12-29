@@ -1,9 +1,11 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { geo, search } from "@tokuly/api";
-import { searchKeys, searchQueries } from "@tokuly/core/search";
+import { recentSearches, searchKeys, searchQueries } from "@tokuly/core/search";
+import { SEARCH_ANSWERS } from "@tokuly/core/search/answers";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
+import { say } from "#/lib/say";
 
 export const searchClient = () => api().service(search.SearchService);
 /** The places around where the map looks (`SearchPlaces`). */
@@ -59,45 +61,23 @@ export function refreshRecentSearches(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: searchKeys.recent });
 }
 
-type RecentData = Awaited<ReturnType<ReturnType<typeof searchClient>["listRecentSearches"]>>;
-
-/** Forget one search, forget all of them, pause or resume the history: each shows at once and rolls back on failure. */
+/** Forgets one search, forgets them all, pauses or resumes the history (`recentSearches`), and says it. */
 export function useHistoryActions() {
   const queryClient = useQueryClient();
-  const patch = async (update: (data: RecentData) => RecentData) => {
-    await queryClient.cancelQueries({ queryKey: searchKeys.recent });
-    const before = queryClient.getQueryData<RecentData>(searchKeys.recent);
-    if (before) queryClient.setQueryData<RecentData>(searchKeys.recent, update(before));
-    return { before };
+  const recent = () => recentSearches(queryClient, searchClient());
+  const onError = (error: unknown) => void toast.error(errorMessage(error));
+  return {
+    forget: useMutation({ mutationFn: (id: string) => recent().forget(id), onError }),
+    clear: useMutation({
+      mutationFn: () => recent().clear(),
+      onSuccess: () => say(SEARCH_ANSWERS, "recent.cleared"),
+      onError,
+    }),
+    setPaused: useMutation({
+      mutationFn: (paused: boolean) => recent().setPaused(paused),
+      onSuccess: (_, paused) =>
+        say(SEARCH_ANSWERS, paused ? "recent.pausedToast" : "recent.resumed"),
+      onError,
+    }),
   };
-  const rollback = (error: unknown, context: { before?: RecentData } | undefined) => {
-    if (context?.before) queryClient.setQueryData(searchKeys.recent, context.before);
-    toast.error(errorMessage(error));
-  };
-  const settle = () => {
-    // Typeahead offers recent searches too.
-    void queryClient.invalidateQueries({ queryKey: searchKeys.suggestions });
-    return queryClient.invalidateQueries({ queryKey: searchKeys.recent });
-  };
-
-  const forget = useMutation({
-    mutationFn: (id: string) => searchClient().deleteRecentSearch({ id }),
-    onMutate: (id) =>
-      patch((data) => ({ ...data, searches: data.searches.filter((item) => item.id !== id) })),
-    onError: (error, _id, context) => rollback(error, context),
-    onSettled: settle,
-  });
-  const clear = useMutation({
-    mutationFn: () => searchClient().clearRecentSearches({}),
-    onMutate: () => patch((data) => ({ ...data, searches: [] })),
-    onError: (error, _input, context) => rollback(error, context),
-    onSettled: settle,
-  });
-  const setPaused = useMutation({
-    mutationFn: (paused: boolean) => searchClient().setHistoryPaused({ paused }),
-    onMutate: (paused) => patch((data) => ({ ...data, historyPaused: paused })),
-    onError: (error, _paused, context) => rollback(error, context),
-    onSettled: settle,
-  });
-  return { forget, clear, setPaused };
 }

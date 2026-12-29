@@ -35,6 +35,7 @@ export {
   weekdayOf,
   ymd,
 } from "./dates";
+export { ASSIGNMENT_FILTERS, STATS_PERIODS } from "./filters";
 export {
   cellName,
   collides,
@@ -70,7 +71,12 @@ export {
   untilText,
   urgencyKey,
 } from "./model";
-export { type AssignmentPage, loadedAssignments, schoolQueries } from "./queries";
+export { schoolLines } from "./profile";
+export {
+  type AssignmentPage,
+  loadedAssignments,
+  schoolQueries,
+} from "./queries";
 export {
   audienceKey,
   createRoomRequest,

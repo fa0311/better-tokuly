@@ -70,3 +70,35 @@ export function unicodeTable(
   });
   return { groups, all: groups.flatMap((group) => group.emoji) };
 }
+
+/**
+ * The table of each language, read once by `load`, the client's own way to the data. A reading that failed is
+ * forgotten, so the next one who asks reads again.
+ */
+export class UnicodeTables<Language extends string> {
+  private readonly read = new Map<Language, UnicodeTable>();
+  private readonly reading = new Map<Language, Promise<UnicodeTable>>();
+
+  constructor(private readonly load: (language: Language) => Promise<UnicodeTable>) {}
+
+  /** The table, if it is there already. */
+  readonly held = (language: Language): UnicodeTable | undefined => this.read.get(language);
+
+  readonly get = (language: Language): Promise<UnicodeTable> => {
+    let pending = this.reading.get(language);
+    if (!pending) {
+      pending = this.load(language).then(
+        (table) => {
+          this.read.set(language, table);
+          return table;
+        },
+        (error: unknown) => {
+          this.reading.delete(language);
+          throw error;
+        },
+      );
+      this.reading.set(language, pending);
+    }
+    return pending;
+  };
+}

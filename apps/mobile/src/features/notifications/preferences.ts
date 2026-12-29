@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { type Api, type common, create, notify } from "@tokuly/api";
 import { inParts } from "@tokuly/core/friends";
-import { notifyKeys } from "@tokuly/core/notifications";
+import { notifyKeys, preferencesQuery } from "@tokuly/core/notifications";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -58,14 +58,7 @@ export const muteUsers = (query: QueryClient, users: common.UserSummary[]): Prom
   changeMuted(query, (service) => inParts(users, 1, ([userId]) => service.muteUser({ userId })));
 
 /** The account's notification preferences: categories, quiet hours, the pause, what pushes show. */
-export function usePreferences() {
-  return useQuery({
-    queryKey: notifyKeys.preferences,
-    queryFn: async () =>
-      (await preferencesService(api()).getPreferences({})).preferences ??
-      create(notify.PreferencesSchema),
-  });
-}
+export const usePreferences = () => useQuery(preferencesQuery(() => preferencesService(api())));
 
 /**
  * Changes are sent one after another, in the order they were made: two saves

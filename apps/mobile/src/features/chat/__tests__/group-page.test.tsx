@@ -145,6 +145,18 @@ it("shows the party and the study room that run from it, and none of another gro
   expect(router.push).toHaveBeenCalledWith("/party/abc");
 });
 
+it("shows what one started or was asked into with nobody else inside", async () => {
+  const { PARTY, STUDY } = spaces.TogetherKind;
+  const none = { people: [], groupId: "g1" };
+  const started = [
+    { ...none, kind: PARTY, id: "p1", title: "文化祭", path: "/party/abc", joined: true },
+    { ...none, kind: STUDY, id: "s1", title: "英語", path: "/school/rooms/s1", count: 0 },
+  ];
+  await show(group({ started }).service);
+  expect(await screen.findByTestId("together-party")).toHaveTextContent(/今はひとりだよ/);
+  expect(screen.getByTestId("together-study")).toHaveTextContent(/今はだれもいないよ/);
+});
+
 it.each([
   chat.ConversationKind.ANONYMOUS_GROUP,
   chat.ConversationKind.SECRET_GROUP,

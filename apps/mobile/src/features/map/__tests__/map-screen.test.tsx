@@ -486,8 +486,8 @@ describe("the happenings layer", () => {
     arrives(pin(now - 30_000));
     await map();
     await fireEvent.press(screen.getAllByTestId("happening")[0] as never);
-    expect(screen.getAllByTestId("happening-menu")).toHaveLength(1);
-    await fireEvent.press(screen.getByTestId("happening-menu"));
+    expect(screen.getAllByTestId(/^happening-.+-menu$/)).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId(/^happening-.+-menu$/));
     expect(screen.getByText("地図から外す")).toBeOnTheScreen();
   });
 

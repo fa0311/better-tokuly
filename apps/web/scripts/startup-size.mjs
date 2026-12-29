@@ -172,6 +172,8 @@
  * and the budget is 233 kB, about 1.5 % above.
  * Main had grown to 1161.8 kB on the heaviest route (`/me`), 0.2 kB under its budget; the icons and rules its cards
  * drew from now have files of their own in `packages/core` (#3205), 0.5 kB. The budget is 1178 kB, about 1.5 % above.
+ * Main had grown to 295.0 kB for the root, its whole budget; that a video is being prepared is said where a failed read is
+ * (#3050), some tens of bytes in what every page shares. The budget is 299 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

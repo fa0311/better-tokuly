@@ -1,3 +1,4 @@
+import type { emoji } from "@tokuly/api";
 import * as v from "valibot";
 import { cleanLine, cleanText, codePoints, textRule } from "../text-rules";
 
@@ -50,6 +51,42 @@ export interface EmojiPicture {
   /** What to show: a local file's address, or the emoji's current picture. */
   url?: string;
 }
+/** What the form of an emoji edits. */
+export interface EmojiDraft {
+  name: string;
+  picture: EmojiPicture;
+  category: string;
+  aliases: string[];
+  license: string;
+  sensitive: boolean;
+  adultsOnly: boolean;
+  /** Kept from other servers; the staff's to say. */
+  localOnly: boolean;
+}
+
+export const EMPTY_DRAFT: EmojiDraft = {
+  name: "",
+  picture: {},
+  category: "",
+  aliases: [],
+  license: "",
+  sensitive: false,
+  adultsOnly: false,
+  localOnly: false,
+};
+
+/** What a form starts from that changes an emoji. */
+export const draftOf = (changed: emoji.CustomEmoji, license: string): EmojiDraft => ({
+  name: changed.name,
+  picture: { url: changed.image?.url },
+  category: changed.category,
+  aliases: [...changed.aliases],
+  license,
+  sensitive: changed.sensitive,
+  adultsOnly: changed.adultsOnly,
+  localOnly: changed.localOnly,
+});
+
 export const emojiPictureRule = v.pipe(
   v.custom<EmojiPicture>(() => true),
   v.check((picture) => Boolean(picture.url), "ASSET_NOT_IMAGE"),

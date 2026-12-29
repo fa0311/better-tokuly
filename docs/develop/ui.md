@@ -191,9 +191,9 @@ channel and a community.
   screen of the app, never the web's page; the web-only pages of [`product.md`](../product.md#web-only) carry
   the mark of what leaves the app. What waits for its reader in a page is said on its row and on its group.
 - **Being together right now is one list, one card and one form**, whatever the kind of place (a room, a hangout, a
-  study room, a watch party, a group's call). ルーム lists what is open with somebody the person knows inside, one card
-  for every kind (what it is, who is in it, one button to join), with the kinds as chips; the conversations have the
-  same kinds as chips over them, and a chip leads to its cards. "はじめる" opens one form that asks what to do first
+  study room, a watch party, a group's call). ルーム lists what is open with somebody the person knows inside, and what
+  they started or were asked into, one card for every kind (what it is, who is in it, one button to join), with the kinds as chips; the conversations have the
+  same kinds as chips over them where somebody is inside, and a chip leads to its cards. "はじめる" opens one form that asks what to do first
   (話す, たまる, 勉強する, 見る) and then what that kind needs; every entry that starts one kind opens it with that kind
   chosen (`startTogether` of `features/create`). A group's call is started in the group, with one press. A new kind
   joins both lists (`TogetherSource` on the server, `TOGETHER_KINDS` and `START_IDS` of `@tokuly/core/spaces/kinds`)

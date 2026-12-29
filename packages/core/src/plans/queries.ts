@@ -4,6 +4,8 @@ import { planKeys as keys } from "./keys";
 
 type Plans = ClientSource<typeof plans.PlanService>;
 type Polls = ClientSource<typeof plans.PollService>;
+type Days = ClientSource<typeof plans.AnniversaryService>;
+type Frees = ClientSource<typeof plans.FreeService>;
 type Calendars = ClientSource<typeof plans.CalendarService>;
 
 /** How many plans a list asks for at a time. */
@@ -26,6 +28,13 @@ export interface PollPage {
   polls: plans.Poll[];
   nextCursor: string;
 }
+
+/** The lists of the caller's plans, as their tabs name them. */
+export const PLAN_FILTERS = {
+  upcoming: plans.PlanListFilter.UPCOMING,
+  invited: plans.PlanListFilter.INVITED,
+  past: plans.PlanListFilter.PAST,
+} as const;
 
 /** Query options of plans. Each app adds its hooks around them. */
 export const planQueries = {
@@ -160,5 +169,31 @@ export const planQueries = {
   calendar: (client: Calendars, month: string, zone: string) => ({
     queryKey: keys.calendar(month),
     queryFn: async () => (await client().getCalendar({ month, timeZone: zone })).entries,
+  }),
+
+  /** The caller's countdowns and the ones friends shared with them, nearest day first. */
+  countdowns: (client: Days) => ({
+    queryKey: keys.countdowns,
+    queryFn: async () =>
+      (await client().listCountdowns({ page: { limit: 100, cursor: "" } })).countdowns,
+  }),
+
+  /** The caller's "days since" counters, and couple invitations sent and received. */
+  anniversaries: (client: Days) => ({
+    queryKey: keys.anniversaries,
+    queryFn: async () => (await client().listAnniversaries({})).anniversaries,
+  }),
+
+  /** Birthdays of the friends who share theirs, next one first. */
+  birthdays: (client: Days) => ({
+    queryKey: keys.birthdays,
+    queryFn: async () => (await client().listBirthdays({})).birthdays,
+  }),
+
+  /** The friends the caller asked to be told about when they are free. */
+  freeAlerts: (client: Frees) => ({
+    queryKey: keys.freeAlerts,
+    queryFn: async () =>
+      (await client().listFreeAlerts({ page: { limit: 200, cursor: "" } })).users,
   }),
 };

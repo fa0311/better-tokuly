@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import {
+  insideWords,
   isTogetherKind,
   TOGETHER_KINDS,
   type TogetherEntry,
@@ -70,7 +71,7 @@ export function TogetherList({
             ]}
           />
           {shown.length > 0 ? (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {shown.map((entry) => (
                 <TogetherCard key={entry.place.id} entry={entry} />
               ))}
@@ -87,14 +88,11 @@ export function TogetherList({
 }
 
 /** One place, the same card for every kind: what it is, who is in it, one button to join. */
-export function TogetherCard({
-  entry: { place, kind, emoji, people, more },
-}: {
-  entry: TogetherEntry;
-}) {
+export function TogetherCard({ entry }: { entry: TogetherEntry }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
-  const name = nameOf({ user: people[0] });
+  const { place, kind, emoji, people } = entry;
+  const inside = insideWords(entry);
   const title = place.title || t(`together.kinds.${kind}`);
   return (
     <article
@@ -121,9 +119,7 @@ export function TogetherCard({
       <div className="flex items-center gap-2">
         <Faces users={people.slice(0, 3)} size="xs" />
         <p className="min-w-0 flex-1 truncate text-xs font-bold text-ink-soft">
-          {more > 0
-            ? t("together.insideMore", { name, count: more })
-            : t("together.inside", { name })}
+          {t(inside.key, { name: nameOf({ user: people[0] }), count: inside.count })}
         </p>
         <Link
           to={place.path}

@@ -20,10 +20,8 @@ export { useFilePicker } from "./file-picker";
 export {
   acceptOf,
   admits,
-  type EditTool,
   type Facing,
   kindOf,
-  type MediaKind,
   type MediaRules,
   videoLimitOf,
 } from "./rules";

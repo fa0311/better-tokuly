@@ -9,7 +9,9 @@ import {
   openItemCount,
   planDay,
   planKeys,
+  planOffers,
   planPhase,
+  planSubject,
   planTimeText,
   runsPlan,
   todayYmd,
@@ -70,7 +72,7 @@ import { CheckIn } from "./check-in";
 import { usePlan, usePlanZone } from "./data";
 import { Participants } from "./participants";
 import { Chip, PlanEmoji, PlanMissing } from "./parts";
-import { planOffers, planSubject, usePlanCommunity, usePlanRuns } from "./plan-actions";
+import { usePlanCommunity, usePlanRuns } from "./plan-actions";
 import { RsvpCard } from "./rsvp-card";
 
 /**
@@ -404,7 +406,11 @@ function LoadedPlan({
         </View>
       </Card>
 
-      <ActionTiles offers={planOffers(plan, "page", c)} about={plan.title} runs={runs} />
+      <ActionTiles
+        offers={planOffers(plan, c, { surface: "page", client: "app" })}
+        about={plan.title}
+        runs={runs}
+      />
       <RsvpCard plan={plan} community={c} />
       <CheckIn plan={plan} />
       {c ? plan.myRights?.seePeople && <Answered plan={plan} /> : <Participants plan={plan} />}

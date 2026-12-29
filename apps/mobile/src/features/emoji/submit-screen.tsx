@@ -3,7 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { emoji } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode } from "@tokuly/core/emoji";
 import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
-import { EMOJI_FIELD_OF_REASON } from "@tokuly/core/emoji/rules";
+import {
+  draftOf,
+  EMOJI_FIELD_OF_REASON,
+  EMPTY_DRAFT,
+  type EmojiDraft,
+} from "@tokuly/core/emoji/rules";
 import { type Href, router } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +24,7 @@ import { notThere } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { syncCatalog } from "./catalog";
 import { NS, useEmojiDetail, useSubmitterProfile } from "./data";
-import { EMPTY_DRAFT, type EmojiDraft, EmojiFields } from "./emoji-form";
+import { EmojiFields } from "./emoji-form";
 
 /** Leaving with something in the form asks first; `leave` goes on once it was sent. */
 function useLeaving(unsaved: boolean) {
@@ -160,15 +165,12 @@ function EditForm({ detail, current }: { detail: emoji.EmojiDetail; current: emo
   const queryClient = useQueryClient();
   const limits = useSubmitterProfile().data;
   const rejected = detail.state === emoji.EmojiState.REJECTED;
-  const [initial] = useState<EmojiDraft>(() => ({
-    name: current.name,
-    picture: { url: mediaUrl(current.image?.url) },
-    category: current.category,
-    aliases: [...current.aliases],
-    license: detail.license,
-    sensitive: current.sensitive,
-    adultsOnly: current.adultsOnly,
-  }));
+  const [initial] = useState(
+    (): EmojiDraft => ({
+      ...draftOf(current, detail.license),
+      picture: { url: mediaUrl(current.image?.url) },
+    }),
+  );
   const [uploading, setUploading] = useState(false);
   const form = useAppForm({
     defaultValues: initial,

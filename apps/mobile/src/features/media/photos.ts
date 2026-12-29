@@ -1,5 +1,11 @@
 import { media } from "@tokuly/api";
-import { chosenPeopleOnly } from "@tokuly/core/media";
+import {
+  assetState,
+  chosenPeopleOnly,
+  sentState,
+  UPLOAD_START,
+  type UploadProgress,
+} from "@tokuly/core/media";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { useEffect, useRef, useState } from "react";
 import { uploadFile } from "#/features/media/upload";
@@ -8,7 +14,6 @@ import { say } from "#/lib/say";
 import { forgetFiles, keepFile } from "#/platform/transfer";
 import { useAddMedia } from "./add-media";
 import { useRecordingLimit } from "./limits";
-import { assetState, sentState, UPLOAD_START, type UploadState } from "./upload-stage";
 
 export interface PendingPhoto {
   key: string;
@@ -27,7 +32,7 @@ export interface PendingPhoto {
   /** Nothing is made of it yet, so it is not sent (`purposes`). */
   idle?: boolean;
   /** How far the upload is, until `assetId` is set. */
-  upload: UploadState;
+  upload: UploadProgress;
   error?: unknown;
 }
 

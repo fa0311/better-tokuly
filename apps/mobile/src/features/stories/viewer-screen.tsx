@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { common, media, type moments, type notes } from "@tokuly/api";
+import { type common, media, type moments, type notes } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { compactAge } from "@tokuly/core/format";
 import { latenessText } from "@tokuly/core/moments";
@@ -14,6 +14,7 @@ import {
   postOf,
   reelStart,
   removeStory,
+  SUBJECT_OF,
   seenMarker,
   storyPosts,
   storyReply,
@@ -96,12 +97,6 @@ interface Reel {
   /** Set when the reel is a highlight: its title is shown, and its owner can edit it from here. */
   highlight?: notes.Highlight;
 }
-
-const SUBJECTS = {
-  story: common.SubjectType.STORY,
-  moment: common.SubjectType.MOMENT,
-  vlog: common.SubjectType.VLOG,
-} as const satisfies Record<DaySegment["kind"], common.SubjectType>;
 
 const isVideo = (segment: DaySegment) =>
   segment.kind === "vlog" ||
@@ -329,7 +324,7 @@ function Player({
   const segment = segments[Math.min(position.segment, segments.length - 1)];
   const story = segment?.kind === "story" ? segment.story : undefined;
   const subject = {
-    type: SUBJECTS[segment?.kind ?? "story"],
+    type: SUBJECT_OF[segment?.kind ?? "story"],
     id: segment ? postOf(segment).id : "",
   };
   const onMap = useShowOnMap(subject);

@@ -5,6 +5,8 @@ import { AFTER } from "@tokuly/core/actions";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import {
+  ARCHIVE_NOTES,
+  archiveState,
   audienceMissing,
   createStage,
   editedForm,
@@ -365,6 +367,7 @@ export function Stage({
   const onAirNext = useNextStep(AFTER.wentLive, { share: share.open });
   const endedNext = useNextStep(AFTER.liveEnded);
   const recording = stream?.archiveVideoId;
+  const recorded = stream && archiveState(stream);
   const nextStep = (
     onAir
       ? onAirNext({ post: { kind: "stream", id: summary?.shortId ?? "" } })
@@ -640,8 +643,12 @@ export function Stage({
       return (
         <View className="flex-1 items-center justify-center gap-3 px-6">
           <Text className="text-5xl">🎬</Text>
-          {stream?.studio?.archiveError && (
-            <Text className="text-center text-sm font-bold text-sun">{t("archive.failed")}</Text>
+          {recorded && recorded !== "ready" && recorded !== "none" && (
+            <Text
+              className={`text-center text-sm font-bold ${recorded === "failed" ? "text-sun" : "text-white"}`}
+            >
+              {t(ARCHIVE_NOTES[recorded])}
+            </Text>
           )}
         </View>
       );

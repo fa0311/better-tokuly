@@ -184,3 +184,11 @@ export function storyCover(story: notes.Story): common.Image | undefined {
   const first = story.items.map(itemMedia).find((attachment) => attachment !== undefined);
   return first?.video?.poster ?? first?.image;
 }
+
+/** Reads the highlights again after one was made, changed or deleted, and the archive, which says what is in one. */
+export const rereadHighlights = (queryClient: QueryClient): Promise<unknown> =>
+  Promise.all(
+    [storyKeys.everyHighlights, storyKeys.everyHighlight, storyKeys.archives].map((queryKey) =>
+      queryClient.invalidateQueries({ queryKey }),
+    ),
+  );

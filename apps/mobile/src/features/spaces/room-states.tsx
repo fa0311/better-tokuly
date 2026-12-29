@@ -9,6 +9,7 @@ import { ScrollView, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { StatTile, StatTiles } from "#/components/facts";
 import { UserFace, UserName, UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead } from "#/components/page";
@@ -65,7 +66,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
         <Text className="text-sm font-black text-brand">
           {formatWhen(toMillis(space.scheduledAt))}
         </Text>
-        <Text className="text-2xl leading-8 font-black text-ink">{space.title}</Text>
+        <Heading level={1}>{space.title}</Heading>
         {space.tags.length > 0 && (
           <Text className="text-sm font-bold text-brand">
             {space.tags.map((tag) => `#${tag}`).join("  ")}
@@ -139,21 +140,17 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
         <Text className="text-xs font-black text-ink-soft">
           {t(cancelled ? "ended.cancelledTitle" : "ended.title")}
         </Text>
-        <Text className="text-2xl leading-8 font-black text-ink">{space.title}</Text>
+        <Heading level={1}>{space.title}</Heading>
         <Text className="text-sm text-ink-soft">{t(`ended.reason.${reason}`)}</Text>
         {!cancelled && (
-          <View className="flex-row gap-2 pt-2">
-            {[
-              [t("ended.minutes"), t("ended.minutesValue", { count: minutes })],
-              [t("ended.peak"), space.peakListeners.toLocaleString()],
-              [t("ended.total"), space.totalListeners.toLocaleString()],
-            ].map(([label, value]) => (
-              <View key={label} className="flex-1 items-center rounded-2xl bg-surface-2 py-3">
-                <Text className="text-lg font-black text-ink">{value}</Text>
-                <Text className="text-[11px] font-bold text-ink-soft">{label}</Text>
-              </View>
-            ))}
-          </View>
+          <StatTiles>
+            <StatTile
+              label={t("ended.minutes")}
+              value={t("ended.minutesValue", { count: minutes })}
+            />
+            <StatTile label={t("ended.peak")} value={space.peakListeners.toLocaleString()} />
+            <StatTile label={t("ended.total")} value={space.totalListeners.toLocaleString()} />
+          </StatTiles>
         )}
         <View className="flex-row items-center gap-3">
           <UserFace user={space.host} outlined />

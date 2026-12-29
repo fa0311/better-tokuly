@@ -12,7 +12,7 @@
 # moved to target/main/debug/tokuly, where dev.sh looks. Its mtime is set to the commit time of the
 # last backend change in it, which is what the watchdog compares; run/dev-api.sha names the commit.
 # `dev.sh api` then starts the API again on it and waits until it answers. Its start applies the migrations;
-# the database is kept.
+# the database is kept. Then the main checkout is pulled (pull-main.sh), so the shared app is of the API's version.
 set -euo pipefail
 case "${1:-}" in
   '' | --force) ;;
@@ -55,4 +55,6 @@ mv -f "$bin.new" "$bin"
 echo "$sha" > "$run/dev-api.sha.new" && mv -f "$run/dev-api.sha.new" "$run/dev-api.sha"
 
 "$here/dev.sh" api
+# The shared web and Metro serve the main checkout: it follows, or the app is of a version this API refuses.
+"$here/../pull-main.sh" || echo "dev-api-build: the main checkout did not follow, see above" >&2
 echo "dev API now runs ${sha:0:8}"

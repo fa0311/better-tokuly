@@ -93,6 +93,7 @@ test("no number tile: a name, words, a label beside its value, a number over its
     </div>`);
   deepEqual(box("{list.name}"), []);
   deepEqual(box(`{t("ended")}`), []);
+  deepEqual(box(`{open ? t("inside", { count: room.insideCount }) : t("nobody")}`), []);
   deepEqual(box("{value}", "flex items-baseline justify-between"), []);
   deepEqual(box("{value}", "", "<Chart />"), []);
 });

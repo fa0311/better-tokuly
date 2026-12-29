@@ -6,13 +6,15 @@ import type { Href } from "expo-router";
 import { ArrowLeft, Check, LocateFixed, MapPinned } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { IconButton } from "#/components/icon-button";
 import { UserFace } from "#/components/identity";
-import { EmptyState, NotRead, notRead, Row, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
+import { Row } from "#/components/row";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { Nothing } from "#/features/create/nothing";
@@ -147,7 +149,7 @@ export function PlaceFinder({
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View className="gap-1">
-      <View className="px-2">
+      <View className="px-4">
         <Heading level={4}>{title}</Heading>
       </View>
       {children}
@@ -177,9 +179,6 @@ function FoundRow({
   return (
     <Row
       testID={testID}
-      link={onPick ? undefined : (foundPath(place) as Href)}
-      onPress={onPick && (() => onPick(place))}
-      leads={!onPick}
       leading={
         <View className="size-10 items-center justify-center rounded-xl bg-surface-2">
           <Text className="text-xl">{place.emoji}</Text>
@@ -199,17 +198,18 @@ function FoundRow({
           </View>
         )
       }
+      {...(onPick
+        ? { onPress: () => onPick(place) }
+        : { link: foundPath(place) as Href, leads: true })}
     >
       {onPick && (
-        <Pressable
+        <IconButton
           testID={`${testID}-map`}
-          accessibilityRole="button"
-          accessibilityLabel={`${place.name} · ${t("map:actions.showOnMap")}`}
+          look="bar"
+          label={`${place.name} · ${t("map:actions.showOnMap")}`}
+          icon={<MapPinned size={20} color={colors["ink-soft"]} />}
           onPress={onShow}
-          className="size-11 items-center justify-center rounded-full active:bg-surface-2"
-        >
-          <MapPinned size={20} color={colors["ink-soft"]} />
-        </Pressable>
+        />
       )}
     </Row>
   );

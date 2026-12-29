@@ -1,9 +1,9 @@
 import type { media } from "@tokuly/api";
+import { assetState, sentState, UPLOAD_START, type UploadProgress } from "@tokuly/core/media";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
 import { uploadAndProcess } from "#/lib/upload";
-import { assetState, sentState, UPLOAD_START, type UploadState } from "#/lib/upload-stage";
 import { UploadVeil } from "./being-checked";
 import { useHoldSubmit } from "./ui/form";
 
@@ -33,7 +33,7 @@ export function usePictureUpload({
   /** Says why it failed, where a toast is not enough. */
   onRefused?(message: string): void;
 }) {
-  const [upload, setUpload] = useState<{ url?: string; state: UploadState }>();
+  const [upload, setUpload] = useState<{ url?: string; state: UploadProgress }>();
   useHoldSubmit(upload !== undefined);
   const running = useRef<AbortController>(undefined);
   const urls = useRef<string[]>([]);
@@ -54,7 +54,7 @@ export function usePictureUpload({
     const url = URL.createObjectURL(file);
     urls.current.push(url);
     const drawn = LOTTIE.test(file.name ?? "") ? undefined : url;
-    const show = (state: UploadState) => {
+    const show = (state: UploadProgress) => {
       if (!controller.signal.aborted) setUpload({ url: drawn, state });
     };
     show(UPLOAD_START);
@@ -90,7 +90,7 @@ export interface FormPicture {
   /** Set once it can be used. */
   assetId?: string;
   /** How far it is until then. */
-  state?: UploadState;
+  state?: UploadProgress;
 }
 
 /**

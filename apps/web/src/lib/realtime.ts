@@ -1,5 +1,5 @@
-import { common, realtime as rt, toMillis } from "@tokuly/api";
-import { noteServerTime } from "@tokuly/core/server/clock";
+import { common, realtime as rt } from "@tokuly/api";
+import { noteFrameTime } from "@tokuly/core/server/clock";
 import { RealtimeClient, type ServerFrame, type ServerFrameBody } from "@tokuly/realtime";
 import { api } from "#/lib/api";
 import { loadNow } from "#/lib/load-module";
@@ -23,14 +23,7 @@ let client: RealtimeClient | null = null;
 export function realtime(): RealtimeClient {
   if (!client) {
     client = new RealtimeClient({
-      async getEndpoints() {
-        const endpoints = await api().service(rt.RealtimeService).getEndpoints({});
-        return {
-          webtransportUrl: endpoints.webtransportUrl,
-          webtransportCertHashes: endpoints.webtransportCertHashes,
-          websocketUrl: endpoints.websocketUrl,
-        };
-      },
+      getEndpoints: () => api().service(rt.RealtimeService).getEndpoints({}),
       getAccessToken: () => api().session.accessToken(),
       refreshAccessToken: () => api().session.refresh(),
       platform: common.Platform.WEB,
@@ -39,10 +32,7 @@ export function realtime(): RealtimeClient {
     });
     client.onVersionMismatch((mismatch) => api().versionGate.close(mismatch));
     // First of all that listen: whoever reacts to a welcome asks what time it is.
-    client.onFrame(({ body }) => {
-      if (body.case === "welcome" || body.case === "pong")
-        noteServerTime(toMillis(body.value.serverTime));
-    });
+    client.onFrame(noteFrameTime);
     // Before anybody draws what an event brought: whoever it names is held as they are now.
     client.onFrame(({ body, schema }) => {
       if (body.value && schema) api().tell(body.value, schema);

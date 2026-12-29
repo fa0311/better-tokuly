@@ -1,4 +1,6 @@
 import type { school } from "@tokuly/api";
+import type { TFunction } from "i18next";
+import { remainingText } from "../format";
 import { untilNextDay } from "../format/zoned";
 import type { TEXT_CLASS } from "../tokens/tints";
 
@@ -48,4 +50,15 @@ export function studyStreak(
   const tonight = nowMs + untilNextDay(nowMs, zone);
   const endsAtMs = done ? tonight + untilNextDay(tonight, zone) : tonight;
   return { look: endsAtMs - nowMs <= SOON_MS ? "soon" : "running", done, endsAtMs };
+}
+
+/** When days in a row end, in the same words for every streak that runs. `t` of the `common` strings. */
+export function streakEnds(
+  t: TFunction<"common">,
+  { look, endsAtMs }: { look: StreakLook; endsAtMs?: number },
+  nowMs: number,
+): string | undefined {
+  if (endsAtMs === undefined) return undefined;
+  const left = remainingText(t, endsAtMs, nowMs);
+  return t(look === "soon" ? "streak.endsSoon" : "streak.ends", { left });
 }
