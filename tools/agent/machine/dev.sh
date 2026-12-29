@@ -146,7 +146,7 @@ answers_as_checkout() { # <name> <port>
   local want have
   want=$(cat "$(git rev-parse --show-toplevel)/proto/VERSION")
   have=$(api_version_at "$2" "$(cat "$RUN/api-$1.pid")") || {
-    echo "$TOKULY_BIN did not start: $LOGS/api-$1.log" >&2; exit 1
+    echo "$TOKULY_BIN did not start: $LOGS/api-$1.log (where that names a migration, the database is of another branch: start it with \`fresh\`)" >&2; exit 1
   }
   older_version "$have" "$want" || return 0
   stop_one "api-$1"
@@ -297,12 +297,15 @@ run_shared() {
       exec node_modules/.bin/expo start --dev-client --port 58085 --host localhost ;;
   esac
 }
+# Makes a database that is not there yet.
+database_there() { # <admin url> <name>
+  psql "$1" -qAtc "SELECT 1 FROM pg_database WHERE datname='$2'" | grep -q 1 || psql "$1" -qc "CREATE DATABASE $2" >/dev/null
+}
 # What the shared API runs with: the database `tokuly_dev`, made when it is not there.
 api_settings() {
   local admin_url
   eval "$("$REPO/tools/dev/infra.sh" env)"; admin_url=$TOKULY_DATABASE_URL
-  psql "$admin_url" -qAtc "SELECT 1 FROM pg_database WHERE datname='tokuly_dev'" | grep -q 1 \
-    || psql "$admin_url" -qc 'CREATE DATABASE tokuly_dev' >/dev/null
+  database_there "$admin_url" tokuly_dev
   export TOKULY_DATABASE_URL="${admin_url%/*}/tokuly_dev"
   first_config dev
   export TOKULY_PUBLIC_URL=http://localhost:$P_WEB TOKULY_API_LISTEN=127.0.0.1:58081
@@ -381,17 +384,21 @@ case "${1:-}" in
     # A complete, separate backend for the checkout you are in: its own database, cache, event
     # streams, analytics database, search indexes and buckets (own-server.sh), so it can run next to the
     # shared API. `api-here-stop <name> --drop` removes all of it.
-    #   TOKULY_BIN=<your build>/debug/tokuly dev.sh api-here <name> <api port> <web port>
+    #   TOKULY_BIN=<your build>/debug/tokuly dev.sh api-here <name> <api port> <web port> [fresh]
     # Listens on <api port> (API), <api port>+1 (realtime WebSocket), <api port>+2 (WebTransport);
     # while the shared MediaMTX runs, the pair gets its own on <api port>+3 to +9 (`pair_mediamtx`).
-    # The database is recreated on every start. logs: $TOKULY_DEV_HOME/logs/api-<name>.log
-    name=${2:?name}; port=${3:?api port}; webport=${4:?web port}; claim "$name"
+    # As with the shared API, a start keeps the database and applies the new migrations; `fresh` recreates it, which
+    # one with the migrations of another branch needs. logs: $TOKULY_DEV_HOME/logs/api-<name>.log
+    name=${2:?name}; port=${3:?api port}; webport=${4:?web port}
+    case "${5:-}" in '' | fresh) ;; *) echo "usage: dev.sh api-here <name> <api port> <web port> [fresh]" >&2; exit 2 ;; esac
+    claim "$name"
     [ -n "${TOKULY_BIN:-}" ] || { echo "set TOKULY_BIN to the tokuly binary of your build"; exit 1; }
     not_older_than_checkout "$TOKULY_BIN"
     stop_one "api-$name"
     eval "$("$REPO/tools/dev/infra.sh" env)"
     ADMIN_URL="$TOKULY_DATABASE_URL"; own_places "$name"; db=$OWN_DB; own_record "$name" "$port" "$webport"
-    psql "$ADMIN_URL" -qc "DROP DATABASE IF EXISTS $db WITH (FORCE)" -c "CREATE DATABASE $db" >/dev/null
+    [ -z "${5:-}" ] || psql "$ADMIN_URL" -qc "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null
+    database_there "$ADMIN_URL" "$db"
     curl -fsS "$TOKULY_CLICKHOUSE_URL/" --user "$TOKULY_CLICKHOUSE_USER:$TOKULY_CLICKHOUSE_PASSWORD" \
       --data-binary "CREATE DATABASE IF NOT EXISTS $db" >/dev/null
     export TOKULY_DATABASE_URL="${ADMIN_URL%/*}/$db" TOKULY_CLICKHOUSE_DATABASE="$db"
@@ -439,5 +446,5 @@ case "${1:-}" in
     PORT=$port HOST=127.0.0.1 "$DETACHED" node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
     record_pid "web-$name" ;;
   web-here-stop) stop_here "web-${2:?name}" ;;
-  *) echo "usage: dev.sh api [fresh] | web | metro | stop | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-here <name> <api port> <web port> | api-here-stop <name> [--drop] | api-here-list | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name>"; exit 1 ;;
+  *) echo "usage: dev.sh api [fresh] | web | metro | stop | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-here <name> <api port> <web port> [fresh] | api-here-stop <name> [--drop] | api-here-list | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name>"; exit 1 ;;
 esac
