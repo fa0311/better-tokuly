@@ -6,9 +6,6 @@ env:
 - runFlow: ../subflows/launch.yaml
 - runFlow: ../subflows/sign-up.yaml
 # The first run comes first (first-run.yaml walks it); put off whole, the map is there.
-- extendedWaitUntil:
-    visible: { id: "first-run-profile" }
-    timeout: 30000
 - tapOn: { id: "first-run-skip-all" }
 - extendedWaitUntil:
     visible: { id: "map-screen" }

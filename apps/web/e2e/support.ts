@@ -1,3 +1,4 @@
+import { fromBinary } from "@bufbuild/protobuf";
 import {
   type APIRequestContext,
   type BrowserContext,
@@ -7,8 +8,10 @@ import {
   type Page,
   type Route,
 } from "@playwright/test";
+import { identity } from "@tokuly/api";
 import { API_VERSION } from "@tokuly/api/version";
 import { stoppedByMachine } from "./machine-stops";
+import { apiOf, isSignUp, noteAccount, notePassword, SIGN_UP } from "./made-accounts";
 
 export { expect };
 
@@ -71,7 +74,15 @@ export async function rpc<T = Record<string, unknown>>(
       (await response.text()).slice(0, 300),
     );
   }
-  return (await response.json()) as T;
+  const answer = (await response.json()) as T;
+  if (procedure === SIGN_UP) {
+    const { email, password } = body as { email: string; password: string };
+    const { accessToken } = answer as AuthResponse;
+    // The admin account is the server's, for every run.
+    if (email !== ADMIN_EMAIL)
+      noteAccount({ api: apiOf(response.url()), email, password, accessToken });
+  }
+  return answer;
 }
 
 interface AuthResponse {
@@ -803,7 +814,25 @@ export function takePolicyViolations(pattern: RegExp): string[] {
   return taken;
 }
 
+/** Whoever signs up on a page is one of the run's accounts too, and may be given another password there. */
+function noteAccounts(context: BrowserContext): void {
+  context.on("response", (response) => {
+    const url = response.url();
+    const signedUp = isSignUp(url);
+    if (!response.ok() || !(signedUp || /\/(ChangePassword|ResetPassword)$/.test(url))) return;
+    const sent = response.request().postDataBuffer();
+    if (!sent) return;
+    if (signedUp) {
+      const { email, password } = fromBinary(identity.SignUpRequestSchema, sent);
+      noteAccount({ api: apiOf(url), email, password });
+    } else if (url.endsWith("ChangePassword"))
+      notePassword(fromBinary(identity.ChangePasswordRequestSchema, sent).newPassword);
+    else notePassword(fromBinary(identity.ResetPasswordRequestSchema, sent).newPassword);
+  });
+}
+
 function guardPages(context: BrowserContext): void {
+  noteAccounts(context);
   // Chrome does not log every refusal to the console (a blocked frame, a WebRTC peer); the
   // event fires for all of them.
   void context.addInitScript(() => {
