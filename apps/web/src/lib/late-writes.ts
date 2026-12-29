@@ -1,6 +1,15 @@
 import type { Api } from "@tokuly/api";
 import type { LateWrites } from "../../sw/late-writes";
 
+/** Calls `listener` once the worker has sent what a page that went left to it; the function it returns stops that. */
+export function onLateSent(listener: () => void): () => void {
+  const hear = ({ data }: MessageEvent) => {
+    if (data?.type === "tokuly:late-sent") listener();
+  };
+  navigator.serviceWorker?.addEventListener("message", hear);
+  return () => navigator.serviceWorker?.removeEventListener("message", hear);
+}
+
 /**
  * As the page goes, leaves the small writes that still wait for the next access token to the service worker, which
  * renews it and sends them (`sw/late-writes.ts`). A browser finishes a request whose page is gone (`outliving` of
