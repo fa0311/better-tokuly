@@ -6,6 +6,7 @@ import {
   chapterAt,
   descriptionParts,
   formatClock,
+  writtenViews,
 } from "@tokuly/core/video";
 import { ChevronDown, ChevronUp, Gamepad2, RefreshCw } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -15,7 +16,6 @@ import { Row } from "#/components/ui/row";
 import { TextLinkCard } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { formatCount } from "./format";
 
 /** A creator's free text with its web addresses and clock times (`1:23`) made tappable. */
 function linked(text: string, onSeek?: (seconds: number) => void): ReactNode[] {
@@ -87,7 +87,7 @@ export function Description({
         <span>
           {t("card.views", {
             count: Number(summary?.viewCount ?? 0n),
-            formatted: formatCount(summary?.viewCount ?? 0n),
+            formatted: writtenViews(i18n.language, summary?.viewCount ?? 0n, "description"),
           })}
         </span>
         {published && <span>{formatDate(i18n.language, published, "dateLong")}</span>}

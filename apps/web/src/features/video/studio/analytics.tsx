@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
 import { formatDate, formatNumber, relativeTime } from "@tokuly/core/format";
 import { DEFAULT_SPAN, reportDay, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
-import { trafficSourceKey } from "@tokuly/core/video";
+import { trafficSourceKey, writtenViews } from "@tokuly/core/video";
 import { type ReactNode, useState } from "react";
 import {
   ChartCard,
@@ -219,10 +219,7 @@ function TopVideo({
         }
         title={summary.title}
         twoLines
-        note={`${t("card.views", {
-          count: Number(entry.views),
-          formatted: formatNumber(language, Number(entry.views)),
-        })}・${formatWatchTime(entry.watchTimeSeconds)}`}
+        note={`${t("card.views", { count: Number(entry.views), formatted: writtenViews(language, entry.views, "analytics") })}・${formatWatchTime(entry.watchTimeSeconds)}`}
         link={{
           to: "/studio/videos/$videoId",
           params: { videoId: summary.shortId },
@@ -344,7 +341,7 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
     };
   });
   const count = (value: number) =>
-    t("card.views", { count: value, formatted: formatNumber(i18n.language, value) });
+    t("card.views", { count: value, formatted: writtenViews(i18n.language, value, "analytics") });
 
   return (
     <ChartCard

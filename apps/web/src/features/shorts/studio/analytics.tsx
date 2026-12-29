@@ -11,6 +11,7 @@ import {
   shortQueries,
 } from "@tokuly/core/shorts";
 import { reportDay, type SpanOfAYear } from "@tokuly/core/span";
+import { writtenViews } from "@tokuly/core/video";
 import { useState } from "react";
 import { ChartCard, RankedBars, TrendChart } from "#/components/ui/charts";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -197,7 +198,7 @@ function ReportView({
                     twoLines
                     note={t("video:card.views", {
                       count: Number(views),
-                      formatted: formatNumber(i18n.language, Number(views)),
+                      formatted: writtenViews(i18n.language, views, "analytics"),
                     })}
                     link={{
                       to: "/studio/analytics",

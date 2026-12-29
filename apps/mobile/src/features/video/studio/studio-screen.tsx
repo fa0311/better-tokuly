@@ -3,7 +3,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { offeredAudiences, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { beingChecked } from "@tokuly/core/media";
-import { formatCount, STUDIO_FILTERS, type StudioFilter, videoKeys } from "@tokuly/core/video";
+import {
+  formatCount,
+  STUDIO_FILTERS,
+  type StudioFilter,
+  videoKeys,
+  writtenViews,
+} from "@tokuly/core/video";
 import { router } from "expo-router";
 import { ChartNoAxesColumn, Eye, Pencil, Plus } from "lucide-react-native";
 import { useState } from "react";
@@ -102,7 +108,7 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
             {" · "}
             {t("card.views", {
               count: Number(channel.viewCount),
-              formatted: formatCount(i18n.language, channel.viewCount),
+              formatted: writtenViews(i18n.language, channel.viewCount, "line"),
             })}
           </Text>
         </View>
@@ -309,7 +315,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
                 <Text className="text-xs font-bold text-ink-soft">
                   {t("card.views", {
                     count: Number(item.viewCount),
-                    formatted: formatCount(i18n.language, item.viewCount),
+                    formatted: writtenViews(i18n.language, item.viewCount, "line"),
                   })}
                   {" · "}
                   {t("studio.videos.likes", {
