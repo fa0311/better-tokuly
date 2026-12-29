@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, engagement, live, toMillis } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import {
@@ -6,6 +6,7 @@ import {
   addChatMessages,
   archiveState,
   isOpenStreamVisibility,
+  liveQueries,
   refreshStream,
 } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
@@ -18,6 +19,7 @@ import {
   ChartColumn,
   ChevronDown,
   ExternalLink,
+  Film,
   type LucideIcon,
   Scissors,
   Settings2,
@@ -26,7 +28,7 @@ import {
   Swords,
   Users,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -236,7 +238,10 @@ function UpcomingStage({ stream }: { stream: live.Stream }) {
   );
 }
 
-/** A stream that is over: the archive (a video, on the web screen) when there is one. */
+/**
+ * What an ended stream shows where the player was: its archive once that plays, or how far it is; and under
+ * it the way to the archive's own page, whose room is there from the end on, so that nothing moves when it comes.
+ */
 function EndedStage({
   stream,
   replay,
@@ -245,85 +250,89 @@ function EndedStage({
   replay: ReturnType<typeof useArchivePlayback>;
 }) {
   const { t } = useTranslation("live");
+  const { colors } = useTheme();
   const summary = stream.summary;
   const poster = summary ? thumbnailOf(summary, 640) : undefined;
-  const state = archiveState(stream);
-  if (replay.source || replay.loading) {
-    return (
-      <VideoStage testID="archive-player">
-        {replay.source && (
-          <VideoView
-            player={replay.player}
-            style={{ flex: 1 }}
-            nativeControls
-            contentFit="contain"
-          />
-        )}
-        {replay.loading && <ActivityIndicator className="absolute inset-0" color="#ffffff" />}
-      </VideoStage>
-    );
-  }
+  // Gone, or closed to them, since the stream was read.
+  const state = replay.gone ? "none" : archiveState(stream);
+  const open = state === "ready";
   return (
-    <VideoStage testID="ended-stage" className="items-center justify-center bg-[#17122b]">
-      {poster && (
-        <Image
-          source={poster}
-          style={{ position: "absolute", inset: 0, opacity: 0.3 }}
-          contentFit="cover"
-        />
+    <>
+      {replay.source || replay.loading ? (
+        <VideoStage testID="archive-player">
+          {replay.source && (
+            <VideoView
+              player={replay.player}
+              style={{ flex: 1 }}
+              nativeControls
+              contentFit="contain"
+            />
+          )}
+          {replay.loading && <ActivityIndicator className="absolute inset-0" color="#ffffff" />}
+        </VideoStage>
+      ) : (
+        <VideoStage testID="ended-stage" className="items-center justify-center bg-[#17122b]">
+          {poster && (
+            <Image
+              source={poster}
+              style={{ position: "absolute", inset: 0, opacity: 0.3 }}
+              contentFit="cover"
+            />
+          )}
+          <View className="items-center gap-2 p-4">
+            {/* Drawn by hand: words on the dark stage. */}
+            <Text className="text-lg font-black text-white">{t("ended.title")}</Text>
+            {state !== "ready" && (
+              <Text testID={`archive-${state}`} className="text-sm font-bold text-white/85">
+                {t(ARCHIVE_NOTES[state])}
+              </Text>
+            )}
+          </View>
+        </VideoStage>
       )}
-      <View className="items-center gap-2 p-4">
-        {/* Drawn by hand: words on the dark stage. */}
-        <Text className="text-lg font-black text-white">{t("ended.title")}</Text>
-        {state === "ready" ? (
-          <Button center size="sm" onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}>
-            {t("app.archive")}
+      {state !== "none" && (
+        <View
+          testID="archive-ways"
+          className="flex-row bg-surface px-3 pt-2"
+          style={{ opacity: open ? 1 : 0 }}
+          pointerEvents={open ? "auto" : "none"}
+          accessibilityElementsHidden={!open}
+          importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+        >
+          <Button
+            testID="archive-link"
+            variant="secondary"
+            size="sm"
+            icon={<Film size={16} color={colors.ink} />}
+            onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}
+          >
+            {t("archive.open")}
           </Button>
-        ) : (
-          <Text testID={`archive-${state}`} className="text-sm font-bold text-white/85">
-            {t(ARCHIVE_NOTES[state])}
-          </Text>
-        )}
-      </View>
-    </VideoStage>
+        </View>
+      )}
+    </>
   );
 }
 
-/** Resolve the archived video's playback URL and play it on the live screen. */
+/** Plays the archive on the stream's page. `gone`: there is none for this person after all. */
 function useArchivePlayback(videoId: string) {
   const player = useVideoPlayer(null, (created) => {
     created.bufferOptions = RECORDED_BUFFER;
   });
-  const [source, setSource] = useState<string>();
-  const [loading, setLoading] = useState(false);
+  const { data: item, isLoading } = useQuery(liveQueries.archive(videoClient, videoId));
+  const source = mediaUrl(item?.playback?.hlsUrl);
+  // The address is another at every read; the one that plays goes on.
+  const play = useEffectEvent(() => {
+    if (source)
+      void player.replaceAsync({ uri: source, contentType: "hls" }).then(() => player.play());
+  });
+  const playable = Boolean(source);
   useEffect(() => {
-    let cancelled = false;
-    if (!videoId) {
-      setSource(undefined);
-      return;
-    }
-    setLoading(true);
-    void videoClient()
-      .getVideo({ videoId })
-      .then(({ video: item }) => {
-        if (cancelled) return;
-        const url = mediaUrl(item?.playback?.hlsUrl);
-        setSource(url);
-        if (url)
-          void player.replaceAsync({ uri: url, contentType: "hls" }).then(() => player.play());
-      })
-      .catch(() => {
-        if (!cancelled) setSource(undefined);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-      player.pause();
-    };
-  }, [videoId, player]);
-  return { player, source, loading };
+    if (!playable) return;
+    play();
+    return () => player.pause();
+  }, [videoId, playable, player]);
+  return { player, source, loading: isLoading, gone: item === null };
 }
 
 const REPLAY_WINDOW_MS = 5 * 60_000;
