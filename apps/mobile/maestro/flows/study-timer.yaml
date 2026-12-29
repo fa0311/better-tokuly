@@ -64,16 +64,14 @@ env:
     timeout: 15000
 
 # Stopped after asking, and the timer is ready for the next time.
-- scrollUntilVisible:
-    element: { id: "timer-stop" }
-    direction: UP
-    centerElement: true
+- runFlow:
+    file: ../subflows/scroll-up-to.yaml
+    env: { ID: "timer-stop" }
 - tapOn: { id: "timer-stop" }
 - tapOn: "記録しておわる|Log and finish"
 - extendedWaitUntil:
     notVisible: { id: "timer-stop" }
     timeout: 15000
-- scrollUntilVisible:
-    element: { id: "timer-start" }
-    direction: UP
-    centerElement: true
+- runFlow:
+    file: ../subflows/scroll-up-to.yaml
+    env: { ID: "timer-start" }
