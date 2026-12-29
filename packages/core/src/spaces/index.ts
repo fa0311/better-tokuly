@@ -2,8 +2,9 @@
  * Spaces logic every app shares: query keys and options of rooms (those of
  * groups, hangouts, too), the rules of the stage (who may talk, who moderates, its order),
  * what a pushed `SpacesEvent` changes in the cache, why the person is
- * outside, and tag input. The voice session is `../voice`; the realtime subscription and emoji bursts stay in each app.
+ * outside, and tag input. The voice session is `../voice`; `hear` keeps the rooms current and tells what the server decided about the person, `followed` holds the topics, `bursts` the emoji.
  */
+export { type Burst, Bursts } from "./bursts";
 export {
   answerGroupRoom,
   answerSpace,
@@ -25,6 +26,7 @@ export {
   whyOutsideGroupRoom,
   whyOutsideSpace,
 } from "./exit";
+export { FollowedRooms } from "./followed";
 export {
   type Hangout,
   type HangoutPerson,
@@ -33,6 +35,7 @@ export {
   hangoutStanding,
 } from "./hangout";
 export { hangoutCalls } from "./hangout-calls";
+export { hearRooms, type RoomsConnection, type RoomsListener } from "./hear";
 export { spacesKeys } from "./keys";
 export {
   isTogetherKind,

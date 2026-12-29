@@ -8,7 +8,7 @@ import { dopamineFactor } from "#/lib/appearance";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { spaceClient } from "../api";
-import { emitReaction, newBurstNonce, onReaction } from "../live";
+import { bursts } from "../live";
 
 /** The emoji one tap away; the picker has every other one. */
 const QUICK = ["👏", "😂", "❤️", "🔥", "😮", "🎉"];
@@ -40,7 +40,7 @@ export function ReactionLayer({ spaceId }: { spaceId: string }) {
 
   useEffect(() => {
     const timers = new Set<ReturnType<typeof setTimeout>>();
-    const off = onReaction((reaction) => {
+    const off = bursts.listen((reaction) => {
       if (reaction.spaceId !== spaceId) return;
       const factor = motionFactor();
       const item: Flying = {
@@ -92,9 +92,9 @@ export function ReactionBar({ spaceId }: { spaceId: string }) {
   const { t } = useTranslation("spaces");
   const send = (emoji: string) => {
     // The sender sees their own burst at once; the others get it over realtime.
-    emitReaction({ spaceId, emoji });
+    bursts.show({ spaceId, emoji });
     spaceClient()
-      .sendReaction({ spaceId, emoji, nonce: newBurstNonce() })
+      .sendReaction({ spaceId, emoji, nonce: bursts.newNonce() })
       .catch((error: unknown) => {
         // Sent faster than the room takes them: the burst simply does not travel.
         if (errorReason(error) !== "RATE_LIMITED")
