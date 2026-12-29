@@ -11,3 +11,7 @@ name: Accept a friend on their profile, and open a sheet under the toast that sa
 - waitForAnimationToEnd
 - tapOn: { id: "friend-button", waitToSettleTimeoutMs: 300 }
 - tapOn: { id: "profile-more", waitToSettleTimeoutMs: 300 }
+# The toast stands higher over the sheet than on the page: what comes next goes by the sheet's place.
+- extendedWaitUntil:
+    visible: { id: "action-sheet" }
+    timeout: 10000

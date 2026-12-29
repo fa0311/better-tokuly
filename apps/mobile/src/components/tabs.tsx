@@ -12,12 +12,13 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, type ScrollViewInstance, Text, View } from "react-native";
+import { type HostInstance, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import PagerView from "react-native-pager-view";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
+import { useStandsOnTop } from "#/components/stands-on-top";
 import { useTheme } from "#/lib/theme";
 
 export interface TabItem<T extends string> {
@@ -102,6 +103,8 @@ export function Tabs<T extends string>({
   testID: string;
 }) {
   const { colors } = useTheme();
+  const box = useRef<HostInstance>(null);
+  const onLayout = useStandsOnTop(box);
   const rail = useRef<ScrollViewInstance>(null);
   const [shown, setShown] = useState({ width: 0, x: 0 });
   const labels = items.map((item) => (item.badge ? `${item.label} ${item.badge}` : item.label));
@@ -136,7 +139,7 @@ export function Tabs<T extends string>({
   }, [selected, segment, shown.width, overflows]);
 
   return (
-    <View className="shrink grow-0">
+    <View ref={box} onLayout={onLayout} className="shrink grow-0">
       {/* The labels as the chosen segment draws them, out of sight: only their widths are used. */}
       <View
         pointerEvents="none"
