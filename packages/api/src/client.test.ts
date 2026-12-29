@@ -354,3 +354,65 @@ describe("a server that refuses the version", () => {
     expect(api.versionGate.mismatch).toBeUndefined();
   });
 });
+
+describe("a write that waits for the next token", () => {
+  /** A client whose renewal is not answered until `renew`. */
+  function waiting() {
+    const { sent, fetch } = server();
+    let renew = () => {};
+    const held = new Promise<void>((resolve) => {
+      renew = resolve;
+    });
+    const api = createApi({
+      baseUrl: "https://tokuly.test",
+      client: "web",
+      fetch: (async (input: string, init?: RequestInit) => {
+        if (String(input).endsWith("/RefreshToken")) await held;
+        return fetch(input, init);
+      }) as typeof globalThis.fetch,
+    });
+    return { api, sent, renew };
+  }
+
+  it("is given to whoever takes it as the page goes, and is not sent from here then", async () => {
+    const { api, sent, renew } = waiting();
+    const write = api.service(MediaService).abortUpload({});
+    const read = api.service(MediaService).getAsset({ assetId: "a" });
+    const refused = expect(write).rejects.toMatchObject({ code: Code.Aborted });
+    await vi.waitFor(() => expect(api.takeWaiting()).toHaveLength(1));
+    expect(api.takeWaiting()).toEqual([]);
+    renew();
+    await refused;
+    await read.catch(() => {});
+    expect(sent).toEqual(["RefreshToken", "GetAsset at-1"]);
+  });
+
+  it("can still be taken as the request for the token fails with the page", async () => {
+    let fail = () => {};
+    const api = createApi({
+      baseUrl: "https://tokuly.test",
+      client: "web",
+      fetch: () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new TypeError("Failed to fetch"));
+        }),
+    });
+    const write = api.service(MediaService).abortUpload({});
+    const refused = expect(write).rejects.toMatchObject({ code: Code.Aborted });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fail();
+    // Everything a page still runs between two listeners of one event.
+    for (let turn = 0; turn < 50; turn++) await Promise.resolve();
+    expect(api.takeWaiting()).toHaveLength(1);
+    await refused;
+  });
+
+  it("is sent from here where nobody took it", async () => {
+    const { api, sent, renew } = waiting();
+    const write = api.service(MediaService).abortUpload({});
+    renew();
+    await write.catch(() => {});
+    expect(sent).toEqual(["RefreshToken", "AbortUpload at-1"]);
+    expect(api.takeWaiting()).toEqual([]);
+  });
+});

@@ -7,7 +7,7 @@
  *   3. Push                  show the notification the server sent
  *   4. Notification click    focus or open the app at the notification's path
  *   5. Subscription change   tell open pages to register the new subscription
- *   6. Messages from pages   update now, keep the app for offline, clear the offline data
+ *   6. Messages from pages   update now, keep the app for offline, clear the offline data, send what a page left
  *   7. Share target          keep what another app shared for the page that follows
  *
  * Messages to pages (received on `navigator.serviceWorker`):
@@ -18,6 +18,7 @@
  *   { type: "SKIP_WAITING" }                 sent to a waiting worker: take over now
  *   { type: "tokuly:keep-app", ...KeepApp }  answered through the message port with { ok }
  *   { type: "tokuly:clear-offline-data" }    answered through the message port with { ok }
+ *   { type: "tokuly:send-late", ...LateWrites }   from a page that goes: nobody waits for an answer
  */
 import { API_MAJOR } from "@tokuly/api/version";
 import { hasEnded } from "@tokuly/core/notifications/ended";
@@ -27,6 +28,7 @@ import { registerRoute } from "workbox-routing";
 import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from "workbox-strategies";
 import { SHARE_IN_PATH, SHARED_CACHE, stashShared } from "../src/lib/shared-in";
 import { type KeepApp, keepApp, keptApp, opensKept } from "./app-shell";
+import { type LateWrites, sendLate } from "./late-writes";
 import { fresh, keepFor, stamped, storable } from "./policy";
 
 declare const self: ServiceWorkerGlobalScope;
@@ -412,7 +414,9 @@ self.addEventListener("message", (event) => {
       ? keepAppFor(event.data as KeepApp)
       : type === "tokuly:clear-offline-data"
         ? clearOfflineData(event)
-        : undefined;
+        : type === "tokuly:send-late"
+          ? sendLate(event.data as LateWrites, (input, init) => fetch(input, init))
+          : undefined;
   if (!work) return;
   const reply = (ok: boolean) => event.ports[0]?.postMessage({ ok });
   event.waitUntil(

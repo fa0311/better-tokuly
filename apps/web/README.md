@@ -263,6 +263,10 @@ type. Two features can be built side by side without touching the same file.
 - The service worker (`sw/sw.ts`, Workbox via `vite-plugin-pwa`) handles the offline page, asset
   caches, push and notification clicks, and opens the app without a connection
   ([below](#what-the-browser-keeps)). Only a production build has it.
+- **What a person changed arrives when they leave at once.** A small write that was sent is finished by the browser
+  (`outlive.ts` of `@tokuly/api`), the token is renewed ahead of time while the page is in front (`src/lib/token-ahead.ts`),
+  and a write that still waits for a token as the page goes is left to the worker (`src/lib/late-writes.ts`).
+  `e2e/leaving.spec.ts`.
 - A tab left open across a deploy (`src/lib/deploy.ts`) learns of it when the server refuses its version of the API
   ([`proto.md`](../../docs/develop/proto.md#the-apis-version)) or no longer has its chunks. It reloads, once
   per build, and the page that comes lets its own worker in (`features/pwa/service-worker.ts`); while the person would

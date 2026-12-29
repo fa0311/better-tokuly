@@ -126,3 +126,33 @@ test("a like on a page that lay open longer than its token lives stays too", asy
   await page.waitForURL("about:blank");
   await expect.poll(liked).toBe(true);
 });
+
+for (const how of ["left", "closed"] as const)
+  test(`a like that still waits for the next token as its page is ${how} is sent without it`, async ({
+    page,
+    context,
+    request,
+    me,
+  }) => {
+    const { path, liked } = await likedNote(request, me);
+    const pass = await pageClock(page);
+    await page.goto(path);
+    const like = page.getByRole("button", { name: "いいね" }).first();
+    await expect(like).toBeVisible();
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    // The page's own renewal is not answered while the page lives.
+    await page.route(/AuthService\/RefreshToken$/, () => {});
+    const asked = page.waitForRequest(/AuthService\/RefreshToken$/);
+    await pass(16 * 60);
+    await asked;
+    if (how === "left") {
+      await pressAndLeave(like);
+      await page.waitForURL("about:blank");
+    } else {
+      // Another page keeps the browser open.
+      await context.newPage();
+      await like.click();
+      await page.close();
+    }
+    await expect.poll(liked).toBe(true);
+  });
