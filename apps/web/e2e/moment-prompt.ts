@@ -25,3 +25,16 @@ export function promptReached(accounts: { userId: string }[], secondsAgo = 0): v
     WHERE region = '${region}';
   `);
 }
+
+/**
+ * A real `region` has not had its prompt of today, whatever ran on this stack before: a region's goes out
+ * once a day. The day it is on is put back to before that, with its time an hour off for the planner.
+ */
+export function promptNotSentToday(region: string): void {
+  sql(`
+    UPDATE moment_days
+    SET announced_at = NULL, told_at = NULL, told_through = NULL, queued_at = NULL, sent_by = NULL,
+        prompt_at = now() + interval '1 hour'
+    WHERE region = '${region}' AND date >= (now() AT TIME ZONE 'UTC')::date - 1;
+  `);
+}

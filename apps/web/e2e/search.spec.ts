@@ -1,4 +1,5 @@
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
+import { publishedPack } from "./stamp-packs";
 import {
   type Account,
   adminAccount,
@@ -247,15 +248,7 @@ test.describe("searching", () => {
   });
 
   test("a stamp pack from the store is found and opens its page", async ({ page, request, me }) => {
-    const store = await rpc<{ packs?: { name: string; shortId: string }[] }>(
-      request,
-      "tokuly.stamp.v1.StampStoreService/ListStorePacks",
-      { page: { limit: 1 } },
-      me,
-    );
-    const pack = store.packs?.[0];
-    test.skip(!pack, "the store has no published pack in this environment");
-    if (!pack) return;
+    const pack = await publishedPack(request);
     await waitUntilFound(request, pack.name, me, "SEARCH_KIND_STAMP_PACK");
 
     await page.goto(`/search?q=${encodeURIComponent(pack.name)}&kind=stamps`);

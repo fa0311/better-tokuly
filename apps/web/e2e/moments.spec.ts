@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { promptReached } from "./moment-prompt";
+import { promptNotSentToday, promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
 import { droppableConnection } from "./races";
 import {
@@ -255,34 +255,21 @@ test("an admin sends a region's moment now from the console, once a day", async 
   request,
 }, testInfo) => {
   const admin = await adminAccount(request);
-  // A real region's prompt goes out once a day: take one that has not had it yet. Not Tokyo's,
-  // where the test accounts live (their days come from promptReached).
-  const { regions } = await rpc<{ regions: { region: string; sentAt?: string }[] }>(
-    request,
-    `${MOMENT_ADMIN}/ListPromptRegions`,
-    {},
-    admin,
-  );
-  const PLACES: Record<string, string> = {
-    "utc-11..-7": "ハワイ・アラスカ・アメリカ西部",
-    "utc-6..-2": "アメリカ中部・東部・南アメリカ",
-    "utc-1..+3": "ヨーロッパ・アフリカ・中東",
-    "utc+3:30..+6:30": "イラン・湾岸・インド",
-    "utc+12..+14": "ニュージーランド・フィジー・トンガ",
-  };
-  // The phone and desktop runs go at once: one takes the regions from the west, the other from the east.
-  const order = testInfo.project.name === "phone" ? [...regions].reverse() : regions;
-  const unsent = order.find((row) => !row.sentAt && PLACES[row.region]);
-  test.skip(!unsent, "every region other than Tokyo's had its prompt today on this stack");
-  const { region } = unsent as { region: string };
+  // The phone and desktop runs go at once: each has a real region of its own. Neither is Tokyo's, where
+  // the test accounts live (their days come from promptReached).
+  const [region, place] =
+    testInfo.project.name === "phone"
+      ? ["utc+12..+14", "ニュージーランド・フィジー・トンガ"]
+      : ["utc-11..-7", "ハワイ・アラスカ・アメリカ西部"];
+  promptNotSentToday(region);
   await signInAs(page, admin);
 
   await page.goto("/admin/moments");
-  const row = page.getByRole("listitem", { name: PLACES[region] });
+  const row = page.getByRole("listitem", { name: place });
   await row.getByRole("button", { name: "いまの瞬間をいま送る" }).click();
-  const dialog = page.getByRole("dialog", { name: `${PLACES[region]}にいま合図を送る？` });
+  const dialog = page.getByRole("dialog", { name: `${place}にいま合図を送る？` });
   await dialog.getByRole("button", { name: "送る！" }).click();
-  await expect(page.getByText(`${PLACES[region]}に合図を送ったよ！`)).toBeVisible();
+  await expect(page.getByText(`${place}に合図を送ったよ！`)).toBeVisible();
   await expect(row.getByText(/に送信済み/)).toBeVisible();
   await expect(row.getByText("スタッフが送信")).toBeVisible();
   await expect(row.getByRole("button", { name: "いまの瞬間をいま送る" })).toHaveCount(0);

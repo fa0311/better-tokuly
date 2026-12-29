@@ -85,11 +85,14 @@ build_gate() { # command...
 # memory. So there is one extra Vite, and one extra Metro for each emulator the machine may run (it
 # serves the app on one). The next one waits for one that runs to stop (`*-here-stop`); the shared
 # server is never counted.
+# Stopped while it waits (a time limit), it says last that nothing was started.
 extra_server_gate() { # kind (web | metro), name: waits, then holds the lock while the caller starts it
   local kind=$1 name=$2 f pid others limit=1 said=
   [ "$kind" = metro ] && limit=$(emulator_count)
+  trap 'kill "${!:-}" 2>/dev/null || true; echo "'"$kind-here: stopped while it waited: $kind-$name was NOT started"'" >&2; exit 143' TERM INT HUP
   exec 7>"$RUN/$kind-here.lock"
-  flock 7
+  # `wait` ends at once with a signal, which a command in the foreground holds up.
+  flock -n 7 || { echo "$kind-here: another one waits for its turn already; waiting behind it" >&2; flock 7 & wait "$!"; }
   while :; do
     others=()
     for f in "$RUN/$kind"-*.pid; do
@@ -101,8 +104,9 @@ extra_server_gate() { # kind (web | metro), name: waits, then holds the lock whi
     done
     [ ${#others[@]} -lt "$limit" ] && break
     [ -n "$said" ] || echo "$kind-here: $limit extra $kind allowed here, and running: ${others[*]}; waiting for one to stop ($kind-here-stop <name>)" >&2
-    said=1; sleep 10
+    said=1; sleep 10 7>&- & wait "$!"
   done
+  trap - TERM INT HUP
 }
 # What Metro for the checkout $1 runs with, from its directory: it talks to the shared web server on :$P_WEB
 # (Metro puts the address into the bundle). It serves the checkout as it was at the start: a Metro
