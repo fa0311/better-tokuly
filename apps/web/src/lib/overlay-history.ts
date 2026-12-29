@@ -109,6 +109,18 @@ function routerKey(): unknown {
   return router?.history.location.state.__TSR_key;
 }
 
+/**
+ * Whether the router has gone to another page that is not drawn yet. The overlays still open are of the page
+ * being left: an entry for one would lie above the new page's, and a back press would close it and let the
+ * new page come all the same.
+ */
+function leaving(): boolean {
+  const { location, resolvedLocation } = router!.state;
+  return (
+    resolvedLocation !== undefined && resolvedLocation.state.__TSR_key !== location.state.__TSR_key
+  );
+}
+
 /** The address of the entry at `depth`: of the topmost overlay up to it that has one, else the page's. */
 function addressAt(depth: number): string | undefined {
   const own = stack.slice(0, depth).findLast((overlay) => overlay.address !== undefined);
@@ -136,7 +148,7 @@ function sync(): void {
   router.history.flush();
   const state = window.history.state as State;
   // The router is between a navigation and the browser; it calls again when it has settled.
-  if (keyOf(state) !== routerKey()) return;
+  if (keyOf(state) !== routerKey() || leaving()) return;
   here = depthOf(state);
   for (let next = here + 1; next <= stack.length; next++) pushEntry(next);
   writeAddress();
@@ -216,6 +228,7 @@ export function followOverlays(next: AnyRouter): void {
   const history: RouterHistory = next.history;
   // A navigation by the router leaves the open overlays without an entry above the new one.
   history.subscribe(schedule);
+  next.subscribe("onResolved", schedule);
   // The router's push from an overlay entry takes that entry's place, so the page reached from an
   // overlay sits right above the page it was opened on, and no closed overlay's entry is left
   // between them. These are the router's own wrappers of the browser's functions.
