@@ -5,13 +5,16 @@ import type { Stay } from "./stay";
 /** `ReportPlayback` takes at most this many reports per call. */
 const REPORTS_A_CALL = 50;
 
-/** What a stay on a short tells the server; nothing when nothing was watched, or by its own maker (it counts for nothing). */
+/**
+ * What a stay on a short tells the server, its maker's own too: it counts for nothing and marks the short as seen in
+ * their feed (`docs/domains/shorts.md`). Nothing when nothing played: a short that never started was not seen.
+ */
 export function stayReport(
-  short: Pick<shorts.Short, "id" | "viewer">,
+  short: Pick<shorts.Short, "id">,
   source: shorts.PlaybackSource,
   { watchedMs, completions }: Stay,
 ): shorts.PlaybackReport | undefined {
-  if (short.viewer?.isOwner || (watchedMs <= 0 && completions === 0)) return;
+  if (watchedMs <= 0 && completions === 0) return;
   return create(shorts.PlaybackReportSchema, {
     shortId: short.id,
     source,
