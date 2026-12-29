@@ -1,6 +1,14 @@
+import { QueryClient, QueryObserver } from "@tanstack/query-core";
 import { create, roomInvites } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
-import { roomInviteHref, roomInviteSubject, roomKindOf, roomLinks, USUAL_TERMS } from ".";
+import {
+  roomInviteHref,
+  roomInviteQuery,
+  roomInviteSubject,
+  roomKindOf,
+  roomLinks,
+  USUAL_TERMS,
+} from ".";
 
 const { RoomKind } = roomInvites;
 const invite = create(roomInvites.RoomInviteSchema, {
@@ -43,6 +51,25 @@ describe("the links of a hangout, a space and a study room", () => {
     });
     expect(roomInviteSubject(link).id).toBe(link.code);
     expect(roomInviteHref(link.code)).toBe(new URL(link.url).pathname);
+  });
+
+  it("are read anew each time one is opened: it may have ended, or one is in by now", async () => {
+    // As both apps keep every other read.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+    const previewRoomInvite = vi.fn(async () => ({ title: "いつメン" }));
+    const opened = async () => {
+      const query = roomInviteQuery(() => ({ previewRoomInvite }) as never, "Ab12Cd34Ef56Gh78");
+      const screen = new QueryObserver(queryClient, query);
+      const leave = screen.subscribe(() => {});
+      const first = screen.getCurrentResult().data;
+      await vi.waitFor(() => expect(screen.getCurrentResult().isFetchedAfterMount).toBe(true));
+      leave();
+      return first;
+    };
+    expect(await opened()).toBeUndefined();
+    await vi.waitFor(() => expect(queryClient.getQueryCache().getAll()).toEqual([]));
+    expect(await opened()).toBeUndefined();
+    expect(previewRoomInvite).toHaveBeenCalledTimes(2);
   });
 
   it("know each kind of room, and none of a newer server's", () => {

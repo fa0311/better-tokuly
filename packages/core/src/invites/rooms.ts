@@ -1,6 +1,7 @@
 import { common, roomInvites, toMillis } from "@tokuly/api";
 import type { ClientSource } from "../query";
 import type { InviteLink, RoomLinks } from ".";
+import { READ_AS_OPENED } from "./landing";
 
 /**
  * The links of the rooms that ask nothing of who joins but the right to be there: a space and a
@@ -98,5 +99,5 @@ export function roomLinks(client: Invites, kind: RoomKindKey, id: string): RoomL
 export const roomInviteQuery = (client: Invites, code: string) => ({
   queryKey: keys.preview(code),
   queryFn: () => client().previewRoomInvite({ code }),
-  staleTime: 0,
+  ...READ_AS_OPENED,
 });

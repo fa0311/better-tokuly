@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
 import {
   collides,
@@ -39,6 +38,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
@@ -49,6 +49,7 @@ import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
@@ -394,7 +395,9 @@ export function TimetableScreen({
                 }))}
               />
             ) : (
-              <h2 className="min-w-0 flex-1 truncate text-lg font-black">{term.name}</h2>
+              <Heading oneLine className="flex-1">
+                {term.name}
+              </Heading>
             )}
             <button
               type="button"
@@ -495,31 +498,28 @@ export function TimetableScreen({
         </div>
 
         <aside className="beside-lg mt-6 flex flex-col gap-3 lg:mt-0">
-          <Link
-            to="/school/friends"
-            className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-4"
-          >
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
-              <Users className="size-6" />
-            </span>
-            <span className="min-w-0">
-              <span className="block font-black">{t("friends.title")}</span>
-              <span className="block text-sm text-ink-soft">{t("friends.lead")}</span>
-            </span>
-          </Link>
-          <Link
-            to="/school/friends"
-            search={{ tab: "free" }}
-            className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-4"
-          >
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-2xl text-[#17122b]">
-              ☕
-            </span>
-            <span className="min-w-0">
-              <span className="block font-black">{t("free.title")}</span>
-              <span className="block text-sm text-ink-soft">{t("free.lead")}</span>
-            </span>
-          </Link>
+          <Row
+            card
+            link={{ to: "/school/friends" }}
+            leading={
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
+                <Users className="size-6" />
+              </span>
+            }
+            title={t("friends.title")}
+            note={t("friends.lead")}
+          />
+          <Row
+            card
+            link={{ to: "/school/friends", search: { tab: "free" } }}
+            leading={
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-2xl text-[#17122b]">
+                ☕
+              </span>
+            }
+            title={t("free.title")}
+            note={t("free.lead")}
+          />
         </aside>
       </div>
 

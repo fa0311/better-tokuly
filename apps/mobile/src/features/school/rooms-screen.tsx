@@ -11,6 +11,7 @@ import { Globe, Lock, Users } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Block } from "#/components/block";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, UserName } from "#/components/identity";
 import { NewButton } from "#/components/new-button";
@@ -21,7 +22,6 @@ import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { timerAt } from "./clock";
 import { NS, useRooms } from "./data";
-import { Block } from "./parts";
 
 type RoomTab = "friends" | "public";
 

@@ -628,8 +628,9 @@ function Open({
   // Reading: at the bottom of a conversation on screen, what arrives is read as it comes.
   const reading = active && placed && atEnd && !window.hasNewer && !window.unread;
   useEffect(() => {
-    useLive.getState().setReading(reading ? id : null);
-    return () => useLive.getState().setReading(null);
+    if (!reading) return;
+    useLive.getState().startReading(id);
+    return () => useLive.getState().stopReading(id);
   }, [reading, id]);
   const newest = window.newest;
   const { readSeq } = useUnreadOf(conversation);

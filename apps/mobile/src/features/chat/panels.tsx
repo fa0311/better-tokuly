@@ -9,6 +9,7 @@ import {
   viewerIdIn,
   whoById,
 } from "@tokuly/core/chat";
+import { MEDIA_TABS, type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
 import { Image } from "expo-image";
 import { FileText, Mic, PinOff, Play } from "lucide-react-native";
 import { useState } from "react";
@@ -169,13 +170,6 @@ export function ChatPinsScreen({ conversationId }: { conversationId: string }) {
   );
 }
 
-type MediaTab = "visual" | "audio" | "files";
-const MEDIA_TABS: MediaTab[] = ["visual", "audio", "files"];
-const MEDIA_FILTER: Record<MediaTab, chat.SharedMediaFilter> = {
-  visual: chat.SharedMediaFilter.VISUAL,
-  audio: chat.SharedMediaFilter.AUDIO,
-  files: chat.SharedMediaFilter.FILES,
-};
 const EMPTY_EMOJI: Record<MediaTab, string> = { visual: "🖼️", audio: "🎤", files: "📁" };
 
 /** Everything shared in the conversation: photos and videos as a grid, voice messages and files as rows. */
@@ -223,14 +217,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
     enabled: shown !== undefined,
   }).data;
   const shared = useInfiniteQuery({
-    queryKey: chatKeys.media(conversationId, MEDIA_FILTER[tab]),
-    queryFn: ({ pageParam, signal }) =>
-      messageClient().listSharedMedia(
-        { conversationId, filter: MEDIA_FILTER[tab], page: { cursor: pageParam, limit: 30 } },
-        { signal },
-      ),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
+    ...sharedMediaQuery(messageClient, conversationId, tab),
   });
   const items = (shared.data?.pages.flatMap((page) => page.items) ?? []).filter(
     (item): item is SharedVisual => item.attachment !== undefined,
