@@ -175,6 +175,12 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
 
 - Every flow makes its own accounts and data through the API (`maestro/scripts`) and waits
   for the server's state, not for time.
+- **A run deletes the accounts it made, on the shared development machine**, passed, failed or stopped: the browser
+  tests' (`apps/web/e2e/made-accounts.ts`) and the flows' under `android.sh use` (`tools/dev/flow-accounts.mjs`). Each
+  account is written down as it is made, in `$TOKULY_DEV_HOME/run/made-accounts`; the list of a run that was killed is
+  taken over by the next one. Nothing has to be called for it: `rpc` and the pages of the browser tests see a sign-up, and
+  so does the proxy the flows' scripts go through. Only a flow that signs up by hand in the app says so
+  (`scripts/signed-up.js`, at the end of `subflows/sign-up.yaml`). On CI the server goes with the run.
 - A flow starts the app afresh through `subflows/launch.yaml`, and taps through
   `subflows/tap-in-view.yaml`: screens grow, and a tap does not scroll.
 - CI's emulator has its animations off, so the app runs as for somebody who wants reduced motion: nothing plays by

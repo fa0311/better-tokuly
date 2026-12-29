@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { syncBuiltinESMExports } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { beginAccounts } from "./made-accounts.ts";
 
 /**
  * Browsers on the shared development machine (docs/agents/environments/linux.md): a dozen agents
@@ -342,11 +343,13 @@ export async function chooseRenderer(what: string, browsers = 1): Promise<() => 
 export default async function globalSetup(): Promise<(() => Promise<void>) | undefined> {
   yieldToServices();
   await readPlaywrightsFeatures();
-  if (!onMachine || process.env.TOKULY_E2E_GATE === "off") return undefined;
+  if (!onMachine || process.env.TOKULY_E2E_GATE === "off") return beginAccounts();
   const what = process.argv.slice(2).join(" ");
   const releaseSlot = await takeSlot("playwright", setting("runs", 2), what);
   const releaseGpu = releaseSlot ? await chooseRenderer(what, e2eWorkers() ?? 4) : undefined;
+  const deleteAccounts = await beginAccounts();
   return async () => {
+    await deleteAccounts();
     await releaseGpu?.();
     await releaseSlot?.();
   };

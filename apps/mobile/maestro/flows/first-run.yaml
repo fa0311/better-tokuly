@@ -9,9 +9,6 @@ env:
 # Granted (the launch allows location).
 - runFlow: ../subflows/launch.yaml
 - runFlow: ../subflows/sign-up.yaml
-- extendedWaitUntil:
-    visible: { id: "first-run-profile" }
-    timeout: 30000
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: "first-run-next" }
@@ -48,9 +45,6 @@ env:
     file: ../subflows/launch.yaml
     env: { LOCATION: "${maestro.platform == 'ios' ? 'never' : 'deny'}" }
 - runFlow: ../subflows/sign-up.yaml
-- extendedWaitUntil:
-    visible: { id: "first-run-profile" }
-    timeout: 30000
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: "first-run-skip" }

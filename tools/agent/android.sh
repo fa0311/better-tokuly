@@ -33,6 +33,8 @@
 # container recreate.
 set -euo pipefail
 SELF=$(readlink -f "$0")
+# What `use` and `small` run their command through: the accounts its flows make on the shared server go once it is over.
+ACCOUNTS=${SELF%/agent/*}/dev/flow-accounts.mjs
 D=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
 # shellcheck source=tools/agent/machine/emulators.sh
 . "${SELF%/*}/machine/emulators.sh"
@@ -408,7 +410,7 @@ case "${1:-status}" in
     if running; then watch_idle; answers; else boot "$AVD"; fi
     clean_media
     prepare
-    run "$@" ;;
+    run "$ACCOUNTS" "$@" ;;
   small|fold)
     avd=tokuly-$1; shift; [ $# -gt 0 ] || { echo "usage: android.sh small|fold <command…>" >&2; exit 2; }
     # A virtual device runs once: its next user waits before taking an emulator's place.
@@ -421,7 +423,7 @@ case "${1:-status}" in
     PREVIOUS= # of the emulator that made way: who used this phone last is not known
     clean_media
     prepare
-    run "$@" 7>&- ;;
+    run "$ACCOUNTS" "$@" 7>&- ;;
   shot)
     file=${2:?file.png}
     # A bare name goes to the checkout's own folder, never where another agent has the same one.
