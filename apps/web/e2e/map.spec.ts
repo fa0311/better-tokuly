@@ -836,6 +836,93 @@ test("a friend's stamp stays over the toasts of a phone", async ({
   expect(least).toBeGreaterThan(0);
 });
 
+test("a toast is in front of a stamp in the air, whichever of them came first", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "on wide screens nobody's pin is where they stand");
+  const pack = await publishedPack(request, { stamps: 1 });
+  await befriend(request, me, pack.creator);
+  const asking = await Promise.all(["Aoi", "Hina"].map((name) => createAccount(request, name)));
+  await openMap(page);
+  // One's own pin is where toasts stand: that is where the stamp lands.
+  const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
+  await page.mouse.move(width / 3, height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(width / 3, height * 0.65, { steps: 12 });
+  await page.mouse.up();
+  await mapAtRest(page);
+  const flying = page.locator('[data-map-frame] span[style*="will-change"]');
+  const toast = (name: string) => page.locator("[data-sonner-toast]", { hasText: name });
+  const throwOne = () =>
+    rpc(
+      request,
+      "tokuly.social.v1.InteractionService/SendMapReaction",
+      {
+        userIds: [me.userId],
+        kind: "MAP_REACTION_KIND_STAMP",
+        stampId: pack.stampIds[0],
+        intensity: 5,
+      },
+      pack.creator,
+    );
+  const ask = (one: (typeof asking)[number]) =>
+    rpc(request, "tokuly.social.v1.FriendService/SendFriendRequest", { userId: me.userId }, one);
+  // The realtime connection may still be coming up: send until one arrives live.
+  await expect(async () => {
+    await throwOne();
+    await expect(page.getByTestId("effect-reaction").first()).toBeVisible({ timeout: 4000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(flying).toHaveCount(0);
+
+  // What flies takes no tap; for this it does, so that the page says which of the two is on top.
+  await page.addStyleTag({
+    content: '[data-map-frame] span[style*="will-change"] { pointer-events: auto !important; }',
+  });
+  const met = await page.evaluateHandle(() => {
+    const seen = { toast: 0, stamp: 0 };
+    const look = () => {
+      for (const glyph of document.querySelectorAll(
+        '[data-map-frame] span[style*="will-change"]',
+      )) {
+        const box = glyph.getBoundingClientRect();
+        const at = [box.left + box.width / 2, box.top + box.height / 2] as const;
+        const all = document.elementsFromPoint(...at);
+        const over = all.findIndex((one) => one.closest("[data-sonner-toast]"));
+        const under = all.findIndex((one) => glyph.contains(one));
+        if (over >= 0 && under >= 0) seen[over < under ? "toast" : "stamp"]++;
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+    return seen;
+  });
+  const [aoi, hina] = asking;
+  if (!aoi || !hina) throw new Error("two people ask");
+
+  // The stamp first.
+  await throwOne();
+  await expect(flying.first()).toBeAttached();
+  await ask(aoi);
+  await expect(toast("Aoi")).toBeVisible();
+  await expect(flying).toHaveCount(0);
+  const first = await met.jsonValue();
+  expect(first.toast).toBeGreaterThan(0);
+  expect(first.stamp).toBe(0);
+  await expect(toast("Aoi")).toHaveCount(0);
+
+  // The toast first.
+  await ask(hina);
+  await expect(toast("Hina")).toBeVisible();
+  await throwOne();
+  await expect(flying.first()).toBeAttached();
+  await expect(flying).toHaveCount(0);
+  const both = await met.jsonValue();
+  expect(both.toast).toBeGreaterThan(first.toast);
+  expect(both.stamp).toBe(0);
+});
+
 test("a knock is said once: by the open map, and by a toast on another page", async ({
   page,
   me,

@@ -38,6 +38,7 @@ import { UserFace, useHeldChannel, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { NotRead, notRead } from "#/components/page";
 import { FloatingBack } from "#/components/screen-header";
+import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
 import { VideoStage } from "#/components/video-stage";
 import {
@@ -135,6 +136,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
 
   return (
     <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-black" testID="live-room">
+      <SystemBars on="dark" />
       <KeyboardAvoidingView className="flex-1 bg-surface">
         <View className="bg-black">
           {stage}

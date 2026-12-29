@@ -50,6 +50,7 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { Gone, LoadFailed, NotRead, Page, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
+import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
 import { replyInChat } from "#/features/chat/reply";
 import { recordEmojiUse } from "#/features/emoji/data";
@@ -547,6 +548,7 @@ function Player({
   const highlight = reel.highlight;
   return (
     <View className="flex-1 bg-black" testID="story-viewer">
+      <SystemBars on="dark" />
       <GestureDetector gesture={Gesture.Race(swipe, hold, tap)}>
         <View className="absolute inset-0">
           {video ? (

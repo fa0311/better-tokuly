@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNameOf } from "#/components/identity";
+import { SystemBars } from "#/components/system-bars";
 import { VoiceBar, VoiceButton } from "#/features/voice/bar";
 import { useCamera } from "#/features/voice/camera";
 import { voice } from "#/features/voice/session";
@@ -77,6 +78,7 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
       className="absolute inset-0 bg-[#17122b]"
       style={{ zIndex: 50, elevation: 10, paddingTop: insets.top + 8 }}
     >
+      <SystemBars on="dark" />
       {/* Drawn by hand: the bar over a call. */}
       <View className="flex-row items-center gap-3 px-4">
         <VoiceButton

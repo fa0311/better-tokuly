@@ -813,6 +813,10 @@ third choice.
   three (in the app they spread when pulled down, until the screen changes) and on wide screens, where they spread when a mouse rests on them. There the newest is
   in front, but one that comes goes behind the one under a finger until that is up. One that
   waits behind is no taller than the one in front, so it never sticks out over the header.
+- **A toast is in front of whatever flies over a page** (a thrown stamp, confetti, falling glyphs), whichever of the two
+  came first: it has words to be read and perhaps a button, and is gone in seconds, while what flies only decorates and
+  is said in words as well. What starts to fly keeps clear of the toasts that are up, so it goes behind one only
+  where the person it is thrown at stands there, or when more of them come while it is in the air.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
@@ -1259,10 +1263,14 @@ Material 3's calendar and clock through `@expo/ui`, given the tokens as Material
 (`components/picker-sheet.android.tsx`), so an account's own accent and theme reach them. A birthday, years away, keeps
 the platform's wheels.
 
-**The system's bars of the app are in the theme of the app**, also when the theme changes while it is open. Both are
-said once, in `app/_layout.tsx`: `StatusBar` (`expo-status-bar`) and `NavigationBar` (`expo-navigation-bar`: the bar with
-the three buttons, which Android draws on a ground of its own). A sheet and a full-screen modal, windows of their own on
-Android, take them over. Android 11 to 14 heeds only one of two ways to say it once that way was used, so
+**The system's bars of the app are in the theme of the app**, also when the theme changes while it is open, **and light
+over what is dark whatever the theme**: a photo, a video, a story, a camera, a call. Both are said in one place,
+`SystemBars` (`components/system-bars.tsx`): `StatusBar` (`expo-status-bar`) and `NavigationBar` (`expo-navigation-bar`: the
+bar with the three buttons, which Android draws on a ground of its own). `app/_layout.tsx` draws it for the app and
+`FullScreenModal` for its window; a dark surface draws `<SystemBars on="dark" />` inside itself, and what it covers has
+its bars back as it goes or as another screen comes in front of it. `DarkStage` does it by itself; `bars` says which
+lie on it where a header is above it (`bottom`) or the tabs are below as well (`none`). A sheet, which the system draws,
+has the bars of its own colour. Android 11 to 14 heeds only one of two ways to say it once that way was used, so
 the two libraries that used the other are patched to use the same as React Native
 (`patches/react-native-keyboard-controller@*.patch`, `patches/expo-navigation-bar@*.patch`): without it a bar stays in
 the theme the app started in.

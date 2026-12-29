@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { useNameOf } from "#/components/identity";
+import { SystemBars } from "#/components/system-bars";
 import { vlogSource } from "./data";
 
 /** Vlogs one after the other, full screen: a tap skips to the next, the last one closes. */
@@ -57,6 +58,7 @@ export function VlogPlayer({
         onPress={next}
         className="flex-1 bg-black"
       >
+        <SystemBars on="dark" />
         <VideoView
           player={player}
           style={{ flex: 1 }}

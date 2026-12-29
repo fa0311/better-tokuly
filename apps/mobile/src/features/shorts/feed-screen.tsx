@@ -23,7 +23,7 @@ export function ShortsTabScreen() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("forYou");
   const [menu, setMenu] = useState(false);
   return (
-    <DarkStage>
+    <DarkStage bars="none">
       <TabPages values={TABS} value={tab} onChange={setTab}>
         {(page) => <ShortsFeed context={{ kind: page }} />}
       </TabPages>

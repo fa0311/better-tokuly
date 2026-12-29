@@ -16,6 +16,7 @@ import { discardsUnsent } from "./confirm";
 import { ModalSheetHost } from "./sheet";
 import { SheetTexts, type TypedTexts } from "./sheet-text";
 import { OnNoScreen } from "./stands-on-top";
+import { SystemBars } from "./system-bars";
 import { WindowToaster } from "./toast";
 
 /** The whole screen's insets, for a part of it that has fewer (a page above the tab bar). */
@@ -110,6 +111,7 @@ export function FullScreenModal({
       {visible && (
         // A modal is a window of its own: its gestures need their own root.
         <GestureHandlerRootView style={{ flex: 1 }}>
+          <SystemBars />
           <SafeAreaInsetsContext.Provider value={insets}>
             {/* It has the whole window, whatever column what opened it stands in. */}
             <Room width={null}>

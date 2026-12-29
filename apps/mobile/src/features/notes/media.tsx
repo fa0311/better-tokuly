@@ -10,6 +10,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { fitContainer, Gallery } from "react-native-zoom-toolkit";
 import { BeingChecked, OwnPicture } from "#/components/being-checked";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
+import { SystemBars } from "#/components/system-bars";
 import { type MediaSaid, ViewerControls } from "#/features/media/viewer-actions";
 import { useMe } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
@@ -161,6 +162,7 @@ export function PhotoViewer({
         testID="photo-viewer"
         accessibilityLabel={t("media.viewer")}
       >
+        <SystemBars on="dark" />
         <Gallery
           data={attachments}
           keyExtractor={(attachment, position) => attachment.assetId || String(position)}
@@ -340,6 +342,7 @@ export function PlayerModal({
   return (
     <FullScreenModal visible animation="fade" onClose={onClose}>
       <View className="flex-1 bg-black">
+        <SystemBars on="dark" />
         <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
         <ViewerControls shown={shown} said={said} note={note} onClose={onClose} />
         {onPlaying && <Loaded player={player} onLoaded={onPlaying} />}

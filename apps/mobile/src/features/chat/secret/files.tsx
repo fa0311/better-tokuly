@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { fitContainer } from "react-native-zoom-toolkit";
 import { FullScreenModal } from "#/components/full-screen-modal";
+import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
 import { keepFailure } from "#/features/media/keep";
 import { type MediaSaid, ViewerControls } from "#/features/media/viewer-actions";
@@ -204,6 +205,7 @@ function SecretVideo({
   return (
     <FullScreenModal visible animation="fade" onClose={onClose}>
       <View className="flex-1 items-center justify-center bg-black">
+        <SystemBars on="dark" />
         <View style={fitContainer(ratio, window)}>
           {poster.address !== "" && (
             <ViewerPhoto
