@@ -16,6 +16,7 @@ import { ArrowLeft, Link2, Plus, Send } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
@@ -144,9 +145,9 @@ function Head({
             onPress={onBack}
           />
         )}
-        <Text accessibilityRole="header" className="min-w-0 flex-1 text-xl font-black text-ink">
+        <Heading level={1} inLine="fills">
           {view === "links" ? t("link.title") : t("title", { name: room.name })}
-        </Text>
+        </Heading>
       </View>
       {view === "invite" && room.lead && (
         <Text className="text-sm leading-5 text-ink-soft">{room.lead}</Text>
@@ -280,9 +281,7 @@ function Friends({
 
   return (
     <View className="gap-2" testID="invite-friends">
-      <Text accessibilityRole="header" className="font-black text-ink">
-        {t("friends.title")}
-      </Text>
+      <Heading level={3}>{t("friends.title")}</Heading>
       {friends?.lead && <Text className="text-sm leading-5 text-ink-soft">{friends.lead}</Text>}
       {invited && invited.people.length > 0 && (
         <View className="gap-1.5" testID="invited-people">

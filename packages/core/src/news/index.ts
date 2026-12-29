@@ -17,4 +17,5 @@ export {
 export { newsKeys } from "./keys";
 export { type NewsParams, parseNewsParams } from "./params";
 export { newsQueries } from "./queries";
+export { recordClick, sendFeedback } from "./reading";
 export { listRequest, toggledFeedback } from "./requests";

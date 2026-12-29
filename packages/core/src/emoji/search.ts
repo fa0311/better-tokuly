@@ -80,3 +80,15 @@ export function searchEmoji(
     .slice(0, limit)
     .map((hit) => hit.choice);
 }
+
+/**
+ * Whether what is typed after a colon is enough to suggest emoji for: one Latin letter is not yet, one kana or
+ * kanji is a word already.
+ */
+export const suggestsEmoji = (prefix: string): boolean => {
+  const wanted = prefix.trim();
+  return Array.from(wanted).length >= 2 || /[\u0080-\uffff]/.test(wanted);
+};
+
+/** How many emoji a composer suggests. */
+export const SUGGESTED = 8;

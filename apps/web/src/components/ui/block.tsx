@@ -53,7 +53,9 @@ export function Heading({
   );
   if (!lead && !action) return heading;
   return (
-    <div className={cn("flex items-end justify-between gap-3", className)}>
+    <div
+      className={cn("flex justify-between gap-3", lead ? "items-end" : "items-center", className)}
+    >
       <div className="min-w-0 flex-1">
         {heading}
         {lead && <p className="mt-0.5 text-sm leading-relaxed text-ink-soft">{lead}</p>}

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { UserLink, UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
@@ -20,7 +21,6 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing, NothingStrip } from "#/features/create/nothing";
 import type { GroupPartProps } from "#/features/friends/circles-part";
-import { SectionTitle } from "#/features/friends/parts";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -59,15 +59,21 @@ export function NoteListsPart({ creating, onCreating: setCreating }: GroupPartPr
     <div className="flex flex-col gap-6">
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("lists.lead")}</p>
       <section>
-        <SectionTitle>{t("lists.tabs.mine")}</SectionTitle>
+        <Heading level={4} className="px-3 pb-1">
+          {t("lists.tabs.mine")}
+        </Heading>
         <MyLists onCreate={() => setCreating(true)} />
       </section>
       <section>
-        <SectionTitle>{t("lists.tabs.followed")}</SectionTitle>
+        <Heading level={4} className="px-3 pb-1">
+          {t("lists.tabs.followed")}
+        </Heading>
         <PagedLists query={useFollowedLists()} none="noteListsFollowed" />
       </section>
       <section>
-        <SectionTitle>{t("lists.tabs.containing")}</SectionTitle>
+        <Heading level={4} className="px-3 pb-1">
+          {t("lists.tabs.containing")}
+        </Heading>
         <PagedLists query={useListsContainingMe()} none="noteListsWithMe" />
       </section>
       <ListEditor open={creating} onOpenChange={setCreating} />

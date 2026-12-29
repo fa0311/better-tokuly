@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
@@ -19,7 +20,6 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { keys, planClient } from "../api";
-import { SectionTitle } from "../parts";
 import { ExpenseDialog } from "./expense-dialog";
 
 /**
@@ -98,7 +98,10 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
 
   return (
     <section>
-      <SectionTitle
+      <Heading
+        level={3}
+        oneLine
+        className="mb-2 px-1"
         action={
           allowed && (
             <Button
@@ -113,7 +116,7 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
         }
       >
         {t("split.title")}
-      </SectionTitle>
+      </Heading>
 
       {notRead(expenses) || notRead(split) ? (
         <NotRead
@@ -170,6 +173,7 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
                 {currencySplit.transfers.length > 0 ? (
                   <ul className="mt-3 flex flex-col gap-2">
                     {currencySplit.transfers.map((transfer) => (
+                      // Drawn by hand: who pays whom.
                       <li
                         key={`${transfer.fromUserId}-${transfer.toUserId}`}
                         className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-2xl bg-surface-2 px-3 py-2.5"

@@ -1,5 +1,6 @@
 import { admin } from "@tokuly/api";
 import {
+  CLIENT_ERROR_KIND,
   type ClientErrorContext,
   type ClientErrorKind,
   createClientErrorReporter,
@@ -10,13 +11,6 @@ import { api } from "#/lib/api";
  * Cleans and sends what `#/lib/client-errors` caught, which loads this file with the first error:
  * no page waits for the cleaning, nor for the staff API's description of every call.
  */
-
-const KIND: Record<ClientErrorKind, admin.ClientErrorKind> = {
-  uncaught: admin.ClientErrorKind.UNCAUGHT,
-  unhandledRejection: admin.ClientErrorKind.UNHANDLED_REJECTION,
-  render: admin.ClientErrorKind.RENDER,
-  nativeCrash: admin.ClientErrorKind.NATIVE_CRASH,
-};
 
 /** The build, by the name of its entry chunk (every build has its own). */
 function release(): string {
@@ -48,7 +42,7 @@ const reporter = createClientErrorReporter({
       .service(admin.ClientReportService)
       .reportClientError({
         ...report,
-        kind: KIND[report.kind],
+        kind: CLIENT_ERROR_KIND[report.kind],
         platform:
           "__TAURI_INTERNALS__" in window ? admin.ClientPlatform.DESKTOP : admin.ClientPlatform.WEB,
       }),

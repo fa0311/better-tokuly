@@ -2,6 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { liveQueries } from "@tokuly/core/live";
 import { BarChart3 } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -32,10 +33,9 @@ export function StreamReports({ channelId }: { channelId: string }) {
   const count = (value: bigint) => formatCount(value, i18n.language);
   return (
     <section data-testid="stream-reports">
-      <h2 className="mb-2 flex items-center gap-2 text-lg font-black">
-        <BarChart3 className="size-5" />
+      <Heading icon={<BarChart3 />} className="mb-2">
         {t("studio.reports")}
-      </h2>
+      </Heading>
       <div className="overflow-x-auto rounded-2xl border-2 border-line">
         <table className="w-full min-w-[32rem] text-sm">
           <thead>

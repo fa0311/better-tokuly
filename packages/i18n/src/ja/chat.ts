@@ -169,7 +169,6 @@ export default {
   },
   menu: {
     conversation: "トークのメニュー",
-    more: "{{name}}のメニュー",
     markRead: "既読にする",
     markUnread: "未読にする",
     pin: "トークを上に固定",

@@ -17,6 +17,7 @@ import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLeaveGuard } from "#/components/leave-guard";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
@@ -26,7 +27,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS } from "../api";
 import { CommunityFields } from "../community-form";
-import { Notice, SectionTitle } from "../parts";
+import { Notice } from "../parts";
 
 /** The community's profile, rules, join questions, visibility and switches; closing it for good. */
 export function SettingsSection({ community: c }: { community: community.Community }) {
@@ -107,7 +108,9 @@ export function SettingsSection({ community: c }: { community: community.Communi
       </form.AppForm>
       {can(c, community.Permission.DELETE_COMMUNITY) && (
         <>
-          <SectionTitle>{t("manage.settings.danger")}</SectionTitle>
+          <Heading level={3} className="mt-6 mb-2 px-1">
+            {t("manage.settings.danger")}
+          </Heading>
           <div className="rounded-card border-2 border-danger p-4">
             <p className="font-bold">{t("manage.settings.close")}</p>
             <p className="mt-1 text-sm text-ink-soft">{t("manage.settings.closeBody")}</p>

@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { X } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
+import { Row } from "#/components/page";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
 
@@ -27,36 +28,30 @@ export function PersonFilter({
   const { colors } = useTheme();
   const user = useQuery(personQuery(profileClient, userId)).data?.profile?.user;
   return (
-    <View
-      testID="person-filter"
-      className="mx-4 my-3 flex-row items-center gap-3 rounded-card bg-surface p-3"
-    >
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={user && nameOf({ user })}
-        disabled={!user}
-        onPress={() => user && router.push(`/u/${user.handle}`)}
-        className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-70"
-      >
-        <UserFace user={user} size="md" />
-        <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className="text-base font-black text-ink">
-            {title(nameOf({ user }) || "…")}
-          </Text>
+    <View className="mx-4 my-3">
+      <Row
+        card
+        testID="person-filter"
+        onPress={user && (() => router.push(`/u/${user.handle}`))}
+        leads={false}
+        leading={<UserFace user={user} size="md" link={false} />}
+        title={title(nameOf({ user }) || "…")}
+        below={
           <Text numberOfLines={1} className="text-sm font-bold text-brand">
             {user ? handleOf({ user }) : " "}
           </Text>
-        </View>
-      </Pressable>
-      <Pressable
-        testID="person-filter-clear"
-        accessibilityRole="button"
-        accessibilityLabel={clearLabel}
-        onPress={onClear}
-        className="size-11 items-center justify-center"
+        }
       >
-        <X size={20} color={colors.ink} />
-      </Pressable>
+        <Pressable
+          testID="person-filter-clear"
+          accessibilityRole="button"
+          accessibilityLabel={clearLabel}
+          onPress={onClear}
+          className="size-11 items-center justify-center"
+        >
+          <X size={20} color={colors.ink} />
+        </Pressable>
+      </Row>
     </View>
   );
 }

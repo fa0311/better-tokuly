@@ -2,7 +2,8 @@ import { live } from "@tokuly/api";
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { useTheme } from "#/lib/theme";
@@ -38,9 +39,9 @@ export function PollsPane({ stream }: { stream: live.Stream }) {
       )}
       {open && <StreamPoll poll={open} canVote={false} canManage />}
       {past.length > 0 && (
-        <Text accessibilityRole="header" className="px-4 pt-2 text-sm font-black text-ink-soft">
-          {t("poll.past")}
-        </Text>
+        <View className="px-4 pt-2">
+          <Heading level={4}>{t("poll.past")}</Heading>
+        </View>
       )}
       {past.map((poll) => (
         <StreamPoll key={poll.id} poll={poll} canVote={false} canManage={false} />

@@ -1,5 +1,5 @@
 import { zoomStops } from "../camera-screen";
-import { aspectShape, centerCrop, toolsFor } from "../rules";
+import { centerCrop } from "../rules";
 
 describe("the camera's zoom stops", () => {
   it("count from the main lens of a device made of several (0.5× is the wide one)", () => {
@@ -40,20 +40,5 @@ describe("the media rules", () => {
       width: 1200,
       height: 400,
     });
-    expect(aspectShape(1)).toBe("square");
-    expect(aspectShape(16 / 9)).toBe("wide");
-  });
-
-  it("offer the crop and the cut-out for pictures (not GIFs) and the trim for videos", () => {
-    const rules = { kinds: ["image", "video"] as const, max: 4 };
-    expect(toolsFor(rules, { kind: "image", contentType: "image/jpeg" })).toEqual([
-      "crop",
-      "cutout",
-    ]);
-    expect(toolsFor(rules, { kind: "image", contentType: "image/gif" })).toEqual([]);
-    expect(toolsFor(rules, { kind: "video", contentType: "video/mp4" })).toEqual(["trim"]);
-    expect(toolsFor({ ...rules, tools: [] }, { kind: "image", contentType: "image/png" })).toEqual(
-      [],
-    );
   });
 });

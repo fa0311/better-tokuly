@@ -17,12 +17,14 @@ import { Pencil, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { refuseFields, SentFields, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { NewButton } from "#/components/new-button";
-import { NotRead, notRead, Skeleton } from "#/components/page";
+import { Notice } from "#/components/notice";
+import { NotRead, notRead, Row, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Sortable, SortableGrip } from "#/components/sortable";
@@ -33,7 +35,6 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS, useChannels } from "../data";
-import { Notice } from "../parts";
 import { useStaffWrite } from "./write";
 
 const { MODERATORS, EVERYONE } = community.PostingPolicy;
@@ -102,42 +103,45 @@ export function ChannelsSection({ community: c }: { community: community.Communi
         }}
       >
         {(channel) => (
-          <View className="flex-row items-center gap-2 rounded-card bg-surface p-3">
+          <View className="flex-row items-center rounded-card bg-surface pl-2">
             <SortableGrip label={t("manage.channels.move", { name: channel.name })} />
-            <View className="min-w-0 flex-1 gap-1">
-              <Text numberOfLines={1} className="font-bold text-ink">
-                {`${channel.emoji} ${channel.name}`.trim()}
-              </Text>
-              <View className="flex-row flex-wrap gap-1.5">
-                <Chip>{t("manage.channels.threads", { count: channel.threadCount })}</Chip>
-                {channel.anonymous && <Chip>{t("anonymous.chip")}</Chip>}
-                {channel.posting === MODERATORS && <Chip>{t("channel.readOnly")}</Chip>}
-              </View>
+            <View className="min-w-0 flex-1">
+              <Row
+                title={`${channel.emoji} ${channel.name}`.trim()}
+                below={
+                  <View className="flex-row flex-wrap gap-1.5">
+                    <Chip>{t("manage.channels.threads", { count: channel.threadCount })}</Chip>
+                    {channel.anonymous && <Chip>{t("anonymous.chip")}</Chip>}
+                    {channel.posting === MODERATORS && <Chip>{t("channel.readOnly")}</Chip>}
+                  </View>
+                }
+              >
+                <IconButton
+                  testID={`channel-edit-${channel.id}`}
+                  label={t("manage.channels.edit", { name: channel.name })}
+                  icon={<Pencil size={18} color={colors.ink} />}
+                  onPress={() => setEditing(channel)}
+                />
+                <IconButton
+                  testID={`channel-delete-${channel.id}`}
+                  label={t("manage.channels.delete", { name: channel.name })}
+                  icon={<Trash2 size={18} color={colors.danger} />}
+                  // A community keeps at least one.
+                  disabled={list.length <= 1 || remove.isPending}
+                  onPress={() =>
+                    remove.ask(
+                      {
+                        title: t("manage.channels.deleteTitle", { name: channel.name }),
+                        description: t("manage.channels.deleteBody"),
+                        confirmLabel: t("delete"),
+                        danger: true,
+                      },
+                      channel.id,
+                    )
+                  }
+                />
+              </Row>
             </View>
-            <IconButton
-              testID={`channel-edit-${channel.id}`}
-              label={t("manage.channels.edit", { name: channel.name })}
-              icon={<Pencil size={18} color={colors.ink} />}
-              onPress={() => setEditing(channel)}
-            />
-            <IconButton
-              testID={`channel-delete-${channel.id}`}
-              label={t("manage.channels.delete", { name: channel.name })}
-              icon={<Trash2 size={18} color={colors.danger} />}
-              // A community keeps at least one.
-              disabled={list.length <= 1 || remove.isPending}
-              onPress={() =>
-                remove.ask(
-                  {
-                    title: t("manage.channels.deleteTitle", { name: channel.name }),
-                    description: t("manage.channels.deleteBody"),
-                    confirmLabel: t("delete"),
-                    danger: true,
-                  },
-                  channel.id,
-                )
-              }
-            />
           </View>
         )}
       </Sortable>
@@ -211,9 +215,9 @@ function ChannelSheet({
   return (
     <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="channel-sheet">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {t(channel ? "manage.channels.editTitle" : "manage.channels.add")}
-        </Text>
+        </Heading>
         <SentFields sending={save.isPending}>
           <FieldRow>
             <Pressable

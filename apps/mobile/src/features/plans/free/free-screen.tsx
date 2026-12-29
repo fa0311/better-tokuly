@@ -18,15 +18,16 @@ import {
   Pencil,
   X,
 } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
-import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Row, Skeleton } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { Nothing } from "#/features/create/nothing";
 import { messageFriend } from "#/features/friends/message";
@@ -81,7 +82,9 @@ export function FreeScreen() {
       ) : (
         <Card tone="brandSoft" className="items-center gap-3 px-5 py-8">
           <Text className="text-6xl leading-[76px]">🛋️</Text>
-          <Text className="text-center text-xl font-black text-ink">{t("free.cta.title")}</Text>
+          <Heading level={1} centered>
+            {t("free.cta.title")}
+          </Heading>
           <Text className="text-center text-sm font-bold text-ink-soft">{t("free.cta.body")}</Text>
           <View className="flex-row">
             <Button testID="free-set" variant="lime" size="lg" onPress={() => setSetting(true)}>
@@ -92,7 +95,7 @@ export function FreeScreen() {
       )}
       {mine && <Answers query={answers} now={now} />}
       <View className="gap-2">
-        <Heading title={t("free.friendsTitle")} />
+        <Heading>{t("free.friendsTitle")}</Heading>
         {statuses.length === 0 ? (
           <Card>
             <Nothing of="freeFriends" />
@@ -105,17 +108,6 @@ export function FreeScreen() {
       <Alerts alerts={alerts} />
       {setting && <SetFreeSheet current={mine} onClose={() => setSetting(false)} />}
     </Page>
-  );
-}
-
-function Heading({ title, action }: { title: string; action?: ReactNode }) {
-  return (
-    <View className="min-h-9 flex-row items-center justify-between gap-3 px-1">
-      <Text accessibilityRole="header" className="shrink text-lg font-black text-ink">
-        {title}
-      </Text>
-      {action}
-    </View>
   );
 }
 
@@ -210,7 +202,7 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
   const answers = query.data?.pages.flatMap((page) => page.answers) ?? [];
   return (
     <View className="gap-2">
-      <Heading title={t("free.answers.title")} />
+      <Heading>{t("free.answers.title")}</Heading>
       {notRead(query) ? (
         <NotRead
           query={query}
@@ -225,19 +217,14 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
       ) : (
         answers.map(({ user, message, createdAt, reach }) =>
           user ? (
-            <View
+            <UserRow
               key={user.id}
               testID={`free-answer-${user.handle}`}
-              className="flex-row items-center gap-3 rounded-card bg-surface p-3"
+              user={user}
+              hideHandle
+              detail={t("free.asobo")}
+              note={message || compactAge(i18n, toMillis(createdAt), now)}
             >
-              <UserFace user={user} size="md" />
-              <View className="min-w-0 flex-1">
-                <UserName user={user} />
-                <Text className="text-sm font-black text-pink">{t("free.asobo")}</Text>
-                <Text numberOfLines={2} className="text-sm text-ink-soft">
-                  {message || compactAge(i18n, toMillis(createdAt), now)}
-                </Text>
-              </View>
               {messageTo(user, reach, "app") && (
                 <IconButton
                   testID={`free-answer-chat-${user.handle}`}
@@ -252,7 +239,7 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
                 icon={<CalendarPlus size={20} color={colors.brand} />}
                 onPress={() => planWith(user)}
               />
-            </View>
+            </UserRow>
           ) : null,
         )
       )}
@@ -274,20 +261,16 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
         if (!user) return null;
         const running = isFreeRunning(status, now);
         return (
-          <Card
+          <Row
             key={user.id}
-            testID={`free-row-${user.handle}`}
-            className="flex-row items-center gap-3 p-3"
-          >
-            <Pressable
-              testID={`free-row-open-${user.handle}`}
-              accessibilityRole="button"
-              onPress={() => setOpened({ userId: user.id })}
-              className="min-w-0 flex-1 flex-row items-center gap-3"
-            >
-              <UserFace user={user} size="md" link={false} />
-              <View className="min-w-0 flex-1 items-start gap-0.5">
-                <UserName user={user} />
+            card
+            testID={`free-row-open-${user.handle}`}
+            onPress={() => setOpened({ userId: user.id })}
+            leads={false}
+            leading={<UserFace user={user} size="md" link={false} />}
+            title={<UserName user={user} link={false} />}
+            below={
+              <View className="items-start gap-0.5">
                 <View className="flex-row flex-wrap items-center gap-1.5">
                   <Chip
                     label={freeBadge(i18n, status, zone, now)}
@@ -306,7 +289,8 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
                   </Text>
                 ) : null}
               </View>
-            </Pressable>
+            }
+          >
             <Button
               testID={`free-row-asobo-${user.handle}`}
               size="sm"
@@ -326,7 +310,7 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
             >
               {status.answeredByMe ? `✓ ${t("free.asoboSent")}` : t("free.asobo")}
             </Button>
-          </Card>
+          </Row>
         );
       })}
       {opened && openedStatus && (
@@ -350,7 +334,6 @@ function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
   return (
     <View className="gap-2">
       <Heading
-        title={t("free.alerts.title")}
         action={
           <Button
             testID="free-alerts-add"
@@ -363,7 +346,9 @@ function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
             {t("free.alerts.add")}
           </Button>
         }
-      />
+      >
+        {t("free.alerts.title")}
+      </Heading>
       {notRead(alerts.query) ? (
         <NotRead
           query={alerts.query}
@@ -376,15 +361,13 @@ function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
       ) : (
         <Card className="px-3 py-1">
           {alerts.users.map((user) => (
-            <View
+            <UserRow
               key={user.id}
               testID={`free-alert-${user.handle}`}
-              className="flex-row items-center gap-3 py-1.5"
+              user={user}
+              size="sm"
+              hideHandle
             >
-              <UserFace user={user} size="sm" />
-              <View className="min-w-0 flex-1">
-                <UserName user={user} />
-              </View>
               <BellRing size={16} color={colors["ink-soft"]} />
               <IconButton
                 testID={`free-alert-remove-${user.handle}`}
@@ -392,7 +375,7 @@ function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
                 icon={<X size={20} color={colors["ink-soft"]} />}
                 onPress={() => alerts.set.mutate({ userIds: [user.id], enabled: false })}
               />
-            </View>
+            </UserRow>
           ))}
         </Card>
       )}

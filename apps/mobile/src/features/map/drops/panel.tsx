@@ -21,7 +21,7 @@ import { confirm } from "#/components/confirm";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { useOnline } from "#/components/offline-note";
-import { LoadFailed, NotRead, Skeleton } from "#/components/page";
+import { EmptyState, LoadFailed, NotRead, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { PhotoViewer } from "#/features/notes/media";
@@ -271,14 +271,11 @@ function Openers({ drop }: { drop: geo.Drop }) {
     );
   else if (openings.length === 0)
     list = (
-      <View className="min-h-14 flex-row items-center gap-3 rounded-2xl bg-surface-2 px-4 py-2">
-        <Text allowFontScaling={false} className="text-2xl">
-          👀
-        </Text>
-        <Text className="min-w-0 flex-1 text-sm font-black text-ink">
-          {t(drop.mine ? "drops.nobodyYet" : "drops.noFriendYet")}
-        </Text>
-      </View>
+      <EmptyState
+        compact
+        emoji="👀"
+        title={t(drop.mine ? "drops.nobodyYet" : "drops.noFriendYet")}
+      />
     );
   else
     list = openings.map(({ user, openedAt }) =>

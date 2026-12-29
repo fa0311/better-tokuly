@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { HeldBack, HeldScope } from "#/components/held";
 import { Tabs } from "#/components/tabs";
 import { mediaUrl } from "#/lib/config";
@@ -370,9 +371,7 @@ export function ProfileOwnerOnly({ children }: { children: ReactNode }) {
     >
       <View className="flex-row items-center gap-1.5">
         <Lock size={14} color={colors["ink-soft"]} />
-        <Text accessibilityRole="header" className="text-xs font-black text-ink-soft">
-          {t("profile.ownerOnly")}
-        </Text>
+        <Heading level={4}>{t("profile.ownerOnly")}</Heading>
       </View>
       <View className="mt-1 flex-row flex-wrap gap-x-4">{children}</View>
     </View>

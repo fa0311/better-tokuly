@@ -4,6 +4,7 @@ import { freeClock, freeExpiry, freeWhen, hasFreeEnded, profileDayLines } from "
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { cn } from "#/lib/cn";
@@ -43,7 +44,9 @@ export function ProfilePlans({ cards, user, isSelf, className }: ProfilePlansPro
       {free && <FreeCard card={free} user={user} isSelf={isSelf} />}
       {days.length > 0 && (
         <section className="sticker rounded-card bg-surface pt-3">
-          <h2 className="px-4 text-sm font-black">{t("plans:days.title")}</h2>
+          <Heading level={4} className="px-4">
+            {t("plans:days.title")}
+          </Heading>
           <DayLines lines={days} testId="profile-days" />
         </section>
       )}
@@ -92,6 +95,7 @@ function FreeCard({
       : "";
 
   return (
+    // Drawn by hand: the card of somebody who is free, in its colour.
     <div
       className="sticker flex items-center gap-3 rounded-card bg-lime p-4 text-[#17122b]"
       data-testid="profile-free"

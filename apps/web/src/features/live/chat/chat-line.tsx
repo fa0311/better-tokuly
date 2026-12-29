@@ -4,6 +4,7 @@ import { Swords } from "lucide-react";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { type LineAction, MessageLine } from "#/components/message";
 import { CoinIcon } from "#/components/ui/coins";
+import { Notice } from "#/components/ui/notice";
 import { EmojiText } from "#/features/emoji";
 import { SentStamp } from "#/features/stamps";
 import { cn } from "#/lib/cn";
@@ -115,6 +116,7 @@ export function GiftBubble({
       data-testid="gift-message"
       data-tier={gift?.tier}
     >
+      {/* Drawn by hand: who gave it and how much, on the gift's colour. */}
       <div className="flex items-center gap-2 px-3 py-2">
         <UserFace author={message.author} link={false} size="sm" />
         <div className="min-w-0 flex-1">
@@ -165,14 +167,13 @@ export function ChatLine({
     if (notice?.kind !== live.ChatNoticeKind.RAID) return null;
     return (
       <div className="px-3 py-1.5" data-testid="chat-notice">
-        <p className="flex items-center justify-center gap-2 rounded-2xl bg-brand-soft px-3 py-2 text-center text-sm font-black text-brand-strong">
-          <Swords className="size-4 shrink-0" />
+        <Notice tone="good" icon={<Swords />}>
           {t("chat.raidNotice", {
             count: Number(notice.viewerCount),
             name: nameOf({ channel: notice.channel }),
             formatted: formatCount(notice.viewerCount, i18n.language),
           })}
-        </p>
+        </Notice>
       </div>
     );
   }

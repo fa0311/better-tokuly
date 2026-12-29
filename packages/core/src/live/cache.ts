@@ -1,5 +1,12 @@
 import type { QueryClient } from "@tanstack/query-core";
-import { type common, errorReason, live, type social, type video } from "@tokuly/api";
+import {
+  beingPrepared,
+  type common,
+  errorReason,
+  live,
+  type social,
+  type video,
+} from "@tokuly/api";
 import { type ClientSource, journal, nextCursor, pushTo, pushToAll, reread } from "../query";
 import { isOpenStreamVisibility } from "./details";
 import { liveKeys } from "./keys";
@@ -145,8 +152,8 @@ export const liveQueries = {
   }),
 
   /**
-   * The archive video of a stream as the caller may see it; `null` when it is gone or not theirs to
-   * watch.
+   * The archive video of a stream as the caller may see it; `null` when it is gone, not theirs to
+   * watch, or not to anybody but its owner yet.
    */
   archive: (client: ClientSource<typeof video.VideoService>, videoId: string) => ({
     queryKey: liveKeys.archive(videoId),
@@ -154,7 +161,7 @@ export const liveQueries = {
       try {
         return (await client().getVideo({ videoId }, { signal })).video ?? null;
       } catch (error) {
-        if (errorReason(error) === "VIDEO_NOT_FOUND") return null;
+        if (errorReason(error) === "VIDEO_NOT_FOUND" || beingPrepared(error)) return null;
         throw error;
       }
     },

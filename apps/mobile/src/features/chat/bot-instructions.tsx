@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import * as v from "valibot";
+import { Heading } from "#/components/block";
 import { confirm } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NotRead, notRead, Row, Section, Skeleton } from "#/components/page";
@@ -68,9 +69,7 @@ function Instructions({
   const unread = notRead(query) ? query : notRead(settings) ? settings : undefined;
   return (
     <FormScrollView contentContainerClassName="gap-3 px-3 pt-2 pb-1">
-      <Text accessibilityRole="header" className="text-center text-lg font-black text-ink">
-        {t("bot.instructions.title")}
-      </Text>
+      <Heading centered>{t("bot.instructions.title")}</Heading>
       <Text className="text-sm leading-5 text-ink-soft">{t("bot.instructions.lead")}</Text>
       {unread ? (
         <NotRead

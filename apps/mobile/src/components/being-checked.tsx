@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import type { UploadStage } from "@tokuly/core/media";
 import { Image, type ImageProps } from "expo-image";
 import { Clock3 } from "lucide-react-native";
 import type { ReactElement } from "react";
@@ -10,7 +11,6 @@ import { useOwnPicture, useTakesLong } from "#/lib/withheld";
 import { UserFace, type UserFaceProps } from "./identity";
 
 /** How far an upload is: its bytes, its processing, and the check before others may see it. */
-export type UploadStage = "uploading" | "processing" | "checking";
 
 /**
  * Stands in the box of the viewer's own picture while the server withholds it

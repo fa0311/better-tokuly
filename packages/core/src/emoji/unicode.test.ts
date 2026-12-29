@@ -3,9 +3,9 @@ import enMessages from "emojibase-data/en/messages.json";
 import github from "emojibase-data/en/shortcodes/github.json";
 import jaEmojis from "emojibase-data/ja/data.json";
 import jaMessages from "emojibase-data/ja/messages.json";
-import { describe, expect, it } from "vitest";
-import { searchEmoji } from "./search";
-import { unicodeTable } from "./unicode";
+import { describe, expect, it, vi } from "vitest";
+import { searchEmoji, suggestsEmoji } from "./search";
+import { type UnicodeTable, UnicodeTables, unicodeTable } from "./unicode";
 
 const ja = unicodeTable(jaEmojis, jaMessages, github);
 const en = unicodeTable(enEmojis, enMessages, github);
@@ -40,4 +40,19 @@ describe("searchEmoji over CLDR's words", () => {
     expect(searchEmoji("sushi", [], en.all)[0]?.emoji).toBe("🍣");
     expect(searchEmoji("thumbsup", [], ja.all)[0]?.emoji).toBe("👍");
   });
+});
+
+it("reads a language's table once, and again after it could not be read", async () => {
+  const load = vi.fn<(language: "ja" | "en") => Promise<UnicodeTable>>();
+  load.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(ja);
+  const tables = new UnicodeTables(load);
+  await expect(tables.get("ja")).rejects.toThrow("offline");
+  expect(tables.held("ja")).toBeUndefined();
+  await Promise.all([tables.get("ja"), tables.get("ja")]);
+  expect(tables.held("ja")).toBe(ja);
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
+it("suggests for a word: one kana, but not one Latin letter", () => {
+  expect(["n", " ", "ne", "ね", "猫"].map(suggestsEmoji)).toEqual([false, false, true, true, true]);
 });

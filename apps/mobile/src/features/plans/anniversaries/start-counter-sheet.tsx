@@ -8,6 +8,7 @@ import { ChevronRight, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
@@ -77,7 +78,7 @@ export function StartCounterSheet({ onClose }: { onClose(): void }) {
     <Sheet visible onClose={onClose} dismissible={!start.isPending} testID="counter-sheet">
       <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
         <View className="gap-1">
-          <Text className="text-lg font-black text-ink">{t("plans:anniv.newTitle")}</Text>
+          <Heading>{t("plans:anniv.newTitle")}</Heading>
           <Text className="text-sm text-ink-soft">{t("plans:anniv.newLead")}</Text>
         </View>
         <View className="gap-2">

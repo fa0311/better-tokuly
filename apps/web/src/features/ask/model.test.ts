@@ -1,6 +1,7 @@
+import { localized } from "@tokuly/core/quest";
 import { describe, expect, it } from "vitest";
 import { parsePendingAsk } from "./guest-return";
-import { localized, parseMutedWords } from "./model";
+import { parseMutedWords } from "./model";
 
 describe("localized", () => {
   const text = { ja: "一番おしゃれな人は？", en: "Who has the best style?" } as never;

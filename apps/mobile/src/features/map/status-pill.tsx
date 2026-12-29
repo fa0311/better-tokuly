@@ -30,7 +30,7 @@ export function StatusPill({
       testID={testID}
       accessibilityRole="button"
       onPress={onPress}
-      className={`min-h-11 max-w-72 flex-row items-center gap-1.5 self-start rounded-full py-2 pl-3 ${leads ? "pr-2" : "pr-3"} active:opacity-70 ${strong ? "bg-ink" : "bg-surface"}`}
+      className={`min-h-11 max-w-[288px] flex-row items-center gap-1.5 self-start rounded-full py-2 pl-3 ${leads ? "pr-2" : "pr-3"} active:opacity-70 ${strong ? "bg-ink" : "bg-surface"}`}
       style={sticker(colors, "sm")}
     >
       {icon}

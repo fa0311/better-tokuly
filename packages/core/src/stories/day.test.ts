@@ -23,8 +23,8 @@ describe("the row of today", () => {
     const [aoi, ...rest] = dayReels(
       {
         stories: [reel("aoi", story("s", 2))],
-        moments: [moment("m", "aoi", 3)],
-        vlogs: [vlog("v2", "aoi", 4), vlog("v1", "aoi", 1)],
+        moments: { pages: [{ moments: [moment("m", "aoi", 3)] }] },
+        vlogs: { pages: [{ vlogs: [vlog("v2", "aoi", 4), vlog("v1", "aoi", 1)] }] },
       },
       "me",
     );
@@ -37,8 +37,8 @@ describe("the row of today", () => {
     const row = dayReels(
       {
         stories: [reel("seen", story("a", 9, true)), reel("older", story("b", 1))],
-        moments: [moment("c", "newer", 5)],
-        vlogs: [vlog("d", "me", 0)],
+        moments: { pages: [{ moments: [moment("c", "newer", 5)] }] },
+        vlogs: { pages: [{ vlogs: [vlog("d", "me", 0)] }] },
       },
       "me",
     );
@@ -51,10 +51,16 @@ describe("the row of today", () => {
   });
 
   it("does not colour the ring for a moment that is locked, and starts after what was watched", () => {
-    const [locked] = dayReels({ moments: [moment("m", "aoi", 1, { locked: true })] }, "me");
+    const [locked] = dayReels(
+      { moments: { pages: [{ moments: [moment("m", "aoi", 1, { locked: true })] }] } },
+      "me",
+    );
     expect(locked!.unseen).toBe(false);
     const [aoi] = dayReels(
-      { moments: [moment("m", "aoi", 1, { viewed: true })], vlogs: [vlog("v", "aoi", 2)] },
+      {
+        moments: { pages: [{ moments: [moment("m", "aoi", 1, { viewed: true })] }] },
+        vlogs: { pages: [{ vlogs: [vlog("v", "aoi", 2)] }] },
+      },
       "me",
     );
     expect(reelStart(aoi!.posts)).toBe(1);
@@ -64,7 +70,10 @@ describe("the row of today", () => {
     const empty = create(notes.StorySchema, { id: "e" });
     expect(
       dayReels(
-        { stories: [reel("aoi", empty)], moments: [create(moments.MomentSchema, { id: "x" })] },
+        {
+          stories: [reel("aoi", empty)],
+          moments: { pages: [{ moments: [create(moments.MomentSchema, { id: "x" })] }] },
+        },
         "me",
       ),
     ).toEqual([]);

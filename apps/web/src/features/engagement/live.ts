@@ -1,59 +1,20 @@
 import { type Subject, subjectTopic } from "@tokuly/core/engagement";
-import { useEffect, useRef } from "react";
+import { CardTopics } from "@tokuly/core/query";
+import { useEffect, useEffectEvent } from "react";
 import { realtime } from "#/lib/realtime";
 import { useEngagement } from "./api";
 
-/**
- * A connection may follow 64 topics. Content on screen shares them with
- * whatever else the app subscribes to (a live stream, a chat), so the topics
- * of cards stop a little short of that; a card beyond the budget simply shows
- * what it loaded.
- */
-const TOPIC_BUDGET = 44;
-/** A card must stay this long before it subscribes: flicking through a list subscribes to nothing. */
-const SETTLE_MS = 350;
-
-const followed = new Map<string, number>();
+const topics = new CardTopics(realtime);
 
 /**
- * Follows a realtime topic for as long as the calling card is mounted, within
- * the budget. Several components may follow the same topic; nothing happens
- * while it is empty. `readAgain` is called whenever the topic takes effect
- * (again after a reconnect) and when it is refused (the viewer may no longer
- * see the thing): what the caller shows of it may have changed in between
- * (`docs/domains/realtime.md#client-contract`, rule 1).
+ * Follows a realtime topic for as long as the calling card is mounted, within the budget
+ * (`CardTopics`); nothing happens while it is empty. The engagement is not read again with
+ * `readAgain`: every card would read its numbers twice, and the counters a card missed meanwhile
+ * come right with the next push.
  */
 export function useCardTopic(topic: string | undefined, readAgain?: () => void): void {
-  const latestReadAgain = useRef(readAgain);
-  useEffect(() => {
-    latestReadAgain.current = readAgain;
-  });
-  useEffect(() => {
-    if (!topic) return;
-    let release: (() => void) | undefined;
-    const timer = setTimeout(() => {
-      const count = followed.get(topic) ?? 0;
-      if (count === 0 && followed.size >= TOPIC_BUDGET) return;
-      followed.set(topic, count + 1);
-      // The engagement is not read again: every card would read its numbers twice, and the
-      // counters a card missed meanwhile come right with the next push.
-      const subscription = realtime().subscribe(topic, {
-        onSubscribed: () => latestReadAgain.current?.(),
-        onRevoked: () => latestReadAgain.current?.(),
-      });
-      realtime().start();
-      release = () => {
-        subscription.release();
-        const remaining = (followed.get(topic) ?? 1) - 1;
-        if (remaining > 0) followed.set(topic, remaining);
-        else followed.delete(topic);
-      };
-    }, SETTLE_MS);
-    return () => {
-      clearTimeout(timer);
-      release?.();
-    };
-  }, [topic]);
+  const again = useEffectEvent(() => readAgain?.());
+  useEffect(() => (topic ? topics.follow(topic, () => again()) : undefined), [topic]);
 }
 
 /**

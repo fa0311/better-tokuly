@@ -325,7 +325,7 @@ async fn a_block_ends_what_one_asked_the_other_to() {
     ctx.block(&asked, &owner).await;
     ctx.delivered("social.user.blocked", &asked).await;
     let open: Vec<String> = ctx.invitations(&asked).await.into_iter().map(|one| one.conversation_id).collect();
-    assert_eq!(open, [by_member.clone()], "what somebody else asked them to is not the block's");
+    assert_eq!(open, std::slice::from_ref(by_member), "what somebody else asked them to is not the block's");
     assert_eq!(ctx.told(by_owner).await, ["chat.invitation.ended"]);
     assert_eq!(ctx.ask_reason(&owner, by_owner, &asked).await, "NOT_FRIENDS");
 }

@@ -63,6 +63,7 @@ async function show(message: Record<string, unknown>) {
           first
           last
           group={false}
+          readers={0}
           menu={() => ({ id: "m", actions: [] })}
           onReact={() => {}}
           onUnsent={() => {}}

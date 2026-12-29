@@ -1,12 +1,19 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
-import { canInvite, type ParticipantAction, participantActions, rsvpKey } from "@tokuly/core/plans";
+import {
+  canInvite,
+  type ParticipantAction,
+  participantActions,
+  RSVP_ORDER,
+  rsvpKey,
+} from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { Crown, ShieldCheck, ShieldMinus, UserMinus, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -16,18 +23,8 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerPlan, planClient } from "../api";
-import { SectionTitle } from "../parts";
 import { CheckedIn } from "./checked-in";
 import { OnTheWay, usePlanTrips } from "./on-the-way";
-
-const ORDER = [
-  plans.Rsvp.GOING,
-  plans.Rsvp.MAYBE,
-  plans.Rsvp.WAITLISTED,
-  plans.Rsvp.INTERESTED,
-  plans.Rsvp.INVITED,
-  plans.Rsvp.DECLINED,
-];
 
 /** Everyone in a plan among friends by answer, with what a host can do about each of them. */
 export function Participants({ plan }: { plan: plans.Plan }) {
@@ -105,7 +102,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
     return participantActions(plan, participant, me?.user?.id).map((action) => entries[action]);
   };
 
-  const groups = ORDER.map((rsvp) => ({
+  const groups = RSVP_ORDER.map((rsvp) => ({
     rsvp,
     people: plan.participants.filter((participant) => participant.rsvp === rsvp),
   })).filter((group) => group.people.length > 0);
@@ -116,7 +113,10 @@ export function Participants({ plan }: { plan: plans.Plan }) {
 
   return (
     <section>
-      <SectionTitle
+      <Heading
+        level={3}
+        oneLine
+        className="mb-2 px-1"
         action={
           canInvite(plan) && (
             <Button
@@ -131,7 +131,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
         }
       >
         {t("people.title", { count: plan.participants.length })}
-      </SectionTitle>
+      </Heading>
       <div className="flex flex-col gap-3 rounded-card bg-surface p-3">
         {groups.map((group) => (
           <div key={group.rsvp}>

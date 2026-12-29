@@ -171,6 +171,7 @@ export function CallScreen({
       data-testid="call-screen"
     >
       <PermissionHost over={{ layer: "z-[70]", element: screen }} />
+      {/* Drawn by hand: the bar over a call. */}
       <header className="flex shrink-0 items-center gap-3 px-4 pt-safe pb-2">
         <button
           type="button"

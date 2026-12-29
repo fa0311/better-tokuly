@@ -126,9 +126,9 @@ function Trip({
   return (
     <View className="gap-4 px-3 pt-1 pb-2">
       <View className="gap-1">
-        <Text className="text-xl font-black text-ink">
+        <Heading>
           {running ? t("trips.toPlace", { place: name }) : t("trips.startTo", { name })}
-        </Text>
+        </Heading>
         <Text testID="trip-lead" className="text-sm text-ink-soft">
           {running
             ? (eta(running, now)?.line ?? t("trips.noEta"))

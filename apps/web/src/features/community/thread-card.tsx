@@ -96,6 +96,7 @@ export function ThreadCard({
               <ThreadFlags thread={thread} />
             </div>
           )}
+          {/* Drawn by hand: the thread's title, the link that its whole card is. */}
           <h3
             className={cn(
               "break-words text-[17px] leading-snug",

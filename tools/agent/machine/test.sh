@@ -222,6 +222,20 @@ there "sleep 303 & echo \$! >$T/child; sleep 304" < <(echo; sleep 30) >/dev/null
 is "a connection that says nothing any more counts as gone" "$(within 3 sh -c "! kill -0 $(cat "$T/child") 2>/dev/null" && echo stopped)" stopped
 is "it is written down" "$(grep -c 'stopped the run of copy' "$D/logs/kills.log")" 2
 
+# --- api-here: a server of an older API is told by what it answers
+versions=$(. "$here/own-server.sh"; for pair in "42.9 43.1" "43.1 43.1" "43.10 43.9" "43.9 43.10" "44.0 43.1"; do older_version $pair && printf 'older ' || printf 'fine '; done)
+is "a version is older by its numbers" "$versions" "older fine fine older fine "
+cat >"$T/api.mjs" <<'JS'
+import { createServer } from "node:http";
+const server = createServer((_, answer) => answer.writeHead(200, { "Tokuly-API-Version": "42.9" }).end("ok"));
+server.listen(0, "127.0.0.1", () => console.log(server.address().port));
+JS
+node "$T/api.mjs" >"$T/api.port" & made+=($!); api=$!; disown
+within 10 test -s "$T/api.port"
+is "a server says its version" "$(. "$here/own-server.sh"; api_version_at "$(cat "$T/api.port")" "$api")" 42.9
+kill "$api"
+is "one that ended says none" "$(. "$here/own-server.sh"; api_version_at "$(cat "$T/api.port")" "$api" || echo ended)" ended
+
 # --- the shared servers: what process-compose says of one, and whether it is looked after
 servers=$(. "$here/servers.sh"
   servers_ask() { cat <<'L'

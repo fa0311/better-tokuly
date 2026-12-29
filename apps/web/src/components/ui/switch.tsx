@@ -16,6 +16,7 @@ export function SwitchRow({
   disabled?: boolean;
 }) {
   return (
+    // Drawn by hand: the one line with a switch.
     // biome-ignore lint/a11y/noLabelWithoutControl: the switch renders the control inside this label.
     <label className="flex items-center gap-4 rounded-2xl px-3 py-3 hover:bg-surface-2">
       <span className="min-w-0 flex-1">

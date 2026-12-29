@@ -5,6 +5,7 @@ import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { CHECK_IN_DIGITS, checkInCodeRule } from "@tokuly/core/plans/rules";
 import { QrCode } from "lucide-react";
 import { useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -41,7 +42,7 @@ export function CheckIn({ plan }: { plan: plans.Plan }) {
   if (!checkInOpen(plan, planTimeZone()) || !(runsPlan(plan) || waits)) return null;
   return (
     <section className="rounded-card bg-surface p-4" data-testid="plan-check-in">
-      <h3 className="font-black">{t("checkIn.title")}</h3>
+      <Heading level={3}>{t("checkIn.title")}</Heading>
       {waits && (
         <form.AppForm>
           <form.Form className="mt-2">

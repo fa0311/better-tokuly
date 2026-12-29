@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { live } from "@tokuly/api";
-import { addChatMessages, liveQueries } from "@tokuly/core/live";
+import type { live } from "@tokuly/api";
+import { ARCHIVE_NOTES, addChatMessages, archiveState, liveQueries } from "@tokuly/core/live";
 import { Film, Hourglass, Scissors, TriangleAlert } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { EmptyState } from "#/components/ui/page";
 import { type PlayerHandle, playbackAgain, VideoPlayer } from "#/features/video";
 import { cn } from "#/lib/cn";
@@ -11,8 +12,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { chatClient, useGiftTiers, videoClient } from "./api";
 import { ChatList } from "./chat/chat-list";
 import { isOpenVisibility } from "./labels";
-
-const { ArchiveStatus } = live;
 
 /** The archive video of a stream as the caller may see it; `null` when it is gone or not theirs to watch. */
 export function useArchiveVideo(videoId: string) {
@@ -85,7 +84,7 @@ export function ChatReplay({
       data-testid="chat-replay"
     >
       <header className="flex h-12 shrink-0 items-center border-b-2 border-line px-4">
-        <h2 className="font-black">{t("replay.title")}</h2>
+        <Heading level={3}>{t("replay.title")}</Heading>
       </header>
       <ChatList
         className="flex-1"
@@ -99,7 +98,8 @@ export function ChatReplay({
 
 /**
  * What an ended stream shows where the player was: its archive once that
- * exists (with a way to cut clips from it), or where the recording stands.
+ * plays, or how far it is; and under it the ways on from the archive, whose
+ * room is kept while it is being prepared, so that nothing moves when it is there.
  */
 export function ArchiveStage({
   stream,
@@ -111,11 +111,12 @@ export function ArchiveStage({
   const { t } = useTranslation("live");
   const archive = useArchiveVideo(stream.archiveVideoId);
   const video = archive.data;
-  const status = stream.archiveStatus;
-
-  if (video?.playback) {
-    return (
-      <div data-testid="archive-player">
+  // Gone, or closed to them, since the stream was read.
+  const state = video === null ? "none" : archiveState(stream);
+  const comes = state === "preparing" || state === "ready";
+  return (
+    <div data-testid={video?.playback && "archive-player"}>
+      {video?.playback ? (
         <VideoPlayer
           ref={player}
           source={video.playback}
@@ -124,7 +125,34 @@ export function ArchiveStage({
           shortcuts
           className="md:rounded-2xl"
         />
-        <div className="flex flex-wrap items-center gap-2 px-3 pt-2 md:px-0">
+      ) : (
+        <div className="grid aspect-video w-full place-items-center bg-[#17122b] p-6 text-center text-white md:rounded-2xl">
+          <div className="flex max-w-sm flex-col items-center gap-2">
+            <p className="text-4xl" aria-hidden>
+              {comes ? "📼" : "👋"}
+            </p>
+            <p className="text-xl font-black">{t("ended.title")}</p>
+            {state !== "ready" && (
+              <p
+                className="flex items-center gap-1.5 text-sm font-bold text-white/80"
+                data-testid={`archive-${state}`}
+              >
+                {state === "preparing" && <Hourglass className="size-4" />}
+                {state === "failed" && <TriangleAlert className="size-4" />}
+                {t(ARCHIVE_NOTES[state])}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+      {comes && (
+        <div
+          inert={state === "preparing"}
+          className={cn(
+            "flex flex-wrap items-center gap-2 px-3 pt-2 md:px-0",
+            state === "preparing" && "invisible",
+          )}
+        >
           <Link
             to="/watch/$videoId"
             params={{ videoId: stream.archiveVideoId }}
@@ -145,49 +173,7 @@ export function ArchiveStage({
             </Link>
           )}
         </div>
-      </div>
-    );
-  }
-
-  const waiting =
-    status === ArchiveStatus.PENDING ||
-    status === ArchiveStatus.PROCESSING ||
-    (status === ArchiveStatus.READY && video !== null);
-  return (
-    <div className="grid aspect-video w-full place-items-center bg-[#17122b] p-6 text-center text-white md:rounded-2xl">
-      <div className="flex max-w-sm flex-col items-center gap-2">
-        <p className="text-4xl" aria-hidden>
-          {waiting ? "📼" : "👋"}
-        </p>
-        <p className="text-xl font-black">{t("ended.title")}</p>
-        {waiting ? (
-          <p
-            className="flex items-center gap-1.5 text-sm font-bold text-white/80"
-            data-testid="archive-pending"
-          >
-            <Hourglass className="size-4" />
-            {t("archive.processing")}
-          </p>
-        ) : status === ArchiveStatus.FAILED ? (
-          <p className="flex items-center gap-1.5 text-sm font-bold text-white/80">
-            <TriangleAlert className="size-4" />
-            {t("archive.failed")}
-          </p>
-        ) : (
-          <p className="text-sm font-bold text-white/80">{t("ended.noArchive")}</p>
-        )}
-        {status === ArchiveStatus.READY && stream.archiveVideoId && (
-          <Link
-            to="/watch/$videoId"
-            params={{ videoId: stream.archiveVideoId }}
-            className="pressable mt-2 inline-flex h-10 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-black text-[#17122b]"
-            data-testid="archive-link"
-          >
-            <Film className="size-4" />
-            {t("archive.open")}
-          </Link>
-        )}
-      </div>
+      )}
     </div>
   );
 }

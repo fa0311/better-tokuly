@@ -4,6 +4,7 @@ import { Inbox, Share2 } from "lucide-react";
 import { useState } from "react";
 import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Held } from "#/components/ui/held";
@@ -15,7 +16,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useAnswers, useBox, usePromptsOf } from "./api";
 import { takeDraft } from "./guest-return";
-import { SectionTitle } from "./parts";
 import { PromptCard } from "./prompt-card";
 import { QaCard } from "./qa-card";
 import { AskForm } from "./send-form";
@@ -138,7 +138,9 @@ export function BoxScreen({ handle }: { handle: string }) {
           {prompts.isLoading && <Held />}
           {openPrompts.length > 0 && (
             <>
-              <SectionTitle>{t("box.prompts", { name: nameOf({ user: owner }) })}</SectionTitle>
+              <Heading oneLine className="mt-7 mb-3 px-1">
+                {t("box.prompts", { name: nameOf({ user: owner }) })}
+              </Heading>
               <div className="flex flex-col gap-3">
                 {openPrompts.map((prompt) => (
                   <PromptCard key={prompt.id} prompt={prompt} />
@@ -149,8 +151,9 @@ export function BoxScreen({ handle }: { handle: string }) {
         </div>
 
         <section className="beside-lg">
-          <SectionTitle
-            className="lg:mt-0"
+          <Heading
+            oneLine
+            className="mt-7 mb-3 px-1 lg:mt-0"
             action={
               <span className="text-sm font-bold text-ink-faint">
                 {t("box.answersCount", { count: box.answerCount })}
@@ -158,7 +161,7 @@ export function BoxScreen({ handle }: { handle: string }) {
             }
           >
             {t("box.answers")}
-          </SectionTitle>
+          </Heading>
           {notRead(answers) ? (
             <NotRead query={answers} loading={<Skeleton className="h-40" />} />
           ) : questions.length === 0 ? (

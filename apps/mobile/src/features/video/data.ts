@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { common, video } from "@tokuly/api";
+import { beingPrepared, common, video } from "@tokuly/api";
 import { liveKeys } from "@tokuly/core/live";
 import { nextCursor } from "@tokuly/core/query";
 import {
@@ -50,8 +50,17 @@ export function useFeed(feed: Feed, category: video.VideoCategory) {
 }
 
 /** A video as the watch screen shows it. `videoId` is the UUID or the short ID. */
+/**
+ * A video as its watch page shows it. One that is being prepared comes by itself once it is
+ * (`videoQueries.prepared`), without leaving the page that says so meanwhile.
+ */
 export function useVideo(videoId: string) {
-  return useQuery(videoQueries.video(videoClient, videoId));
+  const query = useQuery(videoQueries.video(videoClient, videoId));
+  useQuery({
+    ...videoQueries.prepared(videoClient, videoId),
+    enabled: beingPrepared(query.error),
+  });
+  return query;
 }
 
 export function useRelated(videoId: string, enabled: boolean) {

@@ -3,7 +3,7 @@
 // "The inside of a page"): a row of a list, a heading, a notice, a number with its caption, a progress bar.
 //
 //   tools/ci/page-kit.mjs            the web and the app
-//   tools/ci/page-kit.mjs <file…>    these files only, also in an area that is still owed
+//   tools/ci/page-kit.mjs <file…>    these files only
 //
 // What it goes by is how the thing is drawn, in the class names of one element:
 //   - a row: what stands side by side in a padded line (`flex items-center gap-3 px-3`, in the app
@@ -34,21 +34,6 @@ import { API } from "typescript/sync";
 
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const APPS = ["apps/web/src", "apps/mobile/src"];
-/** Whose pages are not brought to the kit yet (#3191), in both clients. Only ever shorter. */
-const WAITING = [
-  "components/",
-  "features/ask/",
-  "features/chat/",
-  "features/community/",
-  "features/creator-studio/",
-  "features/emoji/",
-  "features/history/",
-  "features/invites/",
-  "features/live/",
-  "features/plans/",
-  "features/quest/",
-  "features/spaces/",
-];
 /** The kit itself. */
 const KIT = /src\/components\/(ui\/)?(row|block|facts|notice|progress-bar|shelf)\.tsx$/;
 
@@ -138,7 +123,7 @@ function noticeIn(node) {
 
 /** A number by how it is written: handed in as one, counted, or put in words by a formatter. */
 const NUMBER =
-  /^\{(value\b|[^}]*(Count|Percent|Total)\b|format(Count|Number|Percent|Money)\(|Number\(|money\(|yen\(|byteSize\(|studyTime\()/;
+  /^\{(value\b|[^}(]*(Count|Percent|Total)\b|format(Count|Number|Percent|Money)\(|Number\(|money\(|yen\(|byteSize\(|studyTime\()/;
 const BLOCK = /^(p|div|span|strong|dt|dd|Text)$/;
 
 function numberIn(node) {
@@ -153,7 +138,7 @@ function numberIn(node) {
     return (
       / text-(lg|xl|2xl|3xl|4xl) /.test(look) &&
       has(look, "font-black") &&
-      (has(look, "tabular-nums") || NUMBER.test(insideOf(part)))
+      (NUMBER.test(insideOf(part)) || (has(look, "tabular-nums") && !/^\{t\(/.test(insideOf(part))))
     );
   });
   const small = parts.filter((part) => / text-(xs|sm|\[1[0-3]px\]) /.test(classesOf(part)));
@@ -219,28 +204,16 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     .slice(2)
     .map((file) => relative(REPOSITORY, join(process.cwd(), file)));
   const wanted = (name) => (asked.length ? asked.some((file) => name.startsWith(file)) : true);
-  const areaOf = (name) =>
-    WAITING.find((area) => name.replace(/^apps\/\w+\/src\//, "").startsWith(area));
-  const all = byHandIn(
+  const found = byHandIn(
     APPS.flatMap((app) => filesUnder(join(REPOSITORY, app)))
       .map((path) => ({ name: relative(REPOSITORY, path), path }))
       .filter(({ name }) => wanted(name) && !KIT.test(name))
       .map(({ name, path }) => ({ name, text: readFileSync(path, "utf8") })),
   );
-  const found = asked.length ? all : all.filter((line) => !areaOf(line));
   for (const line of found) console.log(line);
   if (found.length) {
     console.log(
       `\n${found.length} parts of a page are drawn by hand: use the kit's, or say above it what it is ("Drawn by hand: …"). See docs/develop/ui.md, "The inside of a page".`,
-    );
-    process.exitCode = 1;
-  }
-  const done = asked.length
-    ? []
-    : WAITING.filter((area) => !all.some((line) => areaOf(line) === area));
-  if (done.length) {
-    console.log(
-      `Nothing is drawn by hand there any more: take it out of WAITING: ${done.join(", ")}`,
     );
     process.exitCode = 1;
   }

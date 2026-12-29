@@ -2,7 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, errorReason, feed } from "@tokuly/api";
 import { siteName } from "@tokuly/core/hosts";
-import { dropArticle, newsQueries, relatedArticles, safeArticleUrl } from "@tokuly/core/news";
+import {
+  dropArticle,
+  newsQueries,
+  recordClick,
+  relatedArticles,
+  safeArticleUrl,
+} from "@tokuly/core/news";
 import { NEWS_ANSWERS } from "@tokuly/core/news/answers";
 import { BookOpen, Dices, ExternalLink, MoreHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -28,7 +34,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { newsAdminClient, newsClient, recordClick } from "./api";
+import { newsAdminClient, newsClient } from "./api";
 import { ArticleRow } from "./article-card";
 import { ArticlePicture, FeedbackButtons, PublishedAt, SourceIcon } from "./parts";
 
@@ -48,7 +54,8 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
   const alreadyClicked = article?.clicked ?? false;
   // `alreadyClicked` is deliberately not a dependency: recording flips it, and must not record again.
   useEffect(() => {
-    if (loadedId) recordClick(queryClient, { id: loadedId, clicked: alreadyClicked });
+    if (loadedId)
+      void recordClick(queryClient, newsClient(), { id: loadedId, clicked: alreadyClicked });
   }, [loadedId, queryClient]);
 
   // An address that names no article is as gone as one that was taken away.

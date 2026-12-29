@@ -6,8 +6,9 @@ import { ActivityIndicator, Animated, Text, View, type ViewProps } from "react-n
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
+import { Notice } from "#/components/notice";
 import { useOnline } from "#/components/offline-note";
-import { errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
+import { beingPrepared, errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 
@@ -81,6 +82,7 @@ export function EmptyState({
 }) {
   if (compact)
     return (
+      // Drawn by hand: the small empty state itself.
       <View
         testID={testID}
         className="flex-row items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3"
@@ -144,6 +146,8 @@ export function LoadFailed({
   const body = online ? undefined : t("common:state.offlineBody");
   // For adults only: nothing went wrong, and trying again shows nothing else.
   const refused = online && forAdults(error);
+  // Not yet: the screen that shows it asks again by itself.
+  const waits = online && beingPrepared(error);
   if (online && notThere(error))
     return <Gone error={error} namespace={namespace} compact={compact} />;
   if (compact)
@@ -169,11 +173,12 @@ export function LoadFailed({
     <View testID={testID}>
       <EmptyState
         alert
-        emoji={refused ? "🔞" : online ? "😵‍💫" : "📡"}
+        emoji={refused ? "🔞" : waits ? "⏳" : online ? "😵‍💫" : "📡"}
         title={message}
         body={body}
         action={
-          !refused && (
+          !refused &&
+          !waits && (
             <Button
               variant="secondary"
               testID={testID ? `${testID}-retry` : undefined}
@@ -362,11 +367,8 @@ export function ProfileSkeleton() {
 /** What went wrong, in the place of what it kept from being shown. A form says it in a `FormError`. */
 export function ErrorNote({ children }: { children: string }) {
   return (
-    <Text
-      accessibilityRole="alert"
-      className="rounded-control bg-danger/10 px-4 py-3 text-sm font-bold text-danger"
-    >
+    <Notice tone="danger" alert>
       {children}
-    </Text>
+    </Notice>
   );
 }

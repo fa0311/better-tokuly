@@ -7,6 +7,7 @@ import { ScanLine } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { Skeleton } from "#/components/page";
@@ -122,9 +123,9 @@ export function SafetySection({
   return (
     <View testID="safety">
       {!group && (
-        <Text accessibilityRole="header" className="mb-1 text-sm font-black text-ink">
-          {t("safety.title")}
-        </Text>
+        <View className="mb-1">
+          <Heading level={3}>{t("safety.title")}</Heading>
+        </View>
       )}
       <Text className="text-sm leading-5 text-ink-soft">
         {group ? t("safety.leadGroup", { name: nameOf({ user: person }) }) : t("safety.lead")}

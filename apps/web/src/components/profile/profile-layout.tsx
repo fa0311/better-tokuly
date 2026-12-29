@@ -3,6 +3,7 @@ import { formatNumber } from "@tokuly/core/format";
 import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import { ChevronRight, Lock, MoreHorizontal } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { Heading } from "#/components/ui/block";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead } from "#/components/ui/not-read";
 import { OfflineLine } from "#/components/ui/offline-line";
@@ -289,13 +290,9 @@ export function ProfileOwnerOnly({ children }: { children: ReactNode }) {
       aria-labelledby="profile-owner-only"
       data-testid="profile-owner-only"
     >
-      <h2
-        id="profile-owner-only"
-        className="flex items-center gap-1.5 text-xs font-black text-ink-soft"
-      >
-        <Lock className="size-3.5" aria-hidden />
+      <Heading level={4} icon={<Lock aria-hidden />} id="profile-owner-only">
         {t("profile.ownerOnly")}
-      </h2>
+      </Heading>
       <div className="mt-1 flex flex-wrap gap-x-4 text-sm">{children}</div>
     </section>
   );

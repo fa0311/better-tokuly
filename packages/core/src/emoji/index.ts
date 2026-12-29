@@ -12,6 +12,7 @@ export {
   type CatalogCategory,
   type CatalogEmoji,
   catalogUpdate,
+  describedEmoji,
   EMPTY_CATALOG,
   findEmoji,
   pictureRatio,
@@ -19,13 +20,16 @@ export {
   toCatalogEmoji,
 } from "./catalog";
 export { emojiKeys } from "./keys";
-export { DECK_MAX, emojiQueries } from "./queries";
+export { hearEmoji } from "./live";
+export { DECK_MAX, emojiQueries, submitterQuery } from "./queries";
 export { QUICK_COUNT, quickEmoji } from "./quick";
 export {
   customChoice,
   type EmojiChoice,
   normalizeQuery,
+  SUGGESTED,
   searchEmoji,
+  suggestsEmoji,
   unicodeChoice,
 } from "./search";
 export { emojiPageParam, shortcode, shortcodeName } from "./shortcode";
@@ -42,5 +46,6 @@ export {
   type UnicodeEmoji,
   type UnicodeGroup,
   type UnicodeTable,
+  UnicodeTables,
   unicodeTable,
 } from "./unicode";

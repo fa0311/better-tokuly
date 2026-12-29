@@ -4,6 +4,7 @@ import { createLucideIcon } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { useOnAppActive } from "#/lib/app-state";
 import i18n from "#/lib/i18n";
 import { sticker, useTheme } from "#/lib/theme";
@@ -177,9 +178,9 @@ export function PermissionNote({
       >
         <Icon size={32} color="#17122b" />
       </View>
-      <Text accessibilityRole="header" className="text-center text-xl font-black text-ink">
+      <Heading level={1} centered>
         {title}
-      </Text>
+      </Heading>
       <Text className="text-center text-base text-ink-soft">{body}</Text>
       {state !== "checking" && (
         <Text className="text-center text-sm text-ink-faint">{words.without}</Text>

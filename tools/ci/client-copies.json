@@ -2,75 +2,6 @@
   {
     "reason": "Not yet looked at (#3205): what is a rule or a table goes to packages/core and leaves this list; a hook with nothing in it but the client's own gets a reason of its own.",
     "copies": {
-      "emoji": [
-        "EmojiBackground",
-        "EMPTY_DRAFT",
-        "loadUnicodeTable",
-        "useEmojiSuggest",
-        "useSubmitterProfile",
-        "useUnicodeTable"
-      ],
-      "engagement": [
-        "asCatalogEmoji",
-        "useCardTopic",
-        "useJustMade",
-        "useLinkCardLive",
-        "useNextStep",
-        "usePublicCollections",
-        "useReactionChange",
-        "useReason"
-      ],
-      "lib": [
-        "assetState",
-        "copyAndSay",
-        "KIND",
-        "realtime",
-        "reasonText",
-        "say",
-        "sentState",
-        "useBeingChecked",
-        "useJoinAsked",
-        "useNowUntil",
-        "useOwnPicture",
-        "useRemainingText",
-        "useStreakEnds",
-        "useTakesLong",
-        "useUploadState",
-        "useWatchedAsset"
-      ],
-      "lookback": ["CLIENTS"],
-      "media": ["aspectShape", "useLimitsText"],
-      "miniapps": ["EMOJI", "localized"],
-      "news": ["recordClick", "useFeedback"],
-      "notifications": ["useInbox", "useNow", "usePreferences"],
-      "plans": [
-        "FILTERS",
-        "ORDER",
-        "planOffers",
-        "PlansBackground",
-        "planSubject",
-        "takePlanDraft",
-        "useAnniversaries",
-        "useAnswerFree",
-        "useBirthdays",
-        "useCountdowns",
-        "useFreeAlerts",
-        "useMyAnswer",
-        "useMyPart",
-        "usePlanTrips"
-      ],
-      "quest": ["useBadgeName", "useLocalized"],
-      "school": ["FILTERS", "PERIODS", "STYLE", "useAssignments", "useTerm"],
-      "seams": ["forgetUser"],
-      "search": ["useHistoryActions", "useInApp"],
-      "stories": [
-        "refreshHighlights",
-        "SUBJECTS",
-        "useDayRow",
-        "useDeleteHighlight",
-        "useUserStories",
-        "useWhole"
-      ],
       "wallet": ["ACCOUNTS", "providerName", "useNow"]
     }
   },
@@ -108,7 +39,10 @@
       "chat": [
         "AiMessageConsentSwitch",
         "AnonymousGroupSettings",
+        "BotOffBanner",
+        "CallRow",
         "ConversationDialogs",
+        "DeviceRow",
         "DisappearingMark",
         "GroupInviteScreen",
         "GroupSettings",
@@ -119,7 +53,13 @@
       ],
       "comments": ["AddWords"],
       "community": ["InvitesSection", "ThreadPoll"],
-      "components": ["AdultsOnlySwitch", "HashtagLink", "RankingPicker", "SpanPicker"],
+      "components": [
+        "AdultsOnlySwitch",
+        "ConfirmDialog",
+        "HashtagLink",
+        "RankingPicker",
+        "SpanPicker"
+      ],
       "create": ["CreateHost", "Nothing"],
       "decisions": ["SentAppeal"],
       "engagement": ["CollectionDialog", "ShareAction", "TextLinkCard"],
@@ -134,6 +74,7 @@
         "ClipEditorScreen",
         "Countdown",
         "ICONS",
+        "Health",
         "NoChannel",
         "RaidBanner",
         "ReceivedTab",
@@ -251,7 +192,24 @@
         "usePeopleSuggestions"
       ],
       "decisions": ["useMoment"],
-      "friends": ["useCircleName", "useCircles", "useFollowSummary", "useNewFriend", "useStar"]
+      "emoji": ["EmojiBackground", "useEmojiSuggest", "useUnicodeTable"],
+      "engagement": ["useCardTopic", "useJustMade", "useLinkCardLive"],
+      "friends": ["useCircleName", "useCircles", "useFollowSummary", "useNewFriend", "useStar"],
+      "lib": [
+        "useJoinAsked",
+        "useNowUntil",
+        "useOwnPicture",
+        "useRemainingText",
+        "useStreakEnds",
+        "useTakesLong",
+        "useUploadState",
+        "useWatchedAsset"
+      ],
+      "notifications": ["useNow"],
+      "plans": ["PlansBackground", "useMyPart", "usePlanTrips"],
+      "quest": ["useBadgeName", "useLocalized"],
+      "search": ["useInApp"],
+      "stories": ["useDayRow", "useWhole"]
     }
   },
   {
@@ -277,7 +235,10 @@
   {
     "reason": "A hook with nothing in it but the client's own queries and clients: what it makes of them is in packages/core.",
     "copies": {
+      "emoji": ["useSubmitterProfile"],
+      "engagement": ["usePublicCollections", "useReactionChange"],
       "here": ["useHerePlace"],
+      "lib": ["useBeingChecked"],
       "map": [
         "clients",
         "findPostHere",
@@ -304,14 +265,40 @@
         "useThread"
       ],
       "settings": ["useFormatDistance", "useOnTheMap"],
-      "spaces": ["useGroupCalls", "useParticipants", "useTogether"]
+      "spaces": ["useGroupCalls", "useParticipants", "useTogether"],
+      "news": ["useFeedback"],
+      "notifications": ["useInbox", "usePreferences"],
+      "plans": [
+        "useAnniversaries",
+        "useAnswerFree",
+        "useBirthdays",
+        "useCountdowns",
+        "useFreeAlerts",
+        "useMyAnswer"
+      ],
+      "school": ["useAssignments", "useTerm"],
+      "search": ["useHistoryActions"],
+      "stories": ["useDeleteHighlight", "useUserStories"],
+      "video": ["useVideo"]
     }
   },
   {
     "reason": "The client's own store or register of its own components: only names stand in it.",
     "copies": {
       "components": ["hook"],
-      "create": ["useCreate"]
+      "create": ["useCreate"],
+      "lookback": ["CLIENTS"],
+      "plans": ["takePlanDraft"],
+      "seams": ["forgetUser"]
+    }
+  },
+  {
+    "reason": "The platform's own around what packages/core decides: its toast, clipboard, connection, links and loaded words.",
+    "copies": {
+      "engagement": ["useNextStep", "useReason"],
+      "lib": ["copyAndSay", "realtime", "reasonText", "say"],
+      "media": ["useLimitsText"],
+      "miniapps": ["localized"]
     }
   }
 ]

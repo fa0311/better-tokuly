@@ -5,6 +5,7 @@ import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { ArrowDown, ArrowUp, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -16,7 +17,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
 import { circleClient, circleKeys, isCloseFriends } from "./follow-data";
-import { RowsSkeleton, SectionTitle } from "./parts";
+import { RowsSkeleton } from "./parts";
 
 /** A part of the page of groups. The button that makes a new group is in the page's header. */
 export interface GroupPartProps {
@@ -129,7 +130,9 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
             />
           )}
           <section>
-            <SectionTitle>{t("custom")}</SectionTitle>
+            <Heading level={4} className="px-3 pb-1">
+              {t("custom")}
+            </Heading>
             {custom.length === 0 ? (
               <Nothing of="circles" runs={{ circle: () => setCreating(true) }} />
             ) : (

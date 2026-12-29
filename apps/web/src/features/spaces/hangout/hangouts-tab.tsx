@@ -32,7 +32,7 @@ export function HangoutsTab() {
       <NotRead
         query={[rooms, asked]}
         loading={
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <Skeleton className="h-28" />
             <Skeleton className="h-28" />
           </div>
@@ -46,7 +46,7 @@ export function HangoutsTab() {
       {invitations.length > 0 && (
         <section className="flex flex-col gap-3" data-testid="hangout-invitations">
           <Heading>{t("hangouts.invitations")}</Heading>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {invitations.map((invitation) => (
               <Invitation key={invitation.conversationId} invitation={invitation} />
             ))}
@@ -57,7 +57,7 @@ export function HangoutsTab() {
         <Nothing of="hangouts" />
       ) : (
         <>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {hangouts.map((room) => (
               <HangoutCard key={room.groupId} hangout={room} />
             ))}

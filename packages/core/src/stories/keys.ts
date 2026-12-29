@@ -9,6 +9,8 @@ export const storyKeys = {
   calendars: ["stories", "calendar"] as const,
   archive: (date: string) => ["stories", "archive", date] as const,
   archives: ["stories", "archive"] as const,
+  everyHighlights: ["stories", "highlights"] as const,
   highlights: (userId: string) => ["stories", "highlights", userId] as const,
+  everyHighlight: ["stories", "highlight"] as const,
   highlight: (highlightId: string) => ["stories", "highlight", highlightId] as const,
 };

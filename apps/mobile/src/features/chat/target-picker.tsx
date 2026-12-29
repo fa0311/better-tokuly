@@ -6,6 +6,7 @@ import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
@@ -15,7 +16,6 @@ import type { Account } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { ConversationAvatar } from "./conversation-row";
 import { useConversationList } from "./data";
-import { Heading } from "./heading";
 import { useTitleOf } from "./text";
 
 /** Somewhere a message can be sent: a conversation, or a friend there is no conversation with yet. */
@@ -121,7 +121,11 @@ export function TargetPicker({
               </Pressable>
             );
           })}
-          {others.length > 0 && <Heading>{t("share.friends")}</Heading>}
+          {others.length > 0 && (
+            <View className="px-5 pt-3 pb-1.5">
+              <Heading level={4}>{t("share.friends")}</Heading>
+            </View>
+          )}
           {others.map((friend) => {
             const key = `user:${friend.id}`;
             const chosen = isPicked(key);

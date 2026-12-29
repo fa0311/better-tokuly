@@ -100,6 +100,7 @@ function KindCard({
 }) {
   const { colors } = useTheme();
   return (
+    // Drawn by hand: a way to a new group, which says why it cannot be taken.
     <Pressable
       testID={testID}
       accessibilityRole="button"

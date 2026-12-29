@@ -19,5 +19,12 @@ export {
 export { notifyKeys } from "./keys";
 export { entryReceived } from "./received";
 export { resolveTarget, type Target } from "./target";
-export { inboxQuery, NOTHING_UNREAD, type Unread, unreadOf, unreadQuery } from "./unread";
+export {
+  inboxQuery,
+  NOTHING_UNREAD,
+  preferencesQuery,
+  type Unread,
+  unreadOf,
+  unreadQuery,
+} from "./unread";
 export { type DayBucket, dayBucket, formatWhen, minutesToTime, timeToMinutes } from "./when";

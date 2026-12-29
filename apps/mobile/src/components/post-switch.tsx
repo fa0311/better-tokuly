@@ -31,6 +31,7 @@ export function PostSwitch({
 }) {
   const { colors } = useTheme();
   return (
+    // Drawn by hand: the switch of a composer.
     <View
       className={`min-h-12 flex-row items-center gap-3 rounded-2xl px-3 py-1 ${dark ? "border border-white/25 bg-black/50" : "bg-surface-2"} ${seen}`}
     >

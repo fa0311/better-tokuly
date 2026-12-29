@@ -141,10 +141,10 @@ function Flag({ label }: { label: string }) {
 function PinButton({ code }: { code: string }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
+  // Unread is quiet: the button stays off, in its room: the deck as it is must be known before one is added.
   const deck = useDeck();
   const [busy, setBusy] = useState(false);
-  if (!deck.data) return null;
-  const codes = deck.data.items.map((item) => item.emoji);
+  const codes = deck.data?.items.map((item) => item.emoji) ?? [];
   const pinned = codes.includes(code);
   const change = async () => {
     if (!pinned && codes.length >= DECK_MAX) return say(EMOJI_ANSWERS, "errors:DECK_TOO_LONG");
@@ -160,14 +160,18 @@ function PinButton({ code }: { code: string }) {
     }
   };
   return (
-    <Button
-      testID={pinned ? "emoji-unpin" : "emoji-pin"}
-      variant={pinned ? "ghost" : "primary"}
-      loading={busy}
-      onPress={() => void change()}
-      labels={[t("deck.unpin"), t("deck.pin")]}
-    >
-      {pinned ? t("deck.unpin") : t("deck.pin")}
-    </Button>
+    // Which of the two it is comes with the deck.
+    <View className={deck.isLoading ? "opacity-0" : ""}>
+      <Button
+        testID={pinned ? "emoji-unpin" : "emoji-pin"}
+        variant={pinned ? "ghost" : "primary"}
+        disabled={!deck.data}
+        loading={busy}
+        onPress={() => void change()}
+        labels={[t("deck.unpin"), t("deck.pin")]}
+      >
+        {pinned ? t("deck.unpin") : t("deck.pin")}
+      </Button>
+    </View>
   );
 }

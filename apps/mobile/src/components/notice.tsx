@@ -37,11 +37,14 @@ export function Notice({
 }) {
   const { colors } = useTheme();
   const { box, ink } = TONES[tone];
+  // On the words, where there are some: a box around them is nothing a screen reader stops at.
+  const spoken = title !== undefined || typeof children === "string";
+  const role = alert ? "alert" : undefined;
   const color = ink ? colors[ink] : INK_ON_BRIGHT;
   return (
     <View
       testID={testID}
-      accessibilityRole={alert ? "alert" : undefined}
+      accessibilityRole={spoken || !alert ? undefined : "alert"}
       className={`flex-row gap-2.5 rounded-2xl px-3.5 py-3 ${box}`}
     >
       {Icon && (
@@ -51,12 +54,16 @@ export function Notice({
       )}
       <View className="min-w-0 flex-1 gap-1">
         {title && (
-          <Text className="text-sm font-black" style={{ color }}>
+          <Text accessibilityRole={role} className="text-sm font-black" style={{ color }}>
             {title}
           </Text>
         )}
         {typeof children === "string" ? (
-          <Text className="text-sm leading-5 font-bold" style={{ color }}>
+          <Text
+            accessibilityRole={title ? undefined : role}
+            className="text-sm leading-5 font-bold"
+            style={{ color }}
+          >
             {children}
           </Text>
         ) : (

@@ -4,15 +4,17 @@ import { type ask, errorReason, toMillis } from "@tokuly/api";
 import { askKeys, flameWeek, hintOnOffer, knownFlame } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { unreadBecause } from "@tokuly/core/query";
+import { localized } from "@tokuly/core/quest";
 import { rankingDates } from "@tokuly/core/ranking";
 import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
-import { Fact, Facts } from "#/components/ui/facts";
+import { Fact, Facts, StatTile, StatTiles } from "#/components/ui/facts";
 import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -35,8 +37,7 @@ import {
   useFlames,
   useTopFlames,
 } from "./api";
-import { localized } from "./model";
-import { SectionTitle, toastError } from "./parts";
+import { toastError } from "./parts";
 
 /** The flames inbox: compliments the viewer received (never from whom), hints for coins, and this week's ranking among friends. */
 export function FlamesScreen() {
@@ -74,22 +75,18 @@ export function FlamesScreen() {
           {summaryRead.isLoadingError ? (
             <NotRead query={summaryRead} compact />
           ) : (
-            <Card className="bg-sun text-[#17122b]" data-testid="flame-summary">
-              <div className="grid grid-cols-2 text-center">
-                <div>
-                  <p className="text-xs font-black opacity-70">{t("flames.total")}</p>
-                  <p className="text-4xl font-black tabular-nums" data-testid="flame-total">
-                    🔥{summary?.total ?? 0}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs font-black opacity-70">{t("flames.thisWeek")}</p>
-                  <p className="text-4xl font-black tabular-nums">{summary?.thisWeek ?? 0}</p>
-                </div>
-              </div>
+            <div className="flex flex-col gap-3" data-testid="flame-summary">
+              <StatTiles>
+                <StatTile
+                  label={t("flames.total")}
+                  value={`🔥${summary?.total ?? 0}`}
+                  data-testid="flame-total"
+                />
+                <StatTile label={t("flames.thisWeek")} value={summary?.thisWeek ?? 0} />
+              </StatTiles>
               {summaryRead.isLoading && <Held />}
               {summary && summary.topQuestions.length > 0 && (
-                <div className="mt-4 border-t-2 border-ink/20 pt-3">
+                <Card className="bg-sun text-[#17122b]">
                   <p className="text-xs font-black opacity-70">{t("flames.top")}</p>
                   <ul className="mt-2 flex flex-col gap-1.5">
                     {summary.topQuestions.slice(0, 3).map((entry) => (
@@ -107,12 +104,14 @@ export function FlamesScreen() {
                       </li>
                     ))}
                   </ul>
-                </div>
+                </Card>
               )}
-            </Card>
+            </div>
           )}
 
-          <SectionTitle>{t("flames.ranking")}</SectionTitle>
+          <Heading oneLine className="mt-7 mb-3 px-1">
+            {t("flames.ranking")}
+          </Heading>
           <p className="-mt-2 mb-3 px-1 text-xs text-ink-soft">{t("flames.rankingLead")}</p>
           <RankingList
             label={t("flames.ranking")}
@@ -138,7 +137,9 @@ export function FlamesScreen() {
         </section>
 
         <section className="beside-lg lg:order-1">
-          <SectionTitle className="lg:mt-0">{t("flames.list")}</SectionTitle>
+          <Heading oneLine className="mt-7 mb-3 px-1 lg:mt-0">
+            {t("flames.list")}
+          </Heading>
           {notRead(flames) ? (
             <NotRead
               query={flames}

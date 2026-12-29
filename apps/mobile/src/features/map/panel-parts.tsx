@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { Heading } from "#/components/block";
 
 /** One part of a panel under its title, with what is added to it beside the title. */
@@ -21,17 +21,6 @@ export function PanelSection({
         {action}
       </View>
       {children}
-    </View>
-  );
-}
-
-/** What a part says while it has nothing. */
-export function PanelEmpty({ emoji, title, body }: { emoji: string; title: string; body: string }) {
-  return (
-    <View className="items-center gap-1 px-4 py-3">
-      <Text className="text-3xl">{emoji}</Text>
-      <Text className="text-center text-sm font-black text-ink">{title}</Text>
-      <Text className="text-center text-xs text-ink-soft">{body}</Text>
     </View>
   );
 }

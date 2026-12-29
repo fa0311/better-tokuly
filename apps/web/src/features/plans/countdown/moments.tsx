@@ -8,9 +8,10 @@ import { STARTED_DAY_FIELD_OF_REASON, startedDayRule } from "@tokuly/core/plans/
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserLink, UserName, useNameOf } from "#/components/identity";
+import { UserName, UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -27,7 +28,6 @@ import { useMe } from "#/stores/session";
 import { anniversaryClient, keys, useAnniversaries, useBirthdays, useCountdowns } from "../api";
 import { todayYmd } from "../dates";
 import { DayLines } from "../days/day-lines";
-import { SectionTitle } from "../parts";
 import { CountdownDialog } from "./countdown-dialog";
 
 /** The "あと◯日" tab: what is counted down to (countdowns, exams, anniversaries) in one list, and friends' birthdays. */
@@ -45,7 +45,10 @@ export function Moments({
   return (
     <div className="flex flex-col gap-8">
       <section>
-        <SectionTitle
+        <Heading
+          level={3}
+          oneLine
+          className="mb-2 px-1"
           action={
             <Button
               variant="secondary"
@@ -58,7 +61,7 @@ export function Moments({
           }
         >
           {t("days.title")}
-        </SectionTitle>
+        </Heading>
         <Days onCreate={() => setCreating(true)} />
       </section>
 
@@ -127,7 +130,9 @@ function Birthdays() {
 
   return (
     <section>
-      <SectionTitle>{t("birthday.title")}</SectionTitle>
+      <Heading level={3} oneLine className="mb-2 px-1">
+        {t("birthday.title")}
+      </Heading>
       <div className="rounded-card bg-surface p-1.5">
         {notRead(birthdays) ? (
           <NotRead query={birthdays} loading={<Skeleton className="m-1.5 h-12" />} />
@@ -135,19 +140,13 @@ function Birthdays() {
           <ul>
             {birthdays.data.map((birthday) => (
               <li key={birthday.user?.id}>
-                <UserLink
-                  user={{ handle: birthday.user?.handle ?? "" }}
-                  className="flex items-center gap-3 rounded-2xl px-3 py-2.5 hover:bg-surface-2"
+                <UserRow
+                  user={birthday.user}
+                  size="sm"
+                  hideHandle
+                  className="px-3 py-2.5"
+                  detail={`🎂 ${dayText(birthday.month, birthday.day)}`}
                 >
-                  <Avatar user={birthday.user} size="sm" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold">
-                      <UserName user={birthday.user} link={false} />
-                    </span>
-                    <span className="block text-sm text-ink-soft">
-                      🎂 {dayText(birthday.month, birthday.day)}
-                    </span>
-                  </span>
                   <span
                     className={
                       birthday.daysLeft === 0
@@ -159,8 +158,7 @@ function Birthdays() {
                       ? t("birthday.today")
                       : inDaysText(i18n, birthday.daysLeft)}
                   </span>
-                  <ChevronRight className="size-4 shrink-0 text-ink-faint" />
-                </UserLink>
+                </UserRow>
               </li>
             ))}
           </ul>

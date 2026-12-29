@@ -104,9 +104,9 @@ Copy this section into each delegate's brief.
   line says which (`gpu: …`). Do not add Chrome flags of your own: `TOKULY_E2E_CHROME_FLAGS` adds some for a try.
 - The shared Metro serves the main checkout as it was when Metro started, so that no file change reloads the app in the
   middle of a Maestro flow. The main checkout is pulled with
-  `tools/agent/pull-main.sh` (`merge-pr.sh` and the watchdog do), which starts Metro again when the pull changes
-  `apps/mobile`, `packages` or the lockfile. It waits for the locks of all emulators for that, and does not pull when a
-  flow still holds one after twenty seconds (`--wait <seconds>` waits longer). In the main checkout the same script then makes what is
+  `tools/agent/pull-main.sh`, from any worktree (`merge-pr.sh`, `dev-api-build.sh` and the watchdog do), which starts Metro again when the pull changes
+  `apps/mobile`, `packages` or the lockfile. It waits for the locks of all emulators for that, except of flows that run against
+  a Metro of their own, and does not pull when a flow still holds one after twenty seconds (`--wait <seconds>` waits longer). The same script then makes what is
   behind the files, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile` and
   `pnpm --filter @tokuly/api run generate` each leave a note of what they were made from, which every pull compares
   with the checkout, so one that failed or was skipped is made up for at the next pull (and it exits 1, naming them, if
@@ -131,6 +131,8 @@ and a ClickHouse database, the event streams in NATS, the search indexes, two bu
   of it, and prints what went. It empties the Valkey databases that belong to nobody as well. It removes nothing when
   another checkout's server runs under the name, when anybody still uses its places, or for the names of the shared
   server and of tests. PostgreSQL finishes a checkpoint before it drops a database: a minute or two while tests run.
+- A binary whose API is older than the checkout's (`proto/VERSION`) is not left running: `api-here` asks the server it
+  started, says both versions and stops it. `cargo build --bin tokuly` in `backend/` builds this checkout's.
 - `dev.sh api-here-list` shows every name that has something here, whether it runs and whose it is: how to find what
   earlier servers left.
 - `web-here` and `web-build-here` do not start while the generated API client is of another version than

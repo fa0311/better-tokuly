@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { RoleChip } from "#/components/identity";
 import { PersonFilter } from "#/components/profile";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { useAppForm } from "#/components/ui/form";
@@ -48,7 +49,7 @@ import {
   useUserCommunities,
 } from "./api";
 import type { DiscoverSearch } from "./discover-search";
-import { CommunityCard, CommunityRow, SectionTitle } from "./parts";
+import { CommunityCard, CommunityRow } from "./parts";
 import { ThreadCard } from "./thread-card";
 
 const C = community.CommunityCategory;
@@ -228,7 +229,9 @@ function MyCommunities() {
         </div>
         {requested.length > 0 && (
           <>
-            <SectionTitle>{t("discover.requested")}</SectionTitle>
+            <Heading level={3} className="mt-6 mb-2 px-1">
+              {t("discover.requested")}
+            </Heading>
             <div className="rounded-card bg-surface p-1.5">
               {requested.map((c) => (
                 <CommunityRow
@@ -260,7 +263,9 @@ function MyCommunities() {
         {planned.paging.isLoading && <Held />}
         {(upcoming.length > 0 || planned.paging.hasNextPage) && (
           <>
-            <SectionTitle>{t("discover.myEvents")}</SectionTitle>
+            <Heading level={3} className="mt-6 mb-2 px-1">
+              {t("discover.myEvents")}
+            </Heading>
             <div className="flex flex-col gap-2">
               {upcoming.map((plan) => (
                 <PlanCard key={plan.id} plan={plan} />
@@ -271,7 +276,9 @@ function MyCommunities() {
         )}
         {unread.length > 0 && (
           <>
-            <SectionTitle>{t("discover.unreadThreads")}</SectionTitle>
+            <Heading level={3} className="mt-6 mb-2 px-1">
+              {t("discover.unreadThreads")}
+            </Heading>
             <div className="flex flex-col gap-2">
               {unread.map((thread) => (
                 <ThreadCard key={thread.id} thread={thread} handle={handleOfPath(thread.path)} />
@@ -362,7 +369,9 @@ function Directory({
 
       {!filtered && <Shelves category={category} />}
 
-      <SectionTitle
+      <Heading
+        level={3}
+        className="mt-6 mb-2 px-1"
         action={
           <SelectField
             className="w-48"
@@ -378,7 +387,7 @@ function Directory({
         }
       >
         {filtered ? t("discover.results") : t("discover.all")}
-      </SectionTitle>
+      </Heading>
       {notRead(directory) ? (
         <NotRead
           query={directory}
@@ -420,7 +429,9 @@ function Shelves({ category }: { category: community.CommunityCategory }) {
     <>
       {(trending.data?.length ?? 0) > 0 && (
         <>
-          <SectionTitle>🔥 {t("discover.trending")}</SectionTitle>
+          <Heading level={3} className="mt-6 mb-2 px-1">
+            🔥 {t("discover.trending")}
+          </Heading>
           <div className={GRID}>
             {trending.data?.slice(0, 6).map((c) => (
               <CommunityCard key={c.id} community={c} />
@@ -430,7 +441,9 @@ function Shelves({ category }: { category: community.CommunityCategory }) {
       )}
       {category === C.UNSPECIFIED && (friends.items?.length ?? 0) > 0 && (
         <>
-          <SectionTitle>👯 {t("discover.friends")}</SectionTitle>
+          <Heading level={3} className="mt-6 mb-2 px-1">
+            👯 {t("discover.friends")}
+          </Heading>
           <div className={GRID}>
             {friends.items?.map((entry) =>
               entry.community ? (
@@ -456,7 +469,9 @@ function Shelves({ category }: { category: community.CommunityCategory }) {
       )}
       {category === C.UNSPECIFIED && (school.items?.length ?? 0) > 0 && (
         <>
-          <SectionTitle>🏫 {t("discover.school", { school: school.schoolName })}</SectionTitle>
+          <Heading level={3} className="mt-6 mb-2 px-1">
+            🏫 {t("discover.school", { school: school.schoolName })}
+          </Heading>
           <div className={GRID}>
             {school.items?.map((c) => (
               <CommunityCard key={c.id} community={c} />

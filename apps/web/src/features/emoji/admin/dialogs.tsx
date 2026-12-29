@@ -1,13 +1,19 @@
 import type { common, emoji as emojiApi } from "@tokuly/api";
 import { shortcode } from "@tokuly/core/emoji";
-import { EMOJI_FIELD_OF_REASON, EMOJI_REASON_MAX, emojiReasonRule } from "@tokuly/core/emoji/rules";
+import {
+  draftOf,
+  EMOJI_FIELD_OF_REASON,
+  EMOJI_REASON_MAX,
+  EMPTY_DRAFT,
+  emojiReasonRule,
+} from "@tokuly/core/emoji/rules";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PeopleField } from "#/components/people-picker";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { useTranslation } from "#/lib/use-translation";
-import { draftOf, EMPTY_DRAFT, EmojiFields } from "../emoji-form";
+import { EmojiFields } from "../emoji-form";
 import { emojiAdminClient, useAdminRefresh } from "./shared";
 
 /** Asks for the reason of a rejection or of taking an emoji out of the catalogue; the author reads it. */

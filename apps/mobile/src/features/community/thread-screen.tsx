@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
@@ -30,6 +31,7 @@ import {
   useComposerField,
   usePeopleSuggestions,
 } from "#/components/message";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { TextLinkCard, useTextInLine } from "#/features/engagement/link-card";
@@ -160,9 +162,9 @@ export function ThreadScreen({
               <>
                 <ThreadHead community={c} thread={thread} member={member} />
                 <View className="flex-row items-center gap-2 border-b border-line py-1 pl-4">
-                  <Text accessibilityRole="header" className="flex-1 text-base font-black text-ink">
+                  <Heading level={3} inLine="fills">
                     {t("thread.replies", { count: thread.replyCount })}
-                  </Text>
+                  </Heading>
                   <Button
                     testID="replies-order"
                     variant="ghost"
@@ -299,9 +301,9 @@ function ThreadHead({
 function HiddenNote({ reason }: { reason: community.HiddenReason }) {
   const { t } = useTranslation(NS);
   return (
-    <Text className="rounded-control bg-sun/30 px-3 py-2 text-xs font-bold text-ink">
+    <Notice tone="warn">
       {t(reason === community.HiddenReason.MUTED_WORD ? "hidden.mutedWord" : "hidden.reports")}
-    </Text>
+    </Notice>
   );
 }
 

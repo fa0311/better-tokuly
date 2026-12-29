@@ -4,6 +4,8 @@ import { common, errorReason, live, toMillis } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import {
+  ARCHIVE_NOTES,
+  archiveState,
   audienceMissing,
   createStage,
   editedForm,
@@ -655,6 +657,7 @@ function Picture({
   const { t } = useTranslation("live");
   const { t: media } = useTranslation("media");
   const summary = stream?.summary;
+  const recorded = stream && archiveState(stream);
   /**
    * Between the controls at the top and those at the foot; what is taller scrolls. In the middle of
    * that room, each `what` stands for itself: it takes the place of the last, which does not grow
@@ -672,9 +675,12 @@ function Picture({
       "ended",
       <>
         <span className="text-5xl">🎬</span>
-        {stream?.studio?.archiveError && (
-          <p className="text-sm font-bold text-sun" role="alert">
-            {t("archive.failed")}
+        {recorded && recorded !== "ready" && recorded !== "none" && (
+          <p
+            className={cn("text-sm font-bold", recorded === "failed" && "text-sun")}
+            role={recorded === "failed" ? "alert" : undefined}
+          >
+            {t(ARCHIVE_NOTES[recorded])}
           </p>
         )}
       </>,

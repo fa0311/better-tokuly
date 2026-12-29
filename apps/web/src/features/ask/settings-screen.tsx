@@ -11,6 +11,7 @@ import {
   mutedWordsRule,
 } from "@tokuly/core/ask/rules";
 import { Plus, X } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FieldRow } from "#/components/ui/field";
@@ -26,7 +27,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient, useSenderBlocks, useSettings } from "./api";
 import { BOX_PROMPT_MAX, MUTED_WORD_MAX, MUTED_WORDS_MAX, parseMutedWords } from "./model";
-import { Counter, SectionTitle, toastError } from "./parts";
+import { Counter, toastError } from "./parts";
 
 type SettingsChange = MessageInitShape<typeof ask.UpdateSettingsRequestSchema>;
 
@@ -68,7 +69,9 @@ export function SettingsScreen() {
 
   return (
     <Page title={t("settings.title")} back="/ask">
-      <SectionTitle className="mt-0">{t("settings.box")}</SectionTitle>
+      <Heading oneLine className="mb-3 px-1">
+        {t("settings.box")}
+      </Heading>
       <Card className="flex flex-col gap-3 p-3">
         <SwitchRow
           label={t("hub.openSwitch")}
@@ -121,7 +124,9 @@ export function SettingsScreen() {
         />
       </Card>
 
-      <SectionTitle>{t("settings.filter")}</SectionTitle>
+      <Heading oneLine className="mt-7 mb-3 px-1">
+        {t("settings.filter")}
+      </Heading>
       <Card>
         <MutedWords
           words={settings.mutedWords}
@@ -129,7 +134,9 @@ export function SettingsScreen() {
         />
       </Card>
 
-      <SectionTitle>{t("settings.polls")}</SectionTitle>
+      <Heading oneLine className="mt-7 mb-3 px-1">
+        {t("settings.polls")}
+      </Heading>
       <Card className="p-3">
         <SwitchRow
           label={t("settings.inPolls")}
@@ -145,7 +152,9 @@ export function SettingsScreen() {
         />
       </Card>
 
-      <SectionTitle>{t("settings.blocks")}</SectionTitle>
+      <Heading oneLine className="mt-7 mb-3 px-1">
+        {t("settings.blocks")}
+      </Heading>
       <SenderBlocks />
     </Page>
   );

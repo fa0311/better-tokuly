@@ -7,6 +7,7 @@ import { RESTRICT_FIELD_OF_REASON, restrictReasonRule } from "@tokuly/core/live/
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { ChoiceChips } from "#/components/choice-chips";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
@@ -71,9 +72,9 @@ export function RestrictSheet({
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="restrict-sheet">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
         <View className="gap-1">
-          <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+          <Heading level={3} centered>
             {t("moderation.restrictTitle", { name: nameOf({ user }) })}
-          </Text>
+          </Heading>
           <Text className="text-center text-sm text-ink-soft">{t("moderation.restrictLead")}</Text>
         </View>
         {/* What the sheet shows while the answer is on its way is what was sent: nothing changes then. */}

@@ -10,7 +10,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
-import { NotRead, notRead, Page } from "#/components/page";
+import { NotRead, notRead, Page, Row } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -273,32 +273,27 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
               {list.map((expense) => {
                 const editable = canEditExpense(plan, expense, myId);
                 return (
-                  <Pressable
+                  <Row
                     key={expense.id}
                     testID={`expense-${expense.id}`}
-                    accessibilityRole={editable ? "button" : undefined}
-                    disabled={!editable}
-                    onPress={() => setEditing(expense)}
-                    className="min-h-14 flex-row items-center gap-3 border-b border-line px-4 py-3 active:bg-surface-2"
-                  >
-                    <View className="size-10 items-center justify-center rounded-xl bg-surface-2">
-                      <Text className="text-xl">🧾</Text>
-                    </View>
-                    <View className="flex-1">
-                      <Text numberOfLines={1} className="font-bold text-ink">
-                        {expense.title}
+                    onPress={editable ? () => setEditing(expense) : undefined}
+                    leading={
+                      <View className="size-10 items-center justify-center rounded-xl bg-surface-2">
+                        <Text className="text-xl">🧾</Text>
+                      </View>
+                    }
+                    title={expense.title}
+                    note={t("plans:split.paidBy", {
+                      name: name(expense.paidByUserId),
+                      count: expense.shares.length,
+                    })}
+                    trailing={
+                      <Text className="font-black text-ink">
+                        {money(expense.amount, expense.currency)}
                       </Text>
-                      <Text numberOfLines={1} className="text-sm text-ink-soft">
-                        {t("plans:split.paidBy", {
-                          name: name(expense.paidByUserId),
-                          count: expense.shares.length,
-                        })}
-                      </Text>
-                    </View>
-                    <Text className="font-black text-ink">
-                      {money(expense.amount, expense.currency)}
-                    </Text>
-                  </Pressable>
+                    }
+                    leads={false}
+                  />
                 );
               })}
             </View>

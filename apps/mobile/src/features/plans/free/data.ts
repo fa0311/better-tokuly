@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, fromDate, plans, toDate } from "@tokuly/api";
 import {
+  answerFree,
   answerFreeStatus,
   type FreeBoardPage,
   freeClock,
-  patchFreeStatuses,
   planKeys,
+  planQueries,
   RememberedFreeAudience,
   rememberedFreeAudienceText,
 } from "@tokuly/core/plans";
@@ -167,51 +168,20 @@ export function useEndFree() {
   });
 }
 
-/**
- * "あそぼ！" to a friend's status, with a few words or none. The face shows it as sent at once;
- * the answer comes back with a plan for the two, ready to be edited.
- */
+/** "あそぼ！" to a friend's status (`answerFree`). */
 export function useAnswerFree() {
   const queryClient = useQueryClient();
-  const mark = (userId: string, answered: boolean) => {
-    patchFreeStatuses(queryClient, (statuses) =>
-      statuses.map((status) =>
-        status.user?.id === userId ? { ...status, answeredByMe: answered } : status,
-      ),
-    );
-    // The same status as a profile shows it.
-    queryClient.setQueryData<plans.FreeStatus | null>(
-      planKeys.freeStatus(userId),
-      (status) => status && { ...status, answeredByMe: answered },
-    );
-  };
   return useMutation({
-    mutationFn: ({ status, message = "" }: { status: plans.FreeStatus; message?: string }) =>
-      asFreeViewer((service) =>
-        service.answerFreeStatus({ userId: status.user?.id ?? "", message: message.trim() }),
-      ),
-    onMutate: ({ status }) => {
-      if (status.user) mark(status.user.id, true);
-      return { before: status.answeredByMe };
-    },
-    onError: (error, { status }, context) => {
-      if (status.user) mark(status.user.id, context?.before ?? false);
-      showPlanError(error);
-      // A status that is gone should leave the strip.
-      void queryClient.invalidateQueries({ queryKey: planKeys.freeFriends });
-      void queryClient.invalidateQueries({ queryKey: planKeys.freeStatuses });
-    },
+    mutationFn: (answer: { status: plans.FreeStatus; message?: string }) =>
+      asFreeViewer((service) => answerFree(queryClient, service, answer)),
+    onError: showPlanError,
   });
 }
 
 /** The friends the viewer asked to be told about, and switching one on or off. */
 export function useFreeAlerts() {
   const queryClient = useQueryClient();
-  const query = useQuery({
-    queryKey: planKeys.freeAlerts,
-    queryFn: async () =>
-      (await freeClient().listFreeAlerts({ page: { limit: 200, cursor: "" } })).users,
-  });
+  const query = useQuery(planQueries.freeAlerts(freeClient));
   const set = useMutation({
     mutationFn: ({ userIds, enabled }: { userIds: string[]; enabled: boolean }) =>
       asFreeViewer((service) =>

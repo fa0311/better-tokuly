@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import * as v from "valibot";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
@@ -34,7 +35,6 @@ import { useConversationActions } from "./actions";
 import { conversationClient } from "./api";
 import { putAnswer } from "./conversations";
 import { EmojiDialog } from "./emoji-picker";
-import { SectionTitle } from "./parts";
 import { slowModeText } from "./preview";
 
 /** How an anonymous group is run: who posts, how often, and whether its members see who is in it. */
@@ -45,7 +45,9 @@ export function AnonymousGroupSettings({ conversation }: { conversation: chat.Co
   const seconds = conversation.slowModeSeconds;
   return (
     <section data-testid="anonymous-settings">
-      <SectionTitle className="px-0">{t("group.settings")}</SectionTitle>
+      <Heading level={4} className="pt-3 pb-1">
+        {t("group.settings")}
+      </Heading>
       <div className="-mx-3">
         <SwitchRow
           label={t("anonymous.onlyManagersPost")}

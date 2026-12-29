@@ -1,4 +1,4 @@
-import { forAdults, notThere, saysWhyNot } from "@tokuly/api";
+import { beingPrepared, forAdults, notThere, saysWhyNot } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { AdultsRating } from "#/components/adults-rating";
 import { Button } from "#/components/ui/button";
@@ -29,16 +29,19 @@ export function LoadFailed({
   const { t } = useTranslation("common");
   // For adults only: nothing went wrong, and trying again shows nothing else.
   const refused = forAdults(error);
+  // Not yet: the screen that shows it asks again by itself.
+  const waits = beingPrepared(error);
   if (notThere(error)) return <Gone error={error} namespace={namespace} compact={compact} />;
   const State = compact ? SmallState : EmptyState;
   return (
     <div role="alert" data-testid={testId} className={compact ? "h-full" : undefined}>
       <AdultsRating on={refused} />
       <State
-        emoji={refused ? "🔞" : "😵‍💫"}
+        emoji={refused ? "🔞" : waits ? "⏳" : "😵‍💫"}
         title={errorMessage(error, namespace ? { namespace } : undefined)}
         action={
-          !refused && (
+          !refused &&
+          !waits && (
             <Button variant="secondary" size={compact ? "sm" : undefined} onClick={retry}>
               {t("actions.retry")}
             </Button>
@@ -99,7 +102,8 @@ function SmallState({
 }) {
   return (
     <div className="h-full rounded-2xl bg-surface-2">
-      {/* At its top, so that it is in sight however large the place is. */}
+      {/* Drawn by hand: what stands in the place of a loading, at its top, so that it is in sight
+          however large the place is. */}
       <div className="flex min-h-14 items-center gap-3 px-4 py-2">
         <div className="min-w-0 flex-1">
           <p className="text-sm leading-snug font-bold text-ink-soft">{title}</p>

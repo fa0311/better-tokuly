@@ -29,9 +29,7 @@ env:
     timeout: 20000
 - assertVisible: { id: "now-study" }
 - tapOn: { id: "now-room" }
-- extendedWaitUntil:
-    visible: { id: "together-room" }
-    timeout: 15000
+- runFlow: ../subflows/friends-room-shown.yaml
 - assertNotVisible: { id: "together-study" }
 - takeScreenshot: 120-together
 

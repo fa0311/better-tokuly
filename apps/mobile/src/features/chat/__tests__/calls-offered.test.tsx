@@ -79,6 +79,7 @@ it("a call that is over keeps the way to call again while nobody knows whether t
         first
         last
         group={false}
+        readers={0}
         canCall
         canCallAgain
         menu={() => ({ id: "m", actions: [] })}

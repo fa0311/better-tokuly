@@ -1,6 +1,7 @@
 import { common, maxItems, media, notes } from "@tokuly/api";
 import { STORY_FOR } from "@tokuly/core/audience";
 import { durationLimit } from "@tokuly/core/errors";
+import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import { clock } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -24,6 +25,7 @@ import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { useHanded } from "#/features/share/shared";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 
 const MAX_ITEMS = maxItems(notes.CreateStoryRequestSchema, "items") ?? Infinity;
@@ -60,13 +62,15 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
   useEffect(() => {
     const handed = useHanded.getState().take("story");
     if (!handed) return;
+    const media = handed.files.flatMap((file) =>
+      file.kind === "image" || file.kind === "video"
+        ? [{ uri: file.uri, kind: file.kind, name: file.name, contentType: file.contentType }]
+        : [],
+    );
+    if (media.length < handed.files.length) say(MEDIA_ANSWERS, "add.wrongKind");
+    if (media.length > MAX_ITEMS) say(MEDIA_ANSWERS, "add.tooMany", { count: MAX_ITEMS });
     setItems(
-      handed.files
-        .flatMap((file) =>
-          file.kind === "image" || file.kind === "video"
-            ? [{ uri: file.uri, kind: file.kind, name: file.name, contentType: file.contentType }]
-            : [],
-        )
+      media
         .slice(0, MAX_ITEMS)
         .map((media) => ({ key: `item-${++itemsMade}`, content: { media }, caption: "" })),
     );

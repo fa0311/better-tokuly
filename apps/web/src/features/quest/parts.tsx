@@ -1,11 +1,10 @@
 import type { quest } from "@tokuly/api";
-import { isHiddenSecret, type RarityKey, rarityKey, tierKey } from "@tokuly/core/quest";
+import { badgeName, isHiddenSecret, type RarityKey, rarityKey, tierKey } from "@tokuly/core/quest";
 import { Lock } from "lucide-react";
 import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { useLocalized } from "./api";
 
 const MEDAL_SIZES = {
   sm: { box: "size-10 text-xl", ribbon: "text-[9px] px-1", lock: "" },
@@ -80,15 +79,8 @@ export function BadgeMedal({
 
 /** A badge's name: its own, or "シークレット" while it is still a secret. */
 export function useBadgeName(): (badge: quest.Badge | undefined) => string {
-  const { t } = useTranslation("quest");
-  const text = useLocalized();
-  return (badge) => {
-    if (!badge) return "";
-    const name = text(badge.name);
-    if (!name) return t("badges.secretName");
-    const tier = tierKey(badge.tier);
-    return tier ? t("badges.nameWithTier", { name, tier: t(`tiers.${tier}`) }) : name;
-  };
+  const { t, i18n } = useTranslation("quest");
+  return (badge) => badgeName(t, i18n.language, badge);
 }
 
 const RARITY_TINT: Record<RarityKey, string> = {

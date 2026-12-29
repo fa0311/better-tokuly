@@ -243,6 +243,8 @@ service SpaceService {
   // domain says by its own rule which those are and who is named in them: a
   // room by what a friend shares, a group's room and call to its members,
   // a study room to those it lets in, a watch party to those in it or invited.
+  // Whoever started a study room or a watch party, or was asked into it, finds it
+  // while it is open, also with nobody else inside.
   // The most friends first. A token is told of rooms, and of the others with
   // `chat:read` (groups' rooms and calls), `school:read` and `video:read`.
   rpc ListTogether(ListTogetherRequest) returns (ListTogetherResponse);
@@ -899,7 +901,7 @@ message TogetherPerson {
   google.protobuf.Timestamp since = 3;
 }
 
-// A place somebody is in right now.
+// A place that is open right now.
 message TogetherPlace {
   TogetherKind kind = 1;
   // The ID of the room, the group whose voice room it is, the study room, party
@@ -913,7 +915,7 @@ message TogetherPlace {
   // Where it opens in the web app, e.g. `/spaces/<id>`.
   string path = 5;
   // Who is inside, without the caller, friends first: those the caller is told
-  // of there.
+  // of there. Empty when nobody else is inside, or nobody the caller is told of.
   repeated TogetherPerson people = 6;
   // How many are inside, the caller and those not named included.
   int32 count = 7;

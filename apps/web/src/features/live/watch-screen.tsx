@@ -17,6 +17,7 @@ import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserName, UserRow, useHeldChannel, useNameOf } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
@@ -61,7 +62,7 @@ import {
 import { LivePlayer, type LivePlayerHandle } from "./player/live-player";
 import { useLiveRoom, useWatchingReport } from "./room";
 
-const { StreamStatus, ArchiveStatus } = live;
+const { StreamStatus } = live;
 
 /** `/live/<id>`: a stream with its chat, whether it is scheduled, on air or over. */
 export function WatchLiveScreen({ streamId }: { streamId: string }) {
@@ -101,17 +102,6 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   const archivePlayer = useRef<PlayerHandle>(null);
   const [infoOpen, setInfoOpen] = useState(false);
 
-  // The recording becomes a video a little after the end; only the streamer is told when.
-  const archivePending =
-    status === StreamStatus.ENDED &&
-    (stream.archiveStatus === ArchiveStatus.PENDING ||
-      stream.archiveStatus === ArchiveStatus.PROCESSING);
-  useEffect(() => {
-    if (!archivePending) return;
-    const timer = setInterval(() => refreshStream(queryClient, streamId), 6000);
-    return () => clearInterval(timer);
-  }, [archivePending, queryClient, streamId]);
-
   if (!summary) return null;
   const replay = status === StreamStatus.ENDED && Boolean(stream.archiveVideoId);
 
@@ -147,6 +137,7 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
             />
           )}
           {/* Phones: one line under the picture; the rest of the height is the chat. */}
+          {/* Drawn by hand: the stream's bar on a phone. */}
           <button
             type="button"
             onClick={() => setInfoOpen(true)}
@@ -321,6 +312,7 @@ function RaidBanner({
   }, [left, navigate, targetId]);
   if (!summary) return null;
   return (
+    // Drawn by hand: a raid's card, with the stream it goes to.
     <section
       className="mx-3 mt-3 rounded-2xl bg-brand-soft p-3 md:mx-0"
       aria-label={t("raid.title")}
@@ -376,7 +368,7 @@ function TopSupporters({ streamId }: { streamId: string }) {
   if (supporters.length === 0) return null;
   return (
     <section className="mt-4">
-      <h3 className="text-sm font-black text-ink-soft">{t("supporters.title")}</h3>
+      <Heading level={4}>{t("supporters.title")}</Heading>
       <ol className="mt-2 flex flex-wrap gap-2">
         {supporters.map((supporter, index) => (
           <li

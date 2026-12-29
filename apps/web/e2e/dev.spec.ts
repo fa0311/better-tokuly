@@ -5,7 +5,16 @@ import { create, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { consentTo, shopApplication } from "./app-payments";
-import { type Account, createAccount, expect, PASSWORD, RpcError, rpc, test } from "./support";
+import {
+  type Account,
+  createAccount,
+  expect,
+  needsStandIn,
+  PASSWORD,
+  RpcError,
+  rpc,
+  test,
+} from "./support";
 
 const TOKENS = "tokuly.dev.v1.TokenService";
 const APPS = "tokuly.dev.v1.AppService";
@@ -48,6 +57,18 @@ async function chooseScope(page: Page, domain: string, level: string) {
     .getByRole("radiogroup", { name: domain, exact: true })
     .getByRole("radio", { name: level, exact: true })
     .click();
+}
+
+/** A webhook to a receiver inside the test: an `http://` address of this machine. */
+async function ownWebhook<Made>(request: APIRequestContext, webhook: object, as: Account) {
+  const made = await rpc<Made>(request, `${WEBHOOKS}/CreateWebhook`, webhook, as).catch(
+    (error: unknown) => {
+      if (error instanceof RpcError && error.reason === "WEBHOOK_URL_INVALID") return null;
+      throw error;
+    },
+  );
+  needsStandIn(made !== null, "TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE=true");
+  return made as Made;
 }
 
 /** Reads the secret from the dialog that shows it once, then closes the dialog. */
@@ -658,7 +679,7 @@ test("what an application has sent on is seen where it was allowed, and ends whe
   expect(left.json.webhooks ?? []).toEqual([]);
 });
 
-test("a webhook receives a signed delivery, the log shows it, and replay delivers it again", async ({
+test("a webhook receives a signed delivery, the log shows it, and replay delivers it again @stand-in", async ({
   page,
   request,
   me,
@@ -685,21 +706,11 @@ test("a webhook receives a signed delivery, the log shows it, and replay deliver
   const { port } = server.address() as AddressInfo;
 
   try {
-    let webhook: { webhook: { id: string }; secret: string };
-    try {
-      webhook = await rpc(
-        request,
-        `${WEBHOOKS}/CreateWebhook`,
-        { url: `http://127.0.0.1:${port}/hook`, eventTypes: ["friend.added"] },
-        me,
-      );
-    } catch (error) {
-      test.skip(
-        error instanceof RpcError && error.reason === "WEBHOOK_URL_INVALID",
-        "this API only delivers to public https addresses (TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE is off), so a receiver inside the test cannot be reached",
-      );
-      throw error;
-    }
+    const webhook = await ownWebhook<{ webhook: { id: string }; secret: string }>(
+      request,
+      { url: `http://127.0.0.1:${port}/hook`, eventTypes: ["friend.added"] },
+      me,
+    );
 
     await page.goto(`/developers/webhooks/${webhook.webhook.id}`);
     await page.getByRole("button", { name: "テスト送信" }).click();
@@ -862,7 +873,7 @@ test("no page of the app can be framed by another site", async ({ page, request,
   expect(framedText).not.toContain("ログイン");
 });
 
-test("a host is confirmed with the answer to a challenge, for a webhook and for a whole app, and nothing moves", async ({
+test("a host is confirmed with the answer to a challenge, for a webhook and for a whole app, and nothing moves @stand-in", async ({
   page,
   request,
   me,
@@ -934,21 +945,10 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
   };
 
   try {
-    let made: { webhook: { id: string; unprovedHostsLimited?: boolean }; secret: string };
-    try {
-      made = await rpc(
-        request,
-        `${WEBHOOKS}/CreateWebhook`,
-        { url, eventTypes: ["friend.added"] },
-        me,
-      );
-    } catch (error) {
-      test.skip(
-        error instanceof RpcError && error.reason === "WEBHOOK_URL_INVALID",
-        "this API only delivers to public https addresses (TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE is off), so a receiver inside the test cannot be reached",
-      );
-      throw error;
-    }
+    const made = await ownWebhook<{
+      webhook: { id: string; unprovedHostsLimited?: boolean };
+      secret: string;
+    }>(request, { url, eventTypes: ["friend.added"] }, me);
     limited = made.webhook.unprovedHostsLimited ?? false;
     const section = (title: string) =>
       page.locator("section", { has: page.getByRole("heading", { name: title, exact: true }) });

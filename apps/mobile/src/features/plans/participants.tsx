@@ -6,6 +6,7 @@ import {
   canInvite,
   type ParticipantAction,
   participantActions,
+  RSVP_ORDER,
   rsvpKey,
 } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
@@ -14,6 +15,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { UserRow, useNameOf } from "#/components/identity";
@@ -25,16 +27,6 @@ import { useTheme } from "#/lib/theme";
 import { asViewer, showPlanError } from "./actions";
 import { CheckedIn } from "./checked-in";
 import { OnTheWay, usePlanTrips } from "./on-the-way";
-
-/** Who is in the plan, by answer: going first, then maybe, waiting, interested, not answered, declined. */
-const ORDER = [
-  plans.Rsvp.GOING,
-  plans.Rsvp.MAYBE,
-  plans.Rsvp.WAITLISTED,
-  plans.Rsvp.INTERESTED,
-  plans.Rsvp.INVITED,
-  plans.Rsvp.DECLINED,
-];
 
 /**
  * The people of a plan grouped by their answer, with their few words and what a host can do about
@@ -142,7 +134,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
     return participantActions(plan, participant, me).map((action) => entries[action]);
   };
 
-  const groups = ORDER.map((rsvp) => ({
+  const groups = RSVP_ORDER.map((rsvp) => ({
     rsvp,
     people: plan.participants
       .filter((participant) => participant.rsvp === rsvp)
@@ -152,9 +144,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
   return (
     <Card testID="plan-participants" className="gap-3 p-4">
       <View className="flex-row items-center">
-        <Text className="flex-1 text-lg font-black text-ink">
-          {t("people.title", { count: plan.participants.length })}
-        </Text>
+        <Heading inLine="fills">{t("people.title", { count: plan.participants.length })}</Heading>
         {canInvite(plan) && !plan.over && (
           <Button
             testID="plan-invite"

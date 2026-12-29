@@ -3,6 +3,7 @@ import { plans } from "@tokuly/api";
 import { planQueries, rsvpKey } from "@tokuly/core/plans";
 import { useState } from "react";
 import { UserRow } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
@@ -10,7 +11,6 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { planClient } from "../api";
-import { SectionTitle } from "../parts";
 import { CheckedIn } from "./checked-in";
 
 const LISTS = [
@@ -31,7 +31,9 @@ export function Answered({ plan }: { plan: plans.Plan }) {
   const people = list.data?.pages.flatMap((page) => page.participants);
   return (
     <section>
-      <SectionTitle>{t("people.answered")}</SectionTitle>
+      <Heading level={3} oneLine className="mb-2 px-1">
+        {t("people.answered")}
+      </Heading>
       <ChoiceChips<plans.Rsvp>
         label={t("people.answered")}
         rail

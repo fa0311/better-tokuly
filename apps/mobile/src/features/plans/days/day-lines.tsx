@@ -30,6 +30,7 @@ function Line({ line }: { line: DayLine }) {
   const ink = line.passed ? "text-ink-soft" : "text-ink";
   const tint = line.passed ? "bg-surface-2" : line.tint.split(" ")[0];
   return (
+    // Drawn by hand: a day with how long it is until then.
     <Pressable
       testID={`${line.kind}-card-${line.id}`}
       accessibilityRole={path ? "link" : undefined}

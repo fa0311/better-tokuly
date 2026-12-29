@@ -33,6 +33,7 @@ export {
   withReactionChange,
   withViewerReaction,
 } from "./model";
+export { changeReaction, reactionLabel } from "./react";
 export { recountEngagement } from "./relation";
 export {
   collectionsToChoose,

@@ -11,7 +11,6 @@ const sources = readdirSync("src", { recursive: true })
 
 /** Red words a condition puts there, which are no form's: each stands where something else would. */
 const NO_FORM = [
-  "components/page.tsx", // `ErrorNote` itself
   "components/text-field.tsx", // the fields' and the form's own
   "features/chat/assist.tsx", // a translation's, in the translation's place
   "features/chat/new-group-screen.tsx", // one line that says how many or what is wrong

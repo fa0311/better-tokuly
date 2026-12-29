@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Notice } from "#/components/notice";
 import { openPermissionSettings } from "#/platform/permissions";
@@ -64,7 +65,9 @@ export function SharingCard() {
       )}
       {state === "needsConsent" && (
         <>
-          <Title title={tm("sharing.needsConsent.title")} body={tm("sharing.needsConsent.body")} />
+          <Heading lead={tm("sharing.needsConsent.body")}>
+            {tm("sharing.needsConsent.title")}
+          </Heading>
           <Text className="text-xs font-bold text-ink-soft">
             ① {t("sharing.explain.whileUsing")}
           </Text>
@@ -76,18 +79,18 @@ export function SharingCard() {
       )}
       {state === "blocked" && (
         <>
-          <Title title={t("sharing.blocked.title")} body={t("sharing.blocked.body")} />
+          <Heading lead={t("sharing.blocked.body")}>{t("sharing.blocked.title")}</Heading>
           <Button block onPress={() => void openPermissionSettings()}>
             {t("sharing.openSettings")}
           </Button>
         </>
       )}
       {state === "servicesOff" && (
-        <Title title={t("sharing.servicesOff.title")} body={t("sharing.servicesOff.body")} />
+        <Heading lead={t("sharing.servicesOff.body")}>{t("sharing.servicesOff.title")}</Heading>
       )}
       {state === "stopped" && (
         <>
-          <Title title={tm("sharing.stopped.title")} body={tm("sharing.stopped.body")} />
+          <Heading lead={tm("sharing.stopped.body")}>{tm("sharing.stopped.title")}</Heading>
           <Button testID="sharing-resume" block onPress={() => turnOn(queryClient)}>
             {tm("sharing.resume")}
           </Button>
@@ -98,12 +101,11 @@ export function SharingCard() {
           {state === "undelivered" ? (
             <Undelivered />
           ) : (
-            <Title
-              title={
-                state === "sharing" ? tm("sharing.sharing.title") : tm("sharing.starting.title")
-              }
-              body={access?.background ? t("sharing.background") : tm("sharing.sharing.body")}
-            />
+            <Heading
+              lead={access?.background ? t("sharing.background") : tm("sharing.sharing.body")}
+            >
+              {state === "sharing" ? tm("sharing.sharing.title") : tm("sharing.starting.title")}
+            </Heading>
           )}
           {access?.approximate && <Notice tone="warn">{t("sharing.approximate")}</Notice>}
           {!access?.background && (
@@ -128,14 +130,5 @@ export function SharingCard() {
 /** Sharing is on, but the server does not get the positions: since when friends see the old one. */
 function Undelivered() {
   const { t } = useTranslation("map");
-  return <Title title={t("sharing.undelivered.title")} body={useUndeliveredBody()} />;
-}
-
-function Title({ title, body }: { title: string; body: string }) {
-  return (
-    <View className="gap-1">
-      <Text className="text-lg font-black text-ink">{title}</Text>
-      <Text className="text-sm text-ink-soft">{body}</Text>
-    </View>
-  );
+  return <Heading lead={useUndeliveredBody()}>{t("sharing.undelivered.title")}</Heading>;
 }

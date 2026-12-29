@@ -1,6 +1,6 @@
 /** What the mini apps' browser tests share. */
-import { type APIRequestContext, type Page, test } from "@playwright/test";
-import { type Account, adminAccount, createAccount, RpcError, rpc } from "./support";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { type Account, adminAccount, createAccount, needsStandIn, RpcError, rpc } from "./support";
 
 export const MINI_APPS = "tokuly.dev.v1.MiniAppService";
 
@@ -37,29 +37,22 @@ export async function approvedMiniApp(
     },
     developer,
   );
-  let revision: number;
-  try {
-    const { review } = await rpc<{ review: { revision: number } }>(
-      request,
-      `${MINI_APPS}/SetMiniAppManifest`,
-      { appId: app.id, name, launchUrl: `${origin}${path}`, scopes, description, adultsOnly },
-      developer,
-    );
-    revision = review.revision;
-  } catch (error) {
-    if (!(error instanceof RpcError) || error.reason !== "LAUNCH_URL_INVALID") throw error;
-    test.skip(
-      true,
-      "the API refuses loopback mini apps; run it with TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true",
-    );
-    return "";
-  }
+  const answer = await rpc<{ review: { revision: number } }>(
+    request,
+    `${MINI_APPS}/SetMiniAppManifest`,
+    { appId: app.id, name, launchUrl: `${origin}${path}`, scopes, description, adultsOnly },
+    developer,
+  ).catch((error: unknown) => {
+    if (error instanceof RpcError && error.reason === "LAUNCH_URL_INVALID") return null;
+    throw error;
+  });
+  needsStandIn(answer !== null, "TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true");
   await rpc(request, `${MINI_APPS}/SubmitMiniApp`, { appId: app.id }, developer);
   const admin = await adminAccount(request);
   await rpc(
     request,
     "tokuly.dev.v1.MiniAppReviewService/ReviewMiniApp",
-    { appId: app.id, revision, approve: true },
+    { appId: app.id, revision: answer?.review.revision, approve: true },
     admin,
   );
   return app.id;

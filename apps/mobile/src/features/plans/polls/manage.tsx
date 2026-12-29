@@ -25,6 +25,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { reasonOf, showRefusal, useAppForm } from "#/components/form";
@@ -92,7 +93,7 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
   return (
     <Sheet visible onClose={onClose} dismissible={!finalize.isPending} testID="poll-finalize">
       <FormScrollView contentContainerClassName="gap-3 px-2 pb-2">
-        <Text className="text-lg font-black text-ink">{t("poll.finalizeTitle")}</Text>
+        <Heading>{t("poll.finalizeTitle")}</Heading>
         <Text className="text-sm text-ink-soft">{t("poll.finalizeLead")}</Text>
         <View
           accessibilityRole="radiogroup"
@@ -235,7 +236,7 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
   return (
     <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="poll-edit">
       <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
-        <Text className="text-lg font-black text-ink">{t("plans:poll.editTitle")}</Text>
+        <Heading>{t("plans:poll.editTitle")}</Heading>
         <form.AppField name="title" validators={{ onChange: pollTitleRule }}>
           {(field) => (
             <field.TextField

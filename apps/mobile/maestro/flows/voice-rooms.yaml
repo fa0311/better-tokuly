@@ -19,9 +19,7 @@ env:
 - runFlow:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: spaces }
-- extendedWaitUntil:
-    visible: { id: "together-room" }
-    timeout: 15000
+- runFlow: ../subflows/friends-room-shown.yaml
 - tapOn: ${output.title}
 - extendedWaitUntil:
     visible: { id: "space-join" }

@@ -4,6 +4,8 @@ import { Pin, X } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
+import { Chip } from "#/components/card";
 import { useNameOf, useNewest } from "#/components/identity";
 import { LineMenus } from "#/components/message";
 import { EmptyState, NotRead, notRead } from "#/components/page";
@@ -39,6 +41,7 @@ function PinnedMessage({ stream }: { stream: live.Stream }) {
     }
   };
   return (
+    // Drawn by hand: the pinned message over the chat.
     <View
       testID="pinned-message"
       className="mx-3 mt-2 flex-row items-start gap-2 rounded-2xl bg-brand-soft px-3 py-2"
@@ -103,16 +106,13 @@ function ChatHeader({ stream, children }: { stream: live.Stream; children?: Reac
   const slow = stream.chat?.slowModeSeconds ?? 0;
   return (
     <View className="min-h-9 flex-row items-center gap-2 border-b-2 border-line pr-2 pl-4">
-      <Text accessibilityRole="header" className="min-w-0 flex-1 font-black text-ink">
+      <Heading level={3} inLine="fills">
         {t("chat.title")}
-      </Text>
+      </Heading>
       {slow > 0 && (
-        <Text
-          testID="slow-mode"
-          className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft"
-        >
-          {t("chat.slowBadge", { count: slow })}
-        </Text>
+        <View testID="slow-mode">
+          <Chip>{t("chat.slowBadge", { count: slow })}</Chip>
+        </View>
       )}
       {children}
     </View>

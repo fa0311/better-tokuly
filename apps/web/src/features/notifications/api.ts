@@ -6,6 +6,7 @@ import {
   inboxQuery,
   NOTHING_UNREAD,
   notifyKeys,
+  preferencesQuery,
   rereadInbox,
   storeUnread,
   type Unread,
@@ -37,9 +38,4 @@ export function useInbox(filter: InboxFilter) {
 }
 
 /** Preferences: category switches, quiet hours, the push pause and the account's time zone. */
-export function usePreferences() {
-  return useQuery({
-    queryKey: notifyKeys.preferences,
-    queryFn: async () => (await preferencesClient().getPreferences({})).preferences,
-  });
-}
+export const usePreferences = () => useQuery(preferencesQuery(preferencesClient));

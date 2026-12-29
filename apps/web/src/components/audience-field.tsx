@@ -88,6 +88,7 @@ export function AudienceField<T>({
             const Icon = AUDIENCE_ICONS[key];
             const chosen = key === current;
             return (
+              // Drawn by hand: a choice of the field.
               <Choice
                 key={key}
                 value={key}

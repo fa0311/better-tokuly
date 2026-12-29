@@ -1,9 +1,4 @@
-import {
-  type QueryClient,
-  useInfiniteQuery,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { applyStoryEvent, storyKeys, storyQueries } from "@tokuly/core/stories";
@@ -68,15 +63,6 @@ export function useHighlight(highlightId: string | undefined) {
     queryFn: () => storyClient().getHighlight({ highlightId: highlightId ?? "" }),
     enabled: Boolean(highlightId),
   });
-}
-
-/** Highlights changed: the rows of every profile, each one's stories, and the archive (a story says whether it is in one). */
-export function refreshHighlights(queryClient: QueryClient): Promise<unknown> {
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: ["stories", "highlights"] }),
-    queryClient.invalidateQueries({ queryKey: ["stories", "highlight"] }),
-    queryClient.invalidateQueries({ queryKey: storyKeys.archives }),
-  ]);
 }
 
 /**
