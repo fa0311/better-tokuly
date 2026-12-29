@@ -292,6 +292,19 @@ describe("the menu of a thread and its replies", () => {
     expect(updateThread).toHaveBeenLastCalledWith({ threadId: "t1", body: "また明日" });
   });
 
+  it("saves one's own reply changed", async () => {
+    const mine = { ...reply, viewer: { mine: true, canEdit: true, canDelete: true } };
+    const updateReply = jest.fn(async (_: unknown) => ({ reply: { ...mine, body: "またね" } }));
+    server({ listReplies: async () => ({ replies: [mine] }), updateReply });
+    await show("thread");
+    await choose("reply-more-1", "edit");
+    const edit = within(screen.getByTestId("reply-edit"));
+    await fireEvent.changeText(edit.getByTestId("composer-input"), "またね");
+    await fireEvent.press(edit.getByTestId("composer-send"));
+    await waitFor(() => expect(screen.queryByTestId("reply-edit")).toBeNull());
+    expect(updateReply).toHaveBeenCalledWith({ replyId: "r1", body: "またね" });
+  });
+
   it("does not leave a thread standing that was taken down while it was open", async () => {
     server({
       getThread: async () => {

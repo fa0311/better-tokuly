@@ -9,6 +9,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useMakeHere } from "./community-actions";
 import { NS, useChannels, useThreads } from "./data";
 import { ThreadCard } from "./parts";
+import { SlowModeLine } from "./slow-mode";
 
 type Sort = "hot" | "new" | "top";
 
@@ -69,6 +70,11 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
         <Text className="mx-4 rounded-control bg-surface-2 px-3 py-2 text-xs text-ink-soft">
           {`🎭 ${t("anonymous.title")}`}
         </Text>
+      )}
+      {current && current.slowModeSeconds > 0 && (
+        <View className="px-4">
+          <SlowModeLine channel={current} wait={0} />
+        </View>
       )}
       <View className="px-4">
         <ChoiceChips
