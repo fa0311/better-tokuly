@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
-import { everybodyIn, hasMoreMembers, membersQuery } from "@tokuly/core/chat";
+import { everybodyIn, hasMoreMembers, membersQuery } from "@tokuly/core/chat/contents";
 import { useMemo } from "react";
 import { conversationClient } from "./api";
 

@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type chat, toMillis } from "@tokuly/api";
-import { groupAsSender, type MediaTab, sharedMediaQuery, whoById } from "@tokuly/core/chat";
+import { groupAsSender, whoById } from "@tokuly/core/chat";
+import { type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
 import { PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";

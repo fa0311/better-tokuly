@@ -1,16 +1,8 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, media, toMillis } from "@tokuly/api";
-import {
-  chatKeys,
-  groupAsSender,
-  isPassing,
-  MEDIA_TABS,
-  type MediaTab,
-  sharedMediaQuery,
-  viewerIdIn,
-  whoById,
-} from "@tokuly/core/chat";
+import { chatKeys, groupAsSender, isPassing, viewerIdIn, whoById } from "@tokuly/core/chat";
+import { MEDIA_TABS, type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
 import { Image } from "expo-image";
 import { FileText, Mic, PinOff, Play } from "lucide-react-native";
 import { useState } from "react";

@@ -181,13 +181,7 @@ export { chatSentences, type Reader } from "./preview";
 export {
   conversationListQuery,
   conversationQuery,
-  everybodyIn,
   fetchConversation,
-  hasMoreMembers,
-  MEDIA_TABS,
-  type MediaTab,
-  membersQuery,
-  sharedMediaQuery,
 } from "./queries";
 export { type CursorOf, type Cursors, hasRead, withCursor } from "./reads";
 export {
