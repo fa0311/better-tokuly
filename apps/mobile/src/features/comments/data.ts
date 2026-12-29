@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { common, engagement } from "@tokuly/api";
-import { engagementKeys, LIKE, type Subject } from "@tokuly/core/engagement";
+import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import { nextCursor } from "@tokuly/core/query";
 import { toast } from "#/components/toast";
 import { AccountChanged } from "#/features/session/account";
@@ -129,15 +129,28 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
       run((service) => service.createComment({ subject, ...written })),
     remove: (comment: engagement.Comment) =>
       run((service) => service.deleteComment({ commentId: comment.id })),
-    /** Likes a comment, or takes the like back. */
-    like: async (comment: engagement.Comment, like: boolean) => {
+    /** New words for one's own comment. */
+    edit: (comment: engagement.Comment, text: string) =>
+      run((service) => service.updateComment({ commentId: comment.id, text })),
+    pin: (comment: engagement.Comment, pinned: boolean) =>
+      run<unknown>((service) =>
+        pinned
+          ? service.pinComment({ commentId: comment.id })
+          : service.unpinComment({ commentId: comment.id }),
+      ),
+    heart: (comment: engagement.Comment, hearted: boolean) =>
+      run((service) => service.setCommentHeart({ commentId: comment.id, hearted })),
+    /** The thread changed another way (`useDecision`): it and the subject's counts are read again. */
+    reread,
+    /** Likes or dislikes a comment, or takes that back. */
+    react: async (comment: engagement.Comment, kind: engagement.ReactionKind | undefined) => {
       const target = { type: common.SubjectType.COMMENT, id: comment.id };
       try {
         const done = await asAccount<unknown>((account) => {
           const reactions = account.api.service(engagement.ReactionService);
-          return like
-            ? reactions.setReaction({ subject: target, reaction: { kind: LIKE.kind, emoji: "" } })
-            : reactions.removeReaction({ subject: target });
+          return kind === undefined
+            ? reactions.removeReaction({ subject: target })
+            : reactions.setReaction({ subject: target, reaction: { kind, emoji: "" } });
         });
         if (done) reread();
       } catch (error) {

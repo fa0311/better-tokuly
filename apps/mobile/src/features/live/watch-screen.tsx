@@ -589,7 +589,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
         <StreamLike stream={stream} />
         {/* Live chat while on air; afterwards the recording is commented on like any video. */}
         {summary.status === StreamStatus.ENDED && summary.startedAt ? (
-          <CommentAction subject={subject} testID="live-comments" />
+          <CommentAction subject={subject} subjectAuthor={{ channel }} testID="live-comments" />
         ) : null}
         <ShareAction
           subject={subject}

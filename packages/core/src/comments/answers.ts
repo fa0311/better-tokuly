@@ -1,4 +1,4 @@
-import { answers, onlyOn } from "../answers";
+import { answers } from "../answers";
 
 /** What comments says (`../answers`). */
 export const COMMENTS_ANSWERS = answers("comments", {
@@ -8,8 +8,6 @@ export const COMMENTS_ANSWERS = answers("comments", {
   "composer.held": "told",
   "toast.unblocked": "done",
   "toast.approved": "done",
-  ...onlyOn("web", "the app does not pin a comment", {
-    "toast.pinned": "done",
-    "toast.unpinned": "done",
-  }),
+  "toast.pinned": "done",
+  "toast.unpinned": "done",
 });

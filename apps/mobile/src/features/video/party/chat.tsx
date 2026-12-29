@@ -5,16 +5,20 @@ import {
   partyChatEntries,
   partyPerson,
 } from "@tokuly/core/video";
-import { Flag } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Text, View } from "react-native";
 import { RoleChip, UserFace } from "#/components/identity";
-import { MessageComposer, useComposerField } from "#/components/message";
+import {
+  copyLine,
+  LineMenus,
+  MessageComposer,
+  MessageLine,
+  useComposerField,
+} from "#/components/message";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { ReportSheet } from "#/features/engagement/report-sheet";
-import { StampImage } from "#/features/stamps/stamp-image";
-import { useTheme } from "#/lib/theme";
+import { SentStamp } from "#/features/stamps/sent-stamp";
 import { alertError } from "../data";
 import type { PartyRoom } from "./data";
 
@@ -42,11 +46,10 @@ export function MemberFace({
  * The party's chat, as on the web: messages and stamps as they arrive, with
  * a quiet line when someone comes or goes. It keeps to the newest message
  * unless the reader has scrolled up to look at older ones. A message of
- * someone with an account can be reported: the report is about who wrote it.
+ * someone with an account can be reported.
  */
 export function PartyChat({ room }: { room: PartyRoom }) {
   const { t, i18n } = useTranslation("video");
-  const { colors } = useTheme();
   const selfId = room.state.self.id;
   const entries = partyChatEntries(room.state);
   const list = useRef<FlatList<PartyChatEntry>>(null);
@@ -80,85 +83,93 @@ export function PartyChat({ room }: { room: PartyRoom }) {
 
   return (
     <View className="min-h-0 flex-1">
-      <FlatList
-        ref={list}
-        testID="party-chat"
-        accessibilityLabel={t("party.chat.title")}
-        data={entries}
-        keyExtractor={(entry) =>
-          entry.kind === "notice" ? entry.notice.id : `message:${entry.message.id}`
-        }
-        className="flex-1"
-        contentContainerClassName="grow gap-3 px-4 py-3"
-        keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={100}
-        onScroll={({ nativeEvent }) => {
-          const { contentSize, contentOffset, layoutMeasurement } = nativeEvent;
-          pinned.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 48;
-        }}
-        onContentSizeChange={() => {
-          if (pinned.current) list.current?.scrollToEnd({ animated: false });
-        }}
-        ListEmptyComponent={
-          <View className="flex-1 items-center justify-center py-6">
-            <Text className="max-w-56 text-center text-sm leading-relaxed text-ink-faint">
-              {t("party.chat.empty")}
-            </Text>
-          </View>
-        }
-        renderItem={({ item: entry }) => {
-          if (entry.kind === "notice")
-            return (
-              <Text className="text-center text-xs font-bold text-ink-faint">
-                {t(`party.chat.${entry.notice.kind}`, { name: entry.notice.name })}
+      <LineMenus>
+        <FlatList
+          ref={list}
+          testID="party-chat"
+          accessibilityLabel={t("party.chat.title")}
+          data={entries}
+          keyExtractor={(entry) =>
+            entry.kind === "notice" ? entry.notice.id : `message:${entry.message.id}`
+          }
+          className="flex-1"
+          contentContainerClassName="grow gap-3 px-4 py-3"
+          keyboardShouldPersistTaps="handled"
+          scrollEventThrottle={100}
+          onScroll={({ nativeEvent }) => {
+            const { contentSize, contentOffset, layoutMeasurement } = nativeEvent;
+            pinned.current = contentSize.height - contentOffset.y - layoutMeasurement.height < 48;
+          }}
+          onContentSizeChange={() => {
+            if (pinned.current) list.current?.scrollToEnd({ animated: false });
+          }}
+          ListEmptyComponent={
+            <View className="flex-1 items-center justify-center py-6">
+              <Text className="max-w-56 text-center text-sm leading-relaxed text-ink-faint">
+                {t("party.chat.empty")}
               </Text>
-            );
-          const { message } = entry;
-          const sender = message.sender;
-          const mine = sender?.id === selfId;
-          return (
-            <View
-              testID="party-message"
-              className={`items-start gap-2.5 ${mine ? "flex-row-reverse" : "flex-row"}`}
-            >
-              {sender && <MemberFace member={sender} />}
-              <View className={`max-w-[80%] min-w-0 ${mine ? "items-end" : "items-start"}`}>
-                <View className="max-w-full flex-row items-center gap-1.5">
+            </View>
+          }
+          renderItem={({ item: entry }) => {
+            if (entry.kind === "notice")
+              return (
+                <Text className="text-center text-xs font-bold text-ink-faint">
+                  {t(`party.chat.${entry.notice.kind}`, { name: entry.notice.name })}
+                </Text>
+              );
+            const { message } = entry;
+            const sender = message.sender;
+            const mine = sender?.id === selfId;
+            return (
+              <MessageLine
+                look="bubble"
+                own={mine}
+                testID="party-message"
+                bubbleTestID="party-message-said"
+                menuTestID="party-message-more"
+                face={sender && <MemberFace member={sender} />}
+                name={
                   <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-soft">
                     {sender?.name}
                   </Text>
-                  {sender?.role === PartyRole.HOST && <RoleChip personRole="host" />}
-                  <Text className="text-xs text-ink-faint">{time(entry.atMs)}</Text>
-                  {!mine && sender?.user && (
-                    <Pressable
-                      testID="party-message-report"
-                      accessibilityRole="button"
-                      accessibilityLabel={t("party.chat.report", { name: sender.name })}
-                      hitSlop={12}
-                      onPress={() => setReporting(message)}
-                      className="size-6 items-center justify-center rounded-full active:bg-surface-2"
-                    >
-                      <Flag size={14} color={colors["ink-faint"]} />
-                    </Pressable>
-                  )}
-                </View>
-                {message.text ? (
-                  <Text
-                    className={`mt-0.5 overflow-hidden rounded-2xl px-3 py-1.5 text-[15px] leading-relaxed ${mine ? "bg-brand text-on-brand" : "bg-surface-2 text-ink"}`}
-                  >
-                    {emojiText(message.text, 18)}
-                  </Text>
-                ) : null}
-                {message.stamp && (
-                  <View className="mt-1">
-                    <StampImage stamp={message.stamp} size={96} />
-                  </View>
+                }
+                badges={sender?.role === PartyRole.HOST && <RoleChip personRole="host" />}
+                time={time(entry.atMs)}
+                bubble={
+                  message.text
+                    ? `rounded-2xl px-3 py-1.5 ${mine ? "bg-brand" : "bg-surface-2"}`
+                    : undefined
+                }
+                menu={() => ({
+                  title: sender?.name,
+                  actions: [
+                    ...copyLine(message.text),
+                    // Party messages are not kept as reportable subjects: the report is about who wrote it.
+                    ...(!mine && sender?.user
+                      ? [{ key: "report" as const, onPress: () => setReporting(message) }]
+                      : []),
+                  ],
+                })}
+              >
+                {(press) => (
+                  <>
+                    {message.text !== "" && (
+                      <Text
+                        className={`text-[15px] leading-relaxed ${mine ? "text-on-brand" : "text-ink"}`}
+                      >
+                        {emojiText(message.text, 18)}
+                      </Text>
+                    )}
+                    {message.stamp && (
+                      <SentStamp stamp={message.stamp} size={96} onLongPress={press} />
+                    )}
+                  </>
                 )}
-              </View>
-            </View>
-          );
-        }}
-      />
+              </MessageLine>
+            );
+          }}
+        />
+      </LineMenus>
       <MessageComposer
         field={field}
         label={t("party.chat.placeholder")}

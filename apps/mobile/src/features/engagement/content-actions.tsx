@@ -15,6 +15,7 @@ import { createContext, type ReactNode, use, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import type { IdentityProps } from "#/components/identity";
 import { CommentsSheet } from "#/features/comments";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -213,7 +214,7 @@ export function CommentAction({
   subject,
   onOpen,
   off,
-  renderText,
+  subjectAuthor,
   count,
   testID,
 }: {
@@ -221,7 +222,8 @@ export function CommentAction({
   onOpen?(): void;
   /** The content takes no comments now. */
   off?: boolean;
-  renderText?(text: string): ReactNode;
+  /** Who made it: their comments are marked. */
+  subjectAuthor?: IdentityProps["author"];
   /** The count the content carries, until engagement's arrives. */
   count?: number;
   testID?: string;
@@ -243,7 +245,7 @@ export function CommentAction({
           subject={subject}
           visible={open}
           onClose={() => setOpen(false)}
-          renderText={renderText}
+          subjectAuthor={subjectAuthor}
         />
       )}
     </>

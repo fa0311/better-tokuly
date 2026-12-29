@@ -160,7 +160,8 @@ it("prints a handle in plain text, and nothing for a deleted account", () => {
 });
 
 describe("people's rows and bylines", () => {
-  // A face and a name side by side are `UserRow` (a list) or `UserByline` (the head of a post).
+  // A face and a name side by side are `UserRow` (a list), `UserByline` (the head of a post) or
+  // `MessageLine`, which takes them (a message).
   // A feature that lays them out itself says why, in a comment of its own.
   const sources = import.meta.glob<string>("../../features/**/*.tsx", {
     query: "?raw",
@@ -171,6 +172,7 @@ describe("people's rows and bylines", () => {
   it("are the shared components, or say why not", () => {
     const unexplained = Object.entries(sources)
       .filter(([, source]) => source.includes("<UserFace") && source.includes("<UserName"))
+      .filter(([, source]) => !source.includes("<MessageLine"))
       .filter(([, source]) => !source.includes("Own layout, not UserRow or UserByline:"))
       .map(([path]) => path);
     expect(unexplained).toEqual([]);

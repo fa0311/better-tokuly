@@ -17,8 +17,3 @@ export function SectionTitle({ children, className }: { children: ReactNode; cla
 export function useWide(): boolean {
   return useMediaQuery("(min-width: 768px)");
 }
-
-/** A pointer that can hover: quick actions appear next to the message instead of in a sheet. */
-export function useHover(): boolean {
-  return useMediaQuery("(hover: hover) and (pointer: fine)");
-}

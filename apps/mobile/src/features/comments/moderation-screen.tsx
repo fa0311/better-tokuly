@@ -95,7 +95,7 @@ const STATUS_FILTERS = [
 /** Comments other people wrote on the viewer's content: the ones to review (`queue`), or all of them with filters. */
 function Received({ queue = false }: { queue?: boolean }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("comments");
+  const { t } = useTranslation(["comments", "message"]);
   const { colors } = useTheme();
   const [status, setStatus] = useState<engagement.CommentStatus>(
     queue ? CommentStatus.HELD : CommentStatus.UNSPECIFIED,
@@ -204,7 +204,7 @@ function Received({ queue = false }: { queue?: boolean }) {
                     disabled={decision.isPending}
                     onPress={() => decision.mutate({ decision: "hide", comment })}
                   >
-                    {t("actions.hide")}
+                    {t("message:actions.hide")}
                   </Button>
                 ) : (
                   <Button
@@ -226,7 +226,7 @@ function Received({ queue = false }: { queue?: boolean }) {
                   icon={<Trash2 size={16} color={colors.danger} />}
                   onPress={() => setAsking({ decision: "delete", comment })}
                 >
-                  {t("actions.delete")}
+                  {t("message:actions.delete")}
                 </Button>
                 <IconButton
                   look="bar"
@@ -261,7 +261,7 @@ function Received({ queue = false }: { queue?: boolean }) {
                 },
                 {
                   key: "block",
-                  label: t("actions.block"),
+                  label: t("message:actions.block"),
                   destructive: true,
                   icon: <Ban size={20} color={colors.danger} />,
                   onPress: () => setAsking({ decision: "block", comment: menuFor }),
@@ -282,7 +282,9 @@ function Received({ queue = false }: { queue?: boolean }) {
         description={
           asking?.decision === "block" ? t("confirm.blockBody") : deleteWarning(t, asking?.comment)
         }
-        confirmLabel={asking?.decision === "block" ? t("actions.block") : t("actions.delete")}
+        confirmLabel={
+          asking?.decision === "block" ? t("message:actions.block") : t("message:actions.delete")
+        }
         danger
         loading={decision.isPending}
         onConfirm={() =>
@@ -305,7 +307,7 @@ function deleteWarning(
 
 /** Everything the viewer has commented, newest first, each leading to where it was written. */
 function MyComments() {
-  const { t } = useTranslation("comments");
+  const { t } = useTranslation(["comments", "message"]);
   const { colors } = useTheme();
   const list = useMyComments();
   const decision = useDecision();
@@ -340,7 +342,7 @@ function MyComments() {
                 icon={<Trash2 size={16} color={colors.danger} />}
                 onPress={() => setDeleting(comment)}
               >
-                {t("actions.delete")}
+                {t("message:actions.delete")}
               </Button>
             }
           />
@@ -351,7 +353,7 @@ function MyComments() {
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={t("confirm.deleteTitle")}
         description={deleteWarning(t, deleting)}
-        confirmLabel={t("actions.delete")}
+        confirmLabel={t("message:actions.delete")}
         danger
         loading={decision.isPending}
         onConfirm={() =>

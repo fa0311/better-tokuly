@@ -1,5 +1,6 @@
-import { shownAddress } from "@tokuly/core/hosts";
-import { findLinks } from "@tokuly/core/links";
+import type { engagement } from "@tokuly/api";
+import { shownAddress } from "../hosts";
+import { findLinks } from "../links";
 
 /** A piece of a comment's text, as it is rendered. */
 export type TextToken =
@@ -17,11 +18,7 @@ const PATTERN = /@([A-Za-z0-9_-]{3,24})|\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/g;
  * server resolved (`handles`, lowercase), web addresses (`findLinks`), and — where the
  * subject is a video (`withTimes`) — clock times.
  */
-export function tokenize(
-  text: string,
-  handles: ReadonlySet<string>,
-  withTimes: boolean,
-): TextToken[] {
+function tokenize(text: string, handles: ReadonlySet<string>, withTimes: boolean): TextToken[] {
   const tokens: TextToken[] = [];
   let last = 0;
   const push = (token: TextToken, start: number, end: number) => {
@@ -66,3 +63,16 @@ export function tokenize(
   if (last < text.length) tokens.push({ kind: "text", text: text.slice(last) });
   return tokens;
 }
+
+/** Above this a comment's words are folded behind "read more". */
+const FOLD_CHARACTERS = 360;
+const FOLD_LINES = 6;
+
+/** A comment's words cut into what can be pressed and what cannot, and whether they are folded at first. */
+export const commentParts = (
+  { text, mentions }: Pick<engagement.Comment, "text" | "mentions">,
+  withTimes: boolean,
+) => ({
+  parts: tokenize(text, new Set(mentions.map(({ handle }) => handle.toLowerCase())), withTimes),
+  long: text.length > FOLD_CHARACTERS || text.split("\n").length > FOLD_LINES,
+});

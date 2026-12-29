@@ -5,7 +5,6 @@ import {
   dropReply,
   dropThread,
   REPLY_BODY_LENGTH,
-  type ReplyAction,
   replyActions,
   storeThread,
   THREAD_BODY_LENGTH,
@@ -27,27 +26,22 @@ import {
 } from "@tokuly/core/community/rules";
 import { router } from "expo-router";
 import { NavigationContext } from "expo-router/react-navigation";
-import {
-  Eye,
-  Flag,
-  History,
-  Lock,
-  Megaphone,
-  MoreHorizontal,
-  Pencil,
-  Pin,
-  PinOff,
-  Share2,
-  Trash2,
-  Unlock,
-} from "lucide-react-native";
+import { MoreHorizontal } from "lucide-react-native";
 import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { refuseFields, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
-import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
+import {
+  copyLine,
+  type LineAction,
+  LineMenuButton,
+  type LineMenuContent,
+  MessageComposer,
+  useComposerField,
+  useOpenLineMenu,
+  usePeopleSuggestions,
+} from "#/components/message";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { Field, FormError } from "#/components/text-field";
@@ -62,8 +56,8 @@ import { useStaffWrite } from "./manage/write";
 
 const boards = (account: Account) => account.api.service(community.CommunityBoardService);
 
-/** What of a post's menu is open: the menu itself, or what one of its entries opened. */
-type Open = "menu" | "edit" | "delete" | "history" | "reveal" | "report";
+/** What an entry of a post's menu opened. */
+type Open = "edit" | "delete" | "history" | "reveal" | "report";
 
 /** What is said once the staff has marked a thread. */
 const MARKED = {
@@ -75,7 +69,7 @@ const MARKED = {
   unannounce: "thread.unannounceDone",
 } as const;
 
-/** The round button that opens a post's menu. */
+/** The round button that opens an event's menu. */
 export function MoreButton({
   label,
   onPress,
@@ -106,8 +100,6 @@ export function ThreadMenu({
   thread: community.Thread;
 }) {
   const { t } = useTranslation(NS);
-  const { t: shared } = useTranslation("engagement");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const navigation = useContext(NavigationContext);
   const [open, setOpen] = useState<Open>();
@@ -147,42 +139,24 @@ export function ThreadMenu({
     { once: true },
   );
 
-  const icon = (Icon: typeof Pin, danger = false) => (
-    <Icon size={20} color={danger ? colors.danger : colors.ink} />
-  );
-  const marks = (kind: Mark, Icon: typeof Pin): SheetAction => ({
+  const marks = (kind: Mark): LineAction => ({
     key: kind,
-    label: t(`thread.${kind}`),
-    icon: icon(Icon),
     // One at a time: a second one would be dropped unsaid.
     disabled: mark.isPending,
     onPress: () => mark.write(kind),
   });
-  const entries: Record<ThreadAction, SheetAction> = {
-    edit: { key: "edit", label: t("edit"), icon: icon(Pencil), onPress: () => setOpen("edit") },
-    pin: marks("pin", Pin),
-    unpin: marks("unpin", PinOff),
-    lock: marks("lock", Lock),
-    unlock: marks("unlock", Unlock),
-    announce: marks("announce", Megaphone),
-    unannounce: marks("unannounce", Megaphone),
-    history: {
-      key: "history",
-      label: t("history.action"),
-      icon: icon(History),
-      onPress: () => setOpen("history"),
-    },
-    reveal: {
-      key: "reveal",
-      label: t("reveal.action"),
-      icon: icon(Eye),
-      onPress: () => setOpen("reveal"),
-    },
+  const entries: Record<ThreadAction, LineAction> = {
+    edit: { key: "edit", onPress: () => setOpen("edit") },
+    pin: marks("pin"),
+    unpin: marks("unpin"),
+    lock: marks("lock"),
+    unlock: marks("unlock"),
+    announce: marks("announce"),
+    unannounce: marks("unannounce"),
+    history: { key: "history", onPress: () => setOpen("history") },
+    reveal: { key: "reveal", onPress: () => setOpen("reveal") },
     delete: {
       key: "delete",
-      label: t("delete"),
-      icon: icon(Trash2, true),
-      destructive: true,
       onPress: () => {
         remove.reset();
         if (mine)
@@ -200,42 +174,25 @@ export function ThreadMenu({
     },
   };
   const offered = threadActions(c, thread);
-  const actions = [
-    ...offered.filter((action) => action !== "delete").map((action) => entries[action]),
+  const actions: LineAction[] = [
+    ...copyLine(thread.body),
+    ...offered.map((action) => entries[action]),
     // A hidden community's address is no use to anyone outside it.
     ...(c.visibility === community.CommunityVisibility.HIDDEN
       ? []
-      : [
-          {
-            key: "share",
-            label: shared("share.label"),
-            icon: icon(Share2),
-            onPress: share.open,
-          },
-        ]),
-    ...(mine
-      ? []
-      : [
-          {
-            key: "report",
-            label: shared("report.action"),
-            icon: icon(Flag),
-            onPress: () => setOpen("report"),
-          },
-        ]),
-    ...offered.filter((action) => action === "delete").map((action) => entries[action]),
+      : [{ key: "share" as const, onPress: share.open }]),
+    ...(mine ? [] : [{ key: "report" as const, onPress: () => setOpen("report") }]),
   ];
+  const openMenu = useOpenLineMenu();
   return (
     <>
       {actions.length > 0 && (
-        <MoreButton testID="thread-more" label={t("thread.more")} onPress={() => setOpen("menu")} />
+        <LineMenuButton
+          testID="thread-more"
+          label={t("thread.more")}
+          onPress={() => openMenu({ title: thread.title, actions })}
+        />
       )}
-      <ActionSheet
-        visible={open === "menu"}
-        title={thread.title}
-        actions={actions}
-        onClose={close}
-      />
       {share.sheet}
       <ReportSheet subject={open === "report" ? subject : null} onClose={close} />
       {open === "edit" && <EditThreadSheet thread={thread} onClose={close} />}
@@ -279,112 +236,100 @@ function PostReads({
   return null;
 }
 
-/** A reply's menu. Mounted open, once for each time it is asked for. */
-export function ReplyMenu({
-  community: c,
-  reply,
-}: {
-  community: community.Community;
-  reply: community.Reply;
-}) {
+/** The menu of a thread's replies, and what its entries open: the screen's, as a list draws other replies in the same row. */
+export function useReplyMenu(
+  c: community.Community | undefined,
+  /** Unset where the viewer may not reply. */
+  onReply?: (reply: community.Reply) => void,
+): { of(reply: community.Reply): LineMenuContent; sheets: ReactNode } {
   const { t } = useTranslation(NS);
-  const { t: shared } = useTranslation("engagement");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState<Open | undefined>("menu");
-  const close = () => setOpen(undefined);
-  const mine = reply.viewer?.mine ?? false;
+  const [asked, setAsked] = useState<{ reply: community.Reply; open: Open }>();
+  const close = () => setAsked(undefined);
   const remove = useStaffWrite(
-    `reply-${reply.id}`,
-    (account, reason: string) => boards(account).deleteReply({ replyId: reply.id, reason }),
-    () => {
+    "replies",
+    (account, { reply, reason }: { reply: community.Reply; reason: string }) =>
+      boards(account).deleteReply({ replyId: reply.id, reason }),
+    (_answer, { reply }) => {
       close();
       dropReply(queryClient, reply);
       say(COMMUNITY_ANSWERS, "reply.deleted");
     },
     { once: true },
   );
-  const icon = (Icon: typeof Pin, danger = false) => (
-    <Icon size={20} color={danger ? colors.danger : colors.ink} />
-  );
-  const entries: Record<ReplyAction, SheetAction> = {
-    edit: { key: "edit", label: t("edit"), icon: icon(Pencil), onPress: () => setOpen("edit") },
-    history: {
-      key: "history",
-      label: t("history.action"),
-      icon: icon(History),
-      onPress: () => setOpen("history"),
-    },
-    reveal: {
-      key: "reveal",
-      label: t("reveal.action"),
-      icon: icon(Eye),
-      onPress: () => setOpen("reveal"),
-    },
-    delete: {
-      key: "delete",
-      label: t("delete"),
-      icon: icon(Trash2, true),
-      destructive: true,
-      onPress: () => {
-        remove.reset();
-        if (mine)
-          remove.ask(
-            { title: t("reply.deleteTitle"), confirmLabel: t("delete"), danger: true },
-            "",
-          );
-        else setOpen("delete");
-      },
-    },
-  };
-  const offered = replyActions(c, reply);
-  return (
-    <>
-      <ActionSheet
-        visible={open === "menu"}
-        title={`#${reply.number}`}
-        onClose={close}
-        actions={[
-          ...offered.filter((action) => action !== "delete").map((action) => entries[action]),
+  const entry = (key: "edit" | "history" | "reveal", reply: community.Reply): LineAction => ({
+    key,
+    onPress: () => setAsked({ reply, open: key }),
+  });
+  const reply = asked?.reply;
+  const open = asked?.open;
+  const offered = c && reply ? replyActions(c, reply) : [];
+  return {
+    of: (reply) => {
+      const mine = reply.viewer?.mine ?? false;
+      return {
+        title: `#${reply.number}`,
+        actions: [
+          ...(onReply ? [{ key: "reply" as const, onPress: () => onReply(reply) }] : []),
+          ...copyLine(reply.body),
+          ...(c ? replyActions(c, reply) : []).map((action): LineAction => {
+            if (action !== "delete") return entry(action, reply);
+            return {
+              key: action,
+              // One at a time: a second one would be dropped unsaid.
+              disabled: remove.isPending,
+              onPress: () => {
+                remove.reset();
+                if (mine)
+                  remove.ask(
+                    { title: t("reply.deleteTitle"), confirmLabel: t("delete"), danger: true },
+                    { reply, reason: "" },
+                  );
+                else setAsked({ reply, open: action });
+              },
+            };
+          }),
           ...(mine
             ? []
-            : [
-                {
-                  key: "report",
-                  label: shared("report.action"),
-                  icon: icon(Flag),
-                  onPress: () => setOpen("report"),
-                },
-              ]),
-          ...offered.filter((action) => action === "delete").map((action) => entries[action]),
-        ]}
-      />
-      <ReportSheet
-        subject={
-          open === "report" ? { type: common.SubjectType.COMMUNITY_REPLY, id: reply.id } : null
-        }
-        onClose={close}
-      />
-      {open === "edit" && <EditReplySheet reply={reply} onClose={close} />}
-      {open === "delete" && offered.includes("delete") && (
-        <ReasonDialog
-          testID="reply-delete"
-          title={t("reply.deleteTitle")}
-          description={t("thread.deleteOtherBody")}
-          confirmLabel={t("delete")}
-          required
-          onConfirm={remove.send}
+            : [{ key: "report" as const, onPress: () => setAsked({ reply, open: "report" }) }]),
+        ],
+      };
+    },
+    sheets: (
+      <>
+        <ReportSheet
+          subject={
+            reply && open === "report"
+              ? { type: common.SubjectType.COMMUNITY_REPLY, id: reply.id }
+              : null
+          }
           onClose={close}
         />
-      )}
-      <PostReads
-        open={open}
-        offered={offered}
-        post={{ case: "replyId", value: reply.id }}
-        onClose={close}
-      />
-    </>
-  );
+        {reply && open === "edit" && (
+          <EditReplySheet key={reply.id} reply={reply} onClose={close} />
+        )}
+        {reply && open === "delete" && offered.includes("delete") && (
+          <ReasonDialog
+            testID="reply-delete"
+            title={t("reply.deleteTitle")}
+            description={t("thread.deleteOtherBody")}
+            confirmLabel={t("delete")}
+            required
+            onConfirm={(reason) => remove.send({ reply, reason })}
+            onClose={close}
+          />
+        )}
+        {reply && (
+          <PostReads
+            open={open}
+            offered={offered}
+            post={{ case: "replyId", value: reply.id }}
+            onClose={close}
+          />
+        )}
+      </>
+    ),
+  };
 }
 
 /** The frame of an edit: its fields, a refusal over the button, and saving. */

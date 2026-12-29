@@ -1,14 +1,13 @@
 import { common, video } from "@tokuly/api";
 import { PARTY_MESSAGE_MAX, partyChatEntries, partyPerson } from "@tokuly/core/video";
-import { Flag } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RoleChip } from "#/components/identity";
-import { MessageComposer, useComposerField } from "#/components/message";
+import { copyLine, MessageComposer, MessageLine, useComposerField } from "#/components/message";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
-import { StampImage } from "#/features/stamps";
+import { SentStamp, StampImage, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -46,6 +45,7 @@ export function PartyChat({
   const field = useComposerField();
   const [sending, setSending] = useState(false);
   const [reporting, setReporting] = useState<video.PartyMessage | null>(null);
+  const [openStamp, setOpenStamp] = useState<string>();
 
   const entries = partyChatEntries(room.state);
 
@@ -102,48 +102,43 @@ export function PartyChat({
           const sender = message.sender;
           const mine = sender?.id === self.id;
           return (
-            <div
+            <MessageLine
               key={message.id}
+              look="bubble"
+              own={mine}
               data-testid="party-message"
-              className={cn("flex items-start gap-2.5", mine && "flex-row-reverse")}
+              face={sender && <MemberAvatar member={sender} />}
+              name={<span className="truncate">{sender?.name}</span>}
+              badges={sender?.role === PartyRole.HOST && <RoleChip personRole="host" />}
+              time={time(entry.atMs)}
+              actions={[
+                ...copyLine(message.text),
+                // Party messages are not kept as reportable subjects: the report is about who wrote it, quoting it.
+                ...(!mine && sender?.user
+                  ? [{ key: "report" as const, onSelect: () => setReporting(message) }]
+                  : []),
+              ]}
+              menuTitle={sender?.name ?? ""}
+              menuDescription={message.text.slice(0, 80)}
             >
-              {sender && <MemberAvatar member={sender} />}
-              <div
-                className={cn(
-                  "flex min-w-0 max-w-[80%] flex-col",
-                  mine ? "items-end" : "items-start",
-                )}
-              >
-                <p className="flex max-w-full items-center gap-1.5 text-xs text-ink-soft">
-                  <span className="truncate font-bold">{sender?.name}</span>
-                  {sender?.role === PartyRole.HOST && <RoleChip personRole="host" />}
-                  <span className="shrink-0 text-ink-faint">{time(entry.atMs)}</span>
-                  {/* Party messages are not kept as reportable subjects: the report is about who wrote it, quoting it. */}
-                  {!mine && sender?.user && (
-                    <button
-                      type="button"
-                      aria-label={t("party.chat.report", { name: sender.name })}
-                      title={t("party.chat.report", { name: sender.name })}
-                      className="grid size-6 shrink-0 place-items-center rounded-full text-ink-faint hover:bg-surface-2 hover:text-ink"
-                      onClick={() => setReporting(message)}
-                    >
-                      <Flag className="size-3.5" />
-                    </button>
+              {message.text && (
+                <p
+                  className={cn(
+                    "rounded-2xl px-3 py-1.5 text-[15px] leading-relaxed break-words whitespace-pre-wrap",
+                    mine ? "bg-brand text-on-brand" : "bg-surface-2",
                   )}
+                >
+                  <EmojiText text={message.text} />
                 </p>
-                {message.text && (
-                  <p
-                    className={cn(
-                      "mt-0.5 rounded-2xl px-3 py-1.5 text-[15px] leading-relaxed break-words whitespace-pre-wrap",
-                      mine ? "bg-brand text-on-brand" : "bg-surface-2",
-                    )}
-                  >
-                    <EmojiText text={message.text} />
-                  </p>
-                )}
-                {message.stamp && <StampImage stamp={message.stamp} size={96} className="mt-1" />}
-              </div>
-            </div>
+              )}
+              {message.stamp &&
+                // A guest has no account to keep a stamp with: it is a picture to them.
+                (canStamp ? (
+                  <SentStamp stamp={message.stamp} size={96} onOpen={setOpenStamp} />
+                ) : (
+                  <StampImage stamp={message.stamp} size={96} />
+                ))}
+            </MessageLine>
           );
         })}
       </div>
@@ -159,6 +154,7 @@ export function PartyChat({
         sending={sending}
         onSend={() => void send({ text })}
       />
+      {canStamp && <StampSheet stampId={openStamp} onClose={() => setOpenStamp(undefined)} />}
       {reporting?.sender?.user && (
         <ReportDialog
           subject={{ type: common.SubjectType.USER, id: reporting.sender.user.id }}

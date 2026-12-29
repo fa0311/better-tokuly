@@ -101,7 +101,7 @@ const STATUS_FILTERS = [
 /** Comments other people wrote on the viewer's content: the review queue (`queue`) or all of them with filters. */
 function Received({ queue }: { queue?: boolean }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("comments");
+  const { t } = useTranslation(["comments", "message"]);
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<engagement.CommentStatus>(
     queue ? CommentStatus.HELD : CommentStatus.UNSPECIFIED,
@@ -306,7 +306,7 @@ function Received({ queue }: { queue?: boolean }) {
                         loading={hide.isPending && hide.variables?.id === comment.id}
                         onClick={() => hide.mutate(comment)}
                       >
-                        {t("actions.hide")}
+                        {t("message:actions.hide")}
                       </Button>
                     ) : (
                       <Button
@@ -326,12 +326,12 @@ function Received({ queue }: { queue?: boolean }) {
                       icon={<Trash2 className="size-4" />}
                       onClick={() => setConfirming({ kind: "delete", comment })}
                     >
-                      {t("actions.delete")}
+                      {t("message:actions.delete")}
                     </Button>
                     <Menu
                       title={nameOf({ author: comment.author })}
                       trigger={
-                        <Button size="icon-sm" variant="ghost" aria-label={t("actions.more")}>
+                        <Button size="icon-sm" variant="ghost" aria-label={t("message:more")}>
                           <MoreVertical className="size-4" />
                         </Button>
                       }
@@ -351,7 +351,7 @@ function Received({ queue }: { queue?: boolean }) {
                           onSelect: () => setReporting(comment),
                         },
                         {
-                          label: t("actions.block"),
+                          label: t("message:actions.block"),
                           icon: <Ban />,
                           danger: true,
                           onSelect: () => setConfirming({ kind: "block", comment }),
@@ -380,7 +380,7 @@ function Received({ queue }: { queue?: boolean }) {
         onOpenChange={(open) => !open && setConfirming(null)}
         title={t("confirm.deleteTitle")}
         description={t("confirm.deleteBody")}
-        confirmLabel={t("actions.delete")}
+        confirmLabel={t("message:actions.delete")}
         danger
         loading={remove.isPending}
         onConfirm={() => confirming && remove.mutate(confirming.comment)}
@@ -392,7 +392,7 @@ function Received({ queue }: { queue?: boolean }) {
           name: confirming ? nameOf({ author: confirming.comment.author }) : "",
         })}
         description={t("confirm.blockBody")}
-        confirmLabel={t("actions.block")}
+        confirmLabel={t("message:actions.block")}
         danger
         loading={block.isPending}
         onConfirm={() => confirming && block.mutate(confirming.comment)}
@@ -403,7 +403,7 @@ function Received({ queue }: { queue?: boolean }) {
 
 /** Everything the signed-in person has commented, newest first, each leading to where it was written. */
 function MyComments() {
-  const { t } = useTranslation("comments");
+  const { t } = useTranslation(["comments", "message"]);
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState<engagement.Comment | null>(null);
   const list = useInfiniteQuery({
@@ -470,7 +470,7 @@ function MyComments() {
                       icon={<Trash2 className="size-4" />}
                       onClick={() => setDeleting(entry.comment ?? null)}
                     >
-                      {t("actions.delete")}
+                      {t("message:actions.delete")}
                     </Button>
                   }
                 />
@@ -484,7 +484,7 @@ function MyComments() {
         onOpenChange={(open) => !open && setDeleting(null)}
         title={t("confirm.deleteTitle")}
         description={t("confirm.deleteBody")}
-        confirmLabel={t("actions.delete")}
+        confirmLabel={t("message:actions.delete")}
         danger
         loading={remove.isPending}
         onConfirm={() => deleting && remove.mutate(deleting)}

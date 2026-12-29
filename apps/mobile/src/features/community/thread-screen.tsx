@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
-import { common, community } from "@tokuly/api";
+import { common, community, toMillis } from "@tokuly/api";
 import {
   communityKeys,
   isMember,
@@ -15,13 +15,20 @@ import { Stack } from "expo-router";
 import { ArrowDownUp, Bell, BellOff, ImagePlus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
+import {
+  type LineMenuContent,
+  LineMenus,
+  MessageComposer,
+  MessageLine,
+  useComposerField,
+  usePeopleSuggestions,
+} from "#/components/message";
 import { NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
 import { TextLinkCard, useTextInLine } from "#/features/engagement/link-card";
@@ -43,10 +50,10 @@ import {
   useReplies,
   useThread,
 } from "./data";
-import { Byline, ThreadFlags } from "./parts";
+import { Byline, PostFace, PostMine, PostName, ThreadFlags } from "./parts";
 import { ThreadPoll } from "./poll";
 import { PostBody, PostImages } from "./post-body";
-import { MoreButton, ReplyMenu, ThreadMenu } from "./post-menu";
+import { ThreadMenu, useReplyMenu } from "./post-menu";
 import { useCommunitySubject } from "./subject";
 import { useCommunityTopic } from "./topic";
 
@@ -96,8 +103,7 @@ export function ThreadScreen({
     await Promise.all([query.refetch(), replies.refetch()]);
   });
   const [replyTo, setReplyTo] = useState<community.Reply | null>(null);
-  // The menu is the screen's, not the row's: a list draws other replies in the same row.
-  const [opened, setOpened] = useState<{ reply: community.Reply; at: number }>();
+  const menu = useReplyMenu(c ?? undefined, thread?.viewer?.canReply ? setReplyTo : undefined);
   const member = isMember(c ?? undefined);
   const threadUuid = thread?.id;
   const unread = thread?.viewer?.unread ?? false;
@@ -132,58 +138,55 @@ export function ThreadScreen({
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="thread-screen">
       <Stack.Screen options={{ title: c?.name ?? "" }} />
       <KeyboardAvoidingView className="flex-1">
-        <FlashList
-          data={listed}
-          initialScrollIndex={linkedAt < 0 ? undefined : linkedAt}
-          keyExtractor={(reply) => reply.id}
-          renderItem={({ item }) => (
-            <ReplyRow
-              reply={item}
-              lit={item.id === linkedReplyId}
-              onReply={thread.viewer?.canReply ? () => setReplyTo(item) : undefined}
-              onMore={
-                c
-                  ? () => setOpened((last) => ({ reply: item, at: (last?.at ?? 0) + 1 }))
-                  : undefined
-              }
-            />
-          )}
-          refreshing={refresh.refreshing}
-          onRefresh={refresh.onRefresh}
-          onEndReached={() => loadMore(replies)}
-          ListHeaderComponent={
-            <>
-              <ThreadHead community={c} thread={thread} member={member} />
-              <View className="flex-row items-center gap-2 border-b border-line py-1 pl-4">
-                <Text accessibilityRole="header" className="flex-1 text-base font-black text-ink">
-                  {t("thread.replies", { count: thread.replyCount })}
+        <LineMenus>
+          <FlashList
+            data={listed}
+            initialScrollIndex={linkedAt < 0 ? undefined : linkedAt}
+            keyExtractor={(reply) => reply.id}
+            renderItem={({ item }) => (
+              <ReplyRow
+                reply={item}
+                lit={item.id === linkedReplyId}
+                menu={c ? () => menu.of(item) : undefined}
+              />
+            )}
+            refreshing={refresh.refreshing}
+            onRefresh={refresh.onRefresh}
+            onEndReached={() => loadMore(replies)}
+            ListHeaderComponent={
+              <>
+                <ThreadHead community={c} thread={thread} member={member} />
+                <View className="flex-row items-center gap-2 border-b border-line py-1 pl-4">
+                  <Text accessibilityRole="header" className="flex-1 text-base font-black text-ink">
+                    {t("thread.replies", { count: thread.replyCount })}
+                  </Text>
+                  <Button
+                    testID="replies-order"
+                    variant="ghost"
+                    icon={<ArrowDownUp size={16} color={colors.ink} />}
+                    onPress={() => setNewestFirst(!newestFirst)}
+                  >
+                    {newestFirst ? t("reply.newest") : t("reply.oldest")}
+                  </Button>
+                </View>
+              </>
+            }
+            ListEmptyComponent={
+              notRead(replies) ? (
+                <NotRead query={replies} loading={<Spinner />} namespace={NS} />
+              ) : (
+                <Text className="px-4 py-8 text-center text-sm text-ink-soft">
+                  {t("reply.empty")}
                 </Text>
-                <Button
-                  testID="replies-order"
-                  variant="ghost"
-                  icon={<ArrowDownUp size={16} color={colors.ink} />}
-                  onPress={() => setNewestFirst(!newestFirst)}
-                >
-                  {newestFirst ? t("reply.newest") : t("reply.oldest")}
-                </Button>
+              )
+            }
+            ListFooterComponent={
+              <View className="pb-6">
+                <LoadMore query={replies} />
               </View>
-            </>
-          }
-          ListEmptyComponent={
-            notRead(replies) ? (
-              <NotRead query={replies} loading={<Spinner />} namespace={NS} />
-            ) : (
-              <Text className="px-4 py-8 text-center text-sm text-ink-soft">
-                {t("reply.empty")}
-              </Text>
-            )
-          }
-          ListFooterComponent={
-            <View className="pb-6">
-              <LoadMore query={replies} />
-            </View>
-          }
-        />
+            }
+          />
+        </LineMenus>
         <ReplyComposer
           thread={thread}
           member={member}
@@ -192,7 +195,7 @@ export function ThreadScreen({
           onClearReplyTo={() => setReplyTo(null)}
         />
       </KeyboardAvoidingView>
-      {c && opened && <ReplyMenu key={opened.at} community={c} reply={opened.reply} />}
+      {menu.sheets}
     </SafeAreaView>
   );
 }
@@ -301,86 +304,67 @@ function HiddenNote({ reason }: { reason: community.HiddenReason }) {
 function ReplyRow({
   reply,
   lit,
-  onReply,
-  onMore,
+  menu,
 }: {
   reply: community.Reply;
   /** The reply a link led to. */
   lit: boolean;
-  /** Unset where the viewer may not reply. */
-  onReply?(): void;
-  onMore?(): void;
+  menu?(): LineMenuContent;
 }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const quoted = reply.replyTo;
   const quote = useTextInLine(quoted?.excerpt ?? "");
   return (
-    <View
+    <MessageLine
+      look="post"
       testID={`reply-${reply.number}`}
-      accessibilityState={lit ? { selected: true } : undefined}
-      className={`gap-2 border-b border-line px-4 py-3 ${lit ? "bg-brand-soft" : ""}`}
+      menuTestID={`reply-more-${reply.number}`}
+      menuLabel={t("reply.more", { number: reply.number })}
+      replyLabel={t("reply.replyTo", { number: reply.number })}
+      className="border-b border-line px-4 py-3"
+      lit={lit}
+      face={<PostFace author={reply.author} pseudonym={reply.pseudonym} />}
+      name={<PostName author={reply.author} pseudonym={reply.pseudonym} />}
+      badges={
+        <>
+          {reply.viewer?.mine && <PostMine />}
+          <Text className="text-xs font-bold text-ink-faint">{`#${reply.number}`}</Text>
+          {reply.byThreadAuthor && (
+            <Text className="text-xs font-black text-brand">{t("reply.byThreadAuthor")}</Text>
+          )}
+        </>
+      }
+      time={reply.createdAt && toMillis(reply.createdAt)}
+      edited={Boolean(reply.editedAt)}
+      menu={menu}
+      foot={
+        <ReactionBar
+          key={reply.id}
+          subject={{ type: common.SubjectType.COMMUNITY_REPLY, id: reply.id }}
+          testID={`reply-${reply.number}`}
+        />
+      }
     >
-      <View className="flex-row items-start gap-1">
-        <View className="flex-1">
-          <Byline
-            author={reply.author}
-            pseudonym={reply.pseudonym}
-            mine={reply.viewer?.mine}
-            at={reply.createdAt}
-            edited={Boolean(reply.editedAt)}
-            extra={
-              <>
-                <Text className="text-xs font-bold text-ink-faint">{`#${reply.number}`}</Text>
-                {reply.byThreadAuthor && (
-                  <Text className="text-xs font-black text-brand">{t("reply.byThreadAuthor")}</Text>
-                )}
-              </>
-            }
-          />
-        </View>
-        {onMore && (
-          <MoreButton
-            testID={`reply-more-${reply.number}`}
-            label={t("reply.more", { number: reply.number })}
-            onPress={onMore}
-          />
-        )}
-      </View>
-      {reply.state === community.PostState.HIDDEN && <HiddenNote reason={reply.hiddenReason} />}
-      {quoted && (
-        <View className="rounded-control border-l-4 border-line bg-surface-2 px-3 py-1.5">
-          <Text numberOfLines={2} className="text-xs text-ink-soft">
-            {quoted.unavailable
-              ? t("reply.quoteGone")
-              : `${quoted.pseudonym ? pseudonymName(quoted.pseudonym, i18n.language) : nameOf({ user: quoted.author })}: ${quote}`}
-          </Text>
-        </View>
+      {(press) => (
+        <>
+          {reply.state === community.PostState.HIDDEN && <HiddenNote reason={reply.hiddenReason} />}
+          {quoted && (
+            <View className="rounded-control border-l-4 border-line bg-surface-2 px-3 py-1.5">
+              <Text numberOfLines={2} className="text-xs text-ink-soft">
+                {quoted.unavailable
+                  ? t("reply.quoteGone")
+                  : `${quoted.pseudonym ? pseudonymName(quoted.pseudonym, i18n.language) : nameOf({ user: quoted.author })}: ${quote}`}
+              </Text>
+            </View>
+          )}
+          <PostBody text={reply.body} mentions={reply.mentions} />
+          <TextLinkCard text={reply.body} preview={reply.linkPreview} onLongPress={press} />
+          <PostImages images={reply.images} />
+          {reply.stamp && <SentStamp stamp={reply.stamp} size={96} onLongPress={press} />}
+        </>
       )}
-      <PostBody text={reply.body} mentions={reply.mentions} />
-      <TextLinkCard text={reply.body} preview={reply.linkPreview} />
-      <PostImages images={reply.images} />
-      {reply.stamp && <SentStamp stamp={reply.stamp} size={96} />}
-      <View className="flex-row items-center gap-2">
-        <View className="flex-1 flex-row">
-          <ReactionBar
-            key={reply.id}
-            subject={{ type: common.SubjectType.COMMUNITY_REPLY, id: reply.id }}
-            testID={`reply-${reply.number}`}
-          />
-        </View>
-        {onReply && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("reply.replyTo", { number: reply.number })}
-            onPress={onReply}
-            className="min-h-11 justify-center px-2"
-          >
-            <Text className="text-sm font-bold text-ink-soft">{t("reply.action")}</Text>
-          </Pressable>
-        )}
-      </View>
-    </View>
+    </MessageLine>
   );
 }
 

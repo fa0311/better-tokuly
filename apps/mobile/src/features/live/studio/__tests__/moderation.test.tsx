@@ -5,11 +5,13 @@ import { common, create, live } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { LineMenus } from "#/components/message";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
-import { MessageActions } from "../../actions";
+import { useChatActions } from "../../actions";
+import { ChatLine } from "../../chat-line";
 import { RestrictSheet } from "../../restrict-sheet";
 import { ModerationScreen } from "../moderation-screen";
 
@@ -248,43 +250,53 @@ describe("restricting someone from their chat line", () => {
     text: "hi",
     author: { user: person("v1") },
   });
-  const actions = (
-    viewer: { isModerator?: boolean; isOwner?: boolean },
-    onRestrict = jest.fn(),
+  function Line({
     message = line,
-  ) => (
-    <MessageActions
-      message={message}
-      stream={create(live.StreamSchema, { viewer })}
-      selfId="me"
-      onClose={() => {}}
-      onMention={() => {}}
-      onReport={() => {}}
-      onRestrict={onRestrict}
-    />
-  );
+    ...viewer
+  }: {
+    isModerator?: boolean;
+    isOwner?: boolean;
+    message?: live.ChatMessage;
+  }) {
+    const stream = create(live.StreamSchema, { viewer, summary: { channel: { id: "c1" } } });
+    const { menuOf, sheets } = useChatActions({ stream, selfId: "me", onMention: () => {} });
+    return (
+      <LineMenus>
+        <ChatLine message={message} tiers={[]} menu={() => menuOf(message)} />
+        {sheets}
+      </LineMenus>
+    );
+  }
+  const openMenu = () => fireEvent(screen.getByTestId("chat-line"), "longPress");
 
   it("is offered to those who moderate only", async () => {
     server();
-    await show(actions({}));
+    await show(<Line />);
+    await openMenu();
+    expect(screen.getByTestId("sheet-reply")).toBeOnTheScreen();
     expect(screen.queryByTestId("sheet-restrict")).toBeNull();
     await screen.unmount();
-    const onRestrict = jest.fn();
-    await show(actions({ isModerator: true }, onRestrict));
+    await show(<Line isModerator />);
+    await openMenu();
     await fireEvent.press(screen.getByTestId("sheet-restrict"));
-    expect(onRestrict).toHaveBeenCalledWith(expect.objectContaining({ id: "v1" }));
+    expect(screen.getByTestId("restrict-send")).toBeOnTheScreen();
   });
 
   it("is not offered to a moderator over the streamer, another moderator or themselves", async () => {
     server();
     const offered = async (role: live.ChatRole, author: string, isOwner: boolean) => {
       const view = await show(
-        actions({ isModerator: true, isOwner }, jest.fn(), {
-          ...line,
-          role,
-          author: create(common.AuthorSchema, { user: person(author) }),
-        }),
+        <Line
+          isModerator
+          isOwner={isOwner}
+          message={{
+            ...line,
+            role,
+            author: create(common.AuthorSchema, { user: person(author) }),
+          }}
+        />,
       );
+      await openMenu();
       const found = screen.queryByTestId("sheet-restrict") !== null;
       await view.unmount();
       return found;
