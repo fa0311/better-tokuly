@@ -726,6 +726,7 @@ The app's are its own `MapSheet` (`apps/mobile/src/features/map/map-sheet.tsx`).
 they open, and at a lower one, and are dragged between the two and on down to close.
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls; the form an
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
+A question with a third answer (`instead` of `ConfirmDialog`) has the three one under the other, the confirmed one first.
 A link that is followed (an `<a>` that is pressed, a notification, a path the server handed out: `followLink` of
 `#/lib/followed-link`) closes what lies over the page it opens, and nothing has to be done for it; what the link
 itself opens stays, and so does what waits for its answer. Over something unsent it asks
