@@ -140,7 +140,7 @@ export function CalendarScreen({
         </>
       }
     >
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
         <Card className="min-w-0 p-3 sm:p-5">
           <MonthGrid
             month={month}
@@ -258,7 +258,7 @@ export function CalendarScreen({
             </ul>
           )}
           {day >= today && (
-            <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <div className="mt-3 flex flex-wrap gap-2.5 *:flex-1">
               <Button icon={<CalendarPlus className="size-4" />} onClick={planOnDay}>
                 {t("calendar.planOnDay")}
               </Button>
