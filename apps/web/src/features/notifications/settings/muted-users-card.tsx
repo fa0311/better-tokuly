@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, toMillis } from "@tokuly/api";
+import { ageOrDay } from "@tokuly/core/format";
 import { inParts } from "@tokuly/core/friends";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { UserPlus, VolumeX } from "lucide-react";
@@ -14,10 +15,11 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
+import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { notifyKeys, preferencesClient } from "../api";
-import { formatWhen, useNow } from "../when";
+import { useNow } from "../when";
 
 function useMutedUsers() {
   return useInfiniteQuery({
@@ -93,7 +95,7 @@ export function MutedUsersCard() {
                   <li key={user.id}>
                     <UserRow
                       user={user}
-                      detail={t("muted.since", { when: formatWhen(toMillis(mutedAt), now) })}
+                      detail={t("muted.since", { when: ageOrDay(i18n, toMillis(mutedAt), now) })}
                       outlined
                     >
                       <Button

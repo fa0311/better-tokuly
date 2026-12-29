@@ -1,15 +1,16 @@
 import { type notify, toMillis } from "@tokuly/api";
+import { ageOrDay } from "@tokuly/core/format";
 import { MailCheck, Trash2 } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Chip } from "#/components/ui/card";
 import { Row } from "#/components/ui/row";
 import { SwipeableRow } from "#/components/ui/swipeable-row";
 import { cn } from "#/lib/cn";
+import i18n from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
 import { EntryText } from "./entry-text";
 import { NotificationFace } from "./notification-face";
 import { resolveTargetPath } from "./target";
-import { formatWhen } from "./when";
 
 /** One inbox entry: tap to open, swipe left or use the menu to delete. */
 export function NotificationRow({
@@ -82,7 +83,7 @@ export function NotificationRow({
           below={
             <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-faint">
               <time dateTime={new Date(toMillis(entry.occurredAt)).toISOString()}>
-                {formatWhen(toMillis(entry.occurredAt), now)}
+                {ageOrDay(i18n, toMillis(entry.occurredAt), now)}
               </time>
               {more > 0 && (
                 <Chip className="h-5 bg-surface px-2 text-[11px]">

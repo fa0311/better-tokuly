@@ -1,5 +1,5 @@
 import type { i18n as I18n } from "i18next";
-import { parseDay } from "../format";
+import { formatDate, parseDay } from "../format";
 import { entryTitle } from "../plans";
 import type { PastDay } from "./month";
 
@@ -54,7 +54,7 @@ export function pastFacts(
 
 /** A day of the month for assistive technology: its date and what it holds. */
 export function pastLabel(i18n: I18n, date: string, day: PastDay | undefined): string {
-  const name = parseDay(date)?.toLocaleDateString(i18n.language, { month: "long", day: "numeric" });
+  const name = formatDate(i18n.language, parseDay(date), "dayLong");
   const kinds = day?.kinds.map((kind) => i18n.t(`kind.${kind}`, ns)).join(i18n.t("and", ns));
   return kinds ? `${name}: ${kinds}` : (name ?? date);
 }

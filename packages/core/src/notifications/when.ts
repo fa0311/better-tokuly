@@ -1,5 +1,4 @@
-import type { i18n as I18n } from "i18next";
-import { compactAge, minuteClock } from "../format";
+import { minuteClock } from "../format";
 
 const DAY_MS = 86_400_000;
 
@@ -14,19 +13,6 @@ export function dayBucket(atMs: number, nowMs: number): DayBucket {
   if (atMs >= today - DAY_MS) return "yesterday";
   if (atMs >= today - 6 * DAY_MS) return "week";
   return "earlier";
-}
-
-/** "3分前" for the last week, then the date ("11月3日", with the year once it differs). */
-export function formatWhen(i18n: I18n, atMs: number, nowMs: number): string {
-  if (nowMs - atMs < 7 * DAY_MS) return compactAge(i18n, atMs, nowMs);
-  const date = new Date(atMs);
-  const sameYear = date.getFullYear() === new Date(nowMs).getFullYear();
-  return date.toLocaleDateString(
-    i18n.language,
-    sameYear
-      ? { month: "short", day: "numeric" }
-      : { year: "numeric", month: "short", day: "numeric" },
-  );
 }
 
 /** Minutes after midnight ⇄ the "HH:MM" of a time input. */

@@ -1,4 +1,5 @@
-import { formatterLocale } from "@tokuly/i18n/language";
+import { minorDigits, formatMoney as writeMoney } from "../format/money";
+
 /**
  * Money in the cost split: an integer in the currency's minor unit (yen for
  * JPY, cents for USD), as the API stores it.
@@ -7,34 +8,9 @@ import { formatterLocale } from "@tokuly/i18n/language";
 /** The currencies offered when a plan is created. Any ISO 4217 code the server accepts is displayed. */
 export const CURRENCIES = ["JPY", "USD", "EUR", "KRW", "TWD"] as const;
 
-/** How many decimals a currency is written with (0 for yen, 2 for dollars). */
-export function minorDigits(currency: string): number {
-  try {
-    return (
-      new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-        .maximumFractionDigits ?? 2
-    );
-  } catch {
-    return 2;
-  }
-}
-
-/** "1,200円" (yen, in Japanese) / "¥1,200" / "$12.00". */
-export function formatMoney(amount: bigint, currency: string, language: string): string {
-  const digits = minorDigits(currency);
-  const value = Number(amount) / 10 ** digits;
-  // The way a receipt among friends is written.
-  if (currency === "JPY" && language.startsWith("ja")) return `${value.toLocaleString("ja")}円`;
-  try {
-    return new Intl.NumberFormat(formatterLocale(language, Intl.NumberFormat), {
-      style: "currency",
-      currency,
-      currencyDisplay: "narrowSymbol",
-    }).format(value);
-  } catch {
-    return `${value.toLocaleString(language, { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${currency}`;
-  }
-}
+/** "1,200円" (yen, in Japanese) / "¥1,200" / "$12.00": the way a receipt among friends is written. */
+export const formatMoney = (amount: bigint, currency: string, language: string): string =>
+  writeMoney(amount, currency, language, { receipt: true });
 
 /** What someone typed ("1,200", "12.5", "１２００") as minor units; `null` when it is not a positive amount. */
 export function parseMoney(text: string, currency: string): bigint | null {

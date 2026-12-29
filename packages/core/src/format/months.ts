@@ -1,10 +1,10 @@
-import { formatterLocale } from "@tokuly/i18n/language";
 import {
   addMonths as addCalendarMonths,
   eachDayOfInterval,
   lightFormat,
   startOfWeek,
 } from "date-fns";
+import { formatDate } from "./dates";
 import { formatDay, parseDay, shiftDay } from "./days";
 
 /**
@@ -46,19 +46,13 @@ export function monthGrid(month: string): string[][] {
 /** "2026年12月" / "December 2026". */
 export function formatMonth(month: string, language: string): string {
   const date = parseDay(`${month}-01`);
-  return date
-    ? new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-        year: "numeric",
-        month: "long",
-      }).format(date)
-    : month;
+  return date ? formatDate(language, date, "yearMonth") : month;
 }
 
 /** The seven weekday initials of a month page, Sunday first. */
 export function weekdayLabels(language: string): string[] {
-  const format = new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-    weekday: "narrow",
-  });
   // 2023-01-01 was a Sunday.
-  return Array.from({ length: 7 }, (_, i) => format.format(new Date(2023, 0, 1 + i)));
+  return Array.from({ length: 7 }, (_, i) =>
+    formatDate(language, new Date(2023, 0, 1 + i), "weekdayNarrow"),
+  );
 }

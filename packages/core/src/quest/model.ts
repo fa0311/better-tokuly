@@ -1,5 +1,5 @@
 import { quest, toMillis } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "../format/dates";
 import { parseDay } from "../format/days";
 import { untilNextDay } from "../format/zoned";
 import type { StreakLook, StreakTone } from "../streak";
@@ -150,11 +150,7 @@ export const streakRuns = (streak: quest.Streak | undefined): streak is quest.St
 export function formatDay(date: string, language: string, withYear = false): string {
   const day = parseDay(date);
   if (!day) return date;
-  return new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-    month: "short",
-    day: "numeric",
-    year: withYear ? "numeric" : undefined,
-  }).format(day);
+  return formatDate(language, day, withYear ? "dateWords" : "day");
 }
 
 /** The missions of a response that can be claimed right now: today's, this week's and older ones still waiting. */

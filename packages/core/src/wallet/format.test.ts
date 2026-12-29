@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coinValues, formatCoins, formatMoney, parseMemo, timeLeft } from "./format";
+import { coinValues, formatCoins, parseMemo, timeLeft } from "./format";
 
 describe("formatCoins", () => {
   it("groups digits without rounding large balances", () => {
@@ -17,17 +17,6 @@ describe("formatCoins", () => {
 
   it("gives a line the number for its plural with the coins as they are written", () => {
     expect(coinValues(1200n)).toEqual({ count: 1200, coins: "1,200" });
-  });
-});
-
-describe("formatMoney", () => {
-  it("writes minor units in the currency's own precision", () => {
-    expect(formatMoney(1000n, "JPY", "en")).toBe("¥1,000");
-    expect(formatMoney(499n, "USD", "en")).toBe("$4.99");
-  });
-
-  it("falls back to the code for something that is not a currency", () => {
-    expect(formatMoney(1200n, "coins!", "en")).toBe("12.00 coins!");
   });
 });
 

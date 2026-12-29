@@ -201,6 +201,11 @@
         "apps/mobile/src/**",
         "apps/mobile/app/**",
         "apps/web/src/**",
+        "packages/core/src/**",
+        // Where the shapes are written.
+        "!packages/core/src/format/**",
+        "!packages/core/src/**/*.test.ts",
+        "!packages/core/src/**/*.test.tsx",
         "!apps/mobile/src/**/__tests__/**",
         "!apps/web/src/**/*.test.ts",
         "!apps/web/src/**/*.test.tsx",

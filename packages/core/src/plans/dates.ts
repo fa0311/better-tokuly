@@ -1,6 +1,5 @@
-import { formatterLocale } from "@tokuly/i18n/language";
 import { differenceInCalendarDays } from "date-fns";
-import { formatDate } from "../format/dates";
+import { formatDate, formatNearDate } from "../format/dates";
 import { parseDay, shiftDay } from "../format/days";
 import { zonedClock, zonedMoment, zonedTime } from "../format/zoned";
 
@@ -55,12 +54,7 @@ export function combine(day: string, time: string, zone: string): Date | null {
 export function formatDay(day: string, language: string, today: string): string {
   const date = parseYmd(day);
   if (!date) return day;
-  return new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-    year: date.getFullYear() === Number(today.slice(0, 4)) ? undefined : "numeric",
-    month: "short",
-    day: "numeric",
-    weekday: "short",
-  }).format(date);
+  return formatNearDate(language, date, "dayWeekday", { now: parseYmd(today) ?? undefined });
 }
 
 /** "18:30" / "6:30 PM": the time of an instant on the zone's clock. */

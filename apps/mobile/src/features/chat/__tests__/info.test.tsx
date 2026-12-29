@@ -126,7 +126,7 @@ describe("a group's info", () => {
     server(group(chat.MemberRole.OWNER));
     await show("g1");
     expect(await screen.findByText("放課後メンバー")).toBeTruthy();
-    expect(screen.getByText("メンバー（3）")).toBeTruthy();
+    expect(await screen.findByText("メンバー（3）")).toBeTruthy();
     expect(await screen.findByTestId("member-aoi")).toBeTruthy();
     expect(screen.getByText("オーナー")).toBeTruthy();
     expect(screen.getByText("管理者")).toBeTruthy();
