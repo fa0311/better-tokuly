@@ -21,7 +21,8 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 /**
  * The words for a link in a line, from the card the app read for it
  * (`undefined` while it is on its way): its kind and its title. Nothing for a
- * link that names no thing, which is shown as it is. A thing the viewer may
+ * link that names no thing, which is shown as it is; one that could not be read is a link, and
+ * no address, as while it is read. A thing the viewer may
  * not see, or that is gone, says only that, as its card does. `nameOf`: somebody's name as it is now.
  */
 export function namedLink(
@@ -32,7 +33,8 @@ export function namedLink(
 ): NamedLink | undefined {
   const t = (key: string, options?: Record<string, unknown>) =>
     i18n.t(key, { ns: "engagement", ...options });
-  if (!card) return { url, label: `🔗 ${t("link.loading")}` };
+  if (!card || (card.status === "plain" && card.unread))
+    return { url, label: `🔗 ${t("link.loading")}` };
   if (card.status === "plain") return undefined;
   if (card.status === "unavailable") return { url, label: `🫥 ${t("link.unavailable")}` };
   const kind = `${SUBJECT_TYPE_EMOJI[card.kind]} ${t(`subjects.${card.kind}`)}`;

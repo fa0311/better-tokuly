@@ -20,6 +20,7 @@ import {
   Phone,
   PhoneMissed,
   PhoneOff,
+  Pin,
   Square,
   Video,
 } from "lucide-react-native";
@@ -207,7 +208,7 @@ function AnswerGrowing({ message, mayStop }: { message: chat.Message; mayStop: b
   const [stopping, setStopping] = useState(false);
   if (!mayStop)
     return (
-      <Text testID="answer-writing" className="px-1 text-xs font-bold text-ink-faint">
+      <Text testID="answer-writing" className="text-xs font-bold text-ink-faint">
         {t("bot.writing")}
       </Text>
     );
@@ -222,7 +223,7 @@ function AnswerGrowing({ message, mayStop }: { message: chat.Message; mayStop: b
         setStopping(true);
         void stopAnswer(message).then((stopped) => stopped || setStopping(false));
       }}
-      className={`flex-row items-center gap-1 px-1 ${stopping ? "opacity-50" : ""}`}
+      className={`flex-row items-center gap-1 ${stopping ? "opacity-50" : ""}`}
     >
       <Square size={10} color={colors["ink-soft"]} fill={colors["ink-soft"]} />
       <Text className="text-xs font-black text-ink-soft">{t("bot.stop")}</Text>
@@ -473,24 +474,38 @@ export function MessageBubble({
                 : tm("chat.sending")}
             </Text>
           ) : (
-            (last || isAnswer(message)) &&
-            (isBeingWritten(message) ? (
-              <AnswerGrowing
-                message={message}
-                mayStop={personId(message.replyTo?.sender) === myId}
-              />
-            ) : (
-              <Text className="px-1 text-xs font-bold text-ink-faint">
-                {mine && readLabel ? `${readLabel} · ` : ""}
-                {message.answerState === chat.AnswerState.STOPPED
-                  ? `${t("bot.stopped")} · `
-                  : message.answerState === chat.AnswerState.INTERRUPTED
-                    ? `${t("bot.interrupted")} · `
-                    : ""}
-                {clock(toMillis(message.createdAt))}
-                {message.editedAt && !message.deleted ? ` · ${t("message.edited")}` : ""}
-              </Text>
-            ))
+            (last || isAnswer(message) || message.pinned) && (
+              <View className="flex-row items-center gap-1 px-1">
+                {message.pinned && (
+                  <View
+                    accessible
+                    accessibilityRole="image"
+                    accessibilityLabel={t("message.pinned")}
+                  >
+                    <Pin size={12} color={colors["ink-faint"]} />
+                  </View>
+                )}
+                {isBeingWritten(message) ? (
+                  <AnswerGrowing
+                    message={message}
+                    mayStop={personId(message.replyTo?.sender) === myId}
+                  />
+                ) : (
+                  (last || isAnswer(message)) && (
+                    <Text className="text-xs font-bold text-ink-faint">
+                      {mine && readLabel ? `${readLabel} · ` : ""}
+                      {message.answerState === chat.AnswerState.STOPPED
+                        ? `${t("bot.stopped")} · `
+                        : message.answerState === chat.AnswerState.INTERRUPTED
+                          ? `${t("bot.interrupted")} · `
+                          : ""}
+                      {clock(toMillis(message.createdAt))}
+                      {message.editedAt && !message.deleted ? ` · ${t("message.edited")}` : ""}
+                    </Text>
+                  )
+                )}
+              </View>
+            )
           )}
         </>
       }

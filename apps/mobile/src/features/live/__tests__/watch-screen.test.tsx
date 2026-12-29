@@ -232,6 +232,16 @@ describe("WatchLiveScreen", () => {
     expect(await screen.findByText("はじめまして")).toBeOnTheScreen();
   });
 
+  it("says to everybody who watches that the chat is in slow mode", async () => {
+    const slow = create(live.StreamSchema, {
+      ...STREAM,
+      chat: create(live.ChatSettingsSchema, { enabled: true, slowModeSeconds: 30 }),
+    });
+    signIn(account("a", slow), "session-a");
+    await open();
+    expect(await screen.findByTestId("slow-mode")).toHaveTextContent("低速 30秒");
+  });
+
   it("takes comments on the recording once the stream has ended", async () => {
     const ended = clone(live.StreamSchema, STREAM);
     ended.playback = undefined;
