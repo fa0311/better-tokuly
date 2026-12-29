@@ -259,6 +259,95 @@ describe("a fourth toast", () => {
   });
 });
 
+describe("the clocks of the toasts", () => {
+  const { toastStore } = jest.requireActual<{
+    toastStore: {
+      addToast(toast: { id: string; title: string; duration?: number }): void;
+      hold(id: string): void;
+      letGo(id: string): void;
+      dismissToast(id?: string): void;
+      getSnapshot(): { toasts: { id: string }[] };
+    };
+  }>("../../../node_modules/sonner-native/lib/module/toast-store.js");
+  const up = () => toastStore.getSnapshot().toasts.map(({ id }) => id);
+  const come = (...ids: string[]) => {
+    for (const id of ids) toastStore.addToast({ id, title: id, duration: 4000 });
+  };
+  beforeEach(() => {
+    jest.useFakeTimers();
+    toastStore.dismissToast();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it("are all stopped while a finger is on one, that of one that comes meanwhile too", () => {
+    come("a", "b");
+    jest.advanceTimersByTime(3000);
+    toastStore.hold("b");
+    come("c");
+    // Its words change meanwhile: its time begins again, once the finger is up.
+    come("a");
+    jest.advanceTimersByTime(60_000);
+    expect(up()).toEqual(["a", "b", "c"]);
+    toastStore.letGo("b");
+    jest.advanceTimersByTime(1500);
+    expect(up()).toEqual(["a", "c"]);
+    jest.advanceTimersByTime(2000);
+    expect(up()).toEqual(["a", "c"]);
+    jest.advanceTimersByTime(1000);
+    expect(up()).toEqual([]);
+  });
+
+  it("run again only once no finger is on any", () => {
+    come("a", "b", "c");
+    toastStore.hold("a");
+    toastStore.hold("b");
+    toastStore.letGo("a");
+    jest.advanceTimersByTime(60_000);
+    expect(up()).toEqual(["a", "b", "c"]);
+    toastStore.letGo("b");
+    jest.advanceTimersByTime(5000);
+    expect(up()).toEqual([]);
+  });
+
+  it("run again when the one under the finger is taken away", () => {
+    come("a", "b");
+    toastStore.hold("b");
+    toastStore.dismissToast("b");
+    jest.advanceTimersByTime(5000);
+    expect(up()).toEqual([]);
+    come("a", "b");
+    toastStore.hold("b");
+    toastStore.dismissToast();
+    come("b", "c");
+    jest.advanceTimersByTime(5000);
+    expect(up()).toEqual([]);
+  });
+});
+
+describe("the button of a toast", () => {
+  const { toast, Toaster: Sonner } =
+    jest.requireActual<typeof import("sonner-native")>("sonner-native");
+
+  it("takes the toast away as it is pressed, but not one said again under the same name", async () => {
+    await render(<Sonner />);
+    const opened = jest.fn();
+    await act(
+      async () => void toast("came", { id: "x", action: { label: "Open", onClick: opened } }),
+    );
+    await fireEvent.press(screen.getByText("Open"));
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("came")).toBeNull();
+    const again = () => toast("again", { id: "x", action: undefined });
+    await act(
+      async () => void toast("failed", { id: "x", action: { label: "Retry", onClick: again } }),
+    );
+    await fireEvent.press(screen.getByText("Retry"));
+    expect(screen.queryByText("failed")).toBeNull();
+    expect(screen.getByText("again")).toBeTruthy();
+    await act(async () => void toast.dismiss());
+  });
+});
+
 describe("the place of a toast", () => {
   const { keepPlaces } = jest.requireActual<{
     keepPlaces(

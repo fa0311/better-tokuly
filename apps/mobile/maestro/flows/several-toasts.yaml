@@ -15,18 +15,17 @@ env:
 - waitForAnimationToEnd: { timeout: 3000 }
 
 # Four friends invite to their study rooms at once. Three toasts show: the first room of the four has gone, the
-# last one's is where it was, and the others have not moved up. One look at the screen says it all: a toast stays
-# four seconds.
+# last one's is where it was, and the others have not moved up. The button of the one in the middle leads to its own
+# room. The look and the press are one step, taken as soon as they are there: a toast stays four seconds,
+# and on a busy machine two of them went on waiting for the screen to settle.
 - runScript: ../scripts/several-toasts-now.js
-- extendedWaitUntil:
-    visible:
-      text: ".*さんばんめ.*"
-      below:
-        text: ".*にばんめ.*"
-        below: { text: ".*よんばんめ.*" }
-    timeout: 4000
-# The button of the one in the middle leads to its own room.
-- tapOn: { text: "${OPEN}", index: 1, waitToSettleTimeoutMs: 300 }
+- tapOn:
+    text: "${OPEN}"
+    below:
+      text: ".*にばんめ.*"
+      below: { text: ".*よんばんめ.*" }
+    above: { text: ".*さんばんめ.*" }
+    waitToSettleTimeoutMs: 50
 - extendedWaitUntil:
     visible: { id: "room" }
     timeout: 15000
