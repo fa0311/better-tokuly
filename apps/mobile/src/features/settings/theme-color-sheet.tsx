@@ -10,6 +10,7 @@ import ColorPicker, {
   HueSlider,
   SaturationSlider,
 } from "reanimated-color-picker";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -71,9 +72,7 @@ export function ThemeColorSheet({
             style={{ backgroundColor: color }}
           />
           <View className="flex-1">
-            <Text accessibilityRole="header" className="text-lg font-black text-ink">
-              {label}
-            </Text>
+            <Heading>{label}</Heading>
             <View className="flex-row flex-wrap items-center gap-x-2">
               <Text className="font-mono text-xs text-ink-soft">--{name}</Text>
               {low && <LowContrast />}

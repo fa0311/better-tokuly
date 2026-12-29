@@ -5,6 +5,7 @@ import { Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { FormError, TextField } from "#/components/text-field";
@@ -50,12 +51,7 @@ function CodeForm({ onSubmit }: { onSubmit(code: string): void }) {
     <View className="gap-4 rounded-card bg-surface p-5">
       <Text className="text-5xl">📲</Text>
       <View className="gap-1">
-        <Text accessibilityRole="header" className="text-xl font-black text-ink">
-          {t("security.device.enterTitle")}
-        </Text>
-        <Text className="text-sm leading-relaxed text-ink-soft">
-          {t("security.device.enterLead")}
-        </Text>
+        <Heading lead={t("security.device.enterLead")}>{t("security.device.enterTitle")}</Heading>
       </View>
       <TextField
         testID="device-login-code"
@@ -166,13 +162,9 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
   return (
     <View className="gap-5 rounded-card bg-surface p-5">
       <View className="gap-1">
-        <Text accessibilityRole="header" className="text-xl font-black text-ink">
-          {t("security.device.question")}
-        </Text>
-        <Text className="text-sm leading-relaxed text-ink-soft">
-          {t("security.device.questionLead")}
-        </Text>
+        <Heading lead={t("security.device.questionLead")}>{t("security.device.question")}</Heading>
       </View>
+      {/* Drawn by hand: the device the question is about. */}
       <View className="flex-row items-center gap-3 rounded-2xl bg-surface-2 p-4">
         <View className="size-12 items-center justify-center rounded-2xl border-2 border-ink bg-sky">
           <Icon size={24} color={INK_ON_BRIGHT} />

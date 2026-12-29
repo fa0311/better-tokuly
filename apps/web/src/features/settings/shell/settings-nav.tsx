@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { type LinkProps, useNavigate } from "@tanstack/react-router";
 import { SETTINGS_GROUPS, type SettingsGroup, type SettingsGroupId } from "@tokuly/core/navigation";
 import { ChevronRight, LogOut } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -6,6 +6,7 @@ import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { NavIcon, TINT_CLASS } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useViewer } from "#/lib/viewer";
@@ -24,6 +25,7 @@ export function IdentityCard() {
   const me = useMe();
   if (!me?.user) return null;
   return (
+    // Drawn by hand: one's own card, with the way to the profile said in it.
     <UserLink
       user={me.user}
       className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
@@ -150,36 +152,26 @@ function RowLink({
   attention?: boolean;
 }) {
   return (
-    <Link
-      to={to}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex min-h-11 items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors",
-        active ? "bg-brand-soft" : "hover:bg-surface-2",
-      )}
-    >
-      <span
-        className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink",
-          tint,
-        )}
-      >
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-black">{title}</span>
+    <Row
+      leading={
         <span
           className={cn(
-            "block truncate text-sm",
-            attention ? "font-bold text-danger" : "text-ink-soft",
+            "grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink",
+            tint,
           )}
         >
-          {hint}
+          {icon}
         </span>
-      </span>
-      {attention && <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-pink" />}
-      <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-    </Link>
+      }
+      title={title}
+      note={attention ? <span className="font-bold text-danger">{hint}</span> : hint}
+      trailing={
+        attention && <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-pink" />
+      }
+      link={{ to: to as LinkProps["to"] }}
+      selected={active}
+      leads
+    />
   );
 }
 

@@ -1,7 +1,8 @@
 import { SWITCH_CODE_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Heading } from "#/components/block";
 import { refuseFields, useAppForm } from "#/components/form";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
@@ -38,10 +39,7 @@ export function CodePrompt({
   return (
     <Sheet visible={handle !== null} onClose={close} testID="switch-code-sheet">
       <View className="gap-4 px-3 pt-1 pb-4">
-        <Text className="text-lg font-black text-ink">
-          {t("codeTitle", { handle: handle ?? "" })}
-        </Text>
-        <Text className="text-sm text-ink-soft">{t("codeLead")}</Text>
+        <Heading lead={t("codeLead")}>{t("codeTitle", { handle: handle ?? "" })}</Heading>
         <form.AppField name="code" validators={{ onChange: totpOrRecoveryCodeRule }}>
           {(field) => (
             <field.TextField

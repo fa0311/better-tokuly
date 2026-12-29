@@ -7,8 +7,10 @@ import { BadgeCheck, MailWarning } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
+import { Notice } from "#/components/notice";
 import { Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -55,12 +57,9 @@ export function EmailSection({ me }: { me: identity.Me }) {
           <Text className="text-sm text-ink-soft">{t("account.email.unverifiedLead")}</Text>
         )}
         {pending && pending !== me.email && (
-          <Text
-            accessibilityRole="alert"
-            className="rounded-control bg-brand-soft px-4 py-3 text-sm font-bold text-ink"
-          >
+          <Notice tone="good" alert>
             {t("account.email.changePending", { email: ownAccount(pending) })}
-          </Text>
+          </Notice>
         )}
         <View className="flex-row flex-wrap gap-2">
           {!me.emailVerified && (
@@ -134,10 +133,9 @@ function ChangeEmailSheet({
   return (
     <Sheet visible={visible} onClose={onClose} testID="account-email-sheet">
       <FormScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-6">
-        <Text className="text-lg font-black text-ink">
+        <Heading lead={t("settings:account.email.changeLead")}>
           {t("settings:account.email.changeTitle")}
-        </Text>
-        <Text className="text-sm text-ink-soft">{t("settings:account.email.changeLead")}</Text>
+        </Heading>
         <form.AppField name="email" validators={{ onChange: emailRule }}>
           {(field) => (
             <field.TextField

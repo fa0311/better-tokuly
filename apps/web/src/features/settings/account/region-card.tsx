@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { accountClient } from "#/lib/api";
@@ -67,13 +68,11 @@ export function RegionCard({ me }: { me: identity.Me }) {
 
       <div className="mt-5">
         <p className="px-1 text-sm font-bold">{t("account.region.timeZone")}</p>
-        <div className="mt-1.5 flex items-center gap-3 rounded-2xl border-2 border-line px-4 py-2.5">
-          <p className="min-w-0 flex-1">
-            <span className="block truncate font-bold" data-testid="account-time-zone">
-              {zoneLabel(me.timeZone)}
-            </span>
-            <span className="block text-sm text-ink-soft">{zoneOffset(me.timeZone)}</span>
-          </p>
+        <Row
+          className="mt-1.5 border-2 border-line"
+          title={<span data-testid="account-time-zone">{zoneLabel(me.timeZone)}</span>}
+          note={zoneOffset(me.timeZone)}
+        >
           <Button
             size="sm"
             variant="secondary"
@@ -82,7 +81,7 @@ export function RegionCard({ me }: { me: identity.Me }) {
           >
             {t("account.region.changeTimeZone")}
           </Button>
-        </div>
+        </Row>
         <p className="mt-1.5 px-1 text-sm text-ink-soft">{t("account.region.timeZoneHint")}</p>
         {deviceZone !== me.timeZone && (
           <Button

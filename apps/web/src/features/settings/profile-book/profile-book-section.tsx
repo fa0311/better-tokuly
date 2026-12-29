@@ -67,6 +67,7 @@ import { useMe } from "#/stores/session";
 
 const OSHI_IMAGE: MediaRules = { kinds: ["image"], max: 1, aspect: 1 };
 
+import { Heading } from "#/components/ui/block";
 import { adoptMe, refreshMe } from "../data";
 import { Group } from "../shell/settings-page";
 
@@ -167,10 +168,9 @@ export function ProfileBookGroups() {
   if (!me) return null;
   return (
     <section id="profile-book" aria-labelledby="profile-book-title" className="mt-10 scroll-mt-20">
-      <h2 id="profile-book-title" className="px-1 text-2xl font-black">
+      <Heading level={1} id="profile-book-title" className="mb-6 px-1" lead={t("lead")}>
         {t("title")}
-      </h2>
-      <p className="mt-1 mb-6 px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
+      </Heading>
       {notRead(fresh) ? (
         <NotRead
           query={fresh}
