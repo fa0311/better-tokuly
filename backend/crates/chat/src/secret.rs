@@ -7,7 +7,7 @@
 //! - **Devices.** Each signed-in session may register one device with its
 //!   MLS signature public key ([`Chat::register_device`]). A device lives as
 //!   long as its session: signing out, a revocation or the expiry takes it
-//!   out of every listing at once, and [`Chat::sweep_secret_devices`] deletes
+//!   out of every listing at once, and [`Chat::end_secret_devices`] deletes
 //!   the rows. An account has at most `e2ee_max_devices` live devices. Its
 //!   public key stays as long as a commit that is kept names the device
 //!   ([`Chat::list_device_keys`]).
@@ -441,10 +441,10 @@ impl Chat {
 
     /// Deletes devices whose session ended (sign-out, revocation, expiry);
     /// listings left them out already. The commits only they still needed go
-    /// too, and the other devices are told to take them out of their groups.
-    /// The keys of devices that are gone go with the last commit that names
-    /// them. Returns how many devices went.
-    pub async fn sweep_secret_devices(&self) -> AppResult<i64> {
+    /// too, and the devices left are told: those of a group take them out of
+    /// it, and one that waited for them to add it need not wait any more.
+    /// Returns how many devices went.
+    pub async fn end_secret_devices(&self) -> AppResult<i64> {
         let mut tx = self.core.db.begin().await?;
         let (devices, talks): (i64, Vec<Uuid>) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "WITH gone AS (DELETE FROM chat_mls_devices d WHERE NOT {LIVE} RETURNING d.id)
@@ -454,6 +454,19 @@ impl Chat {
         .fetch_one(&mut *tx)
         .await?;
         prune_commits(&mut tx, &talks).await?;
+        tx.commit().await?;
+        for conversation_id in talks {
+            self.push_secret_changed(conversation_id).await;
+        }
+        Ok(devices)
+    }
+
+    /// [`Self::end_secret_devices`], and what nobody needs after them: the
+    /// keys of devices that are gone go with the last commit that names them.
+    /// Returns how many devices went.
+    pub async fn sweep_secret_devices(&self) -> AppResult<i64> {
+        let devices = self.end_secret_devices().await?;
+        let mut tx = self.core.db.begin().await?;
         sqlx::query(
             "DELETE FROM chat_mls_device_keys k
              WHERE NOT EXISTS (SELECT 1 FROM chat_mls_devices d WHERE d.id = k.device_id)
@@ -469,9 +482,6 @@ impl Chat {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        for conversation_id in talks {
-            self.push_secret_changed(conversation_id).await;
-        }
         Ok(devices)
     }
 

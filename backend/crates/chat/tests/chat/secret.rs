@@ -738,6 +738,37 @@ async fn a_commit_is_kept_until_every_signed_in_device_is_past_it() {
 }
 
 #[tokio::test]
+async fn devices_that_wait_are_told_when_the_last_one_with_the_keys_signed_out() {
+    let ctx = start_with(enabled()).await;
+    let (a, b, conversation_id) = ctx.open_secret().await;
+    let a_device = ctx.device(&a).await;
+    let b_device = ctx.device(&b).await;
+    let key_package_id = ctx.upload_packages(&b, &b_device, 1).await.unwrap()[0].clone();
+    ctx.mls_commit(&a, &conversation_id, &a_device, 0, vec![added(&b_device, &key_package_id)]).await.unwrap();
+    ctx.report_epoch(&a, &conversation_id, &a_device, 1).await;
+
+    let (a_again, b_again) = (ctx.app.sign_in(a.id).await, ctx.app.sign_in(b.id).await);
+    let mut fresh = vec![ctx.device(&a_again).await, ctx.device(&b_again).await];
+    fresh.sort_unstable();
+    let (mut a_events, mut b_events) = (ctx.listen(&a_again).await, ctx.listen(&b_again).await);
+    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = ANY($1)")
+        .bind([a.session_id, b.session_id])
+        .execute(&ctx.app.core.db)
+        .await
+        .unwrap();
+    assert_eq!(ctx.chat.end_secret_devices().await.unwrap(), 2);
+    for events in [&mut a_events, &mut b_events] {
+        let events = ctx.events(events).await;
+        assert!(events.iter().any(|event| matches!(event, Push::SecretTalk(_))), "{events:?}");
+    }
+    let group = ctx.mls_group(&a_again, &conversation_id).await;
+    let mut left: Vec<_> = group.devices.into_iter().map(|device| device.device_id).collect();
+    left.sort_unstable();
+    assert_eq!(left, fresh);
+    assert_eq!(ctx.chat.end_secret_devices().await.unwrap(), 0);
+}
+
+#[tokio::test]
 async fn a_talks_commits_stay_under_the_ceiling_whatever_a_device_sends() {
     let ctx = start_with(enabled()).await;
     let (a, _b, conversation_id) = ctx.open_secret().await;

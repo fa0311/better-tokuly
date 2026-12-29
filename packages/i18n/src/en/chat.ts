@@ -251,7 +251,7 @@ export default {
     newDevice: "This device can't read messages from before it joined.",
     preparing: "Preparing keys…",
     waitingKeys:
-      "Waiting for keys. Messages become readable once another of the devices opens the talk!",
+      "Waiting for a device that is already in this talk to open it. Sign out the ones you no longer use under “Signed-in devices”.",
     failed: "Couldn't get the secret talk ready",
     retry: "Try again",
     unreadable: "🔒 This device can't read this message",
