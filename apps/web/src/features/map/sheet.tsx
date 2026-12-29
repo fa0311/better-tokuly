@@ -124,6 +124,8 @@ export interface MapSheetProps {
   testId?: string;
   /** The map's address with this sheet open, for one that a link can open. */
   address?: string;
+  /** What it shows is what the map's address says: a link to another of them fills it anew (`Sheet`). */
+  named?: boolean;
   /** Between the header and what scrolls: the tabs of a sheet that has several views. */
   tabs?: ReactNode;
   /** Which of its views it shows: another one starts at its own top. */
@@ -203,6 +205,7 @@ function MapBottomSheet({
   children,
   testId,
   address,
+  named,
   tabs,
   view,
   tall,
@@ -219,6 +222,7 @@ function MapBottomSheet({
         open
         modal={false}
         address={address}
+        named={named}
         // The friend list on wide screens has nothing to close; on phones it is a sheet only once
         // opened, so there is always `dismiss` here.
         dismissible={Boolean(dismiss)}
@@ -268,6 +272,7 @@ function MapPanel({
   children,
   testId,
   address,
+  named,
   tabs,
   view,
   dismiss,
@@ -287,7 +292,7 @@ function MapPanel({
     [covers, stands],
   );
   useTakesFocus(ref, Boolean(onClose));
-  useBackToClose(Boolean(dismiss), () => dismiss?.(), { address });
+  useBackToClose(Boolean(dismiss), () => dismiss?.(), { address, named });
   return (
     // It comes up where it stays: what is in it can be there at once, and is pressed at once.
     <div className="pointer-events-none absolute inset-y-0 left-0 z-30 flex w-[25.5rem] p-4">

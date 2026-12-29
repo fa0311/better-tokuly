@@ -169,8 +169,31 @@ const commonArgs = ["--ignore-gpu-blocklist", "--enable-webgl", "--disable-dev-s
 export function chromeArgs(): string[] {
   const renderer = process.env.TOKULY_E2E_RENDERER === "gpu" ? gpuArgs : softwareArgs;
   const extra = (process.env.TOKULY_E2E_CHROME_FLAGS ?? "").split(/\s+/).filter(Boolean);
-  return [...renderer, ...commonArgs, ...extra];
+  const own = process.env.TOKULY_E2E_OWN_NOTIFICATIONS;
+  return [...renderer, ...commonArgs, ...(own ? [own] : []), ...extra];
 }
+
+/**
+ * On a Mac every Chrome shares the system's notification centre, and one that closes empties it: the
+ * notifications a test looks at would go as another worker's browser ends, and so would those of the
+ * Chrome of whoever sits there. So a test browser there keeps its notifications to itself.
+ *
+ * Chrome hears only the last `--disable-features`, and Playwright passes one: its list is read from a
+ * browser it started, and passed on to the workers with this one more.
+ */
+async function keepNotificationsApart(): Promise<void> {
+  if (process.platform !== "darwin") return;
+  const { chromium } = await import("@playwright/test");
+  const server = await chromium.launchServer({ channel: "chrome", headless: true });
+  try {
+    const given = server.process().spawnargs.findLast((arg) => arg.startsWith(DISABLED));
+    process.env.TOKULY_E2E_OWN_NOTIFICATIONS = `${given ? `${given},` : DISABLED}NativeNotifications`;
+  } finally {
+    // Killed, not closed: closing is what empties the centre.
+    await server.kill();
+  }
+}
+const DISABLED = "--disable-features=";
 
 /** The card's free memory in MB, or undefined without `nvidia-smi` or a card. */
 function gpuFreeMb(): number | undefined {
@@ -250,6 +273,7 @@ export async function chooseRenderer(what: string, browsers = 1): Promise<() => 
 
 export default async function globalSetup(): Promise<(() => Promise<void>) | undefined> {
   yieldToServices();
+  await keepNotificationsApart();
   if (!onMachine || process.env.TOKULY_E2E_GATE === "off") return undefined;
   const what = process.argv.slice(2).join(" ");
   const releaseSlot = await takeSlot("playwright", setting("runs", 2), what);

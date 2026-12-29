@@ -32,6 +32,8 @@ export function FootprintsSheet({ standing }: { standing: boolean }) {
       title={person && name ? t("friend.title", { name }) : t("title")}
       leading={<span className="text-2xl">👣</span>}
       onClose={standing ? undefined : close}
+      // Somebody in the ranking: their numbers take the place of the ranking, as in the app.
+      named
       tall
       view={person || part}
       tabs={
