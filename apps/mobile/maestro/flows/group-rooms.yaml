@@ -155,6 +155,18 @@ env:
       - waitForAnimationToEnd
       - takeScreenshot: group-rooms-13-party-room
 
+# Left, and nobody else in it: what one started from the group is still found on its page.
+- runScript: ../scripts/group-rooms-left.js
+- openLink: "tokuly://chat/${output.group}/info"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "together-study" }
+    timeout: 40000
+- assertVisible: "Exams"
+- assertVisible: "(今はだれもいないよ|Nobody is inside right now)"
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-16-left
+
 # What runs from the group stands on its page, whoever of it started it, and is entered from there.
 - runScript: ../scripts/group-rooms-started.js
 - openLink: "tokuly://chat/${output.group}/info"

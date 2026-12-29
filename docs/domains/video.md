@@ -80,7 +80,8 @@ that `live` and `shorts` build on.
   watch history are built-in lists; history can be paused and cleared.
 - An invitation to a watch party is kept until the party or the account is gone
   (`watch_party_invites`), so the party is in the list of who is together
-  ([spaces](spaces.md#who-is-together-right-now)) for whoever was invited.
+  ([spaces](spaces.md#who-is-together-right-now)) for whoever was invited, and for whoever started it (`watch_parties.created_by`), also
+  after they left it to a co-host.
 - Watch parties: host-controlled synchronized playback with party chat, a
   seat limit and guests by link. A party ends when its video's audience
   narrows, when the host is gone, or after its lifetime.

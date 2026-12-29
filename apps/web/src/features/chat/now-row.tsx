@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { common } from "@tokuly/api";
-import { type TogetherKindId, togetherChips, togetherEntries } from "@tokuly/core/spaces";
+import { nowChips, type TogetherKindId } from "@tokuly/core/spaces";
 import type { ReactNode } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
@@ -20,7 +20,7 @@ export function NowRow({ className }: { className?: string }) {
   const together = useTogether();
   // Unread is quiet: as above.
   const followed = useFollowedThreads();
-  const chips = togetherChips(togetherEntries(together.data ?? []));
+  const chips = nowChips(together.data ?? []);
   const threads = followed.items?.filter((thread) => thread.viewer?.unread) ?? [];
   return (
     <FreeRow
