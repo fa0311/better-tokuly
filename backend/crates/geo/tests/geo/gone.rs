@@ -186,6 +186,7 @@ async fn hiding_takes_the_records_and_leaves_what_was_said() {
     ctx.set_privacy(&scene.author, |privacy| privacy.share_battery = Some(false)).await;
     scene.loses.told().await;
     assert!(ctx.geo.expire_ghost_rules().await.unwrap() >= 1);
+    ctx.told_about(author).await;
     assert_eq!(scene.loses.told().await, [recap]);
     for reader in [&scene.loses, &scene.keeps] {
         assert_eq!(ctx.on_map(&reader.user).await, [scene.note]);
