@@ -395,7 +395,47 @@ function Composer({
         ? t("compose.title.quote")
         : t("compose.title.new");
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
-  if (mustAgree) return <RulesAgreement rules={rules} />;
+  // Over the rules too: what was shared into the note waits behind them.
+  const question = (
+    <LeaveQuestion asked={leaving !== null}>
+      <ActionSheet
+        visible={leaving !== null}
+        title={tm("notes.leaveTitle")}
+        actions={[
+          {
+            key: "discard",
+            label: t("compose.discardDraft"),
+            destructive: true,
+            onPress: () => {
+              done.current = true;
+              forgetUnsent();
+              leaving?.leave();
+            },
+          },
+          ...(mayKeep && !mustAgree && !placing?.trim()
+            ? [
+                {
+                  key: "draft",
+                  label: t(
+                    scheduleAt === undefined ? "compose.saveDraft" : "compose.schedule.submit",
+                  ),
+                  onPress: () => void keepAsDraft(),
+                },
+              ]
+            : []),
+          { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
+        ]}
+        onClose={() => setLeaving(null)}
+      />
+    </LeaveQuestion>
+  );
+  if (mustAgree)
+    return (
+      <>
+        <RulesAgreement rules={rules} />
+        {question}
+      </>
+    );
   // The toolbar stays on the keyboard; the field being typed in scrolls above both.
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="note-composer">
@@ -571,37 +611,7 @@ function Composer({
         }}
         onClose={() => setPickingStamp(false)}
       />
-      <LeaveQuestion asked={leaving !== null}>
-        <ActionSheet
-          visible={leaving !== null}
-          title={tm("notes.leaveTitle")}
-          actions={[
-            {
-              key: "discard",
-              label: t("compose.discardDraft"),
-              destructive: true,
-              onPress: () => {
-                done.current = true;
-                forgetUnsent();
-                leaving?.leave();
-              },
-            },
-            ...(mayKeep && !placing?.trim()
-              ? [
-                  {
-                    key: "draft",
-                    label: t(
-                      scheduleAt === undefined ? "compose.saveDraft" : "compose.schedule.submit",
-                    ),
-                    onPress: () => void keepAsDraft(),
-                  },
-                ]
-              : []),
-            { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
-          ]}
-          onClose={() => setLeaving(null)}
-        />
-      </LeaveQuestion>
+      {question}
     </SafeAreaView>
   );
 }

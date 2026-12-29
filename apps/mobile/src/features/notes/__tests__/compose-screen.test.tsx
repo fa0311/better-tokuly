@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { clearDrafts, loadDraft } from "#/features/chat/drafts";
 import { uploadFile } from "#/features/media/upload";
+import { useHanded } from "#/features/share/shared";
 import { api } from "#/lib/api";
 import { positionSoon } from "#/platform/location";
 import { said } from "#/testing/overlays";
@@ -519,6 +520,23 @@ describe("ComposeScreen", () => {
     expect(repeat).toHaveBeenCalledTimes(1);
     await screen.unmount();
     expect(loadDraft("note:new")).toBe("");
+  });
+
+  it("asks over a shared picture while the rules are still shown", async () => {
+    jest.mocked(api).mockReturnValue(account({ agreed: false }).object as never);
+    useHanded.getState().hand("note", {
+      text: "",
+      files: [
+        { kind: "image", uri: "file:///sora.jpg", name: "sora.jpg", contentType: "image/jpeg" },
+      ],
+    });
+    await open(<ComposeScreen />);
+    expect(await screen.findByTestId("note-rules")).toBeOnTheScreen();
+    await waitFor(() => expect(mockLeaveGuard).toBeDefined());
+    const repeat = jest.fn();
+    await act(async () => mockLeaveGuard?.({ repeat }));
+    await fireEvent.press(await screen.findByTestId("sheet-discard"));
+    expect(repeat).toHaveBeenCalledTimes(1);
   });
 
   it("says who the note goes to when nothing is picked: the account's usual audience", async () => {
