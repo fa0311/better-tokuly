@@ -23,6 +23,7 @@ import { BoxShareSheet } from "./share-sheet";
 
 /** The head of a box: whose it is and the line they put above it. */
 export function BoxHeader({ box, guest }: { box: ask.QuestionBox; guest?: boolean }) {
+  const { t } = useTranslation("ask");
   const owner = box.owner!;
   const who = (
     <>
@@ -51,7 +52,7 @@ export function BoxHeader({ box, guest }: { box: ask.QuestionBox; guest?: boolea
         <span aria-hidden className="mr-1.5">
           💌
         </span>
-        {box.prompt}
+        {box.prompt || t("settings.promptPlaceholder")}
       </p>
     </div>
   );

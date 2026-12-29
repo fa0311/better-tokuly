@@ -142,7 +142,7 @@ describe("the place editor", () => {
     const written = signIn();
     await show(<NewPlaceScreen />);
     expect((await screen.findByTestId("place-name")).props.value).toBe("おうち");
-    expect(await screen.findByText("📍 渋谷・東京都")).toBeTruthy();
+    expect(await screen.findByText("📍 渋谷 · 東京都")).toBeTruthy();
     await fireEvent(screen.getByTestId("place-radius"), "valueChange", 124.2);
     await fireEvent.press(screen.getByTestId("place-save"));
     await waitFor(() => expect(written).toHaveLength(1));

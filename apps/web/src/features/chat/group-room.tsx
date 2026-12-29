@@ -81,7 +81,7 @@ export function GroupRooms({ starts, runs }: { starts: Slot[]; runs: ActionRuns 
           >
             <div>
               <p className="text-sm font-black opacity-70">
-                {t("together.kinds.hangout")}・{t(open ? "hangout.open" : "hangout.closed")}
+                {t("together.kinds.hangout")} · {t(open ? "hangout.open" : "hangout.closed")}
               </p>
               <p className="text-lg font-black" data-testid="hangout-inside-count">
                 {open ? t("hangouts.inside", { count: inside.length }) : t("hangout.nobody")}

@@ -32,6 +32,9 @@ export const buttonLook = cva(
   },
 );
 
+/** A small button of which a phone shows the icon only: the words stay its name (`iconOnPhone`). */
+export const ICON_ON_PHONE = "max-sm:w-9 max-sm:gap-0 max-sm:px-0 [&>[data-words]]:max-sm:sr-only";
+
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonLook> {
@@ -41,6 +44,11 @@ export interface ButtonProps
    */
   loading?: boolean;
   icon?: ReactNode;
+  /**
+   * Its words are seen from a tablet on; a phone shows the icon. For the bar of a page whose title they
+   * would leave no room.
+   */
+  iconOnPhone?: boolean;
   /** After the words: a chevron when the button opens more. */
   trailing?: ReactNode;
   /**
@@ -60,6 +68,7 @@ export function Button({
   block,
   loading,
   icon,
+  iconOnPhone,
   trailing,
   labels,
   children,
@@ -73,6 +82,8 @@ export function Button({
       {icon && (loading ? <InPlace of={icon} /> : icon)}
       {overWords ? (
         <span className="inline-flex items-center gap-2 opacity-0">{children}</span>
+      ) : iconOnPhone ? (
+        <span data-words="">{children}</span>
       ) : (
         children
       )}
@@ -82,7 +93,12 @@ export function Button({
   return (
     <button
       type={type ?? "button"}
-      className={cn(buttonLook({ variant, size, block }), overWords && "relative", className)}
+      className={cn(
+        buttonLook({ variant, size, block }),
+        iconOnPhone && ICON_ON_PHONE,
+        overWords && "relative",
+        className,
+      )}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...props}

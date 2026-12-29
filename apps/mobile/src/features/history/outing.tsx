@@ -136,8 +136,8 @@ export function OutingStory({ outing }: { outing: Outing }) {
                   className="ml-5 border-l-[3px] border-dashed border-line py-1 pl-6"
                 >
                   <Text className="text-sm font-bold text-ink-soft">
-                    {meta.emoji} {t(`activity.${meta.key}`)}・{formatDistance(item.distanceMeters)}
-                    ・{compactDuration(i18n.language, item.to - item.from)}
+                    {meta.emoji} {t(`activity.${meta.key}`)} · {formatDistance(item.distanceMeters)}
+                    · {compactDuration(i18n.language, item.to - item.from)}
                   </Text>
                 </View>
               );

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, community, plans, toDate } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { can, isMember } from "@tokuly/core/community";
+import { quoted } from "@tokuly/core/format";
 import {
   answerPlan,
   forgetPlan,
@@ -330,7 +331,7 @@ function LoadedPlan({
                   ? formatDay(ymd(cancelledAt, zone), i18n.language, todayYmd(zone))
                   : "",
               }),
-              plan.cancelReason && `「${plan.cancelReason}」`,
+              plan.cancelReason && quoted(i18n.language, plan.cancelReason),
             ]
               .filter(Boolean)
               .join("\n")}

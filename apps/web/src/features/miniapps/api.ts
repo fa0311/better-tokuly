@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { accountOf, personId } from "@tokuly/core/chat";
+import { listed } from "@tokuly/core/format";
 import { miniAppQueries } from "@tokuly/core/miniapps";
 import type { NameOf } from "#/components/identity";
 import { api } from "#/lib/api";
@@ -37,10 +38,12 @@ export function conversationName(
 ): string {
   if (!conversation) return "";
   if (conversation.name) return conversation.name;
-  return conversation.members
-    .filter((member) => personId(member) !== myId)
-    .map((member) => nameOf({ user: accountOf(member) }))
-    .join("、");
+  return listed(
+    i18n.language,
+    conversation.members
+      .filter((member) => personId(member) !== myId)
+      .map((member) => nameOf({ user: accountOf(member) })),
+  );
 }
 
 /** A mini app as the caller opens it, with what they granted it: the approved copy, or their own draft. */

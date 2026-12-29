@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { common, identity } from "@tokuly/api";
+import { quoted } from "@tokuly/core/format";
 import { freeClock, freeExpiry, freeWhen, hasFreeEnded, profileDayLines } from "@tokuly/core/plans";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
@@ -112,7 +113,7 @@ function FreeCard({
           {isSelf ? t("free.mine.now") : t("free.profile", { name: nameOf({ user }) })}
           {areaName && <span className="ml-1.5 text-sm font-bold opacity-75">📍{areaName}</span>}
         </p>
-        {note && <p className="truncate text-sm font-bold">「{note}」</p>}
+        {note && <p className="truncate text-sm font-bold">{quoted(i18n.language, note)}</p>}
         {when && <p className="text-xs font-bold opacity-75">{when}</p>}
       </div>
       {isSelf ? (

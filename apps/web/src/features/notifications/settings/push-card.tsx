@@ -169,7 +169,7 @@ export function PushCard() {
                           : t("devices.neverDelivered"),
                       ]
                         .filter(Boolean)
-                        .join(" ・ ")}
+                        .join(" · ")}
                     >
                       {/* This browser is switched off above, which also drops its subscription. */}
                       {!device.current && (

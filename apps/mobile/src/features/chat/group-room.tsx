@@ -76,7 +76,7 @@ export function GroupRooms({
           <Card tone={open ? "lime" : "surface"} className="gap-3 p-4" testID="hangout-room">
             <View>
               <Text className="text-sm font-black opacity-70" style={ink}>
-                {t("together.kinds.hangout")}・{t(open ? "hangout.open" : "hangout.closed")}
+                {t("together.kinds.hangout")} · {t(open ? "hangout.open" : "hangout.closed")}
               </Text>
               <Text testID="hangout-inside-count" className="text-lg font-black" style={ink}>
                 {open ? t("hangouts.inside", { count: inside.length }) : t("hangout.nobody")}

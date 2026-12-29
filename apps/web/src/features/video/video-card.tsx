@@ -151,7 +151,7 @@ export function videoMeta(summary: video.VideoSummary, t: TFunction<"video">, i1
     formatted: writtenViews(i18n.language, summary.viewCount, "line"),
   });
   return summary.publishedAt
-    ? `${views}・${formatAge(i18n, toMillis(summary.publishedAt))}`
+    ? `${views} · ${formatAge(i18n, toMillis(summary.publishedAt))}`
     : views;
 }
 

@@ -255,6 +255,8 @@ export type QuestionBox = Message<"tokuly.ask.v1.QuestionBox"> & {
   open: boolean;
 
   /**
+   * The line the owner wrote over the box; empty: the client says its own.
+   *
    * @generated from field: string prompt = 3;
    */
   prompt: string;

@@ -101,7 +101,7 @@ export function PointSheet({ point, called }: { point: MapPoint; called?: string
           <span className="min-w-0 flex-1 truncate" data-testid="point-area">
             {[area?.name, area?.region]
               .filter((part, at, all) => part && all.indexOf(part) === at)
-              .join("・")}
+              .join(" · ")}
           </span>
           <Travel to={{ case: "position", value: point }} />
         </p>

@@ -191,7 +191,7 @@ export const WEB_SCREENS: Record<string, Entry> = {
         if (variant !== "sharing") return;
         await page
           .getByTestId("sharing-notice")
-          .getByRole("button", { name: "オンにする" })
+          .getByRole("button", { name: /オンにする|Turn on/ })
           .click();
         await page.getByTestId("own-pin").waitFor({ timeout: 15_000 });
         await page.getByTestId("happening").first().waitFor({ state: "attached", timeout: 15_000 });
@@ -440,7 +440,9 @@ export const WEB_SCREENS: Record<string, Entry> = {
       params: (w) => ({ streamId: w.live.stream }),
       act: async (page, variant) => {
         // Wide screens have it beside the chat.
-        const info = page.getByRole("button", { name: "配信の詳細をひらく" });
+        const info = page.getByRole("button", {
+          name: /配信の詳細をひらく|Open the stream's details/,
+        });
         if (variant && (await info.isVisible())) await info.click();
       },
     }),

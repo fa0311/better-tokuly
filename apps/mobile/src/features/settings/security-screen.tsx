@@ -237,7 +237,7 @@ function SessionsSection() {
               />
             }
             title={name}
-            note={place ? `${place} ・ ${when}` : when}
+            note={place ? `${place} · ${when}` : when}
             below={
               (session.addedBySwitch || session.parked) && (
                 <Text className="text-xs font-bold text-ink-faint">
@@ -246,7 +246,7 @@ function SessionsSection() {
                     session.parked && t("settings:security.sessions.parked"),
                   ]
                     .filter(Boolean)
-                    .join(" ・ ")}
+                    .join(" · ")}
                 </Text>
               )
             }

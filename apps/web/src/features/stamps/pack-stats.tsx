@@ -314,23 +314,25 @@ function DailyChart({ daily, metric }: { daily: stamp.DailyPackStats[]; metric: 
         </div>
       </div>
 
-      <table className="sr-only">
-        <caption>{t("stats.chartTitle", { metric: t(`stats.${metric}`) })}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("stats.date")}</th>
-            <th scope="col">{t(`stats.${metric}`)}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {daily.map((day) => (
-            <tr key={day.date}>
-              <th scope="row">{long(day)}</th>
-              <td>{metricValue(day, metric)}</td>
+      <div className="sr-only">
+        <table>
+          <caption>{t("stats.chartTitle", { metric: t(`stats.${metric}`) })}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t("stats.date")}</th>
+              <th scope="col">{t(`stats.${metric}`)}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {daily.map((day) => (
+              <tr key={day.date}>
+                <th scope="row">{long(day)}</th>
+                <td>{metricValue(day, metric)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

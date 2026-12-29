@@ -87,7 +87,7 @@ export function DevicesSection() {
                         : t("devices.neverDelivered"),
                     ]
                       .filter(Boolean)
-                      .join(" ・ ")}
+                      .join(" · ")}
                   </Text>
                 </View>
                 {/* This phone is switched off above. */}

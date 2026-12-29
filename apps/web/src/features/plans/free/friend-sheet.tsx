@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import type { plans } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
+import { quoted } from "@tokuly/core/format";
 import { draftFromFreeStatus, freeExpiry, freeWhen } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { FREE_ANSWER_MAX, freeAnswerRule } from "@tokuly/core/plans/rules";
@@ -85,7 +86,7 @@ export function FreeFriendSheet({
         </div>
         {shown.note && (
           <p className="sticker-sm rounded-2xl bg-sun px-4 py-3 font-bold text-[#17122b]">
-            「{shown.note}」
+            {quoted(i18n.language, shown.note)}
           </p>
         )}
 

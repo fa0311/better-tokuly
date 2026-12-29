@@ -131,7 +131,7 @@ export function PersonNumbers({ userId }: { userId: string }) {
             </Text>
             {total > 0 && (
               <Text className="text-xs font-bold text-ink-faint">
-                Lv.{explorerLevel(total).level} {t(`titles.${explorerLevel(total).title}`)}・
+                Lv.{explorerLevel(total).level} {t(`titles.${explorerLevel(total).title}`)} ·{" "}
                 {t("friend.countries", { count: stats.data?.countryCount ?? 0 })}
               </Text>
             )}
@@ -273,7 +273,7 @@ function RegionList({
                   ? t("regions.complete")
                   : t("regions.next", { percent: formatPercent(level.nextPercent) })}
                 {stat.friendRank > 0
-                  ? `・${t("regions.friendRank", { rank: stat.friendRank })}`
+                  ? ` · ${t("regions.friendRank", { rank: stat.friendRank })}`
                   : ""}
               </Text>
             </Card>

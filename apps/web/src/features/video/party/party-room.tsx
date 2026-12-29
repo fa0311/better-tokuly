@@ -28,7 +28,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { OfflineInstead } from "#/components/ui/offline-line";
-import { PageHeader, Skeleton, useDefaultBack } from "#/components/ui/page";
+import { BarTitle, PageHeader, Skeleton, useDefaultBack } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { InviteSheet } from "#/features/invites";
@@ -216,11 +216,11 @@ export function PartyRoomView({
           back={back ?? false}
           heading={
             <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="sticker-sm grid size-9 shrink-0 place-items-center rounded-xl bg-pink text-white">
+              <span className="sticker-sm hidden size-9 shrink-0 place-items-center rounded-xl bg-pink text-white sm:grid">
                 <PartyPopper className="size-5" />
               </span>
               <div className="min-w-0 flex-1">
-                <h1 className="truncate text-xl leading-tight font-black">{t("party.title")}</h1>
+                <BarTitle>{t("party.title")}</BarTitle>
                 <OfflineInstead>
                   <span
                     className="block truncate text-xs font-bold text-ink-soft"
@@ -236,6 +236,7 @@ export function PartyRoomView({
             <div className="flex shrink-0 items-center gap-2">
               <Button
                 size="sm"
+                iconOnPhone
                 icon={<UserPlus className="size-4" />}
                 onClick={() => setInviting(true)}
               >

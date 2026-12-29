@@ -17,7 +17,7 @@ import { Group, SettingsPage } from "../shell/settings-page";
 function EventRow({ event }: { event: identity.SecurityEvent }) {
   const { t, i18n } = useTranslation("settings");
   const at = toDate(event.createdAt);
-  const where = [event.deviceName, event.location || event.ip].filter(Boolean).join(" ・ ");
+  const where = [event.deviceName, event.location || event.ip].filter(Boolean).join(" · ");
   return (
     <li data-testid="security-event" className="flex items-start gap-3 rounded-2xl px-3 py-2.5">
       <span

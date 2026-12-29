@@ -28,7 +28,7 @@ const accountService = () => api().service(identity.AccountService);
 function EventRow({ event }: { event: identity.SecurityEvent }) {
   const { t, i18n } = useTranslation("settings");
   const at = toDate(event.createdAt);
-  const where = [event.deviceName, event.location || event.ip].filter(Boolean).join(" ・ ");
+  const where = [event.deviceName, event.location || event.ip].filter(Boolean).join(" · ");
   return (
     <View
       testID="security-event"

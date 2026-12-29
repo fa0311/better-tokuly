@@ -259,7 +259,7 @@ function ImportCard({ item }: { item: geo.Import }) {
           <p className="text-xs text-ink-faint">
             {[...formats.map((key) => t(`import.formats.${key}`)), day(item.createdAt)]
               .filter(Boolean)
-              .join(" ・ ")}
+              .join(" · ")}
           </p>
           {item.broughtInBy && (
             <p className="text-xs text-ink-faint">

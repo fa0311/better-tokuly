@@ -127,7 +127,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
   const meta = labelMeta(place.label);
   const areaName = [area.data?.result?.name, area.data?.result?.region]
     .filter((part, index, all) => part && all.indexOf(part) === index)
-    .join("・");
+    .join(" · ");
   const lastVisit = toMillis(place.myLastVisitAt);
   const badges = (data?.badges ?? []).filter((badge) => KNOWN_BADGES.includes(badge));
 

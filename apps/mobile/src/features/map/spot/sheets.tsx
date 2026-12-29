@@ -104,7 +104,7 @@ export function PointSpot({
         >
           {[area?.name, area?.region]
             .filter((part, at, all) => part && all.indexOf(part) === at)
-            .join("・")}
+            .join(" · ")}
         </Text>
         <Travel to={{ case: "position", value: point }} />
       </View>

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toMillis } from "@tokuly/api";
+import { listed } from "@tokuly/core/format";
 import { reelAt, reelQuery } from "@tokuly/core/happenings";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -177,7 +178,10 @@ export function StoryPanel({ userId }: { userId: string }) {
                   ))}
                 </span>
                 {t("stories.with", {
-                  names: activity.withUsers.map((other) => nameOf({ user: other })).join("、"),
+                  names: listed(
+                    i18n.language,
+                    activity.withUsers.map((other) => nameOf({ user: other })),
+                  ),
                 })}
               </p>
             )}

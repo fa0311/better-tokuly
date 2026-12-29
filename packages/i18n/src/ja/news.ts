@@ -128,7 +128,6 @@ export default {
         "サーバー設定（TOKULY_NEWS_FEEDS）にあるソースだよ。削除はできないので、止めたいときは無効にしてね",
       menu: "{{name}} の操作",
       refreshAll: "すべて今すぐ取得",
-      refreshAllShort: "取得",
       refreshNow: "今すぐ取得",
       refreshQueued: "{{count}}件の取得を予約したよ",
       refreshOne: "{{name}} の取得を予約したよ",

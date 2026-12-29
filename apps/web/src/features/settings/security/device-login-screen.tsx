@@ -168,7 +168,7 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
     client?.appVersion ? `v${client.appVersion}` : "",
   ]
     .filter(Boolean)
-    .join(" ・ ");
+    .join(" · ");
   const remaining = toMillis(expiresAt) - Date.now();
 
   return (

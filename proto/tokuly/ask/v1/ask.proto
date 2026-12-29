@@ -192,6 +192,7 @@ message UpdateSettingsResponse {
 message QuestionBox {
   tokuly.common.v1.UserSummary owner = 1;
   bool open = 2;
+  // The line the owner wrote over the box; empty: the client says its own.
   string prompt = 3;
   // Who may ask.
   AskerAudience audience = 4;

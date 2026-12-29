@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
+import { quoted } from "@tokuly/core/format";
 import {
   canInvite,
   type ParticipantAction,
@@ -29,7 +30,7 @@ import { OnTheWay, usePlanTrips } from "./on-the-way";
 /** Everyone in a plan among friends by answer, with what a host can do about each of them. */
 export function Participants({ plan }: { plan: plans.Plan }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("plans");
+  const { t, i18n } = useTranslation("plans");
   const me = useMe();
   const queryClient = useQueryClient();
   const trips = usePlanTrips(plan);
@@ -171,7 +172,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                       note={
                         participant.comment && (
                           <span className="text-sm break-words text-ink-soft">
-                            「{participant.comment}」
+                            {quoted(i18n.language, participant.comment)}
                           </span>
                         )
                       }

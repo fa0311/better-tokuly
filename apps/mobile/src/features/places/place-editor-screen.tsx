@@ -169,7 +169,7 @@ function PlaceEditor({
   });
   const areaName = [area.data?.result?.name, area.data?.result?.region]
     .filter((part, index, all) => part && all.indexOf(part) === index)
-    .join("・");
+    .join(" · ");
 
   const photo = useAddMedia({
     rules: { kinds: ["image"], max: 1 },

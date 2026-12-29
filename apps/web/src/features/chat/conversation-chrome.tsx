@@ -12,6 +12,7 @@ import {
   type Who,
   whoById,
 } from "@tokuly/core/chat";
+import { listed } from "@tokuly/core/format";
 import {
   Camera,
   ChevronDown,
@@ -60,6 +61,7 @@ import { playTime } from "./text";
 /** The parts of an open conversation around its messages: the header, the notices under it, and the small overlays. */
 
 function namesOf(
+  language: string,
   conversation: chat.Conversation,
   userIds: string[],
   who: Who,
@@ -69,7 +71,7 @@ function namesOf(
     const user = whoById(conversation, userId, who);
     return user ? nameOf({ user }) : "";
   });
-  return names.filter(Boolean).join("、");
+  return listed(language, names.filter(Boolean));
 }
 
 export function ConversationHeader({
@@ -84,7 +86,7 @@ export function ConversationHeader({
   const nameOf = useNameOf();
   const titleOf = useTitleOf();
   const handleOf = useHandleOf();
-  const { t } = useTranslation("chat");
+  const { t, i18n } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me, who, writable, accepted } = useConversationContext();
   const group = isGroup(conversation);
@@ -110,7 +112,8 @@ export function ConversationHeader({
       ? {
           text: group
             ? t("typing.named", {
-                names: namesOf(conversation, typing, who, nameOf) || t("people.someone"),
+                names:
+                  namesOf(i18n.language, conversation, typing, who, nameOf) || t("people.someone"),
               })
             : t("typing.short"),
           className: "text-brand",
@@ -119,7 +122,9 @@ export function ConversationHeader({
         ? {
             text: group
               ? t("presence.group", {
-                  names: namesOf(conversation, present, who, nameOf) || t("people.someone"),
+                  names:
+                    namesOf(i18n.language, conversation, present, who, nameOf) ||
+                    t("people.someone"),
                 })
               : t("presence.direct"),
             className: "text-success",

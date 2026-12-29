@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import { isGroup, peerOf, povActions } from "@tokuly/core/chat";
 import { POV_FIELD_OF_REASON, POV_NOTE_MAX, povNoteRule } from "@tokuly/core/chat/rules";
+import { quoted } from "@tokuly/core/format";
 import { BookmarkCheck, Camera, Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -134,7 +135,7 @@ export function usePovActions(requestId: string | undefined) {
 /** A POV request in the conversation, with what the viewer can do about it. */
 export function PovRequestCard({ message }: { message: chat.Message }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("chat");
+  const { t, i18n } = useTranslation("chat");
   const { conversation, me, who, writable, jumpTo, answerPov } = useConversationContext();
   const request = message.povRequest;
   const actions = usePovActions(request?.id);
@@ -182,7 +183,9 @@ export function PovRequestCard({ message }: { message: chat.Message }) {
             : t("pov.askedByMe", { name: nameOf({ user: peer }) })
           : t("pov.askedByThem", { name: nameOf({ user: peer }) })}
       </p>
-      {request.note && <p className="text-sm text-ink-soft">「{request.note}」</p>}
+      {request.note && (
+        <p className="text-sm text-ink-soft">{quoted(i18n.language, request.note)}</p>
+      )}
       <p
         className={`flex items-center gap-1 text-xs font-bold tabular-nums ${open ? "text-brand" : "text-ink-faint"}`}
       >

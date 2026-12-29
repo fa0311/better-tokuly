@@ -536,7 +536,7 @@ function UsageLog({ onOpen }: { onOpen: OpenStamp }) {
             <Heading level={4} className="px-2 pb-1">
               {day.label}
             </Heading>
-            <ul className="sticker-sm grid rounded-2xl bg-surface p-1 md:grid-cols-2">
+            <ul className="sticker-sm grid grid-cols-1 rounded-2xl bg-surface p-1 md:grid-cols-2">
               {day.entries.map((entry) => {
                 const ref = entry.stamp?.stampRef;
                 if (!ref) return null;

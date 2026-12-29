@@ -1,7 +1,7 @@
 import { Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { toMillis } from "@tokuly/api";
-import { compactAge } from "@tokuly/core/format";
+import { compactAge, listed } from "@tokuly/core/format";
 import { reelAt, reelQuery } from "@tokuly/core/happenings";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -142,7 +142,10 @@ export function ReelPanel({
         {activity.withUsers.length > 0 && (
           <Text className="text-xs font-bold text-ink-soft">
             {t("stories.with", {
-              names: activity.withUsers.map((other) => nameOf({ user: other })).join("、"),
+              names: listed(
+                i18n.language,
+                activity.withUsers.map((other) => nameOf({ user: other })),
+              ),
             })}
           </Text>
         )}

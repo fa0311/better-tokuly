@@ -71,7 +71,7 @@ export function AnnouncementsScreen({
           <NotRead
             query={list}
             loading={
-              <div className="grid gap-4 md:grid-cols-2" aria-busy>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-busy>
                 <Skeleton className="h-44 md:col-span-2" />
                 <Skeleton className="h-44" />
                 <Skeleton className="h-44" />
@@ -86,7 +86,7 @@ export function AnnouncementsScreen({
           />
         ) : (
           <>
-            <ul className="grid gap-4 md:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {announcements.map((announcement: admin.Announcement, index) => (
                 <li key={announcement.id} className={cn(spansRow(index) && "md:col-span-2")}>
                   <AnnouncementCard announcement={announcement} linkTo={announcement.id} />

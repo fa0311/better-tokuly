@@ -41,7 +41,7 @@ describe("the security log", () => {
   it("shows the latest events and leads to all of them", async () => {
     const listSecurityEvents = jest.fn(async () => ({ events: [event("1", "SIGN_IN_FAILED")] }));
     await open(<RecentSecurityEvents />, { listSecurityEvents });
-    await screen.findByText("Pixel ・ 192.0.2.1");
+    await screen.findByText("Pixel · 192.0.2.1");
     expect(listSecurityEvents).toHaveBeenCalledWith({ page: { limit: 3 } });
     await fireEvent.press(screen.getByTestId("security-log"));
     expect(router.push).toHaveBeenCalledWith("/settings/security-log");

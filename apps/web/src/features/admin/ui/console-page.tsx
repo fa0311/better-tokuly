@@ -54,8 +54,8 @@ export function Section({
       className={cn("rounded-2xl border-2 border-line bg-surface", className)}
     >
       {(title || aside) && (
-        <header className="flex min-h-11 items-center gap-2 border-b-2 border-line px-4 py-2">
-          <Heading level={4} oneLine className="flex-1">
+        <header className="flex min-h-11 flex-wrap items-center gap-x-2 border-b-2 border-line px-4 py-2">
+          <Heading level={4} className="flex-auto">
             {title}
           </Heading>
           {aside}
