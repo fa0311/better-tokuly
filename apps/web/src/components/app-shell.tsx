@@ -19,6 +19,7 @@ import { useDeckOffered } from "#/features/deck";
 import { openQuickSearch } from "#/features/search";
 import { cn } from "#/lib/cn";
 import { useEmbedded } from "#/lib/embedded";
+import { OfPage } from "#/lib/overlay-history";
 import { usePreloadWhenIdle } from "#/lib/preload-when-idle";
 import { type PrimaryNav, primaryNavOf } from "#/lib/primary-nav";
 import { useTranslation } from "#/lib/use-translation";
@@ -113,7 +114,10 @@ function Shell({ children }: { children: ReactNode }) {
       <Rail current={current} />
       <main className="relative min-w-0 flex-1 overflow-hidden">{children}</main>
       <TabBar current={current} />
-      <CreateHost />
+      {/* What it opens belongs to no page. */}
+      <OfPage value={false}>
+        <CreateHost />
+      </OfPage>
     </div>
   );
 }

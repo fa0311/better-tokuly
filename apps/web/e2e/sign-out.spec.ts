@@ -34,7 +34,12 @@ async function refreshStatus(page: Page, cookie: string): Promise<number> {
 /** The browser has been signed in as `me` for longer than an access token lasts, and got no other. */
 async function signedInForLong(page: Page, context: BrowserContext, me: Account): Promise<string> {
   await signInOnce(page, me);
-  await page.goto("/settings/data", { waitUntil: "networkidle" });
+  // Before the page has its session there is nobody to sign out: a quiet network does not say so, since
+  // a slow machine is still reading the page's code then.
+  const session = page.waitForResponse("**/RefreshToken");
+  await page.goto("/settings/data");
+  expect((await session).ok()).toBe(true);
+  await expect(page.getByRole("button", { name: "このデバイスからログアウト" })).toBeVisible();
   await page.route("**/RefreshToken", (route) => route.abort());
   await page.clock.setSystemTime(Date.now() + 60 * 60_000);
   const cookie = await refreshCookie(context);

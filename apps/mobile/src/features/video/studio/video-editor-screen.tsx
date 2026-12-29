@@ -5,7 +5,7 @@ import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import { shownProblem } from "@tokuly/core/form";
 import { formatDate } from "@tokuly/core/format";
 import { beingChecked } from "@tokuly/core/media";
-import { combine, timeOf, ymd } from "@tokuly/core/plans";
+import { combine, formatDay, timeOf, ymd } from "@tokuly/core/plans";
 import {
   type DetailsDraft,
   draftFrom,
@@ -596,7 +596,7 @@ function PublishSheet({
                     <Row
                       testID="publish-date"
                       title={t("studio.publish.at")}
-                      note={day}
+                      note={formatDay(day, i18n.language, ymd(new Date(), zone))}
                       onPress={() => setPicking("date")}
                     />
                     <Row testID="publish-time" title={time} onPress={() => setPicking("time")} />

@@ -1,5 +1,6 @@
 import { Component, type ComponentType, type ReactNode } from "react";
 import { onDemand } from "#/components/on-demand";
+import { OfPage } from "#/lib/overlay-history";
 
 /**
  * Feature code that runs for as long as someone is signed in, whatever page
@@ -26,11 +27,15 @@ const FEATURES = Object.entries(LOADERS).map(([path, load]) => {
 
 /** Suspends until every background feature has loaded or failed to. */
 export function BackgroundFeatures() {
-  return FEATURES.map(({ path, Feature }) => (
-    <FeatureBoundary key={path}>
-      <Feature />
-    </FeatureBoundary>
-  ));
+  return (
+    <OfPage value={false}>
+      {FEATURES.map(({ path, Feature }) => (
+        <FeatureBoundary key={path}>
+          <Feature />
+        </FeatureBoundary>
+      ))}
+    </OfPage>
+  );
 }
 
 /** A feature that throws while rendering stops, alone: the page and the other features go on. */

@@ -13,7 +13,7 @@ import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 
 export { notRead } from "@tokuly/core/query";
-export { CountBadge, Row, Section } from "./row";
+export { CountBadge, Row, RowBlock, Section } from "./row";
 
 /**
  * A scrolling screen on the app's paper background; pulled down, it reads again (`refresh`).

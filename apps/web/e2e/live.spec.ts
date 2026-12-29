@@ -573,36 +573,27 @@ test("a page without a realtime connection reads the stream again as it comes to
   me,
 }) => {
   await createChannel(request, me);
-  const stream = await createStream(request, me, { autoArchive: true });
-  const stop = await goLiveFromEncoder(request, me, stream);
-  await page.waitForTimeout(6000);
-  await rpc(request, `${STREAMS}/EndStream`, { streamId: stream.id }, me);
-  stop();
+  // A planned stream changes when it is called off here, and at no other moment.
+  const stream = await createStream(request, me);
   const other = await context.newPage();
   const endpoints = "**/*.RealtimeService/GetEndpoints";
   for (const each of [page, other]) {
     await each.route(endpoints, (route) => route.abort());
     await each.goto(`/live/${stream.shortId}`);
-    await expect(each.getByTestId("archive-preparing")).toBeVisible();
+    await expect(each.getByTestId("upcoming-stage")).toBeVisible();
   }
-  await expect(async () => {
-    const { archiveStatus } = (await getStream(request, stream.id, me)) as {
-      archiveStatus?: string;
-    };
-    baseExpect(archiveStatus).toBe("ARCHIVE_STATUS_READY");
-  }).toPass({ timeout: 120_000 });
+  await rpc(request, `${STREAMS}/EndStream`, { streamId: stream.id }, me);
   // Nothing told them.
   await page.waitForTimeout(1500);
-  for (const each of [page, other])
-    await expect(each.getByTestId("archive-preparing")).toBeVisible();
+  for (const each of [page, other]) await expect(each.getByTestId("upcoming-stage")).toBeVisible();
 
   await page.evaluate(() =>
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
   );
-  await expect(page.getByTestId("archive-player")).toBeVisible();
+  await expect(page.getByTestId("archive-none")).toBeVisible();
   await other.unroute(endpoints);
   await other.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect(other.getByTestId("archive-player")).toBeVisible();
+  await expect(other.getByTestId("archive-none")).toBeVisible();
 });
 
 // ───────────────────────────── Who may watch ─────────────────────────────

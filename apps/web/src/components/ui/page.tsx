@@ -1,7 +1,14 @@
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { PRIMARY_ITEMS, type SectionParent } from "@tokuly/core/navigation";
 import { ChevronLeft } from "lucide-react";
-import { type ComponentProps, type ReactNode, type Ref, useEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { SectionSwitcher } from "#/components/section-switcher";
 import { OfflineLine } from "#/components/ui/offline-line";
 import { Scroller } from "#/components/ui/scroller";
@@ -254,7 +261,7 @@ export function PageHeader({
         )}
         {heading ?? (
           <div className="relative flex min-w-0 flex-1 items-center self-stretch">
-            <h1 className="min-w-0 flex-1 truncate text-xl font-black">{title}</h1>
+            <BarTitle>{title}</BarTitle>
             <OfflineLine className="absolute inset-x-0 bottom-0.5" />
           </div>
         )}
@@ -263,6 +270,52 @@ export function PageHeader({
       {section && <SectionRow width={width} parent={section} />}
       {children}
     </header>
+  );
+}
+
+/** The title's size in the bar, and the smallest it is written in before it takes a second line. */
+const TITLE_SIZE = 20;
+const SMALLEST_TITLE = 15;
+
+/**
+ * The name of a page in its bar. One that is longer than the room the page's controls leave is written
+ * smaller, as the app's header does; only one that is too long for that too takes two lines, and the bar
+ * keeps its height either way.
+ */
+function BarTitle({ children }: { children: ReactNode }) {
+  const title = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const line = title.current;
+    if (!line) return;
+    const fit = () => {
+      line.style.fontSize = "";
+      line.style.whiteSpace = "nowrap";
+      const words = document.createRange();
+      words.selectNodeContents(line);
+      const size = (TITLE_SIZE * line.clientWidth) / (words.getBoundingClientRect().width || 1);
+      if (size >= TITLE_SIZE) return;
+      line.style.fontSize = `${Math.max(size, SMALLEST_TITLE)}px`;
+      if (size < SMALLEST_TITLE) line.style.whiteSpace = "";
+    };
+    fit();
+    const room = new ResizeObserver(fit);
+    room.observe(line);
+    // The words may change without the header being drawn again (a name that is read).
+    const words = new MutationObserver(fit);
+    words.observe(line, { childList: true, characterData: true, subtree: true });
+    void document.fonts?.ready.then(fit);
+    return () => {
+      room.disconnect();
+      words.disconnect();
+    };
+  }, []);
+  return (
+    <h1
+      ref={title}
+      className="line-clamp-2 min-w-0 flex-1 text-xl leading-tight font-black break-words"
+    >
+      {children}
+    </h1>
   );
 }
 

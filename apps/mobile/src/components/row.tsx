@@ -10,6 +10,47 @@ import { sticker, useTheme } from "#/lib/theme";
 import { Heading } from "./block";
 
 const InSection = createContext(false);
+const InBlock = createContext(false);
+
+/**
+ * One thing of a list that is more than its row: the row, and under it what is its own (the buttons that
+ * answer a request, the reason of a ban). The line to the next thing is drawn under all of it, never between
+ * the row and the rest. `card`: it stands alone in a box, which has no line; `quiet` is the box inside a card.
+ */
+export function RowBlock({
+  card,
+  quiet,
+  className = "",
+  testID,
+  children,
+}: {
+  card?: boolean;
+  quiet?: boolean;
+  className?: string;
+  testID?: string;
+  children: ReactNode;
+}) {
+  const grouped = useContext(InSection);
+  const paper = quiet ? "bg-surface-2" : grouped ? "" : "bg-surface";
+  return (
+    <View
+      testID={testID}
+      className={`${card ? "overflow-hidden rounded-card" : "border-b border-line"} ${paper} ${className}`}
+    >
+      <InBlock.Provider value>{children}</InBlock.Provider>
+    </View>
+  );
+}
+
+/** What a row draws round itself in a list: its paper and the line under it; in a `RowBlock` both are the block's. */
+export function useRowGround(): { line: string; paper: string } {
+  const grouped = useContext(InSection);
+  const block = useContext(InBlock);
+  return {
+    line: block ? "" : "border-b border-line",
+    paper: block || grouped ? "" : "bg-surface",
+  };
+}
 
 /**
  * Rows that belong together on a page, in one quiet box with lines between them, under a small heading.
@@ -178,6 +219,7 @@ export function Row({
   const { colors } = useTheme();
   const { t, i18n } = useTranslation(["common", "mobile"]);
   const grouped = useContext(InSection);
+  const ground = useRowGround();
   const { open, more } = useRowMenu({ menu, name, busy: menuBusy, testID });
   const pressed = link !== undefined || onPress !== undefined;
   const words =
@@ -192,9 +234,7 @@ export function Row({
     ) : (
       title
     );
-  const shape = card
-    ? "rounded-card bg-surface p-4"
-    : `border-b border-line px-4 py-3 ${grouped ? "" : "bg-surface"}`;
+  const shape = card ? "rounded-card bg-surface p-4" : `px-4 py-3 ${ground.line} ${ground.paper}`;
   return (
     <Pressable
       testID={testID}

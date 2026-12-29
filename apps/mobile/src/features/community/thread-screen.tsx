@@ -254,9 +254,9 @@ function ThreadHead({
         {c && <ThreadMenu community={c} thread={thread} />}
       </View>
       <ThreadFlags thread={thread} />
-      <Text testID="thread-title" selectable className="text-xl font-black text-ink">
+      <Heading level={1} selectable testID="thread-title">
         {thread.title}
-      </Text>
+      </Heading>
       {thread.state === community.PostState.HIDDEN && <HiddenNote reason={thread.hiddenReason} />}
       <PostBody text={thread.body} mentions={thread.mentions} />
       <TextLinkCard text={thread.body} preview={thread.linkPreview} />

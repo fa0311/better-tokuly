@@ -10,7 +10,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
-import { NotRead, notRead, Page, Row } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -269,7 +269,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
           })}
 
           {list.length > 0 && (
-            <View className="overflow-hidden rounded-card bg-surface">
+            <Section>
               {list.map((expense) => {
                 const editable = canEditExpense(plan, expense, myId);
                 return (
@@ -296,7 +296,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
                   />
                 );
               })}
-            </View>
+            </Section>
           )}
 
           {(settlements.length > 0 || removed.length > 0) && (

@@ -19,7 +19,7 @@ import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { BotMark, UserFace } from "#/components/identity";
 import { Notice } from "#/components/notice";
-import { Row } from "#/components/page";
+import { Row, RowBlock } from "#/components/page";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
@@ -222,7 +222,7 @@ export function TalkToBotCard() {
   if (!data?.bot) return null;
 
   return (
-    <View className="mx-4 my-2 overflow-hidden rounded-2xl border-2 border-ink bg-surface">
+    <RowBlock card className="mx-4 my-2 border-2 border-ink">
       <Row
         testID="talk-to-bot"
         disabled={!data.botEnabled || bot.opening}
@@ -243,7 +243,7 @@ export function TalkToBotCard() {
           onChange={() => enable.mutate(undefined)}
         />
       )}
-    </View>
+    </RowBlock>
   );
 }
 

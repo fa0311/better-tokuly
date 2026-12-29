@@ -1,0 +1,16 @@
+appId: app.tokuly.mobile
+name: Scroll back up to an element
+---
+# ID is the element's test ID. As scroll-to.yaml, towards the top of the page. It is bounded by swipes, not by
+# seconds: on a page with a running clock every swipe waits for a screen that never comes to rest, and on a busy
+# machine one swipe took all the time `scrollUntilVisible` gives, with the element already in view.
+- repeat:
+    while:
+      notVisible: { id: "${ID}" }
+    times: 12
+    commands:
+      - swipe:
+          start: 2%, 25%
+          end: 2%, 60%
+          duration: 500
+- assertVisible: { id: "${ID}" }

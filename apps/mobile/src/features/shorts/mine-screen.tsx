@@ -177,8 +177,9 @@ function Analytics() {
   return (
     <Button
       testID="shorts-analytics"
+      size="sm"
       variant="secondary"
-      icon={<ChartNoAxesColumn size={18} color={colors.ink} />}
+      icon={<ChartNoAxesColumn size={16} color={colors.ink} />}
       onPress={() => router.push(numbersHref({ kind: "shorts" }))}
     >
       {t("studio.analytics")}

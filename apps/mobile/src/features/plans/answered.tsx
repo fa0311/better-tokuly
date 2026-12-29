@@ -9,8 +9,7 @@ import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, notRead } from "#/components/page";
-import { sticker, useTheme } from "#/lib/theme";
+import { NotRead, notRead, Section } from "#/components/page";
 import { CheckedIn } from "./checked-in";
 import { planClient } from "./data";
 
@@ -27,7 +26,6 @@ const LISTS = [
  */
 export function Answered({ plan }: { plan: plans.Plan }) {
   const { t } = useTranslation("plans");
-  const { colors } = useTheme();
   const [list, setList] = useState<(typeof LISTS)[number]["key"]>("going");
   const rsvp = LISTS.find((each) => each.key === list)?.rsvp ?? plans.Rsvp.GOING;
   const query = useInfiniteQuery(planQueries.people(planClient, plan.id, rsvp));
@@ -47,11 +45,7 @@ export function Answered({ plan }: { plan: plans.Plan }) {
         value={list}
         onChange={setList}
       />
-      <View
-        testID="plan-answered"
-        className="gap-1 rounded-card bg-surface p-2"
-        style={sticker(colors, "sm")}
-      >
+      <Section testID="plan-answered">
         {notRead(query) ? (
           <NotRead query={query} compact namespace="plans" />
         ) : people?.length === 0 ? (
@@ -86,8 +80,8 @@ export function Answered({ plan }: { plan: plans.Plan }) {
             </UserRow>
           ))
         )}
-        <LoadMore query={query} button testID="answered-more" />
-      </View>
+      </Section>
+      <LoadMore query={query} button testID="answered-more" />
     </View>
   );
 }

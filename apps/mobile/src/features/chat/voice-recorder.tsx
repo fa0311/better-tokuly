@@ -42,7 +42,7 @@ export function useVoiceRecorder(onRecorded: (file: OutgoingFile) => void): {
   const session = useRef<VoiceRecorder | null>(null);
   /** The request for the microphone that is under way; cancelled when nobody waits for it any more. */
   const attempt = useRef<{ cancelled: boolean } | null>(null);
-  const press = useRef<{ at: number; started: boolean } | null>(null);
+  const press = useRef<{ started: boolean; held: boolean } | null>(null);
   const gone = useRef(false);
   const [recording, setRecording] = useState(false);
   const [levels, setLevels] = useState<number[]>([]);
@@ -133,12 +133,13 @@ export function useVoiceRecorder(onRecorded: (file: OutgoingFile) => void): {
 
   // A quick tap leaves the recording running ("locked": send and the bin end it); holding makes it
   // "hold to talk", where letting go sends and sliding away cancels.
-  const gesture = Gesture.Pan()
+  const slide = Gesture.Pan()
+    .withTestId("voice-press")
     .minDistance(0)
     .runOnJS(true)
     .onBegin(() => {
       const started = !session.current;
-      press.current = { at: Date.now(), started };
+      press.current = { started, held: false };
       if (started) void start();
     })
     .onFinalize((event) => {
@@ -151,11 +152,21 @@ export function useVoiceRecorder(onRecorded: (file: OutgoingFile) => void): {
         Math.hypot(event.translationX, event.translationY) > SLIDE_AWAY;
       if (!down.started) {
         if (!slidAway) void finish(true);
-      } else if (Date.now() - down.at >= HOLD_MS) void finish(!slidAway);
+      } else if (down.held) void finish(!slidAway);
+    });
+  // How long the finger was down is the system's to say: a busy app hears of its going down and up
+  // late, and would take a tap for a hold that was let go at once.
+  const hold = Gesture.LongPress()
+    .withTestId("voice-hold")
+    .minDuration(HOLD_MS)
+    .maxDistance(10_000)
+    .runOnJS(true)
+    .onStart(() => {
+      if (press.current) press.current.held = true;
     });
 
   const button = (
-    <GestureDetector gesture={gesture}>
+    <GestureDetector gesture={Gesture.Simultaneous(slide, hold)}>
       <View
         testID={recording ? "voice-send" : "composer-voice"}
         accessible

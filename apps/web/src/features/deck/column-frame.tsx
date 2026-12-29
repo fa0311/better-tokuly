@@ -28,6 +28,7 @@ import { ScrollerScope } from "#/components/ui/scroller";
 import type { SortableGrip } from "#/components/ui/sortable";
 import { PaneSpinner } from "#/components/ui/spinner";
 import { cn } from "#/lib/cn";
+import { followedInPlace } from "#/lib/followed-link";
 import { useTranslation } from "#/lib/use-translation";
 import {
   DECK_NAMESPACES,
@@ -139,6 +140,7 @@ export function ColumnFrame({
     if (!link || link.hasAttribute("download")) return;
     if (open(link.href)) {
       event.preventDefault();
+      followedInPlace();
       return;
     }
     // A page of this app the column cannot show, from a link meant for a new tab (a chat

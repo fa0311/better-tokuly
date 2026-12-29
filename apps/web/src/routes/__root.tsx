@@ -15,6 +15,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { I18nextProvider } from "react-i18next";
 import { PermissionHost } from "#/components/permission-host";
 import { Toaster } from "#/components/ui/toaster";
+import { UnsentHost } from "#/components/unsent-host";
 import { VersionToast } from "#/components/update-toast";
 import { PWA_LINKS, PWA_META } from "#/features/pwa/head";
 import { api } from "#/lib/api";
@@ -177,6 +178,7 @@ function RootComponent() {
     <>
       <Outlet />
       <PermissionHost />
+      <UnsentHost />
       <Toaster />
       <VersionToast />
     </>

@@ -424,6 +424,9 @@ arrow of a way back, the same as in the phone's header. A profile, a channel and
 no bar, the banner on top, and the way back over its corner while the page scrolls under it. Reporting anything is
 `ReportSheet` of `features/engagement`.
 
+A title longer than its room is not cut at once: it is written smaller, as far as it still reads well, in both apps.
+On the web one that is too long for that too takes a second line; the bar keeps its height.
+
 In the app the navigator draws the header of every screen. A screen that cannot use it, since the title's
 place holds more than a name (a conversation, a mini app), draws `ScreenHeader` of
 `components/screen-header.tsx`; a player has `FloatingBack` over its stage. Both hold `BackButton`, which goes
@@ -543,6 +546,9 @@ value, a notice, a number with its caption, a progress bar or a chip drawn by ha
 - **A thing is a card** when its picture is what people look for (a video, a stamp pack, a community in a
   gallery), or when it holds content or actions of its own that a line has no room for (a poll, a mission with
   its bar and its reward). A single row that stands alone on a page is a `Row` with `card`.
+- **What belongs to a row and stands under it is one block with it** (the buttons that answer a request, the reason
+  of a ban): the line to the next thing is under all of it. The app has `RowBlock` for that, since its rows draw the
+  line; the web's rows draw none.
 - **Rows that belong together stand in a `Section`**: one quiet box under a small heading. A list that is the page
   itself has its rows bare.
 - **A `Heading` has a level, never a size**: 1 the thing the page is about, 2 a block of the page, 3 a card or a
@@ -683,6 +689,12 @@ The app's are its own `MapSheet` (`apps/mobile/src/features/map/map-sheet.tsx`).
 they open, and at a lower one, and are dragged between the two and on down to close.
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls; the form an
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
+A link that is followed (an `<a>` that is pressed, a notification, a path the server handed out: `followLink` of
+`#/lib/followed-link`) closes what lies over the page it opens, and nothing has to be done for it; what the link
+itself opens stays, and so does what waits for its answer. Over words that were typed and not sent it asks
+first: what belongs to no page (`OfPage`: the create button's forms, what runs in the background) over the link's page,
+where it stays on a no; what goes with its page before that page is left, and a no stays there. An overlay with a question of
+its own says so (`asksItself`). `e2e/followed-links.spec.ts` checks it.
 `e2e/overlays.spec.ts` checks each way of closing. The lint rule `apps/web/lint/no-hand-rolled-overlay.grit`
 fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none`) and on `role="dialog"` outside
 `components/ui`. The ringing call is a banner its buttons answer, not an overlay.
@@ -700,6 +712,8 @@ a link that opens another screen puts it away, and it is back as it was with tha
 very page under it closes it, as the person would, and so does any link where the sheet is of no page (the create
 sheets, a question of `confirm()`): the page asked for shows. `followLink`, `openHref` and `openTab`
 (`features/navigation/tabs-under.ts`) tell every `Sheet` (`lib/followed-link.ts`); a sheet does nothing for it. A
+form with unsaved work that a link would close asks over whatever page is in front, its own or not: through
+`confirm()`, or a sheet of its own in `LeaveQuestion` (`components/leave-guard.tsx`). A
 system alert is not used: it looks like no other overlay of the app and cannot hold an icon, a description or a
 third choice.
 

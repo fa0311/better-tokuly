@@ -442,10 +442,10 @@ function OpenConversation({
     answered.current = opening;
     if (opening.messageId) void jumpTo(opening.messageId).finally(() => setFinding(false));
   }, [opening.messageId, opening.askedAt, opening.settled]);
+  const named = opening.find ? "search" : opening.panel;
   useEffect(() => {
-    if (opening.find) setPanel("search");
-    else if (opening.panel) setPanel(opening.panel);
-  }, [opening.find, opening.panel, opening.askedAt]);
+    if (named) setPanel(named);
+  }, [named, opening.find, opening.askedAt]);
 
   // The mark on a message that was jumped to fades by itself, once it is on screen.
   const drawn = loaded !== undefined;
@@ -698,6 +698,7 @@ function OpenConversation({
           <SidePanel
             title={t(`panel.${panel}`)}
             onClose={() => setPanel(null)}
+            named={panel === named}
             foot={panel === "info" && accepted && hasRooms(conversation) && <GroupRoomFoot />}
           >
             {panel === "info" && <InfoPanel onShow={setPanel} onDialog={setDialog} />}

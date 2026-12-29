@@ -56,6 +56,9 @@ export function HeaderTitle({ children }: { children?: string }) {
       <Text
         accessibilityRole="header"
         numberOfLines={1}
+        // A title longer than its room is written smaller before it is cut.
+        adjustsFontSizeToFit
+        minimumFontScale={0.7}
         maxFontSizeMultiplier={1.2}
         style={{ color: colors.ink, fontWeight: "900", fontSize: Platform.OS === "ios" ? 17 : 20 }}
       >

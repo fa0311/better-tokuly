@@ -7,6 +7,7 @@ import { rereadWhenBack } from "@tokuly/core/query";
 import { RouteError } from "#/components/route-error";
 import { notePageNavigation, pageScrollerToReset } from "#/components/ui/scroller";
 import { api } from "#/lib/api";
+import { hearLinks } from "#/lib/followed-link";
 import { followOverlays, hearBackFirst } from "#/lib/overlay-history";
 import { type Answers, answersOf, createQueryClient, takeAnswers } from "#/lib/query";
 import { routeTree } from "./routeTree.gen";
@@ -45,6 +46,7 @@ export function getRouter() {
   // Back closes the topmost overlay before it leaves the page.
   if (typeof document !== "undefined") {
     followOverlays(router);
+    hearLinks(router);
     // A tab of the page keeps the page where it is; any other navigation starts at the top.
     router.history.subscribe(({ location }) => notePageNavigation(location.href));
   }

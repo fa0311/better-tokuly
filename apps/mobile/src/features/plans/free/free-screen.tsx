@@ -27,7 +27,7 @@ import { Card, Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, notRead, Page, Row, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { Nothing } from "#/features/create/nothing";
 import { messageFriend } from "#/features/friends/message";
@@ -215,33 +215,35 @@ function Answers({ query, now }: { query: ReturnType<typeof useFreeAnswers>; now
           {t("free.answers.empty")}
         </Text>
       ) : (
-        answers.map(({ user, message, createdAt, reach }) =>
-          user ? (
-            <UserRow
-              key={user.id}
-              testID={`free-answer-${user.handle}`}
-              user={user}
-              hideHandle
-              detail={t("free.asobo")}
-              note={message || compactAge(i18n, toMillis(createdAt), now)}
-            >
-              {messageTo(user, reach, "app") && (
+        <Section>
+          {answers.map(({ user, message, createdAt, reach }) =>
+            user ? (
+              <UserRow
+                key={user.id}
+                testID={`free-answer-${user.handle}`}
+                user={user}
+                hideHandle
+                detail={t("free.asobo")}
+                note={message || compactAge(i18n, toMillis(createdAt), now)}
+              >
+                {messageTo(user, reach, "app") && (
+                  <IconButton
+                    testID={`free-answer-chat-${user.handle}`}
+                    label={t("free.friend.chat")}
+                    icon={<MessageCircle size={20} color={colors.ink} />}
+                    onPress={() => void messageFriend(user.id)}
+                  />
+                )}
                 <IconButton
-                  testID={`free-answer-chat-${user.handle}`}
-                  label={t("free.friend.chat")}
-                  icon={<MessageCircle size={20} color={colors.ink} />}
-                  onPress={() => void messageFriend(user.id)}
+                  testID={`free-answer-plan-${user.handle}`}
+                  label={t("free.friend.plan")}
+                  icon={<CalendarPlus size={20} color={colors.brand} />}
+                  onPress={() => planWith(user)}
                 />
-              )}
-              <IconButton
-                testID={`free-answer-plan-${user.handle}`}
-                label={t("free.friend.plan")}
-                icon={<CalendarPlus size={20} color={colors.brand} />}
-                onPress={() => planWith(user)}
-              />
-            </UserRow>
-          ) : null,
-        )
+              </UserRow>
+            ) : null,
+          )}
+        </Section>
       )}
       <LoadMore button query={query} />
     </View>
@@ -357,7 +359,7 @@ function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
       ) : alerts.users.length === 0 ? (
         <Text className="px-1 text-sm text-ink-soft">{t("free.alerts.empty")}</Text>
       ) : (
-        <Card className="px-3 py-1">
+        <Section>
           {alerts.users.map((user) => (
             <UserRow
               key={user.id}
@@ -375,7 +377,7 @@ function Alerts({ alerts }: { alerts: ReturnType<typeof useFreeAlerts> }) {
               />
             </UserRow>
           ))}
-        </Card>
+        </Section>
       )}
       <PeoplePickerSheet
         testID="free-alert-pick"

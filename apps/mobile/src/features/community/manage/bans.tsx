@@ -7,6 +7,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { Notice } from "#/components/notice";
+import { RowBlock } from "#/components/page";
 import { say } from "#/lib/say";
 import { NS, useBans } from "../data";
 import { useWhen } from "../parts";
@@ -41,11 +42,7 @@ export function BansSection({ community: c }: { community: community.Community }
       <Notice>{t("manage.bans.hint")}</Notice>
       <StaffList testID="bans" query={bans} empty={{ emoji: "🕊️", title: t("manage.bans.empty") }}>
         {(ban) => (
-          <View
-            key={ban.user?.id}
-            testID={`ban-${ban.user?.handle}`}
-            className="overflow-hidden rounded-card bg-surface"
-          >
+          <RowBlock card key={ban.user?.id} testID={`ban-${ban.user?.handle}`}>
             <UserRow user={ban.user}>
               <Button
                 testID="ban-lift"
@@ -58,7 +55,7 @@ export function BansSection({ community: c }: { community: community.Community }
                 {t("manage.bans.lift")}
               </Button>
             </UserRow>
-            <View className="gap-1 px-4 pt-2 pb-4">
+            <View className="gap-1 px-4 pb-4">
               <Text className="text-sm text-ink">{ban.reason}</Text>
               <Text className="text-xs text-ink-faint">
                 {[
@@ -71,7 +68,7 @@ export function BansSection({ community: c }: { community: community.Community }
                   .join(" · ")}
               </Text>
             </View>
-          </View>
+          </RowBlock>
         )}
       </StaffList>
     </>

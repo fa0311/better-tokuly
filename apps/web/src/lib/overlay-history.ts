@@ -1,5 +1,13 @@
 import type { AnyRouter, RouterHistory } from "@tanstack/react-router";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import {
+  createContext,
+  type RefObject,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import { useAttention } from "./use-attention";
 
 /**
@@ -41,9 +49,19 @@ const MARK = "tokulyOverlay";
 /** The Escape presses an open overlay has closed on: one press closes one. */
 const taken = new WeakSet<Event>();
 
-interface Overlay {
+export interface Overlay {
   close(): void;
   dismissible: boolean;
+  /** What is in it, on the screen. */
+  element(): Element | null;
+  /** It goes with the page it was opened on (`lib/followed-link.ts`). */
+  ofPage: boolean;
+  /** A state of the page, not something over it: a followed link leaves it. */
+  state: boolean;
+  /** Asked to close, it asks about unsent words by itself. */
+  asksItself: boolean;
+  /** The page's address asks for it: a link to that address opens it. */
+  named: boolean;
   /** What the browser's address says while this is the topmost with one. */
   address?: string;
 }
@@ -56,6 +74,9 @@ const watchers = new Set<() => void>();
 export function openOverlays(): number {
   return stack.length;
 }
+
+/** What is open, bottom first. */
+export const overlaysOpen = (): readonly Overlay[] => [...stack];
 
 /** Calls `listener` whenever an overlay opened or closed; the function it returns stops that. */
 export function watchOverlays(listener: () => void): () => void {
@@ -219,6 +240,19 @@ export function followOverlays(next: AnyRouter): void {
   };
 }
 
+/** Whether an overlay in here goes with the page; not in what the signed-in frame holds over every page. */
+export const OfPage = createContext(true);
+
+/** How an overlay closes, besides by its own controls. */
+interface Closing {
+  dismissible?: boolean;
+  address?: string;
+  element?: RefObject<Element | null>;
+  state?: boolean;
+  asksItself?: boolean;
+  named?: boolean;
+}
+
 /** Whether `followOverlays` has run (it has not in unit tests and on the server). */
 function following(): boolean {
   return router !== undefined;
@@ -227,9 +261,9 @@ function following(): boolean {
 /**
  * Gives an open overlay a history entry, so that back closes it. `close` is called when back is
  * pressed over it (unless `dismissible` is false), and when a back or forward press moves to
- * another page. `address` is where the overlay is found again after a reload. A navigation forward (a link inside the overlay, `navigate`) does not close it:
- * what opens a page from inside an overlay closes the overlay itself (the identity components'
- * `onOpen`, a link's `onClick`).
+ * another page. `address` is where the overlay is found again after a reload. A link that is
+ * followed, inside it or anywhere, closes it (`lib/followed-link.ts`): `element` is asked there for
+ * unsent words. A `navigate` of the code does not: that code closes what it has to.
  *
  * The function it returns says whether a press of Escape is this overlay's: only the topmost one
  * closes. Base UI knows that for an overlay drawn inside another; for two side by side (a question
@@ -241,12 +275,21 @@ function following(): boolean {
 export function useBackToClose(
   open: boolean,
   close: () => void,
-  { dismissible = true, address }: { dismissible?: boolean; address?: string } = {},
+  {
+    dismissible = true,
+    address,
+    element,
+    state = false,
+    asksItself = false,
+    named = false,
+  }: Closing = {},
 ): (press: Event) => boolean {
   const own = useRef<Overlay>(undefined);
-  const latest = useRef({ close, dismissible, address });
+  const ofPage = useContext(OfPage);
+  const now = { close, dismissible, address, element, state, asksItself, named, ofPage };
+  const latest = useRef(now);
   useLayoutEffect(() => {
-    latest.current = { close, dismissible, address };
+    latest.current = now;
   });
   useAttention(open);
   useEffect(() => {
@@ -258,6 +301,19 @@ export function useBackToClose(
       },
       get address() {
         return latest.current.address;
+      },
+      element: () => latest.current.element?.current ?? null,
+      get ofPage() {
+        return latest.current.ofPage;
+      },
+      get state() {
+        return latest.current.state;
+      },
+      get asksItself() {
+        return latest.current.asksItself;
+      },
+      get named() {
+        return latest.current.named;
       },
     };
     stack.push(overlay);

@@ -14,7 +14,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { FACE_PIXELS, type FaceSize, FaceTiles, UserFace, UserName } from "#/components/identity";
 import { faceRadius } from "#/components/identity/tint";
-import { Row } from "#/components/page";
+import { Row, RowBlock } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
@@ -182,28 +182,27 @@ export function ConversationRow({
       }
     />
   );
+  if (!request) return row;
   return (
-    <View className={request ? "border-b border-line bg-surface" : ""}>
+    <RowBlock>
       {row}
-      {request && (
-        <View className="flex-row gap-2 py-3 pr-4 pl-[76px]">
-          <Button
-            size="sm"
-            testID={`request-accept-${title}`}
-            onPress={() => void actions.respond(conversation, true)}
-          >
-            {t("request.accept")}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            testID={`request-decline-${title}`}
-            onPress={() => void actions.respond(conversation, false)}
-          >
-            {t("request.decline")}
-          </Button>
-        </View>
-      )}
-    </View>
+      <View className="flex-row gap-2 pr-4 pb-3 pl-[76px]">
+        <Button
+          size="sm"
+          testID={`request-accept-${title}`}
+          onPress={() => void actions.respond(conversation, true)}
+        >
+          {t("request.accept")}
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          testID={`request-decline-${title}`}
+          onPress={() => void actions.respond(conversation, false)}
+        >
+          {t("request.decline")}
+        </Button>
+      </View>
+    </RowBlock>
   );
 }
