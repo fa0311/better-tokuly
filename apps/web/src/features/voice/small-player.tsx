@@ -1,0 +1,104 @@
+import type { VoiceSession } from "@tokuly/core/voice";
+import { Mic, MicOff, PhoneOff, Volume2 } from "lucide-react";
+import type { ReactElement, ReactNode } from "react";
+import { EmojiText } from "#/features/emoji";
+import { cn } from "#/lib/cn";
+import { useStandsOnBottom } from "#/lib/toast-room";
+import { useTranslation } from "#/lib/use-translation";
+import { unblockAudio, voice } from ".";
+
+/**
+ * The voice room the person is in, small, while they are elsewhere in the app: which one, how it is
+ * there, the microphone and the way out. The same for every kind of room; `opener` is the way back to
+ * its screen, around what it is given.
+ */
+export function SmallPlayer({
+  active,
+  title,
+  line,
+  lively,
+  opener,
+}: {
+  active: VoiceSession;
+  title: string;
+  line: string;
+  /** Somebody is heard. */
+  lively?: boolean;
+  opener(inside: ReactNode, look: { className: string; "aria-label": string }): ReactElement;
+}) {
+  const { t } = useTranslation("voice");
+  const stands = useStandsOnBottom<HTMLDivElement>();
+  const round = "grid size-9 shrink-0 place-items-center rounded-full [&>svg]:size-4";
+  return (
+    <div
+      ref={stands}
+      className="sticker fixed bottom-24 left-3 z-40 flex max-w-[calc(100vw-1.5rem)] animate-pop-in items-center gap-1.5 rounded-full bg-[#17122b] py-1.5 pr-1.5 pl-3 text-white md:right-3 md:bottom-20 md:left-auto"
+      data-testid="small-player"
+      data-phase={active.phase}
+      data-kind={active.kind}
+    >
+      {opener(
+        <>
+          {active.emoji ? (
+            <span aria-hidden>{active.emoji}</span>
+          ) : (
+            <span
+              aria-hidden
+              className={cn(
+                "size-2.5 shrink-0 rounded-full bg-live",
+                (lively || active.phase !== "connected") && "animate-pulse",
+              )}
+            />
+          )}
+          <span className="flex min-w-0 flex-col text-left">
+            <span className="max-w-36 truncate text-sm leading-tight font-black">
+              <EmojiText text={title} />
+            </span>
+            <span className="text-[11px] leading-tight font-bold tabular-nums opacity-70">
+              {line}
+            </span>
+          </span>
+        </>,
+        {
+          className: "flex min-w-0 items-center gap-2",
+          "aria-label":
+            active.kind === "call" ? t("small.open.call") : t("small.open.room", { title }),
+        },
+      )}
+      {active.audioBlocked && (
+        <button
+          type="button"
+          onClick={() => void unblockAudio()}
+          aria-label={t("screen.soundBlocked")}
+          className={cn(round, "bg-lime text-[#17122b]")}
+        >
+          <Volume2 />
+        </button>
+      )}
+      {active.mayTalk && (
+        <button
+          type="button"
+          aria-pressed={active.micOn}
+          aria-label={t(active.micOn ? "screen.mute" : "screen.unmute")}
+          disabled={active.phase !== "connected"}
+          onClick={() => void voice.toggleMicrophone()}
+          className={cn(
+            round,
+            "disabled:opacity-50",
+            active.micOn ? "bg-white/15" : "bg-white text-[#17122b]",
+          )}
+        >
+          {active.micOn ? <Mic /> : <MicOff />}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => void voice.leave()}
+        aria-label={t(`screen.leave.${active.kind}`)}
+        className={cn(round, "bg-danger")}
+      >
+        <PhoneOff />
+      </button>
+    </div>
+  );
+}

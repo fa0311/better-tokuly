@@ -11,22 +11,10 @@ import {
 } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { router, Stack } from "expo-router";
-import {
-  Ban,
-  Ellipsis,
-  Hand,
-  LogOut,
-  Mic,
-  MicOff,
-  Pencil,
-  Pin,
-  Smile,
-  UserPlus,
-} from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { Ban, Ellipsis, Hand, Pencil, Pin, Smile, UserPlus } from "lucide-react-native";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
@@ -36,7 +24,7 @@ import { LoadMore } from "#/components/load-more";
 import { HashtagLink } from "#/components/named-links";
 import { Gone, NotRead, notRead } from "#/components/page";
 import { EmojiPicker } from "#/features/emoji/picker";
-import { AudioButton } from "#/features/voice/audio-button";
+import { VoiceBar, VoiceButton, VoiceEntrance } from "#/features/voice/bar";
 import { useVoice, useVoices, voice } from "#/features/voice/session";
 import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
@@ -293,19 +281,10 @@ function LiveRoom({ space }: { space: spaces.Space }) {
       : []),
   ];
 
-  const more = menu.length > 0 && (
-    <RoundControl
-      testID="space-menu"
-      label={t("room.more")}
-      on={false}
-      onPress={() => setSheet("menu")}
-      icon={<Ellipsis size={22} color={colors.ink} />}
-    />
-  );
   const stage = sortStage(space.stage);
   const listeners = audience.people;
   return (
-    <SafeAreaView edges={["bottom"]} className="flex-1">
+    <View className="flex-1">
       <ScrollView contentContainerClassName="px-4 pt-3 pb-8">
         <RoomHeader space={space} />
         <SpaceShare space={space} report={role !== Role.HOST} />
@@ -332,7 +311,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         {stage.length === 0 ? (
           <Text className="pb-4 text-sm text-ink-soft">{tm("spaces.stageEmpty")}</Text>
         ) : (
-          <View testID="space-stage" className="-mx-2 flex-row flex-wrap pb-4">
+          <View testID="space-stage" className="-mx-1 flex-row flex-wrap pb-4">
             {stage.map((participant) => (
               <StageTile
                 key={participant.user?.id}
@@ -415,91 +394,64 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         )}
       </ScrollView>
       <BurstLayer spaceId={spaceId} />
-      <View className="gap-2 border-t border-line bg-surface px-4 pt-3 pb-2">
-        {!inside ? (
-          <>
-            <View className="flex-row items-center gap-2">
-              <View className="flex-1">
-                <Button
-                  testID="space-join"
-                  size="lg"
-                  block
-                  loading={entering}
-                  disabled={audioOff}
-                  onPress={() => void enter()}
-                >
-                  {t(space.viewer?.inside || moderator ? "room.rejoin" : "room.join")}
-                </Button>
-              </View>
-              {more}
-            </View>
-            <Text className="text-center text-xs text-ink-soft">
-              {audioOff ? t("audioOff") : t("room.joinHint")}
-            </Text>
-          </>
-        ) : (
-          <View className="flex-row items-center gap-2">
-            <Button
-              testID="space-leave"
-              variant="ghost"
-              icon={<LogOut size={16} color={colors.ink} />}
-              onPress={askLeave}
-            >
-              {t("common:people.leave")}
-            </Button>
-            <View className="flex-1 items-center">
-              {active?.phase === "connected" ? (
-                <AudioButton>
-                  {({ label, disabled, onPress, icon }) => (
-                    <IconButton
-                      testID="room-audio"
-                      label={label}
-                      disabled={disabled}
-                      onPress={onPress}
-                      icon={icon(22, colors.ink)}
-                    />
-                  )}
-                </AudioButton>
-              ) : (
-                <Text className="text-xs font-bold text-ink-soft">
-                  {t(active?.phase === "reconnecting" ? "room.reconnecting" : "room.connecting")}
-                </Text>
-              )}
-            </View>
-            {staged ? (
-              <RoundControl
-                testID="space-mic"
-                label={t(active?.micOn ? "room.mute" : "room.unmute")}
-                on={Boolean(active?.micOn)}
-                onPress={() => void voice.toggleMicrophone()}
-                icon={
-                  active?.micOn ? (
-                    <Mic size={22} color={colors["on-brand"]} />
-                  ) : (
-                    <MicOff size={22} color={colors.ink} />
-                  )
-                }
-              />
-            ) : (
-              <RoundControl
+      {active ? (
+        <VoiceBar
+          active={active}
+          onLeave={askLeave}
+          instead={
+            staged ? undefined : (
+              <VoiceButton
                 testID="space-hand"
                 label={t(handRaised ? "room.handDown" : "room.handUp")}
                 on={handRaised}
+                off={handRaised}
                 onPress={() => void setHand(!handRaised)}
-                icon={<Hand size={22} color={handRaised ? colors["on-brand"] : colors.ink} />}
+                icon={(size, color) => <Hand size={size} color={color} />}
+              />
+            )
+          }
+        >
+          <VoiceButton
+            testID="space-react"
+            label={t("room.reactions")}
+            onPress={() => setSheet("emoji")}
+            icon={(size, color) => <Smile size={size} color={color} />}
+          />
+          {menu.length > 0 && (
+            <VoiceButton
+              testID="space-menu"
+              label={t("room.more")}
+              onPress={() => setSheet("menu")}
+              icon={(size, color) => <Ellipsis size={size} color={color} />}
+            />
+          )}
+        </VoiceBar>
+      ) : (
+        <VoiceEntrance hint={audioOff ? t("audioOff") : t("room.joinHint")}>
+          <View className="flex-row items-center gap-2">
+            <View className="flex-1">
+              <Button
+                testID="space-join"
+                size="lg"
+                block
+                loading={entering}
+                disabled={audioOff}
+                onPress={() => void enter()}
+              >
+                {t(space.viewer?.inside || moderator ? "room.rejoin" : "room.join")}
+              </Button>
+            </View>
+            {menu.length > 0 && (
+              <IconButton
+                testID="space-menu"
+                label={t("room.more")}
+                onPress={() => setSheet("menu")}
+                icon={<Ellipsis size={22} color={colors.ink} />}
               />
             )}
-            <RoundControl
-              testID="space-react"
-              label={t("room.reactions")}
-              on={false}
-              onPress={() => setSheet("emoji")}
-              icon={<Smile size={22} color={colors.ink} />}
-            />
-            {more}
           </View>
-        )}
-      </View>
+        </VoiceEntrance>
+      )}
       <ActionSheet
         visible={sheet === "emoji"}
         title={t("room.reactions")}
@@ -547,37 +499,6 @@ function LiveRoom({ space }: { space: spaces.Space }) {
         onClose={() => setSheet(null)}
       />
       <PersonSheet space={space} participant={person} onClose={() => setPerson(null)} />
-    </SafeAreaView>
-  );
-}
-
-/** A round control of the bottom bar: filled while it is on. */
-function RoundControl({
-  icon,
-  label,
-  on,
-  onPress,
-  testID,
-}: {
-  icon: ReactNode;
-  label: string;
-  on: boolean;
-  onPress(): void;
-  testID: string;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: on }}
-      onPress={onPress}
-      hitSlop={4}
-      className={`size-12 items-center justify-center rounded-full ${on ? "bg-brand" : "bg-surface-2"}`}
-      style={on ? sticker(colors, "sm") : undefined}
-    >
-      {icon}
-    </Pressable>
+    </View>
   );
 }
