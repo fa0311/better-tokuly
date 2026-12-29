@@ -47,8 +47,11 @@ async function loadNamespace(language: Language, namespace: string) {
   throw new Error(`no strings named "${namespace}"`);
 }
 
-/** What every page shows: the app's own words and the error texts. */
-const ALWAYS = ["common", "errors"];
+/**
+ * What every page shows: the app's own words, the error texts, and who may see a thing: most areas
+ * say that beside what they list, and a mark whose words come later pushes what is under it.
+ */
+const ALWAYS = ["common", "errors", "audience"];
 
 /** Namespaces whose strings did not arrive, by language: loaded again once the device is back online. */
 const notArrived = new Set<string>();
@@ -248,7 +251,7 @@ const AREAS: Record<string, readonly string[]> = {
   login: ["legal"],
   signup: ["legal"],
   "reset-password": ["legal"],
-  settings: ["audience", "legal", "map", "permissions"],
+  settings: ["legal", "map", "permissions"],
   watch: ["video"],
   c: ["video", "live", "shorts"],
   studio: ["video", "media", "permissions"],
