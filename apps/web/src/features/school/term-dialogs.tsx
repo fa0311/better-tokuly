@@ -161,6 +161,7 @@ export function TermDialog({
             )
           }
         >
+          <form.UnsentFields />
           {/* A new term takes its periods from them. */}
           {presets.isLoadingError && <NotRead query={presets} namespace="school" compact />}
           <form.AppField name="name" validators={{ onChange: termNameRule }}>

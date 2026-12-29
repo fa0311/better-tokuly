@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { positionSoon } from "#/platform/location";
+import { firstChange } from "#/testing/leaving";
 import { testQueryClient } from "#/testing/query";
 import links from "../links";
 import { EditPlaceScreen, NewPlaceScreen } from "../place-editor-screen";
@@ -25,6 +26,7 @@ jest.mock("#/platform/location", () => ({
 }));
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ isFocused: () => true }),
@@ -127,7 +129,7 @@ describe("the place editor", () => {
     await fireEvent.press(await screen.findByTestId("place-save"));
     expect(await screen.findByText("なまえは1〜60文字で入力してね")).toBeTruthy();
     expect(written).toHaveLength(0);
-    await fireEvent.changeText(screen.getByTestId("place-name"), "部室");
+    await firstChange(() => fireEvent.changeText(screen.getByTestId("place-name"), "部室"));
     expect(screen.queryByText("なまえは1〜60文字で入力してね")).toBeNull();
     await fireEvent.press(screen.getByTestId("place-save"));
     expect(await screen.findByText("なまえは1〜60文字で入力してね")).toBeTruthy();
@@ -182,7 +184,8 @@ describe("the place editor", () => {
   it("changes an own place, leaving its photo alone", async () => {
     const written = signIn();
     await show(<EditPlaceScreen placeId="p1" />);
-    await fireEvent.changeText(await screen.findByTestId("place-name"), "ひみつのカフェ");
+    const first = await screen.findByTestId("place-name");
+    await firstChange(() => fireEvent.changeText(first, "ひみつのカフェ"));
     await fireEvent.press(screen.getByTestId("place-save"));
     await waitFor(() => expect(written).toHaveLength(1));
     expect(written[0]).toMatchObject({

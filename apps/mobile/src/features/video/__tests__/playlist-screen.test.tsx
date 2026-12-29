@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { api } from "#/lib/api";
-import { answerNextConfirm } from "#/testing/overlays";
+import { answerNextConfirm, pendingConfirms } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PlaylistScreen } from "../playlist-screen";
 
@@ -149,6 +149,23 @@ describe("PlaylistScreen of its owner", () => {
         channelId: "",
       }),
     );
+  });
+
+  it("asks before another audience chosen for it is closed over, not over an untouched form", async () => {
+    playlist(video.PlaylistKind.CUSTOM, true, common.Visibility.UNLISTED);
+    await show();
+    await fireEvent.press(screen.getByTestId("playlist-edit"));
+    await screen.findByTestId("playlist-form-title");
+    await fireEvent.press(screen.getByTestId("sheet-outside"));
+    expect(pendingConfirms()).toHaveLength(0);
+    expect(screen.queryByTestId("playlist-form-title")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("playlist-edit"));
+    await fireEvent.press(await screen.findByTestId("playlist-form-audience"));
+    await fireEvent.press(await screen.findByTestId("playlist-form-audience-public"));
+    await fireEvent.press(screen.getAllByTestId("sheet-outside").at(-1)!);
+    await answerNextConfirm(true);
+    expect(screen.queryByTestId("playlist-form-title")).toBeNull();
   });
 
   it("deletes it once that is confirmed, and offers neither on someone else's", async () => {

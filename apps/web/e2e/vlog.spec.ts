@@ -275,3 +275,27 @@ function todayInTokyo() {
   const now = new Date(Date.now() + 9 * 3600_000);
   return { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, day: now.getUTCDate() };
 }
+
+test("a clip that was filmed asks before it is lost by leaving", async ({ page, me: _ }) => {
+  await page.goto("/vlog/new");
+  const camera = page.getByTestId("general-camera");
+  const record = camera.getByRole("button", { name: "録画する" });
+  await expect(record).toBeEnabled({ timeout: 20_000 });
+  await record.click();
+  const clip = page.getByTestId("vlog-canvas");
+  await expect(clip).toBeVisible({ timeout: 10_000 });
+
+  const back = page
+    .getByRole("link", { name: "もどる" })
+    .or(page.getByRole("button", { name: "もどる" }))
+    .filter({ visible: true })
+    .first();
+  const question = page.getByRole("dialog", { name: "保存していない変更があるよ" });
+  await back.click();
+  await question.getByRole("button", { name: "つづける" }).click();
+  await expect(question).toBeHidden();
+  await expect(clip).toBeVisible();
+  await back.click();
+  await question.getByRole("button", { name: "やめる" }).click();
+  await expect(page).not.toHaveURL(/\/vlog\/new/);
+});

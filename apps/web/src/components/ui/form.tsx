@@ -8,6 +8,7 @@ import { FORM_OPTIONS, isBroken, refusals, shownProblem, submitOnce } from "@tok
 import { type FormEvent, type ReactNode, useContext, useEffect, useId, useRef } from "react";
 import { toast } from "sonner";
 import { createStore, type StoreApi, useStore as useHolds } from "zustand";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { cn } from "#/lib/cn";
 import { formIsLive } from "#/lib/early-submit";
 import { detailText, errorMessage, reasonText } from "#/lib/errors";
@@ -395,6 +396,15 @@ function FormError({ error, "data-testid": testId }: { error: ReactNode; "data-t
   );
 }
 
+/**
+ * In a form whose dialog or sheet would lose what is chosen in it: it asks before it closes over any field that
+ * differs from what the form was opened with, a choice as well as words.
+ */
+function UnsentFields() {
+  const form = useFormContext();
+  return <UnsentChoices changed={useStore(form.store, (state) => !state.isDefaultValue)} />;
+}
+
 const hook = createFormHook({
   fieldContext,
   formContext,
@@ -405,7 +415,7 @@ const hook = createFormHook({
     Errors: FormErrors,
     Control: FormControl,
   },
-  formComponents: { Form, SubmitButton },
+  formComponents: { Form, SubmitButton, UnsentFields },
 });
 
 export const useAppForm: typeof hook.useAppForm = (options) =>

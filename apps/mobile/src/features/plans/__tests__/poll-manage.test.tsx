@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { PollNewScreen } from "../polls/poll-new-screen";
@@ -14,7 +15,7 @@ import { PollScreen } from "../polls/poll-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
   Stack: {
     Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>
@@ -117,7 +118,7 @@ describe("making a date poll", () => {
   it("asks for a title, then sends the picked days and the friends asked", async () => {
     const { sent } = server();
     await show(<PollNewScreen />);
-    await act(() => fireEvent.press(screen.getByTestId("poll-day-picker-2026-12-06")));
+    await firstChange(() => fireEvent.press(screen.getByTestId("poll-day-picker-2026-12-06")));
     await act(() => fireEvent.press(screen.getByTestId("poll-day-picker-2026-12-05")));
     expect(screen.getByTestId("poll-form-slot-count")).toHaveTextContent("候補 2コ");
 

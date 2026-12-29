@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, community, geo } from "@tokuly/api";
@@ -16,6 +17,7 @@ import { PLAN_FIELD_OF_REASON } from "@tokuly/core/plans/rules";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -98,13 +100,18 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
         noteMade(plan.id);
         // Whoever was picked on the map for it is asked now.
         endMeet();
-        void navigate({ to: "/plans/$planId", params: { planId: plan.id }, replace: true });
+        await guard.leave(() =>
+          navigate({ to: "/plans/$planId", params: { planId: plan.id }, replace: true }),
+        );
       } catch (error) {
         const text = refuseFields(formApi, error, PLAN_FIELD_OF_REASON, "plans");
         if (text) toast.error(text);
       }
     },
   });
+
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useLeaveGuard(changed || toGroup);
 
   const tellGroup = async (group: string, id: string) => {
     try {
@@ -126,6 +133,7 @@ export function PlanNewScreen({ start }: { start: PlanStart }) {
     );
   return (
     <Page title={t("plan.newTitle")} back="/plans">
+      {guard.question}
       {/* What it starts with: a form does not change its answers under the person's hands. */}
       {(friends.isLoading || place.isLoading || people.isLoading) && (
         <Held>

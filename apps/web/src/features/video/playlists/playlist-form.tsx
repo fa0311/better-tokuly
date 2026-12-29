@@ -84,6 +84,7 @@ export function PlaylistFormDialog({
         title={playlist ? t("playlist.form.editTitle") : t("playlist.form.newTitle")}
         submitLabel={playlist ? t("actions.save") : t("save.create")}
       >
+        <form.UnsentFields />
         <form.AppField name="title" validators={{ onChange: playlistTitleRule }}>
           {(field) => (
             <field.TextField

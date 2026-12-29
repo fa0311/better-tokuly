@@ -4,6 +4,7 @@ import { ask, create } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
+import { firstChange } from "#/testing/leaving";
 import { testQueryClient } from "#/testing/query";
 import links from "../links";
 import { SettingsScreen } from "../settings-screen";
@@ -11,7 +12,7 @@ import { SettingsScreen } from "../settings-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn() },
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
 }));
 jest.mock("#/features/session/account", () => {
   const { api } = jest.requireMock("#/lib/api");
@@ -80,7 +81,7 @@ describe("the box's settings", () => {
     await show();
 
     const prompt = await screen.findByTestId("ask-settings-prompt");
-    await fireEvent.changeText(prompt, " 好きな食べ物きいて ");
+    await firstChange(() => fireEvent.changeText(prompt, " 好きな食べ物きいて "));
     await fireEvent.press(screen.getByTestId("ask-settings-prompt-save"));
     await waitFor(() => expect(sent.updateSettings).toEqual([{ boxPrompt: "好きな食べ物きいて" }]));
 

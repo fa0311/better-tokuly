@@ -167,6 +167,7 @@ function EditorForm({
         </Field>
       </SentFields>
       <form.AppForm>
+        <form.UnsentFields />
         <form.SubmitButton testID="circle-editor-save" size="lg" block>
           {circle ? t("editor.save") : t("editor.create")}
         </form.SubmitButton>

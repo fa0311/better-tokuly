@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ChoiceChips } from "#/components/choice-chips";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
@@ -48,13 +49,15 @@ export function NewPromptScreen() {
         if (!answer?.prompt) return;
         void queryClient.invalidateQueries({ queryKey: askKeys.promptsAll });
         say(ASK_ANSWERS, "prompts.form.created");
-        router.replace(`/ask/p/${answer.prompt.id}`);
+        const { id } = answer.prompt;
+        guard.leave(() => router.replace(`/ask/p/${id}`));
       } catch (error) {
         showRefusal(formApi, error, PROMPT_FIELD_OF_REASON, "ask");
       }
     },
   });
   const { submitting } = useSubmitting(form);
+  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
   const { text, emoji } = useStore(form.store, (state) => state.values);
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">

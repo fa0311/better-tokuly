@@ -42,6 +42,7 @@ import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { ErrorNote, Gone, NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { Slider } from "#/components/slider";
@@ -136,7 +137,7 @@ function PlaceEditor({
       if (!place) return;
       await queryClient.invalidateQueries({ queryKey: placeKeys.all });
       say(PLACES_ANSWERS, placeId ? "editor.updated" : "editor.created");
-      router.replace(`/places/${place.id}`);
+      guard.leave(() => router.replace(`/places/${place.id}`));
     },
   });
 
@@ -150,6 +151,7 @@ function PlaceEditor({
       }
     },
   });
+  const guard = useUnsavedGuard(useStore(editor.store, (state) => !state.isDefaultValue));
   const form = useStore(editor.store, (state) => state.values);
   const set = (change: Partial<PlaceForm>) => {
     for (const [name, value] of Object.entries(change))

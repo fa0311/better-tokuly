@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { SignInScreen } from "#/features/session/sign-in-screen";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
+import { firstChange } from "#/testing/leaving";
 import { testQueryClient } from "#/testing/query";
 import { DecisionScreen, DecisionsScreen } from "../decisions-screen";
 
@@ -17,6 +18,7 @@ jest.mock("#/lib/api", () => ({
 }));
 jest.mock("expo-router", () => ({
   ...jest.requireActual("expo-router"),
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), replace: jest.fn() },
 }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(async () => ({})) }));
@@ -90,7 +92,7 @@ test("a decision says what and why, and takes one appeal", async () => {
   await fireEvent.press(screen.getByTestId("appeal-submit"));
   expect(await screen.findByText("理由を1〜2000文字で入力してください")).toBeOnTheScreen();
   expect(asked.some(({ text }) => text !== undefined)).toBe(false);
-  await fireEvent.changeText(screen.getByTestId("appeal-text"), " 冗談でした ");
+  await firstChange(() => fireEvent.changeText(screen.getByTestId("appeal-text"), " 冗談でした "));
   await fireEvent.press(screen.getByTestId("appeal-submit"));
   expect(await screen.findByText("異議を受け付けました")).toBeOnTheScreen();
   expect(asked.at(-1)).toMatchObject({ decisionId: "d1", text: "冗談でした" });

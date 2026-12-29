@@ -48,6 +48,7 @@ import { useInvitations } from "#/features/spaces/hangout/data";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { useLookedAt } from "#/lib/looked-at";
+import { closeOver } from "#/lib/unsent";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -210,6 +211,11 @@ function OpenConversation({
   const [replyTo, setReplyTo] = useState<chat.Message>();
   const [editing, setEditing] = useState<chat.Message>();
   const [panel, setPanel] = useState<PanelKind | null>(null);
+  const panelBody = useRef<HTMLDivElement>(null);
+  /** Another panel in the place of the one that is open. */
+  const showPanel = (next: PanelKind) => {
+    if (next !== panel) closeOver(panelBody.current, () => setPanel(next));
+  };
   const [dialog, setDialog] = useState<ConversationDialog>(null);
   const [focus, setFocus] = useState<{ id?: string; nonce: number }>({
     id: opening.messageId,
@@ -576,8 +582,8 @@ function OpenConversation({
           onDragLeave={(event) => event.currentTarget === event.target && setDragging(false)}
           onDrop={onDrop}
         >
-          <ConversationHeader onPanel={setPanel} onDialog={setDialog} onRequestPov={requestPov} />
-          <ConversationBanners onPanel={setPanel} onJump={jumpTo} />
+          <ConversationHeader onPanel={showPanel} onDialog={setDialog} onRequestPov={requestPov} />
+          <ConversationBanners onPanel={showPanel} onJump={jumpTo} />
 
           <div className="relative min-h-0 flex-1">
             <LineMenus
@@ -686,9 +692,10 @@ function OpenConversation({
             title={t(`panel.${panel}`)}
             onClose={() => setPanel(null)}
             named={panel === named}
+            body={panelBody}
             foot={panel === "info" && accepted && hasRooms(conversation) && <GroupRoomFoot />}
           >
-            {panel === "info" && <InfoPanel onShow={setPanel} onDialog={setDialog} />}
+            {panel === "info" && <InfoPanel onShow={showPanel} onDialog={setDialog} />}
             {panel === "search" && (
               <SearchPanel
                 key={`${opening.askedAt}:${opening.find}`}

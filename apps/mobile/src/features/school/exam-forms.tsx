@@ -26,6 +26,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { FormField, reasonOf, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -112,13 +113,16 @@ function ExamForm({ exam }: { exam?: school.Exam }) {
         );
         if (!saved) return;
         refreshSchool(queryClient, "exams");
-        router.back();
-        if (!exam) router.push({ pathname: "/school/exam", params: { examId: saved.id } });
+        guard.leave(() => {
+          router.back();
+          if (!exam) router.push({ pathname: "/school/exam", params: { examId: saved.id } });
+        });
       } catch (error) {
         showRefusal(formApi, error, EXAM_FIELD_OF_REASON, NS);
       }
     },
   });
+  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
   const startDate = useStore(form.store, (state) => state.values.startDate);
   return (
     <Page testID="exam-form">
@@ -208,7 +212,7 @@ function ExamSubjectForm({ exam, item }: { exam: school.Exam; item?: school.Exam
   const finish = (answer: unknown) => {
     if (!answer) return;
     refreshSchool(queryClient, "exams");
-    router.back();
+    guard.leave(() => router.back());
   };
   const form = useAppForm({
     defaultValues: {
@@ -236,6 +240,7 @@ function ExamSubjectForm({ exam, item }: { exam: school.Exam; item?: school.Exam
   });
   const chosen = useStore(form.store, (state) => state.values.subjectId !== "");
   const { submitting } = useSubmitting(form);
+  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
   const remove = useMutation({
     mutationFn: () =>
       asAccount(() => examClient().deleteExamSubject({ examSubjectId: item?.id ?? "" })),
@@ -330,7 +335,7 @@ function ExamResultForm({ item }: { item: school.ExamSubject }) {
   const done = (answer: unknown) => {
     if (!answer) return;
     refreshSchool(queryClient, "exams");
-    router.back();
+    guard.leave(() => router.back());
   };
   const form = useAppForm({
     defaultValues: {
@@ -362,6 +367,7 @@ function ExamResultForm({ item }: { item: school.ExamSubject }) {
     },
   });
   const { submitting } = useSubmitting(form);
+  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
   const clear = useMutation({
     mutationFn: () =>
       asAccount(() => examClient().setExamResult({ examSubjectId: item.id, result: undefined })),

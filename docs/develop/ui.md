@@ -502,10 +502,12 @@ written in a screen.
 
 ## Leaving a page with changes that are not saved
 
-- **A page that saves with a button and stays asks before a change is lost** (「保存していない変更があるよ」), in the same
-  way everywhere: `components/leave-guard.tsx` of each app. It asks while what is in the fields differs from what is
-  saved, so not over a page that was only opened, nor over a change that was taken back or saved. A new password counts,
-  the current one beside it does not: a password manager fills that in unasked.
+- **A page that saves with a button asks before a change is lost** (「保存していない変更があるよ」), one that stays and one
+  that leaves once it is saved, in the same way everywhere: `components/leave-guard.tsx` of each app. It asks while what
+  is in the fields differs from what is saved, so not over a page that was only opened, nor over a change that was taken
+  back or saved. A new password counts, the current one beside it does not: a password manager fills that in unasked.
+- **What was made on the page counts as typed**: a vlog's clip, a picture, the range of a clip. Something new that is
+  untouched asks nothing, however it was filled in to begin with.
 - **A page of several forms asks once**: `UnsavedForms` around them, `useUnsavedForm` in each (the profile with its
   プロフ帳, the AI keys).
 - **What is saved at once asks nothing**: switches, choices, and a list a word or a person is added to by its own button.
@@ -732,7 +734,9 @@ where it stays on a no; what goes with its page before that page is left, and a 
 **Whoever closes an overlay over something unsent is asked, in one place** (`#/lib/unsent`): by Escape, its X, a press
 outside, back, a drag or a link. Unsent are words typed in it, which are found by themselves (not a search, nor a field
 kept as a draft, `data-kept`), and what was chosen or made in it, which it says with `<UnsentChoices changed>`, as in the
-app; `keep` adds a third answer where it can be kept. What the code closes, a cancel button beside the one that saves included, closes unasked.
+app; `<form.UnsentFields />` says it for every field of a form, choices included, on both clients (the editors of a plan,
+a list, a playlist, a term). `keep` adds a third answer where it can be kept. What the code closes, a cancel button
+beside the one that saves included, closes unasked.
 `e2e/unsent-words.spec.ts` checks it.
 `e2e/overlays.spec.ts` checks each way of closing. The lint rule `apps/web/lint/no-hand-rolled-overlay.grit`
 fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none`) and on `role="dialog"` outside

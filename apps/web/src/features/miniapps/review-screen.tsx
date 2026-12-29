@@ -9,6 +9,7 @@ import { Ban } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useHandleOf } from "#/components/identity";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -295,8 +296,10 @@ function Decide({ review }: { review: dev.MiniAppReview }) {
       await queryClient.invalidateQueries({ queryKey: miniAppKeys.queue });
     },
   });
+  const guard = useLeaveGuard(useStore(form.store, (state) => state.values.note.trim() !== ""));
   return (
     <form.AppForm>
+      {guard.question}
       <form.Form className="flex flex-col gap-3">
         <form.AppField name="note" validators={{ onChange: reviewNoteRule }}>
           {(field) => (

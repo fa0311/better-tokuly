@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { Field } from "#/components/text-field";
@@ -73,8 +74,10 @@ export function ComposeThreadScreen({
         COMMUNITY_ANSWERS,
         thread?.state === community.PostState.HIDDEN ? "compose.held" : "compose.posted",
       );
-      router.back();
-      if (thread) router.push(`/g/${c.handle}/t/${thread.shortId}`);
+      guard.leave(() => {
+        router.back();
+        if (thread) router.push(`/g/${c.handle}/t/${thread.shortId}`);
+      });
     },
   });
   const form = useAppForm({
@@ -111,6 +114,8 @@ export function ComposeThreadScreen({
     values.poll,
     Boolean(values.body.trim() || values.stamp || values.poll),
   ]);
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useUnsavedGuard(changed || photos.photos.length > 0);
   const body = useComposerField({
     initial: share,
     completes: { mentions: "handles" },

@@ -7,16 +7,21 @@ import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import badges, { RECHECK_MS } from "../badges";
 import { HistoryScreen } from "../history-screen";
+import { SpendingLimitScreen } from "../limit-screen";
 import links from "../links";
 import { WalletScreen } from "../wallet-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
+  router: { push: jest.fn(), back: jest.fn() },
+}));
 jest.mock("#/lib/realtime", () => ({ realtime: () => ({ onFrame: () => () => {} }) }));
 
 const CYCLE = [10n, 10n, 15n, 15n, 20n, 20n, 50n];
@@ -340,4 +345,11 @@ describe("wallet links", () => {
     expect(screenFor("/wallet/payouts/p1")).toBe("/wallet/payouts/p1");
     expect(screenFor("/wallet/something-new")).toContain("/web?path=");
   });
+});
+
+it("asks before an amount typed for the month's limit is lost", async () => {
+  server();
+  await show(<SpendingLimitScreen />);
+  const amount = await screen.findByTestId("wallet-limit-input");
+  await firstChange(() => fireEvent.changeText(amount, "1234"));
 });

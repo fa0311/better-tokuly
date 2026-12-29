@@ -26,6 +26,7 @@ import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { FullScreenModal } from "#/components/full-screen-modal";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, notRead, Page, Section, Spinner } from "#/components/page";
 import { useNextStep } from "#/features/engagement/next-step";
 import { CameraScreen } from "#/features/media/camera-screen";
@@ -77,6 +78,8 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
     onSubmit: ({ value }) => post(value),
   });
   const { submitting: busy } = useSubmitting(form);
+  // The clip itself is what would be lost.
+  const guard = useUnsavedGuard(clip !== undefined);
   const { audience, circleId } = useStore(form.store, (state) => state.values);
 
   useEffect(
@@ -152,8 +155,10 @@ export function VlogCaptureScreen({ group }: { group?: string }) {
       vlogsChanged(queryClient);
       say(MOMENTS_ANSWERS, "vlog.review.posted", {}, { ...(vlog && next(vlogThings(vlog))) });
       if (map.onMap && !vlog?.where) say(MOMENTS_ANSWERS, "vlog.review.locationFailed");
-      if (router.canGoBack()) router.back();
-      else router.replace("/vlog");
+      guard.leave(() => {
+        if (router.canGoBack()) router.back();
+        else router.replace("/vlog");
+      });
     } catch (error) {
       if (error instanceof AccountChanged || abort.signal.aborted) return;
       say(MOMENTS_ANSWERS, "vlog.review.failed", {}, { detail: errorMessage(error) });

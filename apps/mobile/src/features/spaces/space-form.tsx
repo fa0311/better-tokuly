@@ -318,6 +318,7 @@ export function SpaceFields({
       <View className="gap-1">
         <FormError>{!space && mode === "now" && audioOff ? t("audioOff") : undefined}</FormError>
         <form.AppForm>
+          <form.UnsentFields />
           <form.SubmitButton
             testID="space-form-save"
             size="lg"

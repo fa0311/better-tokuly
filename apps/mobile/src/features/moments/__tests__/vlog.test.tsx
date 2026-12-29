@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { keep, sendOut } from "#/features/media/keep";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { DayVlogs } from "../day";
@@ -21,6 +22,7 @@ import { VlogScreen } from "../vlog/vlog-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
   useLocalSearchParams: () => mockParams,
@@ -421,7 +423,8 @@ describe("the 2-second vlog", () => {
     const calls = serve({ postVlog: () => ({ vlog: vlog("new", { mine: true }) }) });
     await show(<VlogCaptureScreen />);
 
-    await fireEvent.press(await screen.findByTestId("camera-shutter"));
+    const first = await screen.findByTestId("camera-shutter");
+    await firstChange(() => fireEvent.press(first));
     await fireEvent.changeText(await screen.findByTestId("vlog-caption"), "  いま\n駅  ");
     await fireEvent.press(screen.getByTestId("vlog-audience"));
     await fireEvent.press(await screen.findByText("親しいともだち"));

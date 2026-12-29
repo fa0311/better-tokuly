@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { ChangeSheet } from "../change-sheet";
@@ -27,6 +28,7 @@ jest.mock("#/features/session/store", () => ({
 }));
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   Stack: jest.requireActual("#/testing/header").Stack,
   router: { push: jest.fn(), back: jest.fn(), setParams: jest.fn(), dismissTo: jest.fn() },
   useLocalSearchParams: () => mockParams,
@@ -275,7 +277,7 @@ describe("a new term", () => {
     const written = timetableOf({ terms: [] });
     await show(<TermScreen />);
     await screen.findByDisplayValue("08:40");
-    await fireEvent.press(screen.getByTestId("term-weekday-6"));
+    await firstChange(() => fireEvent.press(screen.getByTestId("term-weekday-6")));
     await fireEvent.press(screen.getByTestId("term-save"));
     await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["createTerm"]));
     const request = written[0]?.request as {

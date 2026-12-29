@@ -13,6 +13,7 @@ import {
   spaceTagsRule,
   spaceTitleRule,
 } from "@tokuly/core/spaces/rules";
+import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
 import { Dialog } from "#/components/ui/dialog";
@@ -83,7 +84,9 @@ export function SpaceFields({
   const audioOff = config?.audioEnabled === false;
   const maxTags = config?.maxTags || SPACE_TAGS_MAX;
   const maxDays = config?.maxScheduleDays || 30;
-  const initialStart = planned ? inputsOf(planned, zone) : suggestedStart(Date.now(), zone);
+  const [initialStart] = useState(() =>
+    planned ? inputsOf(planned, zone) : suggestedStart(Date.now(), zone),
+  );
   /** When the room starts by the date and time fields (ms), or none while they say no moment. */
   const momentOf = (date: string, clock: string) => {
     const minute = minuteOf(clock);
@@ -167,6 +170,7 @@ export function SpaceFields({
   return (
     <form.AppForm>
       <form.Form className="flex flex-col gap-5">
+        <form.UnsentFields />
         <form.AppField
           name="title"
           validators={{ onChange: spaceTitleRule(config?.maxTitleLength || undefined) }}

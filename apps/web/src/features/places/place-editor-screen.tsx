@@ -24,6 +24,7 @@ import { PLACE_FIELD_OF_REASON, PLACE_NAME_MAX, placeNameRule } from "@tokuly/co
 import { Crosshair, ImagePlus, LocateFixed, SmilePlus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AudienceField } from "#/components/audience-field";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -150,12 +151,15 @@ function PlaceEditor({
         await queryClient.invalidateQueries({ queryKey: placeKeys.all });
         say(PLACES_ANSWERS, placeId ? "editor.updated" : "editor.created");
         if (place)
-          await navigate({ to: "/places/$placeId", params: { placeId: place.id }, replace: true });
+          await guard.leave(() =>
+            navigate({ to: "/places/$placeId", params: { placeId: place.id }, replace: true }),
+          );
       } catch (error) {
         showRefusal(formApi, error, PLACE_FIELD_OF_REASON, "places");
       }
     },
   });
+  const guard = useLeaveGuard(useStore(editor.store, (state) => !state.isDefaultValue));
   const form = useStore(editor.store, (state) => state.values);
   const picture = usePictureUpload({
     purpose: media.AssetPurpose.PLACE_PHOTO,
@@ -193,6 +197,7 @@ function PlaceEditor({
 
   return (
     <Page title={title} back={placeId ? `/places/${placeId}` : "/places"} wide>
+      {guard.question}
       {unreadable && (
         <p role="alert" className="mb-3 px-1 text-sm font-bold text-danger">
           {t("editor.unreadableSpot")}

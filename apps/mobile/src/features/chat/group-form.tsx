@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
@@ -40,6 +41,7 @@ export function NewGroupFields({
   together = false,
   invited,
   lead,
+  page = false,
   submitLabel,
   onMade,
 }: {
@@ -48,6 +50,8 @@ export function NewGroupFields({
   /** Who is chosen already. */
   invited?: common.UserSummary[];
   lead?: string;
+  /** It is a page of its own, which asks before it is left; a sheet asks by itself. */
+  page?: boolean;
   submitLabel: string;
   onMade(conversationId: string): void;
 }) {
@@ -76,13 +80,15 @@ export function NewGroupFields({
     onSubmit: async ({ value, formApi }) => {
       try {
         const made = await asAccount(() => calls.make(createGroupRequest(value, icon?.assetId)));
-        if (made) onMade(made.id);
+        if (made) guard.leave(() => onMade(made.id));
       } catch (error) {
         showRefusal(formApi, error, GROUP_FIELD_OF_REASON, "chat");
       }
     },
   });
   const { submitting } = useSubmitting(form);
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useUnsavedGuard(page && (changed || icon !== undefined));
   const { emoji, members, asksFirst } = useStore(form.store, ({ values }) => values);
   const membersCanInvite = membersCanInviteWords(asksFirst);
   const shown = upload.sending ?? icon?.uri;

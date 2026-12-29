@@ -3,12 +3,16 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { chat, create } from "@tokuly/api";
 import { router } from "expo-router";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AiSettingsScreen } from "../ai-settings-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() }, usePreventRemove: jest.fn() }));
+jest.mock("expo-router", () => ({
+  router: { push: jest.fn() },
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
+}));
 jest.mock("#/features/session/account", () => ({
   ...jest.requireActual<object>("#/features/session/account"),
   currentAccount: () => ({ sessionId: "main", userId: "u1", api: {} }),
@@ -128,7 +132,8 @@ it("always says who receives the text, whatever is chosen", async () => {
 
 it("keeps an own key out of sight: the field empties and the last four characters are shown", async () => {
   await show();
-  await write("own-key-ANTHROPIC", " sk-test-abcd ");
+  await screen.findByTestId("own-key-ANTHROPIC");
+  await firstChange(() => write("own-key-ANTHROPIC", " sk-test-abcd "));
   expect(screen.getByTestId("own-key-ANTHROPIC").props.secureTextEntry).toBe(true);
   await press("own-key-ANTHROPIC-save");
   await screen.findByText(/abcd/);

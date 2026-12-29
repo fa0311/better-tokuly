@@ -1,4 +1,5 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { notes, toMillis } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
@@ -18,6 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { KeyboardAvoidingView } from "#/components/keyboard";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { LoadFailed, Spinner } from "#/components/page";
 import { Reveal } from "#/components/reveal";
@@ -53,8 +55,12 @@ export function HighlightEditorScreen({
   const [picked, setPicked] = useState<string[] | undefined>(
     highlightId ? undefined : storyId ? [storyId] : [],
   );
-  if (picked === undefined && current.data)
-    setPicked(current.data.stories.map((story) => story.id));
+  const [opened, setOpened] = useState(picked);
+  if (picked === undefined && current.data) {
+    const ids = current.data.stories.map((story) => story.id);
+    setPicked(ids);
+    setOpened(ids);
+  }
   const selected = picked ?? [];
 
   const pages = archive.data?.pages;
@@ -80,13 +86,15 @@ export function HighlightEditorScreen({
         if (!done) return;
         await rereadHighlights(queryClient);
         say(STORIES_ANSWERS, highlightId ? "highlights.saved" : "highlights.created");
-        router.back();
+        guard.leave(() => router.back());
       } catch (error) {
         showRefusal(formApi, error, HIGHLIGHT_FIELD_OF_REASON, "stories");
       }
     },
   });
   const { submitting } = useSubmitting(form);
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useUnsavedGuard(changed || selected.join() !== (opened ?? []).join());
 
   const toggle = (id: string) => {
     if (selected.includes(id)) setPicked(selected.filter((other) => other !== id));

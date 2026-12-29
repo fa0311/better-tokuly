@@ -37,6 +37,7 @@ import { confirm } from "#/components/confirm";
 import { reasonOf, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { Field, FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -98,18 +99,21 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
           say(SCHOOL_ANSWERS, "terms.removedEntries", { count: answer.removedEntryCount });
         refreshSchool(queryClient, "timetable");
         // A new term is the one on the screen it was made from.
-        if (term) router.back();
-        else
-          router.dismissTo({
-            pathname: "/school/timetable",
-            params: { term: answer.term?.id ?? "" },
-          });
+        guard.leave(() => {
+          if (term) router.back();
+          else
+            router.dismissTo({
+              pathname: "/school/timetable",
+              params: { term: answer.term?.id ?? "" },
+            });
+        });
       } catch (error) {
         showRefusal(formApi, error, TERM_FIELD_OF_REASON, NS);
       }
     },
   });
   const { submitting } = useSubmitting(form);
+  const guard = useUnsavedGuard(useStore(form.store, (state) => !state.isDefaultValue));
   const draft = useStore(form.store, (state) => state.values);
   const periods = draftPeriods(draft, presets.data);
   const setPeriods = (next: PeriodDraft[]) => {
@@ -123,7 +127,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
       if (!answer) return;
       say(SCHOOL_ANSWERS, "terms.deleted");
       refreshSchool(queryClient, "timetable");
-      router.back();
+      guard.leave(() => router.back());
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });

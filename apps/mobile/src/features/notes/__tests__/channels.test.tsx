@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useCreate } from "#/features/create/store";
 import { api } from "#/lib/api";
+import { firstChange } from "#/testing/leaving";
 // The app sets its strings up at start; these screens alone load nothing that does.
 import "#/lib/i18n";
 
@@ -17,6 +18,7 @@ import { ChannelScreen, ChannelsScreen, NewChannelScreen } from "../channels-scr
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   Stack: jest.requireActual("#/testing/header").Stack,
   useFocusEffect: (run: () => void) => jest.requireActual("react").useEffect(run, [run]),
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
@@ -113,7 +115,7 @@ describe("note channels", () => {
   it("makes a channel with a colour, and opens it", async () => {
     const written = channelsOf();
     await show(<NewChannelScreen />);
-    await fireEvent.changeText(screen.getByTestId("channel-name"), "写真部");
+    await firstChange(() => fireEvent.changeText(screen.getByTestId("channel-name"), "写真部"));
     await fireEvent.press(screen.getByTestId("channel-color-2ec4b6"));
     await fireEvent.press(screen.getByTestId("channel-create"));
     await waitFor(() =>

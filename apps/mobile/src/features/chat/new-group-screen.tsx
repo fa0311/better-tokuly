@@ -20,6 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as v from "valibot";
 import { showRefusal, useAppForm, useFieldError, useFieldPlace } from "#/components/form";
 import { KeyboardAvoidingView } from "#/components/keyboard";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { usePeoplePicker } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
 import { FieldRow } from "#/components/text-field";
@@ -54,7 +55,7 @@ export function NewGroupScreen() {
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="new-group-screen">
       <KeyboardAvoidingView className="flex-1 pt-3">
-        <NewGroupFields submitLabel={t("group.create")} onMade={goToMade} />
+        <NewGroupFields page submitLabel={t("group.create")} onMade={goToMade} />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -110,7 +111,7 @@ export function NewHiddenGroupScreen({ kind }: { kind: "anonymous" | "secret" })
         if (!answer?.conversation) return;
         putConversation(queryClient, answer.conversation);
         const { id } = answer.conversation;
-        goToMade(id);
+        guard.leave(() => goToMade(id));
         const name = secret && v.parse(secretGroupNameRule, value.name);
         // The group is there: that it has no name yet is said beside it.
         if (name)
@@ -122,6 +123,8 @@ export function NewHiddenGroupScreen({ kind }: { kind: "anonymous" | "secret" })
       }
     },
   });
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useUnsavedGuard(changed || icon !== null);
   const members = useStore(form.store, (state) => state.values.members);
   const people = usePeoplePicker({
     testID: "pick",
