@@ -7,6 +7,7 @@ export const MINIAPPS_ANSWERS = answers("miniapps", {
   "wallet:appPayment.paid": "done",
   "share.done": "done",
   "menu.revoked": "done",
+  mismatch: "failed",
   ...onlyOn("web", "the staff's pages are the web's", {
     "review.approved": "done",
     "review.rejected": "done",

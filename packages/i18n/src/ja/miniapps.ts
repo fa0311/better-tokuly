@@ -15,6 +15,7 @@ export default {
     revoked: "許可を取り消したよ",
     report: "通報する",
   },
+  mismatch: "このミニアプリは、ちがうバージョンのTokuly向けだから、つながらないよ",
   consent: {
     title: "「{{name}}」に許可する？",
     lead: "Tokulyの外の人がつくったアプリだよ。許可するのは、このアプリにだけ・ここに書いてあることだけ。",

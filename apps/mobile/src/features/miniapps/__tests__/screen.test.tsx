@@ -214,6 +214,32 @@ describe("MiniAppScreen", () => {
     expect(mayStart({ url: "tokuly://wallet", isTopFrame: true })).toBe(false);
   });
 
+  it("says once that a mini app of another version cannot connect, and leaves its page as it is", async () => {
+    signIn();
+    await open();
+    const onMessage = mockWeb.props.onMessage as (event: unknown) => void;
+    const hello = (id: string) => ({
+      jsonrpc: "2.0",
+      id,
+      method: "tokuly/hello",
+      params: { protocol: 1 },
+    });
+    await act(async () => {
+      for (const id of ["1", "2"])
+        onMessage({
+          nativeEvent: { url: `${ORIGIN}/`, isTopFrame: true, data: JSON.stringify(hello(id)) },
+        });
+    });
+    expect(answers().map(({ error }) => error?.code)).toEqual([
+      "PROTOCOL_MISMATCH",
+      "PROTOCOL_MISMATCH",
+    ]);
+    expect(jest.mocked(said).mock.calls.map(([words]) => words)).toEqual([
+      "このミニアプリは、ちがうバージョンのTokuly向けだから、つながらないよ",
+    ]);
+    expect(screen.getByTestId("mini-app-view")).toBeOnTheScreen();
+  });
+
   it("uses the JS shim in the iOS 26 development E2E build", async () => {
     const previous = process.env.EXPO_PUBLIC_E2E_NATIVE_GEO_DENY;
     process.env.EXPO_PUBLIC_E2E_NATIVE_GEO_DENY = "1";
