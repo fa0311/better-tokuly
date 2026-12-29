@@ -1,4 +1,5 @@
 import type { feed } from "@tokuly/api";
+import { recapDays } from "@tokuly/core/feed";
 import { formatNumber } from "@tokuly/core/format";
 import type { Ref } from "react";
 // `Text` is the drawing's own text element: nothing of React Native's is in a picture.
@@ -74,7 +75,7 @@ export function RecapPicture({
   const { colors } = useTheme();
   const outline = { stroke: INK, strokeWidth: 8 };
   const title = wrap(recap.title, 68, 780, 2);
-  const range = `${recap.startDate.replaceAll("-", "/")} – ${recap.endDate.replaceAll("-", "/")}`;
+  const range = recapDays(recap, i18n.language);
   const rangeTop = 250 + title.length * 84 + 4;
   const tilesTop = rangeTop + 80;
   const tiles = [
