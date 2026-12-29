@@ -81,6 +81,9 @@ image_url="$(jq -r '.asset.image.url // .asset.url' <<<"$asset")"
 case "$image_url" in "$ORIGIN"/media/*) ;; *) fail "the processed image is not served under $ORIGIN/media: $image_url" ;; esac
 curl -fsS -o "$WORK/processed" "$image_url" || fail "the processed image could not be fetched: $image_url"
 [ -s "$WORK/processed" ] || fail "the processed image is empty"
+# A file that is gone is 404, whatever the store itself answers (infra/caddy/Caddyfile).
+missing="$(curl -sS -o /dev/null -w '%{http_code}' "${image_url%/*}/not-there")"
+[ "$missing" = 404 ] || fail "a file that is not there answers HTTP $missing under $ORIGIN/media, not 404"
 
 step "Map tiles, fonts and icons"
 curl -fsS -o "$WORK/tile" "$ORIGIN/tiles/world/0/0/0.mvt" && [ -s "$WORK/tile" ] || fail "the world tile 0/0/0 is missing"
