@@ -78,6 +78,7 @@ function LevelCard() {
             role="img"
             aria-label={t("level.label", { level: level.level })}
           >
+            {/* Drawn by hand: the level on its medal. */}
             <span className="text-center leading-none">
               <span className="block text-[11px] font-black">Lv.</span>
               <span className="block text-4xl font-black tabular-nums" data-testid="quest-level">

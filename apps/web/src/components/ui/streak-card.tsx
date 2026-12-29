@@ -67,6 +67,7 @@ export function StreakCard({
           </p>
           {ends && <p className={cn("text-xs font-bold", !soon && "text-ink-soft")}>{ends}</p>}
         </div>
+        {/* Drawn by hand: the days, what the card is about. */}
         <p className="shrink-0 text-right leading-none">
           <span className="text-3xl font-black tabular-nums">
             <span aria-hidden className={cn(look === "none" && "opacity-40 grayscale")}>

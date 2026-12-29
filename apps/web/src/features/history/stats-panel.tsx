@@ -59,6 +59,7 @@ export function StatsPanel({
         <Nothing of="historyStats" />
       ) : (
         <div className="flex flex-col gap-5">
+          {/* Drawn by hand: how far they went, a card in its colour over the tiles. */}
           <section
             className="sticker rounded-card bg-brand p-5 text-on-brand"
             aria-label={t("stats.distance")}

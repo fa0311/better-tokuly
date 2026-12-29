@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
@@ -59,30 +60,20 @@ export function SubmissionsScreen() {
         </div>
       )}
       {limits && (
-        <div className="mb-4 grid grid-cols-2 gap-2 text-center">
-          <div className="rounded-2xl bg-surface px-3 py-3">
-            <p className="text-2xl font-black">{limits.approvedCount}</p>
-            <p className="text-xs font-bold text-ink-soft">{t("submissions.inCatalog")}</p>
-          </div>
-          <div className="rounded-2xl bg-surface px-3 py-3">
-            {limits.trusted ? (
-              <>
-                <p className="grid h-8 place-items-center text-success">
-                  <BadgeCheck className="size-7" />
-                </p>
-                <p className="text-xs font-bold text-ink-soft">{t("submissions.trusted")}</p>
-              </>
-            ) : (
-              <>
-                <p className="text-2xl font-black">
-                  {limits.pendingCount}
-                  <span className="text-sm text-ink-faint"> / {limits.maxPending}</span>
-                </p>
-                <p className="text-xs font-bold text-ink-soft">{t("submissions.waiting")}</p>
-              </>
-            )}
-          </div>
-        </div>
+        <StatTiles className="mb-4">
+          <StatTile label={t("submissions.inCatalog")} value={limits.approvedCount} />
+          {limits.trusted ? (
+            <StatTile
+              label={t("submissions.trusted")}
+              value={<BadgeCheck className="size-7 text-success" />}
+            />
+          ) : (
+            <StatTile
+              label={t("submissions.waiting")}
+              value={`${limits.pendingCount} / ${limits.maxPending}`}
+            />
+          )}
+        </StatTiles>
       )}
       <ChoiceChips<Filter>
         label={t("common:choose.show")}
