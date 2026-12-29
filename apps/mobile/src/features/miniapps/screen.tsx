@@ -221,6 +221,8 @@ function Host({
   const [cleared, setCleared] = useState(false);
   const [left, setLeft] = useState(false);
   const [reloads, setReloads] = useState(0);
+  /** The load whose mini app was said to be of another version. */
+  const toldOf = useRef(-1);
   const [menu, setMenu] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
@@ -364,6 +366,11 @@ function Host({
     if ("error" in read) {
       const { id, error } = read;
       web.current?.injectJavaScript(replyScript(refuse(id, error.code, error.message), origin));
+      // Its page shows whatever it makes of the refusal: Tokuly says once what is wrong.
+      if (error.code === "PROTOCOL_MISMATCH" && toldOf.current !== reloads) {
+        toldOf.current = reloads;
+        say(MINIAPPS_ANSWERS, "mismatch");
+      }
       return;
     }
     const asked = calls.asked(read.id, read.call);

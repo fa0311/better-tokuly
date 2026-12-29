@@ -15,6 +15,7 @@ export default {
     revoked: "Permissions withdrawn",
     report: "Report",
   },
+  mismatch: "This mini app is made for another version of Tokuly, so it can't connect",
   consent: {
     title: 'Allow "{{name}}"?',
     lead: "Somebody outside Tokuly made this app. You allow this app only, and only what is listed here.",

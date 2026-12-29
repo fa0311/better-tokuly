@@ -1,8 +1,16 @@
-import { type Call, type Id, type Response, readRequest, refuse } from "@tokuly/miniapp/protocol";
+import {
+  type Call,
+  type ErrorCode,
+  type Id,
+  type Response,
+  readRequest,
+  refuse,
+} from "@tokuly/miniapp/protocol";
 
 /**
  * The host's end of the bridge on the web: what the mini app in `frame` asks
- * for, and the way back to it.
+ * for, and the way back to it. A request that breaks a rule is refused here;
+ * `onRefused` hears for which reason.
  *
  * The frame is sandboxed without `allow-same-origin`, so its documents have
  * an opaque origin ("null") and cannot reach this page, its storage or its
@@ -13,14 +21,17 @@ import { type Call, type Id, type Response, readRequest, refuse } from "@tokuly/
 export function listenToFrame(
   frame: HTMLIFrameElement,
   onCall: (id: Id, call: Call) => void,
+  onRefused: (code: ErrorCode) => void,
 ): () => void {
   const listener = (event: MessageEvent) => {
     if (event.source === null || event.source !== frame.contentWindow) return;
     if (event.origin !== "null") return;
     const read = readRequest(event.data);
     if (!read) return;
-    if ("error" in read) reply(frame, refuse(read.id, read.error.code, read.error.message));
-    else onCall(read.id, read.call);
+    if ("error" in read) {
+      reply(frame, refuse(read.id, read.error.code, read.error.message));
+      onRefused(read.error.code);
+    } else onCall(read.id, read.call);
   };
   window.addEventListener("message", listener);
   return () => window.removeEventListener("message", listener);
