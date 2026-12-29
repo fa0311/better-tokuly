@@ -229,8 +229,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
               return (
                 <Row
                   key={visit.id}
-                  onPress={() => router.push(lookbackDay(zonedDate(arrived.getTime(), zone)))}
-                  leads
+                  link={lookbackDay(zonedDate(arrived.getTime(), zone))}
                   leading={<Text>{visit.checkIn ? "✅" : "👣"}</Text>}
                   title={formatDate(i18n.language, arrived, "dayWeekdayTime", zone)}
                   trailing={
