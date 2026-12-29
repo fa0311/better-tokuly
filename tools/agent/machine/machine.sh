@@ -192,7 +192,7 @@ job() { # kind: sets JOB_MB, JOB_ONE and JOB_MANY
     metro) JOB_MB=1200 JOB_ONE="a Metro" JOB_MANY=Metros ;;
     vite) JOB_MB=1000 JOB_ONE="a development web server" JOB_MANY="development web servers" ;;
     web-build) JOB_MB=2400 JOB_ONE="a web build" JOB_MANY="web builds" ;;
-    android-build) JOB_MB=8000 JOB_ONE="an Android build" JOB_MANY="Android builds" ;;
+    android-build) JOB_MB=9400 JOB_ONE="an Android build" JOB_MANY="Android builds" ;;
     app-tests) JOB_MB=6500 JOB_ONE="a run of the app's tests" JOB_MANY="runs of the app's tests" ;;
     browser-tests) JOB_MB=3500 JOB_ONE="a browser test run" JOB_MANY="browser test runs" ;;
     rust-build) JOB_MB=2500 JOB_ONE="a Rust build" JOB_MANY="Rust builds" ;;

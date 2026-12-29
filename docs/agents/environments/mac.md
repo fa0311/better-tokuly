@@ -163,7 +163,7 @@ compressed or in swap, two thirds of an idle emulator):
 | | GB |
 |---|---|
 | An emulator, after an hour of use (4.4 after its start) | 6.3 |
-| An Android build: Gradle 2 to 4, Kotlin's daemon 0.6 to 3, the app's bundle 3.5, compilers 1.7 | 8 |
+| An Android release build: the app's bundle 6.3, Gradle with Kotlin's daemon 2 to 7, compilers 1.2 | 9.4 |
 | A run of the app's tests | 6.5 |
 | A browser test run with two workers | 3.5 |
 | A Rust build, without the generated API crate | 2.5 |
@@ -174,8 +174,8 @@ compressed or in swap, two thirds of an idle emulator):
 So beside the shared web and Metro there fit:
 
 - **three emulators** with a Metro each, and a web build **or** a browser test run;
-- **two emulators**, and the app's tests with a browser test run, or an Android build with a web build;
-- **one emulator**, and an Android build, the app's tests and a browser test run together.
+- **two emulators** with a Metro each, and the app's tests with a browser test run, **or** an Android build;
+- **one emulator** with a Metro, and an Android build with the app's tests and a web build.
 
 - Who waits stands in one line, so a big job is not passed by small ones. While somebody waits, an emulator nobody holds
   stops at once instead of after twenty minutes, and `android.sh use` takes one that runs instead of starting another.
