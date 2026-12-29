@@ -1,6 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
+import {
+  answerHangout,
+  forgetHangout,
+  isTogetherKind,
+  spacesKeys,
+  startOf,
+  type TogetherKindId,
+} from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +20,7 @@ import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
+import { startTogether } from "#/features/create/store";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -27,12 +35,10 @@ import {
   useSpacesConfig,
   useUpcomingSpaces,
 } from "./data";
-import { FriendsInRoomsStrip } from "./friends-in-rooms";
-import { HangoutForm } from "./hangout-form";
 import { MySpaceActions } from "./my-space-actions";
 import { HangoutCard, SpaceCard } from "./parts";
 import { ReminderButton } from "./reminder-button";
-import { SpaceForm } from "./space-form";
+import { TogetherList } from "./together";
 
 const TABS = ["discover", "hangouts", "mine"] as const;
 type Tab = (typeof TABS)[number];
@@ -96,27 +102,37 @@ function Filter({
 
 /**
  * `/spaces`: who is talking now (friends first) and what is coming, the viewer's hangouts, and
- * their own rooms. `tab` and `tag` are the link's.
+ * their own rooms. `tab`, `tag` and `kind` are the link's.
  */
-export function BrowseSpacesScreen({ tab: asked, tag = "" }: { tab?: string; tag?: string }) {
+export function BrowseSpacesScreen({
+  tab: asked,
+  tag = "",
+  kind: linkedKind,
+}: {
+  tab?: string;
+  tag?: string;
+  kind?: string;
+}) {
   const { t } = useTranslation("spaces");
   const [tab, setTab] = useState<Tab>(TABS.find((known) => known === asked) ?? "discover");
-  const [creating, setCreating] = useState<"now" | "later" | null>(null);
-  const [hangingOut, setHangingOut] = useState(false);
+  const [kind, setKind] = useState(isTogetherKind(linkedKind) ? linkedKind : undefined);
   const audioOff = useSpacesConfig().data?.audioEnabled === false;
   const invitations = useHangouts().data?.invitations.length ?? 0;
   return (
     <View className="flex-1 bg-bg" testID="spaces-browse">
       {tab === "discover" ? (
-        <NewButton testID="spaces-create" disabled={audioOff} onPress={() => setCreating("now")}>
-          {t("create")}
+        <NewButton testID="spaces-create" onPress={() => startTogether({ kind: startOf(kind) })}>
+          {t("start.action")}
         </NewButton>
       ) : tab === "hangouts" ? (
-        <NewButton testID="hangouts-create" onPress={() => setHangingOut(true)}>
+        <NewButton testID="hangouts-create" onPress={() => startTogether({ kind: "hangout" })}>
           {t("hangouts.create")}
         </NewButton>
       ) : (
-        <NewButton testID="spaces-schedule" onPress={() => setCreating("later")}>
+        <NewButton
+          testID="spaces-schedule"
+          onPress={() => startTogether({ kind: "room", later: true })}
+        >
           {t("mine.schedule")}
         </NewButton>
       )}
@@ -135,43 +151,46 @@ export function BrowseSpacesScreen({ tab: asked, tag = "" }: { tab?: string; tag
       <TabPages values={TABS} value={tab} onChange={setTab}>
         {(page) =>
           page === "discover" ? (
-            <Discover linkedTag={tag} audioOff={audioOff} onCreate={() => setCreating("now")} />
+            <Discover
+              linkedTag={tag}
+              audioOff={audioOff}
+              kind={kind}
+              onKind={setKind}
+              onCreate={() => startTogether({ kind: "room" })}
+            />
           ) : page === "hangouts" ? (
             <Hangouts />
           ) : (
-            <Mine onSchedule={() => setCreating("later")} />
+            <Mine onSchedule={() => startTogether({ kind: "room", later: true })} />
           )
         }
       </TabPages>
-      <SpaceForm
-        visible={creating !== null}
-        schedule={creating === "later"}
-        onClose={() => setCreating(null)}
-      />
-      <HangoutForm visible={hangingOut} onClose={() => setHangingOut(false)} />
     </View>
   );
 }
 
 function Discover({
   linkedTag,
+  kind,
+  onKind,
   audioOff,
   onCreate,
 }: {
   linkedTag: string;
+  kind: TogetherKindId | undefined;
+  onKind(kind: TogetherKindId | undefined): void;
   audioOff: boolean;
   onCreate(): void;
 }) {
   const { t } = useTranslation("spaces");
+  const queryClient = useQueryClient();
   const [tag, setTag] = useState(linkedTag);
   const [language, setLanguage] = useState<(typeof LANGUAGES)[number]>("");
   const [remindersOnly, setRemindersOnly] = useState(false);
-  const friends = useLiveSpaces(spaces.LiveScope.FRIENDS);
   const trending = useLiveSpaces(spaces.LiveScope.PUBLIC, tag, language);
   const upcoming = useUpcomingSpaces(tag, language, remindersOnly);
   // Unread is quiet: the tags only narrow the rooms, which are all listed without them.
   const tags = usePopularTags(language);
-  const friendRooms = friends.data?.pages.flatMap((page) => page.spaces) ?? [];
   const publicRooms = trending.data?.pages.flatMap((page) => page.spaces) ?? [];
   const planned = upcoming.data?.pages.flatMap((page) => page.spaces) ?? [];
   const popular = tags.data?.map((entry) => entry.tag) ?? [];
@@ -185,7 +204,7 @@ function Discover({
         <PullRefreshControl
           refresh={async () => {
             await Promise.all([
-              friends.refetch(),
+              queryClient.refetchQueries({ queryKey: spacesKeys.together }),
               trending.refetch(),
               upcoming.refetch(),
               tags.refetch(),
@@ -199,17 +218,7 @@ function Discover({
           {t("audioOff")}
         </Text>
       )}
-      <FriendsInRoomsStrip />
-      <Shelf
-        title={t("discover.friends")}
-        testID="spaces-friends"
-        empty={friends.isError ? <NotRead query={friends} compact /> : undefined}
-        more={<LoadMore button query={friends} />}
-      >
-        {friendRooms.map((space) => (
-          <SpaceCard key={space.id} space={space} />
-        ))}
-      </Shelf>
+      <TogetherList kind={kind} onKind={onKind} />
       <Shelf
         title={t("discover.trending")}
         testID="spaces-trending"

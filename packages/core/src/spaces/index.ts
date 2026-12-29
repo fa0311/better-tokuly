@@ -27,6 +27,13 @@ export {
 } from "./exit";
 export { spacesKeys } from "./keys";
 export {
+  isTogetherKind,
+  START_IDS,
+  type StartKind,
+  startOf,
+  type TogetherKindId,
+} from "./kinds";
+export {
   insideOf,
   isModerator,
   mergeHangout,
@@ -41,4 +48,13 @@ export {
   withPresence,
 } from "./model";
 export { type HangoutBoard, type ParticipantPage, type SpacePage, spacesQueries } from "./queries";
-export { type FriendInRoom, friendsInRooms, placesWithout } from "./together";
+export {
+  type FriendInRoom,
+  friendsInRooms,
+  placesWithout,
+  TOGETHER_EVERY_MS,
+  TOGETHER_KINDS,
+  type TogetherEntry,
+  togetherChips,
+  togetherEntries,
+} from "./together";

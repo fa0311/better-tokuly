@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import { friendsInRooms, spacesQueries } from "@tokuly/core/spaces";
+import { friendsInRooms, spacesQueries, TOGETHER_EVERY_MS } from "@tokuly/core/spaces";
 import { api } from "#/lib/api";
 
 export const spaceClient = () => api().service(spaces.SpaceService);
@@ -30,6 +30,15 @@ export function useMySpaces() {
 
 export function usePopularTags(language = "") {
   return useQuery(spacesQueries.tags(spaceClient, language));
+}
+
+/** Every place somebody the person knows is in right now: asked when a screen comes to show it, and again while it does. */
+export function useTogether() {
+  return useQuery({
+    ...spacesQueries.together(spaceClient),
+    refetchOnMount: "always",
+    refetchInterval: TOGETHER_EVERY_MS,
+  });
 }
 
 /** Friends who are inside a room or hangout the caller could enter right now. */

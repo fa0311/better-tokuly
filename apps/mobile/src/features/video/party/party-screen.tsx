@@ -10,6 +10,7 @@ import { Button } from "#/components/button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { InviteLanding } from "#/features/invites/landing";
 import { useSessionStore } from "#/features/session/store";
+import { useJoinAsked } from "#/lib/join-asked";
 import { useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
 import { alertError } from "../data";
@@ -72,6 +73,7 @@ export function PartyScreen({ code }: { code: string }) {
   };
 
   const current = session ?? existing.data ?? undefined;
+  useJoinAsked(partyId, open && !existing.isPending && !current, () => void join());
   if (current?.party && current.self)
     return (
       <PartyRoomView

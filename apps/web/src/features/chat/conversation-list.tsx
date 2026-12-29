@@ -35,7 +35,6 @@ import { Scroller } from "#/components/ui/scroller";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
-import { FreeRow } from "#/features/plans";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -50,6 +49,7 @@ import { ListSearch } from "./list-search";
 import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { NewChatDialog } from "./new-chat-dialog";
+import { NowRow } from "./now-row";
 import { matchesQuery, useTitleOf, useWho } from "./people";
 import { previewText } from "./preview";
 import { useCalled } from "./secret/held";
@@ -133,8 +133,8 @@ export function ConversationList({
         className="min-h-0 flex-1 px-2 pb-32 md:pb-4"
         data-testid="conversation-list"
       >
-        {/* Who is free right now: "あそぼ！" starts right where the conversations are. */}
-        {filter === "inbox" && !searching && <FreeRow className="px-2 pb-3" />}
+        {/* Who is together or free right now, right where the conversations are. */}
+        {filter === "inbox" && !searching && <NowRow className="px-2 pb-3" />}
         {notRead(list) ? (
           <NotRead query={list} loading={<ConversationsSkeleton />} />
         ) : shown.length > 0 ? (

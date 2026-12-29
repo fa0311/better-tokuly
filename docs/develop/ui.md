@@ -152,6 +152,15 @@ channel and a community.
   have by its nature says so (`only`), and tests hold each client to all the others. In the app a setting is a
   screen of the app, never the web's page; the web-only pages of [`product.md`](../product.md#web-only) carry
   the mark of what leaves the app. What waits for its reader in a page is said on its row and on its group.
+- **Being together right now is one list, one card and one form**, whatever the kind of place (a room, a hangout, a
+  study room, a watch party, a group's call). ルーム lists what is open with somebody the person knows inside, one card
+  for every kind (what it is, who is in it, one button to join), with the kinds as chips; the conversations have the
+  same kinds as chips over them, and a chip leads to its cards. "はじめる" opens one form that asks what to do first
+  (話す, たまる, 勉強する, 見る) and then what that kind needs; every entry that starts one kind opens it with that kind
+  chosen (`startTogether` of `features/create`). A group's call is started in the group, with one press. A new kind
+  joins both lists (`TogetherSource` on the server, `TOGETHER_KINDS` and `START_IDS` of `@tokuly/core/spaces/kinds`)
+  and gets no strip, card or start dialog of its own. The timer, the stage and the player stay inside each room, and
+  each kind keeps its page for finding new ones.
 - **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header. This is
   about destinations, not about what a person does with a thing (below).
 - **What has a name is found by it.** The search finds every area, sub-page and setting by its name and by the

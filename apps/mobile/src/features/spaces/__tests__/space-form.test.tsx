@@ -7,7 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
-import { SpaceForm } from "../space-form";
+import { SpaceFields } from "../space-form";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
@@ -33,7 +33,7 @@ interface Sent {
   scheduledAt?: object;
 }
 
-/** The sheet over a server that answers the call of `mode` as `made` does; what it was sent. */
+/** The form over a server that answers the call of `mode` as `made` does; what it was sent. */
 async function show(mode: "now" | "later", made: () => object) {
   const sent: Sent[] = [];
   const service = {
@@ -55,7 +55,7 @@ async function show(mode: "now" | "later", made: () => object) {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <SpaceForm visible schedule={mode === "later"} onClose={() => {}} />
+        <SpaceFields schedule={mode === "later"} onDone={() => {}} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );

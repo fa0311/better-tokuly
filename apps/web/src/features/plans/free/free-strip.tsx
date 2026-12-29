@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { plans } from "@tokuly/api";
 import { freeBadge, freeExpiry, hasFreeEnded, isFreeRunning } from "@tokuly/core/plans";
 import { Check, ChevronRight, Plus } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
@@ -79,16 +79,30 @@ function useFreeNow() {
  * The strip where it is a guest (the chat list, the map's friend list): one row of one height,
  * whatever it holds and while it is read, so the list under it never waits and never moves. While
  * nobody is free it is the way to say so oneself; else pills that scroll sideways, the person's own
- * first, each friend's with its "あそぼ！". The app's `FreeRow` is the same.
+ * first, then what its host has to say about now (`children`), then each friend's with its
+ * "あそぼ！". The app's `FreeRow` is the same.
  */
-export function FreeRow({ className }: { className?: string }) {
+export function FreeRow({
+  className,
+  label,
+  children,
+}: {
+  className?: string;
+  /** What the row is, where it holds more than who is free. */
+  label?: string;
+  children?: ReactNode;
+}) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("plans");
   // Unread is quiet: the row then offers to say ひま oneself, as it does while nobody is free.
   const { now, statuses, mine, say, open, asobo, sheets } = useFreeNow();
-  const quiet = !mine && statuses.length === 0;
+  const quiet = !mine && statuses.length === 0 && !children;
   return (
-    <section aria-label={t("free.strip.title")} className={className} data-testid="free-row">
+    <section
+      aria-label={label ?? t("free.strip.title")}
+      className={className}
+      data-testid="free-row"
+    >
       <div className="scrollbar-none -mx-4 flex h-14 items-start gap-2 overflow-x-auto px-4">
         {mine ? (
           <Link
@@ -128,6 +142,7 @@ export function FreeRow({ className }: { className?: string }) {
             )}
           </button>
         )}
+        {children}
         {statuses.map((status) => (
           <div
             key={status.user?.id}

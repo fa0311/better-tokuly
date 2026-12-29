@@ -8,7 +8,7 @@ import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import links from "../links";
-import { NewRoomScreen } from "../new-room-screen";
+import { NewRoomFields } from "../new-room";
 import { RoomScreen } from "../room-screen";
 import { RoomsScreen } from "../rooms-screen";
 
@@ -165,12 +165,12 @@ it("says a room that is gone is gone", async () => {
 
 it("opens a room with a title and goes into it", async () => {
   const sent = signIn(roomOf());
-  await show(<NewRoomScreen />);
+  await show(<NewRoomFields onDone={jest.fn()} />);
   await fireEvent.changeText(screen.getByTestId("room-title"), "テスト前もくもく会");
   await act(async () => {
     await fireEvent.press(screen.getByTestId("room-create"));
   });
   await waitFor(() => expect(sent.create).toHaveLength(1));
   expect(sent.create?.[0]).toMatchObject({ title: "テスト前もくもく会", memberCap: 0 });
-  expect(router.replace).toHaveBeenCalledWith("/school/room?roomId=r1");
+  expect(router.push).toHaveBeenCalledWith("/school/room?roomId=r1");
 });

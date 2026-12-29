@@ -43,13 +43,14 @@ import { ReportDialog } from "#/features/engagement";
 import { InviteSheet } from "#/features/invites";
 import { roomInviteClient } from "#/features/invites/client";
 import { cn } from "#/lib/cn";
+import { useJoinAsked } from "#/lib/join-asked";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { roomClient, toastError } from "./api";
 import { Block, SchoolPage, SubjectPill, useNow } from "./parts";
-import { RoomDialog } from "./rooms-screen";
+import { RoomDialog } from "./room-form";
 import { setActiveSession, useActiveSession } from "./session-store";
 import { SubjectSelect } from "./subject-select";
 import { studiedSecondsAt, syncClock, timerAt } from "./timer";
@@ -162,6 +163,7 @@ export function RoomScreen({ roomId }: { roomId: string }) {
     },
     onError: toastError,
   });
+  useJoinAsked(roomId, room !== undefined && !room?.joined, () => join.mutate());
   const leave = useMutation({
     mutationFn: () => roomClient().leaveStudyRoom({}),
     onSuccess: (response) => {

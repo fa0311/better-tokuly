@@ -16,6 +16,7 @@ import { UserFace, UserName } from "#/components/identity";
 import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
+import { startTogether } from "#/features/create/store";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { timerAt } from "./clock";
@@ -31,7 +32,7 @@ export function RoomsScreen() {
   const mine = useRooms(school.RoomScope.MINE);
   const rooms = useRooms(tab === "friends" ? school.RoomScope.FRIENDS : school.RoomScope.PUBLIC);
   const others = otherRooms(rooms.data, mine.data);
-  const create = () => router.push("/school/new-room");
+  const create = () => startTogether({ kind: "study" });
 
   return (
     <Page testID="school-rooms" refresh={() => Promise.all([mine.refetch(), rooms.refetch()])}>

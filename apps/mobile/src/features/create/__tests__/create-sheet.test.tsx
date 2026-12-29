@@ -15,9 +15,9 @@ jest.mock("#/features/settings/preferences", () => ({
   useFormatDistance: () => (meters: number) => `${meters} m`,
 }));
 const mockForm = jest.fn();
-jest.mock("#/features/spaces/hangout-form", () => ({
-  HangoutForm: (props: unknown) => {
-    mockForm(props);
+jest.mock("../start-together", () => ({
+  StartTogether: ({ starting }: { starting: unknown }) => {
+    mockForm(starting);
     return null;
   },
 }));
@@ -34,7 +34,7 @@ const choose = async (id: string) => {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  useCreate.setState({ open: false, form: undefined, subject: {} });
+  useCreate.setState({ open: false, starting: undefined, subject: {} });
   mockToday.mockReturnValue(undefined);
   mockHangouts.mockReturnValue(undefined);
 });
@@ -65,7 +65,9 @@ describe("the create sheet", () => {
     await open({ friend });
     await choose("plan");
     expect(router.push).toHaveBeenCalledWith(expect.stringContaining("invite=u1"));
-    expect(mockForm).toHaveBeenLastCalledWith(expect.objectContaining({ invited: [friend] }));
+    await act(async () => useCreate.setState({ open: true }));
+    await choose("hangout");
+    expect(mockForm).toHaveBeenLastCalledWith({ kind: "hangout", invited: [friend] });
   });
 
   it("says why not, instead of opening what is refused now", async () => {
