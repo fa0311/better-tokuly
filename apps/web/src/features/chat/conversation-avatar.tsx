@@ -33,7 +33,6 @@ export function ConversationAvatar({
 }) {
   const peer = peerOf(conversation, myId);
   const online = useOnline(peer?.id);
-  const who = useWho(conversation.id);
   if (!isGroup(conversation))
     return (
       <Avatar
@@ -71,6 +70,17 @@ export function ConversationAvatar({
       </span>
     );
   }
+  return (
+    <span className={box}>
+      <GroupFace conversation={conversation} />
+    </span>
+  );
+}
+
+/** What stands for a group without a picture, filling its frame: its emoji, else its members' faces. */
+export function GroupFace({ conversation }: { conversation: chat.Conversation }) {
+  const who = useWho(conversation.id);
+  const box = "grid size-full";
   if (conversation.emoji)
     return (
       <span className={cn(box, "@container place-items-center bg-surface")}>

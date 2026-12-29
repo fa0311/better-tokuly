@@ -421,7 +421,10 @@ function PickerPanel({
             )}
           </>
         ) : (
-          <span className="truncate text-xs font-bold text-ink-faint">{t("picker.hint")}</span>
+          // The keys, for whoever has them: on a touch screen the line stays empty.
+          <span className="truncate text-xs font-bold text-ink-faint [@media(hover:none)]:hidden">
+            {t("picker.hint")}
+          </span>
         )}
       </div>
     </>
