@@ -18,7 +18,10 @@
 #      (Linux: below TOKULY_MEMGUARD_FLOOR_MB, 1000) any compiler.
 # Never: Postgres or any shared service, the shared API, web or Metro, the Android emulator and the
 # Docker VM (every agent shares them: a kill fails all their runs at once), agents and editors, and on a
-# Mac nothing that is not the project's (`ours` in machine.sh).
+# Mac nothing that is not the project's (`ours` in machine.sh). Where only those are left it says so, with
+# the largest processes: whoever looks for what slowed or ended finds the cause here. A shared server that
+# ends is started again by process-compose, the emulator by the next `android.sh use`; a checkout's own
+# server is not, and its line says whose it was.
 # The kernel's own counters (oom, oom_kill, max) are written to run/memory.prom (Prometheus text) and
 # logs/oom-counters.tsv when they rise, so a rise is visible; env-check.sh and the watchdog read them.
 # process-compose runs it (servers.sh), its log is logs/memguard.log.
@@ -66,6 +69,8 @@ compiler() { # $1: minimum RSS in KB; the youngest
   done
 }
 
+# The three largest, for whoever has to make room.
+largest() { processes | sort -rn -k3,3 | head -3 | awk '{printf "%s%s (%.1f GB) pid %s", (NR > 1 ? ", " : ""), $5, $3/1048576, $1}'; }
 describe() { processes | awk -v pid="$1" '$1 == pid {printf "%s (%.1f GB alone)", $5, $3/1048576}'; }
 say() { echo "$(date '+%F %T') $*"; }
 
@@ -87,6 +92,7 @@ memory_state
 say "memguard ${DRY:+(dry run) }started (pid $$): stops a test browser, then an extra web server, then a compiler $(memory_rule); now $MEMORY_SAYS, oom $prev_oom, oom_kill $prev_kill"
 beat=$SECONDS
 said=
+helpless=-60 # when it last said that it may stop nothing
 while sleep 2; do
   memory_state
   [ -n "$DRY" ] || export_counters "$MEMORY_LEFT"
@@ -104,10 +110,13 @@ while sleep 2; do
     fi
     said=${victim:-none}
   elif [ -n "$victim" ]; then
-    say "$MEMORY_SAYS: stopping $what $(describe "$victim") pid $victim"
+    say "$MEMORY_SAYS: stopping $what ${server:+$server, }$(describe "$victim") pid $victim"
     kill_tree "$victim"
     # Where whoever finds it gone looks: a process that is killed writes nothing itself.
     [ -z "$server" ] || say "memguard stopped this server: $MEMORY_SAYS (tools/agent/machine/memguard.sh). Start it again with the command that started it." >>"$LOGS/$server.log"
     sleep 4
+  elif [ $((SECONDS - helpless)) -ge 60 ]; then
+    say "$MEMORY_SAYS: nothing left that may be stopped; the largest are $(largest)"
+    helpless=$SECONDS
   fi
 done
