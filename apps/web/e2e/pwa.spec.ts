@@ -314,8 +314,13 @@ test("the service worker takes over the app and keeps only public, static files"
         .getEntriesByType("resource")
         .filter((entry) => new URL(entry.name).pathname.startsWith("/assets/")).length,
   );
+  // The page names them once it has settled.
   if (builtAssets > 0)
-    expect(stored.filter((path) => path.startsWith("/assets/")).length).toBeGreaterThan(0);
+    await expect
+      .poll(
+        async () => (await storedPaths(page)).filter((path) => path.startsWith("/assets/")).length,
+      )
+      .toBeGreaterThanOrEqual(builtAssets);
 });
 
 test("the worker takes over even when the offline page cannot be fetched, and stores it later", async ({

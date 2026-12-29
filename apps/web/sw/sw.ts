@@ -29,7 +29,7 @@ import * as navigationPreload from "workbox-navigation-preload";
 import { registerRoute } from "workbox-routing";
 import { CacheFirst, NetworkOnly, StaleWhileRevalidate } from "workbox-strategies";
 import { SHARE_IN_PATH, SHARED_CACHE, stashShared } from "../src/lib/shared-in";
-import { type KeepApp, keepApp, keptApp, opensKept } from "./app-shell";
+import { dropOldest, type KeepApp, keepApp, keptApp, opensKept } from "./app-shell";
 import { type LateWrites, sendLate } from "./late-writes";
 import { fresh, keepFor, stamped, storable } from "./policy";
 
@@ -52,7 +52,7 @@ const INBOX_PATH = "/notifications";
  * its worker underneath them.
  */
 self.addEventListener("install", (event) => {
-  bypassWorker(event);
+  addRoutes(event);
   // Not fatal: push must work even where the offline page cannot be fetched right now.
   event.waitUntil(storeOfflinePage(event).catch(() => {}));
 });
@@ -68,31 +68,43 @@ self.addEventListener("activate", (event) => {
 });
 
 /**
- * Tells the browser which requests never concern this worker, so they go to
- * the network directly instead of waiting for it to wake up: API calls,
- * media and tiles stay exactly as fast as without a worker. Where the browser
- * cannot be told (no static routing), the `fetch` listener ignores the same
- * requests itself.
+ * Tells the browser what it can answer without this worker. Requests that never
+ * concern it go to the network directly instead of waiting for it to wake up: API
+ * calls, media and tiles stay exactly as fast as without a worker. The app's built
+ * files come straight from the cache, or from the network where it lacks one: a page
+ * asks for 250 of them before it draws, and one by one through the worker they made
+ * the second visit slower than the first. Where the browser cannot be told (no static
+ * routing), the routes below do the same.
  */
 /** Static routing (`InstallEvent.addRoutes`), where the browser has it. */
 type RoutingInstallEvent = ExtendableEvent & {
   addRoutes?: (
-    routes: { condition: { urlPattern: unknown }; source: "network" }[],
+    routes: {
+      condition: { urlPattern: unknown; requestMethod?: string };
+      source: "network" | { cacheName: string };
+    }[],
   ) => Promise<void>;
 };
 
-function bypassWorker(event: RoutingInstallEvent): void {
+function addRoutes(event: RoutingInstallEvent): void {
   if (!event.addRoutes) return;
   try {
-    const routes = UNTOUCHED.map((prefix) => ({
-      condition: {
-        urlPattern: new (
-          self as unknown as { URLPattern: new (init: object) => unknown }
-        ).URLPattern({ pathname: `${prefix}*` }),
-      },
-      source: "network" as const,
-    }));
-    event.waitUntil(event.addRoutes(routes).catch(() => {}));
+    const { URLPattern } = self as unknown as { URLPattern: new (init: object) => unknown };
+    const under = (prefix: string) => new URLPattern({ pathname: `${prefix}*` });
+    event.waitUntil(
+      event
+        .addRoutes([
+          ...UNTOUCHED.map((prefix) => ({
+            condition: { urlPattern: under(prefix) },
+            source: "network" as const,
+          })),
+          {
+            condition: { urlPattern: under("/assets/"), requestMethod: "GET" },
+            source: { cacheName: ASSETS_CACHE },
+          },
+        ])
+        .catch(() => {}),
+    );
   } catch {
     // The listener's own check covers it.
   }
@@ -110,11 +122,11 @@ function bypassWorker(event: RoutingInstallEvent): void {
  *                   opens without a connection from it (`app-shell.ts`)
  *   tokuly-assets   /assets/*: the app's scripts, styles and fonts. Their names
  *                   carry a content hash, so a stored file never goes stale:
- *                   cache first, for 45 days.
+ *                   cache first, for as long as it is among the newest `MAX_ASSETS`.
  *   tokuly-map      /map-assets/*: map fonts and sprites. Answered from the
  *                   cache while a fresh copy is fetched for next time; 30 days.
  *
- * Only complete answers of this origin itself are kept (`policy.ts`). A copy
+ * Only complete answers of this origin itself are kept (`policy.ts`). A map file
  * past its age is fetched again, and still answers when that fails.
  *
  * Navigations go to the network (with navigation preload). When it cannot be
@@ -123,8 +135,8 @@ function bypassWorker(event: RoutingInstallEvent): void {
  * where no account is kept, `/offline.html` does once it failed. Everything else is not touched at all:
  * `/api/`, `/media/`, `/tiles/` and `/rt/`, other origins, anything that is not
  * a GET (Workbox routes match GET only), signed or partial requests, and every
- * path that is not listed above. What a build needs is learned as it is used, and what a page
- * loaded before the worker ran it says when it asks for the app to be kept.
+ * path that is not listed above. What a build needs the page says as it loads it, when it asks for the
+ * app to be kept (`features/pwa/service-worker.ts`); without static routing it is also learned as it is used.
  *
  * Cache names start with `tokuly-` (the app's "clear offline data" relies on
  * it); bump a version when what is stored changes shape.
@@ -136,6 +148,8 @@ const APP_CACHE = `tokuly-app-${API_MAJOR}`;
 const ASSETS_CACHE = "tokuly-assets-v1";
 const MAP_CACHE = "tokuly-map-v1";
 const DAY_MS = 24 * 60 * 60_000;
+/** What a build's tabs load is around 700 files (6 MB); this holds two builds. */
+const MAX_ASSETS = 1_500;
 /** On a connection that brings nothing (a train), the kept app opens after this. */
 const ANSWER_WAIT_MS = 4_000;
 
@@ -208,6 +222,18 @@ registerRoute(
   },
 );
 
+/** A built file the cache lacks: from the network, and kept. */
+const newAsset = new CacheFirst({
+  cacheName: ASSETS_CACHE,
+  matchOptions: SAME_FILE,
+  plugins: [
+    {
+      cacheWillUpdate: async ({ response }: { response: Response }) =>
+        storable(response, self.location.origin) ? stamped(response) : null,
+    },
+    new ExpirationPlugin({ maxEntries: MAX_ASSETS }),
+  ],
+});
 registerRoute(
   ({ request, url }) =>
     sameOrigin(url) &&
@@ -215,15 +241,11 @@ registerRoute(
     // `name-<hash>.ext`, as the build writes it. Anything else under /assets/ is not known to be immutable.
     url.pathname.startsWith("/assets/") &&
     /-[\w-]{8,}\.[a-z0-9]+$/i.test(url.pathname),
-  new CacheFirst({
-    cacheName: ASSETS_CACHE,
-    matchOptions: SAME_FILE,
-    plugins: [
-      keepFor(45 * DAY_MS, () => caches.open(ASSETS_CACHE), self.location.origin, SAME_FILE),
-      // What a build's tabs load is around 700 files (6 MB); this holds two builds.
-      new ExpirationPlugin({ maxEntries: 1_500 }),
-    ],
-  }),
+  // A file that is there is answered with one look into the cache: the strategy and its plugin would also write
+  // down in a database that it was used and count the cache, 250 times before the page draws.
+  async ({ event, request }) =>
+    (await (await caches.open(ASSETS_CACHE)).match(request, SAME_FILE)) ??
+    newAsset.handle({ event, request }),
 );
 
 registerRoute(
@@ -263,13 +285,16 @@ async function dropForeignCaches(): Promise<void> {
   );
 }
 
-const keepAppFor = async (page: KeepApp) =>
-  keepApp(page, {
+async function keepAppFor(page: KeepApp): Promise<void> {
+  const assets = await caches.open(ASSETS_CACHE);
+  await keepApp(page, {
     documents: await caches.open(APP_CACHE),
-    assets: await caches.open(ASSETS_CACHE),
+    assets,
     origin: self.location.origin,
     fetch: (request) => fetch(request),
   });
+  await dropOldest(assets, MAX_ASSETS, page.assets);
+}
 
 /** Forgets everything stored for offline use, then stores the offline page again. */
 async function clearOfflineData(event: ExtendableEvent): Promise<void> {

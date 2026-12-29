@@ -192,33 +192,55 @@ const KEEP_APP_AFTER_MS = 5_000;
 
 /**
  * Has the worker keep the app as this page runs it, so that it opens without a connection
- * (`sw/app-shell.ts`), once the page has settled; again in another language. Not on a connection
- * that saves data. Returns what calls it off.
+ * (`sw/app-shell.ts`), once the page has settled; again in another language, and with what the page
+ * loads later on, some seconds after each. Not on a connection that saves data. Returns what calls it off.
  */
 export function keepAppForOffline(language: string): () => void {
-  // The default room (250) is less than what a page loads.
-  performance.setResourceTimingBufferSize(3_000);
   const { connection } = navigator as { connection?: { saveData?: boolean } };
   if (connection?.saveData) return () => {};
-  const timer = setTimeout(() => {
+  const kept = new Set<string>();
+  let timer: number | undefined;
+  let over = false;
+  // The browser's record of them, which has room for all since the document's first script (`head.ts`).
+  const loaded = () => [...new Set(builtFiles(performance.getEntriesByType("resource")))];
+  const message = () => {
     const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
-    const worker = registration?.active;
-    if (!worker || !entry) return;
-    const assets = performance
-      .getEntriesByType("resource")
-      .map(({ name }) => new URL(name))
-      .filter(({ origin, pathname }) => origin === location.origin && BUILT_FILE.test(pathname))
-      .map(({ pathname }) => pathname);
-    const message = {
-      type: "tokuly:keep-app",
-      entry: new URL(entry).pathname,
-      language,
-      assets: [...new Set(assets)],
-    };
-    void ask(worker, message);
-  }, KEEP_APP_AFTER_MS);
-  return () => clearTimeout(timer);
+    const assets = loaded();
+    if (!entry || assets.every((path) => kept.has(path))) return;
+    return { type: "tokuly:keep-app", entry: new URL(entry).pathname, language, assets };
+  };
+  const keep = async () => {
+    // On a first visit the worker may still be starting.
+    const worker = (await navigator.serviceWorker?.ready)?.active;
+    timer = undefined;
+    const app = over ? undefined : message();
+    if (worker && app && (await ask(worker, app))) for (const path of app.assets) kept.add(path);
+  };
+  timer = window.setTimeout(keep, KEEP_APP_AFTER_MS);
+  // A file loaded later (another tab, a sheet) never passes the worker where the browser answers for it.
+  const later = new PerformanceObserver(() => {
+    if (timer === undefined && message()) timer = window.setTimeout(keep, KEEP_APP_AFTER_MS);
+  });
+  later.observe({ type: "resource" });
+  // A page left sooner than that says it as it goes; not to a worker that is to make way for a new version,
+  // which waits until this one has nothing to do.
+  const leave = () => {
+    const app = registration?.waiting ? undefined : message();
+    if (app) registration?.active?.postMessage(app);
+  };
+  window.addEventListener("pagehide", leave);
+  return () => {
+    over = true;
+    clearTimeout(timer);
+    later.disconnect();
+    window.removeEventListener("pagehide", leave);
+  };
 }
+const builtFiles = (loaded: PerformanceEntryList): string[] =>
+  loaded
+    .map(({ name }) => new URL(name))
+    .filter(({ origin, pathname }) => origin === location.origin && BUILT_FILE.test(pathname))
+    .map(({ pathname }) => pathname);
 const BUILT_FILE = /^\/assets\/.+-[\w-]{8,}\.[a-z0-9]+$/i;
 
 /**

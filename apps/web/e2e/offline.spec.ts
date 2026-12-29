@@ -120,6 +120,12 @@ const appIsKept = (page: Page) =>
     )
     .toBe(1);
 
+/** Leaves the browser nothing but what the app keeps itself: its own cache of files may be emptied at any time. */
+async function onlyWhatIsKept(page: Page) {
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send("Network.clearBrowserCache");
+}
+
 /** Looks at the chats, a conversation, the timeline and the map with a connection, as on any day. */
 async function lookAround(page: Page, conversationId: string, friend: Account) {
   await page.goto("/chat");
@@ -143,14 +149,14 @@ test("without a connection the app opens with what was last seen, and catches up
 }) => {
   const { friend, conversationId, first, note } = await friendWithNews(request, me, "Aoi");
   await lookAround(page, conversationId, friend);
-
   await context.setOffline(true);
   // The map: where the friend was, marked with how long ago.
   await page.goto("/map");
   await expect(pinOf(page, friend)).toBeVisible();
   await expect(pinOf(page, friend)).toContainText(/分/);
   await expect(page.getByRole("status").filter({ hasText: "オフラインだよ" })).toBeVisible();
-  // The chats and a conversation, by a tap and by its address.
+  // The chats and a conversation, by a tap and by its address, out of what the app keeps alone.
+  await onlyWhatIsKept(page);
   await page.goto("/chat");
   await expect(row(page, conversationId)).toContainText("ハチ公のとこにいるね");
   await row(page, conversationId).click();

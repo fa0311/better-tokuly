@@ -268,7 +268,9 @@ type. Two features can be built side by side without touching the same file.
 
 - The service worker (`sw/sw.ts`, Workbox via `vite-plugin-pwa`) handles the offline page, asset
   caches, push and notification clicks, and opens the app without a connection
-  ([below](#what-the-browser-keeps)). Only a production build has it.
+  ([below](#what-the-browser-keeps)). Only a production build has it. The browser answers for the built files out of
+  that cache itself (static routing), 250 of them before a page draws, so the worker never sees them: the page tells it
+  which ones to keep (`keepAppForOffline`).
 - **What a person changed arrives when they leave at once.** A small write that was sent is finished by the browser
   (`outlive.ts` of `@tokuly/api`), the token is renewed ahead of time while the page is in front (`src/lib/token-ahead.ts`),
   and a write that still waits for a token as the page goes is left to the worker (`src/lib/late-writes.ts`).

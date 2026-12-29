@@ -17,7 +17,7 @@ import { PermissionHost } from "#/components/permission-host";
 import { Toaster } from "#/components/ui/toaster";
 import { UnsentHost } from "#/components/unsent-host";
 import { VersionToast } from "#/components/update-toast";
-import { PWA_LINKS, PWA_META } from "#/features/pwa/head";
+import { LOADED_FILES_SCRIPT, PWA_LINKS, PWA_META } from "#/features/pwa/head";
 import { api } from "#/lib/api";
 import { BOOT_SCRIPT } from "#/lib/appearance";
 import { watchClientErrors } from "#/lib/client-errors";
@@ -110,7 +110,9 @@ function RootDocument({ children }: { children: ReactNode }) {
         <script
           nonce={nonce}
           // biome-ignore lint/security/noDangerouslySetInnerHtml: static boot scripts, no user input
-          dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT + EARLY_SUBMIT_SCRIPT }}
+          dangerouslySetInnerHTML={{
+            __html: LOADED_FILES_SCRIPT + BOOT_SCRIPT + EARLY_SUBMIT_SCRIPT,
+          }}
         />
         <HeadContent />
       </head>

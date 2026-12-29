@@ -9,6 +9,12 @@ import { SPLASH_PHONES } from "./splash-screens";
 /** The page background (`--bg` in src/styles.css) of each theme: the colour of the bars around the page. */
 const BACKGROUND = { light: "#f4f1ff", dark: "#0d0b14" } as const;
 
+/**
+ * Runs before anything is loaded. The browser writes down 250 files a page loads and forgets the rest;
+ * a page loads more, and says from that record which ones open it without a connection (`keepAppForOffline`).
+ */
+export const LOADED_FILES_SCRIPT = "performance.setResourceTimingBufferSize(3000);";
+
 export const PWA_META = [
   // One colour per colour scheme. The router keeps a single <meta> per `name`,
   // so the second is spelled differently; browsers read the name without regard to case.
