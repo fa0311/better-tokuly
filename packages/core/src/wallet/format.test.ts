@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectedSteps, countdown, formatCoins, parseMemo } from "./format";
+import { coinValues, formatCoins, parseMemo, timeLeft } from "./format";
 
 describe("formatCoins", () => {
   it("groups digits without rounding large balances", () => {
@@ -8,8 +8,15 @@ describe("formatCoins", () => {
     expect(formatCoins(12_345_678_901_234_567_890n)).toBe("12,345,678,901,234,567,890");
   });
 
-  it("keeps a negative sign", () => {
-    expect(formatCoins(-12_345n)).toBe("-12,345");
+  it("writes a loss with a minus, and a gain with a plus where it is asked for", () => {
+    expect(formatCoins(-12_345n)).toBe("−12,345");
+    expect(formatCoins(-5n, true)).toBe("−5");
+    expect(formatCoins(5n, true)).toBe("+5");
+    expect(formatCoins(0n, true)).toBe("0");
+  });
+
+  it("gives a line the number for its plural with the coins as they are written", () => {
+    expect(coinValues(1200n)).toEqual({ count: 1200, coins: "1,200" });
   });
 });
 
@@ -29,25 +36,12 @@ describe("parseMemo", () => {
   });
 });
 
-describe("countdown", () => {
+describe("timeLeft", () => {
+  const left = (until: number, now: number) => timeLeft(until, now, "h", "m");
+
   it("rounds up to the minute and never goes negative", () => {
-    expect(countdown(3 * 3_600_000 + 61_000, 0)).toEqual({ hours: 3, minutes: 2 });
-    expect(countdown(20_000, 0)).toEqual({ hours: 0, minutes: 1 });
-    expect(countdown(0, 5_000)).toEqual({ hours: 0, minutes: 0 });
-  });
-});
-
-describe("collectedSteps", () => {
-  const cycle = [10n, 10n, 15n, 15n, 20n, 20n, 50n];
-
-  it("counts the steps before the next one", () => {
-    expect(collectedSteps({ claimable: true, streak: 0, nextCycleDay: 1, cycle })).toBe(0);
-    expect(collectedSteps({ claimable: true, streak: 2, nextCycleDay: 3, cycle })).toBe(2);
-    expect(collectedSteps({ claimable: false, streak: 3, nextCycleDay: 4, cycle })).toBe(3);
-  });
-
-  it("shows a finished round as complete until the next day", () => {
-    expect(collectedSteps({ claimable: false, streak: 7, nextCycleDay: 1, cycle })).toBe(7);
-    expect(collectedSteps({ claimable: true, streak: 7, nextCycleDay: 1, cycle })).toBe(0);
+    expect(left(3 * 3_600_000 + 61_000, 0)).toEqual({ key: "h", values: { hours: 3, minutes: 2 } });
+    expect(left(20_000, 0)).toEqual({ key: "m", values: { minutes: 1 } });
+    expect(left(0, 5_000)).toEqual({ key: "m", values: { minutes: 0 } });
   });
 });

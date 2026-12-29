@@ -1,11 +1,15 @@
-import type { wallet } from "@tokuly/api";
+import { formatMoney } from "../format/money";
 
-/** A plain coin count with thousands separators, for running text. */
-export function formatCoins(coins: bigint): string {
+/** Yen, which the spending limit counts in. */
+export const formatYen = (yen: bigint, language: string): string =>
+  formatMoney(yen, "JPY", language);
+
+/** A plain coin count with thousands separators, for running text. `signed`: a gain says so with a "+". */
+export function formatCoins(coins: bigint, signed = false): string {
   const negative = coins < 0n;
   const digits = (negative ? -coins : coins).toString();
   const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return negative ? `-${grouped}` : grouped;
+  return `${negative ? "−" : signed && coins > 0n ? "+" : ""}${grouped}`;
 }
 
 /**
@@ -28,18 +32,26 @@ export function parseMemo(memoJson: string): Record<string, string> {
   return memo;
 }
 
-/** Hours and minutes left until `untilMs`, rounded up to the minute so it never reads "0 minutes" early. */
-export function countdown(untilMs: number, nowMs: number): { hours: number; minutes: number } {
-  const minutes = Math.max(0, Math.ceil((untilMs - nowMs) / 60_000));
-  return { hours: Math.floor(minutes / 60), minutes: minutes % 60 };
+/** A key of the `wallet` namespace with its values. */
+export interface WalletLine {
+  key: string;
+  values: Record<string, string | number | undefined>;
 }
 
-/** How many steps of the bonus ladder show as collected in the current round. */
-export function collectedSteps(
-  bonus: Pick<wallet.DailyBonus, "claimable" | "streak" | "nextCycleDay" | "cycle">,
-): number {
-  // Right after the last step the server already points at step 1 of the next
-  // round; until tomorrow the finished round is what the person wants to see.
-  if (!bonus.claimable && bonus.streak > 0 && bonus.nextCycleDay <= 1) return bonus.cycle.length;
-  return Math.max(0, bonus.nextCycleDay - 1);
+/** The hours and minutes left until `until`, rounded up to the minute so it never reads "0 minutes" early. */
+export function timeLeft(
+  until: number,
+  now: number,
+  hoursKey: string,
+  minutesKey: string,
+): WalletLine {
+  const left = Math.max(0, Math.ceil((until - now) / 60_000));
+  const hours = Math.floor(left / 60);
+  const minutes = left % 60;
+  return hours > 0
+    ? { key: hoursKey, values: { hours, minutes } }
+    : { key: minutesKey, values: { minutes } };
 }
+
+/** The values of a line that counts coins: the number that picks the plural, and the coins as they are written. */
+export const coinValues = (coins: bigint) => ({ count: Number(coins), coins: formatCoins(coins) });

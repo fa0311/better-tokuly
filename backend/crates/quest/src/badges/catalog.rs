@@ -15,7 +15,7 @@ use tokuly_proto::quest::BadgeTier;
 
 use crate::{
     metrics::Metric,
-    text::{Text, t},
+    text::{Text, counted, t},
 };
 
 /// A group of badges shown together.
@@ -189,7 +189,7 @@ const LINES: &[Line] = &[
         Friends,
         "👊",
         t("バンプ", "Bump"),
-        t("ともだちと{n}回バンプする", "Bump friends {n} times"),
+        counted("ともだちと{n}回バンプする", "Bump friends {n} time", "Bump friends {n} times"),
         Of(M::Bumps),
         [1, 10, 50],
         t("バンプマスター", "Bump Master")
@@ -199,7 +199,11 @@ const LINES: &[Line] = &[
         Friends,
         "📣",
         t("スカウト", "Scout"),
-        t("招待した人が{n}人参加する", "Have {n} people join through your invite"),
+        counted(
+            "招待した人が{n}人参加する",
+            "Have {n} person join through your invite",
+            "Have {n} people join through your invite"
+        ),
         Of(M::Intros),
         [1, 5, 20],
         t("スカウトの鬼", "Head Scout")
@@ -305,7 +309,7 @@ const LINES: &[Line] = &[
         Stamps,
         "🖌️",
         t("スタンプ職人", "Stamp Artist"),
-        t("スタンプパックを{n}個公開する", "Publish {n} stamp packs"),
+        counted("スタンプパックを{n}個公開する", "Publish {n} stamp pack", "Publish {n} stamp packs"),
         Of(M::PacksPublished),
         [1, 3, 10],
         t("スタンプ職人", "Stamp Artist")
@@ -336,7 +340,7 @@ const LINES: &[Line] = &[
         Creators,
         "🎬",
         t("動画クリエイター", "Filmmaker"),
-        t("動画を{n}本公開する", "Publish {n} videos"),
+        counted("動画を{n}本公開する", "Publish {n} video", "Publish {n} videos"),
         Of(M::VideosPublished),
         [1, 10, 50],
         t("映像作家", "Director")
@@ -419,7 +423,11 @@ const LINES: &[Line] = &[
         Seasons,
         "🏅",
         t("シーズン入賞", "Season Regular"),
-        t("シーズンを{n}回、ともだちの上位3分の1で終える", "Finish {n} seasons in the top third among friends"),
+        counted(
+            "シーズンを{n}回、ともだちの上位3分の1で終える",
+            "Finish {n} season in the top third among friends",
+            "Finish {n} seasons in the top third among friends"
+        ),
         Of(M::SeasonsWon),
         [1, 3, 6],
         t("シーズンの常連", "Season Regular")
@@ -461,7 +469,11 @@ const LINES: &[Line] = &[
         Missions,
         "💯",
         t("パーフェクトデー", "Perfect Day"),
-        t("デイリーミッションを全部クリアした日が{n}日になる", "Clear all daily missions on {n} days"),
+        counted(
+            "デイリーミッションを全部クリアした日が{n}日になる",
+            "Clear all daily missions on {n} day",
+            "Clear all daily missions on {n} days"
+        ),
         Of(M::PerfectDays),
         [1, 10, 50],
         t("完璧主義", "Perfectionist")
@@ -482,7 +494,7 @@ const LINES: &[Line] = &[
         Together,
         "🗓️",
         t("予定", "Planner"),
-        t("遊ぶ予定を{n}回立てる", "Make {n} plans"),
+        counted("遊ぶ予定を{n}回立てる", "Make {n} plan", "Make {n} plans"),
         Of(M::PlansCreated),
         [1, 10, 50],
         t("幹事", "Organizer")
@@ -987,6 +999,9 @@ mod tests {
             assert_eq!(badge.how.ja.contains("{n}"), badge.how.en.contains("{n}"), "{}", badge.key);
             if badge.how.ja.contains("{n}") {
                 assert!(badge.n > 0, "{} describes a number it does not have", badge.key);
+                // A season's number is its month.
+                let one = badge.n == 1 && badge.criterion != Criterion::Manual;
+                assert!(!one || badge.how.en_one.is_some(), "{} says \"1 …s\" in English", badge.key);
             }
             assert_eq!(badge.title.ja.is_empty(), badge.title.en.is_empty(), "{}", badge.key);
         }

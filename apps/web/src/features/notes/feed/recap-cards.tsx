@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { feed } from "@tokuly/api";
-import { highlightEmoji, kindEmoji } from "@tokuly/core/feed";
+import { highlightEmoji, kindEmoji, recapDays } from "@tokuly/core/feed";
 import { formatDate, formatNumber } from "@tokuly/core/format";
 import { type RecapPeriod, recapStart } from "@tokuly/core/lookback";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
@@ -106,16 +106,14 @@ const TINTS = [
   "bg-coral text-white",
 ];
 
-function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
+function buildSlides(recap: feed.Recap, t: TFunction<"notes">, language: string): Slide[] {
   const slides: Slide[] = [
     {
       key: "intro",
       tint: "bg-brand text-on-brand",
       render: (active) => (
         <>
-          <p className="text-sm font-black opacity-80">
-            {recap.startDate.replaceAll("-", "/")} – {recap.endDate.replaceAll("-", "/")}
-          </p>
+          <p className="text-sm font-black opacity-80">{recapDays(recap, language)}</p>
           <Heading level={3} className="mt-1">
             {recap.title}
           </Heading>
@@ -435,10 +433,10 @@ function ShareSlide({ recap }: { recap: feed.Recap }) {
 }
 
 function RecapCards({ recap }: { recap: feed.Recap }) {
-  const { t } = useTranslation("notes");
+  const { t, i18n } = useTranslation("notes");
   const strip = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
-  const slides = buildSlides(recap, t);
+  const slides = buildSlides(recap, t, i18n.language);
 
   const go = (next: number) => {
     const element = strip.current;

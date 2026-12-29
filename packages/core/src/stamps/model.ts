@@ -1,5 +1,5 @@
 import { stamp, toDate } from "@tokuly/api";
-import { dayLabel } from "../feed/activity";
+import { dayHeading } from "../format";
 
 /** What was sent, newest first, under a heading per day. */
 export function usageDays(
@@ -11,7 +11,7 @@ export function usageDays(
   const days: { label: string; entries: stamp.UsageEntry[] }[] = [];
   for (const entry of entries) {
     const sent = toDate(entry.sentAt);
-    const label = sent ? dayLabel(sent, language, words, now) : "";
+    const label = sent ? dayHeading(sent, language, words, now) : "";
     const day = days.at(-1);
     if (day?.label === label) day.entries.push(entry);
     else days.push({ label, entries: [entry] });

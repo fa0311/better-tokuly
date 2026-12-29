@@ -11,7 +11,7 @@ import {
   createAccount,
   failToLoadStrings,
   mailedVerificationToken,
-  mailpitIsUp,
+  needsMailpit,
   openSettingsRow,
   PASSWORD,
   rpc,
@@ -444,7 +444,7 @@ test("the verification mail can be sent again, and its link marks the email as v
   me,
   request,
 }) => {
-  test.skip(!(await mailpitIsUp(request)), "needs the development mail catcher (Mailpit)");
+  await needsMailpit(request);
   await page.goto("/settings/account");
   await expect(page.getByText("未確認", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "確認メールをもう一度送る" }).click();
@@ -466,7 +466,7 @@ test("a new email address takes over once its verification link is opened", asyn
   me,
   request,
 }) => {
-  test.skip(!(await mailpitIsUp(request)), "needs the development mail catcher (Mailpit)");
+  await needsMailpit(request);
   const newEmail = `new-${me.handle}@e2e.tokuly.test`;
   // Only a verified address is offered an undo when the account moves away.
   await rpc(request, `${AUTH}/VerifyEmail`, {

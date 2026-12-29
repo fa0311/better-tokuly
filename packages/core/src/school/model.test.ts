@@ -9,6 +9,7 @@ import {
   dueItems,
   dueLeftOut,
   examCountdown,
+  examDays,
   inkOn,
   lastCheerStillCounts,
   takesPlace,
@@ -24,6 +25,14 @@ describe("classes", () => {
     expect(takesPlace(scheduled({ status: school.ClassStatus.MOVED_HERE }))).toBe(true);
     expect(takesPlace(scheduled({ status: school.ClassStatus.CANCELLED }))).toBe(false);
     expect(takesPlace(scheduled({ status: school.ClassStatus.MOVED_AWAY }))).toBe(false);
+  });
+
+  it("writes a range as each language does", () => {
+    const exam = { startDate: "2026-12-01", endDate: "2026-12-03" };
+    expect(examDays(exam, "ja")).toBe("12/1(火) 〜 12/3(木)");
+    expect(examDays(exam, "en-US")).toBe("Tue, Dec 1 – Thu, Dec 3");
+    expect(examDays({ ...exam, endDate: "2026-12-01" }, "ja")).toBe("12/1(火)");
+    expect(classWhen(testI18n("en"), scheduled({}), "2026-11-24")).toMatch(/9:50–$/);
   });
 
   it("says when a class starts, with the date only for another day", () => {

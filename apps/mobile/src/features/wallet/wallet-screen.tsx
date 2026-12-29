@@ -1,5 +1,5 @@
-import { toMillis, wallet } from "@tokuly/api";
-import { collectedSteps, countdown } from "@tokuly/core/wallet";
+import { wallet } from "@tokuly/api";
+import { bonusLadder, bonusUnlocked, nextBonusIn, RECENT_ENTRIES } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import {
   Check,
@@ -23,9 +23,6 @@ import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaimBonus } from "./actions";
 import { useBalance, useDailyBonus, useLedger } from "./data";
 import { coinText, EntryRow, EntrySheet, LimitRow } from "./parts";
-
-/** How many of the latest movements the front page shows. */
-const RECENT = 5;
 
 /**
  * `/wallet`: the coins and earnings as the server has them, what is left of
@@ -131,13 +128,9 @@ function BonusCard() {
   const [won, setWon] = useState<bigint | null>(null);
   const { claim, claiming } = useClaimBonus(setWon, (message) => toast.error(message));
   const now = useNow(20_000);
-  const unlocksAt = toMillis(bonus?.nextClaimAt);
-  const unlocked = !!bonus && !bonus.claimable && unlocksAt > 0 && now >= unlocksAt;
+  const unlocked = bonusUnlocked(bonus, now);
 
-  // Midnight passed with the screen open: today's bonus is there to take.
-  // The phone's clock may be ahead of the server's, so it is asked with
-  // every tick until it agrees.
-  // `now` is the tick.
+  // Midnight passed with the screen open: today's bonus is there to take. `now` is the tick.
   useEffect(() => {
     if (unlocked) void refetch();
   }, [unlocked, now, refetch]);
@@ -150,8 +143,7 @@ function BonusCard() {
 
   if (notRead(read)) return <NotRead query={read} namespace="wallet" compact />;
   if (!bonus || bonus.cycle.length === 0) return null;
-  const collected = collectedSteps(bonus);
-  const left = countdown(unlocksAt, now);
+  const nextIn = nextBonusIn(bonus, now);
   const claimLabel = `${t("bonus.claim")} ${coinText(bonus.nextCoins, true)}`;
 
   return (
@@ -180,14 +172,12 @@ function BonusCard() {
       </View>
 
       <View className="flex-row gap-1" accessibilityLabel={t("bonus.ladder")}>
-        {bonus.cycle.map((coins, index) => {
-          const day = index + 1;
-          const done = day <= collected;
-          const next = bonus.claimable && day === bonus.nextCycleDay;
+        {bonusLadder(bonus).map(({ day, coins, state }) => {
+          const done = state === "done";
+          const next = state === "next";
           return (
             <View
-              // The ladder is a fixed sequence: the position is the identity.
-              key={index}
+              key={day}
               className={`flex-1 items-center gap-1 rounded-2xl border-2 py-2 ${
                 done
                   ? "border-ink bg-lime"
@@ -241,12 +231,9 @@ function BonusCard() {
           >
             {won !== null ? `${t("bonus.won")} ${coinText(won, true)}` : t("bonus.claimed")}
           </Text>
-          {unlocksAt > 0 && (
+          {nextIn && (
             <Text className="text-sm text-ink-soft">
-              {left.hours > 0
-                ? t("bonus.nextInHours", { hours: left.hours, minutes: left.minutes })
-                : t("bonus.nextInMinutes", { minutes: left.minutes })}{" "}
-              {coinText(bonus.nextCoins, true)}
+              {`${t(nextIn.key, nextIn.values)} ${coinText(bonus.nextCoins, true)}`}
             </Text>
           )}
         </View>
@@ -275,7 +262,7 @@ function Recent() {
         <Nothing of="coins" />
       ) : (
         entries
-          .slice(0, RECENT)
+          .slice(0, RECENT_ENTRIES)
           .map((entry) => (
             <EntryRow key={entry.id} entry={entry} when="age" onPress={() => setOpen(entry)} />
           ))

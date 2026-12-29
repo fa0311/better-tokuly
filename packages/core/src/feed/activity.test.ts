@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, filterKinds, kindEmoji, rangeStart } from "./activity";
+import { filterKinds, kindEmoji, rangeStart } from "./activity";
 
 const kind = (name: string, label: string, entryCount: number) =>
   ({ kind: name, label, entryCount, visibleToOthers: true }) as never;
@@ -29,20 +29,5 @@ describe("clearing the log", () => {
     expect(rangeStart("week", now)).toEqual(new Date(2026, 11, 3));
     expect(rangeStart("month", now)).toEqual(new Date(2026, 10, 10));
     expect(rangeStart("everything", now)).toBeUndefined();
-  });
-});
-
-describe("dayLabel", () => {
-  const words = { today: "今日", yesterday: "昨日" };
-  const now = new Date(2026, 0, 1, 9);
-
-  it("names today and yesterday, across a year's end too", () => {
-    expect(dayLabel(new Date(2026, 0, 1, 0, 5), "ja", words, now)).toBe("今日");
-    expect(dayLabel(new Date(2025, 11, 31, 23), "ja", words, now)).toBe("昨日");
-  });
-
-  it("adds the year to a day of another year", () => {
-    expect(dayLabel(new Date(2025, 10, 20), "ja", words, now)).toContain("2025");
-    expect(dayLabel(new Date(2026, 0, 1), "ja", words, new Date(2026, 0, 5))).not.toContain("2026");
   });
 });

@@ -4,6 +4,8 @@ import {
   fitsLimit,
   limitPresets,
   limitSummary,
+  limitTone,
+  mayClearLimit,
   ownLimitProblem,
   packageYen,
   resetDay,
@@ -49,6 +51,16 @@ describe("the own limit", () => {
     expect(ownLimitProblem(minor, 0n)).toBeNull();
     expect(ownLimitProblem(adult, null)).toBeNull();
     expect(ownLimitProblem(adult, -1n)).toBe("SPENDING_LIMIT_INVALID");
+  });
+
+  it("can be taken away where there is one, and never under 18", () => {
+    expect(mayClearLimit({ ownLimitYen: 3000n })).toBe(true);
+    expect(mayClearLimit({ ownLimitYen: 3000n, ceilingYen: 5000n })).toBe(false);
+    expect(mayClearLimit(adult)).toBe(false);
+  });
+
+  it("warns near the limit and at it", () => {
+    expect([0.79, 0.8, 1].map(limitTone)).toEqual(["lime", "sun", "danger"]);
   });
 
   it("measures the month against the limit", () => {

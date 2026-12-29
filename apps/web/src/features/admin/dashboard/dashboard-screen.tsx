@@ -447,7 +447,11 @@ function StorageBlock({ storage }: { storage: admin.StorageUsage[] }) {
         row.growthBytesPerDay === undefined
           ? byteSize(row.bytes, i18n.language)
           : `${byteSize(row.bytes, i18n.language)} (${perDay(row.growthBytesPerDay)})`,
-      detail: t("dashboard.storage.detail", { name, count: formatCount(row.objects) }),
+      detail: t("dashboard.storage.detail", {
+        name,
+        count: Number(row.objects),
+        formatted: formatCount(row.objects),
+      }),
     };
   });
   return (

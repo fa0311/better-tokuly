@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
-import { formatMoney, uniqueById, walletQueries } from "@tokuly/core/wallet";
+import { providerName, purchasePrice, uniqueById, walletQueries } from "@tokuly/core/wallet";
 import { ShoppingBag } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Card } from "#/components/ui/card";
@@ -15,13 +15,7 @@ import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
 import { LinkButton } from "./parts";
-import {
-  DEVELOPMENT_PROVIDER,
-  PurchaseProgress,
-  PurchaseStatusChip,
-  providerName,
-  usePurchaseActions,
-} from "./purchase";
+import { PurchaseProgress, PurchaseStatusChip, usePurchaseActions } from "./purchase";
 
 /** Every attempt to buy coins, newest first. */
 export function PurchasesScreen() {
@@ -65,9 +59,7 @@ export function PurchasesScreen() {
                     <>
                       {formatDate(i18n.language, toDate(purchase.createdAt), "dateTime")}
                       {" · "}
-                      {purchase.provider === DEVELOPMENT_PROVIDER
-                        ? providerName(purchase.provider, t)
-                        : formatMoney(purchase.priceMinor, purchase.currency, i18n.language)}
+                      {purchasePrice(purchase, i18n.language, t)}
                     </>
                   }
                 />
@@ -148,12 +140,7 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
                 </Fact>
               )}
               <Fact label={t("purchases.receipt.price")}>
-                {formatMoney(purchase.priceMinor, purchase.currency, i18n.language)}
-                {purchase.provider === DEVELOPMENT_PROVIDER && (
-                  <span className="ml-2 text-sm text-ink-soft">
-                    {t("purchases.receipt.notCharged")}
-                  </span>
-                )}
+                {purchasePrice(purchase, i18n.language, t)}
               </Fact>
               <Fact label={t("purchases.receipt.provider")}>
                 {providerName(purchase.provider, t)}

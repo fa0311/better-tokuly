@@ -5,6 +5,7 @@
 //   pnpm --filter @tokuly/web screens                       # every screen, phone and desktop
 //   pnpm --filter @tokuly/web screens --only notes,chat     # areas, or globs over route files and addresses
 //   pnpm --filter @tokuly/web screens --dark --run <name>   # dark; into $TOKULY_DEV_HOME/screens/<checkout>/<name>
+//   pnpm --filter @tokuly/web screens --english             # in English; with --dark both at once
 //   pnpm --filter @tokuly/web screens --still --project=phone   # fails on a screen that moves while it loads
 //   pnpm --filter @tokuly/web screens --still --answers failed   # or none, fast, reversed: how the API answers
 //   pnpm --filter @tokuly/web screens --check               # the catalogue against the route files only
@@ -62,6 +63,7 @@ if (only.length) {
   }
 }
 const dark = flag("dark");
+const english = flag("english");
 const worldOnly = flag("world");
 const still = flag("still");
 const answers = take("answers");
@@ -98,6 +100,7 @@ const result = spawnSync(
       TOKULY_SCREENS_DIR: dir,
       TOKULY_SCREENS_ONLY: only.join(","),
       TOKULY_SCREENS_DARK: dark ? "1" : "",
+      TOKULY_SCREENS_ENGLISH: english ? "1" : "",
       TOKULY_SCREENS_STILL: still ? "1" : "",
       TOKULY_SCREENS_ANSWERS: answers ?? "",
       TOKULY_SCREENS_WORLD: worldOnly ? "1" : "",

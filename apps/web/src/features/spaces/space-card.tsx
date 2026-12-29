@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { spaces, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
+import { roomWhen } from "@tokuly/core/spaces";
 import { Bell, Headphones } from "lucide-react";
 import type { ReactNode } from "react";
 import { UserName, useNameOf } from "#/components/identity";
@@ -11,7 +13,6 @@ import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { AudienceLabel, Faces, LiveBadge, TagList } from "./parts";
-import { formatWhen } from "./when";
 
 /** A room in a list: what it is about, who is talking, how many listen. Leads to the room. */
 export function SpaceCard({
@@ -43,7 +44,7 @@ export function SpaceCard({
           <LiveBadge />
         ) : upcoming ? (
           <span className="inline-flex h-6 items-center rounded-full bg-sun px-2.5 text-[11px] font-black text-[#17122b]">
-            {formatWhen(toMillis(space.scheduledAt), zone, today, i18n.language)}
+            {roomWhen(i18n, toMillis(space.scheduledAt), zone, today)}
           </span>
         ) : (
           <span className="inline-flex h-6 items-center rounded-full bg-surface-2 px-2.5 text-[11px] font-black text-ink-soft">
@@ -54,13 +55,13 @@ export function SpaceCard({
         {live && (
           <span className="ml-auto inline-flex items-center gap-1 text-xs font-black text-ink-soft">
             <Headphones className="size-3.5" />
-            {space.listenerCount.toLocaleString()}
+            {formatNumber(i18n.language, space.listenerCount)}
           </span>
         )}
         {upcoming && space.reminderCount > 0 && (
           <span className="ml-auto inline-flex items-center gap-1 text-xs font-black text-ink-soft">
             <Bell className="size-3.5" />
-            {space.reminderCount.toLocaleString()}
+            {formatNumber(i18n.language, space.reminderCount)}
           </span>
         )}
       </div>

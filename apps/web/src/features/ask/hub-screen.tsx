@@ -266,7 +266,7 @@ function HubTile({
       <Link
         to={to}
         params={params}
-        className="pressable sticker flex h-32 flex-col justify-between rounded-card bg-surface p-4"
+        className="pressable sticker flex h-full min-h-32 flex-col justify-between gap-1 rounded-card bg-surface p-4"
       >
         <span className="flex items-start justify-between">
           <span
@@ -280,7 +280,7 @@ function HubTile({
           <CountBadge count={badge} />
         </span>
         <span className="min-w-0">
-          <span className="block truncate font-black">{label}</span>
+          <span className="block leading-tight font-black">{label}</span>
           <span className="line-clamp-2 min-h-8 text-xs font-bold text-ink-soft">{lead}</span>
         </span>
       </Link>

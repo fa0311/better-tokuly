@@ -2,7 +2,6 @@ export default {
   // The phone app's own words (its live screens are native; what stays on the web opens there).
   app: {
     openOnWeb: "Webでひらく",
-    archive: "アーカイブを見る",
     studio: "コントロールルーム",
   },
   back: "ライブ一覧へ",

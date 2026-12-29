@@ -249,6 +249,8 @@ jobs:
           echo 'TOKULY_QUEST_CLOCK_BADGES=false' >> .env
           # Off by default, and the tests of secret talks need them.
           echo 'TOKULY_CHAT_E2EE_ENABLED=true' >> .env
+          # One news source that comes from the settings; its name does not resolve, so nothing is fetched.
+          echo 'TOKULY_NEWS_FEEDS=https://feeds.tokuly-e2e.example.com/news.xml' >> .env
           # Uploads are not screened here: no download of a model stands between a test and its picture.
           echo 'TOKULY_MEDIA_SCREENING_DEVICE=off' >> .env
       - name: Start the stack

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
-import { dayLabel, examCountdown, refreshSchool } from "@tokuly/core/school";
+import { dayLabel, examCountdown, examDays, refreshSchool } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router, useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
@@ -23,13 +23,6 @@ import { DueList } from "./due";
 import { SubjectPill } from "./parts";
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
-
-/** An exam's days, as the web writes them: "12/1(火) 〜 12/3(木)". */
-function span(exam: school.Exam, language: string): string {
-  return exam.endDate && exam.endDate !== exam.startDate
-    ? `${dayLabel(exam.startDate, language)} 〜 ${dayLabel(exam.endDate, language)}`
-    : dayLabel(exam.startDate, language);
-}
 
 const openExam = (examId: string) => router.push({ pathname: "/school/exam", params: { examId } });
 
@@ -123,7 +116,7 @@ export function ExamsScreen() {
                     className="text-sm font-bold text-ink-soft"
                     style={bright ? { color: INK_ON_BRIGHT } : undefined}
                   >
-                    {`${span(exam, i18n.language)} · ${t("exams.subjectCount", { count: exam.subjects.length })}`}
+                    {`${examDays(exam, i18n.language)} · ${t("exams.subjectCount", { count: exam.subjects.length })}`}
                   </Text>
                 </View>
                 <Text
@@ -190,7 +183,7 @@ export function ExamScreen() {
           {exam.name}
         </Text>
         <Text className="text-sm font-black text-ink-soft" style={ink}>
-          {span(exam, i18n.language)}
+          {examDays(exam, i18n.language)}
         </Text>
         <Text testID="exam-countdown" className="text-3xl font-black text-ink" style={ink}>
           {examCountdown(i18n, exam)}

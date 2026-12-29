@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { school } from "@tokuly/api";
 import { TIMETABLE_FOR } from "@tokuly/core/audience/school";
+import { rangeMark } from "@tokuly/core/format";
 import {
   clockInput,
   dayLabel,
@@ -220,7 +221,7 @@ export function TermDialog({
                     }
                     className="h-10 min-w-0 flex-1 rounded-control border-2 border-line bg-surface px-2 text-sm font-bold focus:border-brand focus:outline-none"
                   />
-                  <span className="text-ink-faint">〜</span>
+                  <span className="text-ink-faint">{rangeMark(i18n.language)}</span>
                   <input
                     type="time"
                     aria-label={t("terms.periodEnd", { period: index + 1 })}
@@ -560,7 +561,7 @@ export function DayOverridesDialog({
                       <>
                         {dayLabel(override.startDate, i18n.language)}
                         {override.endDate !== override.startDate &&
-                          ` 〜 ${dayLabel(override.endDate, i18n.language)}`}
+                          ` ${rangeMark(i18n.language)} ${dayLabel(override.endDate, i18n.language)}`}
                         {override.name && ` · ${describe(override)}`}
                       </>
                     }

@@ -5,6 +5,7 @@ import {
   addDays,
   dueItems,
   examCountdown,
+  examDays,
   fromLocalInput,
   momentLabel,
   refreshSchool,
@@ -188,11 +189,7 @@ export function DueList({ limit }: { limit?: number }) {
                     </span>
                   }
                   title={item.exam.name}
-                  note={
-                    i18n.language.startsWith("ja")
-                      ? `${item.exam.startDate.slice(5).replace("-", "/")} 〜`
-                      : item.exam.startDate
-                  }
+                  note={examDays(item.exam, i18n.language)}
                   trailing={
                     <span
                       className={cn(

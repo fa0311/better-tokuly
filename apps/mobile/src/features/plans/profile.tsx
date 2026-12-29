@@ -115,7 +115,7 @@ function FreeCard({
           </Text>
         ) : null}
         {when ? (
-          <Text numberOfLines={1} className={line} style={ink}>
+          <Text className={line} style={ink}>
             {when}
           </Text>
         ) : null}

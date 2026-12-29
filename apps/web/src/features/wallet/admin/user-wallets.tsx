@@ -2,7 +2,15 @@ import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { admin, type common, wallet } from "@tokuly/api";
 import { shownAccount } from "@tokuly/core/hosts";
-import { formatCoins, parseCoins, uniqueById, walletKeys } from "@tokuly/core/wallet";
+import {
+  formatCoins,
+  LEDGER_ACCOUNTS,
+  LEDGER_FILTERS,
+  type LedgerFilter,
+  parseCoins,
+  uniqueById,
+  walletKeys,
+} from "@tokuly/core/wallet";
 import { ADJUSTMENT_REASON_MAX, adjustmentReasonRule } from "@tokuly/core/wallet/rules";
 import { ArrowLeft, SlidersHorizontal } from "lucide-react";
 import { useId, useState } from "react";
@@ -144,19 +152,11 @@ export function UserWallets({
   );
 }
 
-type AccountFilter = "all" | "coins" | "earnings";
-
-const ACCOUNTS: Record<AccountFilter, wallet.LedgerAccount> = {
-  all: wallet.LedgerAccount.UNSPECIFIED,
-  coins: wallet.LedgerAccount.COINS,
-  earnings: wallet.LedgerAccount.EARNINGS,
-};
-
 /** One account's wallet: balances, lifetime figures, the ledger and (for admins) corrections. */
 function UserWallet({ userId }: { userId: string }) {
   const { t } = useTranslation("wallet");
   const access = useWalletStaffAccess();
-  const [filter, setFilter] = useState<AccountFilter>("all");
+  const [filter, setFilter] = useState<LedgerFilter>("all");
   const [adjusting, setAdjusting] = useState<{ attempt: number; open: boolean }>({
     attempt: 0,
     open: false,
@@ -166,7 +166,7 @@ function UserWallet({ userId }: { userId: string }) {
     queryKey: walletKeys.admin.userWallet(userId),
     queryFn: () => walletAdminClient().getUserWallet({ userId }),
   });
-  const account = ACCOUNTS[filter];
+  const account = LEDGER_ACCOUNTS[filter];
   const ledger = useInfiniteQuery({
     queryKey: walletKeys.admin.userLedger(userId, account),
     queryFn: ({ pageParam }) =>
@@ -257,15 +257,14 @@ function UserWallet({ userId }: { userId: string }) {
 
       <Pane title={t("staff.users.ledger")}>
         <div className="border-b-2 border-line px-4 py-2.5">
-          <FilterChips<AccountFilter>
+          <FilterChips<LedgerFilter>
             label={t("staff.users.ledgerFilter")}
             value={filter}
             onChange={setFilter}
-            options={[
-              { value: "all", label: t("history.filters.all") },
-              { value: "coins", label: t("history.filters.coins") },
-              { value: "earnings", label: t("history.filters.earnings") },
-            ]}
+            options={LEDGER_FILTERS.map((value) => ({
+              value,
+              label: t(`history.filters.${value}`),
+            }))}
           />
         </div>
         <div className="p-1.5">

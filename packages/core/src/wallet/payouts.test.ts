@@ -3,10 +3,13 @@ import { create, wallet } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { walletKeys } from "./keys";
 import {
+  earningsDates,
   earningsPeriod,
   knownPayoutTerms,
+  payoutAmountLine,
   payoutAttempt,
   payoutBlock,
+  payoutBlockLine,
   payoutSteps,
 } from "./payouts";
 
@@ -27,6 +30,13 @@ describe("the period of the earnings", () => {
   });
 });
 
+describe("the points of the earnings", () => {
+  it("are days, and months over a year", () => {
+    expect(earningsDates("30d").short).toBe("dayNumeric");
+    expect(earningsDates("12m").short).toBe("month");
+  });
+});
+
 describe("asking for a payout", () => {
   const summary = (available: bigint) =>
     create(wallet.GetEarningsSummaryResponseSchema, { available, payoutTerms: { minCoins: 500n } });
@@ -36,6 +46,7 @@ describe("asking for a payout", () => {
       underAge: false,
       open: false,
       short: 1n,
+      share: 0.998,
       canRequest: false,
     });
     expect(payoutBlock(summary(500n), []).canRequest).toBe(true);
@@ -48,6 +59,34 @@ describe("asking for a payout", () => {
     expect([PayoutStatus.PAID, PayoutStatus.REJECTED, PayoutStatus.CANCELLED].some(blocked)).toBe(
       false,
     );
+  });
+
+  it("waits while coins are held for a request, before the list says so", () => {
+    const held = create(wallet.GetEarningsSummaryResponseSchema, {
+      ...summary(900n),
+      pendingPayout: 500n,
+    });
+    expect(payoutBlock(held, [])).toMatchObject({ open: true, canRequest: false });
+    expect(payoutBlock(summary(900n), undefined)).toMatchObject({ open: false, canRequest: false });
+  });
+
+  it("says why in words: the age before a request, a request before the coins", () => {
+    const block = { underAge: true, open: true, short: 5n };
+    const person = { minAge: 18, birthdateKnown: true };
+    const key = (over: Partial<typeof block>, known = true) =>
+      payoutBlockLine({ ...block, ...over }, { ...person, birthdateKnown: known })?.key;
+    expect(key({})).toBe("earnings.blockedAge");
+    expect(key({}, false)).toBe("earnings.blockedBirthdate");
+    expect(key({ underAge: false })).toBe("earnings.blockedOpen");
+    expect(key({ underAge: false, open: false })).toBe("earnings.blockedMinimum");
+    expect(key({ underAge: false, open: false, short: 0n })).toBeUndefined();
+  });
+
+  it("answers an amount with the number that is in its way", () => {
+    expect(payoutAmountLine("PAYOUT_BELOW_MINIMUM", 900n, 500n)?.values.coins).toBe("500");
+    expect(payoutAmountLine("INSUFFICIENT_EARNINGS", 900n, 500n)?.values.coins).toBe("900");
+    expect(payoutAmountLine("AMOUNT_INVALID", 900n, 500n)?.key).toBe("payout.form.amountInvalid");
+    expect(payoutAmountLine(undefined, 900n, 500n)).toBeUndefined();
   });
 
   it("waits for the age the server sets, however much there is", () => {

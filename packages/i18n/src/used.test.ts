@@ -47,4 +47,11 @@ describe("the shared strings", () => {
     const readers = READERS.filter((path) => path !== "../../apps/web/src").flatMap(sources);
     expect(readers.flatMap((code) => countsNotPassed(code, en)).join("\n")).toBe("");
   });
+  it("are found when the number was made into a text first", () => {
+    const strings = { shorts: { uses_one: "", uses_other: "" } };
+    expect(countsNotPassed('t("uses", { count: compactCount(n, "en") })', strings)).toHaveLength(1);
+    expect(countsNotPassed('t("uses", { count: n, formatted: compactCount(n) })', strings)).toEqual(
+      [],
+    );
+  });
 });

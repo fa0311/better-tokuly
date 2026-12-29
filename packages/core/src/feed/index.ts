@@ -6,11 +6,10 @@
 export {
   CLEAR_RANGES,
   type ClearRange,
-  dayLabel,
   filterKinds,
   kindEmoji,
   rangeStart,
 } from "./activity";
-export { highlightEmoji } from "./highlights";
+export { highlightEmoji, recapDays } from "./highlights";
 export { feedKeys } from "./keys";
 export { activityPreferencesQuery, dayLogQuery, recapQuery } from "./queries";

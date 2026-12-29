@@ -1,5 +1,6 @@
 import type { common, school } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
+import { rangeMark } from "@tokuly/core/format";
 import { clock, dayLabel } from "@tokuly/core/school";
 import { MessageCircle } from "lucide-react-native";
 import { useState } from "react";
@@ -146,7 +147,7 @@ function FreePeriod({
   period: school.FreePeriod;
   reach: Record<string, common.PersonReach>;
 }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const together = period.freeFriends.length > 0;
   return (
@@ -158,7 +159,9 @@ function FreePeriod({
       <View className="w-[76px] items-center">
         <Text className="font-black text-ink">{t("day.period", { period: period.period })}</Text>
         <Text numberOfLines={1} className="text-[11px] font-bold text-ink-faint">
-          {clock(period.startMinute)}〜{clock(period.endMinute)}
+          {clock(period.startMinute)}
+          {rangeMark(i18n.language)}
+          {clock(period.endMinute)}
         </Text>
       </View>
       <View className="flex-1 flex-row flex-wrap gap-1.5">

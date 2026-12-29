@@ -120,6 +120,7 @@ pnpm --filter @tokuly/web test        # Vitest
 pnpm --filter "./packages/*" run --if-present test
 pnpm --filter @tokuly/web e2e         # Playwright against a running stack
 pnpm --filter @tokuly/web e2e stamps --project=phone
+pnpm --filter @tokuly/web e2e:stand-in    # the tests that need a server of your own
 ```
 
 Playwright runs against the web app at `TOKULY_WEB_URL` (default `http://localhost:3000`) with
@@ -130,6 +131,14 @@ stack with open sign-up works. A test of what the API makes of its own addresses
 oEmbed) needs `TOKULY_WEB_URL` to be the API's `TOKULY_PUBLIC_URL`, and skips saying so where it is another
 (`needsOwnOrigin` in `apps/web/e2e/support.ts`). The tests' videos are made with `ffmpeg`, which has to be installed. Without CI, each run writes into its own `test-results/run-…`
 directory, so runs side by side do not erase each other's traces.
+
+**A test that cannot show what it is for fails, with a line that says why**; it does not skip itself. A setting it
+needs is on in the server `e2e.yml` and `dev.sh` start. Where that cannot be, since production refuses the setting (a
+feed, a mini app's page, a webhook's receiver or a server of the fediverse on this machine) or the server goes by
+another name, the test's title ends in `@stand-in` (`needsStandIn` in `apps/web/e2e/support.ts`): `pnpm e2e` leaves it out, on CI too, and
+`pnpm e2e:stand-in`, or its file run by name (`pnpm exec playwright test news`), runs it against `dev.sh api-here`,
+which has all of these settings but the name. `scratch.sh env` then says where that server is. A skip is for a size of
+the window the thing does not exist at, and for a server whose address is another web's (`needsOwnOrigin`).
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
 `VITE_TOKULY_URL`; see [`apps/studio/README.md`](../../apps/studio/README.md)); its Tauri shell
@@ -214,7 +223,7 @@ eval "$(../../tools/agent/scratch.sh env)"                # where the mail is ca
 TOKULY_WEB_URL=http://xn--y8j6b9ett.xn--w8j2f.localhost:<web port> pnpm exec playwright test japanese-name
 ```
 
-`e2e/japanese-name.spec.ts` skips itself on any other name; the other specs take the same address.
+`e2e/japanese-name.spec.ts` is `@stand-in` ([above](#web)) and fails on any other name; the other specs take the same address.
 
 Android's resolver does not know the name. `tools/dev/localhost-names.mjs` answers for it while a command runs, and
 puts the emulator's settings back:
@@ -270,6 +279,7 @@ TOKULY_WEB_URL=http://localhost:<port> pnpm --filter @tokuly/web screens   # eve
 pnpm --filter @tokuly/web screens --only notes,chat         # areas, or globs over route files and addresses (one that picks nothing stops the run)
 pnpm --filter @tokuly/web screens --run <name> --only places   # a part again, into the same gallery and world
 pnpm --filter @tokuly/web screens --dark                    # the dark theme
+pnpm --filter @tokuly/web screens --english                 # in English; with `--dark` both at once
 pnpm --filter @tokuly/web screens --check                   # only the catalogue against the route files
 pnpm --filter @tokuly/web screens --still --project=phone --only wallet   # does anything move while they load?
 ```
@@ -280,6 +290,7 @@ Android device in the same world:
 ```sh
 pnpm --filter @tokuly/mobile screens --run <name>              # every screen, in the world of that run
 pnpm --filter @tokuly/mobile screens --run <name> --only chat  # areas, or globs over the files of app/ and addresses
+pnpm --filter @tokuly/mobile screens --run <name> --english --dark   # in English, in the dark theme, or in one of them
 pnpm --filter @tokuly/mobile screens --check                   # only the catalogue against the files of app/
 ```
 
