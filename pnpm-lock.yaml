@@ -1161,6 +1161,9 @@ importers:
       fake-indexeddb:
         specifier: 6.2.9
         version: 6.2.9
+      h3-js:
+        specifier: 'catalog:'
+        version: 4.5.0
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0(@noble/hashes@2.5.1)
