@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { toMillis } from "@tokuly/api";
-import { rangeMark } from "@tokuly/core/format";
-import { classWhen, clock, currentClass, inkOn, untilText } from "@tokuly/core/school";
+import { formatMinute, rangeMark } from "@tokuly/core/format";
+import { classWhen, currentClass, inkOn, untilText } from "@tokuly/core/school";
 import { CalendarDays } from "lucide-react";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -51,7 +51,7 @@ export function ClassNowCard({ className }: { className?: string }) {
             <span className="rounded-full bg-live px-2 py-0.5 text-white">{t("now.current")}</span>
             <span>
               {t("day.period", { period: current.period })} · {rangeMark(i18n.language)}
-              {clock(current.endMinute)}
+              {formatMinute(i18n.language, current.endMinute)}
             </span>
           </p>
           <p className="mt-1.5 truncate text-3xl font-black">

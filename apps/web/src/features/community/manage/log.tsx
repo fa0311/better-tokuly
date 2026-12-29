@@ -3,6 +3,7 @@ import {
   can,
   LOG_ACTION_KEYS,
   LOG_ACTIONS,
+  logDetails,
   loggedContent,
   pseudonymName,
 } from "@tokuly/core/community";
@@ -17,7 +18,7 @@ import { SelectField } from "#/components/ui/select";
 import { useTranslation } from "#/lib/use-translation";
 import { NS, useModerationLog } from "../api";
 import { ContentHistoryDialog } from "../mod-dialogs";
-import { useWhen } from "../parts";
+import { useDurationLabel, useWhen } from "../parts";
 
 const M = community.ModerationAction;
 
@@ -27,6 +28,7 @@ export function LogSection({ community: c }: { community: community.Community })
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const when = useWhen();
+  const duration = useDurationLabel();
   const [action, setAction] = useState<community.ModerationAction>(M.UNSPECIFIED);
   const [history, setHistory] = useState<community.ContentRef["content"]>();
   const log = useModerationLog(c.id, action);
@@ -58,7 +60,7 @@ export function LogSection({ community: c }: { community: community.Community })
               : entry.targetUser
                 ? handleOf({ user: entry.targetUser })
                 : "";
-            const details = Object.entries(entry.details);
+            const details = logDetails(i18n, entry, { when, duration });
             return (
               <li key={entry.id} className="rounded-card bg-surface p-3.5">
                 <p className="font-bold">
@@ -78,9 +80,7 @@ export function LogSection({ community: c }: { community: community.Community })
                   </p>
                 )}
                 {details.length > 0 && (
-                  <p className="mt-1 break-words text-xs text-ink-faint">
-                    {details.map(([key, value]) => `${key}: ${value}`).join(" · ")}
-                  </p>
+                  <p className="mt-1 break-words text-xs text-ink-faint">{details.join(" · ")}</p>
                 )}
                 <div className="mt-1 flex items-center gap-2">
                   <time className="flex-1 text-xs text-ink-faint">

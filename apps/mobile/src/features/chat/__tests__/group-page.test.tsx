@@ -123,7 +123,8 @@ beforeEach(() => jest.clearAllMocks());
 it("offers the group's rooms: who is in its voice room, the way in, a party and a study room with everyone", async () => {
   await show(group({ inside: ["aoi"] }).service);
   expect(await screen.findByTestId("hangout-inside")).toHaveTextContent(/AOI/);
-  expect(screen.getByTestId("hangout-join")).toBeEnabled();
+  // The foot reads the room for itself: that the page shows who is inside does not say it has it too.
+  await waitFor(() => expect(screen.getByTestId("hangout-join")).toBeEnabled());
   await fireEvent.press(screen.getByTestId("group-starts-party"));
   expect(useCreate.getState().starting).toMatchObject({ kind: "party", group: { id: "g1" } });
   await fireEvent.press(screen.getByTestId("group-starts-studyRoom"));

@@ -59,5 +59,5 @@ export function formatDay(day: string, language: string, today: string): string 
 
 /** "18:30" / "6:30 PM": the time of an instant on the zone's clock. */
 export function formatTime(date: Date, language: string, zone: string): string {
-  return formatDate(language, date, "timeShort", zone);
+  return formatDate(language, date, "time", zone);
 }

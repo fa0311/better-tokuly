@@ -4,8 +4,7 @@ import { identity, type quest, toMillis } from "@tokuly/api";
 import { profileQuery } from "@tokuly/core/profile";
 import { formatDay, streakRuns } from "@tokuly/core/quest";
 import { EyeOff } from "lucide-react";
-import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserFace, UserHandle, UserName, useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
@@ -69,9 +68,8 @@ export function PersonScreen({ handle }: { handle: string }) {
     <Page title={t("person.titleOf", { name: nameOf({ user }) })} back={PERSON_BACK}>
       <section className="sticker rounded-card bg-surface p-5">
         <div className="flex items-center gap-4">
-          <UserLink user={user} className="shrink-0">
-            <Avatar user={user} size="lg" outlined />
-          </UserLink>
+          {/* Own layout, not UserRow or UserByline: the head of the person's page, large, with their level. */}
+          <UserFace user={user} size="lg" outlined />
           <div className="min-w-0 flex-1">
             <p className="truncate text-xl font-black">
               <UserName user={user} link={false} />

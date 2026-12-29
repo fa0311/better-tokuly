@@ -28,6 +28,17 @@ if (typeof CHECKED === "undefined")
   throw new Error(
     "Give CHECKED, the address of maestro/checked.mjs on the host (the flow's header says how).",
   );
+// The flow is about what this server hands out: without it, it fails here and says so.
+function requireServer(name, address) {
+  try {
+    http.get(address);
+  } catch (error) {
+    throw new Error(
+      `Nothing answers at ${name} (${address}): start it first, as the flow's header says. ${error}`,
+    );
+  }
+}
+requireServer("CHECKED", CHECKED);
 const me = signUp("me");
 const tail = me.handle.slice(-4);
 call(

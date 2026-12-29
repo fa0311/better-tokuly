@@ -48,6 +48,16 @@ function wait(ms) {
 const ADMIN = "e2e-admin@e2e.tokuly.test";
 const ADMIN_PASSWORD = "correct horse battery";
 const MAIL = typeof MAILPIT === "undefined" ? "http://127.0.0.1:58025" : MAILPIT;
+// The flow is about what this server hands out: without it, it fails here and says so.
+function requireServer(name, address) {
+  try {
+    http.get(address);
+  } catch (error) {
+    throw new Error(
+      `Nothing answers at ${name} (${address}): start it first, as the flow's header says. ${error}`,
+    );
+  }
+}
 function requireLoopback(name, value) {
   if (
     typeof value !== "string" ||
@@ -182,4 +192,5 @@ if (typeof MINIAPP === "undefined")
 requireLoopback("SERVER", typeof SERVER === "undefined" ? undefined : SERVER);
 requireLoopback("MINIAPP", MINIAPP);
 requireLoopback("MAILPIT", MAIL);
+requireServer("MINIAPP", MINIAPP);
 arrange();

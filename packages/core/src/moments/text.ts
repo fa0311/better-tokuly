@@ -30,8 +30,7 @@ export function momentDayLabel(date: string, language: string): string {
 
 /** The time of day a vlog was posted at, in the reader's own writing of it. */
 export function vlogTime({ postedAt }: Pick<moments.Vlog, "postedAt">, language: string): string {
-  if (!postedAt) return "";
-  return formatDate(language, toMillis(postedAt), "timeShort");
+  return postedAt ? formatDate(language, toMillis(postedAt), "time") : "";
 }
 
 /** The day of vlogs as a heading: きょう, きのう, else its date. `today` is the account's. */
@@ -41,14 +40,16 @@ function vlogDayLabel(i18n: I18n, date: string, today: string): string {
   return momentDayLabel(date, i18n.language);
 }
 
-/** The heading of an hour's vlogs: 「14時」, with its day where hours of several days are listed. */
+/** The heading of an hour's vlogs: 「14時」/ "2 PM", with its day where hours of several days are listed. */
 export function vlogHourLabel(
   i18n: I18n,
   { date, hour }: Pick<VlogHour, "date" | "hour">,
   today?: string,
 ): string {
-  const time = i18n.t("moments:vlog.hour", { hour });
-  return today ? `${vlogDayLabel(i18n, date, today)} ${time}` : time;
+  const time = formatDate(i18n.language, hour * 3_600_000, "hour", "UTC");
+  return today
+    ? i18n.t("moments:vlog.dayHour", { day: vlogDayLabel(i18n, date, today), time })
+    : time;
 }
 
 const VLOG_AUDIENCES = {

@@ -3,13 +3,14 @@ import { formatterLocale } from "@tokuly/i18n/language";
 /**
  * A moment written in the language shown. Each app names one of the shapes below and never asks the
  * runtime itself, so a date in one place reads the same in both; the comments show Japanese and
- * English.
+ * English. An hour is never padded ("9:05", "5:29 PM"): asked for two digits, a browser writes them
+ * and the app's runtime does not.
  */
 const SHAPES = {
-  /** "15:30" / "03:30 PM" */
-  time: { hour: "2-digit", minute: "2-digit" },
-  /** "15:30" / "3:30 PM" */
-  timeShort: { hour: "numeric", minute: "2-digit" },
+  /** "9:05" / "9:05 AM" */
+  time: { hour: "numeric", minute: "2-digit" },
+  /** "15時" / "3 PM" */
+  hour: { hour: "numeric" },
 
   /** "土" / "S" */
   weekdayNarrow: { weekday: "narrow" },
@@ -48,30 +49,30 @@ const SHAPES = {
   /** "2026年12月26日" / "December 26, 2026" */
   dateLong: { year: "numeric", month: "long", day: "numeric" },
 
-  /** "12/26 15時" / "12/26, 03 PM" */
-  dayNumericHour: { month: "numeric", day: "numeric", hour: "2-digit" },
-  /** "12月26日 15時" / "Dec 26, 03 PM" */
-  dayHour: { month: "short", day: "numeric", hour: "2-digit" },
-  /** "12/26 15:30" / "12/26, 03:30 PM" */
-  dayNumericTime: { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" },
-  /** "12月26日 15:30" / "Dec 26, 03:30 PM" */
-  dayTime: { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
-  /** "12月26日 15:30" / "December 26 at 03:30 PM" */
-  dayLongTime: { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" },
-  /** "12/26(土) 15:30" / "Sat, 12/26, 03:30 PM" */
+  /** "12/26 15時" / "12/26, 3 PM" */
+  dayNumericHour: { month: "numeric", day: "numeric", hour: "numeric" },
+  /** "12月26日 15時" / "Dec 26, 3 PM" */
+  dayHour: { month: "short", day: "numeric", hour: "numeric" },
+  /** "12/26 15:30" / "12/26, 3:30 PM" */
+  dayNumericTime: { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" },
+  /** "12月26日 15:30" / "Dec 26, 3:30 PM" */
+  dayTime: { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
+  /** "12月26日 15:30" / "December 26 at 3:30 PM" */
+  dayLongTime: { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" },
+  /** "12/26(土) 15:30" / "Sat, 12/26, 3:30 PM" */
   dayNumericWeekdayTime: {
     month: "numeric",
     day: "numeric",
     weekday: "short",
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
   },
-  /** "12月26日(土) 15:30" / "Sat, Dec 26, 03:30 PM" */
+  /** "12月26日(土) 15:30" / "Sat, Dec 26, 3:30 PM" */
   dayWeekdayTime: {
     month: "short",
     day: "numeric",
     weekday: "short",
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
   },
   /** "2026年12月26日(土)" / "Sat, December 26, 2026" */
@@ -82,12 +83,12 @@ const SHAPES = {
   dateTime: { dateStyle: "medium", timeStyle: "short" },
   /** "2026/12/26 15:30:45" / "Dec 26, 2026, 3:30:45 PM" */
   dateTimeSeconds: { dateStyle: "medium", timeStyle: "medium" },
-  /** "2026年12月26日 15:30" / "Dec 26, 2026, 03:30 PM" */
+  /** "2026年12月26日 15:30" / "Dec 26, 2026, 3:30 PM" */
   dateWordsTime: {
     year: "numeric",
     month: "short",
     day: "numeric",
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
   },
   /** "2026年12月26日 15:30" / "December 26, 2026 at 3:30 PM" */
@@ -98,12 +99,12 @@ const SHAPES = {
     hour: "numeric",
     minute: "2-digit",
   },
-  /** "2026/12/26 15:30" / "12/26/2026, 03:30 PM" */
+  /** "2026/12/26 15:30" / "12/26/2026, 3:30 PM" */
   dateTimeDigits: {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
   },
 } as const satisfies Record<string, Intl.DateTimeFormatOptions>;
@@ -158,6 +159,17 @@ export function formatDate(
 ): string | undefined {
   if (at == null || Number.isNaN(Number(at))) return undefined;
   return formatOf(language, shape, zone, false).format(at);
+}
+
+/** Minutes after midnight, a time of day with no day of its own, as `time` writes it: "8:40" / "8:40 AM". */
+export function formatMinute(language: string, minute: number): string {
+  return formatDate(language, minute * 60_000, "time", "UTC");
+}
+
+/** The "HH:MM" of a form, as `time` writes it: "18:05" / "6:05 PM"; the text itself when it is no time. */
+export function formatClock(language: string, clock: string): string {
+  const [hour = Number.NaN, minute = Number.NaN] = clock.split(":").map(Number);
+  return formatDate(language, (hour * 60 + minute) * 60_000, "time", "UTC") ?? clock;
 }
 
 /** A day of this year without its year, and one of another year with it. */

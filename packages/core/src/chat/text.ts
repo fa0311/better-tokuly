@@ -128,9 +128,7 @@ function daysBetween(fromMs: number, toMs: number): number {
  */
 export function chatTimes(i18n: I18n) {
   /** "14:05" */
-  function clock(ms: number): string {
-    return formatDate(i18n.language, ms, "time");
-  }
+  const clock = (ms: number): string => formatDate(i18n.language, ms, "time");
 
   /** The day separator in a conversation: 今日 / 昨日 / 11月3日(火) / 2025年11月3日(月). */
   function dayLabel(ms: number, nowMs = Date.now()): string {
@@ -151,9 +149,7 @@ export function chatTimes(i18n: I18n) {
   }
 
   /** A full date and time, for details ("read at", call history). */
-  function dateTime(ms: number): string {
-    return formatDate(i18n.language, ms, "dayTime");
-  }
+  const dateTime = (ms: number): string => formatDate(i18n.language, ms, "dayTime");
 
   return { clock, dayLabel, listTime, dateTime };
 }

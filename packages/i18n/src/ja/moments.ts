@@ -189,7 +189,7 @@ export default {
     title: "2秒Vlog",
     capture: "2秒Vlogを撮る",
     tabs: { friends: "ともだち", groups: "グループ", mine: "じぶん" },
-    hour: "{{hour}}時",
+    dayHour: "{{day}} {{time}}",
     today: "きょう",
     yesterday: "きのう",
     friendsEmpty: "ともだちのVlogはまだないよ",

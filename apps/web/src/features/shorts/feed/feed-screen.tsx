@@ -84,7 +84,15 @@ function Stage({
         tabBar && "pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+4rem)] md:pb-4",
       )}
     >
-      <div className="relative h-full w-full md:aspect-[9/16] md:w-auto md:max-w-[calc(100%-10rem)]">
+      <div
+        className={cn(
+          "relative h-full w-full md:aspect-[9/16] md:w-auto md:max-w-[calc(100%-10rem)]",
+          // Where the bar ends, for what a short shows under it: its padding and its rows of 44 px, 8 px apart.
+          navigation
+            ? "[--under-bar:calc(env(safe-area-inset-top)+10.125rem)]"
+            : "[--under-bar:calc(env(safe-area-inset-top)+6.875rem)]",
+        )}
+      >
         {children}
         <div className="pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/55 to-transparent px-2 pt-[calc(env(safe-area-inset-top)+0.625rem)] pb-6 md:rounded-t-[2rem]">
           {navigation && <div className="mb-2 flex justify-center">{navigation}</div>}
