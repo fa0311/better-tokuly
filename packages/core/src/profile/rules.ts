@@ -1,4 +1,6 @@
+import type { identity } from "@tokuly/api";
 import * as v from "valibot";
+import type { ClientSource } from "../query";
 import { textRule } from "../text-rules";
 
 /**
@@ -51,6 +53,14 @@ export function handleRefusal(reason: string): string {
 
 /** Asks the server whether a handle is free: the reason it is not (`HANDLE_TAKEN`), or undefined when it is. */
 export type HandleCheck = (handle: string, signal: AbortSignal) => Promise<string | undefined>;
+
+/** The check of an account's handle: a person's, and a bot's. */
+export const accountHandle =
+  (client: ClientSource<typeof identity.AuthService>): HandleCheck =>
+  async (handle, signal) => {
+    const { available, reason } = await client().checkHandle({ handle }, { signal });
+    return available ? undefined : handleRefusal(reason);
+  };
 
 /**
  * The validators of a handle field: the rule as typed, and a moment after typing stops, whether the

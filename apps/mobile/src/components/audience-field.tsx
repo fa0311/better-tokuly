@@ -4,25 +4,10 @@ import {
   audienceOf,
   offeredAudiences,
 } from "@tokuly/core/audience";
+import { AUDIENCE_ICON_SHAPES } from "@tokuly/core/audience/icons";
 import { circleChoice, circleLabel, isCloseFriends } from "@tokuly/core/friends";
-import {
-  AtSign,
-  Check,
-  CircleDot,
-  EyeOff,
-  Globe,
-  Heart,
-  Link,
-  Lock,
-  type LucideIcon,
-  MailOpen,
-  MessageCircleQuestion,
-  MessagesSquare,
-  Network,
-  Star,
-  UserRoundCheck,
-  UsersRound,
-} from "lucide-react-native";
+import { drawn } from "@tokuly/core/icons";
+import { Check, createLucideIcon, Lock } from "lucide-react-native";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -32,23 +17,8 @@ import { useCircles } from "#/features/friends/circles";
 import { useAccountLocked } from "#/features/friends/data";
 import { useTheme } from "#/lib/theme";
 
-/** The icon of each choice, also where a thing says who it is for. */
-export const AUDIENCE_ICONS: Record<AudienceKey, LucideIcon> = {
-  public: Globe,
-  noFeed: EyeOff,
-  unlisted: Link,
-  followers: UserRoundCheck,
-  friendsOfFriends: Network,
-  friends: UsersRound,
-  bestFriends: Heart,
-  closeFriends: Star,
-  circle: CircleDot,
-  group: MessagesSquare,
-  invited: MailOpen,
-  chosen: AtSign,
-  asker: MessageCircleQuestion,
-  private: Lock,
-};
+/** Also where a thing says who it is for. */
+export const AUDIENCE_ICONS = drawn(createLucideIcon, AUDIENCE_ICON_SHAPES);
 
 /**
  * Who sees a thing: the one field that asks it (docs/develop/ui.md), as rows of a `Section`. The

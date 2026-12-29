@@ -2,30 +2,6 @@
   {
     "reason": "Not yet looked at (#3205): what is a rule or a table goes to packages/core and leaves this list; a hook with nothing in it but the client's own gets a reason of its own.",
     "copies": {
-      "announcements": ["safeHref"],
-      "ask": ["EMPTY_EMOJI", "FOLDERS"],
-      "components": [
-        "accountHandle",
-        "AUDIENCE_ICONS",
-        "FormControl",
-        "hook",
-        "ICONS",
-        "refuseFields",
-        "showRefusal",
-        "TONE",
-        "useAccountLocked",
-        "useFieldError",
-        "useHandleOf",
-        "useHandleValidators",
-        "useIdentity",
-        "useNameOf",
-        "useNewest",
-        "useNewestCopy",
-        "usePeopleSuggestions"
-      ],
-      "create": ["useCreate"],
-      "creator-studio": ["useSpanDays"],
-      "decisions": ["useMoment"],
       "emoji": [
         "EmojiBackground",
         "EMPTY_DRAFT",
@@ -102,7 +78,15 @@
     "reason": "Hooks with nothing in them but their client's own around what packages/core does: its connection, its account, when its screen closes.",
     "copies": {
       "live": ["useLiveRoom"],
-      "video": ["usePartyRoom", "useReplacedFile"],
+      "map": [
+        "clearHappenings",
+        "markOpened",
+        "startMeet",
+        "UnseenSync",
+        "useGhostExpiryRefetch",
+        "useHappenings",
+        "wereOpened"
+      ],
       "notes": [
         "onTimelineHint",
         "useAskBotAgain",
@@ -113,16 +97,8 @@
         "useRenote",
         "useSetVisibility"
       ],
-      "map": [
-        "clearHappenings",
-        "markOpened",
-        "startMeet",
-        "UnseenSync",
-        "useGhostExpiryRefetch",
-        "useHappenings",
-        "wereOpened"
-      ],
-      "spaces": ["useSpaceTopic"]
+      "spaces": ["useSpaceTopic"],
+      "video": ["usePartyRoom", "useReplacedFile"]
     }
   },
   {
@@ -256,6 +232,18 @@
         "useReplies",
         "useThreads"
       ],
+      "components": [
+        "FormControl",
+        "useFieldError",
+        "useHandleOf",
+        "useHandleValidators",
+        "useIdentity",
+        "useNameOf",
+        "useNewest",
+        "useNewestCopy",
+        "usePeopleSuggestions"
+      ],
+      "decisions": ["useMoment"],
       "friends": ["useCircleName", "useCircles", "useFollowSummary", "useNewFriend", "useStar"]
     }
   },
@@ -282,19 +270,7 @@
   {
     "reason": "A hook with nothing in it but the client's own queries and clients: what it makes of them is in packages/core.",
     "copies": {
-      "spaces": ["useGroupCalls", "useParticipants", "useTogether"],
-      "notes": [
-        "useActivityPreferences",
-        "useHashtagSearch",
-        "useNamed",
-        "useNoteAnalytics",
-        "useNoteRules",
-        "useQuotes",
-        "useRemoteFile",
-        "useThread"
-      ],
       "here": ["useHerePlace"],
-      "settings": ["useFormatDistance", "useOnTheMap"],
       "map": [
         "clients",
         "findPostHere",
@@ -309,7 +285,26 @@
         "useRecapNow",
         "useStanding",
         "useUndeliveredBody"
-      ]
+      ],
+      "notes": [
+        "useActivityPreferences",
+        "useHashtagSearch",
+        "useNamed",
+        "useNoteAnalytics",
+        "useNoteRules",
+        "useQuotes",
+        "useRemoteFile",
+        "useThread"
+      ],
+      "settings": ["useFormatDistance", "useOnTheMap"],
+      "spaces": ["useGroupCalls", "useParticipants", "useTogether"]
+    }
+  },
+  {
+    "reason": "The client's own store or register of its own components: only names stand in it.",
+    "copies": {
+      "components": ["hook"],
+      "create": ["useCreate"]
     }
   }
 ]

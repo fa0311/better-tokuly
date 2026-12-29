@@ -1,12 +1,24 @@
 import { describe, expect, it } from "vitest";
+import { QUESTION_ICON_SHAPES } from "../ask/icons";
+import { AUDIENCE_ICON_SHAPES } from "../audience/icons";
 import { SHARE_ICON_SHAPES } from "../engagement/share-icons";
+import { LINE_ICON_SHAPES } from "../message/icons";
 import { NAV_ICON_SHAPES } from "../navigation/icons";
 import { ENTRY_ICON_SHAPES } from "../wallet/entries";
 import { drawn } from "./index";
+import { PERMISSION_ICON_SHAPES } from "./permissions";
 
 describe("the icons of the shared tables", () => {
   it("are all there, as lucide's elements", () => {
-    const shapes = [NAV_ICON_SHAPES, SHARE_ICON_SHAPES, ENTRY_ICON_SHAPES].flatMap(Object.entries);
+    const shapes = [
+      NAV_ICON_SHAPES,
+      SHARE_ICON_SHAPES,
+      ENTRY_ICON_SHAPES,
+      AUDIENCE_ICON_SHAPES,
+      LINE_ICON_SHAPES,
+      PERMISSION_ICON_SHAPES,
+      QUESTION_ICON_SHAPES,
+    ].flatMap(Object.entries);
     for (const [name, shape] of shapes) {
       expect(shape.length, name).toBeGreaterThan(0);
       for (const [tag] of shape)

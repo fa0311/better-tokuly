@@ -6,7 +6,7 @@ import {
   audienceOf,
   offeredAudiences,
 } from "@tokuly/core/audience";
-import { circleChoice, circleLabel, customCirclesQuery } from "@tokuly/core/friends";
+import { accountLocked, circleChoice, circleLabel, customCirclesQuery } from "@tokuly/core/friends";
 import { Check, Lock } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { AUDIENCE_ICONS } from "#/components/audience-icons";
@@ -14,7 +14,7 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { NotRead } from "#/components/ui/not-read";
 import { SelectField } from "#/components/ui/select";
 import { SteadyText } from "#/components/ui/steady-text";
-import { followClient, followKeys } from "#/features/friends/follow-data";
+import { followClient } from "#/features/friends/follow-data";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -173,15 +173,8 @@ function CircleField({ value, onChange }: { value: string; onChange(circleId: st
   );
 }
 
-/** Whether the caller's account is locked (鍵アカウント). */
-export function useAccountLocked(): boolean {
-  const settings = useQuery({
-    queryKey: followKeys.settings,
-    staleTime: 60_000,
-    queryFn: () => followClient().getFollowSettings({}),
-  });
-  return settings.data?.settings?.locked ?? false;
-}
+/** Whether the account in use is locked (鍵アカウント). */
+export const useAccountLocked = (): boolean => useQuery(accountLocked(followClient)).data ?? false;
 
 function LockedNote() {
   const { t } = useTranslation("audience");

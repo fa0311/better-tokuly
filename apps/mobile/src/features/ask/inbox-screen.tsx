@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ask } from "@tokuly/api";
-import { rememberCounts } from "@tokuly/core/ask";
+import { INBOX, type InboxTab, inboxTabs, rememberCounts, SeenQuestions } from "@tokuly/core/ask";
 import { useIsFocused } from "expo-router";
 import { Archive, ArchiveRestore, MoreHorizontal, PenLine } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -21,47 +21,22 @@ import { Age, Picture, QaCard, Sender } from "./parts";
 import { useQuestionActions } from "./question-actions";
 import { useShareBox } from "./share";
 
-const TABS = ["inbox", "answered", "archived", "filtered"] as const;
-type Tab = (typeof TABS)[number];
-
-const FOLDERS: Record<Tab, ask.QuestionFolder> = {
-  inbox: ask.QuestionFolder.INBOX,
-  answered: ask.QuestionFolder.ANSWERED,
-  archived: ask.QuestionFolder.ARCHIVED,
-  filtered: ask.QuestionFolder.FILTERED,
-};
-const EMPTY_EMOJI: Record<Tab, string> = {
-  inbox: "📭",
-  answered: "✍️",
-  archived: "🗄️",
-  filtered: "🧹",
-};
-
 /** `/ask/inbox`: the owner's new, answered, archived and filtered questions. */
 export function InboxScreen() {
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>("inbox");
+  const [tab, setTab] = useState<InboxTab>("inbox");
   const counts = useInboxCounts().data;
   // Unread is quiet: only to mark what was seen; `Folder` reads the same and says it.
-  const query = useInbox(FOLDERS[tab]);
-  const questions = query.data?.pages.flatMap((page) => page.questions) ?? [];
+  const query = useInbox(INBOX[tab].folder);
 
-  // Seeing the new questions is reading them: the badge clears, the "未読" marks stay for this visit.
   // Only while the inbox is in front: a question arriving under the answer screen is not seen yet.
   const focused = useIsFocused();
-  const marked = useRef(new Set<string>());
-  const unreadKey =
-    tab === "inbox" && focused
-      ? questions.flatMap((question) => (question.read ? [] : [question.id])).join(",")
-      : "";
+  const seen = useRef(new SeenQuestions());
+  const pages = query.data?.pages;
   useEffect(() => {
-    const ids = unreadKey
-      .split(",")
-      .filter((id) => id && !marked.current.has(id))
-      .slice(0, 100);
+    const ids = tab === "inbox" && focused ? seen.current.take(pages) : [];
     if (ids.length === 0) return;
-    for (const id of ids) marked.current.add(id);
     const { account, client } = boxAs();
     client
       .markQuestionsRead({ questionIds: ids })
@@ -69,13 +44,9 @@ export function InboxScreen() {
         if (stillActive(account)) rememberCounts(queryClient, response.counts);
       })
       .catch(() => {});
-  }, [unreadKey, queryClient]);
+  }, [tab, focused, pages, queryClient]);
 
-  // The filter folder only gets a tab while something is held (or it is the one open).
-  const tabs = TABS.filter(
-    (value) => value !== "filtered" || tab === "filtered" || (counts?.filtered ?? 0) > 0,
-  );
-
+  const tabs = inboxTabs(tab, counts);
   return (
     <View testID="ask-inbox" className="flex-1 bg-bg">
       <View className="px-4 pt-3 pb-2">
@@ -83,19 +54,14 @@ export function InboxScreen() {
           testID="ask-inbox-tab"
           value={tab}
           onChange={setTab}
-          items={tabs.map((value) => ({
+          items={tabs.map(({ value, badge }) => ({
             value,
             label: t(`inbox.tabs.${value}`),
-            badge:
-              value === "inbox"
-                ? counts?.unread
-                : value === "filtered"
-                  ? counts?.filtered
-                  : undefined,
+            badge,
           }))}
         />
       </View>
-      <TabPages values={tabs} value={tab} onChange={setTab}>
+      <TabPages values={tabs.map(({ value }) => value)} value={tab} onChange={setTab}>
         {(page) => <Folder tab={page} />}
       </TabPages>
     </View>
@@ -103,10 +69,10 @@ export function InboxScreen() {
 }
 
 /** One folder of the inbox, scrolling by itself. */
-function Folder({ tab }: { tab: Tab }) {
+function Folder({ tab }: { tab: InboxTab }) {
   const { t } = useTranslation("ask");
   const shareBox = useShareBox();
-  const query = useInbox(FOLDERS[tab]);
+  const query = useInbox(INBOX[tab].folder);
   const questions = query.data?.pages.flatMap((page) => page.questions) ?? [];
   return (
     <ScrollView
@@ -120,7 +86,7 @@ function Folder({ tab }: { tab: Tab }) {
           <Nothing of="questions" runs={{ askBox: shareBox.open }} />
         ) : (
           <EmptyState
-            emoji={EMPTY_EMOJI[tab]}
+            emoji={INBOX[tab].emoji}
             title={t(`inbox.empty.${tab}`)}
             body={t(`inbox.empty.${tab}Body`)}
           />

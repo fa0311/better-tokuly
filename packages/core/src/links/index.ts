@@ -4,6 +4,7 @@ import { isOwnLink } from "./own";
 
 export { mayHaveOwnLink } from "./names";
 export { hostOf, isOwnLink, ownLinkPath } from "./own";
+export { safeHref, safeImageSrc } from "./safe";
 
 /**
  * Web addresses in text, found by linkify (trailing punctuation, brackets

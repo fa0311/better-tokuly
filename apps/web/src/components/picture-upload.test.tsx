@@ -19,7 +19,11 @@ const toasts = vi.hoisted(() => [] as string[]);
 
 vi.mock("sonner", () => ({ toast: { error: (message: string) => toasts.push(message) } }));
 vi.mock("#/lib/api", () => ({ api: vi.fn() }));
-vi.mock("#/lib/errors", () => ({ errorMessage: () => "refused", reasonText: () => undefined }));
+vi.mock("#/lib/errors", () => ({
+  detailText: () => undefined,
+  errorMessage: () => "refused",
+  reasonText: () => undefined,
+}));
 vi.mock("#/lib/use-translation", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));

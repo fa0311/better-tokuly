@@ -1,9 +1,10 @@
 import { type InfiniteData, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { admin, type Timestamp, toDate } from "@tokuly/api";
+import { admin, type Timestamp } from "@tokuly/api";
 import {
   contentReturnKey,
   decisionKeys,
+  decisionMoment,
   decisionState,
   decisionTitleKey,
   waitsForCheck,
@@ -15,7 +16,6 @@ import {
   APPEAL_TEXT_MAX,
   appealTextRule,
 } from "@tokuly/core/decisions/rules";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { type ReactNode, useState } from "react";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { cn } from "#/lib/cn";
@@ -25,17 +25,10 @@ import { decisionClient } from "./api";
 
 const NS = "decisions";
 
-/** A date with its time, in the reader's language and this device's time zone. */
-export function useMoment(): (at: Timestamp | undefined) => string {
+/** A date of a decision with its time, in the reader's language. */
+export function useMoment() {
   const { i18n } = useTranslation(NS);
-  return (at) => {
-    const date = toDate(at);
-    if (!date) return "";
-    return new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(date);
-  };
+  return (at: Timestamp | undefined) => decisionMoment(i18n.language, at);
 }
 
 /**

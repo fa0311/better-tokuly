@@ -66,6 +66,9 @@ export const PROFILE_NOTES = {
 } as const;
 export type ProfileNotesTab = keyof typeof PROFILE_NOTES;
 
+/** Stands where somebody has no public lists. */
+export const NO_PUBLIC_LISTS_EMOJI = "🗂️";
+
 /** What each tab of the channels says when it is empty. */
 export const CHANNELS_EMPTY = {
   featured: "noteChannels",

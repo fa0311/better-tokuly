@@ -26,6 +26,17 @@ export const findPeople = (client: Profiles, query: string) => ({
   ) => (sameTyping(before?.queryKey[2], query) ? found : undefined),
 });
 
+/** The people an `@` being typed may mean, where anyone can be mentioned. */
+export const mentionable = (client: Profiles, query: string) => ({
+  queryKey: ["identity", "search", "mention", query] as const,
+  queryFn: async () =>
+    (await client().searchUsers({ query, page: { limit: 6 } })).results.flatMap(({ user }) =>
+      user ? [user] : [],
+    ),
+  enabled: query !== "",
+  staleTime: 60_000,
+});
+
 /** Who the accounts behind `userIds` are, for what keeps only the IDs of the people it names. */
 export const peopleNamed = (client: Profiles, userIds: readonly string[]) => ({
   queryKey: ["identity", "named", ...userIds] as const,
