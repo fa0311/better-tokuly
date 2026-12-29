@@ -27,7 +27,6 @@ import { EmojiFields } from "./emoji-form";
 
 /** Leaving with something in the form asks first; `leave` goes on once it was sent. */
 function useLeaving(unsaved: boolean) {
-  const { t } = useTranslation(NS);
   const [next, setNext] = useState<Href>();
   useUnsavedGuard(unsaved && !next);
   // In an effect: the guard above has to be off by then.
