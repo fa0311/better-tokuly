@@ -14,13 +14,14 @@ const MEDIA = "tokuly.media.v1.MediaService";
 
 /**
  * Makes a test video file (a moving test pattern with a tone) with ffmpeg and returns its path. The
- * caller removes the file.
+ * file goes with the test's process, if the caller has not removed it.
  */
 export function makeTestVideo(
   name: string,
   { width, height, seconds }: { width: number; height: number; seconds: number },
 ): string {
   const file = path.join(os.tmpdir(), `tokuly-e2e-${name}-${process.pid}.mp4`);
+  process.once("exit", () => fs.rmSync(file, { force: true }));
   execFileSync("ffmpeg", [
     ...["-y", "-loglevel", "error"],
     ...["-f", "lavfi", "-i", `testsrc2=size=${width}x${height}:rate=15:duration=${seconds}`],

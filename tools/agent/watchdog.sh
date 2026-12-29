@@ -21,6 +21,8 @@ fi
 hours_ago() { date -d "$1 hours ago" "+$2" 2>/dev/null || date -v-"$1"H "+$2"; }
 # shellcheck source=tools/agent/machine/machine.sh
 . "$script_dir/machine/machine.sh"
+# shellcheck source=tools/agent/machine/own-start.sh
+. "$script_dir/machine/own-start.sh"
 state=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/watchdog.since
 mkdir -p "$(dirname "$state")" || exit 1
 since=$(cat "$state" 2>/dev/null || true)
@@ -67,8 +69,11 @@ if [ -x "$bin" ] && [ "$(mtime "$bin")" -lt "$changed" ] \
   && ! kill -0 "$(cat "$refresh_pid" 2>/dev/null)" 2>/dev/null; then
   # Refreshed here rather than reported: built from origin/main on this machine, one build at a time
   # behind rustc-gate (no CI image per push any more; logs in the run dir).
-  nohup "$script_dir/machine/dev-api-build.sh" >"${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/dev-api-refresh.log" 2>&1 < /dev/null &
-  echo $! >"$refresh_pid"
+  # Outside this shell: an agent's turn that ends meanwhile would end the build.
+  start_outside dev-api-refresh "$refresh_log" "$script_dir/machine/dev-api-build.sh" >"$refresh_pid" || {
+    nohup "$script_dir/machine/dev-api-build.sh" >"$refresh_log" 2>&1 < /dev/null &
+    echo $! >"$refresh_pid"
+  }
   echo "dev api older than main's backend: building it here in the background (run/dev-api-refresh.log)"
 fi
 
@@ -104,6 +109,13 @@ for t in "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}"/target/*/; do
   gb=$(dir_gb "$t")
   [ "${gb:-0}" -ge 60 ] && echo "FAIL build directory $(basename "$t") is ${gb} GB: ask its agent to clean it (cargo clean -p, one directory per agent)"
 done
+
+# Little room left: what the most of it went to, before the guard has to act (25 GB). Of what this user can see: on a
+# container's disk the rest is somebody else's.
+free_gb=$(disk_free_gb "$dev_home")
+if [ "${free_gb:-60}" -lt 60 ]; then
+  echo "disk: ${free_gb} GB free (under 60), most of what is ours: $("$script_dir/machine/disk-use.sh" | head -3 | awk -F '\t' '{ printf "%s%s %s GB (%s)", sep, $2, $1, $3; sep = "; " }')"
+fi
 
 # Agents (Linux lead only): pass the saved `t3_thread_list` JSON (no status filter) as THREADS_JSON.
 # Every implementation agent in the roster that is not running is idle and needs its next item now.

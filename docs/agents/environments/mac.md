@@ -65,6 +65,10 @@ start what went down again, and stop an extra Vite or Metro nobody is connected 
 machine restarts. `keepalive.sh --stop` ends it and the guards; `dev.sh stop` then stops the API, the web and Metro,
 `tools/agent/android.sh stop` the emulators and `infra.sh down` the services (while keepalive runs, it starts them again).
 
+Run `--start` in a terminal of your own, not from an agent: T3 Code ends every process that came from an agent's command
+line when its turn is over ([`linux.md`](linux.md#after-the-container-is-recreated)), and D-Bus, which starts keepalive
+in the Linux container, is not here. Under a keepalive of yours the servers an agent asks for (`dev.sh …-here`) stay.
+
 `keepalive.sh --at-login` also starts it at every login, as the launchd agent `app.tokuly.keepalive`; `--no-login` takes
 that back. It is for a Mac that is there for development: on one that someone also uses for other things, all of this
 would run whenever they log in, so start it by hand.
@@ -140,7 +144,7 @@ faster; `nice` changed nothing.
   worker per core brought a warning of less than half a minute, no swap, and it ended with the job); at `critical` it also stops small compilers. It stops the same things in the
   same order as on Linux, and only what belongs to the project: a browser or a build of the owner's is left alone. Whatever is
   stopped is in `logs/kills.log`, and a checkout's own server that is gone says in the last line of its own log
-  (`logs/web-<name>.log`, `api-`, `metro-`) who stopped it and why, or that none of the tools did.
+  (`logs/web-<name>.log`, `api-`, `metro-`) who stopped it and why, by which signal it was killed, or with which code it ended.
 - **Disk**: `diskguard.sh` goes by the free space `df` shows for the data volume, which leaves out what macOS would purge.
 - **Load**: the load average counts threads that wait for a core for a moment, and one test browser that draws the map
   in software has dozens. A load of 20 with cores idle is not an overload: look at `top`'s idle share.
