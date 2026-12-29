@@ -14,6 +14,7 @@ import { createSubject, createTerm } from "./school";
 import {
   type Account,
   adminAccount,
+  atRest,
   expect as baseExpect,
   befriend,
   createAccount,
@@ -496,9 +497,7 @@ test("with the person's leave, Tokuly Bot answers from their timetable, and not 
     // What is agreed to names the timetable, all of it in view once the sheet has come up.
     const agreement = page.getByRole("dialog");
     await expect(agreement).toContainText("時間割");
-    await agreement.evaluate((sheet) =>
-      Promise.all(sheet.getAnimations({ subtree: true }).map((motion) => motion.finished)),
-    );
+    await atRest(agreement);
     await page.screenshot({ path: testInfo.outputPath("bot-agreement.png") });
     await agree(page);
     await send(page, "明日の時間割おしえて");

@@ -428,19 +428,24 @@ export async function saved(page: Page, method: string, change: () => Promise<vo
   expect((await answer).ok()).toBe(true);
 }
 
-/** What slides, rises or fades in `part` has come to its end, itself too: it stands where it stays. */
+/**
+ * What slides, rises or fades in `part` has come to its end, itself too: it stands where it stays. What was only
+ * just put on the page has yet to begin (`data-starting-style` of Base UI), which is not its end.
+ */
 export const atRest = (part: Locator): Promise<void> =>
   expect
     .poll(() =>
       part.evaluate((element) => {
         const above = [element, element.parentElement, ...element.querySelectorAll("*")];
-        return above.some((each) =>
-          each
-            ?.getAnimations()
-            .some(
-              ({ playState, effect }) =>
-                playState === "running" && effect?.getComputedTiming().endTime !== Infinity,
-            ),
+        return above.some(
+          (each) =>
+            each?.hasAttribute("data-starting-style") ||
+            each
+              ?.getAnimations()
+              .some(
+                ({ playState, effect }) =>
+                  playState === "running" && effect?.getComputedTiming().endTime !== Infinity,
+              ),
         );
       }),
     )

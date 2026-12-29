@@ -8,6 +8,7 @@ import { consentTo, shopApplication } from "./app-payments";
 import { outsideOrigin } from "./outside";
 import {
   type Account,
+  atRest,
   createAccount,
   expect,
   needsStandIn,
@@ -930,9 +931,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
     await expect(example).toBeVisible();
     // An app's host may be asked through somebody else's webhook: only there is the way out of that said.
     await expect(dialog.getByText(/自分でもアプリを許可して/)).toBeVisible({ visible: ofAnApp });
-    await dialog.evaluate((it) =>
-      Promise.all(it.getAnimations({ subtree: true }).map((motion) => motion.finished)),
-    );
+    await atRest(dialog);
     const shown = await example.boundingBox();
     status = 500;
     await again.click();
