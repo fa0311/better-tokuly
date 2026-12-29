@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UploadVeil } from "#/components/being-checked";
 import { useHandleOf, useNameOf } from "#/components/identity";
+import { useUnsavedForm } from "#/components/leave-guard";
 import {
   Attached,
   type ComposerAdd,
@@ -29,6 +30,7 @@ import { StampImage } from "#/features/stamps";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { say } from "#/lib/say";
+import { askUnsent } from "#/lib/unsent";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -113,6 +115,10 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
   const [stamp, setStamp] = useState<common.StampRef | null>(null);
   const [image, setImage] = useState<ImageDraft | null>(null);
   const [moment, setMoment] = useState<number | null>(null);
+
+  // The words are kept; what stands beside them is kept nowhere.
+  const attached = stamp !== null || image !== null || moment !== null;
+  useUnsavedForm(attached);
 
   // Unread is quiet: the comment is written as oneself without the channels.
   const identities = useCommentIdentities(Boolean(me));
@@ -257,7 +263,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
           onCancel && {
             kind: "reply",
             title: t("composer.replyingTo", { name: nameOf({ author: replyTo.author }) }),
-            onCancel,
+            onCancel: () => (attached ? askUnsent(onCancel) : onCancel()),
           }
         }
         above={
@@ -280,7 +286,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
           ) : undefined
         }
         attached={
-          (stamp || image || moment !== null) && (
+          attached && (
             <div className="flex flex-wrap items-end gap-3 px-3 pt-2 pb-1">
               {stamp && (
                 <Attached label={t("composer.removeStamp")} onRemove={() => setStamp(null)}>

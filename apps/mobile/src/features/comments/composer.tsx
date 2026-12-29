@@ -17,6 +17,7 @@ import { Pressable, Text, View } from "react-native";
 import { create } from "zustand";
 import { useHeld } from "#/components/held";
 import { useHandleOf, useNameOf } from "#/components/identity";
+import { AsksOverAttached } from "#/components/leave-guard";
 import {
   type ComposerAdd,
   MessageComposer,
@@ -102,6 +103,7 @@ export function CommentComposer({
   const [sending, setSending] = useState(false);
   const photos = usePhotoUploads(1, { purposes: () => [media.AssetPurpose.COMMENT_IMAGE] });
   const pictured = photos.photos.length > 0;
+  const attached = stamp !== undefined || pictured || moment !== undefined;
 
   // Unread is quiet: the comment is written as oneself without the channels.
   const identities = useQuery({
@@ -193,7 +195,7 @@ export function CommentComposer({
           )
         }
         attached={
-          (stamp || pictured || moment !== undefined) && (
+          attached && (
             <View className="flex-row flex-wrap items-end gap-3 px-1">
               {stamp && (
                 <Removable
@@ -227,6 +229,7 @@ export function CommentComposer({
         onSend={() => void send()}
       />
       {photos.node}
+      <AsksOverAttached attached={attached} />
     </>
   );
 }

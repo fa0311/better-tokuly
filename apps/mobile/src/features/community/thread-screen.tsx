@@ -24,6 +24,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
+import { AsksOverAttached } from "#/components/leave-guard";
 import { LoadMore, loadMore } from "#/components/load-more";
 import {
   type LineMenuContent,
@@ -537,6 +538,7 @@ function ReplyComposer({
         onSend={() => void send()}
       />
       {photos.node}
+      <AsksOverAttached attached={photos.photos.length > 0} />
     </>
   );
 }

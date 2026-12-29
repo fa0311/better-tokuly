@@ -24,6 +24,7 @@ jest.mock("#/features/session/store", () => ({
 }));
 jest.mock("#/features/map/data", () => ({ useFriendsById: jest.fn(() => ({})) }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => ({}),
   useNavigation: () => ({ isFocused: mockIsFocused }),

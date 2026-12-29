@@ -7,6 +7,7 @@ import { NavigationContext } from "expo-router/react-navigation";
 import type { ComponentProps } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
+import { useDrafts } from "#/features/session/drafts";
 import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -24,6 +25,7 @@ jest.mock("#/features/session/store", () => ({
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/friends/message", () => ({ messageFriend: jest.fn() }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   useFocusEffect: () => undefined,
   router: { push: jest.fn(), dismissTo: jest.fn() },
   Stack: { Screen: () => null },
@@ -304,9 +306,11 @@ describe("the menu of a thread and its replies", () => {
     await choose("reply-more-1", "edit");
     const edit = within(screen.getByTestId("reply-edit"));
     await fireEvent.changeText(edit.getByTestId("composer-input"), "またね");
+    expect(useDrafts.getState().texts).toEqual({ "change:reply:r1": "またね" });
     await fireEvent.press(edit.getByTestId("composer-send"));
     await waitFor(() => expect(screen.queryByTestId("reply-edit")).toBeNull());
     expect(updateReply).toHaveBeenCalledWith({ replyId: "r1", body: "またね" });
+    expect(useDrafts.getState().texts).toEqual({});
   });
 
   it("does not leave a thread standing that was taken down while it was open", async () => {

@@ -27,6 +27,7 @@ import { BarChart3, ImagePlus, VenetianMask } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { useLeaveGuard } from "#/components/leave-guard";
 import {
   Attached,
   MessageComposer,
@@ -361,6 +362,8 @@ export function ReplyComposer({
     if (replyTo) field.focus();
   }, [replyTo]);
   const wait = useSlowWait(thread.channelId);
+  // The words are kept, the pictures are not.
+  const guard = useLeaveGuard(attachments.images.length > 0);
 
   const send = useMutation({
     mutationFn: (stamp?: common.StampRef) =>
@@ -454,6 +457,7 @@ export function ReplyComposer({
         onSend={() => send.mutate(undefined)}
       />
       {pictures.node}
+      {guard.question}
     </section>
   );
 }

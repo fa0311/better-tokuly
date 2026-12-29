@@ -51,7 +51,10 @@ export function useComposerField({
 } = {}): ComposerField {
   const input = useRef<HTMLTextAreaElement>(null);
   const draft = useDraft(key);
-  const begin = () => draft.load() || (typeof initial === "string" ? initial : initial());
+  const first = () => (typeof initial === "string" ? initial : initial());
+  const begin = () => draft.load() || first();
+  // What the field starts with is no draft.
+  const keep = (next: string) => draft.save(next === first() ? "" : next);
   const [text, setText] = useState(begin);
   const [caret, setCaret] = useState(text.length);
   // Text that is there already is not being typed: nothing is offered for it until it changes.
@@ -85,7 +88,7 @@ export function useComposerField({
     setText(next);
     setCaret(at);
     setDismissed(false);
-    draft.save(next);
+    keep(next);
     onChange?.(next);
   };
   const place = (next: { text: string; caret: number }) => {

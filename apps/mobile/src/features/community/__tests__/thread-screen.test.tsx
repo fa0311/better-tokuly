@@ -21,6 +21,7 @@ jest.mock("#/features/session/account", () => ({
   isActive: () => true,
 }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   useFocusEffect: () => undefined,
   router: { push: jest.fn() },
   Stack: { Screen: () => null },

@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { confirm } from "#/components/confirm";
 import { currentSheetHost, SheetHostScope } from "#/components/sheet";
+import { SheetTexts, UnsentChoices } from "#/components/sheet-text";
 
 /**
  * Holds a screen with unsaved work when it is about to be left (the back button, the gesture, a
@@ -52,6 +53,16 @@ export function useUnsavedGuard(unsaved: boolean): UnsavedGuard {
   // In an effect: the guard above has to be off by then.
   useEffect(() => left?.go(), [left]);
   return { ask, leave: (go) => setLeft({ go }) };
+}
+
+/**
+ * Asks over what was attached to words that are kept as a draft themselves, wherever they are written: the
+ * open sheet asks before it closes, a screen before it is left.
+ */
+export function AsksOverAttached({ attached }: { attached: boolean }) {
+  const inSheet = useContext(SheetTexts) !== null;
+  useUnsavedGuard(attached && !inSheet);
+  return <UnsentChoices changed={attached} />;
 }
 
 interface Unsaved {
