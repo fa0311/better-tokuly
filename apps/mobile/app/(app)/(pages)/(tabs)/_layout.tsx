@@ -1,6 +1,7 @@
 import { Tabs } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { HeaderTitle } from "#/components/offline-note";
+import { ScreenTop } from "#/components/stands-on-top";
 import { AboveTabBar } from "#/components/tab-bar";
 import { Column } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
@@ -34,10 +35,14 @@ export default function TabsLayout() {
         const width = TABS.find((tab) => tab.name === route.name)?.width ?? "narrow";
         const page = <Column width={width}>{children}</Column>;
         // The map fills the screen, and the bar floats over it.
-        return route.name === "map" ? (
-          page
-        ) : (
-          <AboveTabBar underHeader={options.headerShown !== false}>{page}</AboveTabBar>
+        return (
+          <ScreenTop>
+            {route.name === "map" ? (
+              page
+            ) : (
+              <AboveTabBar underHeader={options.headerShown !== false}>{page}</AboveTabBar>
+            )}
+          </ScreenTop>
         );
       }}
     >

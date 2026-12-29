@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useContext, useEffect, useId, useRef } from "react";
 import {
   AccessibilityInfo,
   AppState,
@@ -8,9 +8,11 @@ import {
   View,
   type ViewProps,
 } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { Toaster as SonnerToaster } from "sonner-native";
 import { create } from "zustand";
+import { BAR, useTopEnd, useTopSide } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -46,12 +48,12 @@ export const staysFor = (ms = STAYS_MS) => Math.max(ms, useLeast.getState().ms);
 
 /** How far down the window what is urgent reaches, by who says so. */
 const useUrgent = create<{ ends: Record<string, number> }>(() => ({ ends: {} }));
-/** Between it and the toasts under it. */
-const URGENT_GAP = 8;
+/** Between the toasts and what they hang under. */
+const UNDER = 8;
 
 /**
- * What has to be pressed now if at all (a ringing call, a running SOS): the toasts of the app's own
- * window stand under it for as long as it is there and `on` (its screen is in front).
+ * What has to be pressed now if at all (a ringing call, a running SOS), over whatever screen: the toasts
+ * of the app's own window hang under it for as long as it is there and `on` (its screen is in front).
  */
 export function Urgent({ on = true, ...view }: ViewProps & { on?: boolean }) {
   const id = useId();
@@ -77,7 +79,12 @@ export const useUrgentEnd = () => useUrgent(({ ends }) => Math.max(0, ...Object.
 /** Whether a sheet or a full-screen modal is open over the app's own window (Android). */
 export const useWindowOver = () => useWindows(({ open }) => open.length > 0);
 
-/** Where toasts are drawn: once, in the root layout, clear of the status bar. */
+/**
+ * Where toasts are drawn: once, in the root layout. They hang under what stands at the top of the
+ * window in front, whatever that is, and lie on none of it: a screen's header and the controls under it
+ * (`stands-on-top.tsx`) and what is urgent (`Urgent`); in a full-screen modal its bar; in a sheet's
+ * window, where the sheet stands on the bottom, nothing but the status bar.
+ */
 export function Toaster() {
   const covered = useWindowOver();
   useEffect(() => {
@@ -85,7 +92,7 @@ export function Toaster() {
     const back = AppState.addEventListener("change", (state) => state === "active" && readLeast());
     return () => back.remove();
   }, []);
-  return covered ? null : <Toasts />;
+  return covered ? null : <ToastsOfApp />;
 }
 
 /** The toasts of a window of its own (`Sheet`, `FullScreenModal`), while it is the one in front. */
@@ -101,7 +108,18 @@ function InWindow({ inSheet }: { inSheet: boolean }) {
       useWindows.setState(({ open }) => ({ open: open.filter((other) => other !== id) }));
   }, [id]);
   const inFront = useWindows(({ open }) => open.at(-1) === id);
-  return inFront ? <Toasts inSheet={inSheet} /> : null;
+  const bar = useBarEnd();
+  return inFront ? <Toasts inSheet={inSheet} under={inSheet ? undefined : bar} /> : null;
+}
+
+/** Where a header ends, on a screen that has none too. */
+const useBarEnd = () => (useContext(SafeAreaInsetsContext)?.top ?? 0) + BAR;
+
+function ToastsOfApp() {
+  const bar = useBarEnd();
+  const screen = useTopEnd();
+  const urgent = useUrgentEnd();
+  return <Toasts under={Math.max(bar, screen, urgent)} beside={useTopSide()} />;
 }
 
 /**
@@ -117,13 +135,22 @@ function Above({ children }: { children?: ReactNode }) {
 }
 
 /**
- * Swiped up, a toast goes. Over a sheet too they stand at the top of the screen, above the sheet;
- * what is urgent lies behind that one and cannot be pressed anyway.
+ * Swiped up, a toast goes. Several lie behind each other, as on the web, and spread when tapped: side
+ * by side three of them reach down over half a page, or onto a tall sheet.
  */
-function Toasts({ inSheet = false }: { inSheet?: boolean }) {
+function Toasts({
+  inSheet = false,
+  under,
+  beside = 0,
+}: {
+  inSheet?: boolean;
+  /** How far down the window they hang; the status bar's end unless said. */
+  under?: number;
+  /** How wide a column of controls on the right is, which they keep off. */
+  beside?: number;
+}) {
   const { colors, dark } = useTheme();
   const { height } = useWindowDimensions();
-  const urgent = useUrgentEnd();
   return (
     <ToastArea inSheet={inSheet}>
       <SonnerToaster
@@ -132,15 +159,13 @@ function Toasts({ inSheet = false }: { inSheet?: boolean }) {
         ToasterOverlayWrapper={Platform.OS === "ios" ? Above : undefined}
         swipeToDismissDirection="up"
         visibleToasts={3}
-        // Side by side three of them reach down onto a tall sheet: there they lie behind each other,
-        // as on the web, and spread when tapped.
-        enableStacking={inSheet}
-        gap={inSheet ? 8 : undefined}
+        enableStacking
+        gap={8}
         duration={STAYS_MS}
-        offset={!inSheet && urgent > 0 ? urgent + URGENT_GAP : undefined}
+        offset={under === undefined ? undefined : under + UNDER}
         // The toasts are laid out over this box, which has no height of its own: Android leaves
         // what lies outside its parent out of the accessibility tree. Touches pass through it.
-        positionerStyle={{ height }}
+        positionerStyle={{ height, width: "auto", left: 0, right: beside }}
         toastOptions={{
           style: {
             ...sticker(colors, "sm"),

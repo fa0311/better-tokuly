@@ -33,7 +33,8 @@ export function NewButton({
     <Stack.Screen
       options={{
         headerRight: () => (
-          <View className="flex-row items-center gap-1 pr-3">
+          // A view of its own, with the button's shadow in it: what the native header holds is cut at its edge.
+          <View collapsable={false} className="flex-row items-center gap-1 pt-1 pr-3 pb-1">
             {beside}
             {shown && (
               <Button

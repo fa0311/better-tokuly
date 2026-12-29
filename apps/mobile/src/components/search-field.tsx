@@ -1,13 +1,15 @@
 import { Search, X } from "lucide-react-native";
-import type { Ref } from "react";
+import { type Ref, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  type HostInstance,
   Pressable,
   TextInput,
   type TextInputInstance,
   type TextInputProps,
   View,
 } from "react-native";
+import { useStandsOnTop } from "#/components/stands-on-top";
 import { useTheme } from "#/lib/theme";
 
 /**
@@ -41,8 +43,14 @@ export function SearchField({
 }) {
   const { t } = useTranslation("common");
   const { colors } = useTheme();
+  const box = useRef<HostInstance>(null);
+  const onLayout = useStandsOnTop(box);
   return (
-    <View className="h-12 flex-row items-center gap-2 rounded-full border-2 border-line bg-surface pl-4">
+    <View
+      ref={box}
+      onLayout={onLayout}
+      className="h-12 flex-row items-center gap-2 rounded-full border-2 border-line bg-surface pl-4"
+    >
       <Search size={20} color={colors["ink-faint"]} />
       <TextInput
         ref={ref}

@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 import { HeaderTitle } from "#/components/offline-note";
 import { BackButton } from "#/components/screen-header";
 import { ModalSheetHost } from "#/components/sheet";
+import { ScreenTop } from "#/components/stands-on-top";
 import { AboveTabBar } from "#/components/tab-bar";
 import { navLabelOf } from "#/features/navigation/destinations";
 import { SectionFrame } from "#/features/navigation/section-switcher";
@@ -49,7 +50,9 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
         if (options.presentation && options.presentation !== "card")
           return (
             <ModalScreen>
-              <Column width={width}>{children}</Column>
+              <ScreenTop>
+                <Column width={width}>{children}</Column>
+              </ScreenTop>
             </ModalScreen>
           );
         const page = (
@@ -57,8 +60,12 @@ export function PageStack({ first, covering }: { first: "(pages)" | "(tabs)"; co
             <SectionFrame route={route.name}>{children}</SectionFrame>
           </Column>
         );
-        if (covering) return page;
-        return <AboveTabBar underHeader={options.headerShown !== false}>{page}</AboveTabBar>;
+        if (covering) return <ScreenTop>{page}</ScreenTop>;
+        return (
+          <ScreenTop>
+            <AboveTabBar underHeader={options.headerShown !== false}>{page}</AboveTabBar>
+          </ScreenTop>
+        );
       }}
     >
       {/* What a screen reader says of the way back to it, and what a long press on the arrow lists. */}

@@ -85,16 +85,18 @@ describe("where toasts are drawn", () => {
       </>
     );
     const offset = () => screen.getByTestId("toasts").props.accessibilityValue.now;
+    // iOS's bar is 44, with 8 below it.
+    const UNDER_THE_BAR = 52;
     const { rerender } = await render(page(null));
-    expect(offset()).toBeUndefined();
+    expect(offset()).toBe(UNDER_THE_BAR);
     await rerender(page(true));
     await act(async () => {});
     expect(offset()).toBe(268);
     await rerender(page(false));
-    expect(offset()).toBeUndefined();
+    expect(offset()).toBe(UNDER_THE_BAR);
     await rerender(page(true));
     expect(offset()).toBe(268);
     await rerender(page(null));
-    expect(offset()).toBeUndefined();
+    expect(offset()).toBe(UNDER_THE_BAR);
   });
 });
