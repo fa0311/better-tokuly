@@ -8,6 +8,7 @@ import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Block, Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
@@ -81,9 +82,7 @@ export function FriendScreen() {
                 <View testID="school-friend-now" className="h-6 flex-row items-center gap-1.5">
                   {classNow && (
                     <>
-                      <Text className="overflow-hidden rounded-full bg-live px-2 py-0.5 text-[11px] font-black text-white">
-                        {t("now.current")}
-                      </Text>
+                      <Chip tone="live">{t("now.current")}</Chip>
                       <View className="shrink">
                         <SubjectPill subject={classNow.subject} />
                       </View>

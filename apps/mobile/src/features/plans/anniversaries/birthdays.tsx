@@ -4,10 +4,11 @@ import { formatDate } from "@tokuly/core/format";
 import { inDaysText, planKeys } from "@tokuly/core/plans";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
+import { Chip } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
 import { UserRow } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
-import { INK_ON_BRIGHT } from "#/lib/theme";
 import { asCountdownViewer, showPlanError } from "../actions";
 import { useBirthdays, usePlansSettings } from "../data";
 
@@ -38,7 +39,9 @@ export function BirthdaysSection() {
     formatDate(i18n.language, new Date(2024, month - 1, day), "dayLong");
   return (
     <View testID="birthdays" className="gap-2">
-      <Text className="px-1 text-base font-black text-ink">{t("birthday.title")}</Text>
+      <View className="px-1">
+        <Heading level={3}>{t("birthday.title")}</Heading>
+      </View>
       <View className="rounded-card bg-surface p-1.5">
         {notRead(birthdays) ? (
           <NotRead query={birthdays} compact />
@@ -53,12 +56,7 @@ export function BirthdaysSection() {
               detail={`🎂 ${dayText(birthday.month, birthday.day)}`}
             >
               {birthday.daysLeft === 0 ? (
-                <Text
-                  className="rounded-full bg-lime px-3 py-1 text-sm font-black"
-                  style={{ color: INK_ON_BRIGHT }}
-                >
-                  {t("birthday.today")}
-                </Text>
+                <Chip tone="lime">{t("birthday.today")}</Chip>
               ) : (
                 <Text className="text-sm font-bold text-ink-soft">
                   {inDaysText(i18n, birthday.daysLeft)}

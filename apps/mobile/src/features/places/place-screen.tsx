@@ -15,7 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Block, Heading } from "#/components/block";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
@@ -167,12 +167,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
             <Heading level={1}>{place.name}</Heading>
             <View className="flex-row flex-wrap gap-1.5">
               {chips.map((chip) => (
-                <Text
-                  key={chip}
-                  className="overflow-hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs font-bold text-ink-soft"
-                >
-                  {chip}
-                </Text>
+                <Chip key={chip}>{chip}</Chip>
               ))}
             </View>
           </View>
@@ -188,13 +183,9 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
         {badges.length > 0 && (
           <View className="flex-row flex-wrap gap-2">
             {badges.map((badge) => (
-              <Text
-                key={badge}
-                className="overflow-hidden rounded-full bg-sun px-3 py-1 text-xs font-black"
-                style={{ color: INK_ON_BRIGHT }}
-              >
+              <Chip key={badge} tone="sun">
                 {t(`badges.${badge}`)}
-              </Text>
+              </Chip>
             ))}
           </View>
         )}

@@ -152,20 +152,10 @@ export default {
     reveal: "見る",
   },
   report: {
-    title: "どうして通報する？",
     forwardTitle: "相手のサーバーにも知らせる？",
     forwardBody: "あなたの名前は伝わらないよ",
     forward: "知らせる",
     onlyHere: "このサーバーだけ",
-    categories: {
-      SPAM: "スパム・宣伝",
-      HARASSMENT: "いやがらせ・いじめ",
-      HATE: "差別・ヘイト",
-      SEXUAL: "性的な内容",
-      VIOLENCE: "暴力的な内容",
-      ILLEGAL: "違法な内容",
-      OTHER: "その他",
-    },
   },
   servers: {
     title: "非表示にしたサーバー",

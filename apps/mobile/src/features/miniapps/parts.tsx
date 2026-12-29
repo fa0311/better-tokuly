@@ -2,6 +2,7 @@ import type { common } from "@tokuly/api";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { useNewest } from "#/components/identity";
 import { mediaUrl } from "#/lib/config";
 import { INK_ON_BRIGHT } from "#/lib/theme";
@@ -42,23 +43,13 @@ export function AppIcon({
 
 /** The mark of a mini app for adults only. */
 export function AdultsOnly() {
-  return (
-    <View className="h-6 justify-center self-start rounded-full bg-danger px-2.5">
-      <Text className="text-xs font-bold text-white">18+</Text>
-    </View>
-  );
+  return <Chip tone="danger">18+</Chip>;
 }
 
 /** The mark of a scope over location, private messages, money or the account itself. */
 export function Sensitive() {
   const { t } = useTranslation("connectedApps");
-  return (
-    <View className="h-6 justify-center self-start rounded-full bg-sun px-2.5">
-      <Text className="text-xs font-bold" style={{ color: INK_ON_BRIGHT }}>
-        {t("sensitive")}
-      </Text>
-    </View>
-  );
+  return <Chip tone="sun">{t("sensitive")}</Chip>;
 }
 
 /** What a row of the store says of a mini app: its icon, its name, and what it is for or who made it. */

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { useNameOf } from "#/components/identity";
 import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -74,9 +75,9 @@ export function DetailScreen({ name }: { name: string }) {
         <Code code={code} />
         <View className="flex-row flex-wrap justify-center gap-1.5">
           {!approved && <StateChip state={data.state} />}
-          {entry.animated && <Flag label={t("flags.animated")} />}
-          {entry.sensitive && <Flag label={t("flags.sensitive")} />}
-          {entry.localOnly && <Flag label={t("flags.localOnly")} />}
+          {entry.animated && <Chip>{t("flags.animated")}</Chip>}
+          {entry.sensitive && <Chip>{t("flags.sensitive")}</Chip>}
+          {entry.localOnly && <Chip>{t("flags.localOnly")}</Chip>}
         </View>
         {!approved && data.reviewNote !== "" && <ReviewNote note={data.reviewNote} />}
         {approved && <PinButton code={code} />}
@@ -126,14 +127,6 @@ function Code({ code }: { code: string }) {
       </Text>
       <Copy size={20} color={colors["ink-soft"]} />
     </Pressable>
-  );
-}
-
-function Flag({ label }: { label: string }) {
-  return (
-    <Text className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-black text-ink-soft">
-      {label}
-    </Text>
   );
 }
 

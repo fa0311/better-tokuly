@@ -15,6 +15,7 @@ import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { PersonFilter } from "#/components/profile";
 import { SearchField } from "#/components/search-field";
+import { Shelf } from "#/components/shelf";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { usePlanList, usePlanZone } from "#/features/plans/data";
@@ -229,7 +230,7 @@ function UnreadThreads() {
 }
 
 /** A row of communities that scrolls sideways; nothing when it is empty. */
-function Shelf({
+function CommunityShelf({
   title,
   communities,
   testID,
@@ -238,28 +239,21 @@ function Shelf({
   communities: community.Community[];
   testID: string;
 }) {
-  if (communities.length === 0) return null;
   return (
-    <View testID={testID} className="gap-2 pb-5">
-      <Text className="px-4 text-lg font-black text-ink">{title}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <View className="flex-row gap-3 px-4">
-          {communities.map((c) => (
-            <Pressable
-              key={c.id}
-              accessibilityRole="button"
-              onPress={() => router.push(`/g/${c.handle}`)}
-              className="w-32 items-center gap-2 rounded-card bg-surface p-3 active:bg-surface-2"
-            >
-              <CommunityIcon community={c} size="lg" />
-              <Text numberOfLines={2} className="text-center text-sm font-black text-ink">
-                {c.name}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </ScrollView>
-    </View>
+    <Shelf testID={testID} title={title} items={communities} keyOf={(c) => c.id}>
+      {(c) => (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push(`/g/${c.handle}`)}
+          className="w-32 items-center gap-2 rounded-card bg-surface p-3 active:bg-surface-2"
+        >
+          <CommunityIcon community={c} size="lg" />
+          <Text numberOfLines={2} className="text-center text-sm font-black text-ink">
+            {c.name}
+          </Text>
+        </Pressable>
+      )}
+    </Shelf>
   );
 }
 
@@ -339,20 +333,20 @@ function Find() {
             </ScrollView>
           )}
           {browsing && (
-            <View className="pt-2">
-              <Shelf
+            <View className="gap-5 pt-2 pb-5">
+              <CommunityShelf
                 testID="trending-communities"
                 title={t("discover.trending")}
                 communities={trending.data ?? []}
               />
-              <Shelf
+              <CommunityShelf
                 testID="friends-communities"
                 title={t("discover.friends")}
                 communities={itemsOf(friends.data).flatMap((each) =>
                   each.community ? [each.community] : [],
                 )}
               />
-              <Shelf
+              <CommunityShelf
                 testID="school-communities"
                 title={t("discover.school", { school: school.data?.pages[0]?.schoolName ?? "" })}
                 communities={itemsOf(school.data)}

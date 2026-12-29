@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeOut, ZoomIn } from "react-native-reanimated";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { usePersonBusy } from "#/components/person-busy";
@@ -89,7 +90,9 @@ function RevealCard({ shown, waiting }: { shown: Shown; waiting: number }) {
       </View>
       {art}
       <Text className="mt-2 text-xs font-black text-brand">{eyebrow}</Text>
-      <Text className="text-center text-xl font-black text-ink">{title}</Text>
+      <Heading level={1} centered>
+        {title}
+      </Heading>
       {body ? <Text className="text-center text-sm font-bold text-ink-soft">{body}</Text> : null}
       {extra}
       {href && (

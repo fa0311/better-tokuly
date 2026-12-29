@@ -419,6 +419,11 @@ way back written in a screen fails the lint (`apps/web/lint/no-hand-rolled-heade
 `e2e/navigation.spec.ts` measures the bar, the title and the way back on each kind of page. `Scroller` cuts
 what is wider than the page; `Tabs` and `SectionSwitcher` bring their open item into view with `centreInRail`.
 
+In the app the bar is the phone's own header, or `ScreenHeader` where that one does not fit. `BackMark` is the one
+arrow of a way back, the same as in the phone's header. A profile, a channel and a community stand in `BannerPage`:
+no bar, the banner on top, and the way back over its corner while the page scrolls under it. Reporting anything is
+`ReportSheet` of `features/engagement`.
+
 In the app the navigator draws the header of every screen. A screen that cannot use it, since the title's
 place holds more than a name (a conversation, a mini app), draws `ScreenHeader` of
 `components/screen-header.tsx`; a player has `FloatingBack` over its stage. Both hold `BackButton`, which goes
@@ -527,8 +532,8 @@ phone, an unfolded phone is not. Only whether the app may be turned goes by the 
 
 Pages read alike because their insides are made of the same few parts, under the same names in both apps
 (`components/ui/` of the web, `components/` of the app). An area never draws one of them itself;
-[`tools/ci/page-kit.mjs`](../../tools/ci/page-kit.mjs) fails on a row, a heading, a notice, a
-number with its caption or a progress bar drawn by hand. What only looks like one says what it is in a comment above it: `// Drawn by hand: <what it is>`.
+[`tools/ci/page-kit.mjs`](../../tools/ci/page-kit.mjs) fails on a row, a heading, a label with its
+value, a notice, a number with its caption, a progress bar or a chip drawn by hand. What only looks like one says what it is in a comment above it: `// Drawn by hand: <what it is>`.
 
 - **A thing in a list is a `Row`** when people find it by its name, one under the other: a setting, a badge, a
   track, a file, a result. A row is a link, a button or plain. It has what stands before the words (`leading`),
@@ -549,6 +554,10 @@ number with its caption or a progress bar drawn by hand. What only looks like on
   careful with, `danger` what went wrong. What has just been done is a toast
   ([Messages](#messages)); a read that failed is `NotRead`.
 - **How far something is, is a `ProgressBar`**, with the name of what it measures.
+- **A word on a colour is a `Chip`**: a state, a tag, a count beside a name. It is read, not pressed; what narrows
+  a list is a filter chip.
+- **Things side by side that scroll sideways are a `Shelf`**: a heading with the way to all of them, and nothing at
+  all when there are none.
 - **Nothing there is an `EmptyState`**; inside a card, a sheet or a tab it is `compact`.
 
 ## Nothing moves once it is shown

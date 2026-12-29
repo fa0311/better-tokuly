@@ -1,18 +1,16 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { ask, common, create, engagement } from "@tokuly/api";
-import { receivedSubject } from "@tokuly/core/ask";
+import { ask, create } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
-import { answerNextConfirm, said } from "#/testing/overlays";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { AnswerScreen } from "../answer-screen";
 import { AskForm } from "../ask-form";
 import { InboxScreen } from "../inbox-screen";
 import links from "../links";
-import { ReportSheet } from "../parts";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 /** Whether the screen is the one in front (another can sit on top of it in the stack). */
@@ -203,34 +201,6 @@ describe("answering", () => {
     await show(<AnswerScreen questionId="q1" />);
     expect(await screen.findByText("もう見られないみたい")).toBeTruthy();
     expect(screen.queryByTestId("ask-answer-screen")).toBeNull();
-  });
-});
-
-describe("reporting", () => {
-  it("sends what is reported and the reason, nothing else", async () => {
-    const sent = server([]);
-    await show(<ReportSheet subject={receivedSubject("q1")} onClose={() => {}} />);
-    await fireEvent.press(screen.getByTestId("sheet-report-HARASSMENT"));
-    await waitFor(() =>
-      expect(said).toHaveBeenCalledWith("通報を受け付けたよ。教えてくれてありがとう！"),
-    );
-    expect(sent.createReport).toEqual([
-      {
-        subject: { type: common.SubjectType.RECEIVED_QUESTION, id: "q1" },
-        category: engagement.ReportCategory.HARASSMENT,
-        text: "",
-      },
-    ]);
-  });
-
-  it("says nothing once another account took over", async () => {
-    const sent = server([]);
-    await show(<ReportSheet subject={receivedSubject("q1")} onClose={() => {}} />);
-    mockActive = false;
-    await fireEvent.press(screen.getByTestId("sheet-report-SPAM"));
-    await waitFor(() => expect(sent.createReport).toHaveLength(1));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(said).not.toHaveBeenCalled();
   });
 });
 

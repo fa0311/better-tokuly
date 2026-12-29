@@ -24,7 +24,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
@@ -33,12 +33,13 @@ import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { asAccount, boxClient, promptClient } from "./data";
-import { Age, Picture, ReportSheet, Sender, showAskError } from "./parts";
+import { Age, Picture, Sender, showAskError } from "./parts";
 import { PromptState } from "./prompt-card";
 
 /**
@@ -278,19 +279,8 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
     >
       <View className="flex-row items-center gap-2">
         <Sender anonymous={response.anonymous} user={response.responder} />
-        {!response.seen && !response.held && (
-          <Text className="overflow-hidden rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
-            {t("prompts.page.new")}
-          </Text>
-        )}
-        {response.published && (
-          <Text
-            className="overflow-hidden rounded-full bg-lime px-2 py-0.5 text-[11px] font-black"
-            style={{ color: INK_ON_BRIGHT }}
-          >
-            {`📌 ${t("prompts.page.publishedBadge")}`}
-          </Text>
-        )}
+        {!response.seen && !response.held && <Chip tone="pink">{t("prompts.page.new")}</Chip>}
+        {response.published && <Chip tone="lime">{`📌 ${t("prompts.page.publishedBadge")}`}</Chip>}
         <View className="flex-1" />
         <Age at={response.createdAt} />
       </View>

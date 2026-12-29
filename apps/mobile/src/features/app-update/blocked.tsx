@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { LogoMark } from "#/components/logo";
 import { Column } from "#/lib/layout";
 
@@ -27,7 +28,9 @@ export function Blocked({
       <Column width="narrow">
         <View className="flex-1 items-center justify-center gap-4 px-8">
           <LogoMark size={72} />
-          <Text className="text-center text-2xl font-black text-ink">{title}</Text>
+          <Heading level={1} centered>
+            {title}
+          </Heading>
           <Text className="text-center text-base text-ink-soft">{body}</Text>
           {children}
         </View>

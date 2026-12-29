@@ -7,7 +7,7 @@ import { router, Stack } from "expo-router";
 import { Gift } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { CARD, EDGE, useCards } from "#/components/cards";
@@ -15,6 +15,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
+import { Shelf } from "#/components/shelf";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -25,8 +26,7 @@ import { StreamCard } from "./parts";
 
 type Tab = "now" | "upcoming";
 
-/** A row of cards that scrolls sideways; nothing when it is empty. */
-function Shelf({
+function StreamShelf({
   title,
   streams,
   testID,
@@ -35,18 +35,10 @@ function Shelf({
   streams: live.StreamSummary[];
   testID: string;
 }) {
-  if (streams.length === 0) return null;
   return (
-    <View testID={testID} className="gap-2 pb-5">
-      <Text className="px-4 text-lg font-black text-ink">{title}</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        <View className="flex-row gap-3 px-4">
-          {streams.map((stream) => (
-            <StreamCard key={stream.id} summary={stream} width={240} />
-          ))}
-        </View>
-      </ScrollView>
-    </View>
+    <Shelf testID={testID} title={title} items={streams} keyOf={(stream) => stream.id}>
+      {(stream) => <StreamCard summary={stream} width={240} />}
+    </Shelf>
   );
 }
 
@@ -163,24 +155,26 @@ function LiveNow() {
         />
       }
       ListHeaderComponent={
-        <View className={`pt-2 ${EDGE}`}>
-          <Shelf title={t("browse.friends")} streams={onAirFriends} testID="friend-streams" />
-          <Shelf
+        <View className={`gap-5 pt-2 ${EDGE}`}>
+          <StreamShelf title={t("browse.friends")} streams={onAirFriends} testID="friend-streams" />
+          <StreamShelf
             title={t("browse.subscribed")}
             streams={(subscribed.data ?? []).filter((stream) => !friendIds.has(stream.id))}
             testID="subscribed-streams"
           />
-          <View className="px-4 pb-2">
-            <Heading>{t("browse.liveNow")}</Heading>
-          </View>
-          <CategoryChips value={category} onChange={setCategory} />
-          <View className="px-4 pb-4">
-            <SearchField
-              testID="live-game"
-              value={gameText}
-              onChange={setGameText}
-              placeholder={t("browse.gamePlaceholder")}
-            />
+          <View>
+            <View className="px-4 pb-2">
+              <Heading>{t("browse.liveNow")}</Heading>
+            </View>
+            <CategoryChips value={category} onChange={setCategory} />
+            <View className="px-4 pb-4">
+              <SearchField
+                testID="live-game"
+                value={gameText}
+                onChange={setGameText}
+                placeholder={t("browse.gamePlaceholder")}
+              />
+            </View>
           </View>
         </View>
       }
@@ -220,8 +214,8 @@ function Upcoming() {
       ListFooterComponent={<View className="h-12" />}
       refreshControl={<PullRefreshControl refresh={() => query.refetch()} />}
       ListHeaderComponent={
-        <View className={`pt-2 ${EDGE}`}>
-          <Shelf
+        <View className={`gap-5 pt-2 ${EDGE}`}>
+          <StreamShelf
             title={t("browse.friendsUpcoming")}
             streams={(friends.data ?? []).filter(
               (stream) => stream.status === live.StreamStatus.UPCOMING,

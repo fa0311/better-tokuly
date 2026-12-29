@@ -10,6 +10,8 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
+import { Chip } from "#/components/card";
 import { HashtagLink } from "#/components/named-links";
 import { ownLinkIn, TextLinkCard } from "#/features/engagement/link-card";
 
@@ -126,8 +128,8 @@ export function Description({
         )}
         {open && (category || item.game) ? (
           <View className="flex-row flex-wrap gap-2">
-            {category ? <Chip text={t(category)} /> : null}
-            {item.game ? <Chip text={`🎮 ${item.game}`} /> : null}
+            {category ? <Chip tone="paper">{t(category)}</Chip> : null}
+            {item.game ? <Chip tone="paper">{`🎮 ${item.game}`}</Chip> : null}
           </View>
         ) : null}
         {open && item.tags.length > 0 ? (
@@ -156,14 +158,6 @@ export function Description({
   );
 }
 
-function Chip({ text }: { text: string }) {
-  return (
-    <Text className="rounded-full bg-surface px-3 py-1 text-xs font-black text-ink-soft">
-      {text}
-    </Text>
-  );
-}
-
 /** The chapters as a list that jumps to each; the one playing is marked. */
 export function Chapters({
   chapters,
@@ -179,7 +173,9 @@ export function Chapters({
   const playing = chapterAt(chapters, time);
   return (
     <View testID="video-chapters" className="gap-1">
-      <Text className="px-1 text-base font-black text-ink">{t("watch.chapters")}</Text>
+      <View className="px-1">
+        <Heading level={3}>{t("watch.chapters")}</Heading>
+      </View>
       {chapters.map((chapter) => {
         const current = chapter === playing;
         return (

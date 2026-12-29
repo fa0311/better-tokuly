@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useAppForm } from "#/components/form";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
@@ -86,9 +87,7 @@ function TopBar({ title, lead, onClose }: { title: string; lead?: string; onClos
       style={{ paddingTop: insets.top + 12 }}
     >
       <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="text-lg font-black text-ink">
-          {title}
-        </Text>
+        <Heading oneLine>{title}</Heading>
         {lead ? <Text className="text-xs text-ink-soft">{lead}</Text> : null}
       </View>
       <Pressable

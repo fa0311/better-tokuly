@@ -154,20 +154,10 @@ export default {
     reveal: "Show",
   },
   report: {
-    title: "Why are you reporting this?",
     forwardTitle: "Tell their server too?",
     forwardBody: "Your name is not passed on",
     forward: "Tell them",
     onlyHere: "Only this server",
-    categories: {
-      SPAM: "Spam or ads",
-      HARASSMENT: "Harassment or bullying",
-      HATE: "Hate",
-      SEXUAL: "Sexual content",
-      VIOLENCE: "Violence",
-      ILLEGAL: "Something illegal",
-      OTHER: "Something else",
-    },
   },
   servers: {
     title: "Hidden servers",

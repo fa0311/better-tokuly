@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { useNameOf } from "#/components/identity";
 import { Row } from "#/components/page";
 import { Shelf } from "#/components/shelf";
@@ -29,19 +30,7 @@ export function PriceTag({ pack }: { pack: stamp.PackSummary }) {
         ? t("free")
         : tm("stamps.coins", { count: pack.price });
   const held = pack.viewer?.installed || pack.viewer?.owned;
-  return (
-    <Text
-      className={`self-start rounded-full px-2 py-0.5 text-[11px] font-black ${
-        held
-          ? "bg-surface-3 text-ink-soft"
-          : pack.price === 0
-            ? "bg-mint/20 text-ink"
-            : "bg-sun/30 text-ink"
-      }`}
-    >
-      {label}
-    </Text>
-  );
+  return <Chip tone={held ? "gray" : pack.price === 0 ? "mint" : "sun"}>{label}</Chip>;
 }
 
 export function PackCover({ pack, size }: { pack: stamp.PackSummary; size: number }) {

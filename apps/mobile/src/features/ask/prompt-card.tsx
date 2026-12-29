@@ -4,25 +4,18 @@ import { compactDuration } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { UserFace, UserName } from "#/components/identity";
 import { Row } from "#/components/page";
-import { INK_ON_BRIGHT } from "#/lib/theme";
 
 /** "あと3時間" while a prompt takes responses, "しめきり" afterwards. */
 export function PromptState({ prompt }: { prompt: ask.Prompt }) {
   const { t, i18n } = useTranslation("ask");
   const left = promptTimeLeft(prompt);
   return left > 0 ? (
-    <Text
-      className="overflow-hidden rounded-full bg-lime px-2 py-0.5 text-[11px] font-black"
-      style={{ color: INK_ON_BRIGHT }}
-    >
-      {t("prompts.closesIn", { time: compactDuration(i18n.language, left) })}
-    </Text>
+    <Chip tone="lime">{t("prompts.closesIn", { time: compactDuration(i18n.language, left) })}</Chip>
   ) : (
-    <Text className="overflow-hidden rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-black text-ink-soft">
-      {t("prompts.closed")}
-    </Text>
+    <Chip tone="gray">{t("prompts.closed")}</Chip>
   );
 }
 
@@ -62,9 +55,7 @@ export function PromptCard({ prompt, mine }: { prompt: ask.Prompt; mine?: boolea
                 {t("prompts.responses", { count: prompt.responseCount })}
               </Text>
               {prompt.unseenCount > 0 && (
-                <Text className="overflow-hidden rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
-                  {t("prompts.unseen", { count: prompt.unseenCount })}
-                </Text>
+                <Chip tone="pink">{t("prompts.unseen", { count: prompt.unseenCount })}</Chip>
               )}
               {prompt.publishedCount > 0 && (
                 <Text className="text-xs font-bold text-ink-soft">
@@ -73,15 +64,9 @@ export function PromptCard({ prompt, mine }: { prompt: ask.Prompt; mine?: boolea
               )}
             </>
           ) : prompt.responded ? (
-            <Text className="overflow-hidden rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-black text-ink">
-              {`✅ ${t("prompts.responded")}`}
-            </Text>
+            <Chip>{`✅ ${t("prompts.responded")}`}</Chip>
           ) : (
-            prompt.canRespond && (
-              <Text className="overflow-hidden rounded-full bg-brand px-2 py-0.5 text-[11px] font-black text-on-brand">
-                {t("prompts.respond")}
-              </Text>
-            )
+            prompt.canRespond && <Chip tone="brand">{t("prompts.respond")}</Chip>
           )}
         </View>
       }

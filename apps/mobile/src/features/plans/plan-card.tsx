@@ -4,8 +4,9 @@ import { router } from "expo-router";
 import { MapPin, Video } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { sticker, useTheme } from "#/lib/theme";
-import { AvatarStack, Chip, MyAnswerChip, PlanEmoji } from "./parts";
+import { AvatarStack, MyAnswerChip, PlanEmoji } from "./parts";
 import { PlanActionRow } from "./plan-actions";
 
 /** A plan in a list: when, what, where, who goes, the viewer's own answer, and what can be done with it. */
@@ -49,7 +50,7 @@ export function PlanCard({
               {plan.title}
             </Text>
             {cancelled ? (
-              <Chip label={t("plan.cancelled")} box="bg-danger" ink="#ffffff" />
+              <Chip tone="danger">{t("plan.cancelled")}</Chip>
             ) : (
               <MyAnswerChip plan={plan} />
             )}
@@ -58,7 +59,7 @@ export function PlanCard({
             <Text className="text-sm font-bold text-ink-soft">
               {planTimeText(i18n, plan.time, zone)}
             </Text>
-            {until && <Chip label={until} box="bg-brand-soft" ink={colors["brand-strong"]} />}
+            {until && <Chip tone="brandSoft">{until}</Chip>}
           </View>
           {plan.online && (
             <View className="flex-row items-center gap-1">

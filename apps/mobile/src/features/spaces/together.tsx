@@ -100,6 +100,7 @@ export function TogetherCard({ entry }: { entry: TogetherEntry }) {
         </View>
         <View className="flex-1">
           <Text className="text-xs font-bold text-ink-soft">{t(`together.kinds.${kind}`)}</Text>
+          {/* Drawn by hand: the name of a room on its card. */}
           <Text numberOfLines={1} className="text-lg font-black text-ink">
             {title}
           </Text>

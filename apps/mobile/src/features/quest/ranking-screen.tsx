@@ -22,7 +22,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Heading } from "#/components/block";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { StatTile, StatTiles } from "#/components/facts";
 import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
@@ -207,9 +207,9 @@ function SeasonCard() {
             {`${formatDay(season.startsOn, i18n.language)} – ${formatDay(season.endsOn, i18n.language)}`}
           </Text>
           {season.endsAt && (
-            <Text className="self-start overflow-hidden rounded-full bg-surface px-2.5 py-0.5 text-xs font-black text-ink">
+            <Chip tone="paper">
               {t("season.endsIn", { left: left(toMillis(season.endsAt), now) })}
-            </Text>
+            </Chip>
           )}
         </View>
       </View>

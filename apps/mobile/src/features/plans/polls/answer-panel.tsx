@@ -11,6 +11,7 @@ import {
 import { Crown } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { useMe } from "#/features/session/store";
@@ -96,7 +97,7 @@ export function AnswerPanel({
   return (
     <View testID="poll-answers" className="gap-2">
       <View className="flex-row items-center justify-between px-1">
-        <Text className="text-base font-black text-ink">{t("poll.yourAnswers")}</Text>
+        <Heading level={3}>{t("poll.yourAnswers")}</Heading>
         {open && (
           <Button
             testID="poll-all-yes"

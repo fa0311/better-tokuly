@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { ListSkeleton, NotRead, notRead, Skeleton } from "#/components/page";
@@ -111,13 +112,7 @@ function CompactCard({ activity, count }: { activity: feed.Activity; count: numb
         user={activity.actor}
         detail={`${ageOrDay(i18n, toMillis(activity.occurredAt))} · ${activity.kindLabel}`}
       >
-        {count > 1 ? (
-          <View className="rounded-full bg-brand-soft px-2 py-0.5">
-            <Text className="text-xs font-black text-brand">
-              {t("feed.more", { count: count - 1 })}
-            </Text>
-          </View>
-        ) : null}
+        {count > 1 ? <Chip tone="brandSoft">{t("feed.more", { count: count - 1 })}</Chip> : null}
       </UserRow>
       <Pressable
         accessibilityRole={activity.path ? "link" : undefined}

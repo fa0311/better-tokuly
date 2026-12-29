@@ -3,8 +3,8 @@ import { compactCount } from "@tokuly/core/engagement";
 import { DEFAULT_TIME_ZONE, formatDate, formatNumber } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Text } from "react-native";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { ChartCard, TrendChart } from "#/components/charts";
 import { EmptyState } from "#/components/page";
 import { useMe } from "#/features/session/store";
@@ -31,17 +31,13 @@ export function NoChannel() {
 /** Where a stream is in its life, spelled out; the colour only backs it up. */
 export function StatusChip({ status }: { status: live.StreamStatus }) {
   const { t } = useTranslation("live");
-  const [key, paper, ink] =
+  const [key, tone] =
     status === StreamStatus.LIVE
-      ? (["live", "bg-live", "text-white"] as const)
+      ? (["live", "live"] as const)
       : status === StreamStatus.ENDED
-        ? (["ended", "bg-surface-3", "text-ink-soft"] as const)
-        : (["upcoming", "bg-brand-soft", "text-brand-strong"] as const);
-  return (
-    <Text className={`overflow-hidden rounded-full px-2.5 py-1 text-xs font-black ${paper} ${ink}`}>
-      {t(`status.${key}`)}
-    </Text>
-  );
+        ? (["ended", "gray"] as const)
+        : (["upcoming", "brandSoft"] as const);
+  return <Chip tone={tone}>{t(`status.${key}`)}</Chip>;
 }
 
 /** How many watched over a stream, on the account's clock; the chart's title carries the peak. */

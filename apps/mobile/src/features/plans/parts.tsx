@@ -6,39 +6,23 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Chip, type ChipTone } from "#/components/card";
 import { UserFace } from "#/components/identity";
 import { NotRead, Page } from "#/components/page";
-import { INK_ON_BRIGHT } from "#/lib/theme";
 
-const RSVP_TONE: Record<number, { box: string; ink?: string }> = {
-  [plans.Rsvp.GOING]: { box: "bg-lime", ink: INK_ON_BRIGHT },
-  [plans.Rsvp.MAYBE]: { box: "bg-sun", ink: INK_ON_BRIGHT },
-  [plans.Rsvp.DECLINED]: { box: "bg-surface-3" },
-  [plans.Rsvp.INVITED]: { box: "bg-pink", ink: "#ffffff" },
-  [plans.Rsvp.WAITLISTED]: { box: "bg-sky", ink: INK_ON_BRIGHT },
-  [plans.Rsvp.INTERESTED]: { box: "bg-mint", ink: INK_ON_BRIGHT },
+const RSVP_TONE: Record<number, ChipTone> = {
+  [plans.Rsvp.GOING]: "lime",
+  [plans.Rsvp.MAYBE]: "sun",
+  [plans.Rsvp.DECLINED]: "gray",
+  [plans.Rsvp.INVITED]: "pink",
+  [plans.Rsvp.WAITLISTED]: "sky",
+  [plans.Rsvp.INTERESTED]: "mint",
 };
-
-/** A small pill: a word on a colour ("中止", "あした"). */
-export function Chip({ label, box, ink }: { label: string; box: string; ink?: string }) {
-  return (
-    <View className={`rounded-full px-2.5 py-0.5 ${box}`}>
-      <Text
-        numberOfLines={1}
-        className={`text-xs font-black ${ink ? "" : "text-ink-soft"}`}
-        style={ink ? { color: ink } : undefined}
-      >
-        {label}
-      </Text>
-    </View>
-  );
-}
 
 /** Someone's answer to a plan as a chip ("行く", "未回答"). */
 export function RsvpChip({ rsvp }: { rsvp: plans.Rsvp }) {
   const { t } = useTranslation("plans");
-  const tone = RSVP_TONE[rsvp] ?? RSVP_TONE[plans.Rsvp.INVITED]!;
-  return <Chip label={t(`rsvp.short.${rsvpKey(rsvp)}`)} box={tone.box} ink={tone.ink} />;
+  return <Chip tone={RSVP_TONE[rsvp] ?? "pink"}>{t(`rsvp.short.${rsvpKey(rsvp)}`)}</Chip>;
 }
 
 /** The viewer's own answer to a plan; nothing where nobody asked them for one (a community's plan). */

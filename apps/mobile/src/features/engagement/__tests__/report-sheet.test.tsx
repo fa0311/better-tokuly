@@ -7,11 +7,12 @@ import { said } from "#/testing/overlays";
 import { ReportSheet } from "../report-sheet";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+let mockActive = true;
 jest.mock("#/features/session/account", () => {
   const { api } = jest.requireMock("#/lib/api");
   return {
     currentAccount: () => ({ sessionId: "s1", userId: "me", api: api() }),
-    isActive: () => true,
+    isActive: () => mockActive,
   };
 });
 
@@ -33,7 +34,10 @@ async function show(files: ComponentProps<typeof ReportSheet>["files"]) {
   return createReport;
 }
 
-beforeEach(() => said.mockClear());
+beforeEach(() => {
+  said.mockClear();
+  mockActive = true;
+});
 
 const SENT = "通報を受け付けたよ。教えてくれてありがとう！";
 
@@ -80,5 +84,32 @@ describe("a report of a secret talk's file", () => {
   it("asks nothing about files where there are none", async () => {
     await show(undefined);
     expect(screen.queryByTestId("report-files")).toBeNull();
+  });
+});
+
+describe("a report", () => {
+  it("sends what is reported and the reason, and asks about no other server", async () => {
+    const createReport = await show(undefined);
+    await fireEvent.press(screen.getByTestId("sheet-HARASSMENT"));
+    await waitFor(() => expect(said).toHaveBeenCalledWith(SENT));
+    expect(createReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: SUBJECT,
+        category: engagement.ReportCategory.HARASSMENT,
+        forwardToRemote: false,
+      }),
+    );
+  });
+
+  it("says nothing once another account took over", async () => {
+    const createReport = await show(undefined);
+    createReport.mockImplementation(async () => {
+      mockActive = false;
+      return {};
+    });
+    await fireEvent.press(screen.getByTestId("sheet-SPAM"));
+    await waitFor(() => expect(createReport).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(said).not.toHaveBeenCalled();
   });
 });

@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Page, Skeleton } from "#/components/page";
@@ -194,11 +195,7 @@ function StudioStreamRow({ stream }: { stream: live.StreamSummary }) {
         </Text>
         <View className="flex-row flex-wrap items-center gap-1.5">
           <StatusChip status={stream.status} />
-          {visibility && (
-            <Text className="overflow-hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs font-black text-ink-soft">
-              {t(`audience:who.${visibility}.label`)}
-            </Text>
-          )}
+          {visibility && <Chip>{t(`audience:who.${visibility}.label`)}</Chip>}
         </View>
         {stream.status === StreamStatus.UPCOMING && stream.scheduledAt ? (
           <View className="flex-row flex-wrap items-center gap-x-2">

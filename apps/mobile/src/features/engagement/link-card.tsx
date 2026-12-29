@@ -265,6 +265,7 @@ function NamedCard({
         <ChevronRight size={20} color={colors["ink-faint"]} />
         {state ? (
           // In the corner, out of the way of the text: a state that comes or goes moves nothing.
+          // Drawn by hand: smaller than a chip, over the card.
           <Text
             testID="link-card-state"
             className={`absolute top-2 right-2 overflow-hidden rounded-full px-1.5 text-[10px] font-black ${

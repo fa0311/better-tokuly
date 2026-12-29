@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { OwnPicture } from "#/components/being-checked";
+import { Chip } from "#/components/card";
 import { UserFace, UserName } from "#/components/identity";
 import { NotRead, type notRead, Row } from "#/components/page";
 import { useAccountTimeZone } from "#/features/history/data";
@@ -86,16 +87,6 @@ export function CommunityRow({
   );
 }
 
-/** A small label next to a thread's title (pinned, announcement, locked, waiting for review). */
-function Flag({ icon, label }: { icon?: ReactNode; label: string }) {
-  return (
-    <View className="flex-row items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5">
-      {icon}
-      <Text className="text-[11px] font-black text-ink-soft">{label}</Text>
-    </View>
-  );
-}
-
 /** Who wrote a post: a person, or the pseudonym they have in an anonymous thread. */
 interface PostBy {
   author?: common.UserSummary;
@@ -170,18 +161,17 @@ export function ThreadFlags({ thread }: { thread: community.Thread }) {
   return (
     <View testID="thread-flags" className="flex-row flex-wrap gap-1.5">
       {thread.pinned && (
-        <Flag icon={<Pin size={11} color={colors["ink-soft"]} />} label={t("thread.pinned")} />
+        <Chip icon={<Pin size={11} color={colors["ink-soft"]} />}>{t("thread.pinned")}</Chip>
       )}
       {thread.announcement && (
-        <Flag
-          icon={<Megaphone size={11} color={colors["ink-soft"]} />}
-          label={t("thread.announcement")}
-        />
+        <Chip icon={<Megaphone size={11} color={colors["ink-soft"]} />}>
+          {t("thread.announcement")}
+        </Chip>
       )}
       {thread.locked && (
-        <Flag icon={<Lock size={11} color={colors["ink-soft"]} />} label={t("thread.locked")} />
+        <Chip icon={<Lock size={11} color={colors["ink-soft"]} />}>{t("thread.locked")}</Chip>
       )}
-      {hidden && <Flag label={t("thread.hidden")} />}
+      {hidden && <Chip>{t("thread.hidden")}</Chip>}
     </View>
   );
 }

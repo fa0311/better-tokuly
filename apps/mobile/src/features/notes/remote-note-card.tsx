@@ -1,5 +1,4 @@
-import { engagement, notes, toMillis } from "@tokuly/api";
-import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
+import { notes, toMillis } from "@tokuly/api";
 import { ageOrDay } from "@tokuly/core/format";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
@@ -11,15 +10,11 @@ import { Music, Play } from "lucide-react-native";
 import { memo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
-import { ActionSheet } from "#/components/action-sheet";
+import { Chip } from "#/components/card";
 import { UserFace, UserName } from "#/components/identity";
-import { toast } from "#/components/toast";
-import { viewMyReports } from "#/features/engagement/report-sheet";
-import { askToForward } from "#/features/federation/forward";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { openRemoteProfile } from "#/features/federation/remote-account";
 import { remoteEmojiText } from "#/features/federation/remote-emoji-text";
-import { currentAccount, isActive } from "#/features/session/account";
-import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 
@@ -27,17 +22,6 @@ import { PlayerModal } from "./media";
 import { NotePoll } from "./poll";
 import { NoteRichText } from "./rich-text";
 import { useRemoteFile } from "./use-remote-file";
-
-const { ReportCategory } = engagement;
-const REPORT_CATEGORIES = [
-  ["SPAM", ReportCategory.SPAM],
-  ["HARASSMENT", ReportCategory.HARASSMENT],
-  ["HATE", ReportCategory.HATE],
-  ["SEXUAL", ReportCategory.SEXUAL],
-  ["VIOLENCE", ReportCategory.VIOLENCE],
-  ["ILLEGAL", ReportCategory.ILLEGAL],
-  ["OTHER", ReportCategory.OTHER],
-] as const;
 
 /**
  * A post from another server in the following timeline: who wrote it there and
@@ -51,20 +35,6 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
   const origin = note.remote;
   if (!origin) return null;
   const open = () => void Linking.openURL(origin.url);
-
-  const report = async (category: engagement.ReportCategory) => {
-    const account = currentAccount();
-    if (!account) return;
-    const forwardToRemote = await askToForward(t);
-    try {
-      await account.api
-        .service(engagement.ReportService)
-        .createReport({ subject: noteSubject(note.id), category, text: "", forwardToRemote });
-      if (isActive(account)) say(ENGAGEMENT_ANSWERS, "report.sent", {}, { step: viewMyReports });
-    } catch (error) {
-      if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
-    }
-  };
 
   return (
     <View
@@ -89,9 +59,7 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
               {ageOrDay(i18n, toMillis(note.createdAt))}
             </Text>
           </View>
-          <Text className="self-start rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-black text-ink-soft">
-            🌐 {t("remote.badge")}
-          </Text>
+          <Chip>{`🌐 ${t("remote.badge")}`}</Chip>
           {note.contentWarning && !revealed ? (
             <View className="gap-2 rounded-2xl bg-surface-2 p-3">
               <Text className="font-bold text-ink">
@@ -151,15 +119,10 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
           </View>
         </View>
       </View>
-      <ActionSheet
-        visible={reporting}
-        title={t("report.title")}
+      <ReportSheet
+        subject={reporting ? noteSubject(note.id) : null}
+        remote
         onClose={() => setReporting(false)}
-        actions={REPORT_CATEGORIES.map(([key, category]) => ({
-          key,
-          label: t(`report.categories.${key}`),
-          onPress: () => void report(category),
-        }))}
       />
     </View>
   );

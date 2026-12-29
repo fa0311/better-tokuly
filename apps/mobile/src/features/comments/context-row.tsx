@@ -4,11 +4,11 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { OwnPicture } from "#/components/being-checked";
+import { Chip } from "#/components/card";
 import { UserByline } from "#/components/identity";
 import { SubjectCard } from "#/features/engagement/subject-card";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { mediaUrl } from "#/lib/config";
-import { INK_ON_BRIGHT } from "#/lib/theme";
 
 const { CommentStatus, HoldReason } = engagement;
 
@@ -48,24 +48,9 @@ export function ContextRow({
     <View className="gap-1.5">
       <View className="flex-row flex-wrap items-center gap-2">
         {!showAuthor && age}
-        {comment.parentId !== "" && (
-          <Text className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-black text-ink-soft">
-            {t("row.reply")}
-          </Text>
-        )}
-        {comment.status === CommentStatus.HELD && (
-          <Text
-            className="rounded-full bg-sun px-2 py-0.5 text-[11px] font-black"
-            style={{ color: INK_ON_BRIGHT }}
-          >
-            {t("status.held")}
-          </Text>
-        )}
-        {comment.status === CommentStatus.HIDDEN && (
-          <Text className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-black text-ink-soft">
-            {t("status.hidden")}
-          </Text>
-        )}
+        {comment.parentId !== "" && <Chip>{t("row.reply")}</Chip>}
+        {comment.status === CommentStatus.HELD && <Chip tone="sun">{t("status.held")}</Chip>}
+        {comment.status === CommentStatus.HIDDEN && <Chip tone="gray">{t("status.hidden")}</Chip>}
         {reason && <Text className="text-xs font-bold text-ink-soft">{t(reason)}</Text>}
       </View>
       {comment.text !== "" && (

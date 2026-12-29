@@ -38,7 +38,7 @@ import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { showRefusal, submitForm, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
@@ -71,7 +71,7 @@ import { sharePlanCalendar } from "./calendar-file";
 import { CheckIn } from "./check-in";
 import { usePlan, usePlanZone } from "./data";
 import { Participants } from "./participants";
-import { Chip, PlanEmoji, PlanMissing } from "./parts";
+import { PlanEmoji, PlanMissing } from "./parts";
 import { usePlanCommunity, usePlanRuns } from "./plan-actions";
 import { RsvpCard } from "./rsvp-card";
 
@@ -312,19 +312,13 @@ function LoadedPlan({
               {plan.title}
             </Text>
             <View className="flex-row flex-wrap gap-1.5">
-              {cancelled && (
-                <Chip label={t("plans:plan.cancelled")} box="bg-danger" ink="#ffffff" />
-              )}
-              {!cancelled && plan.over && <Chip label={t("plans:plan.over")} box="bg-surface-3" />}
+              {cancelled && <Chip tone="danger">{t("plans:plan.cancelled")}</Chip>}
+              {!cancelled && plan.over && <Chip tone="gray">{t("plans:plan.over")}</Chip>}
               {!cancelled && phase === "running" && (
-                <Chip label={t("plans:plan.running")} box="bg-lime" ink={INK_ON_BRIGHT} />
+                <Chip tone="lime">{t("plans:plan.running")}</Chip>
               )}
-              {plan.myCheckedInAt && (
-                <Chip label={`✓ ${t("plans:checkIn.done")}`} box="bg-mint" ink={INK_ON_BRIGHT} />
-              )}
-              {until && phase !== "running" && (
-                <Chip label={until} box="bg-lime" ink={INK_ON_BRIGHT} />
-              )}
+              {plan.myCheckedInAt && <Chip tone="mint">{`✓ ${t("plans:checkIn.done")}`}</Chip>}
+              {until && phase !== "running" && <Chip tone="lime">{until}</Chip>}
             </View>
           </View>
         </View>

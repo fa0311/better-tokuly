@@ -13,6 +13,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
+import { Heading } from "#/components/block";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
@@ -62,7 +63,9 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="note-edit">
       <FormScrollView contentContainerClassName="gap-3 px-2 pt-1">
-        <Text className="text-center text-base font-black text-ink">{t("edit.title")}</Text>
+        <Heading level={3} centered>
+          {t("edit.title")}
+        </Heading>
         <Text className="text-xs text-ink-soft">{t("edit.hint")}</Text>
         <SentFields sending={submitting} className="gap-3">
           {note.contentWarning && (
@@ -120,7 +123,9 @@ export function HistorySheet({ note, onClose }: { note: notes.Note; onClose(): v
   return (
     <Sheet visible onClose={onClose} testID="note-history">
       <View className="flex-shrink gap-3 px-2 pt-1">
-        <Text className="text-center text-base font-black text-ink">{t("edit.history")}</Text>
+        <Heading level={3} centered>
+          {t("edit.history")}
+        </Heading>
         {notRead(query) ? (
           <NotRead query={query} compact />
         ) : (
