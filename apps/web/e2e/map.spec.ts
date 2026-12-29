@@ -18,6 +18,7 @@ import {
   PASSWORD,
   restOnToast,
   rpc,
+  shareHere,
   shareLocation,
   test,
 } from "./support";
@@ -70,18 +71,6 @@ async function seenLocation(
 async function openMap(page: Page, path = "/map") {
   await page.goto(path);
   await shareHere(page);
-}
-
-/**
- * Says yes to sharing when the account has not decided in this browser yet
- * (every fresh account is asked once), then waits for the own pin.
- */
-async function shareHere(page: Page) {
-  const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
-  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
-  if (await turnOn.isVisible()) await turnOn.click();
-  await expect(pin).toBeVisible({ timeout: 30_000 });
 }
 
 /**

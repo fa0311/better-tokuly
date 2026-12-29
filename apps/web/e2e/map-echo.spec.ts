@@ -9,6 +9,7 @@ import {
   expect,
   mapAtRest,
   rpc,
+  shareHere,
   shareLocation,
   test,
 } from "./support";
@@ -91,11 +92,7 @@ function echoesAsked(page: Page) {
 async function openMap(page: Page, spot: Spot) {
   await page.context().setGeolocation({ latitude: spot.lat, longitude: spot.lng, accuracy: 10 });
   await page.goto("/map");
-  const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
-  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
-  if (await turnOn.isVisible()) await turnOn.click();
-  await expect(pin).toBeVisible({ timeout: 30_000 });
+  await shareHere(page);
 }
 
 /** The echo as the canvas has it: what a screen reader gets, and where to tap. */
