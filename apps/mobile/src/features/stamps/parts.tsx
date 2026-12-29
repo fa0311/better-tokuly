@@ -2,8 +2,10 @@ import type { stamp } from "@tokuly/api";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useNameOf } from "#/components/identity";
+import { Row } from "#/components/page";
+import { Shelf } from "#/components/shelf";
 import { mediaUrl } from "#/lib/config";
 import { INK_ON_BRIGHT } from "#/lib/theme";
 import { NS } from "./data";
@@ -109,7 +111,7 @@ export function PackCard({ pack, rank }: { pack: stamp.PackSummary; rank?: numbe
 }
 
 /** Packs side by side under a heading, numbered when `ranked`; `onMore` leads to all of them. */
-export function Shelf({
+export function PackShelf({
   title,
   packs,
   ranked = false,
@@ -121,28 +123,15 @@ export function Shelf({
   onMore?: () => void;
 }) {
   const { t } = useTranslation(NS);
-  if (packs.length === 0) return null;
   return (
-    <View className="gap-2">
-      <View className="flex-row items-center justify-between gap-3 px-4">
-        <Text className="shrink text-lg font-black text-ink">{title}</Text>
-        {onMore && (
-          <Pressable testID="shelf-more" accessibilityRole="link" hitSlop={12} onPress={onMore}>
-            <Text className="text-sm font-black text-brand">{t("store.more")}</Text>
-          </Pressable>
-        )}
-      </View>
-      <FlatList
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerClassName="gap-3 px-4 pt-1"
-        data={packs}
-        keyExtractor={(pack) => pack.id}
-        renderItem={({ item, index }) => (
-          <PackCard pack={item} rank={ranked ? index + 1 : undefined} />
-        )}
-      />
-    </View>
+    <Shelf
+      title={title}
+      items={packs}
+      keyOf={(pack) => pack.id}
+      more={onMore && { label: t("store.more"), onPress: onMore }}
+    >
+      {(pack, index) => <PackCard pack={pack} rank={ranked ? index + 1 : undefined} />}
+    </Shelf>
   );
 }
 
@@ -157,23 +146,15 @@ export function PackRow({
   const creatorName = useCreatorName();
   const { t } = useTranslation(NS);
   return (
-    <Pressable
+    <Row
       testID={`pack-${pack.id}`}
-      accessibilityRole="button"
       onPress={() => openPack(pack)}
-      className="flex-row items-center gap-3 border-b border-line px-4 py-3 active:bg-surface-2"
+      leading={<PackCover pack={pack} size={56} />}
+      title={pack.name}
+      note={`${creatorName(t, pack)} · ${t("stampCount", { count: pack.stampCount })}`}
+      below={<PriceTag pack={pack} />}
     >
-      <PackCover pack={pack} size={56} />
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text numberOfLines={1} className="font-black text-ink">
-          {pack.name}
-        </Text>
-        <Text numberOfLines={1} className="text-xs text-ink-soft">
-          {creatorName(t, pack)} · {t("stampCount", { count: pack.stampCount })}
-        </Text>
-        <PriceTag pack={pack} />
-      </View>
       {trailing}
-    </Pressable>
+    </Row>
   );
 }

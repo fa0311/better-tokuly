@@ -17,6 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Heading } from "#/components/ui/block";
 import { Popover } from "#/components/ui/popover";
 import { SearchField } from "#/components/ui/search-field";
 import { cn } from "#/lib/cn";
@@ -464,7 +465,9 @@ function Grid({
 }) {
   return (
     <section aria-label={label}>
-      <h3 className="px-1.5 pt-2 pb-1 text-xs font-black text-ink-faint">{label}</h3>
+      <Heading level={4} className="px-1.5 pt-2 pb-1">
+        {label}
+      </Heading>
       <div className="grid grid-cols-8 gap-0.5">
         {choices.map((choice, index) => (
           <button

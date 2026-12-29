@@ -43,7 +43,6 @@ const WAITING = [
   "features/decisions/",
   "features/deck/",
   "features/dev/",
-  "features/emoji/",
   "features/engagement/",
   "features/federation/",
   "features/footprints/",
@@ -71,10 +70,8 @@ const WAITING = [
   "features/settings/",
   "features/shorts/",
   "features/spaces/",
-  "features/stamps/",
   "features/stories/",
   "features/video/",
-  "features/wallet/",
   "routes/",
   // Being changed by other work: last.
   "features/chat/", // talks (#3168, #3184)
@@ -89,6 +86,9 @@ const KIT = /src\/components\/(ui\/)?(row|block|facts|notice|progress-bar|shelf)
 
 const BY_HAND = /\bDrawn by hand: \S/;
 const TONE = /(^|[\s:"'`])bg-(danger|warn|sun|brand|mint|lime|coral|pink|sky)(-soft|\/\d+)(\s|$)/;
+
+/** Beside a control such a line is a field, no row. */
+const FIELD = /^(TextInput|SearchField|TextField|Input|Slider|input|textarea|select)$/;
 
 const walk = (node, visit) => {
   visit(node);
@@ -127,9 +127,10 @@ function rowIn(node, app) {
     const inner = classesOf(child);
     return (
       has(inner, "flex-1") &&
-      !/^(TextInput|input|textarea)$/.test(tagOf(child)) &&
+      !FIELD.test(tagOf(child)) &&
       isJsxElement(child) &&
-      childrenOf(child).length > 0
+      childrenOf(child).length > 0 &&
+      !childrenOf(child).every((inside) => FIELD.test(tagOf(inside)))
     );
   });
 }

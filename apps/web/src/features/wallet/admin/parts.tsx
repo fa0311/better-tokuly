@@ -2,6 +2,7 @@ import type { common } from "@tokuly/api";
 import type { ReactNode } from "react";
 import { UserHandle, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -22,7 +23,9 @@ export function Pane({
     <section className={cn("overflow-clip rounded-2xl border-2 border-line bg-surface", className)}>
       {(title || aside) && (
         <header className="flex min-h-11 items-center gap-2 border-b-2 border-line px-4 py-2">
-          <h2 className="min-w-0 flex-1 truncate text-sm font-black">{title}</h2>
+          <Heading level={4} oneLine className="flex-1">
+            {title}
+          </Heading>
           {aside}
         </header>
       )}

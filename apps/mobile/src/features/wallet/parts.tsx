@@ -18,10 +18,10 @@ import {
   Undo2,
   Wrench,
 } from "lucide-react-native";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { Fact, Facts } from "#/components/facts";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead, Row, Section } from "#/components/page";
 import { type ColorName, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -106,25 +106,27 @@ export function EntryRow({
           minute: "2-digit",
         });
   return (
-    <Pressable
+    <Row
       testID={`wallet-entry-${entry.id}`}
-      accessibilityRole="button"
       onPress={onPress}
-      className="min-h-16 flex-row items-center gap-3 border-b border-line px-4 py-3 active:bg-surface-2"
-    >
-      <View
-        className="h-11 w-11 items-center justify-center rounded-2xl border-2 border-ink"
-        style={{ backgroundColor: colors[tint] }}
-      >
-        <Icon size={20} color={tint === "surface-2" ? colors.ink : INK_ON_BRIGHT} />
-      </View>
-      <View className="flex-1 gap-0.5">
+      leads={false}
+      leading={
+        <View
+          className="h-11 w-11 items-center justify-center rounded-2xl border-2 border-ink"
+          style={{ backgroundColor: colors[tint] }}
+        >
+          <Icon size={20} color={tint === "surface-2" ? colors.ink : INK_ON_BRIGHT} />
+        </View>
+      }
+      title={
         <Text
           numberOfLines={2}
           className={`font-bold ${entry.refunded ? "text-ink-soft line-through" : "text-ink"}`}
         >
           {entry.description || t(kindKey(entry))}
         </Text>
+      }
+      below={
         <View className="flex-row items-center gap-1">
           {entry.counterpart ? (
             <UserName
@@ -140,20 +142,22 @@ export function EntryRow({
           )}
           <Text className="text-sm text-ink-soft">· {time}</Text>
         </View>
-      </View>
-      <View className="items-end gap-1">
-        {entry.coinsDelta !== 0n && <Delta amount={entry.coinsDelta} />}
-        {entry.earningsDelta !== 0n && (
-          <>
-            <Delta amount={entry.earningsDelta} />
-            <Text className="text-[11px] font-black text-ink-soft">{t("ledger.earnings")}</Text>
-          </>
-        )}
-        {entry.refunded && (
-          <Text className="text-[11px] font-black text-ink-soft">{t("ledger.refunded")}</Text>
-        )}
-      </View>
-    </Pressable>
+      }
+      trailing={
+        <View className="items-end gap-1">
+          {entry.coinsDelta !== 0n && <Delta amount={entry.coinsDelta} />}
+          {entry.earningsDelta !== 0n && (
+            <>
+              <Delta amount={entry.earningsDelta} />
+              <Text className="text-[11px] font-black text-ink-soft">{t("ledger.earnings")}</Text>
+            </>
+          )}
+          {entry.refunded && (
+            <Text className="text-[11px] font-black text-ink-soft">{t("ledger.refunded")}</Text>
+          )}
+        </View>
+      }
+    />
   );
 }
 
@@ -262,14 +266,13 @@ export function EntrySheet({
             <UserName link={false} user={counterpart} className="font-bold text-ink" />
           </View>
         )}
-        {facts.map(([label, value]) => (
-          <View key={label} className="flex-row items-center gap-3 border-b border-line py-3">
-            <Text className="text-sm text-ink-soft">{label}</Text>
-            <Text selectable className="flex-1 text-right font-bold text-ink">
+        <Facts>
+          {facts.map(([label, value]) => (
+            <Fact key={label} label={label} selectable>
               {value}
-            </Text>
-          </View>
-        ))}
+            </Fact>
+          ))}
+        </Facts>
       </View>
     </ActionSheet>
   );
@@ -294,31 +297,5 @@ export function LimitRow() {
         onPress={() => router.push("/wallet/limit")}
       />
     </Section>
-  );
-}
-
-/** One line of a receipt: what, and its value on the right. */
-export function Fact({
-  label,
-  children,
-  last,
-}: {
-  label: string;
-  children: ReactNode;
-  last?: boolean;
-}) {
-  return (
-    <View className={`flex-row items-center gap-3 py-3 ${last ? "" : "border-b border-line"}`}>
-      <Text className="text-sm text-ink-soft">{label}</Text>
-      <View className="flex-1 items-end">
-        {typeof children === "string" ? (
-          <Text selectable className="text-right font-bold text-ink">
-            {children}
-          </Text>
-        ) : (
-          children
-        )}
-      </View>
-    </View>
   );
 }

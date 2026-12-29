@@ -14,7 +14,7 @@ import { CommentThread } from "#/features/comments";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { NS, setInstalled, useCreatorPreview, usePack } from "./data";
-import { openCreator, PackCover, PriceTag, Shelf } from "./parts";
+import { openCreator, PackCover, PackShelf, PriceTag } from "./parts";
 import { StampGrid } from "./picker";
 import { PurchaseSheet } from "./purchase";
 import { StampSheet } from "./stamp-sheet";
@@ -129,7 +129,7 @@ function MoreByCreator({ pack }: { pack: stamp.PackSummary }) {
   const creatorId = pack.official || pack.creator?.deleted ? "" : (pack.creator?.id ?? "");
   const { data } = useCreatorPreview(creatorId);
   return (
-    <Shelf
+    <PackShelf
       title={t("pack.moreByCreator")}
       packs={data?.packs.filter((other) => other.id !== pack.id).slice(0, 6) ?? []}
       onMore={() => openCreator(creatorId)}

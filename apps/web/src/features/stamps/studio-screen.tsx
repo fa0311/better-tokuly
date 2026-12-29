@@ -5,12 +5,14 @@ import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tok
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { BadgeCheck, ChevronRight, ShieldCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { StudioPage } from "#/features/creator-studio/studio-page";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -74,9 +76,7 @@ export function StudioScreen() {
         )}
 
         <section aria-label={t("studio.packs")} className="flex flex-col gap-3">
-          <h2 className="text-lg font-black">
-            {official ? t("studio.officialPacks") : t("studio.packs")}
-          </h2>
+          <Heading>{official ? t("studio.officialPacks") : t("studio.packs")}</Heading>
           <div className="flex flex-wrap gap-2">
             {admin && (
               <ChoiceChips<Scope>
@@ -252,32 +252,31 @@ function Figure({ label, value, hint }: { label: string; value: ReactNode; hint?
 function MyPackCard({ pack }: { pack: stamp.PackSummary }) {
   const { t } = useTranslation("stamps");
   return (
-    <Link
-      to="/stamps/studio/$packId"
-      params={{ packId: pack.shortId || pack.id }}
-      className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
+    <Row
+      card
+      link={{ to: "/stamps/studio/$packId", params: { packId: pack.shortId || pack.id } }}
       data-testid="studio-pack"
-    >
-      <PackCover pack={pack} className="size-16 shrink-0 rounded-xl" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-black">{pack.name}</span>
-        <span className="mt-1 flex flex-wrap items-center gap-1.5">
-          <StatusChip status={pack.status} />
-          <span className="text-xs font-bold text-ink-soft">
-            {t("stampCount", { count: pack.stampCount })}
+      leading={<PackCover pack={pack} className="size-16 shrink-0 rounded-xl" />}
+      title={pack.name}
+      below={
+        <>
+          <span className="mt-1 flex flex-wrap items-center gap-1.5">
+            <StatusChip status={pack.status} />
+            <span className="text-xs font-bold text-ink-soft">
+              {t("stampCount", { count: pack.stampCount })}
+            </span>
+            {pack.price > 0 && <Coins amount={pack.price} size="sm" />}
           </span>
-          {pack.price > 0 && <Coins amount={pack.price} size="sm" />}
-        </span>
-        {pack.status === stamp.PackStatus.PUBLISHED && (
-          <span className="mt-1 block text-xs text-ink-faint">
-            {t("studio.packNumbers", {
-              installs: formatCount(pack.installCount),
-              sends: formatCount(pack.sendCount),
-            })}
-          </span>
-        )}
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-    </Link>
+          {pack.status === stamp.PackStatus.PUBLISHED && (
+            <span className="mt-1 text-xs text-ink-faint">
+              {t("studio.packNumbers", {
+                installs: formatCount(pack.installCount),
+                sends: formatCount(pack.sendCount),
+              })}
+            </span>
+          )}
+        </>
+      }
+    />
   );
 }

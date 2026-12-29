@@ -4,20 +4,21 @@ import { compactCount } from "@tokuly/core/engagement";
 import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { router } from "expo-router";
-import { BadgeCheck, ChevronRight, ShieldCheck } from "lucide-react-native";
+import { BadgeCheck, ShieldCheck } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { StatTile, StatTiles } from "#/components/charts";
 import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, Row, Skeleton } from "#/components/page";
 import { hrefOf } from "#/features/navigation/destinations";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
-import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 import { NS } from "../data";
 import { PackCover } from "../parts";
 import { useCreatorProfile, useMyPacks, useStudioWrite } from "./data";
@@ -73,9 +74,9 @@ export function StampStudioScreen() {
       )}
       <View className="gap-3">
         <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Text accessibilityRole="header" className="shrink px-1 text-lg font-black text-ink">
+          <Heading inLine="shrinks">
             {official ? t("studio.officialPacks") : t("studio.packs")}
-          </Text>
+          </Heading>
         </View>
         {admin && (
           <ChoiceChips
@@ -149,21 +150,16 @@ function Packs({ filter, official }: { filter: PackFilter; official: boolean }) 
 
 function PackCard({ pack }: { pack: stamp.PackSummary }) {
   const { t, i18n } = useTranslation(NS);
-  const { colors } = useTheme();
   const count = (value: bigint) => compactCount(Number(value), i18n.language);
   return (
-    <Pressable
+    <Row
+      card
       testID={`studio-pack-${pack.shortId || pack.id}`}
-      accessibilityRole="button"
       onPress={() => openPack(pack)}
-      className="active:opacity-70"
-    >
-      <Card className="flex-row items-center gap-3 p-3">
-        <PackCover pack={pack} size={64} />
-        <View className="min-w-0 flex-1 gap-1">
-          <Text numberOfLines={1} className="font-black text-ink">
-            {pack.name}
-          </Text>
+      leading={<PackCover pack={pack} size={64} />}
+      title={pack.name}
+      below={
+        <View className="gap-1 pt-1">
           <View className="flex-row flex-wrap items-center gap-1.5">
             <StatusChip status={pack.status} />
             <Text className="text-xs font-bold text-ink-soft">
@@ -182,9 +178,8 @@ function PackCard({ pack }: { pack: stamp.PackSummary }) {
             </Text>
           )}
         </View>
-        <ChevronRight size={20} color={colors["ink-faint"]} />
-      </Card>
-    </Pressable>
+      }
+    />
   );
 }
 

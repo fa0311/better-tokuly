@@ -10,12 +10,13 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, ListSkeleton, NotRead, notRead } from "#/components/page";
+import { EmptyState, ListSkeleton, NotRead, notRead, Row } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sortable } from "#/components/sortable";
 import { Tabs } from "#/components/tabs";
@@ -364,12 +365,9 @@ function UsageLog({ onOpen }: { onOpen: OpenStamp }) {
       ListFooterComponent={<LoadMore query={log} showEnd={rows.length > 0} />}
       renderItem={({ item: row }) =>
         row.kind === "day" ? (
-          <Text
-            accessibilityRole="header"
-            className="px-4 pt-4 pb-1 text-sm font-black text-ink-soft"
-          >
-            {row.label}
-          </Text>
+          <View className="px-4 pt-4 pb-1">
+            <Heading level={4}>{row.label}</Heading>
+          </View>
         ) : (
           <Sent entry={row.entry} onOpen={onOpen} />
         )
@@ -384,28 +382,21 @@ function Sent({ entry, onOpen }: { entry: stamp.UsageEntry; onOpen: OpenStamp })
   const ref = item?.stampRef;
   if (!item || !ref) return null;
   return (
-    <Pressable
+    <Row
       testID={`stamp-sent-${entry.id}`}
-      accessibilityRole="button"
       onPress={() => onOpen(item)}
-      className="flex-row items-center gap-3 px-4 py-1.5 active:bg-surface-2"
-    >
-      <StampImage key={ref.id} stamp={ref} size={48} />
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-bold text-ink">
-          {ref.name || t("stamp.unnamed")}
+      leading={<StampImage key={ref.id} stamp={ref} size={48} />}
+      title={ref.name || t("stamp.unnamed")}
+      note={t("library.sentTo", { where: t(contextKey(entry.context)) })}
+      trailing={
+        <Text className="text-xs font-bold text-ink-faint">
+          {toDate(entry.sentAt)?.toLocaleTimeString(i18n.language, {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
         </Text>
-        <Text className="text-xs text-ink-soft">
-          {t("library.sentTo", { where: t(contextKey(entry.context)) })}
-        </Text>
-      </View>
-      <Text className="text-xs font-bold text-ink-faint">
-        {toDate(entry.sentAt)?.toLocaleTimeString(i18n.language, {
-          hour: "2-digit",
-          minute: "2-digit",
-        })}
-      </Text>
-    </Pressable>
+      }
+    />
   );
 }
 
