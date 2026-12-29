@@ -1,9 +1,13 @@
 //! `PollService`: date polls from the first candidate to the plan.
 use crate::common;
 
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Duration, DurationRound as _, Utc};
 use common::*;
-use tokuly_proto::plans::{plans_event::Event as Push, *};
+use tokuly_core::subject::{AskedDate, AskedDates, SubjectInfo, SubjectState};
+use tokuly_proto::{
+    common::SubjectType,
+    plans::{plans_event::Event as Push, *},
+};
 use tokuly_testkit::TestUser;
 use uuid::Uuid;
 
@@ -552,4 +556,70 @@ async fn invalid_polls_and_answers_are_rejected() {
             .unwrap_err();
         assert_eq!((error.code.as_str(), error.reason.as_str()), ("unauthenticated", "SIGN_IN_REQUIRED"), "{method}");
     }
+}
+
+#[tokio::test]
+async fn the_card_of_a_link_shows_what_the_polls_page_shows_to_the_same_people() {
+    let ctx = start().await;
+    let users = ctx.group(&["Mika", "Yui", "Sota"]).await;
+    let (mika, yui, sota) = (&users[0], &users[1], &users[2]);
+    let stranger = ctx.app.user("Stranger").await;
+    let subjects = &ctx.app.core.subjects;
+    let kind = SubjectType::SUBJECT_TYPE_DATE_POLL;
+    let evening = (Utc::now() + Duration::days(9)).duration_trunc(Duration::hours(1)).unwrap();
+    let poll = ctx
+        .create_poll(
+            mika,
+            CreatePollRequest {
+                slots: vec![at(evening, None), on(4)],
+                open_to_friends: true,
+                ..poll_on("だれでも歓迎", &[], &[yui])
+            },
+        )
+        .await;
+    let poll_id: Uuid = poll.id.parse().unwrap();
+    // The card and the page, side by side, for one person.
+    let seen_by = async |who: &TestUser| -> Option<(SubjectInfo, SubjectState, AskedDates)> {
+        let page: Result<GetPollResponse, _> = ctx.call(POLLS, "GetPoll", who, &poll_ref(&poll)).await;
+        let reference = [poll.short_id.clone()];
+        let card = subjects.cards(kind, &reference, Some(who.id)).await.unwrap().remove(&poll.short_id);
+        let asked = subjects.asked_dates_now(kind, &[poll_id], Some(who.id)).await.unwrap().remove(&poll_id);
+        assert_eq!((card.is_some(), asked.is_some()), (page.is_ok(), page.is_ok()), "the card as the page");
+        let (page, (info, state), asked) = (page.ok()?.poll.into_option()?, card?, asked?);
+        assert_eq!(info.title, page.title);
+        assert_eq!((asked.participant_count, asked.answered_count), (page.participant_count, page.answered_count));
+        Some((info, state, asked))
+    };
+
+    ctx.answer_poll(yui, &poll, &[YES, NO]).await;
+    for who in [mika, yui, sota] {
+        let (info, state, asked) = seen_by(who).await.expect("the creator, someone in it, a friend with the link");
+        assert_eq!((info.id, info.path.as_str()), (poll_id, format!("/plans/polls/{}", poll.short_id).as_str()));
+        assert!(info.owner_id.is_nil() && !info.interactions_enabled, "it names nobody and takes no comments");
+        assert_eq!(asked.dates, [AskedDate::On(day(4).parse().unwrap()), AskedDate::At(evening)], "in order");
+        assert_eq!((asked.participant_count, asked.answered_count), (2, 1));
+        assert_eq!(state, SubjectState::Timeless);
+    }
+    assert!(seen_by(&stranger).await.is_none());
+    assert!(subjects.cards(kind, std::slice::from_ref(&poll.short_id), None).await.unwrap().is_empty(), "a guest");
+    assert!(subjects.asked_dates_now(kind, &[poll_id], None).await.unwrap().is_empty(), "a guest");
+    let unknown = ["AAAAAAAAAAA".to_owned(), "not an id".to_owned()];
+    assert!(subjects.cards(kind, &unknown, Some(mika.id)).await.unwrap().is_empty());
+    let report = subjects.resolve_for_report(kind, &poll.id, Some(yui.id)).await;
+    assert!(report.is_err_and(|error| error.is_not_found()), "a poll is not reported");
+
+    // A block shuts the link of an open poll, and leaves the poll to who is in it: as on its page, nothing tells
+    // them of the block.
+    ctx.block(mika, sota).await;
+    ctx.block(mika, yui).await;
+    assert!(seen_by(sota).await.is_none());
+    assert!(seen_by(yui).await.is_some());
+
+    // Over once it takes no more answers, and gone with the poll.
+    let close = ClosePollRequest { poll_id: poll.id.clone(), ..Default::default() };
+    let _: ClosePollResponse = ctx.call(POLLS, "ClosePoll", mika, &close).await.unwrap();
+    assert_eq!(seen_by(mika).await.unwrap().1, SubjectState::Ended);
+    let delete = DeletePollRequest { poll_id: poll.id.clone(), ..Default::default() };
+    let _: DeletePollResponse = ctx.call(POLLS, "DeletePoll", mika, &delete).await.unwrap();
+    assert!(seen_by(mika).await.is_none());
 }

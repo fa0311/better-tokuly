@@ -1335,6 +1335,7 @@ export default {
       RECEIVED_QUESTION: "Received question",
       DROP: "Drop",
       ROOM_INVITE: "Room invite",
+      DATE_POLL: "Date poll",
     },
     birthdateState: {
       UNSPECIFIED: "Unknown",

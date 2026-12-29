@@ -36,6 +36,7 @@ jest.mock("#/lib/realtime", () => ({
 
 const NOTE = "https://tokuly.test/notes/n1";
 const PLAN = "https://tokuly.test/plans/0198a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
+const POLL = "https://tokuly.test/plans/polls/abc123DEF45";
 const HIDDEN = "https://tokuly.test/places/p1";
 const PAGE = "https://tokuly.test/settings";
 
@@ -63,6 +64,22 @@ const TARGETS: Record<string, object> = {
     },
     state: engagement.SubjectState.UNSPECIFIED,
   },
+  [POLL]: {
+    url: POLL,
+    subject: {
+      subject: { type: common.SubjectType.DATE_POLL, id: "p1" },
+      available: true,
+      title: "打ち上げいつにする？",
+      imageUrl: "",
+      path: "/plans/polls/abc123DEF45",
+    },
+    askedDates: {
+      dates: ["2030-03-04", "2030-03-09"].map((value) => ({ start: { case: "date", value } })),
+      participantCount: 5,
+      answeredCount: 2,
+    },
+    state: engagement.SubjectState.UNSPECIFIED,
+  },
   [PAGE]: { url: PAGE, state: engagement.SubjectState.UNSPECIFIED },
 };
 
@@ -85,6 +102,15 @@ function wrap(children: ReactNode) {
 
 describe("LinkCard", () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it("says what a date poll asks and how many answered", async () => {
+    server();
+    await render(wrap(<LinkCard url={POLL} />));
+    expect(await screen.findByText("日程調整")).toBeOnTheScreen();
+    expect(screen.getByText("打ち上げいつにする？").props.numberOfLines).toBe(1);
+    expect(screen.getByText("2030年3月4日(月) · 3月9日(土)")).toBeOnTheScreen();
+    expect(screen.getByText("2/5人が回答")).toBeOnTheScreen();
+  });
 
   it("draws the thing a link names, with its byline, and opens it in the app", async () => {
     server();

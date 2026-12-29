@@ -37,6 +37,7 @@ fn assert_hidden(target: &LinkTarget, kind: SubjectType, why: &str) {
     );
     assert!(target.owner.as_option().is_none(), "{why}");
     assert_eq!(target.state, SubjectState::SUBJECT_STATE_UNSPECIFIED, "{why}");
+    assert!(target.asked_dates.as_option().is_none(), "{why}");
 }
 
 #[tokio::test]
@@ -313,4 +314,33 @@ async fn a_title_that_is_a_link_says_what_it_leads_to() {
     let other = ctx.note(&owner, &url);
     ctx.notes.update(note.id, |note| note.title = ctx.url(&format!("/notes/{}", other.id)));
     assert_eq!(title(&bob).await, "📝 ノート: 🔗 リンク");
+}
+
+#[tokio::test]
+async fn a_link_to_a_date_poll_says_what_it_asks_and_how_many_answered() {
+    let ctx = start().await;
+    let (owner, friend, stranger) =
+        (ctx.app.user("Owner").await, ctx.app.user("Friend").await, ctx.app.user("Stranger").await);
+    let kind = SubjectType::SUBJECT_TYPE_DATE_POLL;
+    let polls = FakeDomain::new(kind);
+    ctx.app.core.subjects.register(kind, polls.clone());
+    let poll = polls.add(owner.id, "忘年会いつにする？");
+    polls.update(poll.id, |poll| poll.audience = Audience::Only(vec![friend.id]));
+    let note = ctx.note(&owner, "きょうのノート");
+    let urls = [ctx.url(&format!("/plans/polls/{}", poll.short_id)), ctx.url(&format!("/notes/{}", note.id))];
+
+    let seen = ctx.resolve(Some(&friend), &urls).await;
+    assert_eq!((seen[0].subject.title.as_str(), seen[0].subject.available), ("忘年会いつにする？", true));
+    assert!(seen[0].owner.as_option().is_none(), "whom it is by is for its page to say");
+    let asked = seen[0].asked_dates.as_option().expect("what it asks");
+    assert_eq!((asked.participant_count, asked.answered_count), (5, 2));
+    let evening: tokuly_core::time::Time = "2027-01-09T09:00:00Z".parse().unwrap();
+    assert_eq!(
+        asked.dates.iter().map(|date| date.start.clone().unwrap()).collect::<Vec<_>>(),
+        [asked_date::Start::Date("2027-01-04".into()), asked_date::Start::StartAt(Box::new(evening.into()))]
+    );
+    assert!(seen[1].asked_dates.as_option().is_none(), "nothing else asks for dates");
+
+    let hidden = ctx.resolve_one(Some(&stranger), &urls[0]).await;
+    assert_hidden(&hidden, kind, "a poll the viewer is not in");
 }

@@ -1,8 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { media } from "@tokuly/api";
+import { type engagement, media } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
+import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import {
   actedLink,
+  askedDays,
   type LinkCard as Card,
   changedLinkTarget,
   linkCardOf,
@@ -147,6 +149,25 @@ export function LinkCard({ actions, ...props }: LinkCardProps) {
   );
 }
 
+/**
+ * The days a date poll asks and how many answered. The poll's title has one line and these are set close, so that the
+ * card keeps its height where a bubble leaves it little width.
+ */
+function AskedDates({ asked }: { asked: engagement.AskedDates }) {
+  const { t, i18n } = useTranslation("engagement");
+  const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
+  return (
+    <View testID="link-card-asked" className="mt-0.5">
+      <Text numberOfLines={2} className="text-xs leading-[15px] font-bold text-ink-soft">
+        {askedDays(asked, i18n.language, zone)}
+      </Text>
+      <Text numberOfLines={1} className="text-xs leading-[15px] font-bold text-ink-soft">
+        {t("link.answered", { answered: asked.answeredCount, total: asked.participantCount })}
+      </Text>
+    </View>
+  );
+}
+
 function NamedCard({
   url,
   title: called,
@@ -245,9 +266,10 @@ function NamedCard({
             </>
           ) : (
             <>
-              <Text numberOfLines={2} className="text-sm font-black text-ink">
+              <Text numberOfLines={card.askedDates ? 1 : 2} className="text-sm font-black text-ink">
                 {title}
               </Text>
+              {card.askedDates ? <AskedDates asked={card.askedDates} /> : null}
               {card.owner ? (
                 <View className="mt-0.5 min-w-0 flex-row items-center gap-1">
                   <UserFace user={card.owner} link={false} size="xs" />

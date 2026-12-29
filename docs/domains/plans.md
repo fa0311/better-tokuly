@@ -228,8 +228,12 @@ or a "today" notice after the day, is dropped.
   interactions are off once it is cancelled; `comment_count` is kept on the plan. It also resolves, with interactions
   off and under the title they last saw, for people who *were* in it (`plan_past_participants`: removed, gone by their
   own choice, or uninvited by a friendship's end or a block), so a plan stays reportable for everyone it was shown to.
-  A plan a moderator took down resolves for nobody. Polls and "ひま" notes have no subject type; they are reportable
-  only through their author's profile.
+  A plan a moderator took down resolves for nobody. Polls and "ひま" notes are reportable only through their author's
+  profile, and a "ひま" note has no subject type.
+- **Subject** `SUBJECT_TYPE_DATE_POLL`, by its ID or short ID: only the card of a link to a poll, with the days it asks
+  and how many answered. It is there for whom the poll's page opens (`Plans::find_poll`). It names no owner, because
+  the card would then go for somebody in the poll whom its creator blocked, and tell them. No comments, reactions or
+  reports.
 - **Profile cards** (shown to the owner and friends only): `plans.free` while the owner has a status and the viewer is
   in its audience; `plans.anniversary` for a couple counter both partners chose to show; `plans.countdown` for up to
   three pinned countdowns, nearest first. The last two are lines of the profile's one あと◯日 card, with school's

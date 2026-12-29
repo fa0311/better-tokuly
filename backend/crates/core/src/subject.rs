@@ -13,6 +13,7 @@ use std::{
 
 use async_trait::async_trait;
 use buffa::Enumeration as _;
+use chrono::NaiveDate;
 use futures::{StreamExt as _, TryStreamExt as _};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
@@ -110,6 +111,24 @@ pub enum SubjectState {
     /// Removed by its owner or by staff, and resolving only so that it can
     /// still be reported: a card shows it as gone.
     Removed,
+}
+
+/// What a date poll asks and how far along it is
+/// ([`SubjectResolver::asked_dates_now`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AskedDates {
+    /// In chronological order.
+    pub dates: Vec<AskedDate>,
+    /// Everyone in the poll, its creator included.
+    pub participant_count: i32,
+    pub answered_count: i32,
+}
+
+/// A candidate of a date poll: a day of a calendar, or a moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AskedDate {
+    On(NaiveDate),
+    At(Time),
 }
 
 /// Numbers of a subject by the name they have in its `extra` in search
@@ -298,6 +317,14 @@ pub trait SubjectResolver: Send + Sync + 'static {
     /// being written (members, subscribers). They are those of the subject's own
     /// page. A copy has none of them, and whoever shows it asks for a page at once. One that is gone has no entry.
     async fn numbers_now(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
+        Ok(HashMap::new())
+    }
+
+    /// What each of `ids` asks for dates, and how many answered, as its page
+    /// says it to `viewer` (`None`: a visitor) right now: for the card of a
+    /// link to a date poll. One that is not there for them has no entry, and
+    /// neither has any other kind.
+    async fn asked_dates_now(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, AskedDates>> {
         Ok(HashMap::new())
     }
 
@@ -660,6 +687,16 @@ impl Subjects {
         viewer: Option<Uuid>,
     ) -> AppResult<HashMap<Uuid, Numbers>> {
         self.resolver(subject_type)?.numbers_now(ids, viewer).await
+    }
+
+    /// The dates `ids` ask for (see [`SubjectResolver::asked_dates_now`]).
+    pub async fn asked_dates_now(
+        &self,
+        subject_type: SubjectType,
+        ids: &[Uuid],
+        viewer: Option<Uuid>,
+    ) -> AppResult<HashMap<Uuid, AskedDates>> {
+        self.resolver(subject_type)?.asked_dates_now(ids, viewer).await
     }
 
     /// The state of a subject the caller resolved for `viewer` (see

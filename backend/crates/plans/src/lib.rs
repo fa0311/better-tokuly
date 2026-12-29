@@ -100,7 +100,8 @@ impl Deref for Plans {
 impl Plans {
     /// Builds the domain and plugs it into the rest of the backend: profiles
     /// gain the "free", countdown and couple cards, plans become a subject
-    /// comments and reports can attach to (`SUBJECT_TYPE_PLAN`), and the
+    /// comments and reports can attach to (`SUBJECT_TYPE_PLAN`), links to
+    /// date polls get their card (`SUBJECT_TYPE_DATE_POLL`), and the
     /// personal data export gains a `plans` section.
     ///
     /// Who someone's best friends are and since when two people are friends
@@ -115,6 +116,7 @@ impl Plans {
         }));
         identity.add_profile_extension(Arc::new(plans.clone()));
         core.subjects.register(SubjectType::SUBJECT_TYPE_PLAN, Arc::new(plans.clone()));
+        core.subjects.register(SubjectType::SUBJECT_TYPE_DATE_POLL, Arc::new(subject::PollSubjects(plans.clone())));
         core.outings.plug_in(Arc::new(plans.clone()));
         core.exporters.register(Arc::new(maintenance::PlansExporter::new(core.clone())));
         core.takedowns.register(maintenance::KEPT);

@@ -71,6 +71,12 @@ describe("an event that tells of a changed state", () => {
         }),
       },
       {
+        case: "plans",
+        value: create(plans.PlansEventSchema, {
+          event: { case: "pollChanged", value: { pollId: "id-1" } },
+        }),
+      },
+      {
         case: "community",
         value: create(community.CommunityEventSchema, {
           event: { case: "communityPlanChanged", value: { planId: "id-1" } },

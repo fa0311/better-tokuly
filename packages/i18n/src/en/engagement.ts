@@ -156,6 +156,7 @@ export default {
     play: "Play {{title}}",
     line: "{{kind}}: {{title}}",
     loading: "Link",
+    answered: "{{answered}}/{{total}} answered",
     state: {
       upcoming: "Coming up",
       onAir: "Happening now",
@@ -181,6 +182,7 @@ export default {
     emoji: "Emoji",
     question: "Question",
     plan: "Plan",
+    datePoll: "Date poll",
     space: "Room",
     community: "Community",
     thread: "Thread",

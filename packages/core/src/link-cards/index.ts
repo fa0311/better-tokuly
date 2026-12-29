@@ -10,6 +10,7 @@
  * A link to another site is the card of `./site`.
  */
 export { type ActedKind, actedLink } from "./actions";
+export { askedDays } from "./asked-days";
 export { embedOf, SITE_CARD, type SiteEmbed, type SitePlayer } from "./frame";
 export { type NamedLink, namedLink, ownLinkAlone, textInLine } from "./line";
 export { changedLinkTarget, linkCardTopic, linkStateKey } from "./live";

@@ -171,7 +171,7 @@ taking! { TAKING, Everywhere:
     /// Somebody's question box.
     ask_box(handle) = "/ask/u/{handle}";
     ask_prompt(id) = "/ask/prompts/{id}";
-    plans_poll(id) = "/plans/polls/{id}";
+    plans_poll(id) = "/plans/polls/{id}", id: SUBJECT_TYPE_DATE_POLL;
     plans_countdown(id) = "/plans/countdowns/{id}";
     plans_anniversary(id) = "/plans/anniversaries/{id}";
     school_timetable_of(owner) = "/school/timetable/{owner}";

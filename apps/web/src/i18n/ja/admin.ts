@@ -1321,6 +1321,7 @@ export default {
       RECEIVED_QUESTION: "届いた質問",
       DROP: "ドロップ",
       ROOM_INVITE: "部屋への招待",
+      DATE_POLL: "日程調整",
     },
     birthdateState: {
       UNSPECIFIED: "不明",

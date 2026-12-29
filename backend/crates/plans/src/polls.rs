@@ -23,6 +23,7 @@ use tokuly_core::{
     jobs::Turns,
     outbound::{self, NotificationRequest},
     prelude::*,
+    subject::{AskedDate, AskedDates},
     text_tables::TextTable,
 };
 use tokuly_identity::users;
@@ -54,7 +55,7 @@ const REMIND_BEFORE_DEADLINE_HOURS: i64 = 24;
 const REMIND_WITHOUT_DEADLINE_HOURS: i64 = 48;
 
 /// Path of a poll in the app: its link.
-fn poll_path(short_id: &str) -> tokuly_core::pages::PagePath {
+pub(crate) fn poll_path(short_id: &str) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::plans_poll(short_id)
 }
 
@@ -103,7 +104,7 @@ impl PollRow {
 
     /// Open, and not past its deadline: the worker closes a poll on its
     /// next pass after the deadline, but answers stop at the deadline itself.
-    fn is_open(&self) -> bool {
+    pub(crate) fn is_open(&self) -> bool {
         self.status() == PollStatus::POLL_STATUS_OPEN && self.deadline.is_none_or(|deadline| deadline > now())
     }
 
@@ -317,8 +318,8 @@ struct PollAccess {
 }
 
 /// What a first look at a poll found, before anything was locked.
-struct PollSight {
-    poll: PollRow,
+pub(crate) struct PollSight {
+    pub poll: PollRow,
     /// The caller is a friend of the creator. Only asked when it matters: for
     /// a poll that is open to friends and that the caller has not joined.
     friend_of_creator: bool,
@@ -375,7 +376,7 @@ impl Plans {
     /// Finds a poll by ID or link as far as `user_id` may see it. This is the
     /// first look, taken on the pool before a transaction is opened; RPCs
     /// that change the poll then lock it with [`lock_poll`].
-    async fn find_poll(&self, reference: &str, user_id: Uuid) -> AppResult<PollSight> {
+    pub(crate) async fn find_poll(&self, reference: &str, user_id: Uuid) -> AppResult<PollSight> {
         let core = &self.core;
         let poll: Option<PollRow> = match Ref::parse(reference)? {
             Ref::Id(id) => {
@@ -672,6 +673,30 @@ impl Plans {
     pub(crate) async fn get_poll(&self, user_id: Uuid, reference: &str) -> AppResult<Poll> {
         let sight = self.find_poll(reference, user_id).await?;
         self.poll_for(sight.poll, user_id).await
+    }
+
+    /// The candidates of a poll `viewer` may see and how many answered: the
+    /// same numbers [`Self::get_poll`] gives its page.
+    pub(crate) async fn asked_dates(&self, viewer: Uuid, reference: &str) -> AppResult<AskedDates> {
+        let sight = self.find_poll(reference, viewer).await?;
+        let mut conn = self.core.db.acquire().await?;
+        let slots = slots_of(&mut conn, sight.poll.id).await?;
+        let (participants, answered): (i64, i64) =
+            sqlx::query_as("SELECT count(*), count(answered_at) FROM date_poll_participants WHERE poll_id = $1")
+                .bind(sight.poll.id)
+                .fetch_one(&mut *conn)
+                .await?;
+        Ok(AskedDates {
+            dates: slots
+                .iter()
+                .map(|slot| match slot.candidate() {
+                    Candidate::At { start, .. } => AskedDate::At(start),
+                    Candidate::On(date) => AskedDate::On(date),
+                })
+                .collect(),
+            participant_count: participants as i32,
+            answered_count: answered as i32,
+        })
     }
 
     /// Changes the texts, the deadline, the link setting or the slots of an open poll.

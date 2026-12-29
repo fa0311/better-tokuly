@@ -22,7 +22,7 @@ use tokuly_core::{
     outbound::Localized,
     prelude::*,
     staff_looks::{Look, LookKind, SiteRole},
-    subject::{SubjectInfo, SubjectResolver, SubjectState},
+    subject::{AskedDate, AskedDates, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_engagement::{ChannelDirectory, Engagement, EngagementConfig, SubjectKey};
 use tokuly_proto::{
@@ -95,8 +95,15 @@ pub struct FakeDomain {
     counters: Mutex<Vec<(Uuid, String, i64)>>,
 }
 
+/// What every date poll of a [`FakeDomain`] asks.
+fn asked_dates() -> AskedDates {
+    let day = "2027-01-04".parse().unwrap();
+    let evening = "2027-01-09T09:00:00Z".parse().unwrap();
+    AskedDates { dates: vec![AskedDate::On(day), AskedDate::At(evening)], participant_count: 5, answered_count: 2 }
+}
+
 impl FakeDomain {
-    fn new(kind: SubjectType) -> Arc<Self> {
+    pub fn new(kind: SubjectType) -> Arc<Self> {
         Arc::new(Self { kind, subjects: Mutex::default(), counters: Mutex::default() })
     }
 
@@ -151,6 +158,18 @@ impl SubjectResolver for FakeDomain {
             let subject = subjects.get(&info.id).filter(|subject| !subject.withdrawn)?;
             Some(SubjectInfo { title: subject.warning.clone().unwrap_or(info.title), ..info })
         }))
+    }
+
+    async fn asked_dates_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, AskedDates>> {
+        let mut asked = HashMap::new();
+        for id in ids {
+            if self.kind == SubjectType::SUBJECT_TYPE_DATE_POLL
+                && self.resolve(&id.to_string(), viewer).await?.is_some()
+            {
+                asked.insert(*id, asked_dates());
+            }
+        }
+        Ok(asked)
     }
 
     async fn behind_warning(&self, ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Localized>> {

@@ -66,6 +66,8 @@ export type LinkCard =
       /** Who it is by, where the thing carries a byline (a profile, a note, a story, a moment). */
       owner?: common.UserSummary;
       state?: LinkCardState;
+      /** What a date poll asks, and how many answered (`askedDays` words the days). */
+      askedDates?: engagement.AskedDates;
     };
 
 const STATES: Partial<Record<engagement.SubjectState, LinkCardState>> = {
@@ -101,5 +103,6 @@ export function toLinkCard(target: engagement.LinkTarget | null | undefined): Li
     path: preview.path,
     owner: target.owner,
     state: STATES[target.state],
+    askedDates: target.askedDates,
   };
 }
