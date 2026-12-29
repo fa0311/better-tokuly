@@ -50,7 +50,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { FilterChip } from "#/components/choice-chips";
 import { KeyboardFormWithBar } from "#/components/keyboard";
-import { useLeaveGuard } from "#/components/leave-guard";
+import { LeaveQuestion, useLeaveGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
 import { Spinner } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
@@ -654,26 +654,28 @@ export function HereScreen({ context }: { context: HereContext }) {
         onPick={words.insertEmoji}
         onClose={() => setPickingEmoji(false)}
       />
-      <ActionSheet
-        visible={leaving !== undefined}
-        title={tm("notes.leaveTitle")}
-        actions={[
-          {
-            key: "discard",
-            label: t("notes:compose.discardDraft"),
-            destructive: true,
-            onPress: () => {
-              keepUnsent(UNSENT, "");
-              leaving?.leave();
+      <LeaveQuestion>
+        <ActionSheet
+          visible={leaving !== undefined}
+          title={tm("notes.leaveTitle")}
+          actions={[
+            {
+              key: "discard",
+              label: t("notes:compose.discardDraft"),
+              destructive: true,
+              onPress: () => {
+                keepUnsent(UNSENT, "");
+                leaving?.leave();
+              },
             },
-          },
-          ...(mayKeepNote && options.scheduleAt === undefined
-            ? [{ key: "draft", label: t("here.keepNote"), onPress: keepNote }]
-            : []),
-          { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
-        ]}
-        onClose={() => setLeaving(undefined)}
-      />
+            ...(mayKeepNote && options.scheduleAt === undefined
+              ? [{ key: "draft", label: t("here.keepNote"), onPress: keepNote }]
+              : []),
+            { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
+          ]}
+          onClose={() => setLeaving(undefined)}
+        />
+      </LeaveQuestion>
     </SafeAreaView>
   );
 }
