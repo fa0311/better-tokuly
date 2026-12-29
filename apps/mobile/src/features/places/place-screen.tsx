@@ -14,11 +14,13 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { Block, Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
 import { NotRead, Page } from "#/components/page";
+import { Row } from "#/components/row";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
 import { ActionTiles } from "#/features/engagement/action-tiles";
@@ -162,7 +164,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
         <View className="flex-row items-start gap-4">
           <PlaceBubble place={place} size="lg" />
           <View className="min-w-0 flex-1 gap-2">
-            <Text className="text-2xl font-black text-ink">{place.name}</Text>
+            <Heading level={1}>{place.name}</Heading>
             <View className="flex-row flex-wrap gap-1.5">
               {chips.map((chip) => (
                 <Text
@@ -202,51 +204,59 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
 
       <FriendsHere place={place} />
 
-      <Card testID="place-my-visits" className="gap-2 p-5">
-        <Text className="font-black text-ink">{t("place.myVisits")}</Text>
-        {place.myVisitCount === 0 ? (
-          <Text className="text-sm text-ink-soft">{t("place.noVisits")}</Text>
-        ) : (
+      <Block
+        card
+        level={3}
+        testID="place-my-visits"
+        title={t("place.myVisits")}
+        lead={
+          place.myVisitCount === 0
+            ? t("place.noVisits")
+            : [
+                t("place.visitCount", { count: place.myVisitCount }),
+                lastVisit > 0 && t("row.lastVisit", { age: compactAge(i18n, lastVisit) }),
+              ]
+                .filter(Boolean)
+                .join(" · ")
+        }
+      >
+        {place.myVisitCount > 0 && (
           <>
-            <Text className="text-sm font-bold text-ink-soft">
-              {t("place.visitCount", { count: place.myVisitCount })}
-              {lastVisit > 0 && ` · ${t("row.lastVisit", { age: compactAge(i18n, lastVisit) })}`}
-            </Text>
             {visits.isLoadingError && <NotRead compact query={visits} namespace={NS} />}
             {(visits.data?.pages[0]?.visits ?? []).slice(0, 5).map((visit) => {
               const arrived = toDate(visit.arrivedAt);
               if (!arrived) return null;
               return (
-                <Pressable
+                <Row
                   key={visit.id}
-                  accessibilityRole="button"
                   onPress={() => router.push(lookbackDay(zonedDate(arrived.getTime(), zone)))}
-                  className="flex-row items-center gap-3 rounded-2xl px-2 py-2 active:bg-surface-2"
-                >
-                  <Text>{visit.checkIn ? "✅" : "👣"}</Text>
-                  <Text numberOfLines={1} className="flex-1 font-bold text-ink">
-                    {formatDate(i18n.language, arrived, "dayWeekdayTime", zone)}
-                  </Text>
-                  <Text className="text-sm text-ink-soft">
-                    {visit.departedAt
-                      ? compactDuration(i18n.language, Number(visit.durationSeconds) * 1000)
-                      : visit.checkIn && Number(visit.durationSeconds) === 0
-                        ? t("place.checkedIn")
-                        : t("place.now")}
-                  </Text>
-                </Pressable>
+                  leads
+                  leading={<Text>{visit.checkIn ? "✅" : "👣"}</Text>}
+                  title={formatDate(i18n.language, arrived, "dayWeekdayTime", zone)}
+                  trailing={
+                    <Text className="text-sm text-ink-soft">
+                      {visit.departedAt
+                        ? compactDuration(i18n.language, Number(visit.durationSeconds) * 1000)
+                        : visit.checkIn && Number(visit.durationSeconds) === 0
+                          ? t("place.checkedIn")
+                          : t("place.now")}
+                    </Text>
+                  }
+                />
               );
             })}
           </>
         )}
-      </Card>
+      </Block>
 
       {(regulars.length > 0 || friendsVisited.length > 0) && (
-        <Card testID="place-regulars" className="gap-2 p-5">
-          <Text className="font-black text-ink">{t("place.regulars")}</Text>
-          <Text className="text-sm font-bold text-ink-soft">
-            {t("place.totalVisits", { count: query.data?.totalVisitCount ?? 0 })}
-          </Text>
+        <Block
+          card
+          level={3}
+          testID="place-regulars"
+          title={t("place.regulars")}
+          lead={t("place.totalVisits", { count: query.data?.totalVisitCount ?? 0 })}
+        >
           {regulars.map((regular) =>
             regular.user ? (
               <UserRow
@@ -272,7 +282,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
               </Text>
             </View>
           )}
-        </Card>
+        </Block>
       )}
 
       {shared && <PlaceEngagement placeId={placeId} name={place.name} mine={mine} />}

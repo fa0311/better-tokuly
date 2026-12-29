@@ -14,11 +14,12 @@ import { router } from "expo-router";
 import { FileUp, Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Heading } from "#/components/block";
+import { Block } from "#/components/block";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { NotRead, notRead, Page } from "#/components/page";
+import { Row } from "#/components/row";
 import { TabSwipe, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -81,11 +82,7 @@ function MyPlaces() {
   return (
     <View className="gap-5">
       <Suggestions />
-      <View className="gap-3">
-        <View className="px-1">
-          <Heading>{t("mine.usual")}</Heading>
-          <Text className="text-sm text-ink-soft">{t("mine.usualBody")}</Text>
-        </View>
+      <Block title={t("mine.usual")} lead={t("mine.usualBody")}>
         {([geo.PlaceLabel.HOME, geo.PlaceLabel.SCHOOL, geo.PlaceLabel.WORK] as const).map(
           (label) => {
             const place = places.find((candidate) => candidate.label === label);
@@ -109,15 +106,14 @@ function MyPlaces() {
             );
           },
         )}
-      </View>
-      <View className="gap-3">
-        <Heading>{t("mine.custom")}</Heading>
+      </Block>
+      <Block title={t("mine.custom")}>
         {custom.length === 0 ? (
           <Nothing of="myPlaces" />
         ) : (
           custom.map((place) => <PlaceRow key={place.id} place={place} />)
         )}
-      </View>
+      </Block>
     </View>
   );
 }
@@ -157,23 +153,22 @@ function Suggestions() {
   const shown = shownSuggestions(userId, all, dismissed);
   if (shown.length === 0 && imported === 0) return null;
   return (
-    <View className="gap-3">
-      <Heading>{t("suggestions.title")}</Heading>
+    <Block title={t("suggestions.title")}>
       {imported > 0 && (
-        <Pressable
-          accessibilityRole="link"
-          onPress={() => router.push("/settings/import")}
-          className="flex-row items-center gap-3 rounded-card bg-surface p-4"
+        <Row
+          card
           testID="places-import-suggestions"
-        >
-          <FileUp size={22} color={colors.brand} />
-          <Text className="min-w-0 flex-1 font-bold text-ink">
-            {t("import.placesHint", { ns: "footprints", count: imported })}
-          </Text>
-          <Text className="text-sm font-black text-brand">
-            {t("import.placesOpen", { ns: "footprints" })}
-          </Text>
-        </Pressable>
+          link="/settings/import"
+          leads={false}
+          leading={<FileUp size={22} color={colors.brand} />}
+          title={t("import.placesHint", { ns: "footprints", count: imported })}
+          twoLines
+          trailing={
+            <Text className="text-sm font-black text-brand">
+              {t("import.placesOpen", { ns: "footprints" })}
+            </Text>
+          }
+        />
       )}
       {shown.map((suggestion) => {
         const meta = labelMeta(suggestion.suggestedLabel);
@@ -225,7 +220,7 @@ function Suggestions() {
           </View>
         );
       })}
-    </View>
+    </Block>
   );
 }
 

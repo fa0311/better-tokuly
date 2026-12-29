@@ -8,6 +8,7 @@ import type { FirstRead } from "@tokuly/core/query";
 import { MapPin } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { UserRow } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
@@ -88,7 +89,7 @@ function GatheringActions({ gathering }: { gathering: geo.Gathering }) {
       {wayThere.sheet}
       {others.length > 0 && (
         <View className="gap-1.5">
-          <Text className="text-xs font-black text-ink-soft">{t("gathering.reactAll")}</Text>
+          <Heading level={4}>{t("gathering.reactAll")}</Heading>
           <ReactionBar userIds={others} />
         </View>
       )}

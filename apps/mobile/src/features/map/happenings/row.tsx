@@ -2,12 +2,10 @@ import { foundWords } from "@tokuly/core/drops";
 import { compactAge } from "@tokuly/core/format";
 import { type Happening, mayTakeOff } from "@tokuly/core/happenings";
 import { Image } from "expo-image";
-import { EllipsisVertical, MapPinOff } from "lucide-react-native";
+import { MapPinOff } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { ActionSheet } from "#/components/action-sheet";
-import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { Row, type RowProps } from "#/components/row";
 import { useTakeOff } from "#/features/engagement/post-actions";
@@ -59,7 +57,9 @@ function HappeningRow({
   ...opens
 }: { thing: Happening; unseen: boolean } & OpensOnMap) {
   const { t } = useTranslation("map");
+  const { colors } = useTheme();
   const about = useAbout(thing);
+  const takeOff = useTakeOff();
   const open = useOpenHappening(opens);
   const viewerId = useMe()?.user?.id ?? "";
   const kind = thing.called ?? t(`happenings.kinds.${thing.kind}`);
@@ -78,9 +78,21 @@ function HappeningRow({
           .filter(Boolean)
           .join(" · ")}
         onPress={() => open(thing)}
-      >
-        {!thing.post && mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
-      </HappeningFace>
+        // Taking a thing that is no post (a check-in, a trip) off the map; the thing itself stays.
+        menu={
+          !thing.post && mayTakeOff(thing, viewerId)
+            ? [
+                {
+                  key: "take-off",
+                  label: t("happenings.takeOff"),
+                  icon: <MapPinOff size={20} color={colors.danger} />,
+                  destructive: true,
+                  onPress: () => void takeOff(thing.where?.id),
+                },
+              ]
+            : undefined
+        }
+      />
     </View>
   );
 }
@@ -107,7 +119,7 @@ export function HappeningFace({
   unseen = false,
   ...row
 }: { thing: Happening; unseen?: boolean } & Partial<
-  Pick<RowProps, "onPress" | "children" | "accessibilityLabel" | "testID">
+  Pick<RowProps, "onPress" | "menu" | "accessibilityLabel" | "testID">
 >) {
   const { t } = useTranslation("map");
   const about = useAbout(thing);
@@ -152,38 +164,5 @@ export function HappeningFace({
         )
       }
     />
-  );
-}
-
-/** Taking a thing of the viewer's that is no post (a check-in, a trip) off the map; the thing itself stays. */
-function OwnMenu({ thing }: { thing: Happening }) {
-  const { t } = useTranslation("map");
-  const { colors } = useTheme();
-  const takeOff = useTakeOff();
-  const [open, setOpen] = useState(false);
-  const what = (thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`);
-  return (
-    <>
-      <IconButton
-        testID="happening-menu"
-        label={t("happenings.menu", { what })}
-        icon={<EllipsisVertical size={20} color={colors["ink-soft"]} />}
-        onPress={() => setOpen(true)}
-      />
-      <ActionSheet
-        visible={open}
-        title={what}
-        actions={[
-          {
-            key: "take-off",
-            label: t("happenings.takeOff"),
-            icon: <MapPinOff size={20} color={colors.danger} />,
-            destructive: true,
-            onPress: () => void takeOff(thing.where?.id),
-          },
-        ]}
-        onClose={() => setOpen(false)}
-      />
-    </>
   );
 }

@@ -16,6 +16,7 @@ import { FileUp } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
@@ -75,7 +76,7 @@ export function ImportScreen() {
 function Bullets({ title, lines }: { title: string; lines: string[] }) {
   return (
     <View className="gap-1.5 rounded-card bg-surface p-4">
-      <Text className="font-black text-ink">{title}</Text>
+      <Heading level={3}>{title}</Heading>
       {lines.map((line) => (
         <Text key={line} className="text-sm leading-relaxed text-ink-soft">
           ・{line}
@@ -376,9 +377,7 @@ function ImportSuggestions({ importId }: { importId: string }) {
   if (suggestions.length === 0) return null;
   return (
     <View className="gap-2">
-      <Text className="text-sm font-black text-ink-soft">
-        {t("import.suggestionsTitle", { count: suggestions.length })}
-      </Text>
+      <Heading level={4}>{t("import.suggestionsTitle", { count: suggestions.length })}</Heading>
       {suggestions.slice(0, shown).map((suggestion) => (
         <View
           key={suggestion.id}

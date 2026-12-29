@@ -1,11 +1,10 @@
 import { type geo, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { labelMeta, placeEmoji } from "@tokuly/core/places";
-import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Row } from "#/components/page";
+import { Row } from "#/components/row";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS } from "./data";
 
@@ -48,12 +47,12 @@ export function PlaceRow({
     <Row
       card
       testID={`place-${place.id}`}
-      onPress={() => router.push(`/places/${place.id}`)}
+      link={`/places/${place.id}`}
       leading={<PlaceBubble place={place} />}
       title={place.name}
       note={subtitle || facts.join(" · ") || place.address || t("row.noVisits")}
       trailing={trailing}
-      leads={!trailing}
+      leads={trailing === undefined}
     />
   );
 }
