@@ -39,7 +39,7 @@ export function AnnouncementStatusChip({ status }: { status: admin.AnnouncementS
 
 /** `/admin/announcements`: every announcement in any state. */
 export function ManagedAnnouncementsScreen({ search }: { search: ManagedAnnouncementsSearch }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
   const list = useInfiniteQuery({
     queryKey: ["admin", "announcements", "managed", "list", search.status ?? "all"],
@@ -95,7 +95,9 @@ export function ManagedAnnouncementsScreen({ search }: { search: ManagedAnnounce
       key: "publishedAt",
       header: t("announcements.columns.publishedAt"),
       className: "whitespace-nowrap",
-      cell: (row) => <span className="text-ink-soft">{formatDateTime(row.publishedAt)}</span>,
+      cell: (row) => (
+        <span className="text-ink-soft">{formatDateTime(i18n.language, row.publishedAt)}</span>
+      ),
     },
     {
       key: "notify",
@@ -121,7 +123,9 @@ export function ManagedAnnouncementsScreen({ search }: { search: ManagedAnnounce
       key: "updated",
       header: t("announcements.columns.updated"),
       className: "whitespace-nowrap",
-      cell: (row) => <span className="text-ink-soft">{formatDateTime(row.updatedAt)}</span>,
+      cell: (row) => (
+        <span className="text-ink-soft">{formatDateTime(i18n.language, row.updatedAt)}</span>
+      ),
     },
   ];
 

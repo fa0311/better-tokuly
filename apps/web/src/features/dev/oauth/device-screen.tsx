@@ -6,10 +6,9 @@ import { FormError, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient } from "../api";
-
 import { AnswerButtons, ConsentDetails, OAuthPage } from "./parts";
 
 /**
@@ -71,6 +70,7 @@ export function DeviceScreen() {
 
 function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): void }) {
   const { t } = useTranslation("dev");
+  const errorWords = useErrorWords();
   const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [answered, setAnswered] = useState<"approved" | "denied" | null>(null);
@@ -124,7 +124,7 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
     return (
       <EmptyState
         emoji="🤔"
-        title={errorMessage(consent.error, { namespace: "dev" })}
+        title={errorWords.message(consent.error, { namespace: "dev" })}
         body={t("oauth.device.invalidBody")}
         action={another}
       />

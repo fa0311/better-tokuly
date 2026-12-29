@@ -17,15 +17,28 @@ import { useMissingWords } from "./words";
  * The page as a whole does wait: one that opens before its words are there stays out of sight until
  * they are (`WithWords`), since text that comes in later moves everything under it.
  *
- * Until the strings are there `i18n` is another object than afterwards, as `t` is another function:
- * the React Compiler keeps what a helper made of it (`vlogHourLabel(i18n, …)`) for as long as its
- * arguments are the same, and would keep the empty text.
+ * `i18n` is another object whenever `t` is another function: as any words arrive, of this namespace or
+ * of another, and as the language changes. The React Compiler keeps what a helper made of it
+ * (`compactAge(i18n, at)`) for as long as its arguments are the same, and would keep the empty text.
+ * An effect depends on neither (`lint/`).
  */
 export const useTranslation: typeof useStrings = (namespace, options) => {
   const strings = useStrings(namespace, { useSuspense: useHydrating(), ...options });
   useMissingWords(!strings.ready);
-  if (strings.ready) return strings;
-  const { t, ready } = strings;
-  const i18n: typeof strings.i18n = Object.create(strings.i18n);
-  return Object.assign([t, i18n, ready], { t, i18n, ready }) as unknown as typeof strings;
+  return following(strings);
 };
+
+/** What each `t` was handed out with. */
+const handed = new WeakMap<object, unknown>();
+
+function following<Strings extends { t: object; i18n: object; ready: boolean }>(
+  strings: Strings,
+): Strings {
+  const { t, ready } = strings;
+  const known = handed.get(t);
+  if (known) return known as Strings;
+  const i18n: object = Object.create(strings.i18n);
+  const made = Object.assign([t, i18n, ready], { t, i18n, ready });
+  handed.set(t, made);
+  return made as unknown as Strings;
+}

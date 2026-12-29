@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { AdultsRating } from "#/components/adults-rating";
 import { Button } from "#/components/ui/button";
 import { EmptyState } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -27,6 +27,7 @@ export function LoadFailed({
   "data-testid"?: string;
 }) {
   const { t } = useTranslation("common");
+  const errorWords = useErrorWords();
   // For adults only: nothing went wrong, and trying again shows nothing else.
   const refused = forAdults(error);
   // Not yet: the screen that shows it asks again by itself.
@@ -38,7 +39,7 @@ export function LoadFailed({
       <AdultsRating on={refused} />
       <State
         emoji={refused ? "🔞" : waits ? "⏳" : "😵‍💫"}
-        title={errorMessage(error, namespace ? { namespace } : undefined)}
+        title={errorWords.message(error, namespace ? { namespace } : undefined)}
         action={
           !refused &&
           !waits && (
@@ -72,13 +73,16 @@ export function Gone({
   "data-testid"?: string;
 }) {
   const { t } = useTranslation("common");
+  const errorWords = useErrorWords();
   const told = saysWhyNot(error);
   const State = compact ? SmallState : EmptyState;
   return (
     <div data-testid={testId} className={compact ? "h-full" : undefined}>
       <State
         emoji={told ? "🔒" : "🫥"}
-        title={told ? errorMessage(error, namespace ? { namespace } : undefined) : t("state.gone")}
+        title={
+          told ? errorWords.message(error, namespace ? { namespace } : undefined) : t("state.gone")
+        }
         body={told ? undefined : t("state.goneBody")}
         action={action}
       />

@@ -43,7 +43,7 @@ type ItemPages = InfiniteData<video.ListPlaylistItemsResponse>;
  * out. `WL` and `LL` are the viewer's watch-later list and liked videos.
  */
 export function PlaylistScreen({ playlistId }: { playlistId: string }) {
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
@@ -198,7 +198,9 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
             )}
             <span>{t("playlist.items", { count: playlist.itemCount })}</span>
             {custom && playlist.updatedAt && (
-              <span>{t("playlist.updated", { age: formatAge(toMillis(playlist.updatedAt)) })}</span>
+              <span>
+                {t("playlist.updated", { age: formatAge(i18n, toMillis(playlist.updatedAt)) })}
+              </span>
             )}
             <VisibilityChip visibility={playlist.visibility} />
           </p>

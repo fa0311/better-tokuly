@@ -80,7 +80,7 @@ export function HappeningFace({
   ...row
 }: { thing: Happening; unseen?: boolean } & Pick<RowProps, "onClick" | "menu" | "disabled">) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const until = useUntil();
   // Of a drop two have found, the two are who did it.
   const found = foundWords(thing.drop?.foundBy.map((user) => nameOf({ user })) ?? []);
@@ -115,7 +115,7 @@ export function HappeningFace({
       title={(thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`)}
       twoLines
       note={(thing.user
-        ? [by, compactAge(thing.startedAt)]
+        ? [by, compactAge(i18n, thing.startedAt)]
         : [thing.called ?? t(`happenings.kinds.${thing.kind}`), until(thing)]
       )
         .filter(Boolean)

@@ -153,7 +153,7 @@ function Outcome({
   matters,
   hint,
 }: Challenged & { matters: boolean; hint?: string | undefined }) {
-  const { t } = useTranslation("dev");
+  const { t, i18n } = useTranslation("dev");
   const attemptText = useAttemptText();
   const zone = useAccountTimeZone();
   if (result === dev.WebhookChallengeResult.PASSED)
@@ -166,7 +166,7 @@ function Outcome({
     return (
       <p className="text-sm leading-relaxed" role="status">
         {t(`webhooks.host.limited.${attempt?.overBudget || dev.WebhookBudget.HOST}`, {
-          at: formatDateTime(retryAt, zone),
+          at: formatDateTime(i18n.language, retryAt, zone),
         })}
       </p>
     );

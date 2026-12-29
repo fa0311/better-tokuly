@@ -38,11 +38,11 @@ export function PlaceRow({
   subtitle?: ReactNode;
   trailing?: ReactNode;
 }) {
-  const { t } = useTranslation("places");
+  const { t, i18n } = useTranslation("places");
   const lastVisit = toMillis(place.myLastVisitAt);
   const facts = [
     place.myVisitCount > 0 ? t("row.visits", { count: place.myVisitCount }) : "",
-    lastVisit > 0 ? t("row.lastVisit", { age: compactAge(lastVisit) }) : "",
+    lastVisit > 0 ? t("row.lastVisit", { age: compactAge(i18n, lastVisit) }) : "",
   ].filter(Boolean);
   return (
     <Row

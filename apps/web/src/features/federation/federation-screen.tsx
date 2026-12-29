@@ -20,7 +20,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { AddressRow } from "./address-row";
@@ -159,6 +159,7 @@ export function FederationScreen() {
 /** Finding accounts elsewhere by address, and the ones the caller follows. */
 function Following() {
   const { t } = useTranslation("federation");
+  const errorWords = useErrorWords();
   const [address, setAddress] = useState("");
   const found = useQuery({
     ...federationQueries.account(federationClient, address),
@@ -208,7 +209,7 @@ function Following() {
               <RemoteAccountCard account={found.data.account} />
             ) : notThere(found.error) ? (
               <p className="text-sm font-bold text-danger">
-                {errorMessage(found.error, { namespace: "federation" })}
+                {errorWords.message(found.error, { namespace: "federation" })}
               </p>
             ) : found.error ? (
               <LoadFailed

@@ -14,7 +14,7 @@ import { useMapUi } from "./ui-store";
 
 /** What to do with everyone in a gathering at once, who they are and for how long, and things to throw at them. */
 export function GatheringSheet({ id }: { id: string }) {
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const gatherings = useGatherings();
   const myId = useMe()?.user?.id;
   const now = useServerNow(30_000);
@@ -44,7 +44,9 @@ export function GatheringSheet({ id }: { id: string }) {
       title={t("gathering.count", { count: gathering.members.length })}
       subtitle={[
         gathering.placeName,
-        t("gathering.since", { duration: compactDuration(now - toMillis(gathering.startedAt)) }),
+        t("gathering.since", {
+          duration: compactDuration(i18n.language, now - toMillis(gathering.startedAt)),
+        }),
       ]
         .filter(Boolean)
         .join(" · ")}
@@ -71,7 +73,7 @@ export function GatheringSheet({ id }: { id: string }) {
                 >
                   <span className="shrink-0 text-xs font-bold text-ink-soft">
                     {t("gathering.here", {
-                      duration: compactDuration(now - toMillis(member.arrivedAt)),
+                      duration: compactDuration(i18n.language, now - toMillis(member.arrivedAt)),
                     })}
                   </span>
                 </UserRow>

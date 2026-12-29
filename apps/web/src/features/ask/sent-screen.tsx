@@ -53,7 +53,7 @@ export function SentScreen() {
 
 function SentRow({ question }: { question: ask.Question }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("ask");
+  const { t, i18n } = useTranslation("ask");
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const answered = question.sentState === ask.SentState.ANSWERED;
@@ -90,7 +90,7 @@ function SentRow({ question }: { question: ask.Question }) {
         )}
         <span className="flex-1" />
         <time className="text-xs font-bold text-ink-faint">
-          {compactAge(toMillis(question.createdAt))}
+          {compactAge(i18n, toMillis(question.createdAt))}
         </time>
       </div>
       <p className="mt-2 leading-snug font-black break-words whitespace-pre-wrap">

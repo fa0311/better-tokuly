@@ -20,7 +20,7 @@ import { AppealChip } from "./parts";
 
 /** `/admin/appeals`: the appeals against decisions, the longest waiting first; or the answered ones. */
 export function AppealsScreen({ answered }: { answered: boolean }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
   const list = useInfiniteQuery({
     queryKey: ["admin", "appeals", answered],
@@ -73,10 +73,10 @@ export function AppealsScreen({ answered }: { answered: boolean }) {
         <span className="flex flex-col items-start gap-1">
           <AppealChip state={row.state} outcome={row.outcome} />
           <span
-            title={formatDateTime(answered ? row.answeredAt : row.createdAt)}
+            title={formatDateTime(i18n.language, answered ? row.answeredAt : row.createdAt)}
             className="text-xs whitespace-nowrap text-ink-soft"
           >
-            {compactAge(toMillis(answered ? row.answeredAt : row.createdAt))}
+            {compactAge(i18n, toMillis(answered ? row.answeredAt : row.createdAt))}
           </span>
         </span>
       ),

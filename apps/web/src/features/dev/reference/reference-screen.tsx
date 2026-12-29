@@ -252,7 +252,7 @@ function Access({ method }: { method: dev.ApiMethod }) {
 
 /** `/docs/api`: how the API works, then (on phones) the services. */
 export function ReferenceHome() {
-  const { t } = useTranslation("dev");
+  const { t, i18n } = useTranslation("dev");
   const scopes = useQuery(scopesQuery);
   const eventTypes = useQuery(eventTypesQuery);
   const origin = window.location.origin;
@@ -304,7 +304,7 @@ export function ReferenceHome() {
                 )}
               </p>
               <p className="text-sm leading-relaxed text-ink-soft">
-                {localized(scope.description)}
+                {localized(scope.description, i18n.language)}
               </p>
             </li>
           ))}
@@ -367,7 +367,7 @@ export function ReferenceHome() {
                 ))}
               </p>
               <p className="text-sm leading-relaxed text-ink-soft">
-                {localized(event.description)}
+                {localized(event.description, i18n.language)}
               </p>
             </li>
           ))}
@@ -439,7 +439,7 @@ function BackToStart() {
 
 /** `/docs/api/<service>/<method>`: one method: what it does, what it takes, examples, and a live call. */
 export function ReferenceMethod({ service, method: name }: { service: string; method: string }) {
-  const { t } = useTranslation("dev");
+  const { t, i18n } = useTranslation("dev");
   const path = methodPath(service, name);
   const method = useMethod(path);
   const scopes = useQuery(scopesQuery);
@@ -511,7 +511,10 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
                   <li key={scope} className="rounded-2xl bg-surface-2 px-3 py-2">
                     <code className="font-mono text-sm font-bold">{scope}</code>
                     <p className="text-sm leading-relaxed text-ink-soft">
-                      {localized(scopes.data?.find((entry) => entry.scope === scope)?.description)}
+                      {localized(
+                        scopes.data?.find((entry) => entry.scope === scope)?.description,
+                        i18n.language,
+                      )}
                     </p>
                   </li>
                 ))}

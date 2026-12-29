@@ -11,7 +11,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { authClient } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { keys } from "../data";
@@ -85,7 +85,8 @@ function CodeForm({ onSubmit }: { onSubmit(code: string): void }) {
 }
 
 function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): void }) {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
+  const errorWords = useErrorWords();
   const queryClient = useQueryClient();
   const [answer, setAnswer] = useState<"approved" | "denied" | null>(null);
   const request = useQuery({
@@ -134,7 +135,7 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
     return (
       <EmptyState
         emoji="🤔"
-        title={errorMessage(request.error, { namespace: "settings" })}
+        title={errorWords.message(request.error, { namespace: "settings" })}
         body={t("security.device.invalidBody")}
         action={another}
       />
@@ -198,13 +199,15 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
       </p>
       {remaining > 0 && (
         <p className="mt-1 text-center text-xs font-bold text-ink-faint">
-          {t("security.device.expiresIn", { duration: compactDuration(remaining) })}
+          {t("security.device.expiresIn", { duration: compactDuration(i18n.language, remaining) })}
         </p>
       )}
 
       <div className="mt-3">
         <FormError
-          error={respond.error ? errorMessage(respond.error, { namespace: "settings" }) : undefined}
+          error={
+            respond.error ? errorWords.message(respond.error, { namespace: "settings" }) : undefined
+          }
         />
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3">

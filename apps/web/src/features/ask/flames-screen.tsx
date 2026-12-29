@@ -212,7 +212,7 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
               </span>
             )}
             <span>{t("flames.from")}</span>
-            <time className="text-ink-faint">{compactAge(toMillis(flame.createdAt))}</time>
+            <time className="text-ink-faint">{compactAge(i18n, toMillis(flame.createdAt))}</time>
           </p>
         </div>
         <Menu

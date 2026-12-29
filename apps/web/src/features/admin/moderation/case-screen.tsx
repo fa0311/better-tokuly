@@ -58,7 +58,7 @@ export function CaseScreen({ caseId, search }: { caseId: string; search: QueueSe
 
 /** The queue as a narrow list, to move from case to case without going back. */
 function QueueRail({ search, currentId }: { search: QueueSearch; currentId: string }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const queue = useCaseQueue(search);
   const caseTitle = useCaseTitle();
   const cases = queue.data?.pages.flatMap((page) => page.cases) ?? [];
@@ -103,7 +103,7 @@ function QueueRail({ search, currentId }: { search: QueueSearch; currentId: stri
                   <span className="line-clamp-1 font-bold">{caseTitle(item)}</span>
                   <span className="mt-0.5 flex items-center gap-2 text-xs text-ink-soft">
                     <span>{t("moderation.reportCount", { count: item.reportCount })}</span>
-                    <span>{compactAge(toMillis(item.lastReportedAt))}</span>
+                    <span>{compactAge(i18n, toMillis(item.lastReportedAt))}</span>
                   </span>
                 </Link>
               </li>
@@ -296,7 +296,7 @@ function ConflictNotice({ own }: { own: boolean }) {
 
 /** What the members of the reported message's chat asked of Tokuly Bot there: its answer may come of it. */
 function ChatInstructions({ instructions }: { instructions: admin.CaseChatInstructions }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   return (
     <Section title={t("moderation.chatInstructions.title")}>
       <div className="flex flex-col gap-2 p-4" data-testid="chat-instructions">
@@ -313,7 +313,7 @@ function ChatInstructions({ instructions }: { instructions: admin.CaseChatInstru
           />
         </Fact>
         <Fact label={t("moderation.chatInstructions.changedAt")}>
-          {formatDateTime(instructions.changedAt)}
+          {formatDateTime(i18n.language, instructions.changedAt)}
         </Fact>
       </Facts>
     </Section>
@@ -327,7 +327,7 @@ function SubjectCard({
   moderationCase: admin.ModerationCase;
   ownerRecord?: admin.UserModerationSummary;
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const caseTitle = useCaseTitle();
   return (
     <Section label={t("moderation.columns.subject")}>
@@ -416,11 +416,11 @@ function SubjectCard({
             moderationCase.automatic ? "moderation.case.opened" : "moderation.case.firstReported",
           )}
         >
-          {formatDateTime(moderationCase.createdAt)}
+          {formatDateTime(i18n.language, moderationCase.createdAt)}
         </Fact>
         {moderationCase.reportCount > 0 && (
           <Fact label={t("moderation.columns.lastReported")}>
-            {formatDateTime(moderationCase.lastReportedAt)}
+            {formatDateTime(i18n.language, moderationCase.lastReportedAt)}
           </Fact>
         )}
       </Facts>
@@ -435,7 +435,7 @@ function Assignment({
   moderationCase: admin.ModerationCase;
   onChanged(moderationCase: admin.ModerationCase | undefined): unknown;
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const me = useMe();
   const [picking, setPicking] = useState(false);
   const assign = useMutation({
@@ -460,7 +460,7 @@ function Assignment({
           <UserCell user={moderationCase.assignee} fallback={t("moderation.unassigned")} />
           {moderationCase.assignedAt && (
             <span className="text-xs text-ink-faint">
-              {compactAge(toMillis(moderationCase.assignedAt))}
+              {compactAge(i18n, toMillis(moderationCase.assignedAt))}
             </span>
           )}
         </div>
@@ -518,7 +518,7 @@ function ResolutionCard({
   moderationCase: admin.ModerationCase;
   onChanged(moderationCase: admin.ModerationCase | undefined): unknown;
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const [reopening, setReopening] = useState(false);
   // A change of a birthdate holds no content, and once decided it is not opened again (the server refuses).
   const decided = moderationCase.subject?.type === common.SubjectType.BIRTHDATE_REQUEST;
@@ -557,7 +557,7 @@ function ResolutionCard({
           <UserCell user={moderationCase.resolvedBy} fallback={t("common.system")} />
         </Fact>
         <Fact label={t("moderation.resolution.at")}>
-          {formatDateTime(moderationCase.resolvedAt)}
+          {formatDateTime(i18n.language, moderationCase.resolvedAt)}
         </Fact>
       </Facts>
       {ended && (
@@ -604,7 +604,7 @@ function Reports({
   total: number;
   latest: admin.CaseReport[];
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const [showAll, setShowAll] = useState(false);
   const all = useInfiniteQuery({
     queryKey: ["admin", "case", caseId, "reports"],
@@ -632,7 +632,9 @@ function Reports({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <UserCell user={report.reporter} fallback={t("moderation.reports.reporterGone")} />
                 <ToneChip>{t(categoryKey(report.category))}</ToneChip>
-                <span className="text-xs text-ink-soft">{formatDateTime(report.createdAt)}</span>
+                <span className="text-xs text-ink-soft">
+                  {formatDateTime(i18n.language, report.createdAt)}
+                </span>
               </div>
               {report.text ? (
                 <p className="whitespace-pre-wrap break-words">{report.text}</p>
@@ -669,7 +671,7 @@ function Notes({
   notes: admin.CaseNote[];
   onAdded(): unknown;
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const form = useAppForm({
     defaultValues: { body: "" },
     onSubmit: async ({ value, formApi }) => {
@@ -694,7 +696,9 @@ function Notes({
             <li key={note.id} className="flex flex-col gap-1.5 px-4 py-3 text-sm">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <UserCell user={note.author} fallback={t("common.system")} />
-                <span className="text-xs text-ink-soft">{formatDateTime(note.createdAt)}</span>
+                <span className="text-xs text-ink-soft">
+                  {formatDateTime(i18n.language, note.createdAt)}
+                </span>
               </div>
               <p className="whitespace-pre-wrap break-words">{note.body}</p>
             </li>

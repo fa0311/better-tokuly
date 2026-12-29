@@ -52,7 +52,7 @@ import { useMembers } from "./members";
 import { useMessageActions } from "./messages";
 import { useNamedLink } from "./named-link";
 import { send, useOutgoing } from "./outbox";
-import { closedText, contentText } from "./preview";
+import { useChatSentences } from "./preview";
 import { canRecord } from "./recorder";
 import { playTime } from "./text";
 import { OnceChoice } from "./view-once";
@@ -86,6 +86,7 @@ export function Composer({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
+  const { closedText, contentText } = useChatSentences();
   const queryClient = useQueryClient();
   const { conversation, me, who, reader, capabilities, closed } = useConversationContext();
   const { has: assists } = useFeature("assistEnabled");

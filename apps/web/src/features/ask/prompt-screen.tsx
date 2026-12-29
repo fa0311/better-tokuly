@@ -237,7 +237,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
 }
 
 function OwnerResponse({ response }: { response: ask.PromptResponse }) {
-  const { t } = useTranslation("ask");
+  const { t, i18n } = useTranslation("ask");
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<"delete" | "block" | "report" | null>(null);
   const refresh = () => refreshPrompt(queryClient, response.promptId);
@@ -292,7 +292,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         )}
         <span className="flex-1" />
         <time className="text-xs font-bold text-ink-faint">
-          {compactAge(toMillis(response.createdAt))}
+          {compactAge(i18n, toMillis(response.createdAt))}
         </time>
       </div>
       <p className="mt-2 text-lg leading-snug font-black break-words whitespace-pre-wrap">

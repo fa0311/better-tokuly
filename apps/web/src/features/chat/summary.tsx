@@ -12,12 +12,12 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings } from "./ai-settings";
 import { assistClient } from "./api";
 import { useEnableBot } from "./bot";
-import { errorMessage } from "./errors";
-import { clock, dayLabel } from "./text";
+import { useChatTimes } from "./text";
 
 /** What was unread when the conversation was opened: after which message, and how many. */
 export interface Missed {
@@ -90,6 +90,8 @@ function SummaryText({
   agree,
 }: Parameters<typeof SummarySheet>[0]) {
   const { t, i18n } = useTranslation("chat");
+  const errorWords = useErrorWords();
+  const { dayLabel, clock } = useChatTimes();
   const { t: tc } = useTranslation("common");
   const [summary, setSummary] = useState(SUMMARY_BEGUN);
   const [attempt, setAttempt] = useState(0);
@@ -150,7 +152,7 @@ function SummaryText({
           ) : state === "stopped" ? (
             t("bot.summary.stopped")
           ) : state === "failed" ? (
-            errorMessage(summary.error)
+            errorWords.message(summary.error, { namespace: "chat" })
           ) : null}
         </p>
         {state === "writing" ? (

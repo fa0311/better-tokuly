@@ -55,7 +55,7 @@ export function LedgerRow({
   const created = toDate(entry.createdAt);
   const time =
     when === "age"
-      ? compactAge(toMillis(entry.createdAt))
+      ? compactAge(i18n, toMillis(entry.createdAt))
       : formatDate(i18n.language, created, "time");
 
   return (

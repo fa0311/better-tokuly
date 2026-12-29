@@ -145,7 +145,7 @@ function MyPlaces() {
 
 /** "よく行く場所を登録する？": spots the server noticed the person keeps staying at. */
 function Suggestions() {
-  const { t } = useTranslation("places");
+  const { t, i18n } = useTranslation("places");
   const { t: footprints } = useTranslation("footprints");
   const queryClient = useQueryClient();
   const userId = useMe()?.user?.id ?? "";
@@ -212,7 +212,10 @@ function Suggestions() {
                   <p className="text-sm font-bold opacity-75">
                     {t("suggestions.stats", {
                       count: suggestion.visitCount,
-                      duration: compactDuration(Number(suggestion.totalSeconds) * 1000),
+                      duration: compactDuration(
+                        i18n.language,
+                        Number(suggestion.totalSeconds) * 1000,
+                      ),
                     })}
                   </p>
                 </div>

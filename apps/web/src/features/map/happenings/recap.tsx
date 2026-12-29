@@ -32,7 +32,7 @@ function useRecapNow(handed: Happening): Happening | null {
  */
 export function RecapSheet({ thing: handed }: { thing: Happening }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const { stack, back, close } = useMapUi();
   const formatDistance = useFormatDistance();
   const flyToPoints = useFlyToPoints();
@@ -54,8 +54,8 @@ export function RecapSheet({ thing: handed }: { thing: Happening }) {
       title={t("recap.title", { name: nameOf({ user }) })}
       subtitle={[
         formatDistance(wayMeters(way.points)),
-        lasted > 0 && compactDuration(lasted),
-        compactAge(way.endedAt ?? startedAt),
+        lasted > 0 && compactDuration(i18n.language, lasted),
+        compactAge(i18n, way.endedAt ?? startedAt),
       ]
         .filter(Boolean)
         .join(" · ")}

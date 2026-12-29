@@ -5,7 +5,7 @@ import { friendQueries } from "@tokuly/core/friends";
 import { useCallback, useMemo } from "react";
 import { useNameOf, useNewest } from "#/components/identity";
 import { api, profileClient } from "#/lib/api";
-import i18n from "#/lib/i18n";
+import { useTranslation } from "#/lib/use-translation";
 import { conversationClient } from "./api";
 import { useLive } from "./live";
 import { useCalled } from "./secret/held";
@@ -53,11 +53,12 @@ export function useWho(conversationId: string): Who {
 
 /** What a conversation is called: the group's name or its members', or the other person. */
 export function useTitleOf() {
+  const { i18n } = useTranslation();
   const nameOf = useNameOf();
   const called = useCalled();
   return useCallback(
     (conversation: chat.Conversation, myId: string): string =>
       conversationTitle(i18n, called(conversation, myId), myId, (user) => nameOf({ user })),
-    [nameOf, called],
+    [i18n, nameOf, called],
   );
 }

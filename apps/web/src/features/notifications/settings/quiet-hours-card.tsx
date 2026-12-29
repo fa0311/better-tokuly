@@ -12,7 +12,7 @@ import { Card, Chip } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
 import { api } from "#/lib/api";
 import { cn } from "#/lib/cn";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { useRequestRules } from "#/lib/request-rules";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -23,6 +23,7 @@ import { Toggle } from "../toggle";
 /** Quiet hours: a nightly window without pushes, in the account's time zone. */
 export function QuietHoursCard({ preferences }: { preferences: notify.Preferences }) {
   const { t } = useTranslation("notifications");
+  const errorWords = useErrorWords();
   const actions = usePreferenceActions();
   const quiet: QuietHoursValue = {
     enabled: preferences.quietHours?.enabled ?? false,
@@ -110,7 +111,7 @@ export function QuietHoursCard({ preferences }: { preferences: notify.Preference
           value={end}
           onChange={(event) => change("end", event.target.value)}
           hint={quiet.endMinute < quiet.startMinute ? t("quiet.nextDay") : undefined}
-          error={refused && reasonText(refused, { namespace: "notifications" })}
+          error={refused && errorWords.reason(refused, { namespace: "notifications" })}
         />
       </div>
 

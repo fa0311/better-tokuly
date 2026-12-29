@@ -203,7 +203,7 @@ function MyStatus({
 
 /** Who answered "あそぼ！" to the person's status. */
 function Answers() {
-  const { t } = useTranslation("plans");
+  const { t, i18n } = useTranslation("plans");
   const navigate = useNavigate();
   const now = useNow();
   const answers = useFreeAnswers();
@@ -231,7 +231,7 @@ function Answers() {
                     <span className="text-pink">{t("free.asobo")}</span>
                   </p>
                   <p className="truncate text-sm text-ink-soft">
-                    {answer.message || compactAge(toMillis(answer.createdAt), now)}
+                    {answer.message || compactAge(i18n, toMillis(answer.createdAt), now)}
                   </p>
                 </div>
                 {messageTo(answer.user, answer.reach, "web") && (

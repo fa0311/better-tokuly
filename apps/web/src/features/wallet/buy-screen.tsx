@@ -193,7 +193,9 @@ function PackageCard({
       </span>
       {endsAt > 0 && (
         <span className="text-xs font-bold text-ink-soft">
-          {t("shop.endsIn", { time: compactDuration(Math.max(0, endsAt - Date.now())) })}
+          {t("shop.endsIn", {
+            time: compactDuration(i18n.language, Math.max(0, endsAt - Date.now())),
+          })}
         </span>
       )}
       <span

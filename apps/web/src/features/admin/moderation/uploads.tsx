@@ -165,7 +165,7 @@ function Upload({ caseId, upload }: { caseId: string; upload: admin.CaseUpload }
         <p className="text-xs text-ink-faint">
           {upload.screenedAt
             ? t("moderation.uploads.screened", {
-                time: formatDateTime(upload.screenedAt),
+                time: formatDateTime(i18n.language, upload.screenedAt),
                 model: upload.model || t("moderation.uploads.list"),
               })
             : t("moderation.uploads.notScreened")}

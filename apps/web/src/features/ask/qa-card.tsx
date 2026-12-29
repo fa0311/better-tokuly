@@ -60,7 +60,7 @@ export function QaCard({
           )}
           <span className="flex-1" />
           <time className="text-xs font-bold text-ink-soft">
-            {compactAge(toMillis(question.createdAt))}
+            {compactAge(i18n, toMillis(question.createdAt))}
           </time>
         </div>
         {link && !guest ? (

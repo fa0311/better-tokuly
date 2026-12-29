@@ -43,7 +43,7 @@ export function useChannelPage(handle: string) {
 export function ChannelLayout({ handle }: { handle: string }) {
   const handleOf = useHandleOf();
   const nameOf = useNameOf();
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const page = useChannelPage(handle);
@@ -111,12 +111,12 @@ export function ChannelLayout({ handle }: { handle: string }) {
       counts={
         <ProfileCounts>
           <ProfileCount
-            value={formatCount(summary.subscriberCount)}
+            value={formatCount(i18n.language, summary.subscriberCount)}
             label={t("channel.subscribersLabel", { count: Number(summary.subscriberCount) })}
             testId="subscriber-count"
           />
           <ProfileCount
-            value={formatCount(channel.videoCount)}
+            value={formatCount(i18n.language, channel.videoCount)}
             label={t("channel.videosLabel", { count: Number(channel.videoCount) })}
             link={{ to: "/c/$handle/$tab", params: { handle: summary.handle, tab: "videos" } }}
           />

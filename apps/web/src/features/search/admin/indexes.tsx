@@ -160,7 +160,7 @@ export function Indexes() {
                 </ToneChip>
                 <p className="min-w-0 text-xs text-ink-soft">
                   <span className="lg:hidden">{t("staff.indexes.lastChanged")}: </span>
-                  {formatDateTime(index.lastChangedAt)}
+                  {formatDateTime(i18n.language, index.lastChangedAt)}
                 </p>
                 <Button
                   size="sm"

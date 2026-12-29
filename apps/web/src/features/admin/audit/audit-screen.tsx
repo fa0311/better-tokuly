@@ -285,16 +285,19 @@ export function AuditScreen({ search }: { search: AuditSearch }) {
  * When it was; for a look that went on, also how often and when last. Some entries have only their day.
  */
 function EntryTime({ entry }: { entry: admin.AuditEntry }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const format = entry.dayOnly ? formatDate : formatDateTime;
   return (
     <span className="flex flex-col text-ink-soft">
-      <span>{format(entry.createdAt)}</span>
+      <span>{format(i18n.language, entry.createdAt)}</span>
       {entry.times > 1 && (
         <span className="text-xs">
           {entry.dayOnly
             ? t("audit.times", { count: entry.times })
-            : t("audit.timesUntil", { count: entry.times, last: format(entry.lastAt) })}
+            : t("audit.timesUntil", {
+                count: entry.times,
+                last: format(i18n.language, entry.lastAt),
+              })}
         </span>
       )}
     </span>

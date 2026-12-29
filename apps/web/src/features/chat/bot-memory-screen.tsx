@@ -20,7 +20,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useAssistSettings } from "./ai-settings";
 import { assistClient, chatKeys } from "./api";
 import { errorMessage } from "./errors";
-import { dateTime } from "./text";
+import { useChatTimes } from "./text";
 
 /**
  * `/settings/chat-ai/memory`: what Tokuly Bot remembers about the person, each note with where it is from,
@@ -160,6 +160,7 @@ function NoteRow({
   onDelete(): void;
 }) {
   const { t } = useTranslation("chat");
+  const { dateTime } = useChatTimes();
   return (
     <li>
       <Row

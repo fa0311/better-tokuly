@@ -453,7 +453,7 @@ function PublishPanel({
   leave: LeaveGuard["leave"];
   onStored(next: admin.ManagedAnnouncement | undefined): Promise<void>;
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState<"publish" | "unpublish" | "delete" | null>(null);
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "admin" }));
@@ -520,7 +520,7 @@ function PublishPanel({
                 : "announcements.columns.publishedAt",
             )}
           >
-            {formatDateTime(announcement.publishedAt)}
+            {formatDateTime(i18n.language, announcement.publishedAt)}
           </Fact>
         )}
         {announcement.notifyUsers && (
@@ -534,7 +534,7 @@ function PublishPanel({
           <UserCell user={announcement.author} />
         </Fact>
         <Fact label={t("announcements.columns.updated")}>
-          {formatDateTime(announcement.updatedAt)}
+          {formatDateTime(i18n.language, announcement.updatedAt)}
         </Fact>
       </Facts>
 
@@ -632,7 +632,9 @@ function PublishPanel({
         )}
         description={
           later && scheduledFor
-            ? t("announcements.publish.confirmScheduleBody", { time: formatDateTime(scheduledFor) })
+            ? t("announcements.publish.confirmScheduleBody", {
+                time: formatDateTime(i18n.language, scheduledFor),
+              })
             : t("announcements.publish.confirmBody")
         }
         confirmLabel={t(later ? "announcements.publish.schedule" : "announcements.publish.now")}

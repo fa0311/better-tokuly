@@ -62,7 +62,7 @@ const STATE_TONES = {
 } as const;
 
 function Change({ change }: { change: admin.BirthdateChange }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const withAge = (date: string) =>
     date
       ? t("users.facts.birthdateAge", { date, age: ageOn(date, new Date()) })
@@ -78,7 +78,7 @@ function Change({ change }: { change: admin.BirthdateChange }) {
             `enums.birthdateOrigin.${admin.BirthdateChangeOrigin[change.origin] ?? "UNSPECIFIED"}`,
           )}
           {" · "}
-          {formatDateTime(change.createdAt)}
+          {formatDateTime(i18n.language, change.createdAt)}
         </span>
       </div>
       <p className="font-bold">
@@ -89,7 +89,9 @@ function Change({ change }: { change: admin.BirthdateChange }) {
       )}
       {change.decidedAt && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-          {t("moderation.birthdate.decided", { at: formatDateTime(change.decidedAt) })}
+          {t("moderation.birthdate.decided", {
+            at: formatDateTime(i18n.language, change.decidedAt),
+          })}
           <UserCell user={change.decidedBy} fallback={t("common.system")} />
         </div>
       )}

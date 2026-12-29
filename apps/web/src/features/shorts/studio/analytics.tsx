@@ -140,7 +140,7 @@ function ReportView({
             <StatTile label={t("analytics.metric.loops")} value={count(watched.loops)} />
             <StatTile
               label={t("analytics.metric.watchTime")}
-              value={formatWatchTime(watched.watchTimeSeconds)}
+              value={formatWatchTime(i18n, watched.watchTimeSeconds)}
             />
             <StatTile label={t("analytics.metric.plays")} value={count(watched.plays)} />
           </StatTiles>

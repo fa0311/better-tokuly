@@ -216,7 +216,7 @@ export function AddReactionButton({
 
 /** Who reacted, most recent first, with a filter per emoji. Who liked is only listed for the subject's owner. */
 export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose(): void }) {
-  const { t } = useTranslation("engagement");
+  const { t, i18n } = useTranslation("engagement");
   // Unread is quiet: the list under the filters says it.
   const { data } = useEngagement(subject);
   const [emoji, setEmoji] = useState("");
@@ -267,7 +267,7 @@ export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose
                 <li key={`${reactor.user.id}:${reactor.reaction?.emoji ?? ""}`}>
                   <UserRow
                     user={reactor.user}
-                    detail={compactAge(toMillis(reactor.reactedAt))}
+                    detail={compactAge(i18n, toMillis(reactor.reactedAt))}
                     onOpen={onClose}
                     className="px-2 py-2"
                   >

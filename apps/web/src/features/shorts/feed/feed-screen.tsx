@@ -21,7 +21,7 @@ import { BackButton, HeaderButton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { useNothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { useShort } from "../api";
@@ -249,6 +249,7 @@ const Loading = () => (
 /** Loads a feed's list (and the short to open on) and hands both to the pager once it knows where to start. */
 function Feed({ context, startId }: { context: FeedContext; startId?: string }) {
   const { t } = useTranslation("shorts");
+  const errorWords = useErrorWords();
   const canSkipSeen = context.kind === "following" || context.kind === "friends";
   const [skipSeen, setSkipSeen] = useState(canSkipSeen);
   const options = listQuery(context, { skipSeen }, startId);
@@ -259,7 +260,7 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
   if (startId && start.isPending) return <Loading />;
   if (startId && forAdults(start.error)) {
     return (
-      <Message emoji="🔞" title={errorMessage(start.error, { namespace: "shorts" })}>
+      <Message emoji="🔞" title={errorWords.message(start.error, { namespace: "shorts" })}>
         <AdultsRating on />
         <Link to="/shorts" className={pill}>
           {t("feed.toForYou")}
@@ -269,7 +270,7 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
   }
   if (startId && unreadBecause(start) === "failed") {
     return (
-      <Message emoji="😵‍💫" title={errorMessage(start.error, { namespace: "shorts" })}>
+      <Message emoji="😵‍💫" title={errorWords.message(start.error, { namespace: "shorts" })}>
         <Button variant="secondary" onClick={() => void start.refetch()}>
           {t("feed.retry")}
         </Button>
@@ -294,7 +295,7 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
   if (query.isPending && !(start.data && context.kind === "link")) return <Loading />;
   if (query.isLoadingError && !start.data) {
     return (
-      <Message emoji="😵‍💫" title={errorMessage(query.error, { namespace: "shorts" })}>
+      <Message emoji="😵‍💫" title={errorWords.message(query.error, { namespace: "shorts" })}>
         <Button variant="secondary" onClick={() => void query.refetch()}>
           {t("feed.retry")}
         </Button>

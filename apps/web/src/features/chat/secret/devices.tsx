@@ -17,7 +17,6 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { accountClient } from "#/lib/api";
-import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationContext } from "../conversation-context";
@@ -79,7 +78,7 @@ export function SecretDevicesDialog({
   onOpenChange(open: boolean): void;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("chat");
+  const { t, i18n } = useTranslation("chat");
   const queryClient = useQueryClient();
   const { conversation, me } = useConversationContext();
   const inGroup = useTalkDevices(conversation.id)?.now ?? [];

@@ -29,7 +29,7 @@ export function PackStats({
   packId: string /** Paid packs also show sales and earnings. */;
   paid: boolean;
 }) {
-  const { t } = useTranslation("stamps");
+  const { t, i18n } = useTranslation("stamps");
   const [span, setSpan] = useState<SpanOfDays>(DEFAULT_SPAN);
   const [metric, setMetric] = useState<Metric>("sends");
   const days = daysOf(span);
@@ -60,15 +60,18 @@ export function PackStats({
       )}
     >
       <StatTiles>
-        <StatTile label={t("stats.installs")} value={formatCount(data.installCount)} />
-        <StatTile label={t("stats.sends")} value={formatCount(data.sendCount)} />
+        <StatTile
+          label={t("stats.installs")}
+          value={formatCount(i18n.language, data.installCount)}
+        />
+        <StatTile label={t("stats.sends")} value={formatCount(i18n.language, data.sendCount)} />
         {metrics.includes("sales") && (
           <>
-            <StatTile label={t("stats.sales")} value={formatCount(data.saleCount)} />
+            <StatTile label={t("stats.sales")} value={formatCount(i18n.language, data.saleCount)} />
             <StatTile label={t("stats.earnings")} value={<Coins amount={data.earnings} />} />
           </>
         )}
-        <StatTile label={t("stats.likes")} value={formatCount(data.likeCount)} />
+        <StatTile label={t("stats.likes")} value={formatCount(i18n.language, data.likeCount)} />
       </StatTiles>
 
       <div className="flex flex-wrap items-center gap-2">

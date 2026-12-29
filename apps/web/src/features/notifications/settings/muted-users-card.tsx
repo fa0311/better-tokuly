@@ -15,7 +15,6 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
@@ -34,7 +33,7 @@ function useMutedUsers() {
 /** People whose notifications never arrive, with a way to add and remove them. */
 export function MutedUsersCard() {
   const nameOf = useNameOf();
-  const { t } = useTranslation("notifications");
+  const { t, i18n } = useTranslation("notifications");
   const queryClient = useQueryClient();
   const now = useNow();
   const muted = useMutedUsers();

@@ -36,7 +36,7 @@ import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { ReportDialog } from "#/features/engagement";
 import { API_PATH } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { callOnLeave } from "#/lib/leaving-call";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -84,6 +84,7 @@ type Waiting =
  */
 export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAppSearch }) {
   const { t } = useTranslation(NS);
+  const errorWords = useErrorWords();
   const status = useSessionStatus();
   const session = useSessionRead();
   const query = useMiniApp(status === "signedIn" ? appId : "", Boolean(search.draft));
@@ -119,7 +120,7 @@ export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAp
   if (!miniApp) {
     const back = search.c || search.draft ? wayBack(appId, search) : "/miniapps";
     if (forAdults(query.error))
-      return <Problem title={errorMessage(query.error, { namespace: NS })} back={back} />;
+      return <Problem title={errorWords.message(query.error, { namespace: NS })} back={back} />;
     return (
       <div className="grid h-dvh place-items-center content-center bg-bg px-6">
         <NotRead query={query} namespace={NS} />

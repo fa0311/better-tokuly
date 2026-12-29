@@ -340,13 +340,13 @@ function VideoList({ channelId }: { channelId: string }) {
                     <span>
                       {t("studio.videos.likes", {
                         count: Number(summary.likeCount),
-                        formatted: formatCount(summary.likeCount),
+                        formatted: formatCount(i18n.language, summary.likeCount),
                       })}
                     </span>
                     <span>
                       {t("studio.videos.comments", {
                         count: Number(summary.commentCount),
-                        formatted: formatCount(summary.commentCount),
+                        formatted: formatCount(i18n.language, summary.commentCount),
                       })}
                     </span>
                   </p>

@@ -5,7 +5,7 @@ import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { formatDate } from "@tokuly/core/format";
 import { imageUrl, writtenViews } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
-import type { TFunction } from "i18next";
+import type { i18n as I18n, TFunction } from "i18next";
 import { Clock3, ListPlus, MoreVertical, Radio } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -16,7 +16,6 @@ import { Skeleton } from "#/components/ui/page";
 import { useSubjectMenu } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
@@ -141,7 +140,7 @@ export function Thumbnail({
 }
 
 /** "1.2万回視聴・3日前" — or what state an unpublished video is in. */
-export function videoMeta(summary: video.VideoSummary, t: TFunction<"video">): string {
+export function videoMeta(summary: video.VideoSummary, t: TFunction<"video">, i18n: I18n): string {
   if (summary.status === VideoStatus.SCHEDULED && summary.scheduledAt)
     return t("card.scheduled", {
       date: formatDate(i18n.language, toMillis(summary.scheduledAt), "dayTime"),
@@ -151,7 +150,9 @@ export function videoMeta(summary: video.VideoSummary, t: TFunction<"video">): s
     count: Number(summary.viewCount),
     formatted: writtenViews(i18n.language, summary.viewCount, "line"),
   });
-  return summary.publishedAt ? `${views}・${formatAge(toMillis(summary.publishedAt))}` : views;
+  return summary.publishedAt
+    ? `${views}・${formatAge(i18n, toMillis(summary.publishedAt))}`
+    : views;
 }
 
 export interface VideoCardProps {
@@ -188,7 +189,7 @@ export function VideoCard({
   leading,
   className,
 }: VideoCardProps) {
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
   const queryClient = useQueryClient();
   const channel = summary.channel;
 
@@ -265,7 +266,7 @@ export function VideoCard({
               className="mt-0.5 flex text-xs font-bold text-ink-soft hover:text-ink sm:text-sm"
             />
           )}
-          <p className="truncate text-xs text-ink-soft sm:text-sm">{videoMeta(summary, t)}</p>
+          <p className="truncate text-xs text-ink-soft sm:text-sm">{videoMeta(summary, t, i18n)}</p>
         </div>
         <Menu
           title={summary.title}

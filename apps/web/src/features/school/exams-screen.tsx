@@ -49,6 +49,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { examClient, toastError, useAssignment, useAssignments, useExams } from "./api";
@@ -781,13 +782,12 @@ export function AssignmentsScreen({
 
 /** The assignment a link names, or a word that it is not there (any more). */
 function LinkedAssignment({ id, onClose }: { id: string; onClose(): void }) {
-  const { i18n } = useTranslation("school");
   const assignment = useAssignment(id);
   const gone = assignment === null;
   useEffect(() => {
     if (!gone) return;
     toast.error(i18n.getFixedT(null, "errors")("NOT_FOUND"));
     onClose();
-  }, [gone, onClose, i18n]);
+  }, [gone, onClose]);
   return assignment ? <AssignmentDialog assignment={assignment} onClose={onClose} /> : null;
 }

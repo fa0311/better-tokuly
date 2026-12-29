@@ -16,7 +16,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, keys, nextCursorOf, PAGE_SIZE, paymentClient } from "./api";
 import { When } from "./parts";
@@ -28,6 +28,7 @@ import { When } from "./parts";
  */
 export function AppPayments({ appId }: { appId: string }) {
   const { t } = useTranslation("dev");
+  const errorWords = useErrorWords();
   const queryClient = useQueryClient();
   const queryKey = keys.appPayments(appId);
   const payments = useInfiniteQuery({
@@ -137,7 +138,7 @@ export function AppPayments({ appId }: { appId: string }) {
               <Coins amount={chosen.amount} />
             </div>
             <FormError
-              error={refund.error && errorMessage(refund.error, { namespace: "dev" })}
+              error={refund.error && errorWords.message(refund.error, { namespace: "dev" })}
               data-testid="app-payment-refund-problem"
             />
           </div>

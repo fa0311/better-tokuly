@@ -25,7 +25,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ReportButton } from "#/features/engagement";
 import { ImageViewer } from "#/features/notes";
 import { StampImage } from "#/features/stamps";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
@@ -43,7 +43,7 @@ import { GiftNote, OwnGift } from "./gift";
  * no longer theirs to see, closes.
  */
 export function DropSheet({ id }: { id: string }) {
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const nameOf = useNameOf();
   const { stack, back, close } = useMapUi();
   const now = useServerNow(60_000);
@@ -56,7 +56,7 @@ export function DropSheet({ id }: { id: string }) {
   }, [gone, close]);
   const drop = gone ? undefined : read.data;
   const author = drop?.author;
-  const when = drop && compactAge(toMillis(drop.placedAt), now);
+  const when = drop && compactAge(i18n, toMillis(drop.placedAt), now);
   const place = drop?.where?.placeName;
   return (
     <MapSheet
@@ -103,6 +103,7 @@ export function DropSheet({ id }: { id: string }) {
 /** What opening asks for and what it tells, then the way to do it, in one place whatever that is. */
 function Sealed({ drop }: { drop: geo.Drop }) {
   const { t } = useTranslation("map");
+  const errorWords = useErrorWords();
   const nameOf = useNameOf();
   const queryClient = useQueryClient();
   const own = useLocations((state) => state.own);
@@ -113,7 +114,7 @@ function Sealed({ drop }: { drop: geo.Drop }) {
     mutationFn: () => openDrop(queryClient, dropClient, drop.id, reportFreshFix),
     onSuccess: () => say(MAP_ANSWERS, "drops.opened"),
   });
-  const refused = open.error && errorMessage(open.error, { namespace: "map" });
+  const refused = open.error && errorWords.message(open.error, { namespace: "map" });
   const says = shares ? t(there ? "drops.here" : "drops.goThere") : t("drops.needLocation");
   return (
     <div className="flex flex-col items-center gap-1 pt-2 text-center" data-testid="drop-sealed">
@@ -216,7 +217,7 @@ function Opened({ drop, content }: { drop: geo.Drop; content: geo.DropContent })
 
 /** Who opened it: everybody to its author, to an opener those of their friends who did. */
 function Openers({ drop }: { drop: geo.Drop }) {
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const now = useServerNow(60_000);
   const read = useInfiniteQuery(dropOpeningsQuery(dropClient, drop.id));
   const openings = read.data?.pages.flatMap((page) => page.openings) ?? [];
@@ -240,7 +241,7 @@ function Openers({ drop }: { drop: geo.Drop }) {
             <li key={user.id}>
               <UserRow user={user}>
                 <span className="shrink-0 text-xs font-bold text-ink-soft">
-                  {compactAge(toMillis(openedAt), now)}
+                  {compactAge(i18n, toMillis(openedAt), now)}
                 </span>
               </UserRow>
             </li>

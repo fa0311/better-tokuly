@@ -33,7 +33,7 @@ import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { InviteSheet } from "#/features/invites";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { partyClient, playbackAgain, useVideo } from "../api";
@@ -75,6 +75,7 @@ export function PartyRoomView({
   onLeft,
 }: PartyRoomProps) {
   const { t } = useTranslation("video");
+  const errorWords = useErrorWords();
   const room = usePartyRoom(session, guestToken);
   const back = useDefaultBack();
   const { state } = room;
@@ -299,7 +300,9 @@ export function PartyRoomView({
             <div className="grid aspect-video w-full place-items-center bg-black text-center text-sm font-bold text-white lg:rounded-card">
               {unreadBecause(details) === "failed" ? (
                 <div className="flex flex-col items-center gap-3 p-4" role="alert">
-                  <p className="max-w-xs">{errorMessage(details.error, { namespace: "video" })}</p>
+                  <p className="max-w-xs">
+                    {errorWords.message(details.error, { namespace: "video" })}
+                  </p>
                   <Button size="sm" variant="secondary" onClick={() => void details.refetch()}>
                     {t("common:actions.retry")}
                   </Button>

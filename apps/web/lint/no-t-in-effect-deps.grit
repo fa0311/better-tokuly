@@ -1,5 +1,5 @@
-// `t` from useTranslation is new whenever any namespace loads (strings load per namespace, and
-// the React Compiler needs the new `t` to show late strings), so an effect listing it starts over
+// `t` and `i18n` from useTranslation are new whenever any namespace loads (strings load per namespace, and
+// the React Compiler needs the new ones to show late strings), so an effect listing one starts over
 // at random moments: subscriptions dropped and re-added, a toast twice.
 language js
 
@@ -9,6 +9,9 @@ language js
     `useLayoutEffect`,
     `useInsertionEffect`
   },
-  $deps <: contains `t` as $dep,
-  register_diagnostic(span=$dep, message="`t` changes whenever any namespace loads, so this effect would start over. Read strings with `i18n.getFixedT(null, \"<namespace>\")` inside the effect, or keep keys and translate where they are shown.", severity="error")
+  $deps <: contains or {
+    `t`,
+    `i18n`
+  } as $dep,
+  register_diagnostic(span=$dep, message="`t` and `i18n` of `useTranslation` change whenever any namespace loads, so this effect would start over. Read strings with `getFixedT(null, \"<namespace>\")` of `#/lib/i18n` inside the effect, or keep keys and translate where they are shown.", severity="error")
 }

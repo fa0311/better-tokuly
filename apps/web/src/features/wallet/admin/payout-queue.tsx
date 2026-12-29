@@ -53,7 +53,7 @@ export function PayoutQueue({
   onOpenUser(userId: string): void;
 }) {
   const handleOf = useHandleOf();
-  const { t } = useTranslation("wallet");
+  const { t, i18n } = useTranslation("wallet");
   const wide = useIsWide();
   const [status, setStatus] = useState(wallet.PayoutStatus.PENDING);
   const query = useInfiniteQuery({
@@ -114,7 +114,7 @@ export function PayoutQueue({
                         <>
                           {payout.user ? `${handleOf({ user: payout.user })} · ` : ""}
                           {t(payoutMethodKey(payout.method))} ·{" "}
-                          {compactAge(toMillis(payout.createdAt))}
+                          {compactAge(i18n, toMillis(payout.createdAt))}
                         </>
                       }
                       trailing={

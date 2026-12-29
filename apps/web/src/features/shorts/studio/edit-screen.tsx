@@ -24,7 +24,7 @@ import { NotRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { EmojiText } from "#/features/emoji";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
@@ -75,6 +75,7 @@ function EditForm({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation(["shorts", "media"]);
+  const errorWords = useErrorWords();
   const long = useTakesLong(checking);
   const picture = useOwnPicture(short.cover, true);
   const navigate = useNavigate();
@@ -184,7 +185,7 @@ function EditForm({
           </p>
           <p className="mt-0.5 text-sm text-ink-soft">
             {short.status === ShortStatus.FAILED ? (
-              (reasonText(short.studio?.processingError ?? "", { namespace: "shorts" }) ??
+              (errorWords.reason(short.studio?.processingError ?? "", { namespace: "shorts" }) ??
               t("errors:PROCESSING_FAILED"))
             ) : published ? (
               short.studio?.coverPending ? (

@@ -52,7 +52,7 @@ import {
 /** `/admin/users/:userId`: an account as staff see it, and everything staff can do to it. */
 export function UserScreen({ userId }: { userId: string }) {
   const handleOf = useHandleOf();
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const queryClient = useQueryClient();
   const key = ["admin", "user", userId];
   const detail = useQuery({ queryKey: key, queryFn: () => userAdminClient().getUser({ userId }) });
@@ -181,10 +181,12 @@ export function UserScreen({ userId }: { userId: string }) {
                   </Fact>
                 )}
                 <Fact label={t("users.facts.locale")}>{account.locale || "—"}</Fact>
-                <Fact label={t("users.columns.created")}>{formatDateTime(account.createdAt)}</Fact>
+                <Fact label={t("users.columns.created")}>
+                  {formatDateTime(i18n.language, account.createdAt)}
+                </Fact>
                 <Fact label={t("users.columns.lastActive")}>
                   {account.lastActiveAt
-                    ? `${compactAge(toMillis(account.lastActiveAt))} (${formatDateTime(account.lastActiveAt)})`
+                    ? `${compactAge(i18n, toMillis(account.lastActiveAt))} (${formatDateTime(i18n.language, account.lastActiveAt)})`
                     : "—"}
                 </Fact>
                 <Fact label={t("users.columns.sessions")}>
@@ -192,12 +194,12 @@ export function UserScreen({ userId }: { userId: string }) {
                 </Fact>
                 {account.deletionScheduledAt && (
                   <Fact label={t("users.facts.deletionAt")}>
-                    {formatDateTime(account.deletionScheduledAt)}
+                    {formatDateTime(i18n.language, account.deletionScheduledAt)}
                   </Fact>
                 )}
                 {account.deletedAt && (
                   <Fact label={t("users.facts.deletedAt")}>
-                    {formatDateTime(account.deletedAt)}
+                    {formatDateTime(i18n.language, account.deletedAt)}
                   </Fact>
                 )}
               </Facts>
@@ -277,7 +279,7 @@ function SuspensionCard({
   onLift(): void;
   onAddresses?(): void;
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const format = suspension.dayWithheld ? formatDate : formatDateTime;
   return (
     <Section
@@ -300,11 +302,13 @@ function SuspensionCard({
             </Fact>
           </>
         )}
-        <Fact label={t("users.suspension.since")}>{format(suspension.startedAt)}</Fact>
+        <Fact label={t("users.suspension.since")}>
+          {format(i18n.language, suspension.startedAt)}
+        </Fact>
         <Fact label={t("users.suspension.ends")}>
           {suspension.permanent || !suspension.expiresAt
             ? t("users.suspension.never")
-            : format(suspension.expiresAt)}
+            : format(i18n.language, suspension.expiresAt)}
         </Fact>
         {suspension.caseId && (
           <Fact label={t("users.suspension.case")}>

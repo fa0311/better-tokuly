@@ -296,7 +296,7 @@ function MutedWords({
 
 /** Blocks of unnamed senders: what each was made from, never who. */
 function SenderBlocks() {
-  const { t } = useTranslation("ask");
+  const { t, i18n } = useTranslation("ask");
   const queryClient = useQueryClient();
   const query = useSenderBlocks();
   const blocks = query.data?.pages.flatMap((page) => page.blocks) ?? [];
@@ -327,7 +327,7 @@ function SenderBlocks() {
             <li key={block.id}>
               <Row
                 title={block.preview}
-                note={`${SOURCES[block.source] ?? ""} ・ ${compactAge(toMillis(block.createdAt))}`}
+                note={`${SOURCES[block.source] ?? ""} ・ ${compactAge(i18n, toMillis(block.createdAt))}`}
               >
                 <Button
                   size="sm"

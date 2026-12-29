@@ -9,7 +9,6 @@ import { useEffect } from "react";
 import { useNameOf } from "#/components/identity";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
-import { useTranslation } from "#/lib/use-translation";
 import { studyClient } from "./api";
 import {
   loadActiveSession,
@@ -27,7 +26,6 @@ import {
  */
 export default function SchoolBackground() {
   const nameOf = useNameOf();
-  const { i18n } = useTranslation("school");
   const queryClient = useQueryClient();
   const router = useRouter();
   const sessionId = useActiveSession((state) => state.session?.id);
@@ -116,7 +114,7 @@ export default function SchoolBackground() {
       off();
       offWelcome();
     };
-  }, [queryClient, router, i18n]);
+  }, [queryClient, router]);
 
   // Whoever is in a room hears its timer wherever they are in the app.
   useEffect(() => {
@@ -157,7 +155,7 @@ export default function SchoolBackground() {
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [sessionId, heartbeatSeconds, queryClient, i18n]);
+  }, [sessionId, heartbeatSeconds, queryClient]);
 
   return null;
 }

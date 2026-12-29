@@ -26,7 +26,7 @@ import { ProgressBar } from "#/components/ui/progress-bar";
 import { SwitchRow } from "#/components/ui/switch";
 import { useFilePicker } from "#/features/media";
 import { accountTimeZone } from "#/lib/account-time";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { uploadFile, waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
@@ -111,6 +111,7 @@ function Privacy() {
 /** The share switch (off by default), the file, the upload with its progress. */
 function NewImport({ running }: { running: boolean }) {
   const { t } = useTranslation("footprints");
+  const errorWords = useErrorWords();
   const queryClient = useQueryClient();
   const input = useFilePicker({
     accept: IMPORT_FILE_TYPES,
@@ -168,7 +169,7 @@ function NewImport({ running }: { running: boolean }) {
               {t("import.choose")}
             </Button>
             <p className="mt-2 px-1 text-xs text-ink-faint">
-              {running ? reasonText("IMPORT_RUNNING") : t("import.chooseHint")}
+              {running ? errorWords.reason("IMPORT_RUNNING") : t("import.chooseHint")}
             </p>
           </>
         ) : (
@@ -202,6 +203,7 @@ function NewImport({ running }: { running: boolean }) {
 
 function ImportCard({ item }: { item: geo.Import }) {
   const { t, i18n } = useTranslation("footprints");
+  const errorWords = useErrorWords();
   const day = (at: Timestamp | undefined) => dayOf(at, i18n.language);
   const queryClient = useQueryClient();
   const [undoing, setUndoing] = useState(false);
@@ -303,7 +305,8 @@ function ImportCard({ item }: { item: geo.Import }) {
 
       {item.status === geo.ImportStatus.FAILED && (
         <p className="mt-2 text-sm text-danger">
-          {reasonText(item.error, { namespace: "footprints" }) ?? reasonText("generic")}
+          {errorWords.reason(item.error, { namespace: "footprints" }) ??
+            errorWords.reason("generic")}
         </p>
       )}
 

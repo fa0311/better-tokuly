@@ -188,7 +188,7 @@ function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewL
 
 /** What a mini app may be given, in the words people agree to; `before` marks what the approved copy did not ask for. */
 function Permissions({ scopes, before }: { scopes: string[]; before?: string[] }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const words = useQuery(miniAppQueries.scopes(miniAppClient));
   if (scopes.length === 0) return t("about.noGrants");
   return (
@@ -201,7 +201,10 @@ function Permissions({ scopes, before }: { scopes: string[]; before?: string[] }
           <span className="min-w-0">
             <span className="block font-mono text-xs font-bold">{scope}</span>
             <span className="block min-h-5">
-              {localized(words.data?.find((known) => known.scope === scope)?.description)}
+              {localized(
+                words.data?.find((known) => known.scope === scope)?.description,
+                i18n.language,
+              )}
             </span>
           </span>
           <span className="flex shrink-0 flex-col items-end gap-1">
@@ -249,7 +252,7 @@ function AdultsOnlyRow({
 /** What staff decided on this one before, newest first. */
 function Decisions({ decisions }: { decisions: dev.MiniAppDecision[] }) {
   const handleOf = useHandleOf();
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   return (
     <section className="text-sm">
       <Heading level={4} className="mb-1">
@@ -260,7 +263,7 @@ function Decisions({ decisions }: { decisions: dev.MiniAppDecision[] }) {
           <li key={`${decision.decidedAt?.seconds}:${decision.decidedAt?.nanos}`}>
             <span className="font-bold">{t(`review.kinds.${decision.kind}`)}</span>{" "}
             <span className="text-xs text-ink-soft">
-              {decision.decidedAt && compactAge(toMillis(decision.decidedAt))}
+              {decision.decidedAt && compactAge(i18n, toMillis(decision.decidedAt))}
               {decision.moderator && ` · ${handleOf({ user: decision.moderator })}`}
             </span>
             {decision.reason && (

@@ -14,7 +14,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { chatKeys, messageClient } from "./api";
 
 import { useConversationContext } from "./conversation-context";
-import { dateTime } from "./text";
+import { useChatTimes } from "./text";
 
 function RowsSkeleton() {
   return (
@@ -102,6 +102,7 @@ export function ReceiptsSheet({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
+  const { dateTime } = useChatTimes();
   const [shown, setShown] = useState(message);
   if (message && message !== shown) setShown(message);
   const messageId = shown?.id ?? "";

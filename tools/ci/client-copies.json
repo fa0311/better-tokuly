@@ -89,6 +89,7 @@
         "GiftFields",
         "ICONS",
         "MeetBar",
+        "Openers",
         "PlanTrips",
         "Played",
         "ReplayBar",
@@ -301,8 +302,7 @@
     "copies": {
       "engagement": ["useNextStep", "useReason"],
       "lib": ["copyAndSay", "realtime", "reasonText", "say"],
-      "media": ["useLimitsText"],
-      "miniapps": ["localized"]
+      "media": ["useLimitsText"]
     }
   }
 ]

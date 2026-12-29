@@ -33,7 +33,7 @@ import { errorMessage } from "./errors";
 import { inviteClient } from "./invite-client";
 import { useMembers } from "./members";
 import { afterMembersChanged } from "./secret/talk";
-import { dateTime } from "./text";
+import { useChatTimes } from "./text";
 
 type Opened = "invites" | "requests" | "removed";
 
@@ -221,6 +221,7 @@ function RequestsDialog({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
+  const { dateTime } = useChatTimes();
   const queryClient = useQueryClient();
   const { conversation, who } = useConversationContext();
   const requests = useQuery({
@@ -320,6 +321,7 @@ function RemovedDialog({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
+  const { dateTime } = useChatTimes();
   const queryClient = useQueryClient();
   const { conversation, who } = useConversationContext();
   const removed = useInfiniteQuery({

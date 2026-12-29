@@ -31,7 +31,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { tripClient, useActiveTrips, useServerNow, words } from "./data";
+import { tripClient, useActiveTrips, useMapWords, useServerNow } from "./data";
 import { fitMapToPoints, RouteLine, useMap } from "./map-view";
 import { DestinationMarker } from "./pins";
 import { SheetSection } from "./sheet";
@@ -154,6 +154,7 @@ export function StartTripDialog({
 
 /** The routes and destinations of the trips I may see, drawn on the map. */
 export function TripLayer() {
+  const words = useMapWords();
   // Unread is quiet: the status line says it (`UnreadStatus`).
   const { data: trips } = useActiveTrips();
   const myId = useMe()?.user?.id;
@@ -210,6 +211,7 @@ function TripOnMap({
 export function TripStatus() {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
+  const words = useMapWords();
   const { data: trips } = useActiveTrips();
   const myId = useMe()?.user?.id;
   const now = useServerNow(20_000);
@@ -238,6 +240,7 @@ export function TripsPart() {
   const nameOf = useNameOf();
   const formatDistance = useFormatDistance();
   const { t } = useTranslation("map");
+  const words = useMapWords();
   const map = useMap();
   const queryClient = useQueryClient();
   const read = useActiveTrips();

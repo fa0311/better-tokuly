@@ -12,7 +12,7 @@ import { useFieldContext } from "#/components/ui/form";
 import { SteadyText } from "#/components/ui/steady-text";
 import { useAuthCapabilities } from "#/features/settings";
 import { cn } from "#/lib/cn";
-import { reasonText } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -22,6 +22,7 @@ import { useTranslation } from "#/lib/use-translation";
  */
 export function NewPasswordHint({ owner = {} }: { owner?: PasswordOwner }) {
   const { t } = useTranslation("common");
+  const errorWords = useErrorWords();
   const field = useFieldContext<string>();
   const password = useStore(field.store, (state) => state.value);
   const { data } = useAuthCapabilities();
@@ -46,7 +47,7 @@ export function NewPasswordHint({ owner = {} }: { owner?: PasswordOwner }) {
       : undefined;
   const plain = t("newPassword.hint");
   const strong = t("newPassword.strong");
-  const weak = reasonText("PASSWORD_TOO_WEAK") ?? "";
+  const weak = errorWords.reason("PASSWORD_TOO_WEAK") ?? "";
   return (
     <span
       role="status"

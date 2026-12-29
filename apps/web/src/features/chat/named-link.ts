@@ -6,9 +6,8 @@ import { readMiniAppLink } from "@tokuly/core/miniapps";
 import { useNameOf } from "#/components/identity";
 import { useLinkTarget } from "#/features/engagement/link-target";
 import { useMiniApp } from "#/features/miniapps";
-import i18n from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
-import { miniAppLink } from "./preview";
+import { useChatSentences } from "./preview";
 
 /**
  * The first link of a text to one of this app's own things, by its name: what
@@ -22,8 +21,9 @@ export function useNamedLink(
   text: string | undefined,
   conversation: chat.Conversation,
 ): NamedLink | undefined {
+  const { miniAppLink } = useChatSentences();
   // The words are in this namespace; the line is drawn again when they arrive.
-  useTranslation("engagement");
+  const { i18n } = useTranslation("engagement");
   const nameOf = useNameOf();
   const origin = window.location.origin;
   const url = isSecret(conversation) ? undefined : firstOwnLink(text ?? "", origin);

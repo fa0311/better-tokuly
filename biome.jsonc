@@ -107,6 +107,42 @@
       "plugins": ["./apps/web/lint/no-bare-import.grit", "./apps/web/lint/no-is-error.grit"]
     },
     {
+      "includes": [
+        "apps/web/src/**",
+        "!apps/web/src/**/*.test.ts",
+        "!apps/web/src/**/*.test.tsx",
+        // What speaks, or asks the server, as something happens.
+        "!apps/web/src/components/identity/held.ts",
+        "!apps/web/src/components/on-demand.tsx",
+        "!apps/web/src/features/footprints/background.tsx",
+        "!apps/web/src/features/footprints/level-ups.ts",
+        "!apps/web/src/features/map/bump.ts",
+        "!apps/web/src/features/map/data.ts",
+        "!apps/web/src/features/map/happenings/sources.ts",
+        "!apps/web/src/features/map/own-location.ts",
+        "!apps/web/src/features/map/subject.tsx",
+        "!apps/web/src/features/notes/feed/recap-image.ts",
+        "!apps/web/src/features/notes/uploads.tsx",
+        "!apps/web/src/features/notifications/background.tsx",
+        "!apps/web/src/features/notifications/push.ts",
+        "!apps/web/src/features/pwa/background.tsx",
+        "!apps/web/src/features/quest/background.tsx",
+        "!apps/web/src/features/school/exams-screen.tsx",
+        "!apps/web/src/features/settings/connections/connection-callback-screen.tsx",
+        "!apps/web/src/features/voice/camera.ts",
+        "!apps/web/src/features/wallet/background.tsx",
+        "!apps/web/src/lib/api.ts",
+        "!apps/web/src/lib/errors.ts",
+        "!apps/web/src/lib/say.ts",
+        "!apps/web/src/routes/__root.tsx"
+      ],
+      "plugins": ["./apps/web/lint/no-global-words.grit"]
+    },
+    {
+      "includes": ["apps/web/src/**"],
+      "plugins": ["./apps/web/lint/no-drawn-error-message.grit"]
+    },
+    {
       "includes": ["apps/web/src/**", "!apps/web/src/components/ui/**"],
       "plugins": ["./apps/web/lint/no-hand-rolled-overlay.grit"]
     },

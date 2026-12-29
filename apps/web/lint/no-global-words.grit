@@ -1,0 +1,10 @@
+// The page's own i18n instance is for what is said or sent once, as something happens (a toast, a request, an
+// effect). What a component draws with it stays as it was drawn: the React Compiler keeps the text while its
+// arguments are the same, so words that arrive later never show, nor does another language.
+// The files that speak outside a drawing are named in `biome.jsonc`.
+language js
+
+`import $names from "#/lib/i18n"` as $import where {
+  $names <: contains `i18n`,
+  register_diagnostic(span=$import, message="A component draws with the `i18n` and `t` of its `useTranslation`, and hands them to whatever makes a text for it; the global instance's words are kept as they were first drawn, empty if they came late. A file that only speaks as something happens is named in biome.jsonc.", severity="error")
+}

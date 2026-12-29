@@ -8,7 +8,7 @@ import { WebhookStatusChip } from "./parts";
  * under what it may do. Only its maker changes it; it ends with the access. Nothing without one.
  */
 export function HeldWebhooks({ webhooks }: { webhooks: dev.HeldWebhook[] }) {
-  const { t } = useTranslation("connectedApps");
+  const { t, i18n } = useTranslation("connectedApps");
   if (webhooks.length === 0) return null;
   return (
     <section className="mt-3 rounded-2xl bg-surface-2 px-3.5 py-3">
@@ -29,7 +29,7 @@ export function HeldWebhooks({ webhooks }: { webhooks: dev.HeldWebhook[] }) {
                 </summary>
                 <ul className="mt-1 list-disc pl-5 text-sm leading-relaxed">
                   {webhook.eventTypes.map((event) => (
-                    <li key={event.type}>{localized(event.description)}</li>
+                    <li key={event.type}>{localized(event.description, i18n.language)}</li>
                   ))}
                 </ul>
               </details>

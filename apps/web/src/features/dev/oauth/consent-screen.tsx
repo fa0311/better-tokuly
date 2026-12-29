@@ -7,10 +7,9 @@ import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient, type dev } from "../api";
-
 import { AnswerButtons, ConsentDetails, OAuthPage } from "./parts";
 import {
   type AuthorizationParams,
@@ -51,6 +50,7 @@ export function ConsentScreen() {
 
 function ConsentRequest({ request }: { request: AuthorizationParams }) {
   const { t } = useTranslation("dev");
+  const errorWords = useErrorWords();
   const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -96,7 +96,7 @@ function ConsentRequest({ request }: { request: AuthorizationParams }) {
   )
     return (
       <div className="flex flex-col gap-3">
-        <Notice tone="danger">{errorMessage(consent.error, { namespace: "dev" })}</Notice>
+        <Notice tone="danger">{errorWords.message(consent.error, { namespace: "dev" })}</Notice>
         <p className="text-sm leading-relaxed text-ink-soft">{t("oauth.consent.invalidBody")}</p>
       </div>
     );

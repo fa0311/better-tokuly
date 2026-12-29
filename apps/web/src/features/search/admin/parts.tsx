@@ -5,7 +5,6 @@ import { Heading } from "#/components/ui/block";
 import { Page } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
 
 /** A page inside the staff console: a compact sticky header over a full-width body. */
 export function StaffPage({
@@ -88,10 +87,10 @@ export function ToneChip({
 }
 
 /** "2026/11/22 14:05": the timestamp format of the console's tables. */
-export function formatDateTime(timestamp: Timestamp | undefined): string {
+export function formatDateTime(language: string, timestamp: Timestamp | undefined): string {
   const date = toDate(timestamp);
   if (!date) return "—";
-  return formatDate(i18n.language, date, "dateTimeDigits");
+  return formatDate(language, date, "dateTimeDigits");
 }
 
 /**

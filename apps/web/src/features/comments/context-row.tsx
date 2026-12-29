@@ -82,7 +82,7 @@ export function ContextRow({
   showAuthor: boolean;
   actions?: ReactNode;
 }) {
-  const { t } = useTranslation("comments");
+  const { t, i18n } = useTranslation("comments");
   const comment = entry.comment;
   if (!comment) return null;
   const subject = entry.subject;
@@ -91,7 +91,9 @@ export function ContextRow({
 
   const meta = (
     <>
-      <span className="text-xs text-ink-faint">{compactAge(toMillis(comment.createdAt))}</span>
+      <span className="text-xs text-ink-faint">
+        {compactAge(i18n, toMillis(comment.createdAt))}
+      </span>
       {comment.parentId && (
         <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-black text-ink-soft">
           {t("row.reply")}

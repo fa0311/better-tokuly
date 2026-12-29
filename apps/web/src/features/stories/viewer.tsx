@@ -557,7 +557,7 @@ export function StoryViewer({
                         {t(`common:nav.${segment.kind === "moment" ? "moments" : "vlog"}`)}
                       </span>
                     )}{" "}
-                    · {compactAge(postedAt(segment))}
+                    · {compactAge(i18n, postedAt(segment))}
                     {segment.kind === "moment" &&
                       ` · ${latenessText(i18n, segment.moment.lateSeconds)}`}
                   </span>

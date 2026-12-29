@@ -10,7 +10,7 @@ import { Spinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
 import { MessageItem } from "./message-item";
 import { SummaryButton } from "./summary";
-import { dayLabel } from "./text";
+import { useChatTimes } from "./text";
 
 /** What the screen can ask of the list. */
 export interface MessageListHandle {
@@ -109,6 +109,7 @@ export function MessageList({
   // which the React Compiler cannot see: this component is rendered without memoization.
   "use no memo";
   const { t } = useTranslation("chat");
+  const { dayLabel } = useChatTimes();
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   /** The reader is following the newest messages (see the effect below). */

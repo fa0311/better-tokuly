@@ -13,7 +13,6 @@ import { firstOwnLink } from "@tokuly/core/links";
 import { reread } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { useNameOf } from "#/components/identity";
-import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { engagementClient } from "./api";
@@ -40,7 +39,7 @@ export function useLinkTarget(url: string | undefined) {
  */
 export function useTextInLine(text: string): string {
   // The words are in this namespace; the line is drawn again when they arrive.
-  useTranslation("engagement");
+  const { i18n } = useTranslation("engagement");
   const nameOf = useNameOf();
   const url = firstOwnLink(text, window.location.origin);
   const target = useLinkTarget(url);

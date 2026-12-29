@@ -345,7 +345,7 @@ export function CostSplit({ plan }: { plan: plans.Plan }) {
                           })}
                         </span>
                         <span className="ml-1.5 text-xs text-ink-faint">
-                          {compactAge(toMillis(settlement.createdAt))}
+                          {compactAge(i18n, toMillis(settlement.createdAt))}
                         </span>
                       </span>
                       {settlement.toUserId === myId && (

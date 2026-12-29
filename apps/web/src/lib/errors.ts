@@ -2,6 +2,7 @@ import { onlineManager } from "@tanstack/react-query";
 import * as errors from "@tokuly/core/errors";
 import i18n from "#/lib/i18n";
 import { noticeRefusal } from "#/stores/guest-prompt";
+import { useTranslation } from "./use-translation";
 
 export type { ErrorMessageOptions } from "@tokuly/core/errors";
 
@@ -10,6 +11,9 @@ export type { ErrorMessageOptions } from "@tokuly/core/errors";
  * web app shows (`@tokuly/core/errors`): the shared `errors` namespace has
  * every reason, a feature's own wording is under `errors` in its namespace.
  * A guest whose press took an account also gets the sign-up prompt.
+ *
+ * For what is said once, as something happens (a toast). What a component draws stays on screen while
+ * words arrive and the language changes: it takes `useErrorWords`.
  */
 export function errorMessage(error: unknown, options: errors.ErrorMessageOptions = {}): string {
   noticeRefusal(error);
@@ -27,6 +31,19 @@ export function reasonText(
   options: errors.ErrorMessageOptions = {},
 ): string | undefined {
   return errors.reasonText(i18n, reason, options);
+}
+
+/** The words for errors and reasons a component draws: `errorMessage` and `reasonText`, by its own `i18n`. */
+export function useErrorWords() {
+  const { i18n } = useTranslation("errors");
+  return {
+    message(error: unknown, options: errors.ErrorMessageOptions = {}): string {
+      noticeRefusal(error);
+      return errors.errorMessage(i18n, error, { offline: !onlineManager.isOnline(), ...options });
+    },
+    reason: (reason: string, options: errors.ErrorMessageOptions = {}): string | undefined =>
+      errors.reasonText(i18n, reason, options),
+  };
 }
 
 /** A duration limit in words: "60秒", "10分", "3時間" ("60 sec", "10 min", "3 hr"). */
