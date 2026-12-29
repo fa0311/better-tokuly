@@ -159,6 +159,21 @@ client_matches() {
     echo "the generated API client is ${have:-not there}, this checkout's API is $want: pnpm --filter @tokuly/api run generate" >&2; exit 1
   }
 }
+# Which server the app of a checkout's own Metro will talk to, and what the shared one has to answer for it:
+# this checkout's API version, or the app stops at the screen that asks for an update.
+app_server() {
+  local server=${TOKULY_DEV_APP_SERVER:-http://localhost:$P_WEB} want have
+  server=${server%/}
+  case "$server" in "http://localhost:$P_WEB" | "http://127.0.0.1:$P_WEB") ;;
+    *) echo "metro-here: the app will talk to $server"; return ;;
+  esac
+  echo "metro-here: the app will talk to the shared server, $server (another one: TOKULY_DEV_APP_SERVER=<origin>)"
+  want=$(cat "$(git rev-parse --show-toplevel)/proto/VERSION")
+  have=$(curl -s -m 10 -o /dev/null -w '%header{tokuly-api-version}' "$server/api/" || true)
+  [ "$have" = "$want" ] || {
+    echo "metro-here: the shared server's API is ${have:-not answering}, this checkout's is $want: start a server of your own (api-here, web-build-here) and name it in TOKULY_DEV_APP_SERVER" >&2; exit 1
+  }
+}
 # The start time of a process, to tell it from a later one that got its PID.
 started_at() { LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '; }
 # Remember what was just started in the background under <name> (its PID is $!, or $2): the pid file, and
@@ -299,9 +314,10 @@ case "${1:-}" in
     #   dev.sh metro-here <name> <port> [--watch]      stop: metro-here-stop <name>
     # Run it again to serve what changed since; `--watch` follows every edit instead, for writing a
     # screen with the app open, and is not for Maestro flows. TOKULY_DEV_APP_SERVER=<origin>: the
-    # address the app starts at instead of the shared web server's.
+    # address the app starts at instead of the shared web server's, which has to be of this checkout's API.
     name=${2:?name}; port=${3:?port}; watch=${4:-}; claim "$name"
     case "$watch" in "" | --watch) ;; *) echo "dev.sh metro-here <name> <port> [--watch]" >&2; exit 2 ;; esac
+    app_server
     stop_one "metro-$name"
     extra_server_gate metro "$name"
     top=$(git rev-parse --show-toplevel); metro_settings "$top" "$watch"
