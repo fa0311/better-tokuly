@@ -726,7 +726,7 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
   await expect(page.getByTestId("hangout-inside")).toContainText("rio");
   // Everyone in a hangout talks: the friend's microphone reaches `me`.
   await expect(
-    page.getByTestId("hangout-inside").locator("li").filter({ hasText: "rio" }),
+    page.getByTestId("hangout-inside").getByTestId("voice-tile").filter({ hasText: "rio" }),
   ).toHaveAttribute("data-mic", "on", { timeout: 20_000 });
 
   await theirs.getByTestId("voice-leave").click();
@@ -785,7 +785,10 @@ test("from a room into a hangout: one step says what is left, then talking, anot
   await page.getByRole("dialog").getByRole("button", { name: "ぬけてたまり場に入る" }).click();
   await expect(page.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("small-player")).toHaveCount(0);
-  const mine = theirs.getByTestId("hangout-inside").locator("li").filter({ hasText: "me" });
+  const mine = theirs
+    .getByTestId("hangout-inside")
+    .getByTestId("voice-tile")
+    .filter({ hasText: "me" });
   await expect(mine).toHaveAttribute("data-mic", "on", { timeout: 20_000 });
   await expect(async () => {
     const { participants } = await rpc<{ participants?: { user?: { id: string } }[] }>(
@@ -799,8 +802,7 @@ test("from a room into a hangout: one step says what is left, then talking, anot
 
   // Another speaker, while talking: the choice stays when the dialog opens again.
   const devices = async () => {
-    await page.getByRole("button", { name: "その他" }).first().click();
-    await page.getByRole("menuitem", { name: "マイクとスピーカー" }).click();
+    await page.getByRole("button", { name: "マイクとスピーカー" }).click();
     return page.getByRole("combobox", { name: "スピーカー" });
   };
   const speaker = await devices();
