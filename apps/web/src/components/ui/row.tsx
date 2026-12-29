@@ -182,7 +182,13 @@ export function Row({
   );
   const own = { "aria-label": label, "data-testid": after ? undefined : testId, className: target };
   const row = link ? (
-    <Link {...link} {...own} onClick={onClick} disabled={disabled}>
+    <Link
+      {...link}
+      {...own}
+      onClick={onClick}
+      disabled={disabled}
+      aria-current={selected ? "page" : undefined}
+    >
       {body}
     </Link>
   ) : href !== undefined ? (

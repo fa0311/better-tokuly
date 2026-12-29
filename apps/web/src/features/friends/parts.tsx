@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Heading } from "#/components/ui/block";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -25,14 +24,6 @@ export function Tag({ children, className }: { children: ReactNode; className?: 
     >
       {children}
     </span>
-  );
-}
-
-export function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <Heading level={4} className="px-3 pb-1">
-      {children}
-    </Heading>
   );
 }
 

@@ -6,6 +6,7 @@ import { Check } from "lucide-react";
 import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -16,7 +17,6 @@ import { useMe } from "#/stores/session";
 import { conversationClient } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
 import { putConversation, useConversationList } from "./conversations";
-import { SectionTitle } from "./parts";
 import { matchesQuery, useFriends, useTitleOf } from "./people";
 
 /** Somewhere a message can be sent: a conversation, or a friend there is no conversation with yet. */
@@ -131,7 +131,9 @@ export function TargetPicker({
           )}
           {others.length > 0 && (
             <>
-              <SectionTitle>{t("share.friends")}</SectionTitle>
+              <Heading level={4} className="px-3 pt-3 pb-1">
+                {t("share.friends")}
+              </Heading>
               <ul>{targets.filter((target) => target.friend).map(row)}</ul>
             </>
           )}

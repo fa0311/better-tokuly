@@ -8,6 +8,7 @@ import { Radio, Swords } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
@@ -58,9 +59,9 @@ export function RaidSheet({ streamId, onClose }: { streamId: string; onClose(): 
     <Sheet visible onClose={onClose} dismissible={!raid.isPending} testID="raid-sheet">
       <View className="max-h-[560px] flex-shrink gap-4 px-4 pt-1 pb-4">
         <View className="gap-1">
-          <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+          <Heading level={3} centered>
             {t("raid.title")}
-          </Text>
+          </Heading>
           <Text className="text-center text-sm text-ink-soft">{t("raid.lead")}</Text>
         </View>
         {notRead(targets) ? (
@@ -121,6 +122,7 @@ function Candidate({
   const emojiText = useEmojiText();
   const picture = thumbnailOf(stream, 240);
   return (
+    // Drawn by hand: a choice among streams, each with its picture.
     <Pressable
       testID={`raid-target-${stream.shortId}`}
       accessibilityRole="radio"

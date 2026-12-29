@@ -1,5 +1,6 @@
 import { axisTop, positionScale, trendPaths, valueScale } from "@tokuly/core/chart";
 import { type PointerEvent, type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { ReadoutSlider } from "#/components/ui/readout-slider";
 import { cn } from "#/lib/cn";
 
@@ -35,7 +36,7 @@ export function ChartCard({
   return (
     <section className={cn("sticker rounded-card bg-surface p-4", className)} aria-label={title}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="font-black">{title}</h3>
+        <Heading level={3}>{title}</Heading>
         {figure && <p className="text-sm font-bold text-ink-soft">{figure}</p>}
       </div>
       <div className="mt-4">{children}</div>
@@ -405,34 +406,5 @@ export function RankedBars({
           </li>
         ))}
     </ul>
-  );
-}
-
-/** A headline number with its name, and optionally a second line that puts it in context. */
-export function StatTile({
-  label,
-  value,
-  detail,
-  className,
-  testId,
-}: {
-  label: string;
-  value: string;
-  detail?: ReactNode;
-  className?: string;
-  /** Of the number itself. */
-  testId?: string;
-}) {
-  return (
-    <div
-      data-testid="stat-tile"
-      className={cn("sticker-sm rounded-2xl bg-surface p-3.5", className)}
-    >
-      <p className="truncate text-xs font-bold text-ink-soft">{label}</p>
-      <p className="mt-1 truncate text-2xl leading-tight font-black" data-testid={testId}>
-        {value}
-      </p>
-      {detail && <p className="mt-0.5 truncate text-xs font-bold text-ink-faint">{detail}</p>}
-    </div>
   );
 }

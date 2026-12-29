@@ -14,6 +14,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { PeoplePicker, PersonChip } from "#/components/people-picker";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -163,7 +164,7 @@ function Friends({ room }: { room: InviteRoom }) {
   return (
     <section className="flex flex-col gap-3" data-testid="invite-friends">
       <div>
-        <h3 className="font-black">{t("friends.title")}</h3>
+        <Heading level={3}>{t("friends.title")}</Heading>
         {friends?.lead && <p className="text-sm text-ink-soft">{friends.lead}</p>}
       </div>
       {invited && invited.people.length > 0 && (

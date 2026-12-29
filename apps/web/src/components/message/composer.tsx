@@ -313,6 +313,7 @@ export function MessageComposer({
       data-testid={testId}
     >
       {about && (
+        // Drawn by hand: the message that is answered or changed, over the field.
         <div
           className="flex items-center gap-2 border-b-2 border-line px-3 py-2"
           data-testid={editing ? "editing-bar" : "reply-bar"}

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -143,9 +144,9 @@ function ClipView({ clip, readAgain }: { clip: live.Clip; readAgain: ReadAgain }
         </div>
       )}
       <div className="mt-3 flex items-start gap-2">
-        <h2 className="min-w-0 flex-1 text-xl leading-snug font-black">
+        <Heading className="flex-1">
           <EmojiText text={clip.title} />
-        </h2>
+        </Heading>
       </div>
       <p className="mt-1 text-sm font-bold text-ink-soft">
         {clip.createdAt && formatMoment(Number(clip.createdAt.seconds) * 1000, i18n.language)}

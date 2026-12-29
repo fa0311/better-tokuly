@@ -42,9 +42,10 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserName, useNameOf } from "#/components/identity";
+import { UserName, UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
@@ -73,7 +74,7 @@ import {
   toDateTimeInput,
   ymd,
 } from "../dates";
-import { SectionTitle, useNow } from "../parts";
+import { useNow } from "../parts";
 import { DatePicker } from "./date-picker";
 import { PollStatusChip } from "./poll-card";
 
@@ -286,7 +287,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                 🗳️
               </span>
               <div className="min-w-0 flex-1">
-                <h2 className="text-2xl leading-tight font-black break-words">{poll.title}</h2>
+                <Heading level={1}>{poll.title}</Heading>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   <PollStatusChip poll={poll} />
                   <span className="text-sm font-bold text-ink-soft" data-testid="poll-answered">
@@ -389,38 +390,40 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
         <div className="flex flex-col gap-6">
           <ResultsGrid poll={poll} />
           <section>
-            <SectionTitle>{t("poll.people", { count: poll.participants.length })}</SectionTitle>
+            <Heading level={3} oneLine className="mb-2 px-1">
+              {t("poll.people", { count: poll.participants.length })}
+            </Heading>
             <ul className="rounded-card bg-surface p-1.5">
               {poll.participants.map((participant) => (
-                <li
-                  key={participant.user?.id}
-                  className="flex items-center gap-3 rounded-2xl px-2 py-1.5"
-                >
-                  <Avatar user={participant.user} size="sm" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold">
-                      <UserName user={participant.user} link={false} />
-                    </p>
-                    <p className="text-sm break-words text-ink-soft">
-                      {participant.comment
-                        ? `「${participant.comment}」`
-                        : participant.answers.length > 0
-                          ? t("poll.didAnswer")
-                          : t("poll.notAnswered")}
-                    </p>
-                  </div>
-                  {poll.mine && participant.user?.id !== myId && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("people.removeFrom", {
-                        name: nameOf({ user: participant.user }),
-                      })}
-                      onClick={() => setConfirming({ kind: "remove", participant })}
-                    >
-                      <UserMinus className="size-4" />
-                    </Button>
-                  )}
+                <li key={participant.user?.id}>
+                  <UserRow
+                    user={participant.user}
+                    size="sm"
+                    hideHandle
+                    className="px-2 py-1.5"
+                    note={
+                      <span className="text-sm break-words text-ink-soft">
+                        {participant.comment
+                          ? `「${participant.comment}」`
+                          : participant.answers.length > 0
+                            ? t("poll.didAnswer")
+                            : t("poll.notAnswered")}
+                      </span>
+                    }
+                  >
+                    {poll.mine && participant.user?.id !== myId && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={t("people.removeFrom", {
+                          name: nameOf({ user: participant.user }),
+                        })}
+                        onClick={() => setConfirming({ kind: "remove", participant })}
+                      >
+                        <UserMinus className="size-4" />
+                      </Button>
+                    )}
+                  </UserRow>
                 </li>
               ))}
             </ul>
@@ -535,7 +538,10 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
 
   return (
     <section>
-      <SectionTitle
+      <Heading
+        level={3}
+        oneLine
+        className="mb-2 px-1"
         action={
           open && (
             <Button
@@ -554,12 +560,13 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
         }
       >
         {t("poll.yourAnswers")}
-      </SectionTitle>
+      </Heading>
       <ul className="flex flex-col gap-2">
         {poll.slots.map((slot) => {
           const label = slotLabel(slot, i18n.language, planTimeZone());
           const isBest = slot.id === (poll.finalSlotId || poll.bestSlotId);
           return (
+            // Drawn by hand: a day with its three answers.
             <li
               key={slot.id}
               className={cn(
@@ -653,7 +660,9 @@ function ResultsGrid({ poll }: { poll: plans.Poll }) {
   const topSlot = poll.finalSlotId || poll.bestSlotId;
   return (
     <section>
-      <SectionTitle>{t("poll.everyone")}</SectionTitle>
+      <Heading level={3} oneLine className="mb-2 px-1">
+        {t("poll.everyone")}
+      </Heading>
       {answered.length === 0 ? (
         <p className="rounded-card border-2 border-dashed border-line px-4 py-6 text-center text-sm font-bold text-ink-soft">
           {t("poll.gridEmpty")}

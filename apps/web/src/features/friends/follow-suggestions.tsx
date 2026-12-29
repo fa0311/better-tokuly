@@ -4,12 +4,13 @@ import { isKnownReason } from "@tokuly/core/friends/follow-lists";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { FollowButton } from "./follow-button";
 import { followClient, followKeys } from "./follow-data";
-import { SectionTitle, Tag } from "./parts";
+import { Tag } from "./parts";
 
 /**
  * おすすめアカウント: people to follow, each with why, follow and "not interested".
@@ -44,7 +45,9 @@ export function FollowSuggestions({ link = true }: { link?: boolean }) {
   if (rows.length === 0) return null;
   return (
     <section data-testid="follow-suggestions">
-      <SectionTitle>{t("suggestions.title")}</SectionTitle>
+      <Heading level={4} className="px-3 pb-1">
+        {t("suggestions.title")}
+      </Heading>
       {rows.map(
         (suggestion) =>
           suggestion.user && (

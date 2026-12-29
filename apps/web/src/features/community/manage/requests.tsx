@@ -5,6 +5,7 @@ import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
 import { Button } from "#/components/ui/button";
+import { Fact, Facts } from "#/components/ui/facts";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -45,16 +46,15 @@ export function RequestsSection({ community: c }: { community: community.Communi
             detail={<Age ms={Number(request.createdAt?.seconds ?? 0n) * 1000} />}
           />
           {request.answers.length > 0 && (
-            <dl className="mt-3 flex flex-col gap-2">
+            <Facts className="mt-3 rounded-2xl bg-surface-2 px-3 text-sm">
               {request.answers.map((answer, index) => (
-                <div key={index} className="rounded-2xl bg-surface-2 px-3 py-2">
-                  <dt className="text-xs font-bold text-ink-soft">{answer.question}</dt>
-                  <dd className="whitespace-pre-wrap break-words text-sm">
+                <Fact key={index} stack label={answer.question}>
+                  <span className="font-normal whitespace-pre-wrap">
                     <EmojiText text={answer.answer} />
-                  </dd>
-                </div>
+                  </span>
+                </Fact>
               ))}
-            </dl>
+            </Facts>
           )}
           <div className="mt-3 flex justify-end gap-2">
             <Button

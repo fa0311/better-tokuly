@@ -36,16 +36,10 @@ const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const APPS = ["apps/web/src", "apps/mobile/src"];
 /** Whose pages are not brought to the kit yet (#3191), in both clients. Only ever shorter. */
 const WAITING = [
-  "components/",
+  "components/ui/streak-card",
   "features/ask/",
-  "features/chat/",
-  "features/community/",
-  "features/creator-studio/",
   "features/emoji/",
   "features/history/",
-  "features/invites/",
-  "features/live/",
-  "features/plans/",
   "features/quest/",
   "features/spaces/",
 ];

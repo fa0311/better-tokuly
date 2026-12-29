@@ -30,6 +30,7 @@ import { MoreHorizontal } from "lucide-react-native";
 import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { refuseFields, submitForm, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import {
@@ -348,9 +349,9 @@ function EditSheet({
   return (
     <Sheet visible onClose={onClose} dismissible={!saving} testID={testID}>
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {title}
-        </Text>
+        </Heading>
         {hint && <Text className="text-center text-sm leading-5 text-ink-soft">{hint}</Text>}
         {children}
       </FormScrollView>

@@ -12,8 +12,9 @@ import {
 } from "@tokuly/core/shorts";
 import { reportDay, type SpanOfAYear } from "@tokuly/core/span";
 import { useState } from "react";
-import { ChartCard, RankedBars, StatTile, TrendChart } from "#/components/ui/charts";
+import { ChartCard, RankedBars, TrendChart } from "#/components/ui/charts";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { notRead } from "#/components/ui/not-read";
 import { Row } from "#/components/ui/row";
 import { NoReport, TopCard, useSpanDays } from "#/features/creator-studio/report";
@@ -112,11 +113,11 @@ function ReportView({
 
   return (
     <div className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <StatTiles>
         <StatTile
           label={t("analytics.metric.views")}
           value={count(totals?.views)}
-          testId="analytics-views"
+          data-testid="analytics-views"
         />
         {(
           ["uniqueViewers", "likes", "comments", "shares", "saves", "followersGained"] as const
@@ -126,11 +127,11 @@ function ReportView({
         {report.shortCount !== undefined && (
           <StatTile label={t("analytics.metric.shortCount")} value={count(report.shortCount)} />
         )}
-      </div>
+      </StatTiles>
 
       <ChartCard title={t("analytics.watch")}>
         {watched ? (
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <StatTiles>
             <StatTile
               label={t("analytics.metric.watchRatio")}
               value={`${Math.round(watched.averageWatchRatio * 100)}%`}
@@ -141,7 +142,7 @@ function ReportView({
               value={formatWatchTime(watched.watchTimeSeconds)}
             />
             <StatTile label={t("analytics.metric.plays")} value={count(watched.plays)} />
-          </div>
+          </StatTiles>
         ) : (
           <p
             className="rounded-2xl border-2 border-dashed border-line px-4 py-5 text-center font-bold text-ink-soft"

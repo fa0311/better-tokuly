@@ -17,6 +17,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Sheet } from "#/components/sheet";
 import { errorMessage } from "#/lib/errors";
@@ -109,10 +110,7 @@ function SummaryText({
   const begins = beginsAt?.getTime();
   return (
     <View className="gap-3 px-3 pt-2 pb-1" style={{ height: height * SHEET_HEIGHT }}>
-      <Text accessibilityRole="header" className="text-lg font-black text-ink">
-        {t("bot.summary.title")}
-      </Text>
-      <Text className="text-sm leading-5 text-ink-soft">{t("bot.summary.lead")}</Text>
+      <Heading lead={t("bot.summary.lead")}>{t("bot.summary.title")}</Heading>
       <ScrollView className="flex-1" contentContainerClassName="gap-2">
         {begins !== undefined && (
           <Text className="text-sm leading-5 text-ink-soft">

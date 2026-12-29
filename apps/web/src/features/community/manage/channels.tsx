@@ -23,6 +23,7 @@ import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Sortable } from "#/components/ui/sortable";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiPicker } from "#/features/emoji";
@@ -84,10 +85,7 @@ export function ChannelsSection({ community: c, creating, onCreating }: SectionP
       >
         {(channel, { grip, dragging }) => (
           <div
-            className={cn(
-              "flex items-center gap-2 rounded-card bg-surface p-3",
-              dragging && "sticker",
-            )}
+            className={cn("flex items-center rounded-card bg-surface ps-2", dragging && "sticker")}
           >
             <button
               type="button"
@@ -97,43 +95,45 @@ export function ChannelsSection({ community: c, creating, onCreating }: SectionP
             >
               <GripVertical className="size-5" />
             </button>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-bold">
-                {channel.emoji} {channel.name}
-              </p>
-              <div className="mt-0.5 flex flex-wrap gap-1.5">
-                <Chip>{t("manage.channels.threads", { count: channel.threadCount })}</Chip>
-                {channel.anonymous && (
-                  <Chip>
-                    <VenetianMask className="size-3" />
-                    {t("anonymous.chip")}
-                  </Chip>
-                )}
-                {channel.posting === MODERATORS && (
-                  <Chip>
-                    <Lock className="size-3" />
-                    {t("channel.readOnly")}
-                  </Chip>
-                )}
-              </div>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t("manage.channels.edit", { name: channel.name })}
-              onClick={() => setEditing(channel)}
+            <Row
+              className="flex-1"
+              title={`${channel.emoji} ${channel.name}`}
+              below={
+                <span className="mt-0.5 flex flex-wrap gap-1.5">
+                  <Chip>{t("manage.channels.threads", { count: channel.threadCount })}</Chip>
+                  {channel.anonymous && (
+                    <Chip>
+                      <VenetianMask className="size-3" />
+                      {t("anonymous.chip")}
+                    </Chip>
+                  )}
+                  {channel.posting === MODERATORS && (
+                    <Chip>
+                      <Lock className="size-3" />
+                      {t("channel.readOnly")}
+                    </Chip>
+                  )}
+                </span>
+              }
             >
-              <Pencil className="size-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={list.length <= 1}
-              aria-label={t("manage.channels.delete", { name: channel.name })}
-              onClick={() => setDeleting(channel)}
-            >
-              <Trash2 className="size-4 text-danger" />
-            </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t("manage.channels.edit", { name: channel.name })}
+                onClick={() => setEditing(channel)}
+              >
+                <Pencil className="size-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={list.length <= 1}
+                aria-label={t("manage.channels.delete", { name: channel.name })}
+                onClick={() => setDeleting(channel)}
+              >
+                <Trash2 className="size-4 text-danger" />
+              </Button>
+            </Row>
           </div>
         )}
       </Sortable>

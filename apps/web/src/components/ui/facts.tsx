@@ -106,7 +106,7 @@ export function StatTile({
     link && "transition-colors hover:bg-surface-2",
   );
   return (
-    <div className={box}>
+    <div className={box} data-testid="stat-tile">
       {detail && <dd className="text-xs font-bold break-words text-ink-faint">{detail}</dd>}
       <dt className="text-xs font-bold break-words text-ink-soft">
         {/* The link's room is the whole tile: a list of terms holds no link around one. */}

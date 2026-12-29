@@ -157,6 +157,7 @@ export function ConversationHeader({
       back="/chat"
       beside
       heading={
+        // Drawn by hand: the name in a conversation's bar.
         <button
           type="button"
           onClick={() => onPanel("info")}
@@ -416,6 +417,7 @@ function PinnedBar({ onOpen }: { onOpen(): void }) {
   const link = useNamedLink(latest?.text, conversation);
   if (!latest) return null;
   return (
+    // Drawn by hand: the bar of the pinned message.
     <button
       type="button"
       onClick={onOpen}

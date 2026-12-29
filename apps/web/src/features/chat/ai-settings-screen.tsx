@@ -5,6 +5,7 @@ import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { API_KEY_FIELD_OF_REASON, API_KEY_MAX, apiKeyRule } from "@tokuly/core/chat/rules";
 import { shownName } from "@tokuly/core/hosts";
 import { KeyRound, Send, Trash2 } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -160,10 +161,9 @@ function OwnKeys({ settings }: { settings: chat.AssistSettings }) {
   const { t } = useTranslation("chat");
   return (
     <section className="rounded-card bg-surface p-4">
-      <h2 className="flex items-center gap-2 font-black">
-        <KeyRound className="size-4" />
+      <Heading level={3} icon={<KeyRound />}>
         {t("aiSettings.keys")}
-      </h2>
+      </Heading>
       <p className="mt-1 text-sm text-ink-soft">{t("aiSettings.keysHint")}</p>
       <div className="mt-3 flex flex-col gap-4">
         {settings.providers

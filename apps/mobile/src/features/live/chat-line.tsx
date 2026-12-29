@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { profileHref, UserFace, UserName, useIdentity, useNameOf } from "#/components/identity";
 import { type LineMenuContent, MessageLine } from "#/components/message";
+import { Notice } from "#/components/notice";
 import { SentStamp } from "#/features/stamps/sent-stamp";
 
 const { ChatMessageKind, ChatRole } = live;
@@ -96,6 +97,7 @@ export function GiftBubble({
       className="overflow-hidden rounded-2xl border-2 border-ink"
       style={{ backgroundColor: colors.background }}
     >
+      {/* Drawn by hand: who gave it and how much, on the gift's colour. */}
       <View className="flex-row items-center gap-2 px-3 py-2">
         <UserFace author={message.author} size="sm" />
         <View className="min-w-0 flex-1">
@@ -169,16 +171,13 @@ export function ChatLine({
     if (notice?.kind !== live.ChatNoticeKind.RAID) return null;
     return (
       <View testID="chat-notice" className="px-3 py-1.5">
-        <View className="flex-row items-center justify-center gap-2 rounded-2xl bg-brand-soft px-3 py-2">
-          <Swords size={16} color="#5f3df0" />
-          <Text className="shrink text-center text-sm font-black text-brand-strong">
-            {t("chat.raidNotice", {
-              count: Number(notice.viewerCount),
-              name: nameOf({ channel: notice.channel }),
-              formatted: compactCount(Number(notice.viewerCount), i18n.language),
-            })}
-          </Text>
-        </View>
+        <Notice tone="good" icon={Swords}>
+          {t("chat.raidNotice", {
+            count: Number(notice.viewerCount),
+            name: nameOf({ channel: notice.channel }),
+            formatted: compactCount(Number(notice.viewerCount), i18n.language),
+          })}
+        </Notice>
       </View>
     );
   }

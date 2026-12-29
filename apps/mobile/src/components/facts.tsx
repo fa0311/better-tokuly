@@ -1,5 +1,5 @@
 import { type Href, router } from "expo-router";
-import type { ReactNode } from "react";
+import { isValidElement, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 
 /** Labels with their values, one under the other. */
@@ -66,7 +66,8 @@ export function StatTile({
   testID,
 }: {
   label: string;
-  value: string;
+  /** A number, or a mark in its place. */
+  value: ReactNode;
   detail?: string;
   /** The screen with what it counts. */
   link?: Href;
@@ -80,14 +81,18 @@ export function StatTile({
       onPress={() => link !== undefined && router.push(link)}
       className="min-w-[104px] flex-1 rounded-2xl border-2 border-line bg-surface px-3 py-2.5 active:bg-surface-2"
     >
-      <Text
-        testID={testID}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        className="text-xl font-black text-ink"
-      >
-        {value}
-      </Text>
+      {isValidElement(value) ? (
+        value
+      ) : (
+        <Text
+          testID={testID}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          className="text-xl font-black text-ink"
+        >
+          {value}
+        </Text>
+      )}
       <Text className="text-xs font-bold text-ink-soft">{label}</Text>
       {detail && <Text className="text-xs font-bold text-ink-faint">{detail}</Text>}
     </Pressable>

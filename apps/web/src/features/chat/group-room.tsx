@@ -7,6 +7,7 @@ import { talkerOf } from "@tokuly/core/voice";
 import { Bell, BellOff, DoorOpen } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Held } from "#/components/ui/held";
@@ -32,7 +33,6 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useShowsVenue } from "#/stores/shell";
 import { useConversationContext } from "./conversation-context";
-import { SectionTitle } from "./parts";
 
 /** The voice session, when it is in the room of this group. */
 const useInRoom = (groupId: string) =>
@@ -54,7 +54,9 @@ export function GroupRooms({ starts, runs }: { starts: Slot[]; runs: ActionRuns 
   return (
     <section className="flex flex-col gap-2" data-testid="group-rooms">
       <div className="flex min-h-11 items-center">
-        <SectionTitle className="flex-1 px-0 py-0">{t("hangout.rooms")}</SectionTitle>
+        <Heading level={4} className="flex-1">
+          {t("hangout.rooms")}
+        </Heading>
         <RoomMenu />
       </div>
       <Outside />

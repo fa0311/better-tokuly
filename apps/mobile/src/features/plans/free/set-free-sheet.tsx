@@ -22,6 +22,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, submitForm, useAppForm, withForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
@@ -140,9 +141,7 @@ function Fields({ current, onClose, remembered }: SetFreeProps & { remembered: R
   return (
     <Sheet visible onClose={onClose} testID="free-sheet">
       <FormScrollView contentContainerClassName="gap-3 px-2 pt-1">
-        <Text accessibilityRole="header" className="text-lg font-black text-ink">
-          {current ? t("free.sheet.editTitle") : t("free.sheet.title")}
-        </Text>
+        <Heading>{current ? t("free.sheet.editTitle") : t("free.sheet.title")}</Heading>
         <Text className="text-sm text-ink-soft">{t("free.sheet.lead")}</Text>
         <form.AppField name="note" validators={{ onChange: freeNoteRule }}>
           {(field) => (

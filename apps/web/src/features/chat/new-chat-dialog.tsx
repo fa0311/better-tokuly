@@ -188,6 +188,7 @@ function KindButton({
   onClick(): void;
 }) {
   return (
+    // Drawn by hand: a way to a new group, which says why it cannot be taken.
     <button
       type="button"
       aria-disabled={refused ? true : undefined}

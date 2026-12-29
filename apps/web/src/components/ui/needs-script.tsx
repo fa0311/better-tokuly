@@ -1,3 +1,4 @@
+import { Notice } from "#/components/ui/notice";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -12,12 +13,9 @@ export function NeedsScript() {
   return (
     <noscript>
       <style>{"noscript+form{display:none!important}"}</style>
-      <p
-        className="visible rounded-2xl bg-brand-soft px-4 py-3 text-sm font-bold leading-relaxed"
-        data-testid="needs-script"
-      >
+      <Notice tone="good" data-testid="needs-script">
         {t("document.needsScript")}
-      </p>
+      </Notice>
     </noscript>
   );
 }

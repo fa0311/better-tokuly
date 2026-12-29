@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { Heading } from "#/components/block";
 import { CARD, EDGE, useCards } from "#/components/cards";
 import { ChoiceChips } from "#/components/choice-chips";
 import { loadMore } from "#/components/load-more";
@@ -169,7 +170,9 @@ function LiveNow() {
             streams={(subscribed.data ?? []).filter((stream) => !friendIds.has(stream.id))}
             testID="subscribed-streams"
           />
-          <Text className="px-4 pb-2 text-lg font-black text-ink">{t("browse.liveNow")}</Text>
+          <View className="px-4 pb-2">
+            <Heading>{t("browse.liveNow")}</Heading>
+          </View>
           <CategoryChips value={category} onChange={setCategory} />
           <View className="px-4 pb-4">
             <SearchField

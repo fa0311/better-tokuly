@@ -137,6 +137,8 @@ export interface RowProps {
   /** A row that stands alone on a page: a card one can press. */
   card?: boolean;
   accessibilityLabel?: string;
+  /** What a screen reader adds to what is read: a count, a state. */
+  accessibilityHint?: string;
   testID?: string;
 }
 
@@ -170,6 +172,7 @@ export function Row({
   name = typeof title === "string" ? title : "",
   card,
   accessibilityLabel,
+  accessibilityHint,
   testID,
 }: RowProps) {
   const { colors } = useTheme();
@@ -199,7 +202,7 @@ export function Row({
       accessible={pressed}
       accessibilityRole={link !== undefined ? "link" : onPress ? "button" : undefined}
       accessibilityLabel={accessibilityLabel}
-      accessibilityHint={onWeb ? t("mobile:settings.webNote") : undefined}
+      accessibilityHint={onWeb ? t("mobile:settings.webNote") : accessibilityHint}
       accessibilityState={selected === undefined ? undefined : { selected }}
       disabled={disabled || (!pressed && !open && !onLongPress)}
       onPress={

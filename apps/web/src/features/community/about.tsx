@@ -3,6 +3,8 @@ import { VISIBILITY_KEYS } from "@tokuly/core/community";
 import { formatDate, formatNumber } from "@tokuly/core/format";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
+import { Fact, Facts } from "#/components/ui/facts";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { NS } from "./api";
@@ -14,7 +16,7 @@ export function Rules({ community: c }: { community: community.Community }) {
   if (c.rules.length === 0) return null;
   return (
     <section className="rounded-card bg-surface p-4">
-      <h3 className="font-black">{t("about.rules")}</h3>
+      <Heading level={3}>{t("about.rules")}</Heading>
       <ol className="mt-2 flex flex-col gap-3">
         {c.rules.map((rule, index) => (
           <li key={index} className="flex gap-3">
@@ -39,61 +41,45 @@ export function Rules({ community: c }: { community: community.Community }) {
 }
 
 /** Who runs it, since when, and how one gets in. */
-export function Facts({ community: c }: { community: community.Community }) {
+export function CommunityFacts({ community: c }: { community: community.Community }) {
   const { t, i18n } = useTranslation(NS);
   const when = useWhen();
   return (
     <section className="rounded-card bg-surface p-4">
-      <h3 className="font-black">{t("about.title")}</h3>
-      <dl className="mt-2 flex flex-col gap-2.5 text-sm">
+      <Heading level={3}>{t("about.title")}</Heading>
+      <Facts className="mt-1">
         {c.owner && (
-          <div className="flex items-center gap-2">
-            <dt className="w-20 shrink-0 text-ink-soft">{t("common:people.role.owner")}</dt>
-            <dd className="min-w-0">
-              <UserLink user={c.owner} className="flex items-center gap-2 font-bold">
-                <Avatar user={c.owner} size="xs" />
-                <span className="truncate">
-                  <UserName user={c.owner} link={false} />
-                </span>
-              </UserLink>
-            </dd>
-          </div>
+          <Fact label={t("common:people.role.owner")}>
+            <UserLink user={c.owner} className="flex items-center gap-2">
+              <Avatar user={c.owner} size="xs" />
+              <span className="truncate">
+                <UserName user={c.owner} link={false} />
+              </span>
+            </UserLink>
+          </Fact>
         )}
-        <div className="flex gap-2">
-          <dt className="w-20 shrink-0 text-ink-soft">{t("about.visibility")}</dt>
-          <dd className="min-w-0">
-            <p className="font-bold">{t(`visibility.${VISIBILITY_KEYS[c.visibility]}`)}</p>
-            <p className="text-ink-soft">{t(`visibility.${VISIBILITY_KEYS[c.visibility]}Hint`)}</p>
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-20 shrink-0 text-ink-soft">{t("about.members")}</dt>
-          <dd className="font-bold">
-            {t("about.memberOf", {
-              count: formatNumber(i18n.language, c.memberCount),
-              max: formatNumber(i18n.language, c.maxMembers),
-            })}
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-20 shrink-0 text-ink-soft">{t("about.threads")}</dt>
-          <dd className="font-bold">{formatNumber(i18n.language, c.threadCount)}</dd>
-        </div>
+        <Fact label={t("about.visibility")}>
+          {t(`visibility.${VISIBILITY_KEYS[c.visibility]}`)}
+          <span className="block text-sm font-normal text-ink-soft">
+            {t(`visibility.${VISIBILITY_KEYS[c.visibility]}Hint`)}
+          </span>
+        </Fact>
+        <Fact label={t("about.members")}>
+          {t("about.memberOf", {
+            count: formatNumber(i18n.language, c.memberCount),
+            max: formatNumber(i18n.language, c.maxMembers),
+          })}
+        </Fact>
+        <Fact label={t("about.threads")}>{formatNumber(i18n.language, c.threadCount)}</Fact>
         {c.createdAt && (
-          <div className="flex gap-2">
-            <dt className="w-20 shrink-0 text-ink-soft">{t("about.created")}</dt>
-            <dd className="font-bold">
-              {formatDate(i18n.language, Number(c.createdAt.seconds) * 1000, "date")}
-            </dd>
-          </div>
+          <Fact label={t("about.created")}>
+            {formatDate(i18n.language, Number(c.createdAt.seconds) * 1000, "date")}
+          </Fact>
         )}
         {c.lastActivityAt && (
-          <div className="flex gap-2">
-            <dt className="w-20 shrink-0 text-ink-soft">{t("about.active")}</dt>
-            <dd className="font-bold">{when(Number(c.lastActivityAt.seconds) * 1000)}</dd>
-          </div>
+          <Fact label={t("about.active")}>{when(Number(c.lastActivityAt.seconds) * 1000)}</Fact>
         )}
-      </dl>
+      </Facts>
     </section>
   );
 }

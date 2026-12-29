@@ -212,6 +212,7 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
               const on = draft.included.includes(user.id);
               const index = included.findIndex((other) => other.id === user.id);
               return (
+                // Drawn by hand: a tick box with the amount beside it.
                 <li
                   key={user.id}
                   className={cn(

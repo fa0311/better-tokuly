@@ -515,6 +515,7 @@ export function EmptyState({
 }) {
   if (compact)
     return (
+      // Drawn by hand: the small empty state itself.
       <div className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3">
         <span className="text-3xl" aria-hidden>
           {emoji}

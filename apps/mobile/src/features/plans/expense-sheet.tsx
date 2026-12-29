@@ -245,6 +245,7 @@ function ExpenseForm({
             const on = draft.included.includes(user.id);
             const index = read.included.findIndex((other) => other.id === user.id);
             return (
+              // Drawn by hand: a tick box with the amount beside it.
               <View
                 key={user.id}
                 className={`flex-row items-center gap-2 rounded-2xl px-2 py-1.5 ${on ? "bg-surface-2" : ""}`}

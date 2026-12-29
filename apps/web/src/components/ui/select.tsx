@@ -180,6 +180,7 @@ function SelectList<T extends string>({
           >
             <BaseSelect.Popup className="sticker max-h-[min(24rem,var(--available-height))] min-w-[var(--anchor-width)] overflow-y-auto rounded-2xl bg-surface p-1.5 outline-none transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0">
               {options.map((option) => (
+                // Drawn by hand: a choice of the field.
                 <BaseSelect.Item
                   key={option.value}
                   value={option.value}

@@ -5,6 +5,7 @@ import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { RefreshCw } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ErrorNote, NotRead, notRead, Skeleton } from "#/components/page";
 import { say } from "#/lib/say";
@@ -57,9 +58,7 @@ export function IngestPanel({ streamId }: { streamId: string }) {
     <View testID="ingest-panel" className="gap-4">
       <Text className="text-sm leading-relaxed text-ink-soft">{t("ingest.lead")}</Text>
       <View className="gap-3">
-        <Text accessibilityRole="header" className="text-sm font-black text-ink">
-          {t("ingest.rtmp")}
-        </Text>
+        <Heading level={3}>{t("ingest.rtmp")}</Heading>
         <CopyField
           testID="ingest-server"
           label={t("ingest.rtmpServer")}
@@ -73,9 +72,7 @@ export function IngestPanel({ streamId }: { streamId: string }) {
         />
       </View>
       <View className="gap-3">
-        <Text accessibilityRole="header" className="text-sm font-black text-ink">
-          {t("ingest.other")}
-        </Text>
+        <Heading level={3}>{t("ingest.other")}</Heading>
         <SecretField testID="ingest-srt" label={t("ingest.srt")} value={ingest.srtUrl} kind="url" />
         <CopyField testID="ingest-whip" label={t("ingest.whip")} value={ingest.whipUrl} />
         <SecretField

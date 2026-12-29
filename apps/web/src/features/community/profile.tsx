@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { localized } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
@@ -23,7 +24,7 @@ function ProfileCommunities({ profile, user }: ProfileSectionProps) {
   return (
     <section className="mt-5" aria-label={t("profile.title")}>
       <div className="flex min-h-11 items-center justify-between gap-3 px-1">
-        <h3 className="text-sm font-black text-ink-soft">{t("profile.title")}</h3>
+        <Heading level={4}>{t("profile.title")}</Heading>
         <Link
           to="/communities"
           search={{ member: user.id }}

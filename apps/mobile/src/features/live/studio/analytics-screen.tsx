@@ -5,7 +5,8 @@ import { formatNumber } from "@tokuly/core/format";
 import { liveQueries } from "@tokuly/core/live";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { StatTile, StatTiles } from "#/components/charts";
+import { Heading } from "#/components/block";
+import { StatTile, StatTiles } from "#/components/facts";
 import { UserRow } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
 import { useEmojiText } from "#/features/emoji/emoji-text";
@@ -55,9 +56,7 @@ function Report({
   return (
     <>
       <View className="gap-0.5 px-1">
-        <Text accessibilityRole="header" className="text-xl font-black text-ink">
-          {emojiText(report.stream?.title ?? "", 20)}
-        </Text>
+        <Heading level={1}>{emojiText(report.stream?.title ?? "", 20)}</Heading>
         {report.stream?.startedAt && (
           <Text className="text-sm font-bold text-ink-soft">
             {formatMoment(toMillis(report.stream.startedAt))}

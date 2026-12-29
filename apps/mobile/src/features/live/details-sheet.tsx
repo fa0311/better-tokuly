@@ -4,6 +4,7 @@ import { isOpenStreamVisibility, streamCategoryOf } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { UserFace, UserName, useHeldChannel } from "#/components/identity";
 import { HashtagLink } from "#/components/named-links";
 import { Sheet } from "#/components/sheet";
@@ -73,9 +74,7 @@ function Details({ stream, summary }: { stream: live.Stream; summary: live.Strea
   return (
     <>
       <View className="gap-1.5">
-        <Text accessibilityRole="header" className="text-lg leading-snug font-black text-ink">
-          {emojiText(summary.title, 18)}
-        </Text>
+        <Heading>{emojiText(summary.title, 18)}</Heading>
         <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
           {onAir && <LiveMark />}
           {onAir && <ViewerCount count={summary.viewerCount} />}
@@ -132,9 +131,7 @@ function TopSupporters({ streamId }: { streamId: string }) {
   if (supporters.length === 0) return null;
   return (
     <View testID="top-supporters" className="gap-2">
-      <Text accessibilityRole="header" className="text-sm font-black text-ink-soft">
-        {t("supporters.title")}
-      </Text>
+      <Heading level={4}>{t("supporters.title")}</Heading>
       <View className="flex-row flex-wrap gap-2">
         {supporters.map((supporter, index) => (
           <View

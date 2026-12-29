@@ -16,11 +16,12 @@ import {
   type RoomLinks,
   USUAL_TERMS,
 } from "@tokuly/core/invites";
-import { ChevronRight, Copy, Plus, RefreshCw, Share2, Trash2 } from "lucide-react";
+import { Copy, Plus, RefreshCw, Share2, Trash2 } from "lucide-react";
 import QRCode from "qrcode";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
@@ -29,6 +30,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { useShareEntries, useShareLink } from "#/features/engagement";
 import { copyAndSay } from "#/lib/clipboard";
@@ -283,28 +285,21 @@ export function LinksPanel({ room, links }: { room: InviteRoom; links: RoomLinks
         <ul className="-mx-3 flex flex-col" data-testid="invite-links">
           {shown.map((link) => (
             <li key={link.id}>
-              <button
-                type="button"
+              <Row
                 onClick={() => show(link)}
-                className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2 text-start hover:bg-surface-2"
-              >
-                <span className="min-w-0 flex-1">
-                  <span
-                    className={
-                      link.active
-                        ? "block truncate font-bold"
-                        : "block truncate font-bold text-ink-faint"
-                    }
-                  >
+                title={
+                  <span className={link.active ? undefined : "text-ink-faint"}>
                     {link.note || link.code}
                   </span>
-                  <span className="block truncate text-sm text-ink-soft">
+                }
+                note={
+                  <>
                     {link.creator && `${nameOf({ user: link.creator })} · `}
                     {inviteTermsText(i18n, link)}
-                  </span>
-                </span>
-                <ChevronRight className="size-5 shrink-0 text-ink-faint rtl:-scale-x-100" />
-              </button>
+                  </>
+                }
+                leads
+              />
             </li>
           ))}
         </ul>
@@ -429,7 +424,7 @@ function LinkUses({
   const rows = query.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <section data-testid="invite-joined">
-      <h3 className="text-sm font-black text-ink-soft">{t("link.joined")}</h3>
+      <Heading level={4}>{t("link.joined")}</Heading>
       {notRead(query) ? (
         <NotRead query={query} loading={<RowsSkeleton />} namespace={namespace} />
       ) : rows.length === 0 ? (

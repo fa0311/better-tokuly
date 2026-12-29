@@ -11,6 +11,7 @@ import { Check, ChevronRight, Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Heading } from "#/components/block";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead } from "#/components/page";
 import { useNow } from "#/lib/clock";
@@ -207,10 +208,10 @@ export function FreeStrip() {
   return (
     <View testID="free-strip" className="gap-2">
       <View className="flex-row items-center justify-between gap-3 px-1">
-        <Text accessibilityRole="header" className="shrink text-base font-black text-ink">
+        <Heading level={3} inLine="shrinks">
           {t("free.strip.title")}
           {statuses.length > 0 ? ` ${statuses.length}` : ""}
-        </Text>
+        </Heading>
         <Pressable
           testID="free-all"
           accessibilityRole="link"
@@ -250,7 +251,7 @@ export function FreeStrip() {
               <View className="size-12 items-center justify-center rounded-2xl border-2 border-dashed border-ink-faint">
                 <Plus size={24} color={colors["ink-soft"]} />
               </View>
-              <Text className="text-lg font-black text-ink">{t("free.strip.set")}</Text>
+              <Heading>{t("free.strip.set")}</Heading>
               <Text className="text-center text-xs font-bold text-ink-soft">
                 {t("free.strip.setHint")}
               </Text>

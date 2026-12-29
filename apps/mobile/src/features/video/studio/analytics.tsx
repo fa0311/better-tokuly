@@ -18,11 +18,10 @@ import {
   type ChartPoint,
   ColumnChart,
   RankedBars,
-  StatTile,
-  StatTiles,
   TrendChart,
 } from "#/components/charts";
 import { ChoiceChips } from "#/components/choice-chips";
+import { StatTile, StatTiles } from "#/components/facts";
 import { Skeleton } from "#/components/page";
 import { SpanPicker } from "#/components/span-picker";
 import { useAccountTimeZone } from "#/features/history/data";

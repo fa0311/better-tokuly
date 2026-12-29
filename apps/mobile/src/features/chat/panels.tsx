@@ -14,12 +14,12 @@ import { Image } from "expo-image";
 import { FileText, Mic, PinOff, Play } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { IconButton } from "#/components/icon-button";
 import { UserFace } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, Row, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -311,28 +311,21 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
       renderItem={({ item }) => {
         const sender = senderOf(item.senderId);
         return (
-          <Pressable
+          <Row
             testID={`media-${item.messageId}`}
-            accessibilityRole="button"
             accessibilityHint={t("media.showInChat")}
             onPress={() => void open(item.messageId)}
-            className="min-h-14 flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
-          >
-            {tab === "audio" ? (
-              <Mic size={20} color={colors.ink} />
-            ) : (
-              <FileText size={20} color={colors.ink} />
-            )}
-            <View className="min-w-0 flex-1">
-              <Text numberOfLines={1} className="text-sm font-bold text-ink">
-                {tab === "audio" ? t("media.tabs.audio") : item.attachment.fileName}
-              </Text>
-              <Text numberOfLines={1} className="text-xs text-ink-soft">
-                {dateTime(toMillis(item.createdAt))}
-              </Text>
-            </View>
-            {sender && <UserFace user={sender} size="xs" link={false} />}
-          </Pressable>
+            leading={
+              tab === "audio" ? (
+                <Mic size={20} color={colors.ink} />
+              ) : (
+                <FileText size={20} color={colors.ink} />
+              )
+            }
+            title={tab === "audio" ? t("media.tabs.audio") : item.attachment.fileName}
+            note={dateTime(toMillis(item.createdAt))}
+            trailing={sender && <UserFace user={sender} size="xs" link={false} />}
+          />
         );
       }}
       onEndReached={() => loadMore(shared)}

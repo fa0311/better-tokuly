@@ -10,6 +10,7 @@ import {
 } from "@tokuly/core/chat/rules";
 import { ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -143,7 +144,9 @@ function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
     <form.AppForm>
       <form.Form aria-label={name} className="rounded-2xl border-2 border-line bg-surface">
         <header className="flex flex-wrap items-center gap-2 border-b-2 border-line px-4 py-2">
-          <h2 className="min-w-0 flex-1 truncate font-black">{name}</h2>
+          <Heading level={3} oneLine className="flex-1">
+            {name}
+          </Heading>
           {config.fromEnvironment && (
             <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">
               {t("aiAdmin.fromEnvironment")}

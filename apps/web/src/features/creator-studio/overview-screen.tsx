@@ -1,13 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import { formatDate } from "@tokuly/core/format";
 import { imageUrl } from "@tokuly/core/media";
-import { ChevronRight, Clapperboard, Plus, Radio, Zap } from "lucide-react";
+import { Clapperboard, Plus, Radio, Zap } from "lucide-react";
 import { useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone } from "#/lib/account-time";
@@ -138,9 +140,7 @@ function RecentWork({ channelId }: { channelId: string }) {
   return (
     <section className="mt-7" aria-labelledby="recent-studio-work" aria-busy={loading}>
       <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 id="recent-studio-work" className="text-lg font-black">
-          {t("studio.overview.recent")}
-        </h2>
+        <Heading id="recent-studio-work">{t("studio.overview.recent")}</Heading>
         <p className="text-xs font-bold text-ink-soft">
           {t("studio.overview.scope", { count: RECENT_PER_FORMAT })}
         </p>
@@ -189,21 +189,19 @@ function WorkRow({ item }: { item: StudioWork }) {
   const date = item.scheduledAt || item.createdAt;
   return (
     <li>
-      <Link
-        {...workDestination(item)}
-        className="flex min-h-18 items-center gap-3 px-3 py-2.5 hover:bg-surface-2 sm:px-4"
-      >
-        <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-3">
-          {image ? (
-            <img src={image} alt="" loading="lazy" className="size-full object-cover" />
-          ) : (
-            <Icon aria-hidden className="size-5 text-ink-soft" />
-          )}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate font-black">
-            <EmojiText text={item.title || t("video:studio.overview.untitled")} />
+      <Row
+        link={workDestination(item)}
+        leading={
+          <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-surface-3">
+            {image ? (
+              <img src={image} alt="" loading="lazy" className="size-full object-cover" />
+            ) : (
+              <Icon aria-hidden className="size-5 text-ink-soft" />
+            )}
           </span>
+        }
+        title={<EmojiText text={item.title || t("video:studio.overview.untitled")} />}
+        below={
           <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-bold text-ink-soft">
             {t(label)}
             <Chip className={STATE_COLOR[item.state]}>
@@ -215,9 +213,9 @@ function WorkRow({ item }: { item: StudioWork }) {
               </time>
             )}
           </span>
-        </span>
-        <ChevronRight className="size-5 shrink-0 text-ink-faint" aria-hidden />
-      </Link>
+        }
+        leads
+      />
     </li>
   );
 }

@@ -9,10 +9,10 @@ import {
   type ChartPoint,
   ColumnChart,
   RankedBars,
-  StatTile,
   TrendChart,
 } from "#/components/ui/charts";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
 import { notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -70,7 +70,7 @@ function ReportView({
 
   return (
     <div className={cn("flex flex-col gap-4 transition-opacity", stale && "opacity-50")}>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <StatTiles>
         <StatTile
           label={t("studio.analytics.views")}
           value={formatCount(totals?.views ?? 0n)}
@@ -108,7 +108,7 @@ function ReportView({
             formatted: formatCount(totals?.dislikes ?? 0n),
           })}
         />
-      </div>
+      </StatTiles>
 
       <ChartCard title={t(`studio.analytics.daily.${metric}`)}>
         <ChoiceChips<Metric>

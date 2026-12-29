@@ -169,7 +169,6 @@ export default {
   },
   menu: {
     conversation: "Chat options",
-    more: "Options for {{name}}",
     markRead: "Mark as read",
     markUnread: "Mark as unread",
     pin: "Keep at the top",

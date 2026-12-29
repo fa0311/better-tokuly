@@ -14,6 +14,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { UserRow, useNameOf } from "#/components/identity";
@@ -152,9 +153,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
   return (
     <Card testID="plan-participants" className="gap-3 p-4">
       <View className="flex-row items-center">
-        <Text className="flex-1 text-lg font-black text-ink">
-          {t("people.title", { count: plan.participants.length })}
-        </Text>
+        <Heading inLine="fills">{t("people.title", { count: plan.participants.length })}</Heading>
         {canInvite(plan) && !plan.over && (
           <Button
             testID="plan-invite"

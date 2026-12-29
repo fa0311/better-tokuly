@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { OwnPicture } from "#/components/being-checked";
 import { UserFace, UserName } from "#/components/identity";
-import { NotRead, type notRead } from "#/components/page";
+import { NotRead, type notRead, Row } from "#/components/page";
 import { useAccountTimeZone } from "#/features/history/data";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
@@ -71,25 +71,18 @@ export function CommunityRow({
   const members = useMemberCount();
   const category = categoryOf(c.category);
   return (
-    <Pressable
+    <Row
       testID={testID}
-      accessibilityRole="button"
-      onPress={() => router.push(`/g/${c.handle}`)}
-      className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3 active:bg-surface-2"
-    >
-      <CommunityIcon community={c} />
-      <View className="flex-1 gap-0.5">
-        <Text numberOfLines={1} className="text-base font-black text-ink">
-          {c.name}
-        </Text>
-        <Text numberOfLines={1} className="text-xs text-ink-soft">
-          {`${category.emoji} ${t(`category.${category.key}`)} · ${members(c.memberCount)}`}
-        </Text>
-      </View>
-      {c.viewer?.hasUnread && (
-        <View accessibilityLabel={t("unread")} className="size-2.5 rounded-full bg-pink" />
-      )}
-    </Pressable>
+      link={`/g/${c.handle}`}
+      leading={<CommunityIcon community={c} />}
+      title={c.name}
+      note={`${category.emoji} ${t(`category.${category.key}`)} · ${members(c.memberCount)}`}
+      trailing={
+        c.viewer?.hasUnread && (
+          <View accessibilityLabel={t("unread")} className="size-2.5 rounded-full bg-pink" />
+        )
+      }
+    />
   );
 }
 
@@ -246,17 +239,6 @@ export function CommunityMissing({ query }: { query: Parameters<typeof notRead>[
     <View className="flex-1 bg-bg">
       <NotRead query={query} namespace={NS} />
     </View>
-  );
-}
-
-/** A line of explanation on its own ground; `warn` for what is worth a second thought. */
-export function Notice({ children, warn }: { children: string; warn?: boolean }) {
-  return (
-    <Text
-      className={`rounded-2xl px-4 py-3 text-sm leading-5 text-ink ${warn ? "bg-sun/30 font-bold" : "bg-surface-2"}`}
-    >
-      {children}
-    </Text>
   );
 }
 

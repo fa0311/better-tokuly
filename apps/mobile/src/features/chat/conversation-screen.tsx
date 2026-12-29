@@ -252,6 +252,7 @@ function Header({
         )
       }
     >
+      {/* Drawn by hand: the name in a conversation's bar. */}
       <Pressable
         testID="conversation-info-open"
         accessibilityRole="button"

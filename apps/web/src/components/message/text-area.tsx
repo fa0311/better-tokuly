@@ -150,6 +150,7 @@ export function SuggestingTextArea({
           style={{ maxHeight: place.height }}
         >
           {suggestions.map((suggestion, index) => (
+            // Drawn by hand: a suggestion of the field.
             <button
               key={suggestion.key}
               type="button"
