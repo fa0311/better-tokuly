@@ -37,7 +37,7 @@ export function PartyScreen({ code }: { code: string }) {
   const [joining, setJoining] = useState(false);
   const preview = usePartyPreview(code);
   const partyId = preview.data?.party?.id ?? "";
-  const open = Boolean(preview.data?.party) && !preview.data?.party?.endedAt;
+  const open = preview.data?.party !== undefined;
 
   // Already seated (the app was closed and opened again)? Then there is nothing to ask.
   // Unread is quiet: the person sees what is playing and joins, which gives them their seat again.
@@ -91,18 +91,18 @@ export function PartyScreen({ code }: { code: string }) {
         <Spinner />
       </View>
     );
-  if (notRead(preview) || !preview.data.party)
+  if (notRead(preview))
     return (
       <View className="flex-1 justify-center bg-bg">
         {title}
         <NotRead query={preview} namespace="video" />
       </View>
     );
-  if (!open)
+  if (preview.data.ended)
     return (
       <View className="flex-1 justify-center bg-bg" testID="party-gone">
         {title}
-        <PartyEnded videoId={preview.data.party.video?.shortId} />
+        <PartyEnded videoId={preview.data.ended.video?.shortId} />
       </View>
     );
   const { party, host } = preview.data;
@@ -113,15 +113,18 @@ export function PartyScreen({ code }: { code: string }) {
         query={preview}
         namespace="video"
         invitation={{
-          cover: party.video && (
+          cover: party?.video && (
             <Thumbnail summary={party.video} width={Math.min(width - 32, 448)} />
           ),
-          name: party.video?.title ?? t("party.preview.hiddenVideo"),
+          name: party?.video?.title ?? t("party.preview.hiddenVideo"),
           inviter: host && {
             face: <MemberFace member={host} size="xs" />,
             says: t("party.preview.host", { name: host.name }),
           },
-          facts: [`🎉 ${t("party.title")}`, t("party.watching", { count: party.memberCount })],
+          facts: [
+            `🎉 ${t("party.title")}`,
+            t("party.watching", { count: party?.memberCount ?? 0 }),
+          ],
           standing: { is: "welcome", join: () => void join(), joining },
         }}
       />

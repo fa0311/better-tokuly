@@ -421,7 +421,14 @@ async fn friends_only_videos_keep_strangers_and_guests_out() {
     assert!(seen.party.video.as_option().is_none());
     let seen: PreviewPartyResponse = ctx.call(PARTIES, "PreviewParty", Some(&friend), &preview).await.unwrap();
     assert!(seen.party.video.as_option().is_some());
-    // Someone the host blocked finds no party at all.
+    // Over, its link names the video to the same people.
+    let end = EndPartyRequest { party_id: session.party.id.clone(), ..Default::default() };
+    let _: EndPartyResponse = ctx.call(PARTIES, "EndParty", Some(&alice), &end).await.unwrap();
+    for (viewer, watches) in [(Some(&stranger), false), (None, false), (Some(&friend), true)] {
+        let seen: PreviewPartyResponse = ctx.call(PARTIES, "PreviewParty", viewer, &preview).await.unwrap();
+        assert_eq!(seen.ended.as_option().unwrap().video.is_set(), watches);
+    }
+    // Someone the host blocked finds no party at all, neither while it runs nor after.
     let public = some_video(&ctx, &friend, "公開").await;
     let open = create(&ctx, &alice, &public).await;
     assert_eq!(try_join(&ctx, Some(&blocked), &open.party.code, "", "").await.unwrap_err().reason, "PARTY_NOT_FOUND");
@@ -435,6 +442,14 @@ async fn friends_only_videos_keep_strangers_and_guests_out() {
         .await,
         "PARTY_NOT_FOUND"
     );
+    for party in [&session, &open] {
+        let leave = LeavePartyRequest { party_id: party.party.id.clone(), ..Default::default() };
+        let _: Result<LeavePartyResponse, _> = ctx.call(PARTIES, "LeaveParty", Some(&alice), &leave).await;
+        let preview = PreviewPartyRequest { code: party.party.code.clone(), ..Default::default() };
+        assert_eq!(ctx.reason(PARTIES, "PreviewParty", Some(&blocked), &preview).await, "PARTY_NOT_FOUND");
+        let seen: PreviewPartyResponse = ctx.call(PARTIES, "PreviewParty", None, &preview).await.unwrap();
+        assert!(seen.ended.is_set());
+    }
 }
 
 #[tokio::test]
@@ -934,16 +949,11 @@ async fn ending_a_party_closes_it_for_everyone() {
         "PARTY_NOT_FOUND"
     );
     assert_eq!(try_join(&ctx, Some(&bob), &session.party.code, "", "").await.unwrap_err().reason, "PARTY_NOT_FOUND");
-    assert_eq!(
-        ctx.reason(
-            PARTIES,
-            "PreviewParty",
-            None,
-            &PreviewPartyRequest { code: session.party.code.clone(), ..Default::default() }
-        )
-        .await,
-        "PARTY_NOT_FOUND"
-    );
+    // Its link says that it is over, and nothing else but the video.
+    let preview = PreviewPartyRequest { code: session.party.code.clone(), ..Default::default() };
+    let seen: PreviewPartyResponse = ctx.call(PARTIES, "PreviewParty", None, &preview).await.unwrap();
+    assert_eq!(seen.ended.video.as_option().unwrap().id, card(&video).id);
+    assert!(seen.party.as_option().is_none() && seen.host.as_option().is_none());
     assert!(!may_listen(&ctx, Some(&bob), &session.realtime_topic).await);
 }
 

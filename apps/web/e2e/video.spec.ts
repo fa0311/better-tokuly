@@ -1208,6 +1208,33 @@ test("a watch party: what was said while the connection was away is there when i
   await friendPage.context().close();
 });
 
+test("the link of a watch party that is over says so and leads to its video", async ({
+  page,
+  me,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const { video } = await makeCreator(request, `おわりの動画 ${suffix()}`);
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const parties = "tokuly.video.v1.WatchPartyService";
+  const { session } = await rpc<{ session: { party: { id: string; code: string } } }>(
+    request,
+    `${parties}/CreateParty`,
+    { videoId: video.id },
+    friend,
+  );
+  await rpc(request, `${parties}/EndParty`, { partyId: session.party.id }, friend);
+  const guestPage = await secondBrowser(browser, page, baseURL);
+  for (const visitor of [page, guestPage]) {
+    await visitor.goto(`/join/party/${session.party.code}`);
+    await expect(visitor.getByText("パーティーは終了したよ")).toBeVisible();
+    await visitor.getByRole("link", { name: "動画のページへ" }).click();
+    await expect(visitor).toHaveURL(new RegExp(`/watch/${video.shortId}`));
+  }
+});
+
 test("a watch party: playback follows the host, people chat, a guest joins by link", async ({
   page,
   me,

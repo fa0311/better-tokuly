@@ -54,16 +54,22 @@ impl Video {
         ensure_playable(&video)
     }
 
-    /// The party as `viewer` sees it. The video card is only filled in for
-    /// viewers who may watch the video.
-    async fn party_proto(&self, viewer: &Viewer, row: &PartyRow) -> AppResult<Party> {
+    /// The video of a party, for a viewer who may watch it.
+    async fn party_video(&self, viewer: &Viewer, row: &PartyRow) -> AppResult<Option<VideoSummary>> {
         let core = &self.core;
-        let video = match videos::find_by_id(core, row.video_id).await? {
+        Ok(match videos::find_by_id(core, row.video_id).await? {
             Some(video) if viewer.can_watch_now(core, &video.facts()).await? => {
                 Some(videos::summary(core, viewer, &video).await?)
             }
             _ => None,
-        };
+        })
+    }
+
+    /// The party as `viewer` sees it. The video card is only filled in for
+    /// viewers who may watch the video.
+    async fn party_proto(&self, viewer: &Viewer, row: &PartyRow) -> AppResult<Party> {
+        let core = &self.core;
+        let video = self.party_video(viewer, row).await?;
         let playlist_id: Option<String> = match row.playlist_id {
             Some(playlist_id) => {
                 sqlx::query_scalar("SELECT short_id FROM playlists WHERE id = $1")
@@ -292,10 +298,15 @@ impl WatchPartyService for Video {
             let viewer = Viewer::load(core, ctx.maybe_user_id()?).await?;
             let limiter = viewer.user_id.map(|id| id.to_string()).unwrap_or_else(|| ctx.client().ip);
             core.cache.rate_limit(limits::VIDEO_PARTY_PREVIEW, limiter, 60, Duration::from_secs(60)).await?;
-            let row = party::find_by_code(core, request.code.trim())
-                .await?
-                .filter(PartyRow::is_open)
-                .ok_or_else(party::not_found)?;
+            let row = party::find_by_code(core, request.code.trim()).await?.ok_or_else(party::not_found)?;
+            if !row.is_open() {
+                // Whoever was hidden from the viewer while it ran is hidden after its end too.
+                if viewer.hides(party::host(core, &row).await?) {
+                    return Err(party::not_found());
+                }
+                let ended = EndedParty { video: self.party_video(&viewer, &row).await?.into(), ..Default::default() };
+                return ok(PreviewPartyResponse { ended: ended.into(), ..Default::default() });
+            }
             let seats = party::members(core, row.id).await?;
             let host = seats.iter().find(|seat| seat.is_host());
             // A host who is hidden from the viewer hosts no party for them.

@@ -127,7 +127,11 @@ function account(viewer = me, over: Parameters<typeof party>[0] = {}) {
   };
   let seated = false;
   const client = {
-    previewParty: async () => ({ party: party(over), host }),
+    previewParty: async () =>
+      create(
+        video.PreviewPartyResponseSchema,
+        over.ended ? { ended: { video: summary } } : { party: party(over), host },
+      ),
     getParty: async () => {
       if (!seated)
         throw new ConnectError("", Code.FailedPrecondition, {
