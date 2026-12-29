@@ -1,4 +1,5 @@
 import { plans, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { calendarKindOf, entryTitle } from "@tokuly/core/plans";
 import { ChevronRight } from "lucide-react";
 import { useOpenTargetPath } from "#/features/notifications";
@@ -28,13 +29,7 @@ export function PlanRow({ entry }: { entry: plans.CalendarEntry }) {
       <span className="min-w-0 flex-1">
         <span className="block truncate font-black">{entryTitle(entry, i18n.language)}</span>
         <span className="block text-sm font-bold text-ink-soft">
-          {start
-            ? start.toLocaleTimeString(i18n.language, {
-                timeZone,
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : t("day.allDay")}
+          {start ? formatDate(i18n.language, start, "time", timeZone) : t("day.allDay")}
         </span>
       </span>
       {entry.rsvp !== plans.Rsvp.UNSPECIFIED && <RsvpChip rsvp={entry.rsvp} className="shrink-0" />}

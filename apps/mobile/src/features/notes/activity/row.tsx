@@ -1,6 +1,6 @@
 import { feed, toMillis } from "@tokuly/api";
 import { dayLabel, kindEmoji } from "@tokuly/core/feed";
-import { groupByDay } from "@tokuly/core/format";
+import { formatDate, groupByDay } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { ChevronRight, Globe, Lock, UsersRound } from "lucide-react-native";
 import type { ReactNode } from "react";
@@ -74,7 +74,7 @@ export function ActivityRow({
           </Text>
           <View className="mt-0.5 flex-row items-center gap-1.5">
             <Text className="text-xs font-bold text-ink-faint">
-              {when.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}
+              {formatDate(i18n.language, when, "time")}
               {" · "}
               {activity.kindLabel}
             </Text>

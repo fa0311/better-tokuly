@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type common, engagement } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { journal } from "@tokuly/core/query";
 import { MessageSquareOff, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -167,7 +168,7 @@ export function CommentThread({
                   className="ml-2 text-base font-bold text-ink-soft tabular-nums"
                   data-testid="comment-count"
                 >
-                  {t("count", { count: total, formatted: total.toLocaleString(i18n.language) })}
+                  {t("count", { count: total, formatted: formatNumber(i18n.language, total) })}
                 </span>
               )}
             </Heading>

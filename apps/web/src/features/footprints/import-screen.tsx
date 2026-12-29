@@ -12,8 +12,8 @@ import {
   suggestionsOfImport,
 } from "@tokuly/core/footprints";
 import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { labelMeta, placeKeys, placeQueries } from "@tokuly/core/places";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { FileUp, MapPin, ShieldCheck } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -305,7 +305,7 @@ function ImportCard({ item }: { item: geo.Import }) {
               ? t("import.summary", {
                   cells: t("import.summaryCells", {
                     count: Number(item.newCellCount),
-                    formatted: Number(item.newCellCount).toLocaleString(),
+                    formatted: formatNumber(i18n.language, Number(item.newCellCount)),
                   }),
                   countries: t("import.summaryCountries", { count: item.newCountryCount }),
                   regions: t("import.summaryRegions", { count: item.newAdmin1Count }),
@@ -451,11 +451,8 @@ function ImportSuggestions({ importId }: { importId: string }) {
   );
 }
 
-/** A day on the account's calendar, in the language shown ("2024/03/02", "Mar 2, 2024"). */
+/** A day on the account's calendar, in the language shown ("2024年3月2日", "Mar 2, 2024"). */
 function dayOf(at: Timestamp | undefined, language: string): string {
   if (!at) return "";
-  return new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-    dateStyle: "medium",
-    timeZone: accountTimeZone(),
-  }).format(toMillis(at));
+  return formatDate(language, toMillis(at), "dateWords", accountTimeZone());
 }

@@ -1,5 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
-import { monthOf, parseDay } from "@tokuly/core/format";
+import { formatDate, monthOf, parseDay } from "@tokuly/core/format";
 import {
   type LookbackKind,
   type PastDay,
@@ -126,11 +126,7 @@ function DayName({ date }: { date: string }) {
   const { i18n } = useTranslation("lookback");
   return (
     <h2 className="mb-1.5 px-1 text-sm font-black text-ink-soft">
-      {parseDay(date)?.toLocaleDateString(i18n.language, {
-        month: "long",
-        day: "numeric",
-        weekday: "short",
-      })}
+      {formatDate(i18n.language, parseDay(date), "dayLongWeekday")}
     </h2>
   );
 }
@@ -151,7 +147,7 @@ function DayRow({ day, kind }: { day: PastDay; kind: LookbackKind | undefined })
         <span>
           <span className="block text-xl font-black">{date?.getDate()}</span>
           <span className="block text-[10px] font-black">
-            {date?.toLocaleDateString(i18n.language, { weekday: "short" })}
+            {formatDate(i18n.language, date, "weekday")}
           </span>
         </span>
       </span>

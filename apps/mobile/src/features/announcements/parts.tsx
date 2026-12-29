@@ -1,5 +1,5 @@
 import { admin, type common, type Timestamp, toMillis } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import {
@@ -69,11 +69,7 @@ export function PublishedDate({ at }: { at: Timestamp | undefined }) {
     <View className="flex-row items-center gap-1">
       <CalendarDays size={14} color={colors["ink-soft"]} />
       <Text className="text-xs font-bold text-ink-soft">
-        {new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-          year: "numeric",
-          month: "short",
-          day: "numeric",
-        }).format(new Date(millis))}
+        {formatDate(i18n.language, millis, "dateWords")}
       </Text>
     </View>
   );

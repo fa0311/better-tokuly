@@ -1,4 +1,5 @@
 import type { feed } from "@tokuly/api";
+import { formatNearDate } from "../format";
 
 /** The emoji that leads an activity, by what kind of thing happened: the longest prefix first. */
 const KIND_EMOJI: [prefix: string, emoji: string][] = [
@@ -77,10 +78,5 @@ export function dayLabel(
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (same(date, yesterday)) return words.yesterday;
-  return date.toLocaleDateString(
-    language,
-    date.getFullYear() === now.getFullYear()
-      ? { month: "long", day: "numeric", weekday: "short" }
-      : { year: "numeric", month: "long", day: "numeric", weekday: "short" },
-  );
+  return formatNearDate(language, date, "dayLongWeekday", { now });
 }

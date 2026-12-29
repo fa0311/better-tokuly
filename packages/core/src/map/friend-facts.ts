@@ -1,7 +1,6 @@
 import { geo, toMillis } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
 import type { i18n as I18n } from "i18next";
-import { compactAge, compactDuration, kmh } from "../format";
+import { compactAge, compactDuration, formatDate, kmh } from "../format";
 import { isBlurred, isMoving, pinState, stayMillis } from "./model";
 
 /** How somebody gets around, as their phone tells it. */
@@ -78,11 +77,7 @@ export function friendFacts(
   }
   if (temperatureCelsius !== undefined) say("temperature", `🌡 ${Math.round(temperatureCelsius)}°C`);
   if (timeZone && timeZone !== zone) {
-    const time = new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-      hour: "2-digit",
-      minute: "2-digit",
-      timeZone,
-    }).format(now);
+    const time = formatDate(i18n.language, now, "time", timeZone);
     say("localTime", `🕐 ${t("localTime", { time })}`);
   }
   const age = compactAge(i18n, toMillis(location.recordedAt), now);

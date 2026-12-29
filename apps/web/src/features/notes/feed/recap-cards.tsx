@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { feed } from "@tokuly/api";
 import { highlightEmoji, kindEmoji } from "@tokuly/core/feed";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { type RecapPeriod, recapStart } from "@tokuly/core/lookback";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { lightFormat } from "date-fns";
@@ -267,15 +268,16 @@ function BigNumber({
   active: boolean;
   caption?: string;
 }) {
+  const { i18n } = useTranslation();
   const shown = useCountUp(value, active);
   return (
     <p className="my-2">
       {/* The number it counts to holds the width, so that nothing around it moves meanwhile. */}
       <span className="grid text-7xl font-black leading-none tabular-nums">
         <span className="invisible [grid-area:1/1]" aria-hidden>
-          {value.toLocaleString()}
+          {formatNumber(i18n.language, value)}
         </span>
-        <span className="text-left [grid-area:1/1]">{shown.toLocaleString()}</span>
+        <span className="text-left [grid-area:1/1]">{formatNumber(i18n.language, shown)}</span>
       </span>
       {caption && <span className="mt-1 block text-lg font-black">{caption}</span>}
     </p>
@@ -339,10 +341,7 @@ function Heat({ recap }: { recap: feed.Recap }) {
           data-testid="recap-busiest"
         >
           {t("recap.busiest", {
-            date: new Date(`${busiest.date}T00:00:00`).toLocaleDateString(i18n.language, {
-              month: "long",
-              day: "numeric",
-            }),
+            date: formatDate(i18n.language, new Date(`${busiest.date}T00:00:00`), "dayLong"),
             count: busiest.count,
           })}
           <ChevronRight className="size-4 shrink-0" aria-hidden />

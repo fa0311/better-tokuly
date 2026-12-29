@@ -1,6 +1,6 @@
 import { type notes, toMillis } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { storyCover } from "@tokuly/core/stories";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { Eye, Images, Sparkles } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,25 +8,11 @@ import { Pressable, Text, View } from "react-native";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { StoryCover } from "./cover";
 
-/** A date in the language shown (the phone's own zone: a story's day is the day it was left). */
-export function formatDate(
-  date: Date,
-  language: string,
-  options: Intl.DateTimeFormatOptions,
-): string {
-  return new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), options).format(
-    date,
-  );
-}
-
 /** One kept story as a tile: its picture, whether it is still up or in a highlight, its day and its views. */
 export function ArchivedStory({ story, onPress }: { story: notes.Story; onPress(): void }) {
   const { t, i18n } = useTranslation("stories");
   const { colors } = useTheme();
-  const day = formatDate(new Date(toMillis(story.createdAt)), i18n.language, {
-    month: "short",
-    day: "numeric",
-  });
+  const day = formatDate(i18n.language, toMillis(story.createdAt), "day");
   return (
     <Pressable
       testID={`archived-story-${story.id}`}

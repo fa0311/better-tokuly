@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { plans } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { inDaysText, planKeys } from "@tokuly/core/plans";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -38,10 +38,7 @@ export function BirthdaysSection() {
     },
   });
   const dayText = (month: number, day: number) =>
-    new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-      month: "long",
-      day: "numeric",
-    }).format(new Date(2024, month - 1, day));
+    formatDate(i18n.language, new Date(2024, month - 1, day), "dayLong");
   return (
     <View testID="birthdays" className="gap-2">
       <Text className="px-1 text-base font-black text-ink">{t("birthday.title")}</Text>

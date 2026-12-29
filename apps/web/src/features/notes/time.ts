@@ -1,19 +1,9 @@
-import { noteAge as ageOf } from "@tokuly/core/notes";
+import { formatDate } from "@tokuly/core/format";
 import { useSyncExternalStore } from "react";
-import i18n from "#/lib/i18n";
-
-/** "3分前" for a week, then the date (with the year once it is not this one). */
-export const noteAge = (postedMs: number, nowMs?: number): string => ageOf(i18n, postedMs, nowMs);
 
 /** The full date and time, for tooltips and the note page. */
 export function noteDateTime(postedMs: number, language: string): string {
-  return new Date(postedMs).toLocaleString(language, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatDate(language, postedMs, "dateWordsTime");
 }
 
 const TICK_MS = 30_000;

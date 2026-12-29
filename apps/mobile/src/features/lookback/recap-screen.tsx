@@ -1,6 +1,6 @@
 import { type QueryKey, useQueryClient } from "@tanstack/react-query";
 import { footprintKeys } from "@tokuly/core/footprints";
-import { formatMonth } from "@tokuly/core/format";
+import { formatDate, formatMonth } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
 import {
   isCurrentRecap,
@@ -118,7 +118,7 @@ export function RecapScreen(asked: { p?: string; chapter?: string }) {
                   `${period.year}-${String(period.month).padStart(2, "0")}`,
                   i18n.language,
                 )
-              : new Date(period.year, 0, 1).toLocaleDateString(i18n.language, { year: "numeric" })}
+              : formatDate(i18n.language, new Date(period.year, 0, 1), "year")}
         </Text>
         <IconButton
           testID="recap-next"

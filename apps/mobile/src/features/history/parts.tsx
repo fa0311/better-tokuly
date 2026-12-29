@@ -1,4 +1,5 @@
 import type { common, geo } from "@tokuly/api";
+import { formatDate, parseDay } from "@tokuly/core/format";
 import { visitEmoji, visitName, visitTimes } from "@tokuly/core/history";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -134,11 +135,7 @@ export function VisitEmoji({ visit, order }: { visit: geo.Visit; order?: number 
 
 /** "11月22日(日)": a `YYYY-MM-DD` day in the person's language. */
 export function dayTitle(date: string, language: string, withYear = false): string {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1).toLocaleDateString(language, {
-    ...(withYear ? { year: "numeric" } : {}),
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  });
+  return (
+    formatDate(language, parseDay(date), withYear ? "dateLongWeekday" : "dayLongWeekday") ?? ""
+  );
 }

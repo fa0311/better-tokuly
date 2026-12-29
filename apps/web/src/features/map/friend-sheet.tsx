@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, geo, identity, toMillis } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
+import { deviceTimeZone } from "@tokuly/core/format";
 import {
   bumpsQuery,
   directionsQuery,
@@ -123,9 +124,7 @@ export function FriendSheet({ userId }: { userId: string }) {
   const state = location ? pinState(location, now) : null;
   const blurred = Boolean(location && isBlurred(location));
   const place = whereabouts(location);
-  const facts = location
-    ? friendFacts(i18n, location, now, Intl.DateTimeFormat().resolvedOptions().timeZone)
-    : [];
+  const facts = location ? friendFacts(i18n, location, now, deviceTimeZone()) : [];
   const status = location?.status ?? friend.status;
 
   return (

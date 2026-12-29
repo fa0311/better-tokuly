@@ -216,7 +216,6 @@ export {
 export { travelTime } from "./travel";
 export {
   activeTripsQuery,
-  arrivalClock,
   directionsQuery,
   endTrip,
   isTripTo,

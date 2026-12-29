@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { holdsEverything, readReaction, type Subject } from "@tokuly/core/engagement";
+import { formatDate } from "@tokuly/core/format";
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
@@ -231,11 +232,7 @@ function ReactedRow({ entry }: { entry: engagement.ReactedSubject }) {
         >
           {glyph}
         </span>
-        {reactedAt && (
-          <span>
-            {reactedAt.toLocaleDateString(i18n.language, { month: "short", day: "numeric" })}
-          </span>
-        )}
+        {reactedAt && <span>{formatDate(i18n.language, reactedAt, "day")}</span>}
         <span className="flex-1" />
         <button
           type="button"

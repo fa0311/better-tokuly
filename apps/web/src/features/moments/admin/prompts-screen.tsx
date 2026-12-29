@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { moments, toDate } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import { Zap } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -63,10 +63,6 @@ function Regions() {
       return queryClient.invalidateQueries({ queryKey: REGIONS_KEY });
     },
   });
-  const time = new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
   if (notRead(regions)) return <NotRead query={regions} loading={<Skeleton className="h-96" />} />;
 
@@ -95,7 +91,7 @@ function Regions() {
                 </div>
                 {sentAt ? (
                   <p className="font-bold">
-                    {t("staff.sentAt", { at: time.format(sentAt) })}
+                    {t("staff.sentAt", { at: formatDate(i18n.language, sentAt, "time") })}
                     <span className="ml-2 text-xs text-ink-soft">
                       {t(row.sentBy ? "staff.byStaff" : "staff.byPlanner")}
                     </span>

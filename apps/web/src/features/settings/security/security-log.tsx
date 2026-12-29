@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { isSuspiciousEvent, securityEventEmoji } from "@tokuly/core/session";
 import { ChevronRight } from "lucide-react";
 import { Held } from "#/components/ui/held";
@@ -36,7 +37,7 @@ function EventRow({ event }: { event: identity.SecurityEvent }) {
         <p className="text-sm leading-snug text-ink-soft">{where}</p>
         {at && (
           <time dateTime={at.toISOString()} className="text-xs font-bold text-ink-faint">
-            {at.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}
+            {formatDate(i18n.language, at, "dateTime")}
           </time>
         )}
       </div>

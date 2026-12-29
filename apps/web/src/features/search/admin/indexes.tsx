@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { search } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { isKind, kindSlug, searchKeys } from "@tokuly/core/search";
 import { RefreshCw, RotateCw } from "lucide-react";
@@ -33,7 +34,7 @@ const busy = (stats: Stats | undefined) =>
  * numbers are asked for again every couple of seconds — and only then.
  */
 export function Indexes() {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   const queryClient = useQueryClient();
   const [watchUntil, setWatchUntil] = useState(0);
   const [rebuilding, setRebuilding] = useState<search.IndexStats>();
@@ -137,8 +138,8 @@ export function Indexes() {
                   <p className="font-bold tabular-nums">
                     {t("staff.indexes.documents", {
                       count: registered,
-                      indexed: data.healthy ? indexed.toLocaleString() : "—",
-                      registered: registered.toLocaleString(),
+                      indexed: data.healthy ? formatNumber(i18n.language, indexed) : "—",
+                      registered: formatNumber(i18n.language, registered),
                     })}
                     {pending > 0 && (
                       <span className="ml-2 text-xs text-ink-soft">

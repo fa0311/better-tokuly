@@ -1,5 +1,5 @@
 import { compactCount } from "@tokuly/core/engagement";
-import { DEFAULT_TIME_ZONE, durationClock } from "@tokuly/core/format";
+import { DEFAULT_TIME_ZONE, durationClock, formatDate } from "@tokuly/core/format";
 import {
   isNewVote,
   isOver,
@@ -123,14 +123,7 @@ export function PollCard({
         return t("facts.clockLeft", { clock: durationClock(fact.seconds) });
       case "until":
         return t("facts.until", {
-          time: new Date(fact.at).toLocaleString(i18n.language, {
-            month: "numeric",
-            day: "numeric",
-            weekday: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-            timeZone: zone,
-          }),
+          time: formatDate(i18n.language, fact.at, "dayNumericWeekdayTime", zone),
         });
       default:
         return t(`facts.${fact.key}`, {

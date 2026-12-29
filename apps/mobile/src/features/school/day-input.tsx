@@ -1,5 +1,5 @@
+import { formatDate } from "@tokuly/core/format";
 import { ymd } from "@tokuly/core/plans";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -43,13 +43,7 @@ export function DayInput({
   const { date: today } = useAccountNow(60_000);
   const [picking, setPicking] = useState(false);
   const text = value
-    ? dateOf(value).toLocaleDateString(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        weekday: "short",
-        timeZone: "UTC",
-      })
+    ? formatDate(i18n.language, dateOf(value), "dateNumericWeekday", "UTC")
     : (emptyLabel ?? t("mobile:plans.choose"));
   return (
     <View

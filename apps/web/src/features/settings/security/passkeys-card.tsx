@@ -1,6 +1,7 @@
 import { browserSupportsWebAuthn, startRegistration } from "@simplewebauthn/browser";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { currentPasswordRule } from "@tokuly/core/session/rules";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
@@ -85,7 +86,7 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
   });
 
   const date = (timestamp: identity.Passkey["createdAt"]) =>
-    toDate(timestamp)?.toLocaleDateString(i18n.language, { dateStyle: "medium" });
+    formatDate(i18n.language, toDate(timestamp), "date");
   const passkeys = data?.passkeys ?? [];
 
   return (

@@ -7,6 +7,7 @@ import {
   timeoutUntilMs,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { router, Stack } from "expo-router";
 import { CalendarDays, Settings2, UsersRound } from "lucide-react-native";
 import { useState } from "react";
@@ -34,7 +35,7 @@ import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./
 import { CommunityActions, useMakeHere } from "./community-actions";
 import { itemsOf, NS, useAnnouncements, useCommunity } from "./data";
 import { MembershipButton } from "./membership";
-import { CommunityIcon, CommunityMissing } from "./parts";
+import { CommunityIcon, CommunityMissing, useWhen } from "./parts";
 import { useCommunitySubject } from "./subject";
 import { useCommunityTopic } from "./topic";
 
@@ -66,8 +67,9 @@ function Header({
   /** The channel its board shows. */
   channelId?: string;
 }) {
-  const { t, i18n } = useTranslation(NS);
+  const { t } = useTranslation(NS);
   const category = categoryOf(c.category);
+  const when = useWhen();
   const timedOut = timeoutUntilMs(c.viewer, Date.now());
   // Whoever could have chosen its pictures: only the one who did is told.
   const staff = isStaff(c);
@@ -115,12 +117,7 @@ function Header({
           timedOut > 0 ? (
             <Text className="rounded-control bg-sun/30 px-3 py-2 text-xs font-bold text-ink">
               {t("timeout.you", {
-                time: new Date(timedOut).toLocaleString(i18n.language, {
-                  month: "numeric",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                }),
+                time: when(timedOut),
               })}
             </Text>
           ) : undefined
@@ -227,8 +224,7 @@ function Inside({ community: c }: { community: community.Community }) {
 /** Its rules and facts. */
 function About({ community: c }: { community: community.Community }) {
   const { t, i18n } = useTranslation(NS);
-  const day = (at: community.Community["createdAt"]) =>
-    at ? new Date(toMillis(at)).toLocaleDateString(i18n.language) : "—";
+  const when = useWhen();
   return (
     <View testID="community-about" className="gap-4 px-4 pb-8">
       {c.rules.length > 0 && (
@@ -249,11 +245,20 @@ function About({ community: c }: { community: community.Community }) {
         />
         <Fact
           label={t("about.members")}
-          value={t("about.memberOf", { count: c.memberCount, max: c.maxMembers })}
+          value={t("about.memberOf", {
+            count: formatNumber(i18n.language, c.memberCount),
+            max: formatNumber(i18n.language, c.maxMembers),
+          })}
         />
-        <Fact label={t("about.threads")} value={String(c.threadCount)} />
-        <Fact label={t("about.created")} value={day(c.createdAt)} />
-        <Fact label={t("about.active")} value={day(c.lastActivityAt)} />
+        <Fact label={t("about.threads")} value={formatNumber(i18n.language, c.threadCount)} />
+        <Fact
+          label={t("about.created")}
+          value={c.createdAt ? formatDate(i18n.language, toMillis(c.createdAt), "date") : "—"}
+        />
+        <Fact
+          label={t("about.active")}
+          value={c.lastActivityAt ? when(toMillis(c.lastActivityAt)) : "—"}
+        />
       </View>
     </View>
   );

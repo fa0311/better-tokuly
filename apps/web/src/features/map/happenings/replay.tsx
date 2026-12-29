@@ -210,12 +210,7 @@ function ReplayBar({
   const today = accountToday(useNow(MINUTE));
   const state = useReplay();
   const note = replayNote({ state, day: listed, failed, own });
-  const day = new Date(span.from).toLocaleDateString(i18n.language, {
-    timeZone: zone,
-    month: "short",
-    day: "numeric",
-    weekday: "short",
-  });
+  const day = formatDate(i18n.language, span.from, "dayWeekday", zone);
 
   return (
     <MapStateBar

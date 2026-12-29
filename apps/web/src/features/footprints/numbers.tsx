@@ -7,6 +7,7 @@ import {
   formatPercent,
   topRegion,
 } from "@tokuly/core/footprints";
+import { formatNumber } from "@tokuly/core/format";
 import { personQuery } from "@tokuly/core/profile";
 import { unreadBecause } from "@tokuly/core/query";
 import { Gift } from "lucide-react";
@@ -124,7 +125,7 @@ function Record({ stats }: { stats: geo.GetFootprintStatsResponse }) {
           </div>
         </div>
         <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-          <Fact label={t("hero.cells")} value={total.toLocaleString()} />
+          <Fact label={t("hero.cells")} value={formatNumber(i18n.language, total)} />
           <Fact
             label={t("hero.countries", { count: stats.countryCount })}
             value={String(stats.countryCount)}

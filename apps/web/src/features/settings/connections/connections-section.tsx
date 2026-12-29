@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Music } from "lucide-react";
 import { useState } from "react";
@@ -104,9 +105,7 @@ function ProviderCard({
   });
 
   const name = t(`connections.providers.${provider}.name`);
-  const since = toDate(connection?.connectedAt)?.toLocaleDateString(i18n.language, {
-    dateStyle: "medium",
-  });
+  const since = formatDate(i18n.language, toDate(connection?.connectedAt), "date");
 
   return (
     <div className="sticker rounded-card bg-surface p-4" data-testid={`connection-${provider}`}>

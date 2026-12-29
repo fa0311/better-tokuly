@@ -1,7 +1,7 @@
 import { type common, create, media, type moments, toMillis } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { wherePath } from "@tokuly/core/map";
 import { latenessText } from "@tokuly/core/moments";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { Image } from "expo-image";
 import { type Href, router, useLocalSearchParams, useNavigation } from "expo-router";
 import { MapPin } from "lucide-react-native";
@@ -81,10 +81,7 @@ export function MomentDetailScreen() {
   }
 
   const posted = moment.postedAt
-    ? new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(toMillis(moment.postedAt)))
+    ? formatDate(i18n.language, toMillis(moment.postedAt), "dateTime")
     : undefined;
   const location = moment.where?.point;
   const photos = [

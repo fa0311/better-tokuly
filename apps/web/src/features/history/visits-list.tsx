@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { dayRange, formatDay, historyQueries } from "@tokuly/core/history";
 import { placeEmoji, placeQueries } from "@tokuly/core/places";
 import { useState } from "react";
@@ -138,12 +139,12 @@ export function VisitsList() {
                   <li key={visit.id} className="sticker rounded-card bg-surface p-4">
                     <VisitCard
                       visit={visit}
-                      dateLabel={arrived?.toLocaleDateString(i18n.language, {
-                        timeZone: accountTimeZone(),
-                        month: "short",
-                        day: "numeric",
-                        weekday: "short",
-                      })}
+                      dateLabel={formatDate(
+                        i18n.language,
+                        arrived,
+                        "dayWeekday",
+                        accountTimeZone(),
+                      )}
                     />
                     {arrived && (
                       <Link

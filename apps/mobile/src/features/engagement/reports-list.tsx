@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { engagementKeys, isDeletedAccount, subjectTypeKey } from "@tokuly/core/engagement";
+import { formatDate } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Chip } from "#/components/card";
@@ -44,8 +45,7 @@ export function ReportsList({ testID }: { testID?: string }) {
         <LoadFailed error={query.error} retry={() => void query.refetch()} />
       </View>
     );
-  const date = (value: Date) =>
-    value.toLocaleDateString(i18n.language, { year: "numeric", month: "short", day: "numeric" });
+  const date = (value: Date) => formatDate(i18n.language, value, "dateWords");
   return (
     <FlashList
       testID={testID}

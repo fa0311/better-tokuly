@@ -18,6 +18,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asAccount, boardClient, communityClient, NS } from "./data";
+import { useWhen } from "./parts";
 
 const S = community.MembershipStatus;
 const L = community.NotificationLevel;
@@ -119,6 +120,7 @@ export function MembershipButton({
   block?: boolean;
 }) {
   const { t } = useTranslation(NS);
+  const when = useWhen();
   const { colors } = useTheme();
   const { busy, run } = useWrite(c);
   const joining = useJoin(c);
@@ -155,9 +157,7 @@ export function MembershipButton({
           </Text>
         ) : null}
         <Text className="text-xs text-danger">
-          {until
-            ? t("ban.until", { time: new Date(toMillis(until)).toLocaleString() })
-            : t("ban.forever")}
+          {until ? t("ban.until", { time: when(toMillis(until)) }) : t("ban.forever")}
         </Text>
       </View>
     );

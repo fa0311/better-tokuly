@@ -9,6 +9,7 @@ import {
   MOVE_TARGET_FIELD_OF_REASON,
   remoteAccountRule,
 } from "@tokuly/core/federation/rules";
+import { formatDate } from "@tokuly/core/format";
 import { ownAccount, shownAccount } from "@tokuly/core/hosts";
 import { profileKeys } from "@tokuly/core/profile";
 import { currentPasswordRule } from "@tokuly/core/session/rules";
@@ -104,7 +105,7 @@ function Moved({
 }) {
   const { t, i18n } = useTranslation("federation");
   const [asking, setAsking] = useState(false);
-  const when = toDate(settings.movedAt)?.toLocaleDateString(i18n.language, { dateStyle: "long" });
+  const when = formatDate(i18n.language, toDate(settings.movedAt), "dateLong");
   return (
     <Section title={t("move.moved.title")}>
       <View testID="move-moved" className="gap-3 p-4">
@@ -257,7 +258,7 @@ function MoveAway({ settings }: { settings: federation.MoveSettings }) {
             className="rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink"
           >
             {t("move.out.wait", {
-              when: next.toLocaleString(i18n.language, { dateStyle: "long", timeStyle: "short" }),
+              when: formatDate(i18n.language, next, "dateTimeLong"),
             })}
           </Text>
         ) : (

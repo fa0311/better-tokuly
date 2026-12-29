@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type notes, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import {
   editChanges,
   editRequest,
@@ -200,9 +201,7 @@ export function NoteAnalyticsPanel({ noteId }: { noteId: string }) {
       <h3 className="text-sm font-black text-ink-soft">{t("stats.byHour")}</h3>
       <p className="text-sm text-ink-soft">
         {t("stats.engagementRate", {
-          rate: (data.engagementRate * 100).toLocaleString(i18n.language, {
-            maximumFractionDigits: 1,
-          }),
+          rate: formatNumber(i18n.language, data.engagementRate * 100, { decimals: 1 }),
         })}
       </p>
       {hours.length === 0 ? (

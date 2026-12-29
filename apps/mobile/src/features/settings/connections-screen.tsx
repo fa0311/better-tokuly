@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -127,9 +128,7 @@ function ProviderCard({
             <Text className="text-sm font-bold text-ink-soft">
               {t("connections.connectedAs", {
                 account: connection.accountName,
-                date: toDate(connection.connectedAt)?.toLocaleDateString(i18n.language, {
-                  dateStyle: "medium",
-                }),
+                date: formatDate(i18n.language, toDate(connection.connectedAt), "date"),
               })}
             </Text>
           )}

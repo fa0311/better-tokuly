@@ -13,6 +13,7 @@ import {
   commentLength,
   commentRefusal,
 } from "@tokuly/core/engagement/rules";
+import { formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
 import { journal } from "@tokuly/core/query";
 import { ChevronDown, ChevronUp, Clock, Heart, Pin, ThumbsDown, ThumbsUp } from "lucide-react";
@@ -344,7 +345,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                 <ThumbsUp className={cn("size-4", liked && "fill-current")} />
                 {comment.likeCount > 0n && (
                   <span className="tabular-nums">
-                    {Number(comment.likeCount).toLocaleString(i18n.language)}
+                    {formatNumber(i18n.language, Number(comment.likeCount))}
                   </span>
                 )}
               </button>

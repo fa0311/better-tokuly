@@ -2,7 +2,7 @@ import { Camera, Map as MapLibre, Marker } from "@maplibre/maplibre-react-native
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, geo, toDate, toMillis } from "@tokuly/api";
 import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
-import { compactAge, compactDuration, zonedDate } from "@tokuly/core/format";
+import { compactAge, compactDuration, formatDate, zonedDate } from "@tokuly/core/format";
 import { historyKeys } from "@tokuly/core/history";
 import { lookbackDay } from "@tokuly/core/lookback";
 import { wherePath } from "@tokuly/core/map";
@@ -225,14 +225,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                 >
                   <Text>{visit.checkIn ? "✅" : "👣"}</Text>
                   <Text numberOfLines={1} className="flex-1 font-bold text-ink">
-                    {arrived.toLocaleString(i18n.language, {
-                      timeZone: zone,
-                      month: "short",
-                      day: "numeric",
-                      weekday: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    {formatDate(i18n.language, arrived, "dayWeekdayTime", zone)}
                   </Text>
                   <Text className="text-sm text-ink-soft">
                     {visit.departedAt

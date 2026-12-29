@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { schoolQueries } from "@tokuly/core/school";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -36,11 +37,7 @@ export function Cheers({ sessionId }: { sessionId: string }) {
           </Text>
           <Text className="text-xs text-ink-faint">
             {/* The account's clock, like every other time of the school day. */}
-            {toDate(cheer.createdAt)?.toLocaleTimeString(i18n.language, {
-              hour: "numeric",
-              minute: "2-digit",
-              timeZone: zone,
-            })}
+            {formatDate(i18n.language, toDate(cheer.createdAt), "timeShort", zone)}
           </Text>
         </View>
       ))}

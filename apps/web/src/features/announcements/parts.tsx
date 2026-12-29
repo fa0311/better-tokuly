@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { admin, type common, type Timestamp, toDate } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import { CalendarDays, Megaphone, PartyPopper, Pin, Sparkles, Wrench } from "lucide-react";
 import type { ComponentType } from "react";
 import { Heading } from "#/components/ui/block";
@@ -68,11 +68,7 @@ export function PublishedDate({ at }: { at: Timestamp | undefined }) {
       className="inline-flex items-center gap-1 text-xs font-bold text-ink-soft"
     >
       <CalendarDays className="size-3.5" />
-      {new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      }).format(date)}
+      {formatDate(i18n.language, date, "dateWords")}
     </time>
   );
 }

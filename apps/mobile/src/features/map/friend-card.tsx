@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, geo, identity, type social, toMillis } from "@tokuly/api";
-import { compactAge } from "@tokuly/core/format";
+import { compactAge, deviceTimeZone } from "@tokuly/core/format";
 import {
   bumpsQuery,
   directionsQuery,
@@ -81,9 +81,7 @@ export function FriendCard({
   const state = location ? pinState(location, now) : null;
   const mutual = seeEachOther(location, ghostRuleFor(ghost, user.id, now), now);
   const distance = mutual ? distanceTo(own, location) : null;
-  const facts = location
-    ? friendFacts(i18n, location, now, Intl.DateTimeFormat().resolvedOptions().timeZone)
-    : [];
+  const facts = location ? friendFacts(i18n, location, now, deviceTimeZone()) : [];
   const status = location?.status ?? friend.status;
   const note = !location
     ? t("friend.noLocation")

@@ -1,6 +1,6 @@
 import { geo } from "@tokuly/api";
 import { flagEmoji } from "@tokuly/core/footprints";
-import { compactDuration, kmh } from "@tokuly/core/format";
+import { compactDuration, formatNumber, kmh } from "@tokuly/core/format";
 import { activityMeta } from "@tokuly/core/history";
 import { placeEmoji } from "@tokuly/core/places";
 import type { ReactNode } from "react";
@@ -135,6 +135,7 @@ export function StatsPanel({
 }
 
 function Tile({ emoji, value, label }: { emoji: string; value: number; label: string }) {
+  const { i18n } = useTranslation();
   const { colors } = useTheme();
   return (
     <View
@@ -142,7 +143,7 @@ function Tile({ emoji, value, label }: { emoji: string; value: number; label: st
       style={sticker(colors, "sm")}
     >
       <Text className="text-xl">{emoji}</Text>
-      <Text className="text-xl font-black text-ink">{value.toLocaleString()}</Text>
+      <Text className="text-xl font-black text-ink">{formatNumber(i18n.language, value)}</Text>
       <Text className="text-[11px] font-bold text-ink-faint">{label}</Text>
     </View>
   );

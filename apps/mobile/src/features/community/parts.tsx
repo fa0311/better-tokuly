@@ -1,7 +1,6 @@
 import { type common, community, toMillis } from "@tokuly/api";
 import { categoryOf, durationParts, pseudonymName, safeColor } from "@tokuly/core/community";
-import { compactAge } from "@tokuly/core/format";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { compactAge, formatNearDate, formatNumber } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { Lock, Megaphone, MessageCircle, Pin } from "lucide-react-native";
 import type { ReactNode } from "react";
@@ -10,6 +9,7 @@ import { Pressable, Text, View } from "react-native";
 import { OwnPicture } from "#/components/being-checked";
 import { UserFace, UserName } from "#/components/identity";
 import { NotRead, type notRead } from "#/components/page";
+import { useAccountTimeZone } from "#/features/history/data";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
@@ -55,9 +55,7 @@ export function useMemberCount(): (count: number) => string {
   return (count) =>
     t("memberCount", {
       count,
-      formatted: new Intl.NumberFormat(formatterLocale(i18n.language, Intl.NumberFormat)).format(
-        count,
-      ),
+      formatted: formatNumber(i18n.language, count),
     });
 }
 
@@ -262,17 +260,11 @@ export function Notice({ children, warn }: { children: string; warn?: boolean })
   );
 }
 
-/** A moment in the app's language: "12月23日(水) 18:30". */
+/** A moment on the account's clock: "12月23日(水) 18:30", with its year in another one. */
 export function useWhen(): (at: number) => string {
   const { i18n } = useTranslation(NS);
-  return (at) =>
-    new Date(at).toLocaleString(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-      month: "short",
-      day: "numeric",
-      weekday: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  const zone = useAccountTimeZone();
+  return (at) => formatNearDate(i18n.language, at, "dayWeekdayTime", { zone });
 }
 
 /** A duration in words: "30秒", "10分", "7日", "ずっと" (0). */

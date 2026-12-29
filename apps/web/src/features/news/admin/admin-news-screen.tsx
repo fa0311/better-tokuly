@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { feed } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { newsKeys } from "@tokuly/core/news";
 import { CircleAlert, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -102,7 +103,7 @@ function Sources({
   onWatch(): void;
   onAdd(): void;
 }) {
-  const { t } = useTranslation("news");
+  const { t, i18n } = useTranslation("news");
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<feed.ManagedNewsSource>();
   const [deleting, setDeleting] = useState<feed.ManagedNewsSource>();
@@ -265,7 +266,9 @@ function Sources({
               <dl className="flex flex-wrap gap-x-5 gap-y-1 pl-[3.25rem] text-xs text-ink-soft">
                 <div className="flex gap-1.5">
                   <dt className="font-bold text-ink-faint">{t("staff.sources.articles")}</dt>
-                  <dd className="font-bold tabular-nums">{source.articleCount.toLocaleString()}</dd>
+                  <dd className="font-bold tabular-nums">
+                    {formatNumber(i18n.language, source.articleCount)}
+                  </dd>
                 </div>
                 <div className="flex gap-1.5">
                   <dt className="font-bold text-ink-faint">{t("staff.sources.lastSuccess")}</dt>

@@ -1,8 +1,10 @@
 import type { feed } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import type { Ref } from "react";
 // `Text` is the drawing's own text element: nothing of React Native's is in a picture.
 import Svg, { Circle, Rect, Text } from "react-native-svg";
 import type { PictureHandle } from "#/components/picture-file";
+import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 
 const WIDTH = 1080;
@@ -141,7 +143,7 @@ export function RecapPicture({
             fontWeight="900"
             fill={INK}
           >
-            {tile.value.toLocaleString()}
+            {formatNumber(i18n.language, tile.value)}
           </Text>,
           <Text
             key={`${tile.label}:label`}

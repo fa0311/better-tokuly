@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type notes, toMillis } from "@tokuly/api";
 import { engagementKeys } from "@tokuly/core/engagement";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import {
   type Audience,
   noteAudience,
@@ -11,7 +12,6 @@ import {
   sameAudience,
   shareTargetKey,
 } from "@tokuly/core/notes";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
@@ -132,7 +132,7 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
   // Unread is quiet: `Analytics` below reads the same and says so.
   const analytics = useNoteAnalytics(note.id);
   const counters = note.counters;
-  const number = (value: bigint | number) => Number(value).toLocaleString(i18n.language);
+  const number = (value: bigint | number) => formatNumber(i18n.language, Number(value));
   /** A dash until the read a number comes from has brought it, never a nought. */
   const known = (value: bigint | number | undefined) => (value === undefined ? "–" : number(value));
   const stats: [key: string, label: string, value: bigint | number | undefined][] = [
@@ -209,19 +209,12 @@ function Analytics({ noteId }: { noteId: string }) {
   const data = query.data;
   const hours = data.impressionsByHour;
   const highest = Math.max(1, ...hours.map((hour) => Number(hour.count)));
-  const time = new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-  });
   return (
     <View testID="note-analytics" className="gap-1">
       <Text className="text-sm font-black text-ink-soft">{t("stats.byHour")}</Text>
       <Text className="text-sm text-ink-soft">
         {t("stats.engagementRate", {
-          rate: (data.engagementRate * 100).toLocaleString(i18n.language, {
-            maximumFractionDigits: 1,
-          }),
+          rate: formatNumber(i18n.language, data.engagementRate * 100, { decimals: 1 }),
         })}
       </Text>
       {hours.length === 0 ? (
@@ -231,7 +224,10 @@ function Analytics({ noteId }: { noteId: string }) {
           accessible
           accessibilityRole="image"
           accessibilityLabel={`${t("stats.byHour")}: ${hours
-            .map((hour) => `${time.format(new Date(toMillis(hour.hour)))} ${hour.count}`)
+            .map(
+              (hour) =>
+                `${formatDate(i18n.language, toMillis(hour.hour), "dayHour")} ${hour.count}`,
+            )
             .join(", ")}`}
           className="mt-1 h-24 flex-row items-end gap-0.5"
         >

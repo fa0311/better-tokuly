@@ -1,10 +1,10 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { dayLines, inDaysText } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { STARTED_DAY_FIELD_OF_REASON, startedDayRule } from "@tokuly/core/plans/rules";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -123,10 +123,7 @@ function Birthdays() {
     },
   });
   const dayText = (month: number, day: number) =>
-    new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-      month: "long",
-      day: "numeric",
-    }).format(new Date(2024, month - 1, day));
+    formatDate(i18n.language, new Date(2024, month - 1, day), "dayLong");
 
   return (
     <section>

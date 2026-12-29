@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { school, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { phaseKey, refreshSchool, schoolKeys, studyTime, timerText } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { SCHOOL_MEMO_MAX, schoolMemoRule } from "@tokuly/core/school/rules";
@@ -421,11 +422,7 @@ export function CheersDialog({ sessionId, onClose }: { sessionId: string; onClos
               </span>
               <span className="text-xs text-ink-faint">
                 {/* The account's clock, like every other time of the school day. */}
-                {toDate(cheer.createdAt)?.toLocaleTimeString(i18n.language, {
-                  hour: "numeric",
-                  minute: "2-digit",
-                  timeZone: zone,
-                })}
+                {formatDate(i18n.language, toDate(cheer.createdAt), "timeShort", zone)}
               </span>
             </li>
           ))}

@@ -1,4 +1,5 @@
 import { type common, plans } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { rsvpKey } from "@tokuly/core/plans";
 import { type ReactNode, useEffect, useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
@@ -80,11 +81,7 @@ export function PlanEmoji({
   const { i18n } = useTranslation("plans");
   const [year, month, date] = day?.split("-").map(Number) ?? [];
   const monthName =
-    year && month
-      ? new Intl.DateTimeFormat(i18n.language, { month: "short", timeZone: "UTC" }).format(
-          Date.UTC(year, month - 1, 1),
-        )
-      : "";
+    year && month ? formatDate(i18n.language, Date.UTC(year, month - 1, 1), "month", "UTC") : "";
   return (
     <span
       className={cn(

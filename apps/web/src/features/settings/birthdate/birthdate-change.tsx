@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, maxLength, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { birthdateEffects, moderatedAges } from "@tokuly/core/session";
 import {
   BIRTHDATE_CHANGE_FIELD_OF_REASON,
@@ -28,8 +29,7 @@ export const useBirthdate = () => useQuery(birthdateQuery(accountClient));
 /** A day (`YYYY-MM-DD`), in words. */
 function useDay(): (day: string) => string {
   const { i18n } = useTranslation("settings");
-  return (day) =>
-    new Date(`${day}T00:00:00`).toLocaleDateString(i18n.language, { dateStyle: "long" });
+  return (day) => formatDate(i18n.language, new Date(`${day}T00:00:00`), "dateLong");
 }
 
 /**
@@ -105,9 +105,7 @@ function ChangeForm({ me, state }: { me: identity.Me; state: identity.BirthdateS
       {state.nextRequestAt && (
         <p className="mb-4 text-sm leading-relaxed" data-testid="birthdate-later">
           {t("birthdate.change.laterBody", {
-            date: toDate(state.nextRequestAt)?.toLocaleDateString(i18n.language, {
-              dateStyle: "long",
-            }),
+            date: formatDate(i18n.language, toDate(state.nextRequestAt), "dateLong"),
           })}
         </p>
       )}

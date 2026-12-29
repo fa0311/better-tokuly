@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
+import { byteSize } from "@tokuly/core/format/bytes";
 import { ownAccount } from "@tokuly/core/hosts";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { Download, PackageOpen, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -45,8 +46,7 @@ export function ExportCard({ me }: { me: identity.Me }) {
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
 
-  const when = (date: Date | undefined) =>
-    date?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }) ?? "";
+  const when = (date: Date | undefined) => formatDate(i18n.language, date, "dateTime") ?? "";
 
   return (
     <Group title={t("data.export.title")} lead={t("data.export.lead")}>
@@ -81,7 +81,7 @@ export function ExportCard({ me }: { me: identity.Me }) {
                 icon={<Download className="size-4" />}
                 onClick={() => window.open(current.downloadUrl, "_blank", "noopener")}
               >
-                {t("data.export.download", { size: fileSize(current.sizeBytes, i18n.language) })}
+                {t("data.export.download", { size: byteSize(current.sizeBytes, i18n.language) })}
               </Button>
             )
           }
@@ -117,14 +117,4 @@ export function ExportCard({ me }: { me: identity.Me }) {
       </Button>
     </Group>
   );
-}
-
-function fileSize(bytes: bigint, locale: string): string {
-  const kilobytes = Number(bytes) / 1000;
-  const [value, unit] = kilobytes < 1000 ? [kilobytes, "kilobyte"] : [kilobytes / 1000, "megabyte"];
-  return new Intl.NumberFormat(formatterLocale(locale, Intl.NumberFormat), {
-    style: "unit",
-    unit,
-    maximumFractionDigits: 1,
-  }).format(value);
 }

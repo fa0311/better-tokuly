@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { Music, Pencil } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
@@ -337,7 +338,7 @@ function Ties({
   return (
     <div className="mt-4 flex flex-col gap-1 text-sm font-bold text-ink-soft">
       {isFriend && friendsSince && (
-        <p>🤝 {t("friendsSince", { date: friendsSince.toLocaleDateString(language) })}</p>
+        <p>🤝 {t("friendsSince", { date: formatDate(language, friendsSince, "dateNumeric") })}</p>
       )}
       {profile.bestFriend && <p>💜 {t("bestFriend")}</p>}
       {mutual && (

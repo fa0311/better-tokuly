@@ -1,5 +1,6 @@
 import type { community } from "@tokuly/api";
 import { VISIBILITY_KEYS } from "@tokuly/core/community";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
@@ -39,7 +40,7 @@ export function Rules({ community: c }: { community: community.Community }) {
 
 /** Who runs it, since when, and how one gets in. */
 export function Facts({ community: c }: { community: community.Community }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const when = useWhen();
   return (
     <section className="rounded-card bg-surface p-4">
@@ -69,22 +70,20 @@ export function Facts({ community: c }: { community: community.Community }) {
           <dt className="w-20 shrink-0 text-ink-soft">{t("about.members")}</dt>
           <dd className="font-bold">
             {t("about.memberOf", {
-              count: c.memberCount.toLocaleString(),
-              max: c.maxMembers.toLocaleString(),
+              count: formatNumber(i18n.language, c.memberCount),
+              max: formatNumber(i18n.language, c.maxMembers),
             })}
           </dd>
         </div>
         <div className="flex gap-2">
           <dt className="w-20 shrink-0 text-ink-soft">{t("about.threads")}</dt>
-          <dd className="font-bold">{c.threadCount.toLocaleString()}</dd>
+          <dd className="font-bold">{formatNumber(i18n.language, c.threadCount)}</dd>
         </div>
         {c.createdAt && (
           <div className="flex gap-2">
             <dt className="w-20 shrink-0 text-ink-soft">{t("about.created")}</dt>
             <dd className="font-bold">
-              {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
-                new Date(Number(c.createdAt.seconds) * 1000),
-              )}
+              {formatDate(i18n.language, Number(c.createdAt.seconds) * 1000, "date")}
             </dd>
           </div>
         )}
