@@ -76,6 +76,7 @@ export function useSlotActions(slots: readonly Slot[], runs: ActionRuns): SheetA
         icon: <Icon size={20} color={destructive ? colors.danger : colors.ink} />,
         destructive,
         refused,
+        checked: slot.on,
         onPress: () => {
           if (refused) explain(refused);
           else if (slot.path) openHref(hrefOf(slot.path));

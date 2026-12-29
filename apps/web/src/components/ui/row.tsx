@@ -67,6 +67,8 @@ export interface RowProps {
   link?: LinkProps;
   /** A page outside Tokuly, or one that takes a document load. */
   href?: string;
+  /** With `href`: an address a person wrote. It opens in a tab of its own and is vouched for by nobody. */
+  written?: boolean;
   /** What it does, when it opens no page; with `link`, what runs before the page opens. */
   onClick?(): void;
   disabled?: boolean;
@@ -104,6 +106,7 @@ export function Row({
   trailing,
   link,
   href,
+  written,
   onClick,
   disabled,
   danger,
@@ -175,7 +178,12 @@ export function Row({
       {body}
     </Link>
   ) : href !== undefined ? (
-    <a {...own} href={href} onClick={onClick}>
+    <a
+      {...own}
+      href={href}
+      onClick={onClick}
+      {...(written && { target: "_blank", rel: "noopener noreferrer nofollow ugc" })}
+    >
       {body}
     </a>
   ) : onClick ? (

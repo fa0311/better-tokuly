@@ -14,7 +14,7 @@ export interface SheetAction {
   /** An icon before the label, as in the web's `Menu`. */
   icon?: ReactNode;
   disabled?: boolean;
-  /** The choice in force now, among choices of which one holds. */
+  /** The choice in force now among several, or a switch that is on. */
   checked?: boolean;
   /** Why it is refused right now: it is dimmed and can still be pressed, to be told (`onPress`). */
   refused?: string;

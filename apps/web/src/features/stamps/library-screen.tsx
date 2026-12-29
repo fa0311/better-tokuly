@@ -20,6 +20,7 @@ import { LIBRARY_TABS, type LibraryTab } from "@tokuly/core/stamps/tabs";
 import { GripVertical, MoreHorizontal, Smile, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -29,6 +30,7 @@ import { Menu } from "#/components/ui/menu";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { Sortable } from "#/components/ui/sortable";
 import { Tabs } from "#/components/ui/tabs";
@@ -530,37 +532,34 @@ function UsageLog({ onOpen }: { onOpen: OpenStamp }) {
       <div className="flex flex-col gap-4">
         {days.map((day) => (
           <section key={day.label}>
-            <h2 className="px-2 pb-1 text-sm font-black text-ink-soft">{day.label}</h2>
+            <Heading level={4} className="px-2 pb-1">
+              {day.label}
+            </Heading>
             <ul className="sticker-sm grid rounded-2xl bg-surface p-1 md:grid-cols-2">
               {day.entries.map((entry) => {
                 const ref = entry.stamp?.stampRef;
                 if (!ref) return null;
                 return (
                   <li key={entry.id}>
-                    <button
-                      type="button"
+                    <Row
                       onClick={() => onOpen(ref.id)}
-                      className="flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-surface-2"
-                    >
-                      <StampImage stamp={ref} image={entry.stamp?.image} size={48} play="never" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-bold">
-                          {ref.name || t("stamp.unnamed")}
-                        </span>
-                        <span className="block text-xs text-ink-soft">
-                          {t("library.sentTo", { where: t(contextKey(entry.context)) })}
-                        </span>
-                      </span>
-                      <time
-                        className="shrink-0 text-xs font-bold text-ink-faint tabular-nums"
-                        dateTime={toDate(entry.sentAt)?.toISOString()}
-                      >
-                        {toDate(entry.sentAt)?.toLocaleTimeString(i18n.language, {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </time>
-                    </button>
+                      leading={
+                        <StampImage stamp={ref} image={entry.stamp?.image} size={48} play="never" />
+                      }
+                      title={ref.name || t("stamp.unnamed")}
+                      note={t("library.sentTo", { where: t(contextKey(entry.context)) })}
+                      trailing={
+                        <time
+                          className="shrink-0 text-xs font-bold text-ink-faint tabular-nums"
+                          dateTime={toDate(entry.sentAt)?.toISOString()}
+                        >
+                          {toDate(entry.sentAt)?.toLocaleTimeString(i18n.language, {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </time>
+                      }
+                    />
                   </li>
                 );
               })}

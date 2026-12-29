@@ -5,6 +5,7 @@ import { footprintMoments, LANDED_GLYPHS } from "@tokuly/core/footprints/live";
 import { footprintsOf, footprintsPath } from "@tokuly/core/map";
 import { useGlobalSearchParams, usePathname } from "expo-router";
 import { useEffect, useRef } from "react";
+import { personBusy } from "#/components/person-busy";
 import { openHref } from "#/features/navigation/tabs-under";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
@@ -26,6 +27,7 @@ export default function FootprintsBackground() {
   useEffect(() => {
     const moments = footprintMoments({
       i18n,
+      busy: personBusy,
       refresh: () => void queryClient.invalidateQueries({ queryKey: footprintKeys.all }),
       say: (line, values) => {
         if (line === "live.newRegion") celebrate(LANDED_GLYPHS);

@@ -1,4 +1,4 @@
-//! Channels (チャンネル): topic timelines anyone can post into, with an
+//! Channels (トピック): topic timelines anyone can post into, with an
 //! owner, moderators, followers and pinned notes.
 //!
 //! The first part is what the rest of the crate needs from channels:
@@ -291,8 +291,8 @@ enum BannerChange {
 fn removed_notification(actor_id: Uuid, channel: &ChannelRow, note: &NoteRow) -> NotificationRequest {
     let name = &channel.name;
     let title = Localized::new(
-        format!("ノートがチャンネル「{name}」から外されたよ"),
-        format!("Your note was taken out of the channel “{name}”"),
+        format!("ノートがトピック「{name}」から外されたよ"),
+        format!("Your note was taken out of the topic “{name}”"),
     );
     let body = if note.text.is_empty() && !note.content_warning {
         Localized::new("ノートはプロフィールに残っているよ", "It is still on your profile")
@@ -315,8 +315,8 @@ fn moderator_notification(
     let who = copy::display_name(actor);
     let name = &channel.name;
     let title = Localized::new(
-        format!("{who}さんがチャンネル「{name}」のモデレーターにしてくれたよ！"),
-        format!("{who} made you a moderator of the channel “{name}”"),
+        format!("{who}さんがトピック「{name}」のモデレーターにしてくれたよ！"),
+        format!("{who} made you a moderator of the topic “{name}”"),
     );
     let body = Localized::new("ピン留めやノートの整理を手伝ってね！", "Help pin and tidy up its notes!");
     NotificationRequest::new(recipient, "notes.channel_moderator", title, body, channel_path(channel.id))

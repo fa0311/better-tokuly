@@ -1,12 +1,11 @@
 import { FlashList } from "@shopify/flash-list";
 import { toDate, wallet } from "@tokuly/api";
 import { formatMoney } from "@tokuly/core/wallet";
-import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadMore, loadMore } from "#/components/load-more";
-import { NotRead, notRead } from "#/components/page";
+import { NotRead, notRead, Row } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useTheme } from "#/lib/theme";
 import { usePurchases } from "./data";
@@ -43,40 +42,34 @@ export function PurchasesScreen() {
         testID="wallet-purchases-list"
         data={list.purchases}
         keyExtractor={(purchase) => purchase.id}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 48 }}
+        contentContainerStyle={{ paddingBottom: 48 }}
         onEndReached={() => loadMore(list)}
-        renderItem={({ item: purchase, index }) => {
+        renderItem={({ item: purchase }) => {
           const pending = purchase.status === wallet.PurchaseStatus.PENDING;
           const done = purchase.status === wallet.PurchaseStatus.COMPLETED;
           return (
-            <Pressable
+            <Row
               testID={`wallet-purchase-${purchase.id}`}
-              accessibilityRole="button"
-              onPress={() => router.push(`/wallet/purchases/${purchase.id}`)}
-              className={`min-h-16 flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3 active:bg-surface-2 ${
-                index === 0 ? "rounded-t-card" : ""
-              } ${index === list.purchases.length - 1 ? "rounded-b-card" : ""}`}
-            >
-              <View className="flex-1 gap-0.5">
-                <Text className="font-bold text-ink">
-                  {coinText(purchase.coins + purchase.bonusCoins)}
+              link={`/wallet/purchases/${purchase.id}`}
+              title={coinText(purchase.coins + purchase.bonusCoins)}
+              note={`${formatMoney(purchase.priceMinor, purchase.currency, i18n.language)} · ${toDate(purchase.createdAt)?.toLocaleDateString(i18n.language)}`}
+              trailing={
+                <Text
+                  testID={`wallet-purchase-${statusKey(purchase.status).split(".").pop()}`}
+                  className="overflow-hidden rounded-full px-2.5 py-1 text-xs font-black"
+                  style={{
+                    backgroundColor: done
+                      ? colors.lime
+                      : pending
+                        ? colors.sun
+                        : colors["surface-2"],
+                    color: done || pending ? "#17122b" : colors["ink-soft"],
+                  }}
+                >
+                  {t(`wallet:${statusKey(purchase.status)}`)}
                 </Text>
-                <Text className="text-sm text-ink-soft">
-                  {formatMoney(purchase.priceMinor, purchase.currency, i18n.language)} ·{" "}
-                  {toDate(purchase.createdAt)?.toLocaleDateString(i18n.language)}
-                </Text>
-              </View>
-              <Text
-                testID={`wallet-purchase-${statusKey(purchase.status).split(".").pop()}`}
-                className="overflow-hidden rounded-full px-2.5 py-1 text-xs font-black"
-                style={{
-                  backgroundColor: done ? colors.lime : pending ? colors.sun : colors["surface-2"],
-                  color: done || pending ? "#17122b" : colors["ink-soft"],
-                }}
-              >
-                {t(`wallet:${statusKey(purchase.status)}`)}
-              </Text>
-            </Pressable>
+              }
+            />
           );
         }}
         ListEmptyComponent={

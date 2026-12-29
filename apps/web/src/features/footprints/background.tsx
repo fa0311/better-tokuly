@@ -4,6 +4,7 @@ import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
 import { footprintMoments, LANDED_GLYPHS } from "@tokuly/core/footprints/live";
 import { footprintsOf } from "@tokuly/core/map";
 import { useEffect } from "react";
+import { personBusy } from "#/lib/page-held";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -23,6 +24,7 @@ export default function FootprintsBackground() {
   useEffect(() => {
     const moments = footprintMoments({
       i18n,
+      busy: personBusy,
       refresh: () => void queryClient.invalidateQueries({ queryKey: footprintKeys.all }),
       say: (line, values) => {
         if (line === "live.newRegion") celebrate(LANDED_GLYPHS);

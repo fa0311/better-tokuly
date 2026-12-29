@@ -22,6 +22,8 @@ export interface MenuAction {
   /** Destructive actions are shown in the danger colour. */
   danger?: boolean;
   disabled?: boolean;
+  /** It is a switch, and on. */
+  checked?: boolean;
   /** Why it is refused right now: it is dimmed and can still be pressed, to be told (`onSelect`). */
   refused?: string;
   onSelect(): void;
@@ -52,6 +54,10 @@ interface QuickChoices {
   items: { key: string; label: string; content: ReactNode; onSelect(): void }[];
 }
 
+/** What a screen reader hears of an action that is a switch. */
+const switchOf = ({ checked }: MenuAction) =>
+  checked === undefined ? {} : { role: "menuitemcheckbox", "aria-checked": checked };
+
 /** The entries of an anchored menu (`ContextMenu.Item` is the same part as `Menu.Item`). */
 function MenuItems({ actions }: { actions: MenuAction[] }) {
   const keys = menuActionKeys(actions);
@@ -60,6 +66,7 @@ function MenuItems({ actions }: { actions: MenuAction[] }) {
       key={keys[index]}
       disabled={action.disabled}
       aria-description={action.refused}
+      {...switchOf(action)}
       onClick={action.onSelect}
       className={cn(
         "flex cursor-default select-none items-center gap-2.5 rounded-xl px-3 py-2.5 text-[15px] font-bold outline-none",
@@ -72,6 +79,7 @@ function MenuItems({ actions }: { actions: MenuAction[] }) {
         <span className="grid size-5 place-items-center [&>svg]:size-5">{action.icon}</span>
       )}
       {action.label}
+      {action.checked && <Check className="ms-auto size-5 text-brand" aria-hidden />}
     </BaseMenu.Item>
   ));
 }
@@ -128,6 +136,7 @@ function MenuSheet({
           role="menuitem"
           disabled={action.disabled}
           aria-description={action.refused}
+          {...switchOf(action)}
           onClick={choose(action.onSelect)}
           className={cn(
             sheetChoiceClass,
@@ -141,6 +150,7 @@ function MenuSheet({
             </span>
           )}
           <span className="min-w-0 flex-1">{action.label}</span>
+          {action.checked && <Check className="size-5 shrink-0 text-brand" aria-hidden />}
         </button>
       ))}
     </ChoiceSheet>

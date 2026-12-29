@@ -19,6 +19,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { BeingChecked } from "#/components/being-checked";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
+import { Block, Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FormError, showRefusal, useAppForm } from "#/components/ui/form";
@@ -48,7 +49,7 @@ import { VideoAnalytics } from "./analytics";
 import { AudienceFields } from "./audience-fields";
 import { DetailsForm } from "./details-form";
 import { ReplaceFile } from "./replace-file";
-import { FormSection, ProcessingProgress, VideoStateChips } from "./shared";
+import { ProcessingProgress, VideoStateChips } from "./shared";
 import { SubtitlesTab } from "./subtitles";
 import { ThumbnailField } from "./thumbnail-field";
 import { useProcessing } from "./use-processing";
@@ -209,13 +210,23 @@ function Editor({
           ) : (
             <ProcessingCard item={item} asset={asset} />
           )}
-          <FormSection title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
+          <Block
+            card
+            className="gap-4"
+            title={t("studio.thumbnail.title")}
+            lead={t("studio.thumbnail.lead")}
+          >
             <ThumbnailField video={item} videoKey={videoKey} readAgain={readAgain} />
-          </FormSection>
+          </Block>
           {item.studio?.replaceable && (
-            <FormSection title={t("studio.replace.title")} lead={t("studio.replace.lead")}>
+            <Block
+              card
+              className="gap-4"
+              title={t("studio.replace.title")}
+              lead={t("studio.replace.lead")}
+            >
               <ReplaceFile item={item} onStored={store} />
-            </FormSection>
+            </Block>
           )}
         </aside>
 
@@ -302,14 +313,16 @@ function ProcessingCard({
         {failed ? "😢" : "⏳"}
       </p>
       {failed ? (
-        <>
-          <h2 className="mt-1 font-black">{t("studio.processing.failedTitle")}</h2>
-          <p className="mt-0.5 text-sm leading-relaxed text-ink-soft">
-            {t(`studio.processing.reasons.${item.studio?.processingError || "PROCESSING_FAILED"}`, {
-              defaultValue: t("studio.processing.reasons.PROCESSING_FAILED"),
-            })}
-          </p>
-        </>
+        <Heading
+          level={3}
+          className="mt-1"
+          lead={t(
+            `studio.processing.reasons.${item.studio?.processingError || "PROCESSING_FAILED"}`,
+            { defaultValue: t("studio.processing.reasons.PROCESSING_FAILED") },
+          )}
+        >
+          {t("studio.processing.failedTitle")}
+        </Heading>
       ) : (
         <div className="mt-1">
           <ProcessingProgress

@@ -4,14 +4,16 @@ import type { stamp } from "@tokuly/api";
 import { type Section, stampQueries } from "@tokuly/core/stamps";
 import { BadgeCheck, ChevronRight, LibraryBig, Palette } from "lucide-react";
 import { type ComponentType, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { BalancePill } from "#/features/wallet";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { storeClient } from "./api";
-import { PackCard, PackRow, SectionHeading, TagPill } from "./parts";
+import { PackCard, PackRow, TagPill } from "./parts";
 
 /** The stamp store's front page: search, shortcuts, and the featured, popular and new shelves. */
 export function StoreScreen() {
@@ -69,22 +71,18 @@ export function StoreScreen() {
             <Shelf title={t("store.featured")} section="featured" packs={data.featured} />
             <Ranking packs={data.popular} />
             <Shelf title={t("store.new")} section="new" packs={data.newest} />
-            <Link
-              to="/stamps/browse"
-              search={{ section: "official" }}
-              className="pressable sticker flex items-center gap-3 rounded-card bg-brand-soft p-4"
-            >
-              <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-brand text-on-brand">
-                <BadgeCheck className="size-6" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-black">{t("store.official")}</span>
-                <span className="block truncate text-sm text-ink-soft">
-                  {t("store.officialHint")}
+            <Row
+              card
+              link={{ to: "/stamps/browse", search: { section: "official" } }}
+              className="bg-brand-soft"
+              leading={
+                <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-brand text-on-brand">
+                  <BadgeCheck className="size-6" />
                 </span>
-              </span>
-              <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-            </Link>
+              }
+              title={t("store.official")}
+              note={t("store.officialHint")}
+            />
           </>
         )}
       </div>
@@ -153,7 +151,9 @@ function Shelf({
   if (packs.length === 0) return null;
   return (
     <section aria-label={title}>
-      <SectionHeading title={title} action={<MoreLink section={section} />} />
+      <Heading className="px-1 pb-2" action={<MoreLink section={section} />}>
+        {title}
+      </Heading>
       <div className="scrollbar-none -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pt-1 pb-2 md:mx-0 md:grid md:grid-cols-4 md:overflow-visible md:px-0 lg:grid-cols-6">
         {packs.map((pack) => (
           <PackCard key={pack.id} pack={pack} className="w-36 shrink-0 snap-start md:w-auto" />
@@ -169,7 +169,9 @@ function Ranking({ packs }: { packs: stamp.PackSummary[] }) {
   if (packs.length === 0) return null;
   return (
     <section aria-label={t("store.popular")}>
-      <SectionHeading title={t("store.popular")} action={<MoreLink section="popular" />} />
+      <Heading className="px-1 pb-2" action={<MoreLink section="popular" />}>
+        {t("store.popular")}
+      </Heading>
       <div className="sticker grid grid-cols-1 rounded-card bg-surface p-2 md:grid-cols-2 lg:grid-cols-3">
         {packs.slice(0, 9).map((pack, index) => (
           <PackRow key={pack.id} pack={pack} rank={index + 1} />

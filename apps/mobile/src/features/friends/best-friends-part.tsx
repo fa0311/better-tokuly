@@ -23,6 +23,7 @@ export function BestFriendsPart() {
         <View testID="best-friends" className="overflow-hidden rounded-card bg-surface">
           {best.data.map((friend) => (
             <UserRow key={friend.user?.id} user={friend.user} nickname={friend.nickname}>
+              {friend.favorite && <Text>⭐</Text>}
               {friend.user && <FriendRowActions friend={friend} user={friend.user} />}
             </UserRow>
           ))}

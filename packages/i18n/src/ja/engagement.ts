@@ -168,7 +168,7 @@ export default {
     short: "ショート",
     live: "ライブ",
     clip: "クリップ",
-    playlist: "プレイリスト",
+    playlist: "再生リスト",
     comment: "コメント",
     stampPack: "スタンプパック",
     stamp: "スタンプ",

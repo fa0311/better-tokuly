@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts } from "#/components/ui/facts";
 import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -29,7 +30,7 @@ import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
 import { BalancePill } from "./balance-pill";
-import { Fact, LinkButton } from "./parts";
+import { LinkButton } from "./parts";
 import { DEVELOPMENT_PROVIDER, DevelopmentNote, PurchaseProgress, providerName } from "./purchase";
 import { SpendingLimitBanner, useSpendingLimit } from "./spending-limit";
 
@@ -311,7 +312,7 @@ function PurchaseDialog({
         </>
       }
     >
-      <dl className="divide-y-2 divide-line">
+      <Facts>
         <Fact label={t("shop.dialog.coins")}>
           <Coins amount={pkg.coins} />
         </Fact>
@@ -331,7 +332,7 @@ function PurchaseDialog({
           {development && <span className="ml-2">{t("shop.dialog.free")}</span>}
         </Fact>
         <Fact label={t("shop.dialog.provider")}>{providerName(provider, t)}</Fact>
-      </dl>
+      </Facts>
       {development && <DevelopmentNote className="mt-3" />}
       <div className="mt-3">
         <FormError

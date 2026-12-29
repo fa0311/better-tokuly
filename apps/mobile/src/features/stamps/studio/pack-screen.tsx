@@ -15,6 +15,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
@@ -128,9 +129,7 @@ function PackPage({ pack, summary, openAs }: PackProps) {
       <Listing pack={pack} summary={summary} openAs={openAs} />
       <Stamps pack={pack} summary={summary} openAs={openAs} />
       <View className="gap-3">
-        <Text accessibilityRole="header" className="px-1 text-lg font-black text-ink">
-          {t("stats.title")}
-        </Text>
+        <Heading>{t("stats.title")}</Heading>
         {summary.publishedAt || summary.installCount > 0n ? (
           <PackStats packId={summary.id} paid={summary.price > 0} />
         ) : (
@@ -446,9 +445,7 @@ function Stamps({ pack, summary, openAs }: PackProps) {
   return (
     <View className="gap-3">
       <View className="flex-row items-baseline gap-2 px-1">
-        <Text accessibilityRole="header" className="text-lg font-black text-ink">
-          {t("pack.stamps")}
-        </Text>
+        <Heading inLine="shrinks">{t("pack.stamps")}</Heading>
         <Text testID="studio-stamp-count" className="text-sm font-bold text-ink-soft">
           {summary.stampCount} / {max}
         </Text>

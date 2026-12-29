@@ -10,6 +10,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
@@ -153,10 +154,11 @@ function Welcome() {
   return (
     <View className="flex-1 items-center gap-4 bg-bg px-6 pt-10" testID="studio-welcome">
       <Text className="text-6xl">🎬</Text>
-      <Text className="text-center text-2xl font-black text-ink">{t("studio.welcome.title")}</Text>
-      <Text className="text-center text-sm leading-5 text-ink-soft">
-        {t("studio.welcome.lead")}
-      </Text>
+      <View className="w-full">
+        <Heading level={1} centered lead={t("studio.welcome.lead")}>
+          {t("studio.welcome.title")}
+        </Heading>
+      </View>
       <View className="w-full gap-3">
         {steps.map((key, index) => (
           <View key={key} className="flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3">
@@ -263,7 +265,9 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
         ListHeaderComponent={
           <View className="gap-4 pt-4">
             {header}
-            <Text className="px-4 text-xl font-black text-ink">{t("studio.videos.title")}</Text>
+            <View className="px-4">
+              <Heading>{t("studio.videos.title")}</Heading>
+            </View>
             <View className="px-4">
               <ChoiceChips<StudioFilter>
                 label={t("common:choose.show")}

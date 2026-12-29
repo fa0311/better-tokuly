@@ -22,7 +22,9 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
+import { Notice } from "#/components/notice";
 import { EmptyState, NotRead, notRead, Section } from "#/components/page";
+import { Row } from "#/components/row";
 import { toast } from "#/components/toast";
 import { useEmojiText } from "#/features/emoji/emoji-text";
 import { useClip } from "#/features/live/clips";
@@ -221,37 +223,32 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="short-composer">
       <KeyboardAwareScrollView contentContainerClassName="gap-4 px-4 pt-4 pb-12">
         {search.remix && remixOf.data && (
-          <View
-            testID="short-remix-banner"
-            className="flex-row items-center gap-2 rounded-card bg-brand-soft px-4 py-3"
-          >
-            <Shuffle color={colors.ink} size={20} />
-            <Text className="flex-1 font-bold text-ink">
-              {t(search.kind === "duet" ? "create.duetOf" : "create.remixOf", {
-                name: nameOf({ channel: remixOf.data.channel }),
-              })}
-            </Text>
-          </View>
+          <Notice tone="good" icon={Shuffle} testID="short-remix-banner">
+            {t(search.kind === "duet" ? "create.duetOf" : "create.remixOf", {
+              name: nameOf({ channel: remixOf.data.channel }),
+            })}
+          </Notice>
         )}
         {source ? (
-          <View className="flex-row items-center gap-3 rounded-card bg-surface p-3">
-            <Text className="text-3xl">{source.kind === "clip" ? "✂️" : "🎬"}</Text>
-            <View className="flex-1">
-              <Text testID="short-video" className="font-bold text-ink" numberOfLines={1}>
+          <Row
+            card
+            testID="short-video"
+            leading={<Text className="text-3xl">{source.kind === "clip" ? "✂️" : "🎬"}</Text>}
+            title={
+              <Text numberOfLines={1} className="shrink text-base font-bold text-ink">
                 {source.kind === "clip"
-                  ? emojiText(t("create.clipSource", { title: source.clip.title }), 15)
+                  ? emojiText(t("create.clipSource", { title: source.clip.title }), 16)
                   : source.file.duration
                     ? clock(source.file.duration)
                     : source.file.name}
               </Text>
-              {source.kind === "clip" && (
-                <Text className="text-sm text-ink-soft">{clock(source.clip.durationSeconds)}</Text>
-              )}
-            </View>
+            }
+            note={source.kind === "clip" && clock(source.clip.durationSeconds)}
+          >
             <Button size="sm" variant="ghost" onPress={() => take(null)}>
               {t("create.remove")}
             </Button>
-          </View>
+          </Row>
         ) : (
           <View className="gap-3">
             <Text className="text-sm text-ink-soft">

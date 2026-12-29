@@ -12,12 +12,13 @@ import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Fact, Facts } from "#/components/ui/facts";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { earningsClient } from "./api";
-import { Fact, LinkButton } from "./parts";
+import { LinkButton } from "./parts";
 import { PayoutAmount, PayoutStatusChip, useCancelPayout } from "./payouts";
 
 /** One payout request from start to finish (where the "payout approved / rejected / paid" notifications lead). */
@@ -84,7 +85,7 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
           </Card>
 
           <Card className="py-2">
-            <dl className="divide-y-2 divide-line">
+            <Facts>
               <Fact label={t("payout.form.method")}>{t(payoutMethodKey(payout.method))}</Fact>
               {payout.destination && (
                 <Fact stack label={t("payout.form.destination")}>
@@ -101,7 +102,7 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
                   {payout.id}
                 </span>
               </Fact>
-            </dl>
+            </Facts>
           </Card>
 
           <ConfirmDialog

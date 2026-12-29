@@ -20,6 +20,8 @@ export const FRIENDS_ANSWERS = answers("follows", {
   "friends:toast.accepted": "done",
   "friends:toast.sent": "done",
   "friends:toast.cancelled": "done",
+  "friends:toast.starred": "done",
+  "friends:toast.unstarred": "done",
   "friends:toast.removed": "done",
   "friends:toast.blocked": "done",
   "toast.muted": "done",

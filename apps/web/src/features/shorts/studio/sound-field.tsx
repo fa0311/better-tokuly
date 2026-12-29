@@ -83,23 +83,21 @@ export function SoundField({
       )}
       {value.kind === "existing" &&
         (picked ? (
-          <div
-            className="flex items-center gap-3 rounded-2xl border-2 border-ink bg-brand-soft px-3 py-2.5"
+          <Row
+            selected
             data-testid="picked-sound"
+            leading={<Music2 className="size-5 shrink-0" aria-hidden />}
+            title={<EmojiText text={soundTitle(picked, original, nameOf)} />}
           >
-            <Music2 className="size-5 shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1 truncate font-bold">
-              <EmojiText text={soundTitle(picked, original, nameOf)} />
-            </span>
             <button
               type="button"
               aria-label={t("form.sound.change")}
-              className="grid size-9 place-items-center rounded-full hover:bg-surface-2"
+              className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2"
               onClick={() => onChange({ kind: "existing", sound: { id: "" } as shorts.Sound })}
             >
               <X className="size-5" />
             </button>
-          </div>
+          </Row>
         ) : (
           <>
             <SearchField

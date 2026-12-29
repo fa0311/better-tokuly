@@ -6,11 +6,11 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { Fact, Facts } from "#/components/facts";
 import { NotRead, notRead, Page } from "#/components/page";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { usePayout } from "./data";
 import { PayoutAmount, PayoutStatusChip, useCancelPayout } from "./earnings-parts";
-import { Fact } from "./parts";
 
 /** `/wallet/payouts/<id>`: one payout request from start to finish (where its notifications lead). */
 export function PayoutScreen({ payoutId }: { payoutId: string }) {
@@ -65,14 +65,14 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
         )}
       </Card>
       <View className="rounded-card bg-surface px-4">
-        <Fact label={t("payout.form.method")}>{method}</Fact>
-        {payout.destination !== "" && (
-          <Fact label={t("payout.form.destination")}>{payout.destination}</Fact>
-        )}
-        {payout.note !== "" && <Fact label={t("payout.note")}>{payout.note}</Fact>}
-        <Fact label={t("payout.id")} last>
-          {payout.id}
-        </Fact>
+        <Facts>
+          <Fact label={t("payout.form.method")}>{method}</Fact>
+          {payout.destination !== "" && (
+            <Fact label={t("payout.form.destination")}>{payout.destination}</Fact>
+          )}
+          {payout.note !== "" && <Fact label={t("payout.note")}>{payout.note}</Fact>}
+          <Fact label={t("payout.id")}>{payout.id}</Fact>
+        </Facts>
       </View>
     </Page>
   );

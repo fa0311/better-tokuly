@@ -15,8 +15,8 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { listClient, resetListTimeline, storeList, useLists } from "./lists-api";
+import { ListCard } from "./lists-card";
 import { LISTS_NS, ListEditor } from "./lists-editor";
-import { ListCard } from "./lists-screen";
 
 /** "リストに追加" from a profile's more menu: puts the person on one or more of the viewer's lists. */
 export function AddToListDialog({

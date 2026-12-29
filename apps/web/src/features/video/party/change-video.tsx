@@ -7,6 +7,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
@@ -140,22 +141,16 @@ export function ChangeVideoDialog({
           </p>
         ) : (
           videos.map((summary) => (
-            <div
+            <Row
               key={summary.id}
               data-testid="party-pick"
-              className="flex items-center gap-3 rounded-2xl p-1.5 hover:bg-surface-2"
+              leading={
+                <Thumbnail video={summary} sizes={112} className="w-28 shrink-0 rounded-xl" />
+              }
+              title={summary.title}
+              twoLines
+              note={summary.channel && <UserName channel={summary.channel} link={false} />}
             >
-              <Thumbnail video={summary} sizes={112} className="w-28 shrink-0 rounded-xl" />
-              <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 text-sm leading-snug font-bold">{summary.title}</p>
-                {summary.channel && (
-                  <UserName
-                    channel={summary.channel}
-                    link={false}
-                    className="block truncate text-xs text-ink-soft"
-                  />
-                )}
-              </div>
               <Button
                 size="sm"
                 variant="secondary"
@@ -164,7 +159,7 @@ export function ChangeVideoDialog({
               >
                 {t("party.change.play")}
               </Button>
-            </div>
+            </Row>
           ))
         )}
       </div>

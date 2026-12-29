@@ -206,7 +206,7 @@ describe("one's own drop", () => {
     mockAnswers.deleteDrop = jest.fn(async () => ({}));
     await inside(<MapScreen />);
     expect(await screen.findByText("まだだれもひらいてないよ")).toBeOnTheScreen();
-    expect(screen.getByText("見られる人：リスト")).toBeOnTheScreen();
+    expect(screen.getByText("見られる人：シェア先")).toBeOnTheScreen();
     expect(screen.queryByTestId("drop-report")).toBeNull();
     await fireEvent.press(screen.getByTestId("drop-delete"));
     expect(mockAnswers.deleteDrop).not.toHaveBeenCalled();

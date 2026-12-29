@@ -78,6 +78,7 @@ export const useUrgentEnd = () => useUrgent(({ ends }) => Math.max(0, ...Object.
 
 /** Whether a sheet or a full-screen modal is open over the app's own window (Android). */
 export const useWindowOver = () => useWindows(({ open }) => open.length > 0);
+export const windowOver = () => useWindows.getState().open.length > 0;
 
 /**
  * Where toasts are drawn: once, in the root layout. They hang under what stands at the top of the

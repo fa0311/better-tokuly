@@ -67,26 +67,26 @@ test("a channel is created, posted into from the composer and followed", async (
   await agree(request, me);
   const name = `e2e 放課後部 ${tag()}`;
   await page.goto("/notes/channels");
-  await page.getByRole("button", { name: "チャンネルをつくる" }).first().click();
+  await page.getByRole("button", { name: "トピックをつくる" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "名前" }).fill(name);
   await dialog.getByRole("textbox", { name: "説明" }).fill("ゲームの話をしよう！");
   await dialog.getByRole("button", { name: "色 #4d9dff" }).click();
   await dialog.getByRole("button", { name: "つくる", exact: true }).click();
-  await expect(page.getByText("チャンネルができたよ！")).toBeVisible();
+  await expect(page.getByText("トピックができたよ！")).toBeVisible();
   await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
   await expect(page.getByText("ゲームの話をしよう！")).toBeVisible();
   await expect(page.getByText("まだノートがないよ")).toBeVisible();
 
   // Posting from the channel page puts the note into the channel.
-  const text = `e2e チャンネルのノート ${tag()}`;
-  await page.getByRole("button", { name: "このチャンネルに投稿" }).first().click();
+  const text = `e2e トピックのノート ${tag()}`;
+  await page.getByRole("button", { name: "このトピックに投稿" }).first().click();
   await page.getByTestId("composer").getByRole("textbox", { name: "今何してる？" }).fill(text);
   await dialog.getByRole("button", { name: "ノートする" }).click();
   await expect(page.getByText("ノートしたよ！", { exact: true })).toBeVisible();
   const posted = card(page.getByTestId("channel-timeline"), text);
   await expect(posted).toBeVisible();
-  await expect(posted.getByRole("link", { name: `チャンネル: ${name}` })).toBeVisible();
+  await expect(posted.getByRole("link", { name: `トピック: ${name}` })).toBeVisible();
 
   // Following counts the follower.
   await page.getByRole("button", { name: "フォロー", exact: true }).click();
@@ -120,9 +120,9 @@ test("moderators pin and take out notes, and the owner names moderators and arch
   const pinned = page.getByRole("region", { name: "ピン留め" });
   await expect(card(pinned, keep.text)).toBeVisible();
 
-  await channelNote(page, off.text).getByRole("button", { name: "チャンネルから外す" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "チャンネルから外す" }).click();
-  await expect(page.getByText("チャンネルから外したよ")).toBeVisible();
+  await channelNote(page, off.text).getByRole("button", { name: "トピックから外す" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "トピックから外す" }).click();
+  await expect(page.getByText("トピックから外したよ")).toBeVisible();
   await expect(card(page.getByTestId("channel-timeline"), off.text)).toHaveCount(0);
   // It stays on its author's profile, outside the channel.
   const note = await rpc<{ note: { channel?: { id: string } } }>(
@@ -145,8 +145,8 @@ test("moderators pin and take out notes, and the owner names moderators and arch
   await dialog.getByRole("button", { name: "アーカイブする" }).click();
   await page.getByRole("dialog").last().getByRole("button", { name: "アーカイブする" }).click();
   await expect(page.getByText("アーカイブしたよ")).toBeVisible();
-  await expect(page.getByText(/このチャンネルはアーカイブされているよ/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "このチャンネルに投稿" })).toHaveCount(0);
+  await expect(page.getByText(/このトピックはアーカイブされているよ/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "このトピックに投稿" })).toHaveCount(0);
 });
 
 test("the directory searches channel names and a stranger reads without managing", async ({
@@ -159,7 +159,7 @@ test("the directory searches channel names and a stranger reads without managing
   const match = await createChannel(request, owner, `e2e ${word} 音楽`);
   await createChannel(request, owner, `e2e ${tag()} 映画`);
   await page.goto("/notes/channels");
-  await page.getByRole("searchbox", { name: "チャンネルをさがす" }).fill(word);
+  await page.getByRole("searchbox", { name: "トピックをさがす" }).fill(word);
   await expect(page.getByRole("link", { name: new RegExp(match.name) })).toBeVisible();
   await expect(page.getByRole("link", { name: /映画/ })).toHaveCount(0);
   await page.getByRole("link", { name: new RegExp(match.name) }).click();

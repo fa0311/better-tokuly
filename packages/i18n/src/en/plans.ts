@@ -665,7 +665,7 @@ export default {
     COMMENT_TOO_LONG: "Keep it to 140 characters",
     NOT_GOING: 'Only people who answered "Going!" can do that',
     TEXT_TOO_LONG: "Keep it to 100 characters",
-    TOO_MANY_ITEMS: "The list is full (100 items at most)",
+    TOO_MANY_ITEMS: "The checklist is full (100 items at most)",
     SLOT_INVALID: "Check the days and times",
     POLL_NOT_FOUND: "This date poll could not be found",
     ANSWER_INVALID: "Choose ○, △ or ×",

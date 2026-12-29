@@ -20,12 +20,15 @@ import {
 import { useState } from "react";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts } from "#/components/ui/facts";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
-import { Fact, StatusChip } from "./parts";
+import { StatusChip } from "./parts";
 
 /** The icon and colour of a movement: by what it was for when we know it, by its kind otherwise. */
 function entryVisual(entry: wallet.LedgerEntry): { icon: LucideIcon; tint: string } {
@@ -95,28 +98,25 @@ export function LedgerRow({
       : created?.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
 
   return (
-    <button
-      type="button"
+    <Row
       onClick={onOpen}
-      className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface-2"
-    >
-      <span
-        className={cn(
-          "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink text-[#17122b]",
-          tint,
-        )}
-      >
-        <Icon className="size-5" />
-      </span>
-      <span className="min-w-0 flex-1">
+      leading={
         <span
           className={cn(
-            "line-clamp-2 leading-snug font-bold break-words",
-            entry.refunded && "text-ink-soft line-through",
+            "grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink text-[#17122b]",
+            tint,
           )}
         >
+          <Icon className="size-5" />
+        </span>
+      }
+      title={
+        <span className={cn(entry.refunded && "text-ink-soft line-through")}>
           {entry.description || t(kindKey(entry))}
         </span>
+      }
+      twoLines
+      below={
         <span className="mt-0.5 flex items-center gap-1.5 text-sm text-ink-soft">
           {/* Who it was with when there is someone; otherwise what kind of movement it was. */}
           {entry.counterpart ? (
@@ -132,20 +132,22 @@ export function LedgerRow({
           <span aria-hidden>·</span>
           <span className="shrink-0">{time}</span>
         </span>
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">
-        {entry.coinsDelta !== 0n && <Delta amount={entry.coinsDelta} />}
-        {entry.earningsDelta !== 0n && (
-          <>
-            <Delta amount={entry.earningsDelta} />
-            <span className="text-[11px] leading-none font-black text-ink-soft">
-              {t("ledger.earnings")}
-            </span>
-          </>
-        )}
-        {entry.refunded && <StatusChip tone="neutral">{t("ledger.refunded")}</StatusChip>}
-      </span>
-    </button>
+      }
+      trailing={
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          {entry.coinsDelta !== 0n && <Delta amount={entry.coinsDelta} />}
+          {entry.earningsDelta !== 0n && (
+            <>
+              <Delta amount={entry.earningsDelta} />
+              <span className="text-[11px] leading-none font-black text-ink-soft">
+                {t("ledger.earnings")}
+              </span>
+            </>
+          )}
+          {entry.refunded && <StatusChip tone="neutral">{t("ledger.refunded")}</StatusChip>}
+        </span>
+      }
+    />
   );
 }
 
@@ -178,7 +180,7 @@ function EntryDialog({
       title={entry.description || t(kindKey(entry))}
       description={t(kindKey(entry))}
     >
-      <dl className="divide-y-2 divide-line">
+      <Facts>
         {entry.coinsDelta !== 0n && (
           <Fact label={t("entry.coins")}>
             <Coins amount={entry.coinsDelta} signed />
@@ -233,7 +235,7 @@ function EntryDialog({
             </span>
           </Fact>
         )}
-      </dl>
+      </Facts>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 empty:hidden">
         {links && memo.purchase_id && (
           <Link
@@ -318,9 +320,9 @@ export function LedgerList({
       {grouped ? (
         groupByDay(entries, (entry) => toDate(entry.createdAt)).map((group) => (
           <section key={group.day} aria-label={dayLabel(group.date, i18n.language, t)}>
-            <h3 className="px-3 pt-4 pb-1 text-xs font-black text-ink-faint">
+            <Heading level={4} className="px-3 pt-4 pb-1">
               {dayLabel(group.date, i18n.language, t)}
-            </h3>
+            </Heading>
             <ul>
               {group.items.map((entry) => (
                 <li key={entry.id}>

@@ -31,6 +31,7 @@ export function BestFriendsPart() {
                   nickname={friend.nickname}
                   className="rounded-2xl px-3 py-2.5"
                 >
+                  {friend.favorite && <span aria-hidden>⭐</span>}
                   <FriendRowActions friend={friend} user={friend.user} />
                 </UserRow>
               ),

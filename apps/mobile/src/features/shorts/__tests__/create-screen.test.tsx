@@ -151,7 +151,7 @@ describe("CreateShortScreen", () => {
     await fireEvent.press(await screen.findByTestId("short-from-clip"));
     await fireEvent.press(await screen.findByTestId("clip-choice-k1"));
     expect(screen.queryByTestId("clip-choice-k0")).not.toBeOnTheScreen();
-    expect(await screen.findByTestId("short-video")).toHaveTextContent("クリップ「神プレイ」");
+    expect(await screen.findByTestId("short-video")).toHaveTextContent(/クリップ「神プレイ」/);
     await fireEvent.press(screen.getByTestId("short-post"));
     await waitFor(() => expect(submitPost).toHaveBeenCalled());
     const [draft, files] = jest.mocked(submitPost).mock.calls[0]!;
@@ -162,7 +162,7 @@ describe("CreateShortScreen", () => {
   it("starts from the clip of the link, and lets go of it", async () => {
     account({ clips: [clip("k1", "神プレイ")] });
     await open({ clip: "k1" });
-    expect(await screen.findByTestId("short-video")).toHaveTextContent("クリップ「神プレイ」");
+    expect(await screen.findByTestId("short-video")).toHaveTextContent(/クリップ「神プレイ」/);
     await fireEvent.press(screen.getByText("動画をえらびなおす"));
     expect(await screen.findByTestId("short-from-clip")).toBeOnTheScreen();
   });

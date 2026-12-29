@@ -4,6 +4,7 @@ import { type CatalogEmoji, emojiQueries, toCatalogEmoji } from "@tokuly/core/em
 import { ClipboardList, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { PersonFilter } from "#/components/profile";
+import { Heading } from "#/components/ui/block";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
@@ -244,10 +245,9 @@ function BoundedResults({
     <div className="flex flex-col gap-5">
       {sections.map((section) => (
         <section key={section.name} aria-label={section.name || t("browse.uncategorized")}>
-          <h2 className="mb-2 flex items-baseline gap-2 px-1 font-black">
+          <Heading level={3} className="mb-2" action={section.emojis.length}>
             {section.name || t("browse.uncategorized")}
-            <span className="text-xs font-bold text-ink-faint">{section.emojis.length}</span>
-          </h2>
+          </Heading>
           <Tiles emojis={section.part} />
         </section>
       ))}

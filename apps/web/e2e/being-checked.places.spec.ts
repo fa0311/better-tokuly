@@ -93,7 +93,7 @@ const FORMS: Form[] = [
     async open(page) {
       await page.goto("/notes/channels");
       await page
-        .getByRole("button", { name: /チャンネルを作る|チャンネルをつくる/ })
+        .getByRole("button", { name: /トピックをつくる/ })
         .first()
         .click();
       return { id: "channel-banner-input" };

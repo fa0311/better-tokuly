@@ -1,8 +1,8 @@
-/** Note lists (ノートリスト) and antennas (アンテナ): timelines of chosen people, and saved searches. */
+/** Note lists (リスト) and antennas (アンテナ): timelines of chosen people, and saved searches. */
 export default {
-  tile: "ノートリスト",
+  tile: "リスト",
   lists: {
-    title: "ノートリスト",
+    title: "リスト",
     lead: "気になる人をまとめて、その人たちだけのタイムラインを作ろう！ フォローしてなくても入れられるよ。",
     tabs: { mine: "マイリスト", followed: "フォロー中", containing: "入ってるリスト" },
     create: "リストを作ろう！",
