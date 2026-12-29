@@ -77,7 +77,8 @@ export function PurchaseDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => !purchase.isPending && onOpenChange(next)}
+      onOpenChange={onOpenChange}
+      dismissible={!purchase.isPending}
       title={t("purchase.title")}
       description={t("purchase.lead")}
       footer={

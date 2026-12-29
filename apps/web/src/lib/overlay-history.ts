@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { askUnsent, holdsUnsent, useUnsent } from "./unsent";
 import { useAttention } from "./use-attention";
 
 /**
@@ -58,8 +59,6 @@ export interface Overlay {
   ofPage: boolean;
   /** A state of the page, not something over it: a followed link leaves it. */
   state: boolean;
-  /** Asked to close, it asks about unsent words by itself. */
-  asksItself: boolean;
   /** The page's address asks for it: a link to that address opens it. */
   named: boolean;
   /** What the browser's address says while this is the topmost with one. */
@@ -160,6 +159,17 @@ function schedule(): void {
   scheduled = setTimeout(sync, 0);
 }
 
+/** Whether an overlay the person closes has something unsent in it: then it stays, and they are asked. */
+function asksFirst(overlay: Overlay): boolean {
+  if (!overlay.dismissible || !holdsUnsent(overlay.element())) return false;
+  // The press that answered an open question is not one for what lies under it.
+  if (!useUnsent.getState().question)
+    askUnsent(() => {
+      if (overlay.dismissible) overlay.close();
+    });
+  return true;
+}
+
 function onPopState(event: PopStateEvent): void {
   if (!router) return;
   const state = event.state as State;
@@ -188,6 +198,9 @@ function onPopState(event: PopStateEvent): void {
   for (let index = stack.length - 1; index >= here; index--) {
     const overlay = stack[index]!;
     if (!overlay.dismissible) continue;
+    closed = asksFirst(overlay);
+    // It stays until the answer, with what is under it.
+    if (closed) break;
     stack.splice(index, 1);
     overlay.close();
     closed = true;
@@ -197,8 +210,10 @@ function onPopState(event: PopStateEvent): void {
     // page itself: on to the entry below the page's.
     const top = stack.at(-1);
     if (top?.dismissible) {
-      stack.pop();
-      top.close();
+      if (!asksFirst(top)) {
+        stack.pop();
+        top.close();
+      }
     } else if (!top) {
       window.history.go(-(here + 1));
       return;
@@ -262,7 +277,6 @@ interface Closing {
   address?: string;
   element?: RefObject<Element | null>;
   state?: boolean;
-  asksItself?: boolean;
   named?: boolean;
 }
 
@@ -275,10 +289,12 @@ function following(): boolean {
  * Gives an open overlay a history entry, so that back closes it. `close` is called when back is
  * pressed over it (unless `dismissible` is false), and when a back or forward press moves to
  * another page. `address` is where the overlay is found again after a reload. A link that is
- * followed, inside it or anywhere, closes it (`lib/followed-link.ts`): `element` is asked there for
- * unsent words. A `navigate` of the code does not: that code closes what it has to.
+ * followed, inside it or anywhere, closes it (`lib/followed-link.ts`): `element` is asked for
+ * what is unsent in it. A `navigate` of the code does not: that code closes what it has to.
  *
- * The function it returns says whether a press of Escape is this overlay's: only the topmost one
+ * The function it returns is asked as Base UI is about to close the overlay (`stays`): whether it is to
+ * stay, for now. It does with something unsent in it (`lib/unsent.ts`), about which the person is asked; and
+ * for an Escape meant for an overlay above this one, which the key then goes on to: only the topmost one
  * closes. Base UI knows that for an overlay drawn inside another; for two side by side (a question
  * asked once more) both hear the key until the focus has moved into the upper one.
  *
@@ -288,18 +304,11 @@ function following(): boolean {
 export function useBackToClose(
   open: boolean,
   close: () => void,
-  {
-    dismissible = true,
-    address,
-    element,
-    state = false,
-    asksItself = false,
-    named = false,
-  }: Closing = {},
-): (press: Event) => boolean {
+  { dismissible = true, address, element, state = false, named = false }: Closing = {},
+): (details: ChangeDetails) => boolean {
   const own = useRef<Overlay>(undefined);
   const ofPage = useContext(OfPage);
-  const now = { close, dismissible, address, element, state, asksItself, named, ofPage };
+  const now = { close, dismissible, address, element, state, named, ofPage };
   const latest = useRef(now);
   useLayoutEffect(() => {
     latest.current = now;
@@ -321,9 +330,6 @@ export function useBackToClose(
       },
       get state() {
         return latest.current.state;
-      },
-      get asksItself() {
-        return latest.current.asksItself;
       },
       get named() {
         return latest.current.named;
@@ -347,29 +353,26 @@ export function useBackToClose(
   useEffect(() => {
     if (open && address !== undefined && following()) schedule();
   }, [open, address]);
-  return useCallback((press) => {
-    if (taken.has(press)) return false;
-    if (own.current && stack.at(-1) !== own.current) return false;
-    taken.add(press);
+  return useCallback((details) => {
+    if (details.reason === "escape-key") {
+      const press = details.event;
+      if (taken.has(press) || (own.current && stack.at(-1) !== own.current)) {
+        details.cancel();
+        details.allowPropagation();
+        return true;
+      }
+      taken.add(press);
+    }
+    if (!own.current || !asksFirst(own.current)) return false;
+    details.cancel();
     return true;
   }, []);
 }
 
-/** What Base UI says about a change, as far as `leftToAbove` reads it. */
+/** What Base UI says about a change, as far as `useBackToClose` reads it. */
 interface ChangeDetails {
   reason: string;
   event: Event;
   cancel(): void;
   allowPropagation(): void;
-}
-
-/**
- * Whether a close is an Escape meant for an overlay above this one: then this one stays, and the
- * key goes on to the one above. `isOwn` is what `useBackToClose` returned.
- */
-export function leftToAbove(details: ChangeDetails, isOwn: (press: Event) => boolean): boolean {
-  if (details.reason !== "escape-key" || isOwn(details.event)) return false;
-  details.cancel();
-  details.allowPropagation();
-  return true;
 }

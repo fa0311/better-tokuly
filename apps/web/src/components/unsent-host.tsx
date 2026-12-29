@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useUnsent } from "#/lib/followed-link";
+import { useUnsent } from "#/lib/unsent";
 import { onDemand } from "./on-demand";
 
 const UnsentQuestion = onDemand(
@@ -8,7 +8,7 @@ const UnsentQuestion = onDemand(
   "nothing",
 );
 
-/** Where a followed link asks about unsent words; the dialog loads with the first question. */
+/** Where the person is asked about what they did not send; the dialog loads with the first question. */
 export function UnsentHost() {
   const asked = useUnsent((state) => state.question !== undefined);
   const [once, setOnce] = useState(asked);
