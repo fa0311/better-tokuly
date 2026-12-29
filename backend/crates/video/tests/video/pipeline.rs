@@ -122,7 +122,7 @@ async fn an_upload_becomes_a_published_video_once_it_is_processed() {
     // "Publish" now means: as soon as it is ready.
     let waiting = ctx.publish(&alice, &video_id).await;
     assert_eq!(card(&waiting).status, VideoStatus::VIDEO_STATUS_SCHEDULED);
-    assert_eq!(ctx.get_video(Some(&bob), &video_id).await.unwrap_err().reason, "VIDEO_NOT_FOUND");
+    assert_eq!(ctx.get_video(Some(&bob), &video_id).await.unwrap_err().reason, "VIDEO_PROCESSING");
 
     let mut frames = ctx.app.listen_user(alice.id).await;
     ctx.media.process_now(id(&asset.id)).await.unwrap();
@@ -213,6 +213,51 @@ async fn a_draft_stays_a_draft_when_its_upload_is_processed() {
     assert_eq!((told[0].0.as_str(), told[0].1["published"].as_bool()), ("video.processing_done", Some(false)));
 }
 
+/// The address of a video that waits only for its upload says so to those it
+/// will be published to, and to nobody else.
+#[tokio::test]
+async fn a_video_on_its_way_says_so_at_its_address() {
+    let ctx = start().await;
+    ctx.app.core.storage.ensure_buckets().await.unwrap();
+    let alice = ctx.app.user("alice").await;
+    let bob = ctx.app.user("bob").await;
+    let carol = ctx.app.user("carol").await;
+    ctx.befriend(&alice, &bob).await;
+    let channel = ctx.channel(&alice, "ch").await;
+    let dir = tempfile::tempdir().unwrap();
+    let source = tokio::fs::read(&fixture(dir.path(), 1).await).await.unwrap();
+    let reason = async |viewer: Option<&TestUser>, id: &str| ctx.get_video(viewer, id).await.err().map(|e| e.reason);
+
+    for (visibility, friend, stranger) in [
+        (Visibility::VISIBILITY_PUBLIC, "VIDEO_PROCESSING", "VIDEO_PROCESSING"),
+        (Visibility::VISIBILITY_FRIENDS, "VIDEO_PROCESSING", "VIDEO_NOT_FOUND"),
+        (Visibility::VISIBILITY_PRIVATE, "VIDEO_NOT_FOUND", "VIDEO_NOT_FOUND"),
+    ] {
+        let asset = upload(&ctx, &alice, "a.mp4", source.clone()).await;
+        let request = CreateVideoRequest {
+            channel_id: channel.summary.id.clone(),
+            asset_id: asset.id.clone(),
+            title: "準備中".into(),
+            visibility: visibility.into(),
+            ..Default::default()
+        };
+        let video_id = card(&ctx.create_video(&alice, &request).await.unwrap()).id.clone();
+        assert_eq!(reason(Some(&bob), &video_id).await.as_deref(), Some("VIDEO_NOT_FOUND"), "a draft is nobody's");
+        ctx.publish(&alice, &video_id).await;
+        assert_eq!(reason(Some(&alice), &video_id).await, None);
+        assert_eq!(reason(Some(&bob), &video_id).await.as_deref(), Some(friend), "{visibility:?}");
+        assert_eq!(reason(Some(&carol), &video_id).await.as_deref(), Some(stranger), "{visibility:?}");
+        assert_eq!(reason(None, &video_id).await.as_deref(), Some(stranger), "{visibility:?}");
+        // At a time of its own it is not announced before that time.
+        sqlx::query("UPDATE videos SET scheduled_at = now() + interval '1 day' WHERE id = $1")
+            .bind(id(&video_id))
+            .execute(&ctx.app.core.db)
+            .await
+            .unwrap();
+        assert_eq!(reason(Some(&bob), &video_id).await.as_deref(), Some("VIDEO_NOT_FOUND"));
+    }
+}
+
 #[tokio::test]
 async fn a_failed_upload_fails_the_video_and_cancels_its_publication() {
     let ctx = start().await;
@@ -246,6 +291,7 @@ async fn a_failed_upload_fails_the_video_and_cancels_its_publication() {
     assert!(!failed.studio.as_option().unwrap().processing_error.is_empty());
     let told = notifications(&ctx, alice.id).await;
     assert_eq!(told.iter().map(|(kind, _)| kind.as_str()).collect::<Vec<_>>(), vec!["video.processing_failed"]);
+    assert_eq!(ctx.app.events_by("video.video.processed", alice.id).await.len(), 1);
     assert!(
         pushes(frames.drain(QUIET).await).iter().any(
             |push| matches!(push, Push::VideoUpdated(v) if v.processing == ProcessingState::PROCESSING_STATE_FAILED)

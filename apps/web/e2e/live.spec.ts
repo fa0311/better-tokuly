@@ -516,23 +516,54 @@ test("a planned stream that is called off says so, and is no ended one", async (
   await expect(page.getByTestId("stage-action")).toHaveText("新しい配信");
 });
 
-test("the archive link appears once the recording of an ended stream is a video", async ({
+test("an archive is being prepared until it plays, and the open pages turn by themselves", async ({
   page,
+  browser,
   request,
   me,
-}) => {
-  // The archive job joins the recorded segments with ffmpeg's concat demuxer and an `inpoint` on
-  // the first one; ffmpeg 8 refuses that for segments with Opus audio ("Operation not permitted"),
-  // and Opus is what every browser publishes over WebRTC. RTMP (AAC) streams archive fine, but a
-  // browser test can only publish over WebRTC. Backend request filed; enable this test with the fix.
-  test.fixme(true, "live.archive fails for WebRTC (Opus) recordings with ffmpeg 8");
+}, testInfo) => {
   await createChannel(request, me);
-  const stream = await createStream(request, me);
-  await goLiveFromBrowser(page, request, me, stream);
-  await page.waitForTimeout(5000);
-  await endStream(page);
+  const stream = await createStream(request, me, { autoArchive: true });
+  const stop = await goLiveFromEncoder(request, me, stream);
   await page.goto(`/live/${stream.shortId}`);
-  await expect(page.getByTestId("archive-link").first()).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByTestId("live-player")).toBeVisible();
+  await page.waitForTimeout(6000);
+  await rpc(request, `${STREAMS}/EndStream`, { streamId: stream.id }, me);
+  stop();
+
+  // The page that was open says how it stands, and offers no address that would not answer.
+  await expect(page.getByTestId("archive-preparing")).toBeVisible();
+  await expect(page.getByTestId("archive-link")).toBeHidden();
+  const room = await page.getByTestId("archive-link").boundingBox();
+  await page.screenshot({ path: testInfo.outputPath("archive-preparing.png") });
+  // The video's own address, for a guest: being prepared, not "not found".
+  let videoId = "";
+  await expect(async () => {
+    const { videos } = await rpc<{ videos?: { shortId: string }[] }>(
+      request,
+      "tokuly.video.v1.VideoService/ListStudioVideos",
+      {},
+      me,
+    );
+    videoId = videos?.[0]?.shortId ?? "";
+    baseExpect(videoId).not.toBe("");
+  }).toPass({ timeout: 60_000 });
+  const guest = await (
+    await browser.newContext({ baseURL: testInfo.project.use.baseURL, locale: "ja-JP" })
+  ).newPage();
+  await guest.goto(`/watch/${videoId}`);
+  await expect(
+    guest.getByText("動画を準備しているところだよ").or(guest.getByTestId("video-player")).first(),
+  ).toBeVisible();
+  await guest.screenshot({ path: testInfo.outputPath("watch-preparing.png") });
+
+  await expect(page.getByTestId("archive-player")).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByTestId("archive-link")).toBeVisible();
+  baseExpect(await page.getByTestId("archive-link").boundingBox()).toEqual(room);
+  await page.screenshot({ path: testInfo.outputPath("archive-ready.png") });
+  await expect(guest.getByRole("heading", { name: stream.title })).toBeVisible();
+  await guest.screenshot({ path: testInfo.outputPath("watch-ready.png") });
+  await guest.context().close();
 });
 
 // ───────────────────────────── Who may watch ─────────────────────────────
