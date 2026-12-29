@@ -7,6 +7,7 @@ import {
   isSecret,
   joinedParticipants,
   peerOf,
+  pinnedQuery,
   shownSender,
   type Who,
   whoById,
@@ -39,7 +40,7 @@ import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
-import { chatKeys, messageClient, useFeature } from "./api";
+import { messageClient, useFeature } from "./api";
 import { joinCall, startCall, useActiveCallId } from "./calls/session";
 import { ConversationAvatar } from "./conversation-avatar";
 import { useConversationContext } from "./conversation-context";
@@ -400,16 +401,7 @@ function PovBanner({ onOpen }: { onOpen(messageId: string): void }) {
 function PinnedBar({ onOpen }: { onOpen(): void }) {
   const { conversation, who, reader } = useConversationContext();
   // Unread is quiet: the bar is a shortcut to the list of pins, which says it.
-  const pinned = useInfiniteQuery({
-    queryKey: chatKeys.pinned(conversation.id),
-    queryFn: ({ pageParam }) =>
-      messageClient().listPinnedMessages({
-        conversationId: conversation.id,
-        page: { cursor: pageParam, limit: 30 },
-      }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  const pinned = useInfiniteQuery(pinnedQuery(messageClient, conversation.id));
   const messages = pinned.data?.pages.flatMap((page) => page.messages) ?? [];
   const latest = messages[0];
   const link = useNamedLink(latest?.text, conversation);

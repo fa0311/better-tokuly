@@ -1,5 +1,5 @@
 import type { chat } from "@tokuly/api";
-import { isGroup, peerOf, personId } from "@tokuly/core/chat";
+import { groupFaces, isGroup, peerOf, personId } from "@tokuly/core/chat";
 import { Users } from "lucide-react";
 import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
@@ -71,8 +71,8 @@ export function ConversationAvatar({
       </span>
     );
   }
-  const faces = conversation.members.slice(0, 4);
-  if (faces.length < 2) {
+  const faces = groupFaces(conversation);
+  if (faces.length === 0) {
     return (
       <span className={cn(box, "place-items-center bg-sky text-[#17122b]")}>
         <Users className="size-1/2" />
