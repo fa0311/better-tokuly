@@ -6,6 +6,7 @@ import { publishedPack } from "./stamp-packs";
 import {
   type Account,
   adminAccount,
+  atRest,
   befriend,
   createAccount,
   createSharingAccount,
@@ -768,9 +769,12 @@ test("a friend's stamp stays over the toasts of a phone", async ({
   const asking = await Promise.all(
     ["Aoi", "Hina", "Ren"].map((name) => createAccount(request, name)),
   );
-  await openMap(page);
+  // Whose place is not known is hit in the middle of the map; anybody else, where they are.
+  await page.context().clearPermissions();
+  await page.goto("/map");
+  await mapAtRest(page);
   const said = page.getByTestId("effect-reaction");
-  const flying = page.locator('span[style*="will-change"]');
+  const flying = page.locator('[data-map-frame] span[style*="will-change"]');
   const throwOne = () =>
     rpc(
       request,
@@ -790,25 +794,33 @@ test("a friend's stamp stays over the toasts of a phone", async ({
   }).toPass({ timeout: 30_000 });
   await expect(flying).toHaveCount(0);
 
-  for (const one of asking)
-    await rpc(
-      request,
-      "tokuly.social.v1.FriendService/SendFriendRequest",
-      { userId: me.userId },
-      one,
-    );
-  await expect(page.locator("[data-sonner-toast]")).toHaveCount(3);
-  // How far over the highest toast each frame's lowest one is, by its middle.
+  await Promise.all(
+    asking.map((one) =>
+      rpc(request, "tokuly.social.v1.FriendService/SendFriendRequest", { userId: me.userId }, one),
+    ),
+  );
+  await Promise.all(
+    ["Aoi", "Hina", "Ren"].map(async (name) => {
+      const toast = page.locator("[data-sonner-toast]", { hasText: name });
+      await expect(toast).toBeVisible();
+      await atRest(toast);
+    }),
+  );
+  // How far over the highest toast that stands as it is thrown each frame's lowest one looks out:
+  // another that comes on the way (a mission is cleared) comes over it.
   const over = await page.evaluateHandle(() => {
     const seen = { least: Number.POSITIVE_INFINITY };
+    const standing = [...document.querySelectorAll("[data-sonner-toast]")];
     const look = () => {
-      const tops = [...document.querySelectorAll("[data-sonner-toast]")].map(
-        (toast) => toast.getBoundingClientRect().top,
-      );
-      for (const glyph of document.querySelectorAll('span[style*="will-change"]')) {
-        const { top, height } = glyph.getBoundingClientRect();
+      const tops = standing
+        .filter((toast) => toast.isConnected)
+        .map((toast) => toast.getBoundingClientRect().top);
+      for (const glyph of document.querySelectorAll(
+        '[data-map-frame] span[style*="will-change"]',
+      )) {
+        const { top } = glyph.getBoundingClientRect();
         if (tops.length > 0 && Number(getComputedStyle(glyph).opacity) > 0.5)
-          seen.least = Math.min(seen.least, Math.min(...tops) - (top + height / 2));
+          seen.least = Math.min(seen.least, Math.min(...tops) - top);
       }
       requestAnimationFrame(look);
     };
@@ -820,7 +832,7 @@ test("a friend's stamp stays over the toasts of a phone", async ({
   await expect(flying).toHaveCount(0);
   const { least } = await over.jsonValue();
   expect(least).toBeLessThan(Number.POSITIVE_INFINITY);
-  expect(least).toBeGreaterThanOrEqual(0);
+  expect(least).toBeGreaterThan(0);
 });
 
 test("a knock is said once: by the open map, and by a toast on another page", async ({

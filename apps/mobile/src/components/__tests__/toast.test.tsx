@@ -1,6 +1,13 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { useRef } from "react";
-import { AccessibilityInfo, type HostInstance, Platform, Text, View } from "react-native";
+import {
+  AccessibilityInfo,
+  type HostInstance,
+  Platform,
+  Text,
+  View,
+  type ViewProps,
+} from "react-native";
 import { Sheet } from "../sheet";
 import { A_TOAST } from "../stands-on-top";
 import { staysFor, Toaster, Urgent, useStandsOnBottom, useToastEnd } from "../toast";
@@ -31,7 +38,7 @@ jest.mock("sonner-native", () => {
         testID: "toasts",
         onEnd,
         accessibilityValue: { now: offset, text: enableStacking ? "behind" : "under" },
-      }),
+      } as ViewProps),
   };
 });
 
