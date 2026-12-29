@@ -74,6 +74,7 @@ import {
   useGatherings,
   useGhostSettings,
 } from "./data";
+import { DayRow } from "./day-row";
 import { DropPanel, useDropHead } from "./drops/panel";
 import { EffectsLayer } from "./effects-layer";
 import { FlagCard } from "./flag-card";
@@ -981,6 +982,7 @@ export function MapScreen() {
           onLayout={({ nativeEvent: { layout } }) => setTitleTop(layout.y)}
         >
           <MapTitle center={opened ? mapView.center : null} zoom={mapView.zoom} />
+          <DayRow />
           <StatusLine
             now={now}
             ghost={ghostChip}
