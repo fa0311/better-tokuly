@@ -15,6 +15,7 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { registerHooks } from "node:module";
+import { connect } from "node:net";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
@@ -223,7 +224,7 @@ async function handle(request, response, signal) {
   else response.end();
 }
 
-createServer((request, response) => {
+const standIn = createServer((request, response) => {
   const gone = new AbortController();
   response.on("close", () => gone.abort());
   handle(request, response, gone.signal).catch((error) => {
@@ -232,6 +233,25 @@ createServer((request, response) => {
     if (!response.headersSent) response.writeHead(502, { "content-type": "text/plain" });
     response.end(String(error));
   });
-}).listen(port, "127.0.0.1", () =>
+});
+// The realtime connection, where the server has it at the same address: both ways as it is.
+standIn.on("upgrade", (request, socket, head) => {
+  const { hostname, port: at } = new URL(server);
+  const there = connect(Number(at || 80), hostname);
+  for (const [one, other] of [
+    [socket, there],
+    [there, socket],
+  ]) {
+    one.on("error", () => other.destroy());
+    one.on("close", () => other.destroy());
+  }
+  const lines = [`${request.method} ${request.url} HTTP/1.1`];
+  for (let i = 0; i < request.rawHeaders.length; i += 2)
+    lines.push(`${request.rawHeaders[i]}: ${request.rawHeaders[i + 1]}`);
+  there.write(`${lines.join("\r\n")}\r\n\r\n`);
+  there.write(head);
+  socket.pipe(there).pipe(socket);
+});
+standIn.listen(port, "127.0.0.1", () =>
   console.log(`checks on http://127.0.0.1:${port}, for ${server}`),
 );
