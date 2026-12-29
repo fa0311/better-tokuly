@@ -1,5 +1,6 @@
 import type { school } from "@tokuly/api";
 import { untilNextDay } from "../format/zoned";
+import type { TEXT_CLASS } from "../tokens/tints";
 
 /**
  * Days in a row, the same wherever they are counted (with a friend, studying) and in both apps: how
@@ -18,6 +19,14 @@ export const STREAK_EMOJI: Record<StreakLook, string> = {
 
 /** What is said under its name: somebody has to do something, it waits for another, or today is done. */
 export type StreakTone = "todo" | "wait" | "done" | "lost";
+
+/** The colour it is said in. */
+export const STREAK_COLOUR: Record<StreakTone, keyof typeof TEXT_CLASS> = {
+  todo: "brand",
+  wait: "soft",
+  done: "success",
+  lost: "danger",
+};
 
 /** From here on it is about to end: the hours the server gives a streak with a friend. */
 const SOON_MS = 4 * 60 * 60_000;

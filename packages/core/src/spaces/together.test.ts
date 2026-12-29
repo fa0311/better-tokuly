@@ -1,9 +1,15 @@
 import { create, spaces } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import { askToJoin, takeJoin } from "./joining";
-import { friendsInRooms, placesWithout, togetherChips, togetherEntries } from "./together";
+import {
+  friendsInRooms,
+  placesWithout,
+  startedFrom,
+  togetherChips,
+  togetherEntries,
+} from "./together";
 
-const { ROOM, HANGOUT, STUDY, CALL } = spaces.TogetherKind;
+const { ROOM, HANGOUT, STUDY, PARTY, CALL } = spaces.TogetherKind;
 const place = (kind: number, id: string, ids: string[], more: object = {}) =>
   create(spaces.TogetherPlaceSchema, {
     kind,
@@ -48,6 +54,21 @@ describe("who is together", () => {
       ["mei", "other"],
       ["ren", "other"],
     ]);
+  });
+
+  it("has a group's parties and study rooms, and nobody else's", () => {
+    const started = startedFrom(
+      [
+        place(HANGOUT, "g1", ["aoi"], { groupId: "g1" }),
+        place(PARTY, "party", ["aoi"], { groupId: "g1" }),
+        place(CALL, "call", ["aoi"], { groupId: "g1" }),
+        place(STUDY, "study", ["mei"], { groupId: "g1" }),
+        place(PARTY, "of another", ["aoi"], { groupId: "g2" }),
+        place(STUDY, "of none", ["aoi"]),
+      ],
+      "g1",
+    );
+    expect(started.map(({ place }) => place.id)).toEqual(["party", "study"]);
   });
 
   it("loses a person, and the places only they were known in", () => {

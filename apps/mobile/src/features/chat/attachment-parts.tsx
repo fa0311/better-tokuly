@@ -142,12 +142,15 @@ function VoiceSound({
   onPlaying,
   onPosition,
   toggled,
+  sought,
 }: {
   source: string;
   onPlaying(playing: boolean): void;
   onPosition(seconds: number, duration: number): void;
   /** Each tap on play/pause counts up. */
   toggled: number;
+  /** Where the listener moved to, in seconds, a new one each time. */
+  sought: { at: number } | undefined;
 }) {
   const player = useVideoPlayer(source, (created) => {
     created.timeUpdateEventInterval = 0.25;
@@ -161,6 +164,10 @@ function VoiceSound({
   });
   // The parent's callback is new each time.
   useEffect(() => onPlaying(isPlaying), [isPlaying]);
+  // Before the first play too: it starts from where the listener moved to.
+  useEffect(() => {
+    if (sought) player.currentTime = sought.at;
+  }, [sought]);
   // A tap, not the player, moves this.
   useEffect(() => {
     const pause = () => player.pause();
@@ -178,7 +185,13 @@ function VoiceSound({
   return null;
 }
 
-/** A voice message: play/pause, the waveform filling as it plays, and the time. */
+/** How far a screen reader's step moves, as the web's arrow keys. */
+const STEP_SECONDS = 2;
+
+/**
+ * A voice message: play/pause, the waveform filling as it plays, and the time. A press on the
+ * waveform moves there, as on the web.
+ */
 export function VoicePlayer({
   attachment,
   mine,
@@ -198,12 +211,19 @@ export function VoicePlayer({
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [measured, setMeasured] = useState(0);
+  const [sought, setSought] = useState<{ at: number }>();
+  const [waveWidth, setWaveWidth] = useState(0);
   const duration = attachment.video?.durationSeconds || measured;
   const bars = waveformBars(attachment.waveform, 32);
   const progress = duration > 0 ? Math.min(1, position / duration) : 0;
   const problem = opened?.problem;
   const waiting = toggled > 0 && opened?.busy;
   const tint = mine ? colors["on-brand"] : colors.brand;
+  const seek = (seconds: number) => {
+    const at = Math.min(duration, Math.max(0, seconds));
+    setSought({ at });
+    setPosition(at);
+  };
   return (
     <View testID="voice-message" className="w-56 max-w-full flex-row items-center gap-2.5">
       <Pressable
@@ -233,10 +253,29 @@ export function VoicePlayer({
         )}
       </Pressable>
       <View className="min-w-0 flex-1 gap-0.5">
-        <View className="h-8 flex-row items-center gap-[2px]">
+        <Pressable
+          testID="voice-seek"
+          accessibilityRole="adjustable"
+          accessibilityLabel={t("media.seek")}
+          accessibilityValue={{ text: playTime(position) }}
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+          onAccessibilityAction={({ nativeEvent: { actionName } }) =>
+            seek(position + (actionName === "increment" ? STEP_SECONDS : -STEP_SECONDS))
+          }
+          disabled={!duration}
+          onLayout={({ nativeEvent: { layout } }) => setWaveWidth(layout.width)}
+          onPress={({ nativeEvent: { locationX } }) =>
+            waveWidth > 0 && seek((locationX / waveWidth) * duration)
+          }
+          onLongPress={onLongPress}
+          delayLongPress={300}
+          className="h-8 flex-row items-center gap-[2px]"
+        >
           {bars.map((height, index) => (
             <View
               key={index}
+              // The place of a press is told within the waveform, not within one bar.
+              pointerEvents="none"
               style={{
                 flex: 1,
                 height: `${Math.round(height * 100)}%`,
@@ -246,7 +285,7 @@ export function VoicePlayer({
               }}
             />
           ))}
-        </View>
+        </Pressable>
         <Text
           numberOfLines={1}
           className={`text-[11px] font-bold ${mine ? "text-on-brand/80" : "text-ink-soft"}`}
@@ -258,6 +297,7 @@ export function VoicePlayer({
         <VoiceSound
           source={absolute(attachment.url)}
           toggled={toggled}
+          sought={sought}
           onPlaying={setPlaying}
           onPosition={(seconds, length) => {
             setPosition(seconds);

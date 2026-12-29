@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { followRequestCount } from "@tokuly/core/friends";
+import { followRequestCount, followSettings } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { ChevronRight, Lock } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -20,10 +20,7 @@ import { followClient, followKeys, refreshFollows, useFollowPushes } from "./fol
 export function FollowSettingsScreen() {
   const { t } = useTranslation("follows");
   const queryClient = useQueryClient();
-  const settings = useQuery({
-    queryKey: followKeys.settings,
-    queryFn: () => followClient().getFollowSettings({}),
-  });
+  const settings = useQuery(followSettings(followClient));
   useFollowPushes();
   // Unread is quiet: the settings carry a count of their own.
   const waiting = useQuery(followRequestCount(followClient, federationClient));

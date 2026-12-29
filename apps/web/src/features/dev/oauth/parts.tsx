@@ -4,16 +4,18 @@ import type { ReactNode } from "react";
 import { AuthLayout } from "#/components/auth-layout";
 import { UserHandle, UserName, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
 import { NotRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmojiText } from "#/features/emoji";
 import { useArmed } from "#/lib/armed";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe, useSessionRead, useSessionStatus } from "#/stores/session";
 import type { dev } from "../api";
 import { SquareImage } from "../image-field";
-import { Notice } from "../parts";
+
 import { ScopeMeanings } from "../scope-picker";
 import { isFramed } from "./redirect";
 
@@ -157,7 +159,9 @@ export function ConsentDetails({ consent }: { consent: dev.Consent }) {
       )}
 
       <div>
-        <h2 className="mb-2 text-sm font-black">{t("oauth.wants")}</h2>
+        <Heading level={4} className="mb-2">
+          {t("oauth.wants")}
+        </Heading>
         <ScopeMeanings scopes={consent.scopes} />
         {consent.scopes.some(reachesApi) && (
           <p className="mt-3 text-sm leading-relaxed text-ink-soft">

@@ -12,6 +12,7 @@ import { Linking, Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { Fact, Facts } from "#/components/facts";
 import { UserFace, UserName } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { toast } from "#/components/toast";
@@ -84,6 +85,7 @@ export function MovedToRow({
   const { t } = useTranslation("federation");
   const address = movedTo.handle ? ownAccount(movedTo.address) : shownAccount(movedTo.address);
   return (
+    // Drawn by hand: where the account moved to, with the way to follow it there.
     <View className="min-h-11 flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-1">
       <Pressable
         testID={testID}
@@ -398,17 +400,16 @@ export function RemoteAccountView({
         </Text>
       ) : null}
       {account.fields.length > 0 ? (
-        <View testID="remote-fields" className="gap-1.5 rounded-2xl bg-surface-2 px-3 py-2.5">
-          {account.fields.map((field, index) => (
-            <View key={index} className="flex-row gap-3">
-              <Text className="text-sm font-bold text-ink-soft">
-                {remoteEmojiText(field.name, account.emojis, 14)}
-              </Text>
-              <Text className="flex-1 text-sm text-ink">
-                {remoteEmojiText(field.value, account.emojis, 14)}
-              </Text>
-            </View>
-          ))}
+        <View className="rounded-2xl bg-surface-2 px-3">
+          <Facts testID="remote-fields">
+            {account.fields.map((field, index) => (
+              <Fact key={index} label={remoteEmojiText(field.name, account.emojis, 14)}>
+                <Text className="min-w-0 flex-1 text-right text-sm font-bold text-ink">
+                  {remoteEmojiText(field.value, account.emojis, 14)}
+                </Text>
+              </Fact>
+            ))}
+          </Facts>
         </View>
       ) : null}
       <MovedLine account={account} />

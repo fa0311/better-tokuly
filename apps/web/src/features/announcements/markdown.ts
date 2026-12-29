@@ -1,3 +1,4 @@
+import { safeHref, safeImageSrc } from "@tokuly/core/links";
 import type { Nodes } from "mdast";
 import { toString as plainText } from "mdast-util-to-string";
 import type { UrlTransform } from "react-markdown";
@@ -19,23 +20,12 @@ import { unified } from "unified";
  */
 export const remarkPlugins = [remarkGfm, remarkBreaks];
 
-/** An address a link may point to: the web, mail, a page of the app, or a place on this page. */
-export function safeHref(url: string): string | undefined {
-  const trimmed = url.trim();
-  if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return trimmed;
-  if (/^\/(?!\/)/.test(trimmed) || trimmed.startsWith("#")) return trimmed;
-  return undefined;
-}
-
-/** An address an image may load from: the web or this origin. */
-export function safeImageSrc(url: string): string | undefined {
-  const trimmed = url.trim();
-  return /^https?:\/\//i.test(trimmed) || /^\/(?!\/)/.test(trimmed) ? trimmed : undefined;
-}
+/** Where a link may lead: what `safeHref` has, and a place on this page (a footnote and back). */
+const linkTo = (url: string) => (url.trim().startsWith("#") ? url.trim() : safeHref(url));
 
 /** Any other address in the text is removed; `Markdown` then shows what it labelled as text. */
 export const urlTransform: UrlTransform = (url, key) =>
-  key === "href" ? safeHref(url) : key === "src" ? safeImageSrc(url) : undefined;
+  key === "href" ? linkTo(url) : key === "src" ? safeImageSrc(url) : undefined;
 
 /** The beginning of a body as plain prose, for previews of a summary that was left empty. */
 export function markdownExcerpt(source: string, maxChars: number): string {

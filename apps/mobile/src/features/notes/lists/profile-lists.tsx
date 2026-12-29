@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import { NO_PUBLIC_LISTS_EMOJI } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Check, Plus } from "lucide-react-native";
 import { useState } from "react";
@@ -127,7 +128,8 @@ export function ProfileLists({ user }: { user: common.UserSummary }) {
   const lists = useLists(user.id);
   const shown = (lists.data ?? []).filter((list) => list.public);
   if (notRead(lists)) return <NotRead query={lists} />;
-  if (shown.length === 0) return <EmptyState emoji="📋" title={t("profile.noPublicLists")} />;
+  if (shown.length === 0)
+    return <EmptyState emoji={NO_PUBLIC_LISTS_EMOJI} title={t("profile.noPublicLists")} />;
   return (
     <View testID="profile-lists" className="gap-2">
       {shown.map((list) => (

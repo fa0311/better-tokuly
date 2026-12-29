@@ -1,8 +1,8 @@
 import { useStore } from "@tanstack/react-form";
 import {
+  accountHandle,
   type HandleCheck,
   handleInput,
-  handleRefusal,
   handleValidators,
 } from "@tokuly/core/profile/rules";
 import { Check, X } from "lucide-react";
@@ -12,17 +12,14 @@ import { Spinner } from "#/components/ui/spinner";
 import { authClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 
-/** Whether an account may take the handle: a person's (and a bot's). */
-const accountHandle: HandleCheck = async (handle, signal) => {
-  const result = await authClient().checkHandle({ handle }, { signal });
-  return result.available ? undefined : handleRefusal(result.reason);
-};
-
 /**
  * `handleValidators` for a field, and `available`: the last handle the server said is free, for
  * `HandleField` to say so. `current` is the handle already held.
  */
-export function useHandleValidators(current?: string, check: HandleCheck = accountHandle) {
+export function useHandleValidators(
+  current?: string,
+  check: HandleCheck = accountHandle(authClient),
+) {
   const [available, setAvailable] = useState<string>();
   return { validators: handleValidators({ current, check, onFree: setAvailable }), available };
 }

@@ -3,6 +3,7 @@ import { type admin, common, create, identity } from "@tokuly/api";
 import { BookHeart } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
+import { Fact, Facts } from "#/components/ui/facts";
 import { ProfileBook } from "#/features/profile";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
@@ -34,16 +35,15 @@ export function ReportedProfile({ moderationCase }: { moderationCase: admin.Mode
             isFriend={false}
           />
           {data.extras?.visibility && (
-            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
+            <Facts className="mt-4">
               {Object.entries(data.extras.visibility)
                 .filter(([field]) => !field.startsWith("$"))
                 .map(([field, value]) => (
-                  <div key={field} className="flex gap-2">
-                    <dt className="text-ink-faint">{field}</dt>
-                    <dd className="font-bold">{common.Visibility[value as common.Visibility]}</dd>
-                  </div>
+                  <Fact key={field} label={field}>
+                    {common.Visibility[value as common.Visibility]}
+                  </Fact>
                 ))}
-            </dl>
+            </Facts>
           )}
         </>
       ) : (

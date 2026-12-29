@@ -33,13 +33,25 @@ impl Spaces {
     /// enter, with the most friends first and then the one somebody came to
     /// last. Friends lead in each. Its domain decides whether a place is
     /// listed and who is named in it; `allowed` says which scopes the caller has.
+    /// The group a place is of is told to whoever is in it: an invitation reaches
+    /// others too, and says nothing of the group.
     pub(crate) async fn list_together(
         &self,
         viewer: Uuid,
         allowed: impl Fn(&str) -> bool,
     ) -> AppResult<Vec<pb::TogetherPlace>> {
         let core = &self.core;
-        let mut places = core.together.of(viewer, allowed).await?;
+        let mut places = core.together.of(viewer, &allowed).await?;
+        if places.iter().any(|place| place.group.is_some()) {
+            let groups: HashSet<Uuid> = if allowed("chat:read") {
+                tokuly_chat::groups_of(core, viewer).await?.into_iter().map(|group| group.conversation_id).collect()
+            } else {
+                HashSet::new()
+            };
+            for place in &mut places {
+                place.group = place.group.filter(|group| groups.contains(group));
+            }
+        }
         let friends: HashSet<Uuid> = graph::friend_ids(core, viewer).await?.into_iter().collect();
         for place in &mut places {
             place.people.retain(|(id, _)| *id != viewer);
@@ -58,6 +70,7 @@ impl Spaces {
                 id: place.id.to_string(),
                 title: place.title,
                 emoji: place.emoji,
+                group_id: place.group.map(|group| group.to_string()).unwrap_or_default(),
                 path: place.path.into(),
                 people: place
                     .people
@@ -100,7 +113,17 @@ impl Spaces {
             if places.last().is_none_or(|place| place.id != id) {
                 let (title, emoji) = (group.name.clone(), group.emoji.clone());
                 let (path, people) = (group_room_path(id), Vec::new());
-                places.push(Together { kind: Kind::Hangout, id, title, emoji, path, people, count, joined: false });
+                places.push(Together {
+                    kind: Kind::Hangout,
+                    id,
+                    title,
+                    emoji,
+                    group: Some(id),
+                    path,
+                    people,
+                    count,
+                    joined: false,
+                });
             }
             let place = places.last_mut().expect("pushed above");
             if person == viewer {
@@ -147,6 +170,7 @@ impl Spaces {
                 joined: inside.contains_key(&room.id),
                 title: room.title,
                 emoji: String::new(),
+                group: None,
             })
             .collect())
     }

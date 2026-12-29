@@ -37,46 +37,31 @@ const APPS = ["apps/web/src", "apps/mobile/src"];
 /** Whose pages are not brought to the kit yet (#3191), in both clients. Only ever shorter. */
 const WAITING = [
   "components/",
-  "features/admin/",
-  "features/announcements/",
-  "features/app-update/",
   "features/ask/",
-  "features/comments/",
-  "features/decisions/",
+  "features/chat/",
+  "features/community/",
+  "features/creator-studio/",
   "features/deck/",
-  "features/dev/",
   "features/emoji/",
-  "features/engagement/",
-  "features/federation/",
   "features/footprints/",
   "features/friends/",
   "features/here/",
   "features/history/",
-  "features/licenses/",
+  "features/invites/",
+  "features/live/",
   "features/lookback/",
   "features/map/",
-  "features/me/",
-  "features/media/",
   "features/miniapps/",
   "features/moments/",
-  "features/navigation/",
   "features/news/",
   "features/notes/",
   "features/notifications/",
   "features/places/",
-  "features/polls/",
+  "features/plans/",
   "features/profile/",
-  "features/pwa/",
   "features/quest/",
   "features/spaces/",
   "features/stamps/",
-  // Being changed by other work: last.
-  "features/chat/", // talks (#3168, #3184)
-  "features/live/", // the lines of a chat (#3108)
-  "features/community/", // communities (#3108, #3157)
-  "features/plans/", // #3157
-  "features/invites/", // #3167
-  "features/creator-studio/", // #3175
 ];
 /** The kit itself. */
 const KIT = /src\/components\/(ui\/)?(row|block|facts|notice|progress-bar|shelf)\.tsx$/;
@@ -160,7 +145,7 @@ function noticeIn(node) {
   if (!TONE.test(classes) || !/ rounded-(2xl|xl|card|control) /.test(classes)) return false;
   return (
     / p[xy]?-\d/.test(classes) &&
-    !/^(button|Link|a|Pressable)$/.test(tagOf(node)) &&
+    !/^(button|Link|a|Pressable|Choice)$/.test(tagOf(node)) &&
     !/ (hover|active):bg-/.test(classes)
   );
 }

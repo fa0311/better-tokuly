@@ -1,7 +1,6 @@
 import { errorReason } from "@tokuly/api";
-import { type DateShape, formatDate } from "@tokuly/core/format";
 import type { FirstRead } from "@tokuly/core/query";
-import { type SpanOfAYear, spanStart } from "@tokuly/core/span";
+import { type SpanOfAYear, spanDays } from "@tokuly/core/span";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { EmptyState, NotRead, Skeleton } from "#/components/page";
@@ -9,21 +8,8 @@ import { useAccountToday } from "#/features/history/data";
 
 /** What the reports of つくる's numbers share: the days they cover, and what stands in place of one. */
 
-/** The days of a span up to today, on the account's calendar. */
-export function useSpanDays(span: SpanOfAYear): { startDate: string; endDate: string } {
-  const endDate = useAccountToday();
-  return { startDate: spanStart(span, endDate), endDate };
-}
-
-/** A day of a report as its charts name it: short under the axis, whole where it is read out. */
-export function reportDay(iso: string, language: string) {
-  const date = new Date(`${iso}T00:00:00Z`);
-  const say = (shape: DateShape) => formatDate(language, date, shape, "UTC");
-  return {
-    label: say("dayNumeric"),
-    longLabel: say("dayLongWeekday"),
-  };
-}
+/** The days of a span up to the account's today. */
+export const useSpanDays = (span: SpanOfAYear) => spanDays(span, useAccountToday());
 
 /** In place of a report that is not there: on its way, not to be had on this server, or not read. */
 export function NoReport({

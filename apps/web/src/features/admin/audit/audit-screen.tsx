@@ -4,6 +4,7 @@ import { type admin, fromDate } from "@tokuly/api";
 import { ChevronDown, ChevronRight, FilterX } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Button } from "#/components/ui/button";
+import { Fact, Facts } from "#/components/ui/facts";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
@@ -408,18 +409,19 @@ function EntryDetails({ entry }: { entry: admin.AuditEntry }) {
   const { t } = useTranslation("admin");
   return (
     <div className="flex flex-col gap-3">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
-        <dt className="font-bold text-ink-faint">{t("audit.filters.targetId")}</dt>
-        <dd className="font-mono break-all">{entry.targetId || "—"}</dd>
-        <dt className="font-bold text-ink-faint">{t("audit.columns.ip")}</dt>
-        <dd className="font-mono">{entry.ip || "—"}</dd>
+      <Facts>
+        <Fact label={t("audit.filters.targetId")}>
+          <span className="font-mono break-all">{entry.targetId || "—"}</span>
+        </Fact>
+        <Fact label={t("audit.columns.ip")}>
+          <span className="font-mono">{entry.ip || "—"}</span>
+        </Fact>
         {entry.reason && (
-          <>
-            <dt className="font-bold text-ink-faint">{t("audit.columns.reason")}</dt>
-            <dd className="whitespace-pre-wrap break-words">{entry.reason}</dd>
-          </>
+          <Fact label={t("audit.columns.reason")}>
+            <span className="whitespace-pre-wrap break-words">{entry.reason}</span>
+          </Fact>
         )}
-      </dl>
+      </Facts>
       {(entry.beforeJson || entry.afterJson) && (
         <JsonDiff beforeJson={entry.beforeJson} afterJson={entry.afterJson} />
       )}

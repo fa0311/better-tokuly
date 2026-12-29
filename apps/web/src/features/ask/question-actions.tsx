@@ -1,25 +1,21 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { ask } from "@tokuly/api";
+import type { ask } from "@tokuly/api";
 import {
-  askKeys,
-  dropFromInbox,
+  CONFIRMED_ACTIONS,
+  type ConfirmedAction,
+  changeQuestion,
+  INBOX,
+  isGraveAction,
+  type QuestionActionKey,
+  type QuestionChange,
+  questionActions,
   receivedSubject,
-  refreshAnswers,
-  refreshInbox,
 } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
-import {
-  Archive,
-  ArchiveRestore,
-  ExternalLink,
-  Flag,
-  Inbox,
-  PenLine,
-  ShieldBan,
-  Trash2,
-  Undo2,
-} from "lucide-react";
+import { QUESTION_ICON_SHAPES } from "@tokuly/core/ask/icons";
+import { drawn } from "@tokuly/core/icons";
+import { createLucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import type { MenuAction } from "#/components/ui/menu";
@@ -30,7 +26,8 @@ import { AnswerComposer } from "./answer-composer";
 import { boxClient } from "./api";
 import { toastError } from "./parts";
 
-const { QuestionFolder } = ask;
+const ICONS = drawn(createLucideIcon, QUESTION_ICON_SHAPES);
+const CONFIRMED = Object.keys(CONFIRMED_ACTIONS) as ConfirmedAction[];
 
 export interface QuestionActions {
   /** Opens the answer composer (or the editor, once answered). */
@@ -44,10 +41,7 @@ export interface QuestionActions {
 }
 
 /**
- * What the owner of a box can do with one question of theirs — answer,
- * archive, release from the filter, delete, block whoever sent it, report —
- * wherever the question is shown. Moves are applied to the loaded lists at
- * once and confirmed by the server afterwards.
+ * What the owner of a box can do with one question of theirs, wherever it is shown (`questionActions`).
  */
 export function useQuestionActions(
   question: ask.Question,
@@ -58,151 +52,61 @@ export function useQuestionActions(
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<
-    "answer" | "delete" | "deleteAnswer" | "block" | "report" | null
-  >(null);
+  const [dialog, setDialog] = useState<"answer" | "report" | ConfirmedAction | null>(null);
   const close = () => setDialog(null);
-  const id = question.id;
-  const answered = Boolean(question.answer);
-
-  const move = useMutation({
-    mutationFn: (folder: ask.QuestionFolder) =>
-      boxClient().moveQuestion({ questionId: id, folder }),
-    onMutate: () => dropFromInbox(queryClient, id),
-    onSuccess: (_response, folder) => {
-      say(
-        ASK_ANSWERS,
-        question.folder === QuestionFolder.FILTERED
-          ? "inbox.toast.released"
-          : folder === QuestionFolder.ARCHIVED
-            ? "inbox.toast.archived"
-            : "inbox.toast.unarchived",
-      );
-    },
-    onError: toastError,
-    onSettled: () => refreshInbox(queryClient),
-  });
-  const remove = useMutation({
-    mutationFn: () => boxClient().deleteQuestion({ questionId: id }),
-    onSuccess: () => {
-      dropFromInbox(queryClient, id);
-      refreshAnswers(queryClient);
-      queryClient.removeQueries({ queryKey: askKeys.question(id) });
-      say(ASK_ANSWERS, "inbox.toast.deleted");
+  const { mutate: change, isPending } = useMutation({
+    mutationFn: (to: QuestionChange) => changeQuestion(queryClient, boxClient(), question, to),
+    onSuccess: (said, to) => {
+      if (said) say(ASK_ANSWERS, said);
       close();
-      options.onDeleted?.();
-    },
-    onError: toastError,
-  });
-  const removeAnswer = useMutation({
-    mutationFn: async () => (await boxClient().deleteAnswer({ questionId: id })).question!,
-    onSuccess: (unanswered) => {
-      dropFromInbox(queryClient, id);
-      refreshAnswers(queryClient, unanswered);
-      say(ASK_ANSWERS, "inbox.toast.answerDeleted");
-      close();
-    },
-    onError: toastError,
-  });
-  const block = useMutation({
-    mutationFn: () => boxClient().blockSender({ target: { case: "questionId", value: id } }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
-      say(ASK_ANSWERS, "inbox.toast.blocked");
-      close();
+      if (to === "delete") options.onDeleted?.();
     },
     onError: toastError,
   });
 
-  const toggleArchive = () =>
-    move.mutate(
-      question.folder === QuestionFolder.ARCHIVED ? QuestionFolder.INBOX : QuestionFolder.ARCHIVED,
-    );
+  const answer = () => setDialog("answer");
+  const act: Record<QuestionActionKey, () => void> = {
+    open: () => void navigate({ to: "/ask/q/$questionId", params: { questionId: question.id } }),
+    editAnswer: answer,
+    deleteAnswer: () => setDialog("deleteAnswer"),
+    answer,
+    release: () => change("release"),
+    unarchive: () => change("unarchive"),
+    archive: () => change("archive"),
+    block: () => setDialog("block"),
+    report: () => setDialog("report"),
+    delete: () => setDialog("delete"),
+  };
 
-  const menu: MenuAction[] = [
-    ...(answered
-      ? [
-          {
-            label: t("inbox.actions.open"),
-            icon: <ExternalLink />,
-            onSelect: () => void navigate({ to: "/ask/q/$questionId", params: { questionId: id } }),
-          },
-          {
-            label: t("inbox.actions.editAnswer"),
-            icon: <PenLine />,
-            onSelect: () => setDialog("answer"),
-          },
-          {
-            label: t("inbox.actions.deleteAnswer"),
-            icon: <Undo2 />,
-            onSelect: () => setDialog("deleteAnswer"),
-          },
-        ]
-      : [
-          {
-            label: t("inbox.actions.answer"),
-            icon: <PenLine />,
-            onSelect: () => setDialog("answer"),
-          },
-          question.folder === QuestionFolder.FILTERED
-            ? {
-                label: t("inbox.actions.release"),
-                icon: <Inbox />,
-                onSelect: () => move.mutate(QuestionFolder.INBOX),
-              }
-            : question.folder === QuestionFolder.ARCHIVED
-              ? {
-                  label: t("inbox.actions.unarchive"),
-                  icon: <ArchiveRestore />,
-                  onSelect: toggleArchive,
-                }
-              : { label: t("inbox.actions.archive"), icon: <Archive />, onSelect: toggleArchive },
-        ]),
-    { label: t("inbox.actions.block"), icon: <ShieldBan />, onSelect: () => setDialog("block") },
-    { label: t("inbox.actions.report"), icon: <Flag />, onSelect: () => setDialog("report") },
-    {
-      label: t("inbox.actions.delete"),
-      icon: <Trash2 />,
-      danger: true,
-      onSelect: () => setDialog("delete"),
-    },
-  ];
+  const menu = questionActions(question).map((key): MenuAction => {
+    const Icon = ICONS[key];
+    return {
+      id: key,
+      label: t(`inbox.actions.${key}`),
+      icon: <Icon />,
+      danger: isGraveAction(key),
+      onSelect: act[key],
+    };
+  });
 
   const dialogs = (
     <>
       {dialog === "answer" && <AnswerComposer question={question} onClose={close} />}
-      <ConfirmDialog
-        open={dialog === "delete"}
-        onOpenChange={close}
-        title={t("inbox.confirmDelete.title")}
-        description={t("inbox.confirmDelete.body")}
-        confirmLabel={t("inbox.confirmDelete.confirm")}
-        danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
-      />
-      <ConfirmDialog
-        open={dialog === "deleteAnswer"}
-        onOpenChange={close}
-        title={t("inbox.confirmDeleteAnswer.title")}
-        description={t("inbox.confirmDeleteAnswer.body")}
-        confirmLabel={t("inbox.confirmDeleteAnswer.confirm")}
-        danger
-        loading={removeAnswer.isPending}
-        onConfirm={() => removeAnswer.mutate()}
-      />
-      <ConfirmDialog
-        open={dialog === "block"}
-        onOpenChange={close}
-        title={t("inbox.confirmBlock.title")}
-        description={t("inbox.confirmBlock.body")}
-        confirmLabel={t("inbox.confirmBlock.confirm")}
-        danger
-        loading={block.isPending}
-        onConfirm={() => block.mutate()}
-      />
+      {CONFIRMED.map((key) => (
+        <ConfirmDialog
+          key={key}
+          open={dialog === key}
+          onOpenChange={close}
+          title={t(`inbox.${CONFIRMED_ACTIONS[key]}.title`)}
+          description={t(`inbox.${CONFIRMED_ACTIONS[key]}.body`)}
+          confirmLabel={t(`inbox.${CONFIRMED_ACTIONS[key]}.confirm`)}
+          danger
+          loading={isPending}
+          onConfirm={() => change(key)}
+        />
+      ))}
       <ReportDialog
-        subject={receivedSubject(id)}
+        subject={receivedSubject(question.id)}
         open={dialog === "report"}
         onOpenChange={(open) => !open && close()}
         label={question.text}
@@ -210,5 +114,7 @@ export function useQuestionActions(
     </>
   );
 
-  return { answer: () => setDialog("answer"), toggleArchive, menu, dialogs };
+  return { answer, toggleArchive: archived(question) ? act.unarchive : act.archive, menu, dialogs };
 }
+
+const archived = ({ folder }: ask.Question) => folder === INBOX.archived.folder;

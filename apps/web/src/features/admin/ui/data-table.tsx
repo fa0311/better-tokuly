@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import { Fragment } from "react";
+import { Fact, Facts } from "#/components/ui/facts";
 import { cn } from "#/lib/cn";
 import { useIsWide } from "./hooks";
 
@@ -138,14 +139,13 @@ function CardList<T>({ label, columns, rows, rowKey, onRowClick, expanded }: Dat
                 </div>
               )}
               {labelled.length > 0 && (
-                <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1">
+                <Facts>
                   {labelled.map((column) => (
-                    <Fragment key={column.key}>
-                      <dt className="text-xs font-bold text-ink-faint">{column.header}</dt>
-                      <dd className="min-w-0">{column.cell(row)}</dd>
-                    </Fragment>
+                    <Fact key={column.key} label={column.header}>
+                      {column.cell(row)}
+                    </Fact>
                   ))}
-                </dl>
+                </Facts>
               )}
             </div>
             {details && <div className="border-t-2 border-line bg-surface-2/50 p-3">{details}</div>}

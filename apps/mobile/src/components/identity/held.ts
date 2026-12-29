@@ -2,9 +2,11 @@ import { QueryClientContext } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import {
   type ChannelLike,
+  handleText,
   type Identity,
   type IdentityProps,
   identityOf,
+  nameText,
   type PersonLike,
   shownOf,
 } from "@tokuly/core/identity";
@@ -74,11 +76,6 @@ export function useNewest(): Newest {
   return newest;
 }
 
-function named(identity: Identity | undefined): string {
-  if (!identity) return "";
-  return identity.deleted ? i18n.t("common:identity.deleted") : identity.name;
-}
-
 /** Somebody's name as plain text (`useNameOf`), for a function that is given it. */
 export type NameOf = (who: IdentityProps | undefined) => string;
 
@@ -86,7 +83,7 @@ export type NameOf = (who: IdentityProps | undefined) => string;
  * The name in the copy given, for words said once, out of the answer or the event that brought it (a
  * toast). What stays on screen, or is said later, takes `useNameOf`.
  */
-export const nameAsGiven: NameOf = (who) => named(who && identityOf(who));
+export const nameAsGiven: NameOf = (who) => nameText(i18n, who && identityOf(who));
 
 /**
  * The name as plain text, for where a component cannot go: a sentence, a label, a toast. A deleted
@@ -95,7 +92,7 @@ export const nameAsGiven: NameOf = (who) => named(who && identityOf(who));
  */
 export function useNameOf(): NameOf {
   const newest = useNewest();
-  return useCallback((who) => named(who && identityOf(newest(who))), [newest]);
+  return useCallback((who) => nameText(i18n, who && identityOf(newest(who))), [newest]);
 }
 
 /**
@@ -104,11 +101,5 @@ export function useNameOf(): NameOf {
  */
 export function useHandleOf(): NameOf {
   const newest = useNewest();
-  return useCallback(
-    (who) => {
-      const identity = who && identityOf(newest(who));
-      return identity && !identity.deleted && identity.handle ? `@${identity.handle}` : "";
-    },
-    [newest],
-  );
+  return useCallback((who) => handleText(who && identityOf(newest(who))), [newest]);
 }

@@ -5,11 +5,12 @@ import { Button } from "#/components/ui/button";
 import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient, type dev } from "../api";
-import { Notice } from "../parts";
+
 import { AnswerButtons, ConsentDetails, OAuthPage } from "./parts";
 import {
   type AuthorizationParams,

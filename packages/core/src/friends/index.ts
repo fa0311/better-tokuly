@@ -15,7 +15,14 @@ export {
   contactEmails,
   contactsKey,
 } from "./contacts";
-export { findPeople, friendListView, idsAfterPick, peopleNamed, peopleQuery } from "./find";
+export {
+  findPeople,
+  friendListView,
+  idsAfterPick,
+  mentionable,
+  peopleNamed,
+  peopleQuery,
+} from "./find";
 export {
   FOLLOW_CARD,
   FOLLOW_MUTES,
@@ -41,7 +48,7 @@ export {
   peoplePages,
   pickedAfter,
 } from "./picker";
-export { followRequestCount, friendQueries } from "./queries";
+export { accountLocked, followRequestCount, followSettings, friendQueries } from "./queries";
 export { friendRequestRefused } from "./reach";
 export { mutualFriendsOf, requestNote } from "./requests";
 export { scannedFriendPath } from "./scan";

@@ -4,6 +4,7 @@ import { Camera, Images, Paperclip } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { Dialog } from "#/components/ui/dialog";
+import { Row } from "#/components/ui/row";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { acceptOf, admits, aspectShape, type MediaRules, toolsFor } from "./rules";
@@ -255,20 +256,17 @@ function Choice({
   tone: string;
 }) {
   return (
-    <button
-      type="button"
+    <Row
       onClick={onPress}
-      className="pressable flex min-h-16 items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-surface-2"
-    >
-      <span
-        className={`sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl text-[#17122b] ${tone}`}
-      >
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-black">{label}</span>
-        <span className="block text-sm text-ink-soft">{hint}</span>
-      </span>
-    </button>
+      leading={
+        <span
+          className={`sticker-sm grid size-12 shrink-0 place-items-center rounded-2xl text-[#17122b] ${tone}`}
+        >
+          {icon}
+        </span>
+      }
+      title={label}
+      note={hint}
+    />
   );
 }

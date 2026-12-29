@@ -1,16 +1,10 @@
-import { STREAK_EMOJI, type StreakLook, type StreakTone } from "@tokuly/core/streak";
+import { STREAK_COLOUR, STREAK_EMOJI, type StreakLook, type StreakTone } from "@tokuly/core/streak";
+import { TEXT_CLASS } from "@tokuly/core/tokens/tints";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { ProgressBar } from "./progress-bar";
-
-const TONE: Record<StreakTone, string> = {
-  todo: "text-brand",
-  wait: "text-ink-soft",
-  done: "text-success",
-  lost: "text-danger",
-};
 
 /**
  * The one card of days in a row, with a friend or by oneself: how many, what keeps it, and when it ends.
@@ -66,7 +60,10 @@ export function StreakCard({
           <Text numberOfLines={1} className="font-black text-ink" style={ink}>
             {title}
           </Text>
-          <Text className={`text-sm font-bold ${soon ? "" : TONE[tone]}`} style={ink}>
+          <Text
+            className={`text-sm font-bold ${soon ? "" : TEXT_CLASS[STREAK_COLOUR[tone]]}`}
+            style={ink}
+          >
             {keep}
           </Text>
           {ends && (

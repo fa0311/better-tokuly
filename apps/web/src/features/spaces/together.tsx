@@ -86,7 +86,11 @@ export function TogetherList({
 }
 
 /** One place, the same card for every kind: what it is, who is in it, one button to join. */
-function TogetherCard({ entry: { place, kind, emoji, people, more } }: { entry: TogetherEntry }) {
+export function TogetherCard({
+  entry: { place, kind, emoji, people, more },
+}: {
+  entry: TogetherEntry;
+}) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const name = nameOf({ user: people[0] });

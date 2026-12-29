@@ -2,6 +2,7 @@ import type { Subject } from "@tokuly/core/engagement";
 import {
   actedLink,
   type LinkCardState,
+  linkCardOf,
   linkStateKey,
   type LinkCard as NamedCard,
 } from "@tokuly/core/link-cards";
@@ -12,7 +13,7 @@ import { UserFace, UserHandle, UserName } from "#/components/identity";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { LINK_ACTIONS } from "#/seams/link-actions";
-import { linkCardOf, useLinkCardLive, useLinkTarget } from "./link-target";
+import { useLinkCardLive, useLinkTarget } from "./link-target";
 import { useOpenPath } from "./open-path";
 import { useShowOnMap } from "./show-on-map";
 import { OwnPageCard } from "./site-card";

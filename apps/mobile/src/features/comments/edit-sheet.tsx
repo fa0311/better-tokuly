@@ -8,7 +8,7 @@ import {
 } from "@tokuly/core/engagement/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text } from "react-native";
+import { Heading } from "#/components/block";
 import { MessageComposer, useComposerField, usePeopleSuggestions } from "#/components/message";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -46,9 +46,9 @@ export function EditCommentSheet({
   return (
     <Sheet visible onClose={onClose} dismissible={!saving} testID="comment-edit">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {t("composer.editing")}
-        </Text>
+        </Heading>
         <MessageComposer
           look="box"
           rows={3}

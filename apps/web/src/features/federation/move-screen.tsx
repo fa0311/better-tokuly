@@ -23,6 +23,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { FormPasswordField } from "#/features/settings/account/password-field";
 import { Group, SettingsPage } from "#/features/settings/shell/settings-page";
 import { errorMessage } from "#/lib/errors";
@@ -319,16 +320,13 @@ function ConfirmMove({
       }
       onDone={() => say(FEDERATION_ANSWERS, "move.confirm.done")}
     >
-      <div className="flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
-        <RemoteInitial account={target} />
-        <div className="min-w-0 flex-1">
-          {/* biome-ignore lint/plugin: the account may be of another server, which is no Tokuly person. */}
-          <p className="truncate font-black">{target.displayName}</p>
-          <p className="text-sm text-ink-soft [overflow-wrap:anywhere]">
-            {shownAccount(target.address)}
-          </p>
-        </div>
-      </div>
+      <Row
+        className="bg-surface-2"
+        leading={<RemoteInitial account={target} />}
+        // biome-ignore lint/plugin: the account may be of another server, which is no Tokuly person.
+        title={target.displayName}
+        note={<span className="[overflow-wrap:anywhere]">{shownAccount(target.address)}</span>}
+      />
       <Consequences cooldownDays={cooldownDays} />
     </OwnerDialog>
   );

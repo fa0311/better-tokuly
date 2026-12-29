@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { cn } from "#/lib/cn";
 
 /**
  * The dashboard's charts: plain SVG, one hue. Every bar sits in a row with
@@ -76,38 +75,5 @@ export function BarList({
         </li>
       ))}
     </ul>
-  );
-}
-
-/** A headline number with its label; `hero` is the one figure the page leads with. */
-export function StatTile({
-  label,
-  value,
-  detail,
-  hero,
-  tone,
-  className,
-}: {
-  label: string;
-  value: string;
-  detail?: ReactNode;
-  hero?: boolean /** Marks a figure that needs attention. */;
-  tone?: "alert";
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex min-w-0 flex-col justify-between gap-1 rounded-2xl border-2 border-line bg-surface p-4",
-        tone === "alert" && "border-danger",
-        className,
-      )}
-    >
-      <p className="text-xs font-bold text-ink-soft">{label}</p>
-      <p className={cn("truncate font-black leading-none", hero ? "text-5xl" : "text-2xl")}>
-        {value}
-      </p>
-      {detail && <p className="truncate text-xs text-ink-faint">{detail}</p>}
-    </div>
   );
 }

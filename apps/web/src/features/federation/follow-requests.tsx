@@ -5,6 +5,7 @@ import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { followKeys, refreshFollows } from "@tokuly/core/friends";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { requestAnswered } from "#/lib/announced";
@@ -50,7 +51,9 @@ export function RemoteFollowRequests({
   if (!rows.length) return null;
   return (
     <div data-testid="remote-follow-requests">
-      <h3 className="px-3 pt-3 pb-1 text-xs font-black text-ink-soft">{t("requests.elsewhere")}</h3>
+      <Heading level={4} className="px-3 pt-3 pb-1">
+        {t("requests.elsewhere")}
+      </Heading>
       {rows.map(
         (request) =>
           request.account && (

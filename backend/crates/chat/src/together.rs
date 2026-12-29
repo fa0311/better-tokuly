@@ -66,6 +66,7 @@ impl TogetherSource for Chat {
                     id: call.id,
                     title: names.remove(&call.conversation_id).map(|group| group.name).unwrap_or_default(),
                     emoji: String::new(),
+                    group: Some(call.conversation_id),
                     path: pages::chat_conversation(call.conversation_id),
                     people,
                     count,

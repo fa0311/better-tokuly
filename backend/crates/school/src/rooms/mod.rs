@@ -64,6 +64,8 @@ pub(crate) fn path(room_id: Uuid) -> tokuly_core::pages::PagePath {
 pub(crate) struct RoomRow {
     pub id: Uuid,
     pub host_id: Uuid,
+    /// The group chat it was opened from.
+    pub group_id: Option<Uuid>,
     pub title: String,
     pub audience: i16,
     pub member_cap: i32,
@@ -81,7 +83,7 @@ pub(crate) struct RoomRow {
     pub created_at: DateTime<Utc>,
 }
 
-pub(crate) const COLUMNS: &str = "r.id, r.host_id, r.title, r.audience, r.member_cap, r.mode, r.work_seconds, r.break_seconds, r.long_break_seconds, \
+pub(crate) const COLUMNS: &str = "r.id, r.host_id, r.group_id, r.title, r.audience, r.member_cap, r.mode, r.work_seconds, r.break_seconds, r.long_break_seconds, \
      r.rounds, r.timer_state, r.timer_anchor_at, r.timer_offset_ms, r.member_count, r.empty_since, r.closed_at, r.created_at";
 
 impl RoomRow {
