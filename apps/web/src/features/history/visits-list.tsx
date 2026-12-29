@@ -37,6 +37,7 @@ export function VisitsList() {
   const [customFrom, setCustomFrom] = useState(today);
   const [customTo, setCustomTo] = useState(today);
 
+  // Unread is quiet: a choice less over the visits, which say themselves when they were not read.
   const places = useQuery(placeQueries.mine(placeClient));
 
   // Days begin at the account's midnight.
