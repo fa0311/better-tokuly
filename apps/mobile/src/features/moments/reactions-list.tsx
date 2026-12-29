@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { errorReason, type moments } from "@tokuly/api";
 import { realmojiGlyph } from "@tokuly/core/moments";
@@ -7,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
 import { UserFace, useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { useTheme } from "#/lib/theme";

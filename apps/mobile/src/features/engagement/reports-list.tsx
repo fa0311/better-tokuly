@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import { engagementKeys, isDeletedAccount, subjectTypeKey } from "@tokuly/core/engagement";
@@ -6,6 +5,7 @@ import { formatDate } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Chip } from "#/components/card";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Row, RowBlock, Skeleton } from "#/components/page";
 import { openPath } from "#/features/history/open";

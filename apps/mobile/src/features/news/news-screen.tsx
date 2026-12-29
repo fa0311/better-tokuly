@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import {
   listShape,
@@ -16,6 +15,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { CARD, EDGE, useCards } from "#/components/cards";
 import { ChoiceChips, FilterChip } from "#/components/choice-chips";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";

@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useStore } from "@tanstack/react-form";
 import { type engagement, toDate } from "@tokuly/api";
 import {
@@ -15,6 +14,7 @@ import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { UserRow } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, LoadFailed, Page, Section, Skeleton } from "#/components/page";
 import { FieldRow } from "#/components/text-field";

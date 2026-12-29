@@ -1,9 +1,9 @@
-import { FlashList } from "@shopify/flash-list";
 import { ASSIGNMENT_FILTERS } from "@tokuly/core/school";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead } from "#/components/page";

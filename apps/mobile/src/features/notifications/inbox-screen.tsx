@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { type notify, toMillis } from "@tokuly/api";
 import { ageOrDay } from "@tokuly/core/format";
@@ -12,6 +11,7 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";

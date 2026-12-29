@@ -1,8 +1,8 @@
 import { create } from "@bufbuild/protobuf";
-import type { FlashListRef } from "@shopify/flash-list";
 import { act, renderHook } from "@testing-library/react-native";
 import { chat } from "@tokuly/api";
 import type { Row } from "@tokuly/core/chat";
+import type { FlashListRef } from "#/components/list";
 import { useOpening } from "../opening";
 
 const TALL = 100;

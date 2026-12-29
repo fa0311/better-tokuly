@@ -199,7 +199,7 @@ export function Tabs<T extends string>({
   );
 }
 
-const CurrentPage = createContext(true);
+export const CurrentPage = createContext(true);
 
 /**
  * Whether the page this is drawn in is the one on screen (`TabPages`), true outside any: what

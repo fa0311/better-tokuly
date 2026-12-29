@@ -1,10 +1,10 @@
-import { FlashList } from "@shopify/flash-list";
 import { toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
 import { UserRow } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import i18n from "#/lib/i18n";

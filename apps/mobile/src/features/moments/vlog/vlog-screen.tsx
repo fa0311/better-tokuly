@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import type { moments } from "@tokuly/api";
 import { lookbackHref } from "@tokuly/core/lookback";
 import { vlogHours } from "@tokuly/core/moments";
@@ -9,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Section, Spinner } from "#/components/page";

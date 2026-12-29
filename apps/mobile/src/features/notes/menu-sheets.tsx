@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type notes, toMillis } from "@tokuly/api";
 import { engagementKeys } from "@tokuly/core/engagement";
@@ -19,6 +18,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Fact, Facts, StatTile, StatTiles } from "#/components/facts";
 import { UserRow } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { engagementClient, useEngagement } from "#/features/engagement/data";

@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common, notify } from "@tokuly/api";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
@@ -8,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";

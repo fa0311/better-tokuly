@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import type { common, stamp } from "@tokuly/api";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -8,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
 import { SearchField } from "#/components/search-field";

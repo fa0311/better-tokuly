@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import type { shorts } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { type FeedContext, searchOfContext } from "@tokuly/core/shorts";
@@ -7,6 +6,7 @@ import { router } from "expo-router";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { FlashList } from "#/components/list";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 

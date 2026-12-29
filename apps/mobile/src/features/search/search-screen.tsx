@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import type { search } from "@tokuly/api";
 import { isRemoteAddress, normalizeAddress } from "@tokuly/core/federation";
 import { shownAccount } from "@tokuly/core/hosts";
@@ -24,6 +23,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { confirm } from "#/components/confirm";
 import { FillsDown, useHeld } from "#/components/held";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { Row } from "#/components/row";

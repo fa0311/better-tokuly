@@ -6,12 +6,21 @@ import {
   useCallback,
   useContext,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
+  useRef,
   useState,
 } from "react";
-import { Text, type TextInputProps, useWindowDimensions, View } from "react-native";
+import {
+  type HostInstance,
+  Text,
+  type TextInputProps,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import type { Part } from "#/components/reveal";
 import { type SheetTextProps, TextInput } from "#/components/sheet-text";
+import { useStandsOnTop } from "#/components/stands-on-top";
 import { SteadyText } from "#/components/steady-text";
 import { useTheme } from "#/lib/theme";
 
@@ -179,6 +188,9 @@ export function Field(
     testID,
     frame,
   } = given;
+  const box = useRef<HostInstance>(null);
+  const onLayout = useStandsOnTop(box, { as: "field" });
+  useImperativeHandle(frame, () => box.current as HostInstance);
   const id = useId();
   const tellRow = useContext(RowErrors);
   // Before the screen is drawn: the row says it in the same frame as the field turns red.
@@ -188,7 +200,7 @@ export function Field(
   }, [tellRow, id, error]);
   return (
     // A view that only groups is flattened away on Android, and could not be measured.
-    <View ref={frame} collapsable={frame ? false : undefined} testID={testID} className="gap-1.5">
+    <View ref={box} onLayout={onLayout} collapsable={false} testID={testID} className="gap-1.5">
       {!labelHidden && (
         <Text testID={labelTestID} className="px-1 text-sm font-bold text-ink-soft">
           {label}

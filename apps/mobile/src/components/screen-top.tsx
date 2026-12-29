@@ -23,12 +23,13 @@ export function ScreenTop({ children }: { children: ReactNode }) {
       if (!around || !focused) return;
       const parts: Part[] = [];
       // Within the screen, not in the window: where it stands once a screen that slides in has.
-      for (const [ref, { beside }] of held)
+      for (const [ref, { beside, scrolled }] of held)
         ref.current?.measureLayout(around, (x, y, _width, height) => {
+          const top = header + y - (scrolled?.current ?? 0);
           if (height > 0)
             parts.push({
-              top: header + y,
-              bottom: header + y + height,
+              top,
+              bottom: top + height,
               side: beside ? width.current - x : undefined,
             });
         });

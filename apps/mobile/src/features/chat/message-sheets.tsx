@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, maxItems, toMillis } from "@tokuly/api";
 import { chatKeys, personId, putConversation, storeCreated } from "@tokuly/core/chat";
@@ -12,6 +11,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";

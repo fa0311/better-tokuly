@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import {
   type InfiniteData,
   useInfiniteQuery,
@@ -19,6 +18,7 @@ import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserRow, useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";

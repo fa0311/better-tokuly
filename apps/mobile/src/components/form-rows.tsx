@@ -1,10 +1,11 @@
 import { Check, ChevronDown } from "lucide-react-native";
-import { type Ref, useState } from "react";
-import { Keyboard, Pressable, ScrollView, Text, View } from "react-native";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type HostInstance, Keyboard, Pressable, ScrollView, Text, View } from "react-native";
 import { Switch } from "#/components/switch";
 import { useTheme } from "#/lib/theme";
 import type { Part } from "./reveal";
 import { Sheet } from "./sheet";
+import { useStandsOnTop } from "./stands-on-top";
 import { SteadyText } from "./steady-text";
 
 /** A setting that is on or off, as a row of a `Section`: it saves the moment it moves. */
@@ -75,12 +76,16 @@ export function SelectField<T extends string>(given: {
   const { label, hint, otherHints = [], error, value, options, onChange, testID, frame } = given;
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
+  const box = useRef<HostInstance>(null);
+  const onLayout = useStandsOnTop(box, { as: "field" });
+  useImperativeHandle(frame, () => box.current as HostInstance);
   const current = options.find((choice) => choice.value === value);
   return (
     <>
       {/* Drawn by hand: the one line with a choice behind it. */}
       <Pressable
-        ref={frame}
+        ref={box}
+        onLayout={onLayout}
         testID={testID}
         accessibilityRole="button"
         accessibilityHint={error ?? current?.label}

@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { friendListView, requestNote } from "@tokuly/core/friends";
 import { Link, router } from "expo-router";
 import { useState } from "react";
@@ -7,6 +6,7 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { EmptyState, LoadFailed, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { TabPages, Tabs } from "#/components/tabs";

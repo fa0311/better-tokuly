@@ -1,10 +1,10 @@
-import { FlashList } from "@shopify/flash-list";
 import type { admin } from "@tokuly/api";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChoiceChips } from "#/components/choice-chips";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Skeleton } from "#/components/page";
 import { tilesAcross, useLayout } from "#/lib/layout";

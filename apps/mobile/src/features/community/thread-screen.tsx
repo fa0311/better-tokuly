@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, community, toMillis } from "@tokuly/api";
 import {
@@ -25,6 +24,7 @@ import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { AsksOverAttached } from "#/components/leave-guard";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import {
   type LineMenuContent,

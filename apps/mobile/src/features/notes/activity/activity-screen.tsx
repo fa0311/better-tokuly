@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { common, feed, toMillis } from "@tokuly/api";
 import { ageOrDay } from "@tokuly/core/format";
 import { ChevronRight } from "lucide-react-native";
@@ -7,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Chip } from "#/components/card";
 import { UserRow } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { ListSkeleton, NotRead, notRead, RowBlock, Skeleton } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";

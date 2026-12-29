@@ -1,4 +1,3 @@
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import { type ListFilter, matchesQuery, whoIn } from "@tokuly/core/chat";
@@ -17,11 +16,12 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
+import { FlashList, type FlashListRef } from "#/components/list";
 import { ListRow } from "#/components/list-row";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
-import { StandsOnTop, useStandsStill } from "#/components/stands-on-top";
+import { StandsOnTop } from "#/components/stands-on-top";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -146,9 +146,7 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
   // It opens where the same list was left (`list-view.ts`), and says where it is each time it stands still.
   const rows = useRef<FlashListRef<Item>>(null);
   const [opensAt] = useState(() => (query ? undefined : placeOf(filter)));
-  const standsStill = useStandsStill();
   const keep = () => {
-    standsStill();
     const at = rows.current;
     if (!at || query) return;
     const scrolled = at.getAbsoluteLastScrollOffset() - at.getFirstItemOffset();
@@ -237,11 +235,10 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         keyboardShouldPersistTaps="handled"
-        // It scrolls away with the list, and makes room for what a search finds. While it is there a toast hangs
-        // under it, as under the tabs.
+        // It scrolls away with the list, and makes room for what a search finds.
         ListHeaderComponent={
           filter === "inbox" && !query ? (
-            <StandsOnTop leading>
+            <StandsOnTop>
               <NowRow />
             </StandsOnTop>
           ) : null

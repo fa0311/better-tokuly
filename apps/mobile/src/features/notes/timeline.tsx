@@ -1,4 +1,3 @@
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
 import {
@@ -18,6 +17,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { FlashList, type FlashListRef } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { ListSkeleton, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";

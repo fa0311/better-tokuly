@@ -828,8 +828,9 @@ third choice.
   and `ChoiceChips` say where they stand. Where no header has the page's title (the first run, the gates, signing in
   and up), the page's own does: `Heading` of level 1, with its lead, stands there as a header would. Other controls that stand there are put in `StandsOnTop` of `components/stands-on-top.tsx` (the map's;
   `beside` for a column of them down the right side, which the toasts keep to the left of). What scrolls can be
-  scrolled out from under a toast; only the chips a list begins with (what goes on now, over the chats) have it under
-  them too, for as much of them as is in view when the list stands still (`leading`). **Several stand one under
+  scrolled out from under a toast; only what a list begins with (its `ListHeaderComponent`: the chips over the news,
+  what goes on now over the chats, a field that says what the list shows) has it under it too, for as much of it as is
+  in view when the list stands still. No screen says so: every list is `FlashList` of `components/list.tsx` (the library's own fails the lint). **Several stand one under
   the other from the start on a phone, on the web and in the app**, so that each one's own button can be pressed: a
   finger cannot open a stack by resting on it. **A toast keeps its place for as long as it shows**: one that comes
   takes the first free room, and the others do not close up when one goes, so nothing moves under a finger or in a

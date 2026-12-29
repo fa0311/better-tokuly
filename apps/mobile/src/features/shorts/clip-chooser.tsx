@@ -1,10 +1,10 @@
-import { FlashList } from "@shopify/flash-list";
 import type { live } from "@tokuly/api";
 import { canMakeShort, clock } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { Row } from "#/components/row";

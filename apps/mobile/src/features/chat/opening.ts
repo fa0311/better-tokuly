@@ -1,6 +1,6 @@
-import type { FlashListRef } from "@shopify/flash-list";
 import type { Row } from "@tokuly/core/chat";
 import { type RefObject, useState } from "react";
+import type { FlashListRef } from "#/components/list";
 
 /** Opened at a message, the list shows what was said just before it too. */
 const ROOM_BEFORE = 160;

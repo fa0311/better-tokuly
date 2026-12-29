@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { offeredAudiences, PUBLISHED_FOR } from "@tokuly/core/audience";
@@ -22,6 +21,7 @@ import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName, useHandleOf, useHeldChannel } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";

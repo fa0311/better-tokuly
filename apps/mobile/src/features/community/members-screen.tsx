@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { community } from "@tokuly/api";
 import { isMember, isSiteModerator, memberTimeoutMs, ROLE_KEYS } from "@tokuly/core/community";
 import { useState } from "react";
@@ -7,6 +6,7 @@ import { Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
