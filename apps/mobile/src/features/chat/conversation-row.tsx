@@ -186,7 +186,7 @@ export function ConversationRow({
     <View className={request ? "border-b border-line bg-surface" : ""}>
       {row}
       {request && (
-        <View className="flex-row gap-2 pr-4 pb-3 pl-[76px]">
+        <View className="flex-row gap-2 py-3 pr-4 pl-[76px]">
           <Button
             size="sm"
             testID={`request-accept-${title}`}
