@@ -328,7 +328,7 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   Gradle takes the machine-wide lock (`one-android-build.gradle`) and is the one Android build at a time;
   an emulator is not needed to build, only to install, which the next `android.sh use` on each emulator does by itself. Delete the older `tokuly-debug-*.apk` after.
 - **Docker**: a Debian VM with Docker Engine: `vm/create-vm.sh` once (a minute), then `$TOKULY_DEV_HOME/vm/start-vm.sh`
-  and `ssh-vm.sh '<command>'`. Off again: `ssh-vm.sh 'sudo poweroff'`.
+  and `ssh-vm.sh '<command>'` (over a free port that each start picks, in `ssh-port`). Off again: `ssh-vm.sh 'sudo poweroff'`.
 - **The walk with a real Mastodon and Misskey** ([testing.md](../../develop/testing.md#against-a-real-mastodon-and-misskey))
   runs whole inside that VM, with the files it needs copied there (4 GB of its memory in use, 9 GB of its disk until `down --images`). This box
   builds for the Ubuntu the walk's image has:

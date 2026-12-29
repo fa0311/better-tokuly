@@ -386,7 +386,7 @@ function EmbeddedMedia({ attachments, mine }: { attachments: media.Attachment[];
 
 /** The note a quote note shows underneath its own text. */
 export function QuoteEmbed({ quote, className }: { quote: notes.QuotedNote; className?: string }) {
-  const { t, i18n } = useTranslation("notes");
+  const { t } = useTranslation("notes");
   const navigate = useColumnNavigate();
   const deleted = useIsDeleted(quote.noteId);
   const note = quote.note;
