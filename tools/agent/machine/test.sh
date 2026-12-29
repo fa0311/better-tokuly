@@ -249,6 +249,23 @@ L
   for name in infra api web metro none; do printf '%s,%s;' "$(server_state $name)" "$(server_kept $name && echo kept)"; done)
 is "a server's state is read" "$servers" "Launched Ready 0,kept;Running - 3,kept;Restarting - 7,kept;Completed - 0,;,;"
 
+# --- emulator-lock: Maestro starts once its emulator answers adb, which loses a running one for some seconds
+mkdir -p "$T/sdk"; cp "$here/emulator-lock" "$T/sdk/maestro"
+printf '#!/bin/bash\necho "asks $(($(date +%%s) - %s)) $*"\n' "$(date +%s)" >"$T/sdk/maestro.real"
+cat >"$T/sdk/adb" <<A
+#!/bin/bash
+[ "\$*" = "-s emulator-5556 wait-for-device" ] || exit 9
+until [ -e "$T/answers" ]; do sleep 0.2; done
+A
+chmod +x "$T/sdk"/*
+flow() { PATH=$T/sdk:$PATH ANDROID_SERIAL=emulator-5556 "$T/sdk/maestro" test a.yaml 2>&1; }
+(sleep 3; touch "$T/answers") &
+asked=$(flow)
+is "a flow waits for its emulator to answer" "$(echo "$asked" | sed -n 's/^asks \([0-9]*\) \(.*\)/\1 \2/p' | awk '{print ($1 >= 2 ? "after" : "before"), $2, $3, $4}')" "after --device=emulator-5556 test a.yaml"
+rm "$T/answers"; sed -i.bak 's/^ANSWER_SECONDS=.*/ANSWER_SECONDS=1/' "$T/sdk/maestro"
+is "one that never answers is named, and no flow starts" "$(flow | grep -c 'emulator-5556 has not answered adb for 1 seconds'), $(flow | grep -c asks)" "1, 0"
+is "inside android.sh use too" "$(TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=2 flow | grep -c 'has not answered')" 1
+
 # --- keepalive: a dry run leaves the lock that others look at, and starts nothing
 PATH=$T/bin:$PATH TOKULY_KEEPALIVE_INTERVAL=1 "$here/../../dev/detached" bash "$here/keepalive.sh" --dry-run >"$T/keepalive.log" 2>&1 & dry=$!; made+=("$dry"); disown
 within 40 grep -q 'would start the shared servers' "$T/keepalive.log"

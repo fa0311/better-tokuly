@@ -1,8 +1,7 @@
 // Arranges state through the API (Connect RPC with JSON), the way the web's browser tests
 // do. SERVER and FEED (the feed server on the host, `node maestro/news-feed.mjs`) come
 // from the command line, MAILPIT too when it is not the dev machine's; PASSWORD from the
-// flow. Without FEED, or where the API refuses a loopback feed (CI's stack), only `me` is
-// made and the flow opens an empty or someone else's list.
+// flow.
 function call(method, body, token) {
   const headers = { "content-type": "application/json" };
   if (token) headers.authorization = `Bearer ${token}`;
@@ -113,6 +112,17 @@ if (typeof FEED === "undefined")
   throw new Error(
     "Give FEED, the address of maestro/news-feed.mjs on the host (the flow's header says how).",
   );
+// The flow is about what this server hands out: without it, it fails here and says so.
+function requireServer(name, address) {
+  try {
+    http.get(address);
+  } catch (error) {
+    throw new Error(
+      `Nothing answers at ${name} (${address}): start it first, as the flow's header says. ${error}`,
+    );
+  }
+}
+requireServer("FEED", FEED);
 const me = signUp("me");
 const feed = arrange(me);
 output.me = me.handle;

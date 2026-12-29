@@ -204,6 +204,12 @@ booted() {
   done
   echo "$ANDROID_SERIAL did not finish starting in five minutes; see $LOG" >&2; return 1
 }
+# A running emulator is lost to adb for some seconds while another one starts, and every adb command fails at
+# once then: a command starts when it answers again (`maestro` waits the same way: machine/emulator-lock).
+answers() {
+  perl -e 'alarm shift; exec @ARGV or exit 127' 20 adb wait-for-device && return
+  echo "$ANDROID_SERIAL runs, but has not answered adb for 20 seconds; see $LOG" >&2; exit 1
+}
 halt() {
   if running; then
     adb emu kill >/dev/null 2>&1 || kill "$(cat "$PID")"
@@ -339,7 +345,7 @@ case "${1:-status}" in
   use)
     shift; [ $# -gt 0 ] || { echo "usage: android.sh use <command…>" >&2; exit 2; }
     hold_any ready use "$@"
-    if running; then watch_idle; else boot "$AVD"; fi
+    if running; then watch_idle; answers; else boot "$AVD"; fi
     clean_media
     prepare
     "$@" ;;
