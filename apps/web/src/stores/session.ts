@@ -3,6 +3,7 @@ import type { FirstRead } from "@tokuly/core/query";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { api } from "#/lib/api";
+import { takeOverDrafts } from "#/lib/drafts-before";
 import { leaveWaitingWrites } from "#/lib/late-writes";
 import { loadNow } from "#/lib/load-module";
 import { owedSignOut } from "#/lib/owed-sign-out";
@@ -178,6 +179,15 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
   });
   keepTokenAhead(session);
   leaveWaitingWrites(api());
+  const draftsMoved = takeOverDrafts();
+  // An account's fields open with its drafts, so those of an older version are moved first, once.
+  if (draftsMoved) void draftsMoved.then(() => settle(handedOff));
+  else settle(handedOff);
+}
+
+/** Finds out who is signed in. */
+function settle(handedOff: boolean): void {
+  const session = api().session;
   // The hand-off may have brought another account than the one kept here: the server says who.
   if (handedOff) {
     // Its cookie is new, and no sign-out from before is for it.

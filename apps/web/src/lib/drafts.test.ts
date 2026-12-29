@@ -71,24 +71,8 @@ describe("what is kept with them", () => {
   });
 });
 
-it("takes what an earlier version wrote of a secret talk out of the storage as it opens", () => {
-  window.localStorage.setItem("tokuly.chat.draft.sora.s1", "ひみつ");
+it("takes what was kept of a talk out of the storage when it turns out to be a secret one", () => {
+  saveDraft("sora", "s1", "ひみつ");
   expect(loadDraft("sora", draftKey.talk("s1", true))).toBe("ひみつ");
   expect(JSON.stringify({ ...window.localStorage })).not.toContain("ひみつ");
-});
-
-it("takes over the drafts of an earlier version, once", () => {
-  const { localStorage } = window;
-  localStorage.setItem("tokuly.chat.draft.mio.c1", "あとで");
-  localStorage.setItem("tokuly.chat.draft.yui.c1", "べつの人");
-  localStorage.setItem(
-    "tokuly.notes.drafts.mio",
-    JSON.stringify({ "reply:n1": { text: "へんじ", contentWarning: true, savedAt: 5 } }),
-  );
-  expect(loadDraft("mio", "c1")).toBe("あとで");
-  expect(loadDraft("mio", "note:reply:n1")).toBe("へんじ");
-  expect(loadDraftSet("mio", "note:reply:n1")).toEqual({ contentWarning: true });
-  expect(localStorage.getItem("tokuly.chat.draft.mio.c1")).toBeNull();
-  expect(localStorage.getItem("tokuly.notes.drafts.mio")).toBeNull();
-  expect(localStorage.getItem("tokuly.chat.draft.yui.c1")).toBe("べつの人");
 });

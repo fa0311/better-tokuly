@@ -191,3 +191,31 @@ test("the chat of a watch party keeps a line that was not sent", async ({ page, 
   await come();
   await expect(line).toHaveValue("まだとちゅう");
 });
+
+test("what an older version wrote down of secret talks goes as the page opens, signed out too", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.evaluate(async () => {
+    // Two accounts: the first opened a secret talk in this browser, which made its database.
+    localStorage.setItem("tokuly.chat.draft.one.talk", "ひみつ");
+    localStorage.setItem("tokuly.chat.draft.two.talk", "ふつう");
+    await new Promise((resolve, reject) => {
+      const request = indexedDB.open("tokuly-secret-one", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("kv");
+      request.onerror = reject;
+      request.onsuccess = () => {
+        request.result.close();
+        resolve(null);
+      };
+    });
+  });
+  await page.reload();
+  const drafts = () =>
+    page.evaluate(() =>
+      Object.entries(localStorage)
+        .filter(([key]) => /draft/.test(key))
+        .map(([key, value]) => `${key} ${JSON.parse(value).talk?.text}`),
+    );
+  await expect.poll(() => drafts().catch(() => [])).toEqual(["tokuly.drafts.two ふつう"]);
+});

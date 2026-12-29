@@ -28,6 +28,10 @@ const kept = vi.hoisted(() => ({
 }));
 vi.mock("./kept", () => kept);
 vi.mock("#/seams/sign-out", () => ({ forgetSignedOutAccount: async () => {} }));
+const before = vi.hoisted(() => ({
+  takeOverDrafts: vi.fn<() => Promise<void> | undefined>(() => undefined),
+}));
+vi.mock("#/lib/drafts-before", () => before);
 const stored = new Map<string, string>();
 vi.stubGlobal("window", {
   location: { reload },
@@ -78,6 +82,16 @@ describe("starting the session", () => {
     expect(kept.rememberedAccount).not.toHaveBeenCalled();
     const [recall] = fake.restore.mock.calls[0] as unknown as [() => Promise<unknown>];
     expect(await recall()).toEqual({ sessionId: "s1" });
+  });
+
+  it("moves the drafts of an older version before it finds out who is signed in", async () => {
+    let moved = () => {};
+    before.takeOverDrafts.mockReturnValueOnce(new Promise<void>((resolve) => (moved = resolve)));
+    stored.set("tokuly.signedIn", "1");
+    (await freshStart())();
+    expect(fake.restore).not.toHaveBeenCalled();
+    moved();
+    await vi.waitFor(() => expect(fake.restore).toHaveBeenCalledOnce());
   });
 
   it("starts over as another account, unless this page already opens another one as it", async () => {
