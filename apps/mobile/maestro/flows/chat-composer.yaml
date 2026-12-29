@@ -76,3 +76,9 @@ env:
 - tapOn: { id: "composer-voice" }
 - tapOn: { id: "voice-cancel" }
 - assertVisible: { id: "composer-input" }
+
+# Held while talking, it goes out when the finger leaves it.
+- longPressOn: { id: "composer-voice" }
+- extendedWaitUntil:
+    visible: { id: "voice-message", index: 1 }
+    timeout: 30000
