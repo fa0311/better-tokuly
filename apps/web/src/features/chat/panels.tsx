@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
-import { groupAsSender, whoById } from "@tokuly/core/chat";
+import { groupAsSender, pinnedQuery, whoById } from "@tokuly/core/chat";
 import { PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -171,16 +171,7 @@ export function PinnedPanel({ onOpen }: { onOpen(messageId: string): void }) {
   const { t } = useTranslation("chat");
   const { conversation, accepted } = useConversationContext();
   const actions = useMessageActions();
-  const pinned = useInfiniteQuery({
-    queryKey: chatKeys.pinned(conversation.id),
-    queryFn: ({ pageParam }) =>
-      messageClient().listPinnedMessages({
-        conversationId: conversation.id,
-        page: { cursor: pageParam, limit: 30 },
-      }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  const pinned = useInfiniteQuery(pinnedQuery(messageClient, conversation.id));
   const messages = pinned.data?.pages.flatMap((page) => page.messages) ?? [];
 
   if (notRead(pinned)) return <NotRead query={pinned} loading={<RowsSkeleton />} />;

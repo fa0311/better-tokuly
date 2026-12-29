@@ -97,6 +97,7 @@ export {
   canWrite,
   compareConversations,
   countsAsUnread,
+  groupFaces,
   hasLeft,
   isGroup,
   isListed,
@@ -147,6 +148,7 @@ export {
   whoIs,
 } from "./person";
 export { keepAnswered, keepPersonas, type Personas, personasQuery } from "./personas";
+export { pinnedQuery } from "./pins";
 export { pollOfMessage } from "./poll-view";
 export {
   afterPosting,
