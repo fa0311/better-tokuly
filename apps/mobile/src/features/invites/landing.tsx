@@ -83,7 +83,7 @@ export function InviteLanding<Preview>({
   );
   if (refusal && refusals.includes(refusal))
     return (
-      <View className="flex-1 justify-center bg-bg" testID="invitation-invalid">
+      <Page testID="invitation-invalid">
         <EmptyState
           emoji="💔"
           title={
@@ -94,13 +94,13 @@ export function InviteLanding<Preview>({
           body={t("landing.invalidBody")}
           action={home}
         />
-      </View>
+      </Page>
     );
   if (notRead(query) || !invitation)
     return (
-      <View className="flex-1 justify-center bg-bg">
+      <Page>
         <NotRead query={query} namespace={namespace} gone={home} />
-      </View>
+      </Page>
     );
   return (
     <Page testID="invitation-screen">

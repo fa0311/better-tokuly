@@ -48,7 +48,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { Gone, LoadFailed, NotRead, Spinner } from "#/components/page";
+import { Gone, LoadFailed, NotRead, Page, Spinner } from "#/components/page";
 import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { replyInChat } from "#/features/chat/reply";
@@ -190,7 +190,7 @@ export function LinkedStoryViewerScreen({ storyId }: { storyId: string }) {
       <ScreenHeader fallback="/notes" backTestID="story-back">
         <Heading inLine="shrinks">{t("page.title")}</Heading>
       </ScreenHeader>
-      <View className="flex-1 justify-center px-4">
+      <Page>
         {failed ? (
           <LoadFailed error={query.error} namespace="stories" retry={() => void query.refetch()} />
         ) : missing ? (
@@ -206,7 +206,7 @@ export function LinkedStoryViewerScreen({ storyId }: { storyId: string }) {
         ) : (
           <Spinner />
         )}
-      </View>
+      </Page>
     </SafeAreaView>
   );
 }
