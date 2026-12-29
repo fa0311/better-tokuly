@@ -5,6 +5,7 @@ import { fromDate, plans, toDate } from "@tokuly/api";
 import {
   ANSWER_MARK,
   buildSlots,
+  deadlineText,
   slotDay,
   slotLabel,
   slotText,
@@ -67,14 +68,7 @@ import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerPoll, keys, pollClient, rememberPlan, usePoll } from "../api";
-import {
-  formatDay,
-  formatTime,
-  fromDateTimeInput,
-  planTimeZone,
-  toDateTimeInput,
-  ymd,
-} from "../dates";
+import { fromDateTimeInput, planTimeZone, toDateTimeInput } from "../dates";
 import { DatePicker } from "./date-picker";
 import { PollStatusChip } from "./poll-card";
 
@@ -313,7 +307,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
               <p className="mt-1 text-sm font-bold text-ink-soft">
                 ⏰{" "}
                 {t("poll.deadline", {
-                  time: `${formatDay(ymd(deadline), i18n.language)} ${formatTime(deadline, i18n.language)}`,
+                  time: deadlineText(deadline, i18n.language, planTimeZone()),
                 })}
               </p>
             )}

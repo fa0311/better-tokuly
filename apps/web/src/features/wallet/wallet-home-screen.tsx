@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { wallet } from "@tokuly/api";
-import { RECENT_ENTRIES, uniqueById, walletQueries } from "@tokuly/core/wallet";
+import { formatCoins, RECENT_ENTRIES, uniqueById, walletQueries } from "@tokuly/core/wallet";
 import {
   ChevronRight,
   History,
@@ -47,6 +47,13 @@ export function WalletHomeScreen() {
   );
 }
 
+/**
+ * As large as the hero's numbers are, or as large as all of it fits beside its coin: its digits
+ * and commas are up to 0.62 em wide on average. Taken from the balance, not from what is rolling towards it, so that the size stays.
+ */
+const heroSize = (coins: bigint) =>
+  `min(3rem, calc((100cqw - 3rem) / ${(formatCoins(coins).length * 0.62).toFixed(2)}))`;
+
 /** The balance, front and centre; it rolls to its new value whenever coins arrive or leave. */
 function BalanceHero() {
   const { t } = useTranslation("wallet");
@@ -63,7 +70,7 @@ function BalanceHero() {
       <CoinIcon className="absolute -top-5 -right-4 size-24 rotate-12 text-5xl opacity-90" />
       <CoinIcon className="absolute top-14 right-16 size-10 -rotate-12 text-xl opacity-80" />
       <p className="text-sm font-black opacity-80">{t("home.balance")}</p>
-      <div className="relative mt-1 flex min-h-14 items-center">
+      <div className="@container relative mt-1 flex min-h-14 items-center">
         {shown === undefined ? (
           <div className="relative min-w-0 flex-1">
             <NotRead
@@ -74,7 +81,13 @@ function BalanceHero() {
             />
           </div>
         ) : (
-          <Coins amount={shown} size="lg" className="text-5xl [&>span]:size-11 [&>span]:text-2xl" />
+          <span style={{ fontSize: heroSize(coins ?? 0n) }}>
+            <Coins
+              amount={shown}
+              size="lg"
+              className="text-[length:inherit] [&>span]:size-11 [&>span]:text-2xl"
+            />
+          </span>
         )}
       </div>
       {balance.read.isPending && <Held />}

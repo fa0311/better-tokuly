@@ -40,7 +40,7 @@ export default {
     removedFromCollection: "Taken out of the collection",
     collections: "Collections",
     defaultCollection: "Everything",
-    favorites: "Favorites",
+    favorites: "Favourites",
     kinds: "Filter by kind",
     everyKind: "All",
     emptyKind: "Nothing of this kind yet",

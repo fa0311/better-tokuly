@@ -1,5 +1,5 @@
 export default {
-  title: "Licenses",
+  title: "Licences",
   // The row in the settings list that leads here.
   lead: "Tokuly is built on lots of open data and software. Thanks to everyone who made it!",
   groups: {

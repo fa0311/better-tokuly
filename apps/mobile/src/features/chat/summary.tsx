@@ -6,6 +6,7 @@ import {
   SUMMARY_BEGUN,
   type SummaryInHand,
 } from "@tokuly/core/chat";
+import { dayWithTime } from "@tokuly/core/format";
 import { Sparkles } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -83,7 +84,7 @@ function SummaryText({
   /** Asks who may receive what is read, when they have not agreed to it. */
   agree(then: () => void): void;
 }) {
-  const { t } = useTranslation("chat");
+  const { t, i18n } = useTranslation("chat");
   const { t: tc } = useTranslation("common");
   const { height } = useWindowDimensions();
   const { colors } = useTheme();
@@ -114,7 +115,9 @@ function SummaryText({
       <ScrollView className="flex-1" contentContainerClassName="gap-2">
         {begins !== undefined && (
           <Text className="text-sm leading-5 text-ink-soft">
-            {t("bot.summary.beginsAt", { at: `${dayLabel(begins)} ${clock(begins)}` })}
+            {t("bot.summary.beginsAt", {
+              at: dayWithTime(i18n.language, dayLabel(begins), clock(begins)),
+            })}
           </Text>
         )}
         {leftOut && (

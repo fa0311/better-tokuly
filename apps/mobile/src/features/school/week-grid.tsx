@@ -45,7 +45,7 @@ export function WeekGrid({
   return (
     <View className="gap-1" testID={entries && "timetable-grid"}>
       <View className="flex-row gap-1">
-        <View className="w-10" />
+        <View className="w-12" />
         {weekdays.map((weekday) => (
           <Text
             key={weekday}
@@ -57,11 +57,11 @@ export function WeekGrid({
       </View>
       {periods.map((period) => (
         <View key={period.number} className="h-16 flex-row gap-1">
-          <View className="w-10 items-center justify-center">
+          <View className="w-12 items-center justify-center">
             <Text numberOfLines={1} adjustsFontSizeToFit className="font-black text-ink">
               {period.label || period.number}
             </Text>
-            <Text className="text-[9px] text-ink-faint">
+            <Text numberOfLines={1} className="text-[9px] text-ink-faint">
               {formatMinute(i18n.language, period.startMinute)}
             </Text>
           </View>

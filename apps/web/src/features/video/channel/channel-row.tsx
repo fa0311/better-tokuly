@@ -24,7 +24,8 @@ export function ChannelRow({
       data-testid="channel-row"
       channel={channel}
       outlined
-      detail={t("channel.subscribers", {
+      // On a line of its own: after a long handle it would be cut.
+      note={t("channel.subscribers", {
         count: Number(channel.subscriberCount),
         formatted: formatCount(channel.subscriberCount),
       })}

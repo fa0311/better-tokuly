@@ -1,5 +1,12 @@
 import { toDate, toMillis } from "@tokuly/api";
-import { formatDate, rangeMark, shiftDate, zonedDate, zonedMoment } from "@tokuly/core/format";
+import {
+  dayWithTime,
+  formatDate,
+  rangeMark,
+  shiftDate,
+  zonedDate,
+  zonedMoment,
+} from "@tokuly/core/format";
 import { dayRange } from "@tokuly/core/history";
 import { lookbackDay } from "@tokuly/core/lookback";
 import { placeEmoji } from "@tokuly/core/places";
@@ -226,7 +233,11 @@ export function NightsList() {
                 night.name ||
                 (night.atHome ? t("nights.home") : t("nights.somewhere"))
               }
-              note={`${formatDate(i18n.language, new Date(`${night.date}T12:00:00`), "dayWeekday")} ${clock(toDate(night.from))}${rangeMark(i18n.language)}${clock(toDate(night.to))}`}
+              note={dayWithTime(
+                i18n.language,
+                formatDate(i18n.language, new Date(`${night.date}T12:00:00`), "dayWeekday"),
+                `${clock(toDate(night.from))}${rangeMark(i18n.language)}${clock(toDate(night.to))}`,
+              )}
               trailing={
                 night.withFriends.length > 0 && (
                   <Faces users={night.withFriends.slice(0, 3)} size="xs" />

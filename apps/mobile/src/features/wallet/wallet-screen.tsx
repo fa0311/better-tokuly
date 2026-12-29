@@ -87,7 +87,12 @@ function BalanceCard() {
       {balance ? (
         // One height, whatever is known: the page under the card stays where it is.
         <View className="min-h-14 justify-center">
-          <Text testID="wallet-coins" className="text-5xl font-black text-on-brand">
+          <Text
+            testID="wallet-coins"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            className="text-5xl font-black text-on-brand"
+          >
             {coinText(balance.coins)}
           </Text>
         </View>

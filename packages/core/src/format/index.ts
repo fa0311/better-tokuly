@@ -14,6 +14,7 @@ export {
   formatNearDate,
 } from "./dates";
 export { dayHeading } from "./day-heading";
+export { dayWithTime } from "./day-time";
 export { formatDay, groupByDay, parseDay, shiftDay } from "./days";
 export { formatMoment } from "./moment";
 export { compactNumber, formatNumber } from "./numbers";

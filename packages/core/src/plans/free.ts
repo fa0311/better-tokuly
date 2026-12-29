@@ -1,6 +1,6 @@
 import { fromDate, type plans, toDate, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
-import { compactDuration } from "../format";
+import { compactDuration, dayWithTime } from "../format";
 import { formatDay, formatTime, todayYmd, ymd } from "./dates";
 import type { PlanDraft } from "./plan";
 
@@ -31,7 +31,9 @@ export function freeClock(i18n: I18n, date: Date, zone: string, now: number): st
   const time = formatTime(date, i18n.language, zone);
   const today = todayYmd(zone, new Date(now));
   const day = ymd(date, zone);
-  return day === today ? time : `${formatDay(day, i18n.language, today)} ${time}`;
+  return day === today
+    ? time
+    : dayWithTime(i18n.language, formatDay(day, i18n.language, today), time);
 }
 
 /** "18:00まで" while it runs, "土曜 0:00から" before it starts. */

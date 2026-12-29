@@ -47,7 +47,7 @@ export function TimetableGrid({
     >
       <thead>
         <tr>
-          <td className="w-9" />
+          <td className="w-12" />
           {weekdays.map((weekday) => (
             <th
               key={weekday}
@@ -72,7 +72,7 @@ export function TimetableGrid({
           <tr key={period.number}>
             <th scope="row" className="p-0 text-center leading-tight">
               <span className="block text-sm font-black">{period.label || period.number}</span>
-              <span className="block text-[10px] font-bold text-ink-faint">
+              <span className="block text-[10px] font-bold whitespace-nowrap text-ink-faint">
                 {formatMinute(i18n.language, period.startMinute)}
               </span>
             </th>

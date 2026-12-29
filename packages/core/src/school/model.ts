@@ -1,6 +1,7 @@
 import { errorReason, school, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { formatMinute } from "../format/dates";
+import { dayWithTime } from "../format/day-time";
 import { rangeMark } from "../format/range";
 import { zonedMoment } from "../format/zoned";
 import { dayLabel } from "./dates";
@@ -67,7 +68,9 @@ export function untilText(i18n: I18n, ms: number): string {
 /** When a scheduled class starts: "2限 9:50〜" today, "5/12(火) 2限 9:50〜" on another day. */
 export function classWhen(i18n: I18n, item: school.ScheduledClass, today: string): string {
   const period = `${i18n.t("school:day.period", { period: item.period })} ${formatMinute(i18n.language, item.startMinute)}${rangeMark(i18n.language)}`;
-  return item.date === today ? period : `${dayLabel(item.date, i18n.language)} ${period}`;
+  return item.date === today
+    ? period
+    : dayWithTime(i18n.language, dayLabel(item.date, i18n.language), period);
 }
 
 /** The class still in progress at `nowMs` (the server's answer may be older than the bell). */

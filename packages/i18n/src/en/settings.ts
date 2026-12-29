@@ -35,7 +35,7 @@ export default {
     follows: { title: "Follows", hint: "Private account, follow requests" },
     "notes-mutes": { title: "Note mutes", hint: "Hide words and renotes you don't want to see" },
     deck: { title: "Deck", hint: "Use several views side by side" },
-    licenses: { title: "Licenses", hint: "Map and place data, fonts, libraries" },
+    licenses: { title: "Licences", hint: "Map and place data, fonts, libraries" },
     app: { title: "Use as an app", hint: "Home Screen, offline, storage" },
     "dev-authorized": { title: "Connected apps", hint: "Apps that can access your account" },
     dev: { title: "Developers", hint: "Tokens, apps, bots, webhooks" },
