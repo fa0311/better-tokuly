@@ -111,7 +111,7 @@ export function VoiceRecorderControl({
   );
 
   // Pressing starts the recording. A quick tap leaves it running ("locked": the bar's buttons end it);
-  // holding makes it "hold to talk", where letting go sends and sliding away cancels. The release is
+  // holding makes it "hold to talk", where letting go sends. Sliding away cancels, however quickly. The release is
   // watched on the window, because the button itself is replaced by the recording bar meanwhile.
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (recording || event.button !== 0) return;
@@ -121,10 +121,9 @@ export function VoiceRecorderControl({
     const release = (up: globalThis.PointerEvent) => {
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
-      if (up.timeStamp - press.at < HOLD_MS) return;
-      const slidAway =
-        up.type === "pointercancel" || Math.hypot(up.clientX - press.x, up.clientY - press.y) > 80;
-      void finish(!slidAway);
+      const slidAway = Math.hypot(up.clientX - press.x, up.clientY - press.y) > 80;
+      if (!slidAway && up.timeStamp - press.at < HOLD_MS) return;
+      void finish(!slidAway && up.type !== "pointercancel");
     };
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);

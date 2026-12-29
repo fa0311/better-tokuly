@@ -43,12 +43,26 @@ it("goes on after a tap, however late the app hears of the finger", async () => 
   const clock = jest.spyOn(Date, "now").mockImplementation(() => (now += 1000));
   await act(async () => {
     fireGestureHandler(getByGestureTestId("voice-press"), [
-      { state: State.BEGAN },
-      { state: State.ACTIVE },
-      { state: State.END },
+      { state: State.BEGAN, translationX: 0 },
+      { state: State.ACTIVE, translationX: 0 },
+      { state: State.END, translationX: 0 },
     ]);
   });
   clock.mockRestore();
   expect(screen.getByTestId("voice-recording")).toBeOnTheScreen();
+  expect(sent).not.toHaveBeenCalled();
+});
+
+it("is thrown away by sliding from the button, however quickly", async () => {
+  await act(async () => {
+    fireGestureHandler(getByGestureTestId("voice-press"), [
+      { state: State.BEGAN },
+      { state: State.ACTIVE },
+      { state: State.ACTIVE, translationX: -200 },
+      { state: State.END, translationX: -200 },
+    ]);
+  });
+  expect(screen.queryByTestId("voice-recording")).not.toBeOnTheScreen();
+  expect(session.stop).not.toHaveBeenCalled();
   expect(sent).not.toHaveBeenCalled();
 });
