@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
-import { pollOfMessage, storePoll } from "@tokuly/core/chat";
+import { pollOfMessage, storePoll, voteInMessage } from "@tokuly/core/chat";
 import { PollCard } from "#/features/polls";
 import { useAbilities } from "./abilities";
 import { messageClient } from "./api";
@@ -21,7 +21,11 @@ export function MessagePoll({ message, poll }: { message: chat.Message; poll: co
       disabled={messageId.startsWith("pending:")}
       vote={
         can.react
-          ? async (choices) => store((await messageClient().votePoll({ messageId, choices })).poll)
+          ? async (choices) => {
+              const answer = await voteInMessage(messageClient(), messageId, poll, choices);
+              if (answer.poll) store(answer.poll);
+              if (answer.refused) throw answer.refused;
+            }
           : undefined
       }
       end={

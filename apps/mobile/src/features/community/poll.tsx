@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
-import { endsPoll, patchThread, pollOfThread } from "@tokuly/core/community";
+import { endsPoll, patchThread, pollOfThread, voteInThread } from "@tokuly/core/community";
 import { useTranslation } from "react-i18next";
 import { confirm } from "#/components/confirm";
 import { PollCard } from "#/features/polls";
@@ -22,9 +22,10 @@ export function ThreadPoll({
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const threadId = thread.id;
-  const store = (answer: { poll?: community.Poll } | undefined): boolean => {
+  const store = (answer: { poll?: community.Poll; refused?: unknown } | undefined): boolean => {
     const next = answer?.poll;
     if (next) patchThread(queryClient, threadId, (each) => ({ ...each, poll: next }));
+    if (answer?.refused) throw answer.refused;
     return answer !== undefined;
   };
   const close = async () => {
@@ -43,10 +44,8 @@ export function ThreadPoll({
       namespace={NS}
       vote={
         canVote
-          ? async (choices) => {
-              const optionIds = choices.flatMap((index) => poll.options[index]?.id ?? []);
-              return store(await asAccount(() => boardClient().votePoll({ threadId, optionIds })));
-            }
+          ? async (choices) =>
+              store(await asAccount(() => voteInThread(boardClient(), threadId, poll, choices)))
           : undefined
       }
       end={endsPoll(c, thread) ? close : undefined}

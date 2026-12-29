@@ -6,7 +6,6 @@ import {
   type Audience,
   addPostedNote,
   audienceFields,
-  castVote,
   countsBefore,
   deleteNote,
   noteSubject,
@@ -15,6 +14,7 @@ import {
   renotesHidden,
   showVisibility,
   toggleNote,
+  voteInNote,
   withViewer,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
@@ -218,7 +218,7 @@ export function useVote(): (
 ) => Promise<boolean> {
   const queryClient = useQueryClient();
   return async (note, read, choices) => {
-    const answer = await asAccount(() => castVote(noteClient(), note.id, read, choices));
+    const answer = await asAccount(() => voteInNote(noteClient(), note.id, read, choices));
     if (!answer) return false;
     const { poll, refused } = answer;
     if (poll) patchNote(queryClient, note.id, (current) => ({ ...current, poll }));

@@ -1,6 +1,7 @@
 import type { Client } from "@connectrpc/connect";
-import { errorReason, notes } from "@tokuly/api";
+import { notes } from "@tokuly/api";
 import {
+  castVote,
   checkPoll,
   NOTE_POLL,
   newPoll,
@@ -61,23 +62,15 @@ export const pollDraftOf = (
     ) ?? "always",
 });
 
-/**
- * Votes for `choices` of `poll` as the reader sees it. Resolves with the poll to show now, and why the vote was refused
- * if it was: when the poll asks something else by now (its server let its author edit it), that is the poll as it is.
- */
-export async function castVote(
+/** Votes for `choices` of a note's poll as the reader sees it (`castVote`). */
+export const voteInNote = (
   client: Pick<Client<typeof notes.NoteService>, "votePoll" | "getPoll">,
   noteId: string,
   poll: notes.Poll,
   choices: number[],
-): Promise<{ poll?: notes.Poll; refused?: unknown }> {
-  try {
-    const { choicesVersion } = poll;
-    return { poll: (await client.votePoll({ noteId, choices, choicesVersion })).poll };
-  } catch (refused) {
-    if (errorReason(refused) !== "POLL_CHANGED") return { refused };
-    // Not loaded: the choices stay as they are, and the next vote for them is refused too.
-    const now = await client.getPoll({ noteId }).catch(() => undefined);
-    return { poll: now?.poll, refused };
-  }
-}
+) =>
+  castVote<notes.Poll>({
+    vote: () => client.votePoll({ noteId, choices, choicesVersion: poll.choicesVersion }),
+    read: async () => (await client.getPoll({ noteId })).poll,
+    closed: { ...poll, closed: true },
+  });
