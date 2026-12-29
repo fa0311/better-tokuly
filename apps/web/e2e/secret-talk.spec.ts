@@ -213,6 +213,50 @@ test("a device that joins a talk is said and listed, and its owner signs it out"
   await stranger.context().close();
 });
 
+test("two who both came back on new devices are told what they wait for, and talk on once the old ones are signed out", async ({
+  me,
+  request,
+  browser,
+}) => {
+  const { friend, conversationId } = await secretTalk(request, me);
+  // Two browsers whose storage is cleared: gone, and still signed in.
+  for (const account of [me, friend]) {
+    const old = await browserOf(browser, account);
+    await openTalk(old, conversationId);
+    await old.context().close();
+  }
+  const pages = [await browserOf(browser, me), await browserOf(browser, friend)] as const;
+  for (const page of pages) {
+    await page.goto(`/chat/${conversationId}`);
+    const banner = page.getByTestId("secret-banner");
+    await expect(banner).toHaveAttribute("data-status", "waiting");
+    await expect(banner).toContainText("「ログイン中のデバイス」からログアウトさせてね");
+  }
+
+  for (const account of [me, friend]) {
+    const { sessions } = await rpc<{
+      sessions: { id: string; current?: boolean; createdAt: string }[];
+    }>(request, "tokuly.identity.v1.AccountService/ListSessions", {}, account);
+    const browsers = sessions
+      .filter((session) => !session.current)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    // All but the one that waits, which came last.
+    for (const { id } of browsers.slice(0, -1))
+      await rpc(
+        request,
+        "tokuly.identity.v1.AccountService/RevokeSession",
+        { sessionId: id },
+        account,
+      );
+  }
+  // Nobody reloads.
+  for (const page of pages)
+    await expect(page.getByTestId("secret-banner")).toHaveAttribute("data-status", "ready");
+  await say(pages[0], "またはなせるね");
+  await expect(pages[1].getByText("またはなせるね")).toBeVisible();
+  for (const page of pages) await page.context().close();
+});
+
 test("weeks of new keys pass unseen, and a device that was away reads everything", async ({
   page,
   me,

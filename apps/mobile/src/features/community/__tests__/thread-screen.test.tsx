@@ -11,6 +11,10 @@ import { ThreadScreen } from "../thread-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 const mockClient: { service: () => object } = { service: () => ({}) };
+// The real one dials the server again and again, which keeps jest from exiting.
+jest.mock("#/lib/realtime", () => ({
+  realtime: () => ({ subscribe: () => ({ release: () => {} }), start: () => {} }),
+}));
 // The one account signed in all along.
 jest.mock("#/features/session/account", () => ({
   currentAccount: () => ({ sessionId: "s1", userId: "u1", api: mockClient }),

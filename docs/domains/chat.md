@@ -595,9 +595,13 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
     key for it, which says nothing about the code that runs there.
 - **Devices.** A device is one signed-in session of one account (an install's keys live in that account's
   storage, never shared between accounts of one browser). It goes with the session: sign-out, revocation and
-  expiry take it out of every listing at once, and a sweep deletes the row. Accounts have a cap of live devices
+  expiry take it out of every listing at once, and within ten seconds the row goes and the other devices are told. Accounts have a cap of live devices
   (`e2ee_max_devices`). Signing in again is a new device that the other devices add, so new messages decrypt;
   history from before stays unreadable there, as there is no key backup.
+- **Everybody came back on new devices.** A device without the talk's keys waits for one that has them (`waiting`), as
+  long as one of those is signed in: a browser whose storage was cleared, or a phone that was lost, still is, and nobody
+  but its owner knows that it will not come back. The bar over the talk says so, and that signing such devices out ends
+  it. Once none is left, a device that waits starts the group over and the talk goes on in a few seconds.
 - **Keys are refreshed weekly** (RFC 9420, section 16.6). A device whose leaf keys are a week old commits new ones when
   it next brings the talk up to date, so whoever once copied its state cannot read on. It is a commit without
   proposals, on the path every commit takes, and nobody sees it; every other commit renews the keys of the device
@@ -885,7 +889,10 @@ Analytics events `chat.message.send` (`kind`, `group`, `anonymous`, `forwarded`)
   run, the others go on.
 - Job `chat.view_once` (every 10 seconds) — takes away the uploads that open once and that nobody is left to open, and lets
   go of the files of those taken away ten minutes ago; one transaction each, under the lock on the conversation.
-- Job `chat.housekeeping` (every hour) — removed texts past their retention, devices of ended sessions.
+- Job `chat.secret_devices` (every 10 seconds) — deletes secret talks' devices of ended sessions and tells the devices
+  that are left.
+- Job `chat.housekeeping` (every hour) — removed texts past their retention, what secret talks kept for devices that are
+  gone.
 - At every worker start, once: direct conversations of two erased accounts that earlier erasures left behind.
 
 ## Registrations
