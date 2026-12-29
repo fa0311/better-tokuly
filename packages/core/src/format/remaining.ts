@@ -1,3 +1,5 @@
+import type { TFunction } from "i18next";
+
 /** A span of time in its two largest sensible units, for "あと…" lines. */
 export interface Remaining {
   unit: "days" | "hours" | "minutes";
@@ -10,4 +12,10 @@ export function remaining(untilMs: number, nowMs: number): Remaining {
   if (minutes >= 48 * 60) return { unit: "days", count: Math.floor(minutes / (24 * 60)) };
   if (minutes >= 60) return { unit: "hours", count: Math.floor(minutes / 60) };
   return { unit: "minutes", count: minutes };
+}
+
+/** The same in words: "あと5時間". `t` of the `common` strings. */
+export function remainingText(t: TFunction<"common">, untilMs: number, nowMs: number): string {
+  const { unit, count } = remaining(untilMs, nowMs);
+  return t(`remaining.${unit}`, { count });
 }

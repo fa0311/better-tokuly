@@ -1,4 +1,4 @@
-import { durationLimit } from "@tokuly/core/errors";
+import { limitsText } from "@tokuly/core/media";
 import { MEDIA_ANSWERS } from "@tokuly/core/media/answers";
 import { Camera, Images, Paperclip } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
@@ -7,7 +7,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Row } from "#/components/ui/row";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { acceptOf, admits, aspectShape, type MediaRules, toolsFor } from "./rules";
+import { acceptOf, admits, type MediaRules, toolsFor } from "./rules";
 
 // Their code loads when first opened; the surface they open over stays as it is meanwhile.
 const GeneralCamera = onDemand(
@@ -173,19 +173,10 @@ function isFilled(files: File[]): files is [File, ...File[]] {
   return files.length > 0;
 }
 
-/** The surface's limits in one line: what, how many, how long, which frame. */
+/** The surface's limits in one line. */
 export function useLimitsText(rules: MediaRules): string {
   const { t, i18n } = useTranslation("media");
-  const kinds = rules.kinds.includes("video")
-    ? rules.kinds.includes("image")
-      ? t("add.limits.media")
-      : t("add.limits.video")
-    : t("add.limits.photo");
-  const parts = [kinds, t("add.limits.count", { count: rules.max })];
-  if (rules.kinds.includes("video") && rules.maxVideoSeconds)
-    parts.push(t("add.limits.length", { limit: durationLimit(i18n, rules.maxVideoSeconds) }));
-  if (rules.aspect) parts.push(t(`add.limits.${aspectShape(rules.aspect)}`));
-  return parts.join(" · ");
+  return limitsText(t, i18n, rules);
 }
 
 /** The sheet itself: the same three choices, in the same order and words, on every surface. */

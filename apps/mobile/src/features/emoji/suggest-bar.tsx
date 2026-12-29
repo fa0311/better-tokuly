@@ -1,8 +1,10 @@
 import {
   completeShortcode,
   type EmojiChoice,
+  SUGGESTED,
   searchEmoji,
   shortcodePrefixAt,
+  suggestsEmoji,
 } from "@tokuly/core/emoji";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text } from "react-native";
@@ -11,16 +13,12 @@ import { NS, recordEmojiUse } from "./data";
 import { EmojiImage } from "./emoji-image";
 import { useUnicodeTable } from "./unicode";
 
-const SHOWN = 8;
-
-/** Emoji matching what is typed after a colon; one Latin letter suggests nothing yet (a kana is a word already). */
+/** Emoji matching what is typed after a colon. */
 function useEmojiSuggest(prefix: string): EmojiChoice[] {
-  const wanted = prefix.trim();
-  const active = Array.from(wanted).length >= 2 || /[\u0080-￿]/.test(wanted);
+  const active = suggestsEmoji(prefix);
   const catalog = useCatalog();
   const unicode = useUnicodeTable(active);
-  if (!active) return [];
-  return searchEmoji(wanted, catalog.emojis, unicode?.all ?? [], SHOWN);
+  return active ? searchEmoji(prefix.trim(), catalog.emojis, unicode?.all ?? [], SUGGESTED) : [];
 }
 
 /**

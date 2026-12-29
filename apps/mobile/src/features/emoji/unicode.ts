@@ -1,4 +1,4 @@
-import { type UnicodeTable, unicodeTable } from "@tokuly/core/emoji";
+import { type UnicodeTable, UnicodeTables, unicodeTable } from "@tokuly/core/emoji";
 import { type Language, normalizeLanguage } from "@tokuly/i18n";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,33 +18,24 @@ function loadData(language: Language) {
   );
 }
 
-const tables = new Map<Language, UnicodeTable>();
-const loading = new Map<Language, Promise<UnicodeTable>>();
-
-function loadUnicodeTable(language: Language): Promise<UnicodeTable> {
-  let pending = loading.get(language);
-  if (!pending) {
-    pending = loadData(language).then((table) => {
-      tables.set(language, table);
-      return table;
-    });
-    loading.set(language, pending);
-  }
-  return pending;
-}
+const tables = new UnicodeTables(loadData);
 
 /** The Unicode emoji in the shown language; `undefined` for the instant it takes to read them. */
 export function useUnicodeTable(enabled = true): UnicodeTable | undefined {
   const { i18n } = useTranslation();
   const language = normalizeLanguage(i18n.language);
-  // Held in state, not read from `tables` on render: a render must see the table arrive.
-  const [loaded, setLoaded] = useState(() => tables.get(language));
+  // Held in state, not read on render: a render must see the table arrive.
+  const [loaded, setLoaded] = useState(() => tables.held(language));
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    void loadUnicodeTable(language).then((table) => {
-      if (live) setLoaded(table);
-    });
+    tables.get(language).then(
+      (table) => {
+        if (live) setLoaded(table);
+      },
+      // It did not come: until somebody asks again there are the custom ones.
+      () => {},
+    );
     return () => {
       live = false;
     };

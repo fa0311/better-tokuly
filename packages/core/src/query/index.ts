@@ -51,6 +51,7 @@ export {
   shouldRetryMutation,
 } from "./rules";
 export {
+  CardTopics,
   followTopic,
   type TopicConnection,
   type TopicFrame,

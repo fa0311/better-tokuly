@@ -1,4 +1,5 @@
 import { media } from "@tokuly/api";
+import type { ClientSource } from "../query";
 
 /** A check takes seconds; after this long the screen says that it takes longer than usual. */
 export const LONG_CHECK_MS = 60_000;
@@ -21,3 +22,16 @@ export function beingChecked(asset: Pick<media.Asset, "check"> | undefined): boo
 export function chosenPeopleOnly(asset: Pick<media.Asset, "check"> | undefined): boolean {
   return asset?.check === media.AssetCheck.CHOSEN_PEOPLE_ONLY;
 }
+
+/** How often a withheld upload is asked for again: it comes back without a push. */
+const ASK_AGAIN_MS = 60_000;
+
+/** Whether an upload of the viewer's own is being checked, and so not shown to others. Only its owner is told. */
+export const checkedQuery = (client: ClientSource<typeof media.MediaService>, assetId = "") => ({
+  queryKey: ["media", "checked", assetId] as const,
+  queryFn: async ({ signal }: { signal: AbortSignal }) =>
+    beingChecked((await client().getAsset({ assetId }, { signal })).asset),
+  enabled: assetId !== "",
+  refetchInterval: (query: { state: { data?: boolean } }): number | false =>
+    query.state.data ? ASK_AGAIN_MS : false,
+});

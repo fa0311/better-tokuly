@@ -1,12 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason } from "@tokuly/api";
-import {
-  asksAnother,
-  isOver,
-  outcomeOf,
-  type PaymentOutcome,
-  paymentQuery,
-} from "@tokuly/core/miniapps";
+import { asksAnother, isOver, OUTCOME_EMOJI, outcomeOf, paymentQuery } from "@tokuly/core/miniapps";
 import { rereadCoins } from "@tokuly/core/wallet";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -92,7 +86,7 @@ export function PayScreen({ id }: { id: string }) {
       return (
         <View testID={`pay-${outcome}`}>
           <EmptyState
-            emoji={EMOJI[outcome]}
+            emoji={OUTCOME_EMOJI[outcome]}
             title={t(`appPayment.page.outcome.${outcome}`)}
             body={redirectUrl ? undefined : t("appPayment.page.done")}
             action={
@@ -126,10 +120,3 @@ export function PayScreen({ id }: { id: string }) {
   };
   return <Page testID="pay-screen">{content()}</Page>;
 }
-
-const EMOJI: Record<PaymentOutcome, string> = {
-  paid: "🎉",
-  declined: "🙅",
-  expired: "⌛",
-  refunded: "↩️",
-};

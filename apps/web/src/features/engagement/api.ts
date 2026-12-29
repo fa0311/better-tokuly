@@ -7,7 +7,7 @@ import {
 import { engagement } from "@tokuly/api";
 import {
   answerBookmark,
-  answerReaction,
+  changeReaction,
   type Engagement,
   engagementKeys,
   engagementLoader,
@@ -18,7 +18,6 @@ import {
   type Subject,
   savedQueries,
   type ViewerReaction,
-  withReactionChange,
 } from "@tokuly/core/engagement";
 import { journal } from "@tokuly/core/query";
 import { toast } from "sonner";
@@ -83,47 +82,13 @@ function patch(
 
 // ───────────────────────────── Reactions ─────────────────────────────
 
-/** A reaction as a request names it: its kind and emoji, nothing the server described. */
-const asRequest = (reaction: ViewerReaction) => ({ kind: reaction.kind, emoji: reaction.emoji });
-
-/**
- * Changes the caller's reactions to a subject: adds one (under the subject's
- * rules a new one may replace the old), takes one back, or takes all back.
- * The controls show the result at once; the server's totals replace the
- * guess when they arrive, and a refusal puts things back with a toast. Counts
- * pushed meanwhile stay on top of either (`answerReaction`).
- */
+/** Changes the caller's reactions to a subject, shown at once (`changeReaction`); a refusal is said in a toast. */
 export function useReactionChange(subject: Subject): (change: ReactionChange) => Promise<void> {
   const queryClient = useQueryClient();
-  return async (change) => {
-    const key = engagementKeys.subject(subject);
-    await queryClient.cancelQueries({ queryKey: key, exact: true });
-    const before = queryClient.getQueryData<Engagement | null>(key);
-    if (before && withReactionChange(before, change) === before) return;
-    patch(queryClient, subject, (current) => withReactionChange(current, change));
-    // Realtime names the subject by UUID; a short ID is resolved through the cached engagement.
-    if ("add" in change) noteOwnReaction(subject.type, before?.subjectId || subject.id, change.add);
-    try {
-      await answerReaction(
-        queryClient,
-        subject,
-        before,
-        "add" in change
-          ? reactionClient().setReaction({ subject, reaction: asRequest(change.add) })
-          : reactionClient().removeReaction({
-              subject,
-              reaction: "remove" in change ? asRequest(change.remove) : undefined,
-            }),
-      );
-      void queryClient.invalidateQueries({
-        queryKey: ["engagement", "reactors", subject.type, subject.id],
-      });
-      void queryClient.invalidateQueries({ queryKey: engagementKeys.myReactions });
-    } catch (error) {
-      void queryClient.invalidateQueries({ queryKey: key, exact: true });
-      toast.error(errorMessage(error, { namespace: "engagement" }));
-    }
-  };
+  return (change) =>
+    changeReaction(queryClient, reactionClient(), subject, change, (id, reaction) =>
+      noteOwnReaction(subject.type, id, reaction),
+    ).catch((error) => void toast.error(errorMessage(error, { namespace: "engagement" })));
 }
 
 /**

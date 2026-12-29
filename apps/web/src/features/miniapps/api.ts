@@ -3,6 +3,7 @@ import { chat } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { accountOf, personId } from "@tokuly/core/chat";
 import { miniAppQueries } from "@tokuly/core/miniapps";
+import { localized as localizedIn } from "@tokuly/core/quest";
 import type { NameOf } from "#/components/identity";
 import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
@@ -50,7 +51,5 @@ export function useMiniApp(appId: string, draft = false) {
 }
 
 /** A text the server sends in both languages, in the one the app is showing. */
-export function localized(text: { ja: string; en: string } | undefined): string {
-  if (!text) return "";
-  return i18n.language.startsWith("ja") ? text.ja || text.en : text.en || text.ja;
-}
+export const localized = (text: Parameters<typeof localizedIn>[0]): string =>
+  localizedIn(text, i18n.language);

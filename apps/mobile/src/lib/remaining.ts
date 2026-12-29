@@ -1,25 +1,18 @@
-import { remaining } from "@tokuly/core/format";
-import type { StreakLook } from "@tokuly/core/streak";
+import { remainingText } from "@tokuly/core/format";
+import { type StreakLook, streakEnds } from "@tokuly/core/streak";
 import { useTranslation } from "react-i18next";
 
 /** How long is left until a moment, in words: "あと5時間". */
 export function useRemainingText(): (untilMs: number, nowMs: number) => string {
   const { t } = useTranslation("common");
-  return (untilMs, nowMs) => {
-    const { unit, count } = remaining(untilMs, nowMs);
-    return t(`remaining.${unit}`, { count });
-  };
+  return (untilMs, nowMs) => remainingText(t, untilMs, nowMs);
 }
 
-/** When days in a row end, for `StreakCard`: the same words for every streak that runs. */
+/** When days in a row end, for `StreakCard`. */
 export function useStreakEnds(): (
   streak: { look: StreakLook; endsAtMs?: number },
   nowMs: number,
 ) => string | undefined {
   const { t } = useTranslation("common");
-  const left = useRemainingText();
-  return ({ look, endsAtMs }, nowMs) =>
-    endsAtMs === undefined
-      ? undefined
-      : t(look === "soon" ? "streak.endsSoon" : "streak.ends", { left: left(endsAtMs, nowMs) });
+  return (streak, nowMs) => streakEnds(t, streak, nowMs);
 }

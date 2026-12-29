@@ -1,35 +1,8 @@
+import { describedEmoji } from "@tokuly/core/emoji";
 import { isCustomEmoji, type ReactionPicture } from "@tokuly/core/engagement";
-import { type CatalogEmoji, Emoji, EmojiImage } from "#/features/emoji";
+import { Emoji, EmojiImage } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-
-/** The picture the server described, in the shape the emoji feature draws. */
-function asCatalogEmoji(picture: ReactionPicture): CatalogEmoji {
-  const stills =
-    picture.stills.length > 0
-      ? picture.stills
-      : picture.staticUrl
-        ? [{ size: Number.MAX_SAFE_INTEGER, url: picture.staticUrl }]
-        : [];
-  return {
-    id: picture.name,
-    name: picture.name,
-    url: picture.url,
-    stills,
-    ratio: picture.ratio,
-    animated: picture.animated,
-    category: "",
-    aliases: [],
-    sensitive: picture.sensitive,
-    localOnly: false,
-    addedAt: 0,
-  };
-}
-
-/** How an emoji of a reaction is read out and copied: the shortcode for a custom one. */
-export function reactionLabel(emoji: string, custom?: ReactionPicture): string {
-  return custom ? `:${custom.name}:` : emoji;
-}
 
 export interface ReactionEmojiProps {
   /** As reactions write it: the Unicode emoji, or `:name:`. */
@@ -60,7 +33,7 @@ export function ReactionEmoji({ emoji, custom, size = 20, className }: ReactionE
       </span>
     );
   if (custom)
-    return <EmojiImage emoji={asCatalogEmoji(custom)} size={size} className={className} />;
+    return <EmojiImage emoji={describedEmoji(custom)} size={size} className={className} />;
   if (isCustomEmoji(emoji)) return <Emoji name={emoji} size={size} className={className} />;
   return <span className={className}>{emoji}</span>;
 }
