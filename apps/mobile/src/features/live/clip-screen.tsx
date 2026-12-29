@@ -37,7 +37,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { ClipStrip, useClip } from "./clips";
 import { clipClient } from "./data";
-import { clock, formatMoment } from "./parts";
+import { clock, useFormatMoment } from "./parts";
 
 const { ClipStatus } = live;
 
@@ -92,7 +92,8 @@ function ClipPlayer({ clip }: { clip: live.Clip }) {
 }
 
 function ClipView({ clip }: { clip: live.Clip }) {
-  const { t, i18n } = useTranslation("live");
+  const formatMoment = useFormatMoment();
+  const { t } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const me = useMe();
@@ -154,9 +155,7 @@ function ClipView({ clip }: { clip: live.Clip }) {
         </Text>
         <Text className="text-sm font-bold text-ink-soft">
           {[
-            clip.createdAt
-              ? formatMoment(Number(clip.createdAt.seconds) * 1000, i18n.language)
-              : "",
+            clip.createdAt ? formatMoment(Number(clip.createdAt.seconds) * 1000) : "",
             t("clip.seconds", { seconds: clip.durationSeconds.toFixed(1) }),
           ]
             .filter(Boolean)

@@ -1,5 +1,6 @@
-import { notes, toMillis } from "@tokuly/api";
+import { toMillis } from "@tokuly/api";
 import { groupByDay } from "@tokuly/core/format";
+import { PROFILE_NOTES } from "@tokuly/core/notes";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -11,22 +12,7 @@ import { dayLabel } from "./feed/days";
 import { useNotesFrom } from "./shell";
 import { Timeline } from "./timeline";
 
-export type ProfileNotesTab = "notes" | "replies" | "media" | "likes" | "activity";
-
-const FILTERS: Record<Exclude<ProfileNotesTab, "activity">, notes.UserTimelineFilter> = {
-  notes: notes.UserTimelineFilter.NOTES,
-  replies: notes.UserTimelineFilter.WITH_REPLIES,
-  media: notes.UserTimelineFilter.MEDIA,
-  likes: notes.UserTimelineFilter.LIKES,
-};
-
-/** What one's own tab invites to while it is empty. */
-const OWN = {
-  notes: "ownNotes",
-  replies: "ownReplies",
-  media: "ownMedia",
-  likes: "ownLikes",
-} as const;
+export type ProfileNotesTab = keyof typeof PROFILE_NOTES | "activity";
 
 export interface ProfileNotesProps {
   userId: string;
@@ -50,13 +36,13 @@ export function ProfileNotes({ userId, isSelf, tab }: ProfileNotesProps) {
       ) : (
         <Timeline
           key={tab}
-          source={{ kind: "user", userId, filter: FILTERS[tab] }}
+          source={{ kind: "user", userId, filter: PROFILE_NOTES[tab].filter }}
           empty={
             isSelf ? (
-              <Nothing of={OWN[tab]} />
+              <Nothing of={PROFILE_NOTES[tab].empty} />
             ) : (
               <EmptyState
-                emoji={tab === "likes" ? "💗" : tab === "media" ? "🖼️" : "📝"}
+                emoji={PROFILE_NOTES[tab].emoji}
                 title={t(`profile.empty.${tab}.other`)}
               />
             )

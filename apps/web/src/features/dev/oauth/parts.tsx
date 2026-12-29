@@ -6,10 +6,11 @@ import { UserHandle, UserName, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
+import { NotRead } from "#/components/ui/not-read";
 import { EmojiText } from "#/features/emoji";
 import { useArmed } from "#/lib/armed";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe, useSessionStatus } from "#/stores/session";
+import { useMe, useSessionRead, useSessionStatus } from "#/stores/session";
 import type { dev } from "../api";
 import { SquareImage } from "../image-field";
 import { Notice } from "../parts";
@@ -41,6 +42,7 @@ export function OAuthPage({
   const newest = useNewest();
   const { t } = useTranslation("dev");
   const status = useSessionStatus();
+  const session = useSessionRead();
   const me = useMe();
 
   if (isFramed())
@@ -52,7 +54,7 @@ export function OAuthPage({
   if (status === "unknown")
     return (
       <div className="grid h-dvh place-items-center bg-bg">
-        <LogoMark className="size-20 animate-float" />
+        <NotRead query={session} loading={<LogoMark className="size-20 animate-float" />} />
       </div>
     );
   if (status === "signedOut")

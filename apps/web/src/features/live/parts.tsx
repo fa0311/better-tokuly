@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { live, toMillis } from "@tokuly/api";
+import { formatMoment as momentIn } from "@tokuly/core/format";
 import { countdownParts } from "@tokuly/core/live";
 import { imageUrl } from "@tokuly/core/media";
 import { formatterLocale } from "@tokuly/i18n/language";
@@ -37,20 +38,8 @@ export function formatCount(value: number | bigint, language: string): string {
 }
 
 /** A moment on the account's clock, as people read it: `11/23(月) 21:00`. */
-export function formatMoment(
-  ms: number,
-  language: string,
-  timeZone: string = accountTimeZone(),
-): string {
-  return new Date(ms).toLocaleString(language, {
-    month: "numeric",
-    day: "numeric",
-    weekday: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone,
-  });
-}
+export const formatMoment = (ms: number, language: string): string =>
+  momentIn(ms, language, accountTimeZone());
 
 /** The smallest stored rendition that still covers `pixels` on a 2x screen (`@tokuly/core/media`). */
 export { imageUrl };

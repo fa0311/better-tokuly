@@ -1,4 +1,5 @@
 import type { common, notes } from "@tokuly/api";
+import { noteSubject } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { router } from "expo-router";
 import {
@@ -43,7 +44,6 @@ import { SERVER_URL } from "#/lib/config";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import {
-  noteSubject,
   useCopyNoteLink,
   useDeleteNote,
   useHideRenotes,

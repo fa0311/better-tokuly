@@ -5,6 +5,8 @@ import { charCount, NOTE_MAX_CHARS } from "../notes/text";
 import { CHECK_IN_MESSAGE_MAX } from "../places/rules";
 import { codePoints, serverTrim } from "../text-rules";
 
+export { FOUND, type PlaceChoice, placeChoices } from "./choices";
+
 /**
  * "I'm here": the one form in both apps for what is left at a place. The place, a text, pictures, a
  * stamp and people are given once; then the person chooses what it becomes, one or several of

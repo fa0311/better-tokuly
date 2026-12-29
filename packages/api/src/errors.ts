@@ -57,6 +57,24 @@ export function isAccountTooYoung(error: unknown): boolean {
   );
 }
 
+/** What a proxy with no server behind it, a refused connection or a wait that ran out come to. */
+const NO_ANSWER_CODES = new Set([
+  Code.Unknown,
+  Code.Unavailable,
+  Code.DeadlineExceeded,
+  Code.Internal,
+]);
+
+/**
+ * The server did not answer: no connection, no answer in time, or a proxy speaking in its place (the
+ * server gives a reason with every refusal). It says nothing about what was asked, so it is never
+ * read as a "no" (`docs/domains/realtime.md#client-contract`, rule 6).
+ */
+export function isNoAnswer(error: unknown): boolean {
+  if (!(error instanceof ConnectError)) return error instanceof TypeError;
+  return NO_ANSWER_CODES.has(error.code) && errorReason(error) === undefined;
+}
+
 export function isNotFound(error: unknown): boolean {
   return error instanceof ConnectError && error.code === Code.NotFound;
 }

@@ -2,7 +2,15 @@ import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type notes, toMillis } from "@tokuly/api";
-import { editChanges, editRequest, noteEditsQuery, notesKeys, patchNote } from "@tokuly/core/notes";
+import {
+  editChanges,
+  editRequest,
+  noteEditsQuery,
+  noteQueries,
+  notesKeys,
+  patchNote,
+  renotesHidden,
+} from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
   NOTE_EDIT_FIELD_OF_REASON,
@@ -172,10 +180,7 @@ export function useMuteThread(): (note: notes.Note, muted: boolean) => Promise<v
 
 /** What only the author of a note is told of it. */
 export const useNoteAnalytics = (noteId: string) =>
-  useQuery({
-    queryKey: notesKeys.analytics(noteId),
-    queryFn: () => noteClient().getNoteAnalytics({ noteId }),
-  });
+  useQuery(noteQueries.analytics(noteClient, noteId));
 
 /** Impressions by hour over the last two days, and the engagement rate. Author only. */
 export function NoteAnalyticsPanel({ noteId }: { noteId: string }) {
@@ -224,8 +229,7 @@ export function useHideRenotes(): (userId: string) => Promise<void> {
   return async (userId) => {
     try {
       await muteClient().hideRenotesFrom({ userId });
-      void queryClient.invalidateQueries({ queryKey: notesKeys.timelines });
-      void queryClient.invalidateQueries({ queryKey: notesKeys.mutes });
+      renotesHidden(queryClient);
       say(NOTES_ANSWERS, "mutes.renotesHidden");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));

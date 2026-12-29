@@ -1,21 +1,12 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { video } from "@tokuly/api";
-import { reread } from "../query";
+import { followTopic, reread, type TopicConnection } from "../query";
 import { patchVideoEverywhere } from "./cache";
 import { videoKeys } from "./keys";
 
 /** The realtime topic of a video's viewers: anyone who may watch it subscribes (`VideoReplaced`). */
 export function videoTopic(videoId: string): string {
   return `video:${videoId}`;
-}
-
-/** What {@link followReplacedFile} needs of a realtime connection (both apps' clients have it). */
-export interface TopicConnection {
-  onFrame(
-    listener: (frame: { topic: string; body: { case?: string; value?: unknown } }) => void,
-  ): () => void;
-  subscribe(topic: string, options?: { onSubscribed?(): void }): { release(): void };
-  start(): void;
 }
 
 /**
@@ -34,19 +25,14 @@ export function followReplacedFile(
   onReplaced?: () => void,
 ): () => void {
   const topic = videoTopic(videoId);
-  const offFrame = connection.onFrame((frame) => {
-    if (frame.topic !== topic || frame.body.case !== "video") return;
-    const event = (frame.body.value as video.VideoEvent | undefined)?.event;
-    if (event?.case !== "videoReplaced") return;
-    onReplaced?.();
-    void reread(queryClient, [videoKeys.video(videoKey)]);
+  return followTopic(connection, topic, {
+    onFrame: ({ topic: of, body }) => {
+      if (of !== topic || body.case !== "video") return;
+      if ((body.value as video.VideoEvent).event.case !== "videoReplaced") return;
+      onReplaced?.();
+      void reread(queryClient, [videoKeys.video(videoKey)]);
+    },
   });
-  const { release } = connection.subscribe(topic);
-  connection.start();
-  return () => {
-    offFrame();
-    release();
-  };
 }
 
 /** After a replaced video was read again: its cards wherever they are listed show the new picture and length. */

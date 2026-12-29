@@ -12,7 +12,7 @@ import { ConfirmHost } from "#/components/confirm";
 import { RootError, ScreenError } from "#/components/screen-error";
 import { SheetHost } from "#/components/sheet";
 import { Toaster } from "#/components/toast";
-import { AppUpdate } from "#/features/app-update/app-update";
+import { AppUpdate, NoAnswer } from "#/features/app-update/app-update";
 import { AccountScope } from "#/features/session/account-scope";
 import { startSession } from "#/features/session/session";
 import { useSessionStore } from "#/features/session/store";
@@ -29,7 +29,8 @@ watchClientErrors();
 
 /**
  * The root: theme, strings, and the stack of whoever is signed in. While the
- * session is being restored the splash screen stays up. Where each start
+ * session is being restored the splash screen stays up; a server that does not answer it gets
+ * `NoAnswer`. Where each start
  * lands is `routeFor` (`features/session/routing.ts`): `/` and the group
  * layouts redirect by it, so a signed-in account sees `(app)`, everyone else
  * `(auth)`, whatever link opened the app.
@@ -45,12 +46,15 @@ export default function RootLayout() {
   const direction = languageDirection(normalizeLanguage(strings.language));
   useOrientationByScreen();
   useClientErrorRoute();
-  const status = useSessionStore((s) => s.state.status);
+  const pending = useSessionStore((s) => s.state.status === "unknown" && !s.state.unanswered);
+  const unanswered = useSessionStore((s) =>
+    s.state.status === "unknown" ? s.state.unanswered : undefined,
+  );
   const generation = useSessionStore((s) => s.generation);
   useEffect(() => {
-    if (status !== "unknown") void SplashScreen.hideAsync();
-  }, [status]);
-  if (status === "unknown") return null;
+    if (!pending) void SplashScreen.hideAsync();
+  }, [pending]);
+  if (pending) return null;
   return (
     <GestureHandlerRootView style={{ flex: 1, direction }}>
       <LocaleProvider direction={direction}>
@@ -58,27 +62,31 @@ export default function RootLayout() {
           <SafeAreaProvider>
             <KeyboardProvider>
               <I18nextProvider i18n={i18n}>
-                <AccountScope key={generation}>
-                  <StatusBar style={theme.dark ? "light" : "dark"} />
-                  <Stack
-                    key={generation}
-                    unstable_screenErrorBoundary={ScreenError}
-                    screenOptions={{
-                      headerShown: false,
-                      contentStyle: { backgroundColor: theme.colors.bg },
-                    }}
-                  >
-                    <Stack.Screen name="index" />
-                    <Stack.Screen name="(app)" />
-                    <Stack.Screen name="(auth)" />
-                    <Stack.Screen name="+not-found" />
-                  </Stack>
-                  <SheetHost />
-                  <ConfirmHost />
-                  <Toaster />
-                  {/* Over everything: a version too old for the server blocks the screens below. */}
-                  <AppUpdate />
-                </AccountScope>
+                {unanswered ? (
+                  <NoAnswer error={unanswered} />
+                ) : (
+                  <AccountScope key={generation}>
+                    <StatusBar style={theme.dark ? "light" : "dark"} />
+                    <Stack
+                      key={generation}
+                      unstable_screenErrorBoundary={ScreenError}
+                      screenOptions={{
+                        headerShown: false,
+                        contentStyle: { backgroundColor: theme.colors.bg },
+                      }}
+                    >
+                      <Stack.Screen name="index" />
+                      <Stack.Screen name="(app)" />
+                      <Stack.Screen name="(auth)" />
+                      <Stack.Screen name="+not-found" />
+                    </Stack>
+                    <SheetHost />
+                    <ConfirmHost />
+                    <Toaster />
+                    {/* Over everything: a version too old for the server blocks the screens below. */}
+                    <AppUpdate />
+                  </AccountScope>
+                )}
               </I18nextProvider>
             </KeyboardProvider>
           </SafeAreaProvider>

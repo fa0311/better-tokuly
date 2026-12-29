@@ -1,8 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, media, video } from "@tokuly/api";
-import type { HandleCheck } from "@tokuly/core/profile/rules";
-import { videoKeys } from "@tokuly/core/video";
+import { channelHandleCheck, videoKeys } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   CHANNEL_FIELD_OF_REASON,
@@ -94,10 +93,7 @@ const ART_FRAMES: Record<"icon" | "banner", ProfileFrame> = {
 };
 
 /** Whether a channel may take the handle (channels have a namespace of their own): the reason it may not. */
-const channelHandle: HandleCheck = async (handle, signal) => {
-  const result = await channelClient().checkChannelHandle({ handle }, { signal });
-  return result.available ? undefined : result.reason || "HANDLE_INVALID";
-};
+const channelHandle = channelHandleCheck(channelClient);
 
 const draftOf = (channel: video.Channel | undefined): ChannelDraft => ({
   name: channel?.summary?.name ?? "",

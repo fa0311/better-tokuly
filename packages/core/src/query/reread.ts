@@ -1,4 +1,5 @@
 import { notifyManager, type Query, type QueryClient, type QueryKey } from "@tanstack/query-core";
+import { isNoAnswer } from "@tokuly/api";
 
 /** The app's realtime connection, as far as reading again needs it (`RealtimeClient`). */
 export interface WelcomingConnection {
@@ -91,6 +92,42 @@ export function rereadOnWelcome(
       );
     else void reread(queryClient, keys, covered);
     reconnect = true;
+  });
+  return () => {
+    off();
+    clearTimeout(timer);
+  };
+}
+
+/** A call that failed as the server came back is in its query's state by then. */
+const FAILED_BY_THEN_MS = 250;
+
+/**
+ * Reads again what the server did not answer (`isNoAnswer`) each time it is back (`Api.reach`): what is
+ * on screen at a random moment within two seconds, the rest when it is next shown. So a screen that says
+ * that its read failed draws by itself, also where there is no realtime connection whose Welcome would
+ * have it read again (rule 6). What the server refused is not asked for again. Returns what stops it.
+ */
+export function rereadWhenBack(
+  queryClient: QueryClient,
+  reach: { onBack(listener: () => void): () => void },
+): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const off = reach.onBack(() => {
+    timer ??= setTimeout(
+      () => {
+        timer = undefined;
+        notifyManager.batch(() => {
+          for (const query of queryClient.getQueryCache().getAll()) {
+            const { status, error, fetchStatus } = query.state;
+            if (status !== "error" || fetchStatus !== "idle" || !isNoAnswer(error)) continue;
+            if (query.isActive()) void query.fetch().catch(() => {});
+            else query.invalidate();
+          }
+        });
+      },
+      FAILED_BY_THEN_MS + Math.random() * REREAD_SPREAD_MS,
+    );
   });
   return () => {
     off();

@@ -34,3 +34,9 @@ export const recapQuery = (
   queryFn: async () => (await client().getRecap({ period, anchorDate })).recap,
   staleTime: 5 * 60_000,
 });
+
+/** What of the caller is written in their activity log, and who sees it. */
+export const activityPreferencesQuery = (client: ClientSource<typeof feed.ActivityService>) => ({
+  queryKey: feedKeys.preferences,
+  queryFn: async () => (await client().getActivityPreferences({})).kinds,
+});

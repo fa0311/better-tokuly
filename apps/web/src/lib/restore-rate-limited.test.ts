@@ -92,7 +92,7 @@ describe("restoring the session while the API is rate-limited", () => {
     expect(server.refreshes).toHaveLength(1);
   });
 
-  it("gives up after two minutes: the sign-in screen instead of the splash for good", async () => {
+  it("says after two minutes that it goes unanswered, and goes on asking at the pace it is told", async () => {
     vi.useFakeTimers();
     const server = busyServer(Number.POSITIVE_INFINITY, "30");
     const { session, states } = restoring(server);
@@ -103,9 +103,10 @@ describe("restoring the session while the API is rate-limited", () => {
     await vi.advanceTimersByTimeAsync(2_000);
 
     expect(await restored).toBe(false);
-    expect(states).toEqual(["signedOut"]);
-    await vi.advanceTimersByTimeAsync(120_000);
-    expect(server.refreshes).toHaveLength(5);
+    expect(session.state).toMatchObject({ status: "unknown", unanswered: expect.anything() });
+    await vi.advanceTimersByTimeAsync(119_000);
+    expect(new Set(states)).toEqual(new Set(["unknown"]));
+    expect(server.refreshes.length).toBeLessThanOrEqual(9);
   });
 
   it("stays signed out when the person signs out during the wait", async () => {

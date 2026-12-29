@@ -35,7 +35,8 @@ export function activityData(activity: feed.Activity): Record<string, unknown> {
 
 /** Who did it, what kind of thing it was, and when: the line above every feed card. */
 function CardHeader({ activity, trailing }: { activity: feed.Activity; trailing?: ReactNode }) {
-  const { i18n } = useTranslation();
+  // The age is in the language shown, and drawn again when that changes and as time passes.
+  useTranslation();
   useClock();
   const actor = activity.actor;
   return (
@@ -46,7 +47,7 @@ function CardHeader({ activity, trailing }: { activity: feed.Activity; trailing?
         className="flex-1 items-center"
         meta={
           <span className="shrink-0 text-xs text-ink-faint">
-            {noteAge(toMillis(activity.occurredAt), i18n.language)}
+            {noteAge(toMillis(activity.occurredAt))}
           </span>
         }
       >
