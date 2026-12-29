@@ -33,10 +33,7 @@ env:
     when: { platform: iOS }
     commands:
       - tapOn: { id: "checklist-input-label" }
-- runFlow:
-    when: { platform: Android }
-    commands:
-      - hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - tapOn: { id: "checklist-add" }
 - extendedWaitUntil:
     visible: "e2e snacks"
@@ -61,10 +58,7 @@ env:
     when: { platform: iOS }
     commands:
       - tapOn: { id: "expense-title-label" }
-- runFlow:
-    when: { platform: Android }
-    commands:
-      - hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - tapOn: { id: "expense-save" }
 - extendedWaitUntil:
     visible: { id: "my-balance", text: ".*1,500.*" }
@@ -87,10 +81,7 @@ env:
     when: { platform: iOS }
     commands:
       - tapOn: { id: "composer-input-label" }
-- runFlow:
-    when: { platform: Android }
-    commands:
-      - hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - tapOn: { id: "composer-send" }
 - extendedWaitUntil:
     visible: "e2e see you there"

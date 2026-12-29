@@ -183,6 +183,9 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   (`scripts/signed-up.js`, at the end of `subflows/sign-up.yaml`). On CI the server goes with the run.
 - A flow starts the app afresh through `subflows/launch.yaml`, and taps through
   `subflows/tap-in-view.yaml`: screens grow, and a tap does not scroll.
+- After typing, a flow goes on through `subflows/done-typing.yaml` (one line) or `done-writing.yaml` (several), or puts the
+  keyboard away with `keyboard-away.yaml`, never with a bare `hideKeyboard`: on Android that is a press of Back, which
+  leaves the page when the keyboard is down already (`tools/ci/flow-keyboard.sh`).
 - CI's emulator has its animations off, so the app runs as for somebody who wants reduced motion: nothing plays by
   itself. A flow about something that moves is run both ways before it is merged; without animations, inside
   `android.sh use`: `adb shell settings put global animator_duration_scale 0` (and back to `1` after).
@@ -401,7 +404,7 @@ repository; jobs stay isolated per runner.
 
 | Workflow | Triggers | Checks |
 |---|---|---|
-| `quick.yml` | every pull request | `tools/ci/doc-links.py`, the format and lint of the web, the packages and the app, `tools/ci/client-calls.mjs`, `tools/ci/client-copies.mjs`, `tools/ci/failed-reads.mjs` and `tools/ci/translation-keys.mjs` (each with its test), the tests of the shared strings (`packages/i18n`: one nobody reads fails), the backend's format and lock file, `tools/ci/unified-features.sh`, the lists of API packages (`crates/proto/tests/proto/features.rs`, compiled alone), `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/api-version.py` (and its test), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`, `tools/ci/backend-image-files.py`, `tools/ci/npx-versions.sh`: seconds, the checks that catch a broken tree |
+| `quick.yml` | every pull request | `tools/ci/doc-links.py`, the format and lint of the web, the packages and the app, `tools/ci/client-calls.mjs`, `tools/ci/client-copies.mjs`, `tools/ci/failed-reads.mjs` and `tools/ci/translation-keys.mjs` (each with its test), the tests of the shared strings (`packages/i18n`: one nobody reads fails), the backend's format and lock file, `tools/ci/unified-features.sh`, the lists of API packages (`crates/proto/tests/proto/features.rs`, compiled alone), `buf lint`, `tools/ci/proto-reasons.py`, `tools/ci/api-version.py` (and its test), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/test-modules.sh`, `tools/ci/migration-numbers.sh`, `tools/ci/backend-image-files.py`, `tools/ci/npx-versions.sh`, `tools/ci/flow-keyboard.sh`: seconds, the checks that catch a broken tree |
 | `quick-web.yml` | pull requests that touch what the web is built from | the type check of the web and the client packages, the packages' unit tests, the web's build, startup size and unit tests: about two minutes |
 | `quick-mobile.yml` | pull requests that touch what the app is built from | the app's type check and component tests: under five minutes |
 | `ci.yml` | nightly, push to `rc/**`, manual (the SDK jobs only when asked) | everything: `buf lint`/`build`, `cargo fmt`/`clippy`/`check`, backend tests (binaries built once, split across runners; our libraries come from sccache where their inputs did not change, written by `main`, read by other branches), `tools/ci/domain-boundaries.py` (and its test), `tools/ci/doc-links.py`, `tools/ci/env-example.sh`, the migration upgrade check, web, packages, mobile and Studio lint, typecheck, tests and build, workflow lint (zizmor) |
@@ -430,7 +433,7 @@ repository; jobs stay isolated per runner.
 - `tools/ci/` holds what the workflows run, each documented in its header: `smoke.sh`, `flow-world.sh` (both call the API through `api.sh`),
   `stack-up.sh`, `backup-roundtrip.sh`, `migrations-upgrade.sh`, `previous-release.sh`,
   `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh` (with `test-seconds.tsv`),
-  `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py` (tested by `domain-boundaries-test.py`), `test-modules.sh`, `migration-numbers.sh`, `backend-image-files.py`, `unified-features.sh`, `proto-reasons.py`, `api-version.py` (tested by `api-version-test.py`), `doc-links.py`, `npx-versions.sh`,
+  `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py` (tested by `domain-boundaries-test.py`), `test-modules.sh`, `migration-numbers.sh`, `backend-image-files.py`, `unified-features.sh`, `proto-reasons.py`, `api-version.py` (tested by `api-version-test.py`), `doc-links.py`, `npx-versions.sh`, `flow-keyboard.sh`,
   `env-example.sh`.
 - Maestro shards are balanced by each flow's time on CI (`tools/ci/maestro-durations.txt`,
   refreshed with `tools/ci/maestro-shards.py durations <junit…>`). `e2e.yml` takes as many as it needs for none to

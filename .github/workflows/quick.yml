@@ -67,8 +67,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # First: it needs nothing installed.
+      # First: they need nothing installed.
       - run: tools/ci/npx-versions.sh
+      # Nor does a phone flow press Back to put away a keyboard that is down already.
+      - run: tools/ci/flow-keyboard.sh
       - uses: $/.github/actions/setup-js
       - run: pnpm lint:web
       - run: pnpm --filter @tokuly/mobile lint

@@ -57,7 +57,7 @@ env:
     timeout: 15000
 - tapOn: { id: "upload-title" }
 - inputText: ${output.title}
-- hideKeyboard
+- runFlow: ../subflows/keyboard-away.yaml
 - tapOn: { id: "upload-publish" }
 - extendedWaitUntil:
     visible: { id: "editor-player" }

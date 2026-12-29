@@ -58,7 +58,7 @@ env:
 - takeScreenshot: map-meet-05-composer
 - tapOn: { id: "plan-form-title" }
 - inputText: "takopa"
-- hideKeyboard
+- runFlow: ../subflows/keyboard-away.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env:

@@ -10,5 +10,4 @@ name: Put the keyboard away after typing in a field of one line
       - pressKey: Enter
 - runFlow:
     when: { platform: Android }
-    commands:
-      - hideKeyboard
+    file: keyboard-away.yaml
