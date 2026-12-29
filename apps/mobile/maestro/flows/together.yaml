@@ -39,6 +39,10 @@ env:
     env: { HIDE: "yes" }
 - openLink: "tokuly://chat"
 - runFlow: ../subflows/confirm-open-link.yaml
+# The chats are there first: over the page before them no chip is in view either.
+- extendedWaitUntil:
+    visible: { id: "now-study" }
+    timeout: 20000
 - extendedWaitUntil:
     notVisible: { id: "now-room" }
     timeout: 15000
@@ -70,7 +74,8 @@ env:
     timeout: 20000
 - assertVisible: "mock exam"
 
-# A followed thread somebody answered in is over the chats too, and leads to the communities.
+# A followed thread somebody answered in is over the chats too, and leads to the communities. The answer
+# comes once the thread is left: one that comes while it is looked at is read.
 - openLink: "tokuly://${output.threadPath}"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
@@ -80,9 +85,20 @@ env:
 - extendedWaitUntil:
     visible: { id: "thread-follow", text: "フォロー中|Following" }
     timeout: 10000
-- runScript: ../scripts/together-reply.js
 - openLink: "tokuly://chat"
 - runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "now-study" }
+    timeout: 20000
+- assertNotVisible: { id: "now-threads" }
+- tapOn: { id: "tab-notes" }
+- runScript: ../scripts/together-reply.js
+# It is announced over the page, on what the chats have their chips under: put away, as a person would.
+- extendedWaitUntil:
+    visible: { id: "announcement-close" }
+    timeout: 15000
+- tapOn: { id: "announcement-close" }
+- tapOn: { id: "tab-chats" }
 - extendedWaitUntil:
     visible: { id: "now-threads" }
     timeout: 20000
