@@ -1,5 +1,6 @@
 import type { common } from "@tokuly/api";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
+import { formatDate } from "@tokuly/core/format";
 import { digitGroups, type SafetyNumber } from "@tokuly/secret-talk/safety";
 import { router } from "expo-router";
 import { ScanLine } from "lucide-react-native";
@@ -113,7 +114,7 @@ export function SafetySection({
   const since = t("safety.since");
   const on = (at: number) =>
     t("safety.compared", {
-      date: new Date(at).toLocaleDateString(i18n.language, { dateStyle: "medium" }),
+      date: formatDate(i18n.language, at, "date"),
     });
   const hint = t("safety.scanHint");
   const denied = t("safety.denied");

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, spaces } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { shortAddress } from "@tokuly/core/hosts";
 import { answerSpace, isModerator, onStage, patchSpace, STAGE_TOAST } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
@@ -60,7 +61,7 @@ type Sheet = "pin" | "invites" | "bans" | "edit" | "end" | "leave" | null;
  */
 export function LiveRoom({ space }: { space: spaces.Space }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("spaces");
+  const { t, i18n } = useTranslation("spaces");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const config = useSpacesConfig().data;
@@ -222,7 +223,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
               data-testid="listener-count"
             >
               <Headphones className="size-4" aria-hidden />
-              <span aria-hidden>{space.listenerCount.toLocaleString()}</span>
+              <span aria-hidden>{formatNumber(i18n.language, space.listenerCount)}</span>
               <span className="sr-only">
                 {t("room.listenerCount", { count: space.listenerCount })}
               </span>

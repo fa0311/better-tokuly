@@ -6,7 +6,6 @@
 export {
   CLEAR_RANGES,
   type ClearRange,
-  dayLabel,
   filterKinds,
   kindEmoji,
   rangeStart,

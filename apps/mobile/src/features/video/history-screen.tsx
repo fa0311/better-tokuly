@@ -1,29 +1,39 @@
 import { FlashList } from "@shopify/flash-list";
-import { video } from "@tokuly/api";
+import { toDate, video } from "@tokuly/api";
+import { dayHeading, groupByDay } from "@tokuly/core/format";
+import { History } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Switch, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Row } from "#/components/row";
 import { Nothing } from "#/features/create/nothing";
+import { useTheme } from "#/lib/theme";
 import { useForget, useHistory, useHistorySettings } from "./data";
 import { VideoCard } from "./video-card";
 
 const { TrafficSource } = video;
 
 /**
- * What the viewer watched, most recent first, each card showing how far
+ * What the viewer watched, most recent first and under a heading per day, each card showing how far
  * they got. Holding a card takes it out; recording can be paused, and the
  * history cleared (with every resume position).
  */
 export function HistoryScreen() {
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
+  const { colors } = useTheme();
   const history = useHistory();
   const forget = useForget();
   const settings = useHistorySettings();
   const paused = history.data?.pages[0]?.paused ?? false;
   const items = history.data?.pages.flatMap((page) => page.items) ?? [];
+  const words = { today: t("history.today"), yesterday: t("history.yesterday") };
+  const rows = groupByDay(items, (item) => toDate(item.lastWatchedAt)).flatMap((day) => [
+    ...(day.date ? [dayHeading(day.date, i18n.language, words)] : []),
+    ...day.items.flatMap((item) => item.video ?? []),
+  ]);
   const clear = () =>
     void confirm({
       title: t("history.confirmClear"),
@@ -35,8 +45,9 @@ export function HistoryScreen() {
   return (
     <View className="flex-1 bg-bg" testID="video-history">
       <FlashList
-        data={items}
-        keyExtractor={(item) => item.video?.id ?? ""}
+        data={rows}
+        keyExtractor={(row) => (typeof row === "string" ? row : row.id)}
+        getItemType={(row) => (typeof row === "string" ? "day" : "video")}
         onEndReached={() => history.hasNextPage && void history.fetchNextPage()}
         ListHeaderComponent={
           <View className="gap-3 px-4 pt-4 pb-3">
@@ -72,21 +83,31 @@ export function HistoryScreen() {
             <Nothing of="watchHistory" />
           )
         }
-        renderItem={({ item }) =>
-          item.video ? (
+        renderItem={({ item: row }) =>
+          typeof row === "string" ? (
+            <View className="px-4 pt-2 pb-2">
+              <Heading
+                level={4}
+                icon={<History size={16} color={colors["ink-soft"]} />}
+                testID="history-day"
+              >
+                {row}
+              </Heading>
+            </View>
+          ) : (
             <VideoCard
-              summary={item.video}
+              summary={row}
               source={TrafficSource.HISTORY}
               menu={[
                 {
                   key: "forget",
                   label: t("history.remove"),
                   destructive: true,
-                  onPress: () => item.video && void forget(item.video.id),
+                  onPress: () => void forget(row.id),
                 },
               ]}
             />
-          ) : null
+          )
         }
       />
     </View>

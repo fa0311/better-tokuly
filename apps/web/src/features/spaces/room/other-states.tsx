@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { common, spaces, toMillis } from "@tokuly/api";
-import { isModerator, minutesOf } from "@tokuly/core/spaces";
+import { formatNumber } from "@tokuly/core/format";
+import { isModerator, minutesOf, roomWhen } from "@tokuly/core/spaces";
 import { CalendarClock, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { UserName, UserRow, useHandleOf } from "#/components/identity";
@@ -19,7 +20,6 @@ import { useParticipants } from "../api";
 import { MySpaceActions } from "../my-space-actions";
 import { AudienceLabel, TagList } from "../parts";
 import { ReminderButton } from "../reminder-button";
-import { formatWhen } from "../when";
 import { InvitesDialog } from "./room-dialogs";
 
 const subjectOf = (space: spaces.Space) => ({ type: common.SubjectType.SPACE, id: space.id });
@@ -49,7 +49,7 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
       <Card className="flex flex-col gap-4" data-testid="scheduled-room">
         <p className="inline-flex items-center gap-2 self-start rounded-full bg-sun px-3 py-1 text-sm font-black text-[#17122b]">
           <CalendarClock className="size-4" />
-          {formatWhen(toMillis(space.scheduledAt), zone, today, i18n.language)}
+          {roomWhen(i18n, toMillis(space.scheduledAt), zone, today)}
         </p>
         <div>
           <AudienceLabel audience={space.audience} className="text-ink-faint" />
@@ -111,7 +111,7 @@ export function ScheduledRoom({ space }: { space: spaces.Space }) {
 /** A room that is over (or was called off): what it was, and who was there to report or look up. */
 export function EndedRoom({ space }: { space: spaces.Space }) {
   const handleOf = useHandleOf();
-  const { t } = useTranslation("spaces");
+  const { t, i18n } = useTranslation("spaces");
   const navigate = useNavigate();
   const myId = useMe()?.user?.id ?? "";
   const cancelled = space.state === spaces.SpaceState.CANCELLED;
@@ -156,8 +156,8 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
           <dl className="grid grid-cols-3 gap-2 text-center">
             {[
               ["minutes", t("ended.minutes"), t("ended.minutesValue", { count: minutes })],
-              ["peak", t("ended.peak"), space.peakListeners.toLocaleString()],
-              ["total", t("ended.total"), space.totalListeners.toLocaleString()],
+              ["peak", t("ended.peak"), formatNumber(i18n.language, space.peakListeners)],
+              ["total", t("ended.total"), formatNumber(i18n.language, space.totalListeners)],
             ].map(([id, label, value]) => (
               <div key={id} className="rounded-2xl bg-surface-2 px-2 py-3">
                 <dd className="text-xl font-black">{value}</dd>

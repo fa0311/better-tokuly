@@ -70,3 +70,4 @@ export {
   togetherChips,
   togetherEntries,
 } from "./together";
+export { roomWhen } from "./when";

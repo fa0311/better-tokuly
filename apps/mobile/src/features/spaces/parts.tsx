@@ -1,34 +1,23 @@
 import { spaces, toMillis } from "@tokuly/api";
 import { audienceOf } from "@tokuly/core/audience";
 import { SPACE_FOR } from "@tokuly/core/audience/spaces";
-import { compactCount } from "@tokuly/core/engagement";
-import { lightFormat } from "date-fns";
+import { formatNumber } from "@tokuly/core/format";
+import { roomWhen } from "@tokuly/core/spaces";
 import { router } from "expo-router";
 import { BellOff, Headphones, Radio } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import i18n from "#/lib/i18n";
+import { useAccountTimeZone, useAccountToday } from "#/features/history/data";
 import { sticker, useTheme } from "#/lib/theme";
 
-/** "今日 18:00", "あした 9:30", "12/3(木) 20:00": when a room is planned for, on the phone's clock. */
-export function formatWhen(ms: number, now = Date.now()): string {
-  const date = new Date(ms);
-  const time = lightFormat(date, "H:mm");
-  const day = (offset: number) => {
-    const other = new Date(now);
-    other.setDate(other.getDate() + offset);
-    return other.toDateString() === date.toDateString();
-  };
-  if (day(0)) return i18n.t("spaces:when.today", { time });
-  if (day(1)) return i18n.t("spaces:when.tomorrow", { time });
-  const weekday = date.toLocaleDateString(i18n.language, {
-    month: "numeric",
-    day: "numeric",
-    weekday: "short",
-  });
-  return `${weekday} ${time}`;
+/** When a room is planned for, on the account's clock. */
+export function useRoomWhen(): (ms: number) => string {
+  const { i18n } = useTranslation();
+  const zone = useAccountTimeZone();
+  const today = useAccountToday();
+  return (ms) => roomWhen(i18n, ms, zone, today);
 }
 
 /** The red mark of a room that is on now. */
@@ -71,7 +60,8 @@ export function SpaceCard({
   action?: ReactNode;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("spaces");
+  const { t, i18n } = useTranslation("spaces");
+  const when = useRoomWhen();
   const { colors } = useTheme();
   const live = space.state === spaces.SpaceState.LIVE;
   const friend = space.friendsInside[0];
@@ -88,9 +78,7 @@ export function SpaceCard({
         {live ? (
           <LiveMark />
         ) : space.state === spaces.SpaceState.SCHEDULED ? (
-          <Text className="text-xs font-black text-brand">
-            {formatWhen(toMillis(space.scheduledAt))}
-          </Text>
+          <Text className="text-xs font-black text-brand">{when(toMillis(space.scheduledAt))}</Text>
         ) : (
           <Text className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-black text-ink-soft">
             {t(space.state === spaces.SpaceState.CANCELLED ? "state.cancelled" : "state.ended")}
@@ -115,7 +103,7 @@ export function SpaceCard({
           <View className="flex-row items-center gap-1">
             <Headphones size={14} color={colors["ink-soft"]} />
             <Text className="text-xs font-black text-ink-soft">
-              {compactCount(space.listenerCount, i18n.language)}
+              {formatNumber(i18n.language, space.listenerCount)}
             </Text>
           </View>
         ) : space.reminderCount > 0 ? (

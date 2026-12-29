@@ -1,6 +1,6 @@
 import { feed, toMillis } from "@tokuly/api";
-import { dayLabel, kindEmoji } from "@tokuly/core/feed";
-import { formatDate, groupByDay } from "@tokuly/core/format";
+import { kindEmoji } from "@tokuly/core/feed";
+import { dayHeading, formatDate, groupByDay } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { ChevronRight, Globe, Lock, UsersRound } from "lucide-react-native";
 import type { ReactNode } from "react";
@@ -115,7 +115,7 @@ export function ActivityDayLabel({ day }: { day: Date | undefined }) {
   return (
     <Text accessibilityRole="header" className="px-1 pt-2.5 text-sm font-black text-ink-soft">
       {day
-        ? dayLabel(day, i18n.language, { today: t("days.today"), yesterday: t("days.yesterday") })
+        ? dayHeading(day, i18n.language, { today: t("days.today"), yesterday: t("days.yesterday") })
         : ""}
     </Text>
   );

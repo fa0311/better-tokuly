@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, spaces, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { isModerator, minutesOf } from "@tokuly/core/spaces";
 import type { Exit } from "@tokuly/core/voice";
 import { router } from "expo-router";
@@ -17,7 +18,7 @@ import { useMe } from "#/features/session/store";
 import { voice } from "#/features/voice/session";
 import { useParticipants } from "./data";
 import { MySpaceActions } from "./my-space-actions";
-import { formatWhen } from "./parts";
+import { useRoomWhen } from "./parts";
 import { ReminderButton } from "./reminder-button";
 import { InvitesSheet } from "./room-sheets";
 import { enterSpace } from "./session";
@@ -54,6 +55,7 @@ export function SpaceShare({
 /** A room that has not started: when, who hosts, the reminder; the host starts, changes or calls it off. */
 export function UpcomingRoom({ space }: { space: spaces.Space }) {
   const { t } = useTranslation("spaces");
+  const when = useRoomWhen();
   const role = space.viewer?.role ?? Role.UNSPECIFIED;
   const host = role === Role.HOST;
   const [inviting, setInviting] = useState(false);
@@ -61,9 +63,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
   return (
     <ScrollView testID="space-upcoming" contentContainerClassName="gap-5 px-4 pt-4 pb-12">
       <Card className="gap-3 p-5">
-        <Text className="text-sm font-black text-brand">
-          {formatWhen(toMillis(space.scheduledAt))}
-        </Text>
+        <Text className="text-sm font-black text-brand">{when(toMillis(space.scheduledAt))}</Text>
         <Text className="text-2xl leading-8 font-black text-ink">{space.title}</Text>
         {space.tags.length > 0 && (
           <Text className="text-sm font-bold text-brand">
@@ -112,7 +112,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
 
 /** A room that is over or was called off: why, how it went, and who was there to look up or report. */
 export function EndedRoom({ space }: { space: spaces.Space }) {
-  const { t } = useTranslation("spaces");
+  const { t, i18n } = useTranslation("spaces");
   const cancelled = space.state === spaces.SpaceState.CANCELLED;
   const Reason = spaces.SpaceEndReason;
   const reason =
@@ -144,8 +144,8 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
           <View className="flex-row gap-2 pt-2">
             {[
               [t("ended.minutes"), t("ended.minutesValue", { count: minutes })],
-              [t("ended.peak"), space.peakListeners.toLocaleString()],
-              [t("ended.total"), space.totalListeners.toLocaleString()],
+              [t("ended.peak"), formatNumber(i18n.language, space.peakListeners)],
+              [t("ended.total"), formatNumber(i18n.language, space.totalListeners)],
             ].map(([label, value]) => (
               <View key={label} className="flex-1 items-center rounded-2xl bg-surface-2 py-3">
                 <Text className="text-lg font-black text-ink">{value}</Text>

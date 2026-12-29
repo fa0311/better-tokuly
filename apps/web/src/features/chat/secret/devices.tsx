@@ -2,6 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { common, errorReason, type identity, toDate } from "@tokuly/api";
 import { accountOf, personId } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
+import { formatDate } from "@tokuly/core/format";
 import { peopleOf } from "@tokuly/secret-talk/client";
 import { talkDevicesQuery } from "@tokuly/secret-talk/devices";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
@@ -115,7 +116,7 @@ export function SecretDevicesDialog({
     const date = toDate(listed.data?.since.get(deviceId));
     return date
       ? t("secret.devices.since", {
-          date: date.toLocaleDateString(i18n.language, { dateStyle: "medium" }),
+          date: formatDate(i18n.language, date, "date"),
         })
       : undefined;
   };

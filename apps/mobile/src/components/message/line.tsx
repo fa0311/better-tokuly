@@ -1,4 +1,4 @@
-import { compactAge } from "@tokuly/core/format";
+import { ageOrDate } from "@tokuly/core/format";
 import { drawn } from "@tokuly/core/icons";
 import { followedMenu, inMenuOrder, isGrave, type LineActionKey } from "@tokuly/core/message";
 import { LINE_ICON_SHAPES } from "@tokuly/core/message/icons";
@@ -268,7 +268,7 @@ export function MessageLine({
   };
   const when = (time !== undefined || edited) && (
     <Text className="text-xs text-ink-faint">
-      {typeof time === "number" ? compactAge(i18n, time) : time}
+      {typeof time === "number" ? ageOrDate(i18n, time) : time}
       {edited && `${time === undefined ? "" : " · "}${t("edited")}`}
     </Text>
   );

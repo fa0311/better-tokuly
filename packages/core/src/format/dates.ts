@@ -160,7 +160,7 @@ export function formatDate(
 export function formatNearDate(
   language: string,
   at: Date | number,
-  shape: "day" | "dayLongWeekday" | "dayWeekdayTime" | "dayNumericWeekdayTime",
+  shape: "day" | "dayWeekday" | "dayLongWeekday" | "dayWeekdayTime" | "dayNumericWeekdayTime",
   { now = Date.now(), zone }: { now?: Date | number; zone?: string } = {},
 ): string {
   const year = (moment: Date | number) => formatOf("en", "year", zone, false).format(moment);
