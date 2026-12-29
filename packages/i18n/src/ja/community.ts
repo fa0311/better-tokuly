@@ -531,7 +531,6 @@ export default {
     REASON_TOO_LONG: "理由は300文字までだよ",
     TOO_MANY_PINNED: "ピン留めはひとつの板に5個までだよ",
     TARGET_REQUIRED: "対象をえらんでね",
-    POLL_CLOSED: "このアンケートは終了したよ",
     REPLY_NOT_FOUND: "返信が見つからないよ",
     TOO_MANY_MUTED_WORDS: "NGワードは200個までだよ",
   },

@@ -717,7 +717,6 @@ export default {
     SLOW_MODE: "Slow mode is on. Wait a moment before sending again",
     POLL_INVALID: "Enter a question and 2 to 5 options",
     POLL_NOT_FOUND: "This poll can't be found",
-    POLL_CLOSED: "This poll is closed",
     ALREADY_VOTED: "You have already voted",
     IDEMPOTENCY_KEY_INVALID: "That didn't go through. Please try again",
     INSUFFICIENT_COINS: "You don't have enough coins",
