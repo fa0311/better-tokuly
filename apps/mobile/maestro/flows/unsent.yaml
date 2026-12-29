@@ -83,7 +83,7 @@ onFlowComplete:
 - extendedWaitUntil:
     notVisible: { id: "message-waiting" }
     timeout: 30000
-- assertNotVisible: { id: "message-retry" }
+- assertNotVisible: { id: "message-failed" }
 - takeScreenshot: unsent-5-ordinary-sent
 - openLink: "tokuly://chat/${output.invited}"
 - extendedWaitUntil:
@@ -92,7 +92,7 @@ onFlowComplete:
 - extendedWaitUntil:
     notVisible: { id: "message-waiting" }
     timeout: 60000
-- assertNotVisible: { id: "message-retry" }
+- assertNotVisible: { id: "message-failed" }
 - assertVisible: { id: "message-photo" }
 - takeScreenshot: unsent-6-secret-sent
 - runScript: { file: ../scripts/unsent-arrived.js, env: { WORDS: "tunnel,yappari" } }
@@ -111,8 +111,7 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: { id: "message-waiting" }
     timeout: 180000
-- tapOn: { id: "message-waiting" }
-- tapOn: { id: "sheet-discard" }
+- tapOn: { id: "message-discard" }
 - extendedWaitUntil:
     notVisible: "yameru"
     timeout: 15000

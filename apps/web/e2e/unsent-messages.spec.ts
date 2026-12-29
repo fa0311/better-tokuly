@@ -140,3 +140,54 @@ test("closing the tab over a secret talk's unsent message asks, and nothing of i
   await expect(composer(again)).toHaveValue("");
   expect(await again.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain("ないしょ");
 });
+
+test("a message that was not sent says so in its talk and in the list, again after a second try, until it is sent", async ({
+  page,
+  request,
+  me,
+}) => {
+  await open(page, request, me);
+  // A talk is in the list from its first message on.
+  await send(page, "やっほー");
+  await expect(page.locator("[data-pending]")).toHaveCount(0);
+  const sending = "**/api/tokuly.chat.v1.MessageService/SendMessage";
+  await page.route(sending, (route) =>
+    route.fulfill({ status: 403, json: { code: "permission_denied", message: "no" } }),
+  );
+  await send(page, "とどくかな");
+  const failed = page.getByTestId("message-failed");
+  await expect(failed).toContainText("送信できなかったよ: ");
+  const again = failed.getByRole("button", { name: "もう一度送る" });
+  await Promise.all([page.waitForResponse(sending), again.click()]);
+  await expect(failed).toContainText("送信できなかったよ: ");
+
+  const narrow = (page.viewportSize()?.width ?? 0) < 768;
+  if (narrow) await page.getByRole("link", { name: "もどる" }).click();
+  const row = page.getByTestId("conversation-row").filter({ hasText: "Aoi" });
+  await expect(row).toContainText("送信できなかったよ");
+  await page.unroute(sending);
+  if (narrow) await row.click();
+  await again.click();
+  await expect(failed).toHaveCount(0);
+  if (narrow) await page.getByRole("link", { name: "もどる" }).click();
+  await expect(row).toContainText("とどくかな");
+});
+
+test("the list says that a message waits for the network, also of a secret talk", async ({
+  page,
+  context,
+  request,
+  me,
+}) => {
+  await requireSecretTalks(request, me);
+  await open(page, request, me, true);
+  await context.setOffline(true);
+  await send(page, "ないしょだよ");
+  await expect(page.getByTestId("message-waiting")).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) < 768)
+    await page.getByRole("link", { name: "もどる" }).click();
+  const row = page.getByTestId("conversation-row").filter({ hasText: "Aoi" });
+  await expect(row).toContainText("まだ送れていないよ");
+  await context.setOffline(false);
+  await expect(row).not.toContainText("まだ送れていないよ");
+});

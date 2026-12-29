@@ -6,6 +6,7 @@ import {
   isSecret,
   isUnread,
   peerOf,
+  unsentIn,
   viewerIdIn,
 } from "@tokuly/core/chat";
 import { ArrowUpToLine, BellOff, Lock } from "lucide-react-native";
@@ -22,6 +23,7 @@ import { useUnreadOf, useWho } from "./data";
 import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { useGoToChat, useIsBeside } from "./open-beside";
+import { useOutgoing } from "./outbox";
 import { listTime, previewText, useTitleOf } from "./text";
 
 /**
@@ -92,6 +94,7 @@ export function ConversationRow({
   const title = titleOf(conversation, myId);
   const link = useNamedLink(isSecret(conversation) ? undefined : conversation.lastMessage?.text);
   const typing = useTyping(conversation.id, myId).length > 0;
+  const unsent = unsentIn(useOutgoing(conversation.id));
   const request = viewer?.requestState === chat.RequestState.PENDING;
   const row = (
     <Row
@@ -138,25 +141,29 @@ export function ConversationRow({
             className={`flex-1 text-sm ${
               conversation.activeCallId
                 ? "font-bold text-success"
-                : typing
-                  ? "font-bold text-brand"
-                  : isUnread(unread)
-                    ? "font-black text-ink"
-                    : "font-bold text-ink-soft"
+                : unsent
+                  ? `font-bold ${unsent === "failed" ? "text-danger" : "text-ink-soft"}`
+                  : typing
+                    ? "font-bold text-brand"
+                    : isUnread(unread)
+                      ? "font-black text-ink"
+                      : "font-bold text-ink-soft"
             }`}
           >
             {conversation.activeCallId
               ? t("list.inCall")
-              : typing
-                ? t("typing.short")
-                : isSecret(conversation)
-                  ? t("secret.preview")
-                  : previewText(
-                      conversation.lastMessage,
-                      { myId, who },
-                      isGroup(conversation),
-                      link,
-                    )}
+              : unsent
+                ? t(unsent === "failed" ? "message.failed" : "list.unsentWaits")
+                : typing
+                  ? t("typing.short")
+                  : isSecret(conversation)
+                    ? t("secret.preview")
+                    : previewText(
+                        conversation.lastMessage,
+                        { myId, who },
+                        isGroup(conversation),
+                        link,
+                      )}
           </Text>
           {unread.count > 0 && (
             <View

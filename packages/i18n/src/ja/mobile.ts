@@ -133,7 +133,6 @@ export default {
   chat: {
     camera: "カメラで撮る",
     sending: "送信中…",
-    waitingOptions: "まだ送れていないよ。アプリを開いてつながったら自動で送るね",
     uploading: "アップロード中 {{percent}}%",
     photoFromLibrary: "写真はライブラリからえらんでね",
     call: {

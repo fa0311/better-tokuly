@@ -22,6 +22,7 @@ export default {
     pinned: "Kept at the top",
     mentioned: "You were mentioned",
     markedUnread: "Unread",
+    unsentWaits: "Not sent yet",
     empty: {
       inbox: { title: "No chats yet", body: "Send a friend your first message!" },
       requests: {
@@ -390,6 +391,7 @@ export default {
     stamp: "Stamp “{{name}}”",
     stampGone: "This stamp is no longer available",
     failed: "Not sent",
+    failedBecause: "Not sent: {{reason}}",
     retry: "Send again",
     waitingInApp: "Sends once the app is open and connected",
     waitingOnPage: "Sends once you're connected, while this page is open",

@@ -7,6 +7,7 @@ import {
   SendQueue,
   sendMayPass,
   sendRetryDelay,
+  unsentIn,
 } from "./outgoing";
 import { previewMessage } from "./pending";
 import { personId } from "./person";
@@ -21,6 +22,22 @@ const outgoing = (extra: Partial<OutgoingMessage>): OutgoingMessage => ({
   status: "sending",
   progress: 0,
   ...extra,
+});
+
+describe("what a talk's row says of its unsent messages", () => {
+  it("says nothing of one on its first way", () => {
+    expect(unsentIn([])).toBeUndefined();
+    expect(unsentIn([outgoing({})])).toBeUndefined();
+  });
+
+  it("says that one waits, also while it is tried again", () => {
+    expect(unsentIn([outgoing({}), outgoing({ waiting: true })])).toBe("waiting");
+    expect(unsentIn([outgoing({ waiting: false, tries: 2 })])).toBe("waiting");
+  });
+
+  it("says first that one needs the person", () => {
+    expect(unsentIn([outgoing({ waiting: true }), outgoing({ status: "failed" })])).toBe("failed");
+  });
 });
 
 describe("big emoji", () => {

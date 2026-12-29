@@ -22,6 +22,7 @@ import {
   PhoneMissed,
   PhoneOff,
   Pin,
+  RotateCw,
   Square,
   Video,
 } from "lucide-react-native";
@@ -244,6 +245,53 @@ function Pinned() {
 
 const SAID = "text-[11px] leading-[14px] font-bold";
 
+/** A message that is not on the server: it failed, or got no answer and goes out again by itself. */
+function UnsentLine({
+  pending,
+  onUnsent,
+}: {
+  pending: PendingState;
+  onUnsent(what: "retry" | "discard"): void;
+}) {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const waiting = pending.status === "waiting";
+  return (
+    <View
+      testID={waiting ? "message-waiting" : "message-failed"}
+      accessibilityLiveRegion="polite"
+      className="flex-row flex-wrap items-center justify-end gap-x-3 px-1"
+    >
+      <Text className={`text-xs font-bold ${waiting ? "text-ink-soft" : "text-danger"}`}>
+        {waiting
+          ? t("message.waitingInApp")
+          : pending.error
+            ? t("message.failedBecause", { reason: pending.error })
+            : t("message.failed")}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        testID="message-retry"
+        hitSlop={4}
+        onPress={() => onUnsent("retry")}
+        className="min-h-11 flex-row items-center gap-1"
+      >
+        <RotateCw size={14} color={colors.brand} />
+        <Text className="text-xs font-bold text-brand">{t("message.retry")}</Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        testID="message-discard"
+        hitSlop={4}
+        onPress={() => onUnsent("discard")}
+        className="min-h-11 min-w-11 items-center justify-center"
+      >
+        <Text className="text-xs font-bold text-ink-soft">{t("message.discard")}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 /**
  * Beside a bubble, as on the web: that it was read and edited, and the time of a run at its last. On
  * its way it says how far it is, in the room of the time it will have.
@@ -423,7 +471,8 @@ export function MessageBubble({
   /** A long press on a reaction: who reacted. */
   onShowReactions?(): void;
   /** A tap on what stands under a message that failed or waits: what can be done with it. */
-  onUnsent(): void;
+  /** Sends a message that is not on the server again, or gives it up. */
+  onUnsent(what: "retry" | "discard"): void;
   /** Between the bubble and its reactions: the message's translation. */
   below?: ReactNode;
 }) {
@@ -581,18 +630,8 @@ export function MessageBubble({
                 ))}
               </View>
             )}
-            {pending?.status === "failed" ? (
-              <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-retry">
-                <Text className="px-1 text-xs font-black text-danger">
-                  {t("message.failed")} · {t("message.retry")}
-                </Text>
-              </Pressable>
-            ) : pending?.status === "waiting" ? (
-              <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-waiting">
-                <Text className="px-1 text-xs font-black text-ink-soft">
-                  {t("message.waitingInApp")} · {t("message.discard")}
-                </Text>
-              </Pressable>
+            {pending && pending.status !== "sending" ? (
+              <UnsentLine pending={pending} onUnsent={onUnsent} />
             ) : (
               isAnswer(message) && (
                 <View className="flex-row items-center gap-1 px-1">

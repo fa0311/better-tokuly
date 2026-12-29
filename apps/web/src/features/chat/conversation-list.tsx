@@ -7,6 +7,7 @@ import {
   isUnread,
   peerOf,
   personId,
+  unsentIn,
   viewerIdIn,
   whoIn,
 } from "@tokuly/core/chat";
@@ -41,6 +42,7 @@ import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { NewChatDialog } from "./new-chat-dialog";
 import { NowRow } from "./now-row";
+import { useOutgoing } from "./outbox";
 import { matchesQuery, useTitleOf, useWho } from "./people";
 import { previewText } from "./preview";
 import { useCalled } from "./secret/held";
@@ -210,13 +212,16 @@ function ConversationRow({
   const unread = useUnreadOf(conversation);
   const muted = isMuted(viewer);
   const title = titleOf(conversation, myId);
+  const unsent = unsentIn(useOutgoing(conversation.id));
   const preview = conversation.activeCallId
     ? t("list.inCall")
-    : typing.length > 0
-      ? t("typing.short")
-      : isSecret(conversation)
-        ? t("secret.preview")
-        : previewText(conversation.lastMessage, { myId, who }, group, link);
+    : unsent
+      ? t(unsent === "failed" ? "message.failed" : "list.unsentWaits")
+      : typing.length > 0
+        ? t("typing.short")
+        : isSecret(conversation)
+          ? t("secret.preview")
+          : previewText(conversation.lastMessage, { myId, who }, group, link);
 
   return (
     <div>
@@ -269,11 +274,13 @@ function ConversationRow({
                     "min-w-0 flex-1 truncate text-sm",
                     conversation.activeCallId
                       ? "font-bold text-success"
-                      : typing.length > 0
-                        ? "font-bold text-brand"
-                        : isUnread(unread)
-                          ? "font-bold text-ink"
-                          : "text-ink-soft",
+                      : unsent
+                        ? cn("font-bold", unsent === "failed" ? "text-danger" : "text-ink-soft")
+                        : typing.length > 0
+                          ? "font-bold text-brand"
+                          : isUnread(unread)
+                            ? "font-bold text-ink"
+                            : "text-ink-soft",
                   )}
                 >
                   {preview || " "}

@@ -133,7 +133,6 @@ export default {
   chat: {
     camera: "Take a photo",
     sending: "Sending…",
-    waitingOptions: "Not sent yet. It goes out by itself once the app is open and connected",
     uploading: "Uploading {{percent}}%",
     photoFromLibrary: "Pick photos from the library",
     call: {
