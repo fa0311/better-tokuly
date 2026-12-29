@@ -463,7 +463,7 @@ export function MessageBubble({
           ) : pending?.status === "waiting" ? (
             <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-waiting">
               <Text className="px-1 text-xs font-black text-ink-soft">
-                {tm("chat.waiting")} · {t("message.discard")}
+                {t("message.waiting")} · {t("message.discard")}
               </Text>
             </Pressable>
           ) : pending ? (

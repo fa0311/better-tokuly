@@ -11,6 +11,7 @@ import {
   nextPostAt,
   playTime,
   type Shown,
+  TypingSignal,
 } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { byteSize } from "@tokuly/core/format/bytes";
@@ -65,9 +66,6 @@ import { PlaceShare } from "./place-card";
 import { contentText } from "./text";
 import { OnceChoice } from "./view-once";
 import { useVoiceRecorder } from "./voice-recorder";
-
-/** A typing indicator is repeated this often while typing goes on (others drop it after 6 s). */
-const TYPING_EVERY_MS = 3_000;
 
 /** As many members as the web's list offers at once. */
 const MENTION_CHOICES = 6;
@@ -154,7 +152,9 @@ export function Composer({
   const [chosenAsGroup, setChosenAsGroup] = useState<boolean>();
   const mayAsGroup = among !== undefined && mayPostAsGroup(among.conversation);
   const asGroup = mayAsGroup && (chosenAsGroup ?? among.conversation.onlyManagersPost);
-  const typedAt = useRef(0);
+  const [signal] = useState(
+    () => new TypingSignal((typing) => realtime().sendTyping(conversationId, typing)),
+  );
   const field = useComposerField({
     initial: () => loadDraft(draftKey),
     completes: group ? { mentions: anonymous ? "names" : "handles" } : {},
@@ -163,11 +163,7 @@ export function Composer({
       saveDraft(draftKey, value);
       // Who posts as the group is not seen typing either.
       if (asGroup) return;
-      if (!value.trim()) stopTyping();
-      else if (Date.now() - typedAt.current > TYPING_EVERY_MS) {
-        typedAt.current = Date.now();
-        realtime().sendTyping(conversationId, true);
-      }
+      signal.typed(value);
     },
   });
   const { text } = field;
@@ -215,13 +211,8 @@ export function Composer({
     if (replyTo) field.focus();
   }, [replyTo]);
 
-  const stopTyping = () => {
-    if (typedAt.current === 0) return;
-    typedAt.current = 0;
-    realtime().sendTyping(conversationId, false);
-  };
   // Only on leaving the conversation.
-  useEffect(() => stopTyping, []);
+  useEffect(() => () => signal.stop(), [signal]);
 
   const assistant = useAssistant({
     conversationId,
@@ -324,7 +315,7 @@ export function Composer({
       });
     });
     setOnceChosen(false);
-    typedAt.current = 0;
+    signal.sent();
     saveDraft(draftKey, "");
     field.put("");
     setFiles([]);
@@ -469,7 +460,7 @@ export function Composer({
         canSend={canSend}
         sending={saving}
         onSend={() => void submit()}
-        onBlur={stopTyping}
+        onBlur={() => signal.stop()}
         adds={takes}
         addsHint={textOnly ? undefined : limits}
         adding={assistant.busy}
@@ -506,7 +497,7 @@ export function Composer({
                 value={asGroup ? "group" : ""}
                 onChange={(id) => {
                   setChosenAsGroup(id === "group");
-                  if (id === "group") stopTyping();
+                  if (id === "group") signal.stop();
                 }}
                 speakers={[
                   { id: "", user: among.me },

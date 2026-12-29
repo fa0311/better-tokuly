@@ -45,7 +45,13 @@ export interface OutgoingMessage {
   viewOnce?: boolean;
   /** Posted as the anonymous group itself. */
   asGroup?: boolean;
+  /** It goes into a secret talk, encrypted on the device; it is never written there in the clear. */
+  secret?: boolean;
   status: "sending" | "failed";
+  /** It got no answer and waits to be sent again by itself; until then it can be discarded. */
+  waiting?: boolean;
+  /** How often it was sent again by itself while the network was there. */
+  tries?: number;
   /** Upload progress, 0..1. */
   progress: number;
   error?: string;
@@ -96,6 +102,37 @@ export class SendQueue {
 
   clear(): void {
     this.tails.clear();
+  }
+}
+
+/** While somebody writes, that they do is said again this often (whoever reads it drops it after 6 s). */
+const TYPING_EVERY_MS = 3_000;
+
+/** Tells a conversation that somebody is typing in it, and that they stopped; `tell` says it to the server. */
+export class TypingSignal {
+  private saidAt = 0;
+
+  constructor(private readonly tell: (typing: boolean) => void) {}
+
+  /** The field holds `text` now. */
+  typed(text: string): void {
+    if (!text.trim()) this.stop();
+    else if (Date.now() - this.saidAt > TYPING_EVERY_MS) {
+      this.saidAt = Date.now();
+      this.tell(true);
+    }
+  }
+
+  /** What was typed is sent: the outbox tells that (`Outbox.send`), before the message goes. */
+  sent(): void {
+    this.saidAt = 0;
+  }
+
+  /** The field was emptied or left. */
+  stop(): void {
+    if (this.saidAt === 0) return;
+    this.saidAt = 0;
+    this.tell(false);
   }
 }
 
