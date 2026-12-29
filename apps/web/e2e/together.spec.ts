@@ -312,3 +312,49 @@ test("one form starts any kind, and keeps what was written while another is look
   await form.getByTestId("party-start").click();
   await expect(page.getByTestId("party-room")).toBeVisible();
 });
+
+test("a study room and a watch party start from a group's page with everybody in it asked", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  test.slow();
+  const friend = await createAccount(request, "rio");
+  await befriend(request, me, friend);
+  const video = await videoOf(request, me, `みんなで見る ${Date.now()}`);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name: "放課後メンバー", memberIds: [friend.userId] },
+    me,
+  );
+  const form = page.getByRole("dialog", { name: "いっしょに何する？" });
+  const start = async (kind: string) => {
+    await page.goto(`/chat/${conversation.id}?panel=info`);
+    await page.getByTestId(`group-starts-${kind}`).click();
+    await expect(form.getByTestId("start-from-group")).toContainText("放課後メンバー");
+    // Only what a group does besides its own voice room.
+    await expect(form.getByTestId("start-room")).toHaveCount(0);
+    await expect(form.getByTestId("start-hangout")).toHaveCount(0);
+  };
+  const theirs = await browserOf(browser, testInfo, friend, "/spaces");
+
+  await start("studyRoom");
+  await form.getByLabel("部屋のなまえ").fill("もくもく");
+  await page.screenshot({ path: testInfo.outputPath("study-room.png") });
+  await form.getByRole("button", { name: "つくって入る" }).click();
+  await expect(page).toHaveURL(/\/school\/rooms\/.+/);
+  await expect(card(theirs, "study")).toContainText("もくもく", { timeout: 40_000 });
+
+  await start("party");
+  await form.getByRole("searchbox").fill(video.title);
+  await form.getByTestId("pick-video").filter({ hasText: video.title }).click();
+  await page.screenshot({ path: testInfo.outputPath("party.png") });
+  await form.getByTestId("party-start").click();
+  await expect(page.getByTestId("party-room")).toBeVisible();
+  // A party is listed for whoever was asked to it, and for nobody else.
+  await theirs.reload();
+  await expect(card(theirs, "party")).toContainText(video.title);
+  await theirs.context().close();
+});

@@ -15,6 +15,7 @@ import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { ActionIcon, type ActionRuns, useSubjectMenu } from "#/features/engagement";
+import { useSpacesConfig } from "#/features/spaces/api";
 import { useGroupCalls, useVoiceRoom } from "#/features/spaces/hangout/data";
 import { enterHangout } from "#/features/spaces/session";
 import { useVoice, useVoices, voice } from "#/features/voice";
@@ -80,6 +81,7 @@ export function GroupRooms({ starts, runs }: { starts: Slot[]; runs: ActionRuns 
                   <li key={user.id}>
                     <VoiceTile
                       {...talkerOf(user, voices, me.id)}
+                      face="md"
                       className="aspect-square ring-2 ring-ink"
                     />
                   </li>
@@ -196,16 +198,19 @@ export function GroupRoomFoot() {
   const { conversation } = useConversationContext();
   const { id } = conversation;
   const room = useVoiceRoom(id).data;
+  const audioOff = useSpacesConfig().data?.audioEnabled === false;
   const active = useInRoom(id);
   const { entering, go } = useEnter();
+  const opens = Boolean(room && !room.closed) && !audioOff;
   useShowsVenue(id);
-  useJoinAsked(id, Boolean(room && !room.closed) && !active, () => void go());
+  useJoinAsked(id, opens && !active, () => void go());
   if (active) return <VoiceBar active={active} />;
   return (
     <VoiceEntrance
       icon={<DoorOpen className="size-5" />}
       loading={entering}
-      disabled={!room || room.closed}
+      disabled={!opens}
+      hint={audioOff ? t("audioOff") : undefined}
       onClick={() => void go()}
       data-testid="join-hangout"
     >

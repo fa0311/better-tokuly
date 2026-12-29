@@ -885,11 +885,10 @@ const plainGroup = async (
   return conversation.id;
 };
 
-test("every group has its rooms: talking in it, and a watch party and a study room with everybody asked", async ({
+test("every group has its voice room, on the group's page, with the bar at its foot once inside", async ({
   page,
   request,
   me,
-  browser,
 }, testInfo) => {
   const friend = await friendOf(request, me, "rio");
   const groupId = await plainGroup(request, me, "放課後メンバー", friend);
@@ -900,26 +899,6 @@ test("every group has its rooms: talking in it, and a watch party and a study ro
   await page.screenshot({ path: testInfo.outputPath("inside.png") });
   await page.getByTestId("voice-leave").click();
   await expect(page.getByTestId("join-hangout")).toBeVisible();
-
-  await page.getByTestId("group-starts-studyRoom").click();
-  const form = page.getByRole("dialog");
-  await expect(form.getByTestId("start-from-group")).toContainText("放課後メンバー");
-  // Only what is done with a group: a room for talking is there already.
-  await expect(form.getByTestId("start-room")).toHaveCount(0);
-  await form.getByLabel("部屋のなまえ").fill("もくもく");
-  await page.screenshot({ path: testInfo.outputPath("study-room.png") });
-  await form.getByRole("button", { name: "つくって入る" }).click();
-  await expect(page).toHaveURL(/\/school\/rooms\/.+/);
-  const theirs = await browserOf(browser, testInfo, friend);
-  await theirs.goto(new URL(page.url()).pathname);
-  await expect(theirs.getByText("もくもく").first()).toBeVisible();
-  await theirs.context().close();
-
-  await page.goto(`/chat/${groupId}?panel=info`);
-  await page.getByTestId("group-starts-party").click();
-  await expect(form.getByTestId("start-from-group")).toContainText("放課後メンバー");
-  await expect(form.getByTestId("party-start")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("party.png") });
 });
 
 test("the owner of any group sets its three settings, and closes it for everyone once told that the messages go", async ({
