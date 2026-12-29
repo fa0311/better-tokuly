@@ -376,7 +376,9 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   screen a line lower 0.014 and 0.009, a card coming in above everything (48 px) 0.057 and 0.038. Its number, what
   moved from where to where, and a picture while it loads and one loaded are in the run's `still/`. The whole
   catalogue takes about half an hour for one project on the development box, one area one to five minutes, so it is
-  run for the areas a change touched (`--run <name> --only`, in the world of that run) and belongs to no test run.
+  run for the areas a change touched (`--run <name> --only`, in the worlds of that run) and belongs to no test run.
+  Each worker opens its screens in a world of its own (`world.json`, `world-1.json`, …; four take a minute and a half
+  to make instead of a minute and a quarter), so that no page is moved by what another worker does.
   The app has no such number: its component tests compare what is there before and after a state changes, the gallery
   the pixels.
 - What both halves share (the gallery page, the run's files, the world's shape, the arguments) is `tools/screens`.
