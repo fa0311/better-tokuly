@@ -150,9 +150,9 @@ test("drafts an older version wrote down are told apart: only the ordinary talk'
   // This browser never opened a secret talk of the account: only the server knows which one is.
   await page.reload();
   const stored = () => page.evaluate(() => JSON.stringify({ ...localStorage }));
+  await expect.poll(stored).not.toContain("tokuly.chat.draft.");
   await expect.poll(stored).toContain("ふつうのとちゅう");
   expect(await stored()).not.toContain("ひみつのとちゅう");
-  expect(await stored()).not.toContain("tokuly.chat.draft.");
   await page.goto(`/chat/${conversation.id}`);
   await expect(page.getByTestId("composer").getByRole("textbox")).toHaveValue("ふつうのとちゅう");
 });
