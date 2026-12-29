@@ -112,13 +112,6 @@
       "school": ["FILTERS", "PERIODS", "STYLE", "useAssignments", "useTerm"],
       "seams": ["forgetUser"],
       "search": ["useHistoryActions", "useInApp"],
-      "spaces": [
-        "newBurstNonce",
-        "SpacesBackground",
-        "useParticipants",
-        "useSpaceTopic",
-        "useTogether"
-      ],
       "stories": [
         "refreshHighlights",
         "SUBJECTS",
@@ -153,7 +146,8 @@
         "useGhostExpiryRefetch",
         "useHappenings",
         "wereOpened"
-      ]
+      ],
+      "spaces": ["useSpaceTopic"]
     }
   },
   {
@@ -234,7 +228,7 @@
         "VerifyEmailGate"
       ],
       "shorts": ["ReportView", "SettingsFields", "ShortAnalytics", "ShortsAnalytics", "SoundField"],
-      "spaces": ["Player", "StageTile", "TogetherList"],
+      "spaces": ["Player", "SpacesBackground", "StageTile", "TogetherList"],
       "stamps": ["CreatorLink", "StampMetaFields"],
       "stories": ["SegmentThing", "StoryReply"],
       "video": [
@@ -299,7 +293,7 @@
   {
     "reason": "A hook with nothing in it but the client's own queries and clients: what it makes of them is in packages/core.",
     "copies": {
-      "spaces": ["useGroupCalls"],
+      "spaces": ["useGroupCalls", "useParticipants", "useTogether"],
       "notes": [
         "useActivityPreferences",
         "useHashtagSearch",
