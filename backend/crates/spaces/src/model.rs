@@ -65,7 +65,9 @@ pub struct SpaceRow {
     pub scheduled_at: Option<Time>,
     pub started_at: Option<Time>,
     pub ended_at: Option<Time>,
+    /// Everyone inside, the stage included.
     pub listener_count: i32,
+    /// Those of them on stage.
     pub speaker_count: i32,
     pub hand_count: i32,
     pub peak_listeners: i32,
