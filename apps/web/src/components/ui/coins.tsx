@@ -35,7 +35,6 @@ export function Coins({
   className?: string;
 }) {
   const value = typeof amount === "bigint" ? amount : BigInt(Math.trunc(amount));
-  const text = `${signed && value > 0n ? "+" : ""}${formatCoins(value)}`;
   return (
     <span
       className={cn(
@@ -45,7 +44,7 @@ export function Coins({
       )}
     >
       <CoinIcon className={SIZES[size].coin} />
-      {text}
+      {formatCoins(value, signed)}
     </span>
   );
 }

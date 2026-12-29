@@ -2,7 +2,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fromDate, type Timestamp, toDate, toMillis, wallet } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { wholeNumberRule } from "@tokuly/core/text-rules";
-import { formatCoins, formatMoney, parseCoins, walletKeys } from "@tokuly/core/wallet";
+import {
+  formatCoins,
+  formatMoney,
+  parseCoins,
+  type StateTone,
+  walletKeys,
+} from "@tokuly/core/wallet";
 import {
   packageBonusRule,
   packageCoinsRule,
@@ -27,7 +33,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { walletAdminClient } from "../api";
-import { StatusChip, type Tone } from "../parts";
+import { StatusChip } from "../parts";
 import { Cell, ColumnHeads, Pane, RECORD_ROW } from "./parts";
 
 const BADGE_KEYS = {
@@ -44,7 +50,7 @@ function badgeKey(badge: wallet.PackageBadge): BadgeKey {
 }
 
 /** Whether buyers can see a package right now, and if not, why. */
-function saleState(pkg: wallet.CoinPackage, now: number): { key: string; tone: Tone } {
+function saleState(pkg: wallet.CoinPackage, now: number): { key: string; tone: StateTone } {
   if (!pkg.active) return { key: "retired", tone: "neutral" };
   const from = toMillis(pkg.availableFrom);
   const until = toMillis(pkg.availableUntil);

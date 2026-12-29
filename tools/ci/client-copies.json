@@ -70,8 +70,7 @@
         "useDeleteHighlight",
         "useUserStories",
         "useWhole"
-      ],
-      "wallet": ["ACCOUNTS", "providerName", "useNow"]
+      ]
     }
   },
   {
@@ -194,7 +193,7 @@
         "VideoBackground",
         "VideoStateChips"
       ],
-      "wallet": ["ExpiryNote", "SpendingLimitScreen"]
+      "wallet": ["ChooseLimit", "ExpiryNote", "SpendingLimitScreen"]
     }
   },
   {
@@ -244,7 +243,8 @@
         "usePeopleSuggestions"
       ],
       "decisions": ["useMoment"],
-      "friends": ["useCircleName", "useCircles", "useFollowSummary", "useNewFriend", "useStar"]
+      "friends": ["useCircleName", "useCircles", "useFollowSummary", "useNewFriend", "useStar"],
+      "lib": ["useNow"]
     }
   },
   {

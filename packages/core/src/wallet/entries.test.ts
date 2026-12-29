@@ -1,6 +1,6 @@
 import { create, wallet } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { entryKindKey, entryLook } from "./entries";
+import { entryFacts, entryKindKey, entryLinks, entryLook, entryTitle } from "./entries";
 
 const { EntryKind } = wallet;
 const entry = (init: { kind: wallet.EntryKind; reason?: string; coinsDelta?: bigint }) =>
@@ -36,5 +36,55 @@ describe("entryKindKey", () => {
 
   it("has a word for a kind it does not know", () => {
     expect(entryKindKey(entry({ kind: 99 as wallet.EntryKind }))).toBe("kind.other");
+  });
+});
+
+describe("everything about a movement", () => {
+  const words = { t: (key: string) => key, exists: (key: string) => key === "wallet:memo.sku" };
+  const gift = create(wallet.LedgerEntrySchema, {
+    id: "e1",
+    kind: EntryKind.TRANSFER,
+    amount: 100n,
+    earningsDelta: 85n,
+    fee: 15n,
+    createdAt: { seconds: 1n },
+    memoJson: '{"sku":"rose","colour":"red","purchase_id":"p1","app_id":"a1"}',
+  });
+
+  it("tells the fee to who received, as what it took", () => {
+    expect(entryFacts(gift, words)).toMatchObject([
+      { label: "entry.earnings", coins: 85n, signed: true },
+      { label: "entry.amount", coins: 100n, signed: false },
+      { label: "entry.fee", coins: -15n, signed: true },
+      { label: "entry.when", kind: "time" },
+      { label: "memo.sku", text: "rose" },
+      { label: "colour", text: "red" },
+      { label: "entry.id", kind: "id", text: "e1" },
+    ]);
+    const paid = { ...gift, coinsDelta: -100n, earningsDelta: 0n };
+    expect(entryFacts(paid, words).map(({ label }) => label)).not.toContain("entry.fee");
+  });
+
+  it("names what a refund takes back", () => {
+    const refund = { ...gift, refunded: true, refundOfEntryId: "e0" };
+    expect(entryFacts(refund, words)).toMatchObject(
+      expect.arrayContaining([
+        { label: "entry.state", kind: "text", text: "ledger.refunded" },
+        { label: "entry.refundOf", kind: "id", text: "e0" },
+      ]),
+    );
+  });
+
+  it("leads to what its memo names", () => {
+    expect(entryLinks(gift).map(({ to, id }) => [to, id])).toEqual([
+      ["purchase", "p1"],
+      ["app", "a1"],
+    ]);
+    expect(entryLinks({ memoJson: "" })).toEqual([]);
+  });
+
+  it("is called what the server says, or by its kind", () => {
+    expect(entryTitle({ ...gift, description: "ギフト" }, words.t)).toBe("ギフト");
+    expect(entryTitle(gift, words.t)).toBe("kind.received");
   });
 });

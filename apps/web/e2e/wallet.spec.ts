@@ -226,7 +226,7 @@ test.describe("buying coins", () => {
     await expect(page.getByRole("heading", { name: "購入履歴" })).toBeVisible();
     const purchase = page.getByRole("link", { name: /完了/ });
     await expect(purchase.getByText(coins(520))).toBeVisible();
-    await expect(purchase.getByText(/開発用（テスト決済）/)).toBeVisible();
+    await expect(purchase.getByText(/（請求なし）/)).toBeVisible();
 
     await purchase.click();
     await expect(page.getByRole("heading", { name: "購入の詳細" })).toBeVisible();

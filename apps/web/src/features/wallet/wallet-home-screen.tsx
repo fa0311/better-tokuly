@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { wallet } from "@tokuly/api";
-import { uniqueById, walletQueries } from "@tokuly/core/wallet";
+import { RECENT_ENTRIES, uniqueById, walletQueries } from "@tokuly/core/wallet";
 import {
   ChevronRight,
   History,
@@ -26,9 +26,6 @@ import { LedgerList } from "./ledger";
 import { LinkButton } from "./parts";
 import { SpendingLimitBanner } from "./spending-limit";
 import { useBalance } from "./use-balance";
-
-/** How many of the latest movements the home page shows. */
-const RECENT = 6;
 
 /** The wallet's front page: what you have, today's bonus, and the ways onward. */
 export function WalletHomeScreen() {
@@ -66,7 +63,7 @@ function BalanceHero() {
       <CoinIcon className="absolute -top-5 -right-4 size-24 rotate-12 text-5xl opacity-90" />
       <CoinIcon className="absolute top-14 right-16 size-10 -rotate-12 text-xl opacity-80" />
       <p className="text-sm font-black opacity-80">{t("home.balance")}</p>
-      <div className="mt-1 flex min-h-14 items-center">
+      <div className="relative mt-1 flex min-h-14 items-center">
         {shown === undefined ? (
           <div className="relative min-w-0 flex-1">
             <NotRead
@@ -170,7 +167,7 @@ function RecentActivity() {
   );
   const entries = uniqueById(query.data?.pages.flatMap((page) => page.entries) ?? []).slice(
     0,
-    RECENT,
+    RECENT_ENTRIES,
   );
 
   return (

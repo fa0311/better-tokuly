@@ -12,12 +12,14 @@ import {
   type PayoutAttempt,
   type PayoutMethodName,
   parseCoins,
+  payoutAmountLine,
   payoutAmountRule,
   payoutAnswered,
   payoutAttempt,
   payoutDestinationRule,
   payoutMoney,
   payoutNoteRule,
+  payoutUnclear,
   walletKeys,
 } from "@tokuly/core/wallet";
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
@@ -81,9 +83,7 @@ export function PayoutForm({
         setRate((shown) => knownPayoutTerms(queryClient) ?? shown);
         return;
       }
-      // The answer may have been lost after the request went through: show what the server has.
-      void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
-      void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
+      payoutUnclear(queryClient);
     },
   });
 
@@ -93,18 +93,8 @@ export function PayoutForm({
     // Once a request holds the coins (the push may come before the answer), what is left says
     // nothing about this amount.
     if (open || send.isPending) return undefined;
-    const reason = reasonOf(amountRule, text);
-    if (reason === "PAYOUT_BELOW_MINIMUM")
-      return t("payout.form.belowMinimum", {
-        count: Number(terms.minCoins),
-        coins: formatCoins(terms.minCoins),
-      });
-    if (reason === "INSUFFICIENT_EARNINGS")
-      return t("payout.form.aboveAvailable", {
-        count: Number(available),
-        coins: formatCoins(available),
-      });
-    return reason && t("payout.form.amountInvalid");
+    const line = payoutAmountLine(reasonOf(amountRule, text), available, terms.minCoins);
+    return line && t(line.key, line.values);
   };
   const form = useAppForm({
     defaultValues: {

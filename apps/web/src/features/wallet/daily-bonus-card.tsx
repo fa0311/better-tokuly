@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { errorReason, toMillis, type wallet } from "@tokuly/api";
+import type { wallet } from "@tokuly/api";
 import {
-  collectedSteps,
-  countdown,
-  rememberBalance,
+  bonusClaimed,
+  bonusLadder,
+  bonusUnclear,
+  bonusUnlocked,
+  nextBonusIn,
   walletKeys,
   walletQueries,
 } from "@tokuly/core/wallet";
@@ -19,19 +21,10 @@ import { Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
 import { CoinBurst, useCoinBurst } from "./celebration";
-
-/** The time now, refreshed every `everyMs` while mounted (for countdowns). */
-function useNow(everyMs: number): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(timer);
-  }, [everyMs]);
-  return now;
-}
 
 /**
  * The daily login bonus: the reward ladder with the streak so far and the
@@ -52,18 +45,21 @@ export function DailyBonusCard() {
   const claim = useMutation({
     mutationFn: () => walletClient().claimDailyBonus({}),
     onSuccess: (response) => {
-      if (response.bonus) queryClient.setQueryData(walletKeys.dailyBonus, response.bonus);
-      rememberBalance(queryClient, response.balance);
+      bonusClaimed(queryClient, response);
       setWon(response.coins);
       fire();
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "wallet" }));
-      // Claimed elsewhere a moment ago, or switched off: show the real state.
-      if (errorReason(error))
-        void queryClient.invalidateQueries({ queryKey: walletKeys.dailyBonus });
+      bonusUnclear(queryClient);
     },
   });
+
+  // The next bonus waits: what was won belongs to the day before.
+  const claimable = bonus?.claimable;
+  useEffect(() => {
+    if (claimable) setWon(null);
+  }, [claimable]);
 
   if (notRead(daily)) {
     // The card with a week's ladder and the claim, so what is under it stays where it is.
@@ -104,7 +100,6 @@ export function DailyBonusCard() {
   }
   if (!bonus || bonus.cycle.length === 0) return null;
 
-  const collected = collectedSteps(bonus);
   return (
     <Card className="relative p-4" role="region" aria-label={t("bonus.title")}>
       <div className="flex items-center gap-3">
@@ -130,7 +125,7 @@ export function DailyBonusCard() {
         )}
       </div>
 
-      <Ladder bonus={bonus} collected={collected} />
+      <Ladder bonus={bonus} />
 
       <div className="relative mt-4">
         {bonus.claimable ? (
@@ -160,7 +155,7 @@ export function DailyBonusCard() {
 }
 
 /** The reward ladder: one tile per streak day, collected ones ticked, the next one highlighted. */
-function Ladder({ bonus, collected }: { bonus: wallet.DailyBonus; collected: number }) {
+function Ladder({ bonus }: { bonus: wallet.DailyBonus }) {
   const { t } = useTranslation("wallet");
   const columns = Math.min(bonus.cycle.length, 7);
   return (
@@ -169,14 +164,12 @@ function Ladder({ bonus, collected }: { bonus: wallet.DailyBonus; collected: num
       style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
       aria-label={t("bonus.ladder")}
     >
-      {bonus.cycle.map((coins, index) => {
-        const day = index + 1;
-        const done = day <= collected;
-        const next = bonus.claimable && day === bonus.nextCycleDay;
+      {bonusLadder(bonus).map(({ day, coins, state }) => {
+        const done = state === "done";
+        const next = state === "next";
         return (
           <li
-            // The ladder is a fixed sequence: the position is the identity.
-            key={index}
+            key={day}
             aria-current={next ? "step" : undefined}
             className={cn(
               "flex flex-col items-center gap-1 rounded-2xl border-2 px-0.5 py-2 text-center",
@@ -212,14 +205,13 @@ function Claimed({ bonus, won }: { bonus: wallet.DailyBonus; won: bigint | null 
   const { t } = useTranslation("wallet");
   const queryClient = useQueryClient();
   const now = useNow(20_000);
-  const unlocksAt = toMillis(bonus.nextClaimAt);
-  const left = countdown(unlocksAt, now);
-  const unlocked = unlocksAt > 0 && now >= unlocksAt;
+  const next = nextBonusIn(bonus, now);
+  const unlocked = bonusUnlocked(bonus, now);
 
-  // Midnight passed with the card open: today's bonus is there to take.
+  // Midnight passed with the card open: today's bonus is there to take. `now` is the tick.
   useEffect(() => {
     if (unlocked) void queryClient.invalidateQueries({ queryKey: walletKeys.dailyBonus });
-  }, [unlocked, queryClient]);
+  }, [unlocked, now, queryClient]);
 
   return (
     <div
@@ -241,11 +233,9 @@ function Claimed({ bonus, won }: { bonus: wallet.DailyBonus; won: bigint | null 
           {t("bonus.claimed")}
         </p>
       )}
-      {unlocksAt > 0 && (
+      {next && (
         <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-sm font-bold text-ink-soft">
-          {left.hours > 0
-            ? t("bonus.nextInHours", { hours: left.hours, minutes: left.minutes })
-            : t("bonus.nextInMinutes", { minutes: left.minutes })}
+          {t(next.key, next.values)}
           <Coins amount={bonus.nextCoins} signed size="sm" />
         </p>
       )}
