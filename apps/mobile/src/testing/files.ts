@@ -7,7 +7,9 @@ export const files = new Map<string, string>();
 
 const join = (parts: unknown[]) =>
   parts
-    .map((part) => (typeof part === "string" ? part : (part as { path: string }).path))
+    .map((part) =>
+      typeof part === "string" ? part.replace("file:///", "") : (part as { path: string }).path,
+    )
     .join("/");
 
 class Directory {
@@ -55,6 +57,14 @@ class File {
   }
   get exists() {
     return files.has(this.path);
+  }
+  get size() {
+    return files.get(this.path)?.length ?? 0;
+  }
+  async copy(to: File) {
+    const text = files.get(this.path);
+    if (text === undefined) throw new Error(`${this.path} is not there`);
+    files.set(to.path, text);
   }
   create() {
     files.set(this.path, "");

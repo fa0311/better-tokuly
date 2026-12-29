@@ -70,6 +70,12 @@ const queued = <File>(
 /** conversation → messages being sent, oldest first. */
 export type OutboxItems<Item> = Record<string, Item[]>;
 
+/**
+ * How a message left the outbox: the server has it (its files may still be drawn for a moment), the
+ * person gave it up, or its account left with it still to send.
+ */
+export type Left = "sent" | "discarded" | "away";
+
 /** What one delivery tells the outbox about the files it takes up. */
 export interface Delivery<File> {
   /** Keeps what became of a file with it, so that a retry does not do it again. */
@@ -84,6 +90,11 @@ export interface OutboxHost<File, Item extends Queued<File>> {
   newId(): string;
   /** What the app holds with a message it sends; nothing when nobody is signed in. */
   begin(message: Queued<File>): Item | undefined;
+  /**
+   * Puts what a new message carries where it outlives this run of the app; the delivery waits for it. A
+   * client that keeps nothing has none.
+   */
+  hold?(queryClient: QueryClient, item: Item, delivery: Delivery<File>): Promise<void>;
   items(): OutboxItems<Item>;
   change(change: (items: OutboxItems<Item>) => OutboxItems<Item>): void;
   /** Whether whoever wrote it is still the account in use: it is sent as them, or not at all. */
@@ -107,8 +118,7 @@ export interface OutboxHost<File, Item extends Queued<File>> {
   stopTyping(conversationId: string): void;
   online(): boolean;
   errorText(error: unknown): string;
-  /** A message left the outbox; `sent`: the server has it (its files may still be drawn for a moment). */
-  left(item: Item, sent: boolean): void;
+  left(item: Item, how: Left): void;
 }
 
 export class Outbox<File, Item extends Queued<File>> {
@@ -128,7 +138,7 @@ export class Outbox<File, Item extends Queued<File>> {
     this.add(item);
     // Before the message: whoever reads it sees it arrive, not somebody who goes on typing.
     this.host.stopTyping(item.conversationId);
-    void this.deliver(queryClient, item);
+    void this.deliver(queryClient, item, this.host.hold?.(queryClient, item, this.delivery(item)));
   };
 
   /** Puts back a message an earlier run of the app left, at its place; it goes out if it is still `sending`. */
@@ -146,12 +156,12 @@ export class Outbox<File, Item extends Queued<File>> {
 
   /** Gives up on a message that is not on the server. */
   readonly discard = (item: Item): void => {
-    this.remove(item.conversationId, item.clientId, false);
+    this.remove(item.conversationId, item.clientId, "discarded");
   };
 
   /** The server has it (its event can beat the answer): it leaves the outbox. */
   readonly settle = (conversationId: string, clientId: string): void => {
-    this.remove(conversationId, clientId, true);
+    this.remove(conversationId, clientId, "sent");
   };
 
   /** Sends again what got no answer, in the order it was written. */
@@ -170,7 +180,7 @@ export class Outbox<File, Item extends Queued<File>> {
     this.queue.clear();
     clearTimeout(this.later);
     this.later = undefined;
-    for (const item of items) this.host.left(item, false);
+    for (const item of items) this.host.left(item, "away");
   };
 
   private add(item: Item): void {
@@ -195,11 +205,11 @@ export class Outbox<File, Item extends Queued<File>> {
     );
   }
 
-  private remove(conversationId: string, clientId: string, sent: boolean): void {
+  private remove(conversationId: string, clientId: string, how: Left): void {
     const item = this.find(conversationId, clientId);
     if (!item) return;
     this.edit(conversationId, (items) => items.filter((held) => held.clientId !== clientId));
-    this.host.left(item, sent);
+    this.host.left(item, how);
   }
 
   private delivery(item: Item): Delivery<File> {
@@ -234,20 +244,28 @@ export class Outbox<File, Item extends Queued<File>> {
   private deliver(
     queryClient: QueryClient,
     { conversationId, clientId }: Pick<Item, "conversationId" | "clientId">,
+    held?: Promise<void>,
   ): Promise<void> {
+    // What it says when it fails is the delivery's to handle, whose turn may be long after.
+    const ready = held?.then(
+      () => undefined,
+      (error: unknown) => ({ error }),
+    );
     return this.queue.run(conversationId, async () => {
+      const failed = await ready;
       const item = this.find(conversationId, clientId);
       // Discarded while it waited.
       if (!item) return;
       const delivery = this.delivery(item);
       let message: chat.Message | undefined;
       try {
+        if (failed) throw failed.error;
         if (delivery.wanted()) message = await this.post(queryClient, item, delivery);
       } catch (error) {
         this.failed(queryClient, item, error);
         return;
       }
-      if (!this.host.mine(item)) return this.remove(conversationId, clientId, false);
+      if (!this.host.mine(item)) return this.remove(conversationId, clientId, "away");
       if (!message) return;
       // The server has it from here on: whatever goes wrong with showing it, it is not sent again.
       try {
@@ -267,6 +285,9 @@ export class Outbox<File, Item extends Queued<File>> {
   ): Promise<chat.Message | undefined> {
     const { conversationId, clientId, text } = item;
     if (item.secret) {
+      // One an earlier run left may be the first this one hears of its talk.
+      if (!readConversation(queryClient, conversationId))
+        await this.host.readAgain(queryClient, conversationId);
       const conversation = readConversation(queryClient, conversationId);
       if (!conversation) throw new Error("the conversation is not loaded");
       return this.host.sendSealed(queryClient, item, conversation, delivery);
@@ -307,7 +328,7 @@ export class Outbox<File, Item extends Queued<File>> {
     // Discarded while it was on its way.
     if (!held) return;
     if (!this.host.mine(item)) {
-      this.remove(item.conversationId, item.clientId, false);
+      this.remove(item.conversationId, item.clientId, "away");
       return;
     }
     // Nothing answered: it goes out again by itself, when the network is back or a little later.

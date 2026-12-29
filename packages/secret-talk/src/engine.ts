@@ -45,6 +45,7 @@ import {
   streamOf,
   UnreadableFile,
 } from "./files";
+import { K } from "./keys";
 import { decodeName, encodeName, type KeptName, NAME_EXTENSION, nameKey } from "./name";
 import {
   assetsOf,
@@ -56,7 +57,8 @@ import {
   partOf,
 } from "./payload";
 import { readSafetyCode, type SafetyNumber, safetyNumber } from "./safety";
-import { DEVICE, type SecretStore } from "./store";
+import type { SecretStore } from "./store";
+import { waitingEntries } from "./waiting";
 
 const SUITE = "MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519";
 /** KeyPackages a device keeps on the server; it tops up below `REFILL_BELOW`. */
@@ -371,22 +373,6 @@ interface KnownKey {
   userId: string;
   key: Uint8Array;
 }
-
-const K = {
-  device: DEVICE,
-  keyPackage: (id: string) => `kp/${id}`,
-  group: (conversationId: string) => `group/${conversationId}`,
-  pending: (conversationId: string) => `pending/${conversationId}`,
-  outgoing: (conversationId: string, clientId: string) => `out/${conversationId}/${clientId}`,
-  plain: (conversationId: string, messageId = "") => `plain/${conversationId}/${messageId}`,
-  /** A file of a message, decrypted. */
-  file: (conversationId: string, messageId: string, assetId = "") =>
-    `file/${conversationId}/${messageId}/${assetId}`,
-  key: (deviceId: string) => `keys/${deviceId}`,
-  devices: (conversationId: string) => `devices/${conversationId}`,
-  /** Up to which number this device dropped what was unsent. */
-  unsent: (conversationId: string) => `unsent/${conversationId}`,
-};
 
 // ───────────────────────────── helpers ─────────────────────────────
 
@@ -927,7 +913,10 @@ export class SecretEngine {
   }
 
   private async dropKeys(conversationId: string): Promise<void> {
-    const unsaid = await this.store.keys(K.outgoing(conversationId, ""));
+    const unsaid = [
+      ...(await this.store.keys(K.outgoing(conversationId, ""))),
+      ...(await waitingEntries(this.store, conversationId)),
+    ];
     await this.store.write(
       [],
       [K.group(conversationId), K.pending(conversationId), nameKey(conversationId), ...unsaid],
@@ -1882,7 +1871,10 @@ export class SecretEngine {
         K.file(conversationId, message.id, assetId),
         sealed,
       ]);
-      const sent = [K.outgoing(conversationId, clientId)];
+      const sent = [
+        K.outgoing(conversationId, clientId),
+        ...(await waitingEntries(this.store, conversationId, clientId)),
+      ];
       // A device without room for the files still knows what it said; it downloads them again.
       await this.store.write([...said, ...contents], sent).catch((error) => {
         if (!contents.length) throw error;

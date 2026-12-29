@@ -25,7 +25,15 @@ jest.mock("#/features/session/account", () => ({
   isActive: () => true,
 }));
 jest.mock("../secret/prepare", () => ({ prepareFile: () => mockPrepare() }));
-jest.mock("../secret/talk", () => ({ secretTalks: { sealFile: jest.fn(), send: jest.fn() } }));
+jest.mock("../secret/talk", () => ({
+  secretTalks: {
+    sealFile: jest.fn(),
+    send: jest.fn(),
+    keepWaiting: jest.fn(async (_me: string, { files }: { files: unknown[] }) => files),
+    noteWaiting: jest.fn(async () => {}),
+    dropWaiting: jest.fn(async () => {}),
+  },
+}));
 jest.mock("@tokuly/core/chat", () => ({
   ...jest.requireActual("@tokuly/core/chat"),
   capabilitiesQuery: () => ({ queryKey: ["capabilities"], queryFn: () => ({}) }),
@@ -95,4 +103,15 @@ test("a message that is given up takes its encrypted file with it", async () => 
   discard(item()!);
   expect(bytes.discard).toHaveBeenCalled();
   expect(secretTalks.send).not.toHaveBeenCalled();
+});
+
+test("a message this phone has no room for is sent all the same", async () => {
+  const error = jest.spyOn(console, "error").mockImplementation(() => {});
+  jest.mocked(secretTalks.keepWaiting).mockRejectedValueOnce(new Error("the disk is full"));
+  jest.mocked(uploadFile).mockResolvedValueOnce({ id: "asset-1" } as media.Asset);
+  await begin();
+  await settled();
+  expect(secretTalks.send).toHaveBeenCalledTimes(1);
+  expect(item()).toBeUndefined();
+  error.mockRestore();
 });

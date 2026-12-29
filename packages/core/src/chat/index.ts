@@ -147,6 +147,7 @@ export {
 export {
   type Delivery,
   type Draft,
+  type Left,
   Outbox,
   type OutboxHost,
   type OutboxItems,
@@ -157,6 +158,7 @@ export {
   type OutgoingMessage,
   type OutgoingPlace,
   type OutgoingPoll,
+  pendingId,
   sendMayPass,
   TypingSignal,
 } from "./outgoing";

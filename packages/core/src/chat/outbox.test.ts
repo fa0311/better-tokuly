@@ -2,7 +2,7 @@ import { QueryClient } from "@tanstack/query-core";
 import { Code, ConnectError, chat, create } from "@tokuly/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatKeys } from "./keys";
-import { Outbox, type OutboxItems, type Queued } from "./outbox";
+import { type Left, Outbox, type OutboxItems, type Queued } from "./outbox";
 
 interface File {
   size?: number;
@@ -11,7 +11,7 @@ interface File {
 type Item = Queued<File>;
 
 const said: string[] = [];
-const left: [string, boolean][] = [];
+const left: [string, Left][] = [];
 let items: OutboxItems<Item>;
 let online: boolean;
 let mine: boolean;
@@ -19,6 +19,8 @@ let mine: boolean;
 let answers: Record<string, () => Promise<never>>;
 /** The uploads under way, each ended by the test. */
 let uploads: ((assetId: string) => void)[];
+/** What keeping the next message takes; nothing: it is kept at once. */
+let holds: (() => Promise<void>) | undefined;
 let queryClient: QueryClient;
 let outbox: Outbox<File, Item>;
 
@@ -36,10 +38,15 @@ beforeEach(() => {
   mine = true;
   answers = {};
   uploads = [];
+  holds = undefined;
   queryClient = new QueryClient();
   outbox = new Outbox<File, Item>({
     newId: () => `m${++ids}`,
     begin: (message) => message,
+    hold: async (_client, { text }) => {
+      await holds?.();
+      said.push(`kept ${text}`);
+    },
     items: () => items,
     change: (change) => {
       items = change(items);
@@ -63,11 +70,18 @@ beforeEach(() => {
     },
     sizeOf: ({ size }) => size,
     store: () => {},
-    readAgain: async () => {},
+    readAgain: async (client, conversationId) => {
+      if (conversationId !== "s1") return;
+      said.push("read");
+      client.setQueryData(
+        chatKeys.conversation("s1"),
+        create(chat.ConversationSchema, { id: "s1", kind: chat.ConversationKind.SECRET }),
+      );
+    },
     stopTyping: () => said.push("typing over"),
     online: () => online,
     errorText: () => "why",
-    left: ({ text }, sent) => left.push([text, sent]),
+    left: ({ text }, how) => left.push([text, how]),
   });
 });
 afterEach(() => vi.useRealTimers());
@@ -89,8 +103,8 @@ describe("sending", () => {
   it("says that typing is over before the message goes", async () => {
     send("hi");
     await flush();
-    expect(said).toEqual(["typing over", "send hi"]);
-    expect(left).toEqual([["hi", true]]);
+    expect(said).toEqual(["typing over", "kept hi", "send hi"]);
+    expect(left).toEqual([["hi", "sent"]]);
     expect(items.c1).toEqual([]);
   });
 
@@ -121,7 +135,7 @@ describe("sending", () => {
     uploads[0]?.("a1");
     await flush();
     expect(said).not.toContain("send photo");
-    expect(left).toEqual([["photo", false]]);
+    expect(left).toEqual([["photo", "discarded"]]);
   });
 
   it("sends nothing in the name of an account that left meanwhile", async () => {
@@ -134,6 +148,28 @@ describe("sending", () => {
     expect(items.c1).toEqual([]);
   });
 
+  it("is kept before it goes, and waits for the person when what it carries cannot be used", async () => {
+    let done = () => {};
+    holds = () =>
+      new Promise((resolve) => {
+        done = resolve;
+      });
+    send("slow");
+    await flush();
+    expect(said).not.toContain("send slow");
+    done();
+    await flush();
+    expect(said.slice(-2)).toEqual(["kept slow", "send slow"]);
+
+    holds = async () => {
+      throw new Error("too large");
+    };
+    send("large");
+    await flush();
+    expect(said).not.toContain("send large");
+    expect(held("large")).toMatchObject({ status: "failed", error: "why" });
+  });
+
   it("goes the way of a secret talk where it is one", async () => {
     queryClient.setQueryData(
       chatKeys.conversation("c1"),
@@ -141,7 +177,7 @@ describe("sending", () => {
     );
     send("hush");
     await flush();
-    expect(said).toEqual(["typing over", "seal hush"]);
+    expect(said).toEqual(["typing over", "kept hush", "seal hush"]);
   });
 });
 
@@ -169,7 +205,7 @@ describe("what was not taken", () => {
     outbox.resendWaiting(queryClient);
     await flush();
     expect(said.filter((line) => line === "send tunnel")).toHaveLength(2);
-    expect(left).toEqual([["tunnel", true]]);
+    expect(left).toEqual([["tunnel", "sent"]]);
   });
 
   it("is tried a few times while the network is there, then waits for the person", async () => {
@@ -185,6 +221,21 @@ describe("what was not taken", () => {
     expect(items.c1).toEqual([]);
   });
 
+  it("reads the secret talk of one an earlier run left, before it is sent", async () => {
+    outbox.restore(queryClient, {
+      clientId: "old",
+      conversationId: "s1",
+      createdAt: 1,
+      text: "hush",
+      files: [],
+      secret: true,
+      status: "sending",
+      progress: 0,
+    });
+    await flush();
+    expect(said).toEqual(["read", "seal hush"]);
+  });
+
   it("does not come back after the account left", async () => {
     vi.useFakeTimers();
     answers.busy = away;
@@ -194,5 +245,7 @@ describe("what was not taken", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(said.filter((line) => line === "send busy")).toHaveLength(1);
     expect(items).toEqual({});
+    // Its host may keep what is still to be sent.
+    expect(left).toEqual([["busy", "away"]]);
   });
 });

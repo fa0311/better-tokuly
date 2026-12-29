@@ -1,6 +1,6 @@
 import { chat, create, fromDate, media } from "@tokuly/api";
 import { firstPreview } from "../link-cards/site";
-import { bigEmojiCount, type OutgoingMessage, placeOf } from "./outgoing";
+import { bigEmojiCount, type OutgoingMessage, pendingId, placeOf } from "./outgoing";
 import type { PendingState } from "./timeline";
 
 // Apart from `outgoing.ts`: sending runs with every page, and reading the links of a text is only
@@ -31,7 +31,7 @@ export function previewMessage(
           : chat.MessageKind.TEXT;
   const answered = item.replyTo;
   const message = create(chat.MessageSchema, {
-    id: `pending:${item.clientId}`,
+    id: pendingId(item.clientId),
     conversationId: item.conversationId,
     seq: BigInt(Number.MAX_SAFE_INTEGER),
     sender: me,

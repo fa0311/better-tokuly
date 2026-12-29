@@ -1,0 +1,23 @@
+appId: app.tokuly.mobile
+name: End the app and start it again, with what it keeps
+---
+- stopApp
+- launchApp: { clearState: false }
+- runFlow:
+    when:
+      true: ${!!DEV_CLIENT_URL}
+    commands:
+      - extendedWaitUntil:
+          visible: "(?i)development servers"
+          timeout: 60000
+          optional: true
+      # The launcher opens the last app by itself; a link beside that ends it.
+      - runFlow:
+          when:
+            notVisible: { id: "tab-chats" }
+          commands:
+            - openLink: "${DEV_CLIENT_URL}"
+            - runFlow: confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "tab-chats" }
+    timeout: 120000

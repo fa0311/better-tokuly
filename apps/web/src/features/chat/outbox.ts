@@ -93,7 +93,11 @@ async function uploadFiles(
   if (item.files.length === 0) return [];
   const [{ prepareFile }, capabilities] = await Promise.all([
     loadNow(() => import("./secret/prepare")),
-    queryClient.fetchQuery(capabilitiesQuery(conversationClient)),
+    // Without a network it fails, like everything else asked here: the message waits.
+    queryClient.fetchQuery({
+      ...capabilitiesQuery(conversationClient),
+      networkMode: "always",
+    }),
   ]);
   const done: SealedFile<Blob>[] = [];
   for (const [index, file] of item.files.entries()) {
@@ -142,12 +146,12 @@ const outbox = new Outbox<OutgoingFile, Outgoing>({
   stopTyping: (conversationId) => realtime().sendTyping(conversationId, false),
   online: () => onlineManager.isOnline(),
   errorText: errorMessage,
-  left: ({ files }, sent) => {
-    if (!sent)
+  left: ({ files }, how) => {
+    if (how !== "sent")
       for (const { held, sealed } of files)
         for (const each of [held, sealed?.preview?.held, sealed?.file.held]) abandonUpload(each);
     // The stored message's pictures replace the local previews; give them a moment to load first.
-    if (sent) setTimeout(() => releaseFiles(files), 30_000);
+    if (how === "sent") setTimeout(() => releaseFiles(files), 30_000);
     else releaseFiles(files);
   },
 });

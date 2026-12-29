@@ -184,7 +184,7 @@ as another, shows in its place that it waits, and can be taken back there.
 
 | what | where | after a restart |
 |---|---|---|
-| a chat message | `src/features/chat/outbox.ts` | text, a stamp or a place goes on, also when its account is switched back to; one with files is gone |
+| a chat message | `src/features/chat/outbox.ts` | goes on, with its files, also when its account is switched back to |
 | a story, a short or a video with its files | `src/features/media/posts.ts`, started again by `src/features/media/background.tsx` | goes on |
 
 A location is never kept to be sent later: the next one takes its place. What an account *owes* the server is not
@@ -207,9 +207,10 @@ before the network answers, and at all without one:
   shortened and bounded in size and age, restored into the account's query cache before its
   screens draw and read again as soon as they are shown (`@tokuly/core/query/keep`, which the web
   uses too);
-- per account, the chat messages still on their way that are text, a stamp or a place (a file
-  may be gone by the next run): sent when the app runs again, with the same idempotency key;
-  older than an hour they come back waiting for the person;
+- per account, the chat messages still on their way, each one's files copied beside those of the
+  posts (`src/platform/transfer.ts`): sent when the app runs again, with the same idempotency key;
+  older than an hour they come back waiting for the person. Those of secret talks are in these talks' own store
+  (`docs/domains/chat.md`, "On the phone");
 - per account, what was typed in a chat and not sent (`src/features/chat/drafts.ts`): back in
   the field when the conversation opens again.
 

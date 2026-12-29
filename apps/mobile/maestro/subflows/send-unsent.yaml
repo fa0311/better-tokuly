@@ -1,0 +1,24 @@
+appId: app.tokuly.mobile
+name: Send a picture and then WORDS in the open talk, with the server out of reach
+---
+- tapOn: { id: "composer-add" }
+- extendedWaitUntil:
+    visible: { id: "sheet-library" }
+    timeout: 10000
+- runFlow: add-from-library.yaml
+- extendedWaitUntil:
+    visible: { id: "composer-files" }
+    timeout: 15000
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    visible: { id: "message-photo" }
+    timeout: 15000
+- tapOn: { id: "composer-input" }
+- inputText: ${WORDS}
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    visible: ${WORDS}
+    timeout: 15000
+- extendedWaitUntil:
+    visible: { id: "message-waiting" }
+    timeout: 30000

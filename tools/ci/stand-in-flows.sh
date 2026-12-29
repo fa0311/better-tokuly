@@ -51,9 +51,9 @@ run() {
 status=0
 run maestro "$flows"/{news,map-echo,miniapps,miniapp-pay}.yaml --env OUTSIDE="$domain" \
   --env FEED=http://127.0.0.1:58095 --env PAST=http://localhost:58097 --env MINIAPP=http://127.0.0.1:5180 || status=1
-# This one stands between the app and the server.
+# These have it between the app and the server.
 port=${server##*:}
 adb reverse "tcp:$port" tcp:58096
-run maestro-checked "$flows/checked.yaml" --env CHECKED=http://localhost:58096 || status=1
+run maestro-checked "$flows"/{checked,unsent}.yaml --env CHECKED=http://localhost:58096 || status=1
 adb reverse "tcp:$port" "tcp:$port"
 exit "$status"
