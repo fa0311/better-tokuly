@@ -1,5 +1,5 @@
 import { type Outside, outside } from "@tokuly/miniapp/outside";
-import { approvedMiniApp, directWith, frameOf, frameTakesInput } from "./mini-apps";
+import { approvedMiniApp, asSeen, directWith, frameOf, frameTakesInput } from "./mini-apps";
 import { befriend, createAccount, expect, rpc, signInAs, test } from "./support";
 
 /**
@@ -20,7 +20,7 @@ test.describe("sample mini apps", () => {
     me,
     baseURL,
   }, testInfo) => {
-    const site = await world.serve("dates", [new URL(baseURL ?? "").origin]);
+    const site = asSeen(await world.serve("dates", [new URL(baseURL ?? "").origin]));
     try {
       const appId = await approvedMiniApp(request, site, {
         path: "/",
@@ -94,7 +94,7 @@ test.describe("sample mini apps", () => {
     me,
     baseURL,
   }, testInfo) => {
-    const site = await world.serve("five", [new URL(baseURL ?? "").origin]);
+    const site = asSeen(await world.serve("five", [new URL(baseURL ?? "").origin]));
     try {
       const appId = await approvedMiniApp(request, site, {
         path: "/",

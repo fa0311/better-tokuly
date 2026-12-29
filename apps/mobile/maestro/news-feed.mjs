@@ -9,7 +9,9 @@ const escapeXml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").re
 const TITLES = ["文化祭の準備がはじまった", "放課後カフェの新メニュー", "テスト勉強のコツ"];
 
 createServer((request, response) => {
-  const origin = `http://127.0.0.1:${port}`;
+  // By the name it is asked for where something stands before it (tools/ci/outside).
+  const outside = request.headers["x-forwarded-host"];
+  const origin = outside ? `https://${outside}` : `http://127.0.0.1:${port}`;
   const feed = /^\/feed-([\w-]+)\.xml$/.exec(request.url ?? "");
   if (!feed) {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });

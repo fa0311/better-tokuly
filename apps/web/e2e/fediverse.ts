@@ -2,6 +2,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { outsideOrigin } from "./outside";
 
 /**
  * A server of the fediverse on this machine, as the federation tests need
@@ -12,13 +13,16 @@ import type { AddressInfo } from "node:net";
  *
  * The API reaches it on loopback, so it only works against an API on this
  * machine started with `TOKULY_FEDERATION_ENABLED=true` and
- * `TOKULY_FEDERATION_ALLOW_LOOPBACK=true`; `TOKULY_E2E_API_URL` is where it
+ * `TOKULY_FEDERATION_ALLOW_LOOPBACK=true`, or against a release that federates, from outside
+ * (`outside.ts`); `TOKULY_E2E_API_URL` is where it
  * posts (the API itself: the web dev server does not forward `/ap`). Its
  * pictures are handed out through the API's image proxy, which never
- * fetches from loopback, so they do not show.
+ * fetches from loopback, so they show only from outside.
  */
 export interface Fediverse {
   host: string;
+  /** The host with its scheme. */
+  origin: string;
   actor(name: string): string;
   /** Activities that arrived, oldest first. */
   received: Record<string, unknown>[];
@@ -127,7 +131,7 @@ export async function startFediverse(apiUrl: string, appHost: string): Promise<F
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
-  base = `http://127.0.0.1:${port}`;
+  base = outsideOrigin(`http://127.0.0.1:${port}`);
 
   const post = async (from: string, activity: Record<string, unknown>) => {
     const body = JSON.stringify(activity);
@@ -164,7 +168,8 @@ export async function startFediverse(apiUrl: string, appHost: string): Promise<F
   };
 
   return {
-    host: `127.0.0.1:${port}`,
+    host: new URL(base).host,
+    origin: base,
     actor,
     received,
     post,
@@ -205,7 +210,7 @@ export function publicNote(fediverse: Fediverse, name: string, content: string) 
     attributedTo: fediverse.actor(name),
     content,
     published: new Date().toISOString(),
-    url: `http://${fediverse.host}/@${name}/${id}`,
+    url: `${fediverse.origin}/@${name}/${id}`,
     to: ["https://www.w3.org/ns/activitystreams#Public"],
     cc: [`${fediverse.actor(name)}/followers`],
   };
@@ -266,7 +271,7 @@ export function photo(fediverse: Fediverse, alt: string) {
   return {
     type: "Document",
     mediaType: "image/jpeg",
-    url: `http://${fediverse.host}/photo.jpg`,
+    url: `${fediverse.origin}/photo.jpg`,
     name: alt,
     width: 960,
     height: 640,
@@ -278,7 +283,7 @@ export function clip(fediverse: Fediverse, alt: string) {
   return {
     type: "Document",
     mediaType: "video/mp4",
-    url: `http://${fediverse.host}/clip.mp4`,
+    url: `${fediverse.origin}/clip.mp4`,
     name: alt,
     width: 480,
     height: 320,

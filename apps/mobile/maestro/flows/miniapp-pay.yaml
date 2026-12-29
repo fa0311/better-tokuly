@@ -6,6 +6,7 @@ env:
   PASSWORD: tokuly-e2e-pass
 ---
 # Needs what miniapps.yaml needs (a loopback mini app, its admin address, the sample on the host).
+# In CI: tools/ci/stand-in-flows.sh.
 - runScript: ../scripts/miniapp-pay.js
 - runFlow: ../subflows/launch.yaml
 - tapOn: { id: "welcome-sign-in" }

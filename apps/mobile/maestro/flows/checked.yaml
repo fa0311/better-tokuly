@@ -8,7 +8,10 @@ env:
 # Needs the stand-in for the server's screening between the app and the server (its header says how):
 #   node apps/mobile/maestro/checked.mjs http://localhost:53000 58096
 #   maestro test maestro/flows/checked.yaml --env SERVER=… --env CHECKED=http://localhost:58096
+# In CI: tools/ci/stand-in-flows.sh.
 - runScript: ../scripts/checked.js
+# The day's prompt for a moment, before the app asks for it: nothing tells an open app of this one.
+- runScript: { file: ../scripts/checked-set.js, env: { PROMPT: "${output.meId}" } }
 - addMedia:
     - "../fixtures/short.mp4"
     - "../fixtures/story.jpg"
@@ -74,8 +77,7 @@ env:
 - takeScreenshot: 92-checked-new-file
 - runScript: { file: ../scripts/checked-set.js, env: { CHECK: none } }
 
-# A moment: the day's prompt has to reach the account first.
-- runScript: { file: ../scripts/checked-set.js, env: { PROMPT: "${output.meId}" } }
+# A moment.
 - openLink: "tokuly://moments"
 - extendedWaitUntil:
     visible: { id: "moment-composer" }

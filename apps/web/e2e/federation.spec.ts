@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import {
   activity,
   clip,
@@ -8,6 +9,7 @@ import {
   startFediverse,
   vote,
 } from "./fediverse";
+import { throughOutside } from "./outside";
 import {
   adminAccount,
   expect as baseExpect,
@@ -109,7 +111,8 @@ test("an account elsewhere is found, followed, and its post reaches the followin
     );
     // Pictures come from this server's image proxy, never from bob's (the
     // proxy does not reach the stand-in on loopback: the description stays).
-    await expect(post).toContainText("夕焼けの山");
+    if (throughOutside) await showsPicture(post.getByRole("img", { name: "夕焼けの山" }));
+    else await expect(post).toContainText("夕焼けの山");
     await expect(post.locator(`img[src*="${fediverse.host}"]`)).toHaveCount(0);
     // Its video is streamed by this server too, never loaded from bob's (the
     // stream does not reach the stand-in on loopback either).
@@ -138,6 +141,14 @@ test("an account elsewhere is found, followed, and its post reaches the followin
     await fediverse.close();
   }
 });
+
+/** The picture has arrived in the browser. */
+async function showsPicture(picture: Locator) {
+  await picture.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+}
 
 /** Fails unless the API is on this machine and federates (`fediverse.ts`). */
 async function needsFederation(request: Parameters<typeof rpc>[0], me: Parameters<typeof rpc>[3]) {
@@ -476,7 +487,11 @@ test("an account its own server suspended says so, can be left, and is whole aga
   };
   const rows = page.getByTestId("remote-account");
   const row = rows.filter({ hasText: "bob" });
-  const height = async () => (await row.boundingBox())?.height;
+  /** The row without its line of words, which is as long as the address: the rest is the same for everybody. */
+  const around = () =>
+    row.evaluate(
+      (it) => it.getBoundingClientRect().height - (it.querySelector("p")?.offsetHeight ?? 0),
+    );
   const why = "このアカウントは、元のサーバーで停止されているよ";
   try {
     await signInAs(page, me);
@@ -486,13 +501,13 @@ test("an account its own server suspended says so, can be left, and is whole aga
     }
     await page.goto("/settings/federation");
     await expect(rows).toHaveCount(2);
-    const before = await height();
+    const before = await around();
 
     await tell(true);
     await page.reload();
     await expect(row).toContainText("元のサーバーで停止中");
     await expect(row).toContainText(`@bob@${fediverse.host}`);
-    expect(await height()).toBe(before);
+    expect(await around()).toBe(before);
     await row.getByRole("link").click();
     await expect(page.getByTestId("remote-closed")).toHaveText(why);
     await expect(rows).not.toContainText("こんにちは");

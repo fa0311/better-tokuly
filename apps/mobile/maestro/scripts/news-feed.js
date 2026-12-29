@@ -1,7 +1,7 @@
 // Arranges state through the API (Connect RPC with JSON), the way the web's browser tests
 // do. SERVER and FEED (the feed server on the host, `node maestro/news-feed.mjs`) come
-// from the command line, MAILPIT too when it is not the dev machine's; PASSWORD from the
-// flow.
+// from the command line, MAILPIT too when it is not the dev machine's, OUTSIDE where the server
+// reaches this machine from outside; PASSWORD from the flow.
 function call(method, body, token) {
   const headers = { "content-type": "application/json" };
   if (token) headers.authorization = `Bearer ${token}`;
@@ -77,6 +77,10 @@ function admin() {
   throw new Error("the admin account never got its role");
 }
 
+/** `address`, of this machine, as the server and the app have it: OUTSIDE is the domain of tools/ci/outside. */
+const asSeen = (address) =>
+  typeof OUTSIDE === "undefined" ? address : `https://p${/:(\d+)$/.exec(address)[1]}.${OUTSIDE}`;
+
 // A source of three articles of its own, fetched by the API in the background.
 function arrange(me) {
   const token = admin();
@@ -85,7 +89,7 @@ function arrange(me) {
   try {
     source = call(
       "tokuly.feed.v1.NewsAdminService/CreateNewsSource",
-      { feedUrl: `${FEED}/feed-${id}.xml` },
+      { feedUrl: `${asSeen(FEED)}/feed-${id}.xml` },
       token,
     ).source;
   } catch (error) {

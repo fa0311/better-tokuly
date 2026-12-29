@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import { chromeArgs, e2eWorkers } from "./e2e/machine-gate";
+import { outsideArgs, throughOutside } from "./e2e/outside";
 
 /**
  * Browser tests against a running stack: the web app at `TOKULY_WEB_URL`
@@ -43,7 +44,9 @@ export default defineConfig({
     // Software WebGL so the map renders on machines without a GPU, the card's where the shared
     // development machine has one to spare (e2e/machine-gate.ts); containers often have a tiny
     // /dev/shm, which crashes renderers.
-    launchOptions: { args: chromeArgs() },
+    launchOptions: { args: [...chromeArgs(), ...outsideArgs] },
+    // The servers of the tests themselves have a CA nobody knows (e2e/outside.ts).
+    ignoreHTTPSErrors: throughOutside,
   },
   projects: [
     { name: "phone", use: { viewport: { width: 390, height: 844 }, hasTouch: true } },

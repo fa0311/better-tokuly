@@ -9,6 +9,7 @@ env:
 # its admin address (TOKULY_ADMIN_USER) with Mailpit, and the sample mini app on the host:
 #   pnpm --filter @tokuly/miniapp-sample start; adb reverse tcp:5180 tcp:5180
 #   maestro test maestro/flows/miniapps.yaml --env SERVER=… --env MINIAPP=http://127.0.0.1:5180
+# In CI: tools/ci/stand-in-flows.sh.
 - runScript: ../scripts/miniapp-split.js
 - runFlow: ../subflows/launch.yaml
 - tapOn: { id: "welcome-sign-in" }

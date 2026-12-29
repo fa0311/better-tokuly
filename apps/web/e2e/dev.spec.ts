@@ -5,6 +5,7 @@ import { create, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { consentTo, shopApplication } from "./app-payments";
+import { outsideOrigin } from "./outside";
 import {
   type Account,
   createAccount,
@@ -59,7 +60,7 @@ async function chooseScope(page: Page, domain: string, level: string) {
     .click();
 }
 
-/** A webhook to a receiver inside the test: an `http://` address of this machine. */
+/** A webhook to a receiver inside the test, on this machine (`outside.ts`). */
 async function ownWebhook<Made>(request: APIRequestContext, webhook: object, as: Account) {
   const made = await rpc<Made>(request, `${WEBHOOKS}/CreateWebhook`, webhook, as).catch(
     (error: unknown) => {
@@ -708,7 +709,7 @@ test("a webhook receives a signed delivery, the log shows it, and replay deliver
   try {
     const webhook = await ownWebhook<{ webhook: { id: string }; secret: string }>(
       request,
-      { url: `http://127.0.0.1:${port}/hook`, eventTypes: ["friend.added"] },
+      { url: `${outsideOrigin(`http://127.0.0.1:${port}`)}/hook`, eventTypes: ["friend.added"] },
       me,
     );
 
@@ -898,7 +899,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
-  const url = `http://127.0.0.1:${port}/hook`;
+  const url = `${outsideOrigin(`http://127.0.0.1:${port}`)}/hook`;
 
   /** Presses the check of `where` with an endpoint that fails in two ways, and then answers. */
   const confirm = async (
@@ -913,7 +914,12 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
       visible: !limited,
     });
     await below.scrollIntoViewIfNeeded();
-    const before = await below.boundingBox();
+    // Seen from its section: to press a button under a toast, Playwright scrolls the page.
+    const place = async () => {
+      const [section, heading] = [await where.boundingBox(), await below.boundingBox()];
+      return section && heading && { ...heading, y: heading.y - section.y };
+    };
+    const before = await place();
     const check = where.getByRole("button", { name: "確認する" });
     const dialog = page.getByRole("dialog");
     const again = dialog.getByRole("button", { name: "もう一度確認する" });
@@ -940,7 +946,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
     await dialog.getByRole("button", { name: "閉じる" }).last().click();
     await expect(dialog).toBeHidden();
     await expect(where.getByText("確認ずみ", { exact: true })).toBeVisible();
-    expect(await below.boundingBox(), "what is below stays where it was").toEqual(before);
+    expect(await place(), "what is below stays where it was").toEqual(before);
     secret = "";
   };
 

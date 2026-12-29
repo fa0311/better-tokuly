@@ -1,6 +1,6 @@
 import { type SampleServer, serveSample } from "../../miniapp-sample/serve";
 import { grantCoins } from "./coins";
-import { approvedMiniApp, frameOf, frameTakesInput } from "./mini-apps";
+import { approvedMiniApp, asSeen, frameOf, frameTakesInput } from "./mini-apps";
 import { type Account, createAccount, expect, rpc, signInAs, test } from "./support";
 
 const WALLET = "tokuly.wallet.v1.WalletService";
@@ -19,7 +19,7 @@ const coinsOf = async (request: Parameters<typeof rpc>[0], who: Account) => {
 test.describe("paying in a mini app", () => {
   let sample: SampleServer;
   test.beforeEach(async ({ baseURL }) => {
-    sample = await serveSample({ hostOrigins: [new URL(baseURL ?? "").origin] });
+    sample = asSeen(await serveSample({ hostOrigins: [new URL(baseURL ?? "").origin] }));
   });
   test.afterEach(async () => {
     await sample.close();

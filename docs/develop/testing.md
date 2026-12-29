@@ -138,9 +138,10 @@ the same, and whether its emulator was stopped for being idle (`tools/agent/mach
 **A test that cannot show what it is for fails, with a line that says why**; it does not skip itself. A setting it
 needs is on in the server `e2e.yml` and `dev.sh` start. Where that cannot be, since production refuses the setting (a
 feed, a mini app's page, a webhook's receiver or a server of the fediverse on this machine) or the server goes by
-another name, the test's title ends in `@stand-in` (`needsStandIn` in `apps/web/e2e/support.ts`): `pnpm e2e` leaves it out, on CI too, and
+another name, the test's title ends in `@stand-in` (`needsStandIn` in `apps/web/e2e/support.ts`): `pnpm e2e` leaves it out, and
 `pnpm e2e:stand-in`, or its file run by name (`pnpm exec playwright test news`), runs it against `dev.sh api-here`,
-which has all of these settings but the name. `scratch.sh env` then says where that server is. A skip is for a size of
+which has all of these settings but the name. `e2e.yml` runs them all in the job `Playwright stand-in`
+([below](#stand-ins-in-ci)). `scratch.sh env` then says where that server is. A skip is for a size of
 the window the thing does not exist at, and for a server whose address is another web's (`needsOwnOrigin`).
 
 The Studio's front end has the same setup (`pnpm --filter @tokuly/studio e2e`, against
@@ -207,7 +208,8 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
   A setting of the server a flow needs is on in every server flows run against: `e2e.yml`'s `.env`,
   `tools/ci/native-stack.sh` and `dev.sh`'s `api` and `api-here`. A flow that needs a server of its own on the host
   (`checked`, `map-echo`, `miniapps`, `news` and the like) has the tag `stand-in`: a run of them all leaves it out
-  (`maestro/config.yaml`, `maestro-shards.py`), and it is run by name with what its header says.
+  (`maestro/config.yaml`, `maestro-shards.py`), and it is run by name with what its header says; `e2e.yml` runs them
+  in the job `Maestro stand-in` ([below](#stand-ins-in-ci)).
 - What a flow needs and its script cannot make (a script sends text, no file) is on every server flows run against:
   `tools/ci/flow-world.sh <origin>` makes it, a video everybody may see, on a new Compose stack, in `e2e.yml` and in
   `ios-e2e.yml`. No flow has another way through where it is missing: the flow's script asks for it first and fails
@@ -215,6 +217,25 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
 - What a flow cannot do is covered by component tests: the emulator has no camera (pictures are
   put in its library; the camera screen has a component test), and a script cannot upload a video of the
   flow's own (playback is a component test of the watch screen).
+
+## Stand-ins in CI
+
+A test that needs a server of its own beside the stack (`@stand-in` in the browser tests, the tag `stand-in` on a flow)
+runs in `e2e.yml` as often as the others, in a job of its own: `Playwright stand-in` and `Maestro stand-in`. The images
+there are the ones the other jobs have, with a release's settings: nothing is switched off that keeps a server
+from fetching from a private address, and the stand-ins are where such a server may fetch from.
+[`tools/ci/outside`](../../tools/ci/outside/compose.yaml) gives every port of the runner a name on the internet's side,
+`https://p<port>.outside.tokuly-e2e.example.com`, with the three things an operator with a private CA has too: a
+resolver that knows the names, a certificate the server trusts, and an address that is not private (one of a range
+given to nobody). The tests' own servers go on listening on loopback; `TOKULY_E2E_OUTSIDE` tells the browser tests the
+names (`apps/web/e2e/outside.ts`), `OUTSIDE` the flows' scripts (`tools/ci/stand-in-flows.sh`, which starts what the flows
+need).
+
+A new `@stand-in` test needs nothing more than `outsideOrigin` around the address it gives the server; a new flow, its
+line in `stand-in-flows.sh`.
+
+One is run by hand, by the Mac agent before a release that changes what it tests: `miniapp-geolocation`, which needs the
+iOS simulator's location and an app built to say which of its two guards is at work (its header says how).
 
 ## Under a Japanese name
 
@@ -378,7 +399,7 @@ repository; jobs stay isolated per runner.
 | `audit.yml` | weekly, push to `rc/**`, manual | `cargo-deny`, third-party notices, `pnpm audit` |
 | `stack.yml` | nightly, push to `rc/**`, manual | calls `images.yml` to publish the `edge` images (from `main`) and `sha-<commit>`; run by hand with `rehearse-release`, it does what a release does and publishes under `rehearsal` |
 | `images.yml` | reusable: called by `stack.yml` and `release.yml` | builds the images for amd64 and arm64, brings the Compose stack up as a self-hoster would, `tools/ci/smoke.sh` and the backup round trip; publishes under the caller's tags. A commit that leaves the backend's files alone takes the backend image `main` published for them (`tools/ci/registry-image.sh`) instead of compiling it again, except at night; when it is built, only the layers that change rarely (third-party crates, the generated API) go to the build cache. For a release it takes the images that already passed on `main` for the same sources (`tools/ci/image-source.sh`) instead of building and checking them again, runs the previous-release and demo-data checks on them, and publishes those very images under the version; it builds only when none are found |
-| `e2e.yml` | nightly, push to `rc/**`, manual | Playwright shards, the Studio's browser tests and Maestro shards on Android emulators, each against its own Compose stack from images built once per commit |
+| `e2e.yml` | nightly, push to `rc/**`, manual | Playwright shards, the Studio's browser tests, Maestro shards on Android emulators, and the tests with stand-ins of both, each against its own Compose stack from images built once per commit |
 | `ios-e2e.yml` | nightly, push to `rc/**`, manual | the same Maestro flows on an iPhone simulator against a native stack (`tools/ci/native-stack.sh`) |
 | `ios.yml` | nightly, push to `rc/**`, manual | builds the app for the iOS simulator: Xcode project, config plugins, pods and Swift modules; no flows |
 | `release.yml` | version tags, manual dry run | images, previous-release and upgrade checks, the Android APK and Studio bundles, the GitHub Release |

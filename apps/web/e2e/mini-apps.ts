@@ -1,8 +1,15 @@
 /** What the mini apps' browser tests share. */
 import type { APIRequestContext, Page } from "@playwright/test";
+import { outsideOrigin } from "./outside";
 import { type Account, adminAccount, createAccount, needsStandIn, RpcError, rpc } from "./support";
 
 export const MINI_APPS = "tokuly.dev.v1.MiniAppService";
+
+/** A mini app's site of this machine at the address Tokuly and the browser have for it. */
+export const asSeen = <Site extends { origin: string }>(site: Site): Site => ({
+  ...site,
+  origin: outsideOrigin(site.origin),
+});
 
 /** An approved mini app of a fresh developer, at `path` of the server at `origin`. */
 export async function approvedMiniApp(
