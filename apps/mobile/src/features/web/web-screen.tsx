@@ -36,7 +36,6 @@ type Opening =
   | { status: "ready"; session: WebSession }
   | { status: "failed"; message: string };
 
-const ORIGIN = new URL(SERVER_URL).origin;
 /** The web's sign-in: where a hand-off that did not work, or a web session that ended, leads. */
 const SIGN_IN = "/login";
 /** How long after the web view reports a new address its history has the entry. */
@@ -197,7 +196,7 @@ export function WebScreen({ path }: { path: string }) {
   const onNavigation = (state: WebViewNavigation) => {
     canGoBack.current = state.canGoBack;
     backPending.current = false;
-    const page = pagePath(state.url, ORIGIN);
+    const page = pagePath(state.url, SERVER_URL);
     // The hand-off itself, or another site's page on its way to the system browser.
     if (page === null || page.startsWith("/api/")) return;
     // The web's sign-in: the hand-off was refused, or the web session ended (the server keeps one

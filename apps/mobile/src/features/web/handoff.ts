@@ -56,13 +56,11 @@ export function isSuperseded(session: WebSession): boolean {
   return session !== newest;
 }
 
-const ORIGIN = new URL(SERVER_URL).origin;
-
 /** Whether the web view may load `url` itself: this server's own pages. Anything else opens in the system browser. */
 export function staysInApp(url: string): boolean {
   if (url === "about:blank") return true;
   try {
-    return new URL(url).origin === ORIGIN;
+    return new URL(url).origin === SERVER_URL;
   } catch {
     return false;
   }
