@@ -10,6 +10,7 @@ export {
   forgetUserStories,
   patchStory,
   removeStory,
+  rereadHighlights,
   storyCover,
 } from "./cache";
 export { type DayPosts, type DayReel, dayReels } from "./day";
@@ -27,5 +28,6 @@ export {
   postedAt,
   postOf,
   reelStart,
+  SUBJECT_OF,
   storyPosts,
 } from "./segments";

@@ -1,4 +1,5 @@
 import { plans } from "@tokuly/api";
+import { PLAN_FILTERS } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { CalendarDays } from "lucide-react-native";
 import { useState } from "react";
@@ -18,12 +19,7 @@ import { PlanCard } from "./plan-card";
 import { PollList } from "./polls/poll-list";
 
 type Tab = "plans" | "polls" | "moments";
-type Filter = "upcoming" | "invited" | "past";
-const FILTERS: Record<Filter, plans.PlanListFilter> = {
-  upcoming: plans.PlanListFilter.UPCOMING,
-  invited: plans.PlanListFilter.INVITED,
-  past: plans.PlanListFilter.PAST,
-};
+type Filter = keyof typeof PLAN_FILTERS;
 
 /**
  * "あそぶ": who is free right now, then the viewer's plans or their date
@@ -97,7 +93,7 @@ function PlanList() {
   const zone = usePlanZone();
   const [filter, setFilter] = useState<Filter>("upcoming");
   const invited = usePlanList(plans.PlanListFilter.INVITED);
-  const list = usePlanList(FILTERS[filter]);
+  const list = usePlanList(PLAN_FILTERS[filter]);
 
   return (
     <View className="gap-4">

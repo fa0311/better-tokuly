@@ -1,10 +1,9 @@
 import type { quest } from "@tokuly/api";
-import { isHiddenSecret, type RarityKey, rarityKey, tierKey } from "@tokuly/core/quest";
+import { badgeName, isHiddenSecret, type RarityKey, rarityKey, tierKey } from "@tokuly/core/quest";
 import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { type ColorName, INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { useLocalized } from "./data";
 
 const MEDAL_SIZES = { sm: 40, md: 64, lg: 96, xl: 128 } as const;
 const TIER_FILL: Record<"bronze" | "silver" | "gold", ColorName> = {
@@ -82,15 +81,8 @@ export function BadgeMedal({
 
 /** A badge's name: its own (with the tier), or "シークレット" while it is still a secret. */
 export function useBadgeName(): (badge: quest.Badge | undefined) => string {
-  const { t } = useTranslation("quest");
-  const text = useLocalized();
-  return (badge) => {
-    if (!badge) return "";
-    const name = text(badge.name);
-    if (!name) return t("badges.secretName");
-    const tier = tierKey(badge.tier);
-    return tier ? t("badges.nameWithTier", { name, tier: t(`tiers.${tier}`) }) : name;
-  };
+  const { t, i18n } = useTranslation("quest");
+  return (badge) => badgeName(t, i18n.language, badge);
 }
 
 const RARITY_FILL: Record<RarityKey, ColorName> = {

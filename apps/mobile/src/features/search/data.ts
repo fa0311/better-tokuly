@@ -10,6 +10,7 @@ import { pointOf } from "@tokuly/core/map";
 import { nextCursor } from "@tokuly/core/query";
 import {
   type Kind,
+  recentSearches,
   type Sort,
   SUGGESTED_HITS,
   searchKeys,
@@ -144,61 +145,34 @@ export function useResults(asked: Asked, kind: Kind | undefined, enabled = true)
   });
 }
 
-type Client = ReturnType<typeof searchClient>;
-type RecentData = Awaited<ReturnType<Client["listRecentSearches"]>>;
-
 /**
- * Forget one search, forget all of them, pause or resume the history: each
- * shows at once and is taken back when the server says no. The client is the
- * account's that tapped, taken before anything is awaited — for clearing,
- * before the confirmation is even asked (`clear()` returns what confirms it).
+ * Forgets one search, forgets them all, pauses or resumes the history (`recentSearches`), and says it. Each is of
+ * the account that tapped, taken before anything is awaited: for clearing, before the confirmation is even asked
+ * (`clear()` returns what confirms it).
  */
 export function useHistoryActions() {
   const queryClient = useQueryClient();
-  const patch = async (update: (data: RecentData) => RecentData) => {
-    await queryClient.cancelQueries({ queryKey: searchKeys.recent });
-    const before = queryClient.getQueryData<RecentData>(searchKeys.recent);
-    if (before) queryClient.setQueryData<RecentData>(searchKeys.recent, update(before));
-    return { before };
-  };
-  const rollback = (error: unknown, context: { before?: RecentData } | undefined) => {
-    if (context?.before) queryClient.setQueryData(searchKeys.recent, context.before);
-    fail(error);
-  };
-  const settle = () => {
-    // Typeahead offers recent searches too.
-    void queryClient.invalidateQueries({ queryKey: searchKeys.suggestions });
-    return queryClient.invalidateQueries({ queryKey: searchKeys.recent });
-  };
-  type Input<T> = { client: Client; value: T };
-  const forget = useMutation({
-    mutationFn: ({ client, value }: Input<string>) => client.deleteRecentSearch({ id: value }),
-    onMutate: ({ value }) =>
-      patch((data) => ({ ...data, searches: data.searches.filter((item) => item.id !== value) })),
-    onError: (error, _input, context) => rollback(error, context),
-    onSettled: settle,
-  });
-  const clear = useMutation({
-    mutationFn: ({ client }: Input<null>) => client.clearRecentSearches({}),
-    onMutate: () => patch((data) => ({ ...data, searches: [] })),
-    onSuccess: () => say(SEARCH_ANSWERS, "recent.cleared"),
-    onError: (error, _input, context) => rollback(error, context),
-    onSettled: settle,
-  });
-  const setPaused = useMutation({
-    mutationFn: ({ client, value }: Input<boolean>) => client.setHistoryPaused({ paused: value }),
-    onMutate: ({ value }) => patch((data) => ({ ...data, historyPaused: value })),
-    onSuccess: (_answer, { value: paused }) =>
-      say(SEARCH_ANSWERS, paused ? "recent.pausedToast" : "recent.resumed"),
-    onError: (error, _input, context) => rollback(error, context),
-    onSettled: settle,
+  const recent = () => recentSearches(queryClient, searchClient());
+  const { mutate } = useMutation({
+    mutationFn: ({ change }: { change: () => Promise<void>; said?: () => void }) => change(),
+    onSuccess: (_, { said }) => said?.(),
+    onError: fail,
   });
   return {
-    forget: (id: string) => forget.mutate({ client: searchClient(), value: id }),
-    clear: () => {
-      const client = searchClient();
-      return () => clear.mutate({ client, value: null });
+    forget: (id: string) => {
+      const { forget } = recent();
+      mutate({ change: () => forget(id) });
     },
-    setPaused: (paused: boolean) => setPaused.mutate({ client: searchClient(), value: paused }),
+    clear: () => {
+      const { clear } = recent();
+      return () => mutate({ change: clear, said: () => say(SEARCH_ANSWERS, "recent.cleared") });
+    },
+    setPaused: (paused: boolean) => {
+      const { setPaused } = recent();
+      mutate({
+        change: () => setPaused(paused),
+        said: () => say(SEARCH_ANSWERS, paused ? "recent.pausedToast" : "recent.resumed"),
+      });
+    },
   };
 }

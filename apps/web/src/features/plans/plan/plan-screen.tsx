@@ -9,7 +9,9 @@ import {
   type PlanFormValue,
   planDay,
   planIcsEvent,
+  planOffers,
   planPhase,
+  planSubject,
   planTimeText,
   runsPlan,
   toUpdateRequest,
@@ -73,7 +75,7 @@ import { answerPlan, planClient, usePlan } from "../api";
 import { formatDay, planTimeZone, ymd } from "../dates";
 import { buildIcs, downloadIcs } from "../ics";
 import { PlanEmoji } from "../parts";
-import { planOffers, planSubject, usePlanCommunity, usePlanRuns } from "./actions";
+import { usePlanCommunity, usePlanRuns } from "./actions";
 import { Answered } from "./answered";
 import { CheckIn } from "./check-in";
 import { Checklist } from "./checklist";
@@ -462,7 +464,11 @@ function LoadedPlan({
             <ReactionBar subject={subject} className="mt-4" />
           </Card>
 
-          <ActionTiles offers={planOffers(plan, "page", c)} about={plan.title} runs={runs} />
+          <ActionTiles
+            offers={planOffers(plan, c, { surface: "page", client: "web" })}
+            about={plan.title}
+            runs={runs}
+          />
 
           <RsvpCard plan={plan} community={c} />
           <CheckIn plan={plan} />

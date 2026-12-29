@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
-import { markRead, newsKeys, newsQueries, patchArticle } from "@tokuly/core/news";
+import { recordClick as markOpened, newsKeys, newsQueries, sendFeedback } from "@tokuly/core/news";
 import { NEWS_ANSWERS } from "@tokuly/core/news/answers";
 import { toast } from "#/components/toast";
 import type { Account } from "#/features/session/account";
@@ -31,53 +31,26 @@ export const useNewsTrainingConsent = () => useQuery(newsQueries.training(newsCl
 /** The news service of the account a write is sent as. */
 const newsOf = (account: Account) => account.api.service(feed.NewsService);
 
-/**
- * Tells the API that the reader opened an article. The first time, it raises
- * their interest in the article's tags; the lists mark it as read at once.
- * Failing to record is not the reader's problem: nothing is shown.
- */
+/** Tells the API that the reader opened an article (`recordClick`). */
 export function recordClick(
   queryClient: QueryClient,
   article: Pick<feed.NewsArticle, "id" | "clicked">,
 ): void {
-  const first = !article.clicked;
-  markRead(queryClient, article.id);
-  asAccount((account) => newsOf(account).recordNewsClick({ articleId: article.id }))
-    .then((answer) => {
-      if (answer && first) void queryClient.invalidateQueries({ queryKey: newsKeys.tags });
-    })
-    .catch(() => {});
+  asAccount((account) => markOpened(queryClient, newsOf(account), article)).catch(() => {});
 }
 
-/**
- * "More like this" / "less like this"; choosing the current answer again
- * takes it back. Shows at once and rolls back on failure — unless the
- * account switched meanwhile: its cache is gone with it.
- */
+/** "More like this" / "less like this", as the account that tapped (`sendFeedback`). */
 export function useFeedback() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: { article: feed.NewsArticle; feedback: feed.NewsFeedback }) =>
-      asAccount((account) =>
-        newsOf(account).sendNewsFeedback({
-          articleId: input.article.id,
-          feedback: input.feedback,
-        }),
-      ),
-    onMutate: ({ article, feedback }) => {
-      patchArticle(queryClient, article.id, (current) => ({ ...current, feedback }));
-      return { before: article.feedback };
-    },
-    onError: (error, { article }, context) => {
-      patchArticle(queryClient, article.id, (current) => ({
-        ...current,
-        feedback: context?.before ?? feed.NewsFeedback.UNSPECIFIED,
-      }));
-      toast.error(errorMessage(error, { namespace: NS }));
-    },
-    onSuccess: (answer) => {
-      if (answer) void queryClient.invalidateQueries({ queryKey: newsKeys.tags });
-    },
+    mutationFn: ({
+      article,
+      feedback,
+    }: {
+      article: feed.NewsArticle;
+      feedback: feed.NewsFeedback;
+    }) => asAccount((account) => sendFeedback(queryClient, newsOf(account), article, feedback)),
+    onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
 }
 

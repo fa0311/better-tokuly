@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { plans } from "@tokuly/api";
+import { PLAN_FILTERS } from "@tokuly/core/plans";
 import { CalendarDays } from "lucide-react";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -126,17 +127,12 @@ export function PlansScreen({
   );
 }
 
-type Filter = "upcoming" | "invited" | "past";
-const FILTERS: Record<Filter, plans.PlanListFilter> = {
-  upcoming: plans.PlanListFilter.UPCOMING,
-  invited: plans.PlanListFilter.INVITED,
-  past: plans.PlanListFilter.PAST,
-};
+type Filter = keyof typeof PLAN_FILTERS;
 
 function PlansTabBody({ invitedCount }: { invitedCount: number }) {
   const { t } = useTranslation("plans");
   const [filter, setFilter] = useState<Filter>("upcoming");
-  const list = usePlanList(FILTERS[filter]);
+  const list = usePlanList(PLAN_FILTERS[filter]);
 
   return (
     <div className="flex flex-col gap-4">

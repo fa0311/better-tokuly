@@ -1,6 +1,6 @@
 import { common, type community, type plans } from "@tokuly/api";
-import { type Offers, offers, type Subjects, type Surface } from "@tokuly/core/actions";
-import { wayToPlan } from "@tokuly/core/plans";
+import type { Offers, Surface } from "@tokuly/core/actions";
+import { planOffers, wayToPlan } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Text } from "react-native";
@@ -11,31 +11,6 @@ import { useShareSheet } from "#/features/engagement/share-sheet";
 import { useWayThere } from "#/features/map/way-there";
 import { openInMaps } from "#/lib/maps";
 import { useMyAnswer } from "./respond";
-
-/** A plan as the subject of `@tokuly/core/actions`. */
-export const planSubject = (plan: plans.Plan): Subjects["plan"] => ({
-  id: plan.id,
-  at: plan.place?.location,
-  called: plan.place?.name,
-});
-
-/** `c`: the community whose plan it is, which says who answers it. */
-export const planOffers = (
-  plan: plans.Plan,
-  surface: Surface,
-  c: community.Community | undefined,
-): Offers =>
-  offers(
-    "plan",
-    planSubject(plan),
-    {
-      myRole: plan.myRole,
-      status: plan.status,
-      over: plan.over,
-      community: c && { viewer: c.viewer, visibility: c.visibility, now: Date.now() },
-    },
-    { surface, client: "app" },
-  );
 
 /** The community whose plan it is; nothing is asked for one among friends. */
 export const usePlanCommunity = (plan: plans.Plan | null | undefined) =>
@@ -113,7 +88,7 @@ function Actions({
   const { runs, sheets } = usePlanRuns(plan, { join });
   return (
     <>
-      {children(planOffers(plan, surface, c), runs)}
+      {children(planOffers(plan, c, { surface, client: "app" }), runs)}
       {sheets}
     </>
   );

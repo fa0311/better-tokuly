@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { type community, plans } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
+import { planOffers } from "@tokuly/core/plans";
 import { ANSWER_COMMENT_MAX, answerCommentRule } from "@tokuly/core/plans/rules";
 import type { ReactNode } from "react";
 import { RelationButton } from "#/components/relation-button";
@@ -13,7 +14,6 @@ import { useJoin } from "#/features/community/join";
 import { ActionIcon, useReason } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-import { planOffers } from "./actions";
 import { useMyAnswer, useMyPart } from "./respond";
 
 /**
@@ -28,7 +28,7 @@ export function RsvpCard({
   plan: plans.Plan;
   community: community.Community | undefined;
 }) {
-  const [slot] = planOffers(plan, "page", c).own;
+  const [slot] = planOffers(plan, c, { surface: "page", client: "web" }).own;
   if (c && slot?.id === "joinCommunity") return <JoinFirst community={c} slot={slot} />;
   // Put out of the community: nobody asks them.
   if (c && !slot) return null;
@@ -78,7 +78,7 @@ function Answer({
   const staysGoing = !plan.community && plan.myRole === plans.PlanRole.HOST;
   // A plan that is off or over keeps its card: nobody answers any more, and it says why.
   const closed = plan.status !== plans.PlanStatus.ACTIVE || plan.over;
-  const answer = planOffers(plan, "page", c).own;
+  const answer = planOffers(plan, c, { surface: "page", client: "web" }).own;
   const reasonOf = useReason(answer);
   const refused = answer.map(reasonOf).find(Boolean);
   const answers = useMyAnswer(plan);

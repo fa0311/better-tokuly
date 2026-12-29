@@ -88,6 +88,7 @@ export { type IcsEvent, planIcsEvent } from "./ics-event";
 export { calendarIcsEvents, monthPlans } from "./ics-month";
 export { planKeys } from "./keys";
 export { CURRENCIES, formatMoney, minorDigits, moneyInputValue, parseMoney } from "./money";
+export { planOffers, planSubject } from "./offers";
 export { namesInLine, type StartPeople, startPeople } from "./people";
 export {
   canInvite,
@@ -136,7 +137,14 @@ export {
   takesAnswers,
   toCreatePollRequest,
 } from "./poll";
-export { type PeoplePage, type PlanPage, type PollPage, planQueries } from "./queries";
+export {
+  type PeoplePage,
+  PLAN_FILTERS,
+  type PlanPage,
+  type PollPage,
+  planQueries,
+} from "./queries";
+export { answerFree, myPart, RSVP_ORDER, respondToPlan, rsvpChoices } from "./respond";
 export {
   canEditExpense,
   type ExpenseDraft,

@@ -1,4 +1,4 @@
-import { type media, type moments, type notes, toMillis } from "@tokuly/api";
+import { common, type media, type moments, type notes, toMillis } from "@tokuly/api";
 
 /** Something a person posted for the day: a story (記憶), their moment (いまの瞬間) or a vlog (2秒Vlog). */
 export type DayPost =
@@ -76,3 +76,10 @@ export function reelStart(posts: readonly DayPost[], postId?: string): number {
   );
   return Math.max(0, wanted);
 }
+
+/** What a segment is to what can be said and done about it: reactions, comments, a report. */
+export const SUBJECT_OF = {
+  story: common.SubjectType.STORY,
+  moment: common.SubjectType.MOMENT,
+  vlog: common.SubjectType.VLOG,
+} as const satisfies Record<DaySegment["kind"], common.SubjectType>;
