@@ -80,3 +80,20 @@ env:
 - extendedWaitUntil:
     notVisible: { id: "${'place-' + output.place}" }
     timeout: 15000
+
+# The radius is dragged from its right end, where Android's back gesture begins: the value moves,
+# and the page stays.
+- tapOn: { id: "places-add" }
+- extendedWaitUntil:
+    visible: { id: "place-editor" }
+    timeout: 15000
+- scrollUntilVisible:
+    element: { id: "place-radius" }
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: 52-place-radius
+- swipe: { start: "95%, 50%", end: "60%, 50%", duration: 600 }
+- waitForAnimationToEnd
+- takeScreenshot: 53-place-radius-dragged
+- assertVisible: { id: "place-editor" }
+- assertVisible: { id: "place-radius-value", text: "[56]\\d\\d m" }
