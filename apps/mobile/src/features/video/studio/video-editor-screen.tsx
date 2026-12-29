@@ -376,11 +376,12 @@ function StatusCard({
           leave(() => {
             if (router.canGoBack()) router.back();
             else router.replace("/studio");
+            // Only now: without the video this screen is another one, and nothing in it goes back.
+            removeVideoEverywhere(queryClient, summary.id);
+            queryClient.removeQueries({ queryKey: videoKeys.video(videoKey) });
+            void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
+            void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
           });
-          removeVideoEverywhere(queryClient, summary.id);
-          queryClient.removeQueries({ queryKey: videoKeys.video(videoKey) });
-          void queryClient.invalidateQueries({ queryKey: videoKeys.studio });
-          void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
         } catch (error) {
           sayWhy(error);
         }
