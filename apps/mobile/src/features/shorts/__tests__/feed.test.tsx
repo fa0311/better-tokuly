@@ -6,6 +6,7 @@ import { Dimensions, FlatList, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { openTab } from "#/features/navigation/tabs-under";
 import { api } from "#/lib/api";
+import i18n from "#/lib/i18n";
 import { testQueryClient } from "#/testing/query";
 import { ShortsFeed } from "../feed";
 import { SharedShortScreen } from "../shared-short-screen";
@@ -148,11 +149,19 @@ test("unfolding keeps the short on screen, whole in the middle of the wider wind
   scrolled.mockRestore();
 });
 
-test("a short that is gone leads to the recommendations", async () => {
+test.each([
+  ["gone", new ConnectError("no", Code.NotFound), i18n.t("common:state.gone")],
+  [
+    "for adults only",
+    new ConnectError("no", Code.PermissionDenied, new Headers({ "x-tokuly-error": "ADULTS_ONLY" })),
+    "これは大人向けだから、見られないよ",
+  ],
+])("a short that is %s leads to the recommendations", async (_, refusal, said) => {
+  jest.mocked(openTab).mockClear();
   jest.mocked(api).mockReturnValue({
     service: () => ({
       getShort: async () => {
-        throw new ConnectError("no", Code.NotFound);
+        throw refusal;
       },
     }),
   } as never);
@@ -162,5 +171,6 @@ test("a short that is gone leads to the recommendations", async () => {
     </QueryClientProvider>,
   );
   await fireEvent.press(await screen.findByText("おすすめを見る"));
+  expect(screen.getByText(said)).toBeOnTheScreen();
   expect(openTab).toHaveBeenCalledWith("shorts?section=shorts");
 });

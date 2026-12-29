@@ -17,6 +17,7 @@ import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { replyInChat } from "#/features/chat/reply";
 import { forgetEmojiUses } from "#/features/emoji/data";
+import { openTab } from "#/features/navigation/tabs-under";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
@@ -32,6 +33,10 @@ import {
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
   router: { back: jest.fn(), canGoBack: () => true, replace: jest.fn(), push: jest.fn() },
+}));
+jest.mock("#/features/navigation/tabs-under", () => ({
+  ...jest.requireActual<object>("#/features/navigation/tabs-under"),
+  openTab: jest.fn(),
 }));
 jest.mock("#/features/chat/reply", () => ({ replyInChat: jest.fn(async () => true) }));
 // The video player is the edge: an empty one, as on Android, reports that it ended.
@@ -360,10 +365,15 @@ describe("LinkedStoryViewerScreen", () => {
     expect(router.back).not.toHaveBeenCalled();
   });
 
-  it("says that it is gone and leaves", async () => {
+  it("says that it is gone on its page, which leads to the notes and back", async () => {
     await open(() => Promise.reject(new ConnectError("no", Code.NotFound)));
-    await waitFor(() => expect(router.back).toHaveBeenCalled());
-    expect(said).toHaveBeenCalledTimes(1);
+    await fireEvent.press(await screen.findByTestId("story-to-notes"));
+    expect(screen.getByTestId("gone")).toBeOnTheScreen();
+    expect(openTab).toHaveBeenCalledWith("notes");
+    expect(router.back).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("story-back"));
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(said).not.toHaveBeenCalled();
   });
 });
 

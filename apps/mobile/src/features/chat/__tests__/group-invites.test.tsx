@@ -4,7 +4,9 @@ import { Code, ConnectError, chat, create, groupInvites } from "@tokuly/api";
 import { router } from "expo-router";
 import { type ReactNode, useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { openTab } from "#/features/navigation/tabs-under";
 import { currentAccount, isActive } from "#/features/session/account";
+import { usePendingLink } from "#/features/session/routing";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
@@ -17,6 +19,7 @@ import { GroupInviteScreen } from "../join-screen";
 import { RemovedMembersScreen } from "../removed-members-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
+jest.mock("#/features/navigation/tabs-under", () => ({ openTab: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("#/features/session/store", () => ({
   ...jest.requireActual<object>("#/features/session/store"),
@@ -270,5 +273,23 @@ describe("the page an invite opens", () => {
     await show(<GroupInviteScreen code="abc" />);
     expect(await screen.findByTestId("invitation-invalid")).toBeTruthy();
     expect(screen.getByText(text)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("invitation-home"));
+    expect(openTab).toHaveBeenCalledWith("/map");
+  });
+
+  it("waits for the sign-in no longer where it leads nowhere", async () => {
+    useSessionStore.setState({ state: { status: "signedOut" } as never });
+    usePendingLink.getState().remember("/chat/join/abc");
+    server({
+      previewGroupInvite: new ConnectError(
+        "no",
+        Code.NotFound,
+        new Headers({ "x-tokuly-error": "INVITE_INVALID" }),
+      ),
+    });
+    await show(<GroupInviteScreen code="abc" />);
+    await fireEvent.press(await screen.findByTestId("invitation-home"));
+    expect(usePendingLink.getState().link).toBeNull();
+    expect(openTab).not.toHaveBeenCalled();
   });
 });

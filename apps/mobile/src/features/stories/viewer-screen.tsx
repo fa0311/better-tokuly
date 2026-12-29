@@ -43,10 +43,13 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
+import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { LoadFailed, NotRead, Spinner } from "#/components/page";
+import { Gone, LoadFailed, NotRead, Spinner } from "#/components/page";
+import { goBack, ScreenHeader } from "#/components/screen-header";
 import { toast } from "#/components/toast";
 import { replyInChat } from "#/features/chat/reply";
 import { recordEmojiUse } from "#/features/emoji/data";
@@ -60,6 +63,7 @@ import { useFriendsById } from "#/features/map/data";
 import { ViewerActions } from "#/features/media/viewer-actions";
 import { momentClient, useMomentToday } from "#/features/moments/data";
 import { vlogClient, vlogSource } from "#/features/moments/vlog/data";
+import { openTab } from "#/features/navigation/tabs-under";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useAppInFront } from "#/lib/app-state";
@@ -165,12 +169,10 @@ export function StoryViewerScreen({ userId }: { userId: string }) {
   return <Player reels={snapshot.current.reels} startReel={snapshot.current.start} />;
 }
 
-/** Away from the viewer; one opened by a link on a cold start has nothing behind it. */
-const leave = () => (router.canGoBack() ? router.back() : router.replace("/notes"));
-
 /**
  * One story by its ID (`/stories/<id>`, where a reaction to one's own, the feed and reports
- * point), as the server answers now: one that is gone, or not the viewer's to see, is one line.
+ * point), as the server answers now. Until it plays it is a page as any other, with its way back:
+ * one that is gone, or not the viewer's to see, says so there.
  */
 export function LinkedStoryViewerScreen({ storyId }: { storyId: string }) {
   const { t } = useTranslation("stories");
@@ -180,21 +182,33 @@ export function LinkedStoryViewerScreen({ storyId }: { storyId: string }) {
   if (!snapshot.current && query.isFetchedAfterMount && query.data?.items.length)
     snapshot.current = [{ user: query.data.owner, posts: storyPosts([query.data]) }];
   const failed = query.isError && !notThere(query.error);
-  const missing = !snapshot.current && query.isFetchedAfterMount && !query.isFetching && !failed;
-  useEffect(() => {
-    if (!missing) return;
-    say(STORIES_ANSWERS, "page.gone");
-    leave();
-  }, [missing, t]);
+  const missing = query.isFetchedAfterMount && !query.isFetching && !failed;
   if (snapshot.current)
     return <Player reels={snapshot.current} startReel={0} startStory={storyId} />;
-  if (failed)
-    return (
-      <View className="flex-1 justify-center bg-bg px-4">
-        <LoadFailed error={query.error} namespace="stories" retry={() => void query.refetch()} />
+  return (
+    <SafeAreaView edges={["top", "bottom"]} className="flex-1 bg-bg">
+      <ScreenHeader fallback="/notes" backTestID="story-back">
+        <Heading inLine="shrinks">{t("page.title")}</Heading>
+      </ScreenHeader>
+      <View className="flex-1 justify-center px-4">
+        {failed ? (
+          <LoadFailed error={query.error} namespace="stories" retry={() => void query.refetch()} />
+        ) : missing ? (
+          <Gone
+            error={query.error}
+            namespace="stories"
+            action={
+              <Button testID="story-to-notes" onPress={() => openTab("notes")}>
+                {t("page.toNotes")}
+              </Button>
+            }
+          />
+        ) : (
+          <Spinner />
+        )}
       </View>
-    );
-  return missing ? null : <Spinner />;
+    </SafeAreaView>
+  );
 }
 
 /**
@@ -348,7 +362,8 @@ function Player({
   });
   const status = useEvent(player, "statusChange", { status: player.status });
 
-  const close = leave;
+  // One opened by a link on a cold start has nothing behind it.
+  const close = () => goBack("/notes");
   const goReel = (delta: number) => {
     const next = position.reel + delta;
     if (next < 0) return;
