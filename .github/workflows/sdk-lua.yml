@@ -23,7 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install Lua
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq lua5.4
+        run: tools/ci/apt-install.sh lua5.4
       # The generated catalog/schema are committed (the rock installs with Lua
       # alone), so CI proves they match sdk/ir + sdk/catalog instead of
       # regenerating silently, like the TypeScript drift check above.

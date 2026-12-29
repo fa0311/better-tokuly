@@ -1,14 +1,19 @@
 import { expect, type Page, test } from "@playwright/test";
 import { createAccount, createChannel, signIn } from "./helpers";
 
-/** From now on the studio's calls claim `version`, until told otherwise; counts what goes out. */
-async function claim(page: Page, version: string) {
+/**
+ * The studio's calls claim `version`, until told otherwise, from the first one that matches `from`;
+ * counts what goes out.
+ */
+async function claim(page: Page, version: string, from = /./) {
   const claimed = { version: version as string | undefined, sent: 0 };
+  let begun = false;
   await page.route(/\/api\/tokuly\./, async (route) => {
     const headers = await route.request().allHeaders();
     if (!headers["tokuly-api-version"]) return route.fallback();
     claimed.sent += 1;
-    return claimed.version
+    begun ||= from.test(route.request().url());
+    return begun && claimed.version
       ? route.fallback({ headers: { ...headers, "tokuly-api-version": claimed.version } })
       : route.fallback();
   });
@@ -41,7 +46,9 @@ test("a studio newer than its server names it, and goes on once it is updated", 
   const streamer = await createAccount(request, "newer");
   await createChannel(request, streamer, "さきどり");
   await signIn(page, request, streamer);
-  const claimed = await claim(page, "99.0");
+  // From what the page that is opened next asks. A slow server still answers the first page's calls here, and
+  // the screen would come up before the button is pressed, over it.
+  const claimed = await claim(page, "99.0", /OverlayService/);
   await page.getByRole("button", { name: "OBSオーバーレイ" }).click();
   const screen = page.getByTestId("version-screen");
   await expect(screen).toContainText(

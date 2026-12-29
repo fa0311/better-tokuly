@@ -63,7 +63,7 @@ mkdir -p "$BIN" "$DATA" "$LOGS" "$RUN"
 : "${P_MEDIAMTX_RTMP:=1935}" "${P_MEDIAMTX_HLS:=8888}" "${P_MEDIAMTX_WEBRTC:=8889}" "${P_MEDIAMTX_API:=9997}"
 : "${P_MEDIAMTX_SRT:=8890}" "${P_MEDIAMTX_ICE:=8189}" "${P_MEDIAMTX_RTSP:=8554}"
 : "${P_LIVEKIT:=7880}" "${P_LIVEKIT_TCP:=7881}" "${P_LIVEKIT_UDP:=7882}"
-# Where the API listens (TOKULY_API_LISTEN): LiveKit posts its webhook there.
+# Where the API listens (TOKULY_API_LISTEN): LiveKit posts its webhook there, MediaMTX asks who may publish.
 : "${P_API:=8081}"
 # The edge and what it forwards to besides the API.
 : "${P_EDGE:=8080}" "${P_RT_WS:=8082}" "${P_WEB:=3000}" "${P_TILES:=8090}"
@@ -345,7 +345,24 @@ stop() {
       echo "  stopped $name"
     fi
   fi
-  rm -f "$RUN/$name.pid" "$RUN/$name.start"
+  rm -f "$RUN/$name.pid" "$RUN/$name.start" "$RUN/$name.api"
+}
+
+# Whether the port the media servers call the API at (P_API) has another program, one that answers over HTTP. Its
+# 200 would let every stream key in, and swallow every word of a room. Nothing there is fine: the API may start later.
+api_port_taken() {
+  local answer
+  answer="$(curl -s -m 5 -o /dev/null -D - "http://127.0.0.1:$P_API/healthz" || true)"
+  [ -n "$answer" ] && ! grep -qi '^tokuly-api-version:' <<<"$answer"
+}
+
+# Before `start` of a server that calls the API: writes down at which port, or says that the one that runs has another
+# than `up` would give it (the check of a machine reads the file too, tools/agent/machine/env-check.sh).
+calls_api() { # name
+  local at
+  if ! running "$1"; then echo "$P_API" >"$RUN/$1.api"; return; fi
+  at="$(cat "$RUN/$1.api" 2>/dev/null || echo unknown)"
+  [ "$at" = "$P_API" ] || echo "  $1 calls the API at port $at, not $P_API: \`tools/dev/infra.sh restart $1\` once nobody uses it"
 }
 
 wait_port() { # name port
@@ -523,6 +540,7 @@ make_tiles() {
 }
 
 up() {
+  local callers=1
   install_bins
   echo "starting services (data: $DATA, logs: $LOGS)"
   up_postgres
@@ -546,10 +564,12 @@ up() {
   start meili "$BIN/meilisearch" --upgrade-db --http-addr "127.0.0.1:$P_MEILI" --master-key "$MEILI_KEY" \
     --db-path "$DATA/meili/data.ms" --dump-dir "$DATA/meili/dumps" --no-analytics --env development
   start mailpit "$BIN/mailpit" --smtp "127.0.0.1:$P_SMTP" --listen "127.0.0.1:$P_MAILPIT" --database "$DATA/mailpit.db"
-  if [ "${TOKULY_DEV_MEDIAMTX:-0}" = "1" ] || [ -f "${TOKULY_MEDIAMTX_CONFIG:-}" ]; then
+  if api_port_taken; then callers=0; fi
+  if [ "$callers" = 1 ] && { [ "${TOKULY_DEV_MEDIAMTX:-0}" = "1" ] || [ -f "${TOKULY_MEDIAMTX_CONFIG:-}" ]; }; then
     # The configuration the Compose stack ships, moved onto this machine: its
     # ports, the hook of the API running here, and a local recordings folder.
     mkdir -p "$RECORDINGS"
+    calls_api mediamtx
     MTX_AUTHHTTPADDRESS="http://mediamtx:$LIVE_HOOK_SECRET@127.0.0.1:$P_API/hooks/live/auth" \
       MTX_HLSCDNSECRET="$LIVE_HOOK_SECRET" \
       MTX_APIADDRESS="127.0.0.1:$P_MEDIAMTX_API" \
@@ -558,7 +578,8 @@ up() {
       MTX_WEBRTCLOCALUDPADDRESS="127.0.0.1:$P_MEDIAMTX_ICE" MTX_PATHDEFAULTS_RECORDPATH="$RECORDINGS/%path/%s-%f" \
       start mediamtx "$BIN/mediamtx" "${TOKULY_MEDIAMTX_CONFIG:-$REPO/infra/mediamtx/mediamtx.yml}"
   fi
-  if [ "${TOKULY_DEV_LIVEKIT:-1}" = "1" ]; then
+  if [ "$callers" = 1 ] && [ "${TOKULY_DEV_LIVEKIT:-1}" = "1" ]; then
+    calls_api livekit
     start livekit "$BIN/livekit-server" --config-body "$(printf 'port: %s\nbind_addresses: ["127.0.0.1"]\nrtc:\n  tcp_port: %s\n  udp_port: %s\n  use_external_ip: false\nroom:\n  auto_create: false\nkeys:\n  %s: %s\nwebhook:\n  api_key: %s\n  urls:\n    - http://127.0.0.1:%s/spaces/livekit/webhook\nlogging:\n  level: info\n' \
       "$P_LIVEKIT" "$P_LIVEKIT_TCP" "$P_LIVEKIT_UDP" "$LIVEKIT_KEY" "$LIVEKIT_SECRET" "$LIVEKIT_KEY" "$P_API")"
   fi
@@ -566,7 +587,7 @@ up() {
     make_tiles
     start tiles "$BIN/pmtiles" serve "$DATA/tiles" --interface 127.0.0.1 --port "$P_TILES" --cors '*' --public-url "http://localhost:$P_WEB/tiles"
   fi
-  if [ "${TOKULY_DEV_EDGE:-0}" = "1" ]; then
+  if [ "$callers" = 1 ] && [ "${TOKULY_DEV_EDGE:-0}" = "1" ]; then
     # The Compose stack's edge, its services moved onto this machine.
     mkdir -p "$DATA/edge"
     XDG_DATA_HOME="$DATA/edge" XDG_CONFIG_HOME="$DATA/edge" TOKULY_SITE_ADDRESS=":$P_EDGE" \
@@ -581,6 +602,10 @@ up() {
   wait_port clickhouse "$P_CLICKHOUSE_HTTP" || true
   wait_port meili "$P_MEILI" || true
   curl -fsS "http://127.0.0.1:$P_CLICKHOUSE_HTTP/" --data-binary "CREATE DATABASE IF NOT EXISTS tokuly" >/dev/null 2>&1 || true
+  if [ "$callers" = 0 ]; then
+    echo "infra.sh: port $P_API is to be the API's, but another program answers there. What calls the API (MediaMTX, LiveKit, the edge) was not started; the rest is up. Give the API another port, here as P_API in $DEV_HOME/ports.env and there as TOKULY_API_LISTEN" >&2
+    return 1
+  fi
   echo "infrastructure is up. Load the matching settings with:  eval \"\$(tools/dev/infra.sh env)\""
 }
 

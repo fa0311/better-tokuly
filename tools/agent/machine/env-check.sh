@@ -91,6 +91,15 @@ if servers_running; then
   done
 else bad "process-compose does not run: keepalive.sh starts it (logs/keepalive-start.log)"; fi
 
+# Where the media servers call the API: one that calls a stranger's port is answered, and nobody hears of it.
+curl -s -m 5 -o /dev/null -D - http://127.0.0.1:58081/healthz | grep -qi '^tokuly-api-version:' && ok "what answers on :58081 is Tokuly's API" \
+  || bad "what answers on :58081 is not Tokuly's API, or nothing does (dev.sh api)"
+for name in mediamtx livekit; do
+  port=$(cat "$TOKULY_DEV_HOME/run/$name.api" 2>/dev/null)
+  [ "$port" = 58081 ] && ok "the shared $name calls the shared API" \
+    || bad "the shared $name calls port ${port:-unknown}, not the shared API's: P_API=58081 in $TOKULY_DEV_HOME/ports.env, then tools/dev/infra.sh restart $name once nobody uses it"
+done
+
 # Browser tests wait for a machine-wide slot and run with bounded workers (a worktree older than the
 # gate has none: rebase it).
 repo=$(cd "$(dirname "$0")/../../.." && pwd)
