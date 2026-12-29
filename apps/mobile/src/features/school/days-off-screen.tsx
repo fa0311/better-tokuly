@@ -1,14 +1,14 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
-import { dayLabel, layoutWeekdays, refreshSchool } from "@tokuly/core/school";
+import { dayLabel, layoutWeekdays, refreshSchool, termToShow } from "@tokuly/core/school";
 import {
   endDateRule,
   SCHOOL_NAME_MAX,
   schoolDateRule,
   schoolLineRule,
 } from "@tokuly/core/school/rules";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -20,13 +20,14 @@ import { IconButton } from "#/components/icon-button";
 import { NotRead, notRead, Page, Section } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
-import { asAccount, NS, timetableClient, useAccountNow, useTerm } from "./data";
+import { asAccount, NS, timetableClient, useAccountNow, useTerm, useTerms } from "./data";
 import { DayInput } from "./day-input";
 
 /**
- * `/school/days-off?termId=`: the days of a term that differ from its weekly rhythm: holidays,
+ * `/school/days-off?termId=` (the current term without it): the days of a term that differ from its weekly rhythm: holidays,
  * class days (with another weekday's timetable, if wanted), and in a term with A/B weeks the days
  * that belong to one of them.
  */
@@ -35,7 +36,9 @@ export function DaysOffScreen() {
   const { t, i18n } = useTranslation(NS);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const detail = useTerm(termId);
+  const terms = useTerms();
+  const asked = termId ?? termToShow(terms.data ?? [])?.id;
+  const detail = useTerm(asked);
   const remove = useMutation({
     mutationFn: (dayOverrideId: string) =>
       asAccount(() => timetableClient().deleteDayOverride({ dayOverrideId })),
@@ -44,6 +47,15 @@ export function DaysOffScreen() {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: NS })),
   });
+  if (!asked) {
+    if (notRead(terms))
+      return <NotRead query={terms} namespace={NS} testID="school-days-off-failed" />;
+    return (
+      <View className="flex-1 bg-bg">
+        <Nothing of="timetable" runs={{ term: () => router.push("/school/term") }} />
+      </View>
+    );
+  }
   if (notRead(detail))
     return <NotRead query={detail} namespace={NS} testID="school-days-off-failed" />;
   const term = detail.data?.term;

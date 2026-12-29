@@ -105,6 +105,7 @@ export {
   termDraftOf,
   termFields,
   termSeason,
+  termToShow,
   toPeriodDrafts,
 } from "./terms";
 export {
