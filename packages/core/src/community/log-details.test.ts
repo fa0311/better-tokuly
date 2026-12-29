@@ -10,7 +10,7 @@ const say = (i18n: typeof ja, details: Record<string, string>) =>
 /** Everything `LogEntry::detail` of `backend/crates/community` writes. */
 const STORED: [Record<string, string>, string, string][] = [
   [
-    { changed: "name,join_questions", name_before: "3-B" },
+    { name_before: "3-B", changed: "name,join_questions" },
     "変えたところ: なまえ・参加するときの質問 / 前のなまえ: 3-B",
     "Changed: Name, Questions for joining / Name before: 3-B",
   ],

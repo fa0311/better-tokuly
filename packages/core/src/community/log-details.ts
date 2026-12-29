@@ -26,6 +26,27 @@ const FACTS: Record<string, string> = {
   "how:deleted": "community:log.detail.planDeleted",
 };
 
+/** The order they are said in; the map they come in has none. */
+const KEYS = [
+  "how",
+  "cause",
+  "reports",
+  "title",
+  "name",
+  "threads",
+  "changed",
+  "name_before",
+  "handle_before",
+  "description_before",
+  "until",
+  "expires_at",
+  "seconds",
+  "muted_words",
+  "muted_words_added",
+  "muted_words_removed",
+  "auto_hide_reports",
+];
+
 const ROLES = ["member", "moderator", "admin", "owner"];
 
 /**
@@ -42,7 +63,9 @@ export function logDetails(
   const pair = (label: string, value: string) => t("community:log.detail.pair", { label, value });
   const role = (name = "") => (ROLES.includes(name) ? t(`common:people.role.${name}`) : undefined);
 
-  const said: (string | undefined)[] = Object.entries(details).map(([key, value]) => {
+  const said: (string | undefined)[] = KEYS.map((key) => {
+    const value = details[key];
+    if (value === undefined) return undefined;
     const fact = FACTS[`${key}:${value}`];
     if (fact) return t(fact);
     switch (key) {
