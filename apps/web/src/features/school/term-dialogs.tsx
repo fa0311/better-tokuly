@@ -43,6 +43,8 @@ import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
+import { Row, Section } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { useAccountToday } from "#/lib/account-time";
@@ -548,34 +550,36 @@ export function DayOverridesDialog({
     >
       <div className="flex flex-col gap-5">
         {overrides.length > 0 && (
-          <ul className="flex flex-col gap-1.5">
-            {overrides.map((override) => (
-              <li
-                key={override.id}
-                className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold">
-                    {override.name || describe(override)}
-                  </span>
-                  <span className="block truncate text-sm text-ink-soft">
-                    {dayLabel(override.startDate, i18n.language)}
-                    {override.endDate !== override.startDate &&
-                      ` 〜 ${dayLabel(override.endDate, i18n.language)}`}
-                    {override.name && ` · ${describe(override)}`}
-                  </span>
-                </span>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("overrides.remove", { name: override.name || describe(override) })}
-                  onClick={() => remove.mutate(override.id)}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <Section>
+            <ul className="divide-y-2 divide-line">
+              {overrides.map((override) => (
+                <li key={override.id}>
+                  <Row
+                    title={override.name || describe(override)}
+                    note={
+                      <>
+                        {dayLabel(override.startDate, i18n.language)}
+                        {override.endDate !== override.startDate &&
+                          ` 〜 ${dayLabel(override.endDate, i18n.language)}`}
+                        {override.name && ` · ${describe(override)}`}
+                      </>
+                    }
+                  >
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t("overrides.remove", {
+                        name: override.name || describe(override),
+                      })}
+                      onClick={() => remove.mutate(override.id)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </Row>
+                </li>
+              ))}
+            </ul>
+          </Section>
         )}
         <form.AppForm>
           <form.Form className="flex flex-col gap-3 rounded-card border-2 border-line p-4">
@@ -781,7 +785,7 @@ export function CopyDialog({
             )}
           </form.AppField>
         )}
-        <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">{t("copy.note")}</p>
+        <Notice>{t("copy.note")}</Notice>
       </FormDialog>
     </form.AppForm>
   );

@@ -1,15 +1,14 @@
 import { clock, friendNow } from "@tokuly/core/school";
 import { router, useLocalSearchParams } from "expo-router";
-import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { UserFace, UserName } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
+import { Row } from "#/components/row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountNow, useFriendTimetables } from "./data";
 import { FreePeriods } from "./free-periods";
 import { SubjectPill } from "./parts";
@@ -44,7 +43,6 @@ export function FriendsScreen() {
 
 function FriendTimetables() {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const timetables = useFriendTimetables();
   const { ms: now, date: today } = useAccountNow(30_000);
   if (notRead(timetables))
@@ -67,18 +65,13 @@ function FriendTimetables() {
       renderItem={({ item }) => {
         const shown = friendNow(item.now, now, today);
         return (
-          <Pressable
+          <Row
+            card
             testID={`school-friend-${item.user?.handle}`}
-            accessibilityRole="button"
-            onPress={() =>
-              router.push({ pathname: "/school/friend", params: { userId: item.user?.id ?? "" } })
-            }
-            className="flex-row items-center gap-3 rounded-card bg-surface p-3"
-            style={sticker(colors, "sm")}
-          >
-            <UserFace link={false} user={item.user} />
-            <View className="flex-1 gap-1">
-              <UserName link={false} user={item.user} />
+            link={{ pathname: "/school/friend", params: { userId: item.user?.id ?? "" } }}
+            leading={<UserFace link={false} user={item.user} />}
+            title={<UserName link={false} user={item.user} />}
+            below={
               <View className="flex-row flex-wrap items-center gap-1.5">
                 {shown.kind === "none" ? (
                   <Text className="text-xs font-bold text-ink-soft">{t("friends.noClassNow")}</Text>
@@ -100,9 +93,8 @@ function FriendTimetables() {
                   </>
                 )}
               </View>
-            </View>
-            <ChevronRight size={20} color={colors["ink-faint"]} />
-          </Pressable>
+            }
+          />
         );
       }}
     />

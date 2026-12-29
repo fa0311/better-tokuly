@@ -22,12 +22,15 @@ import { PenLine } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Block, Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { FormScrollView } from "#/components/reveal";
+import { Row, Section } from "#/components/row";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
@@ -36,7 +39,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { Cheers } from "./cheers";
 import { asAccount, NS, studyClient, useAccountTimeZone } from "./data";
-import { Block, SubjectPill } from "./parts";
+import { SubjectPill } from "./parts";
 import { SubjectChoice } from "./subject-choice";
 
 /** The study log, newest first: a tap edits a session, 「あとから記録」 logs time the timer missed. */
@@ -69,20 +72,21 @@ export function StudyLog() {
       ) : sessions.length === 0 ? (
         <Nothing of="studyLog" runs={{ studyLog: () => setLogging(true) }} />
       ) : (
-        <View testID="study-log" accessibilityLabel={t("log.title")} className="gap-1.5">
+        <Section testID="study-log">
           {sessions.map((session) => {
             const started = toDate(session.startedAt);
             const source = sourceKey(session.source);
             return (
-              <Pressable
+              <Row
                 key={session.id}
                 testID={`log-${session.id}`}
-                accessibilityRole="button"
                 onPress={() => setEditing(session)}
-                className="flex-row items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5 active:bg-surface-3"
-              >
-                <View className="flex-1 gap-0.5">
-                  <View className="flex-row flex-wrap items-center gap-1.5">
+                title={studyTime(session.studiedSeconds, i18n.language)}
+                note={[started && momentLabel(started, i18n.language, zone), session.memo]
+                  .filter(Boolean)
+                  .join(" · ")}
+                below={
+                  <View className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
                     <SubjectPill subject={session.subject} />
                     <Text
                       className={`overflow-hidden rounded-full px-2 py-0.5 text-[11px] font-black text-ink-soft ${source === "manual" ? "border-2 border-dashed border-ink-faint" : "bg-surface-3"}`}
@@ -93,18 +97,11 @@ export function StudyLog() {
                       <Text className="text-xs font-bold text-ink">📣 {session.cheerCount}</Text>
                     )}
                   </View>
-                  <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
-                    {started && momentLabel(started, i18n.language, zone)}
-                    {session.memo ? ` · ${session.memo}` : ""}
-                  </Text>
-                </View>
-                <Text className="font-black text-ink">
-                  {studyTime(session.studiedSeconds, i18n.language)}
-                </Text>
-              </Pressable>
+                }
+              />
             );
           })}
-        </View>
+        </Section>
       )}
       {query.hasNextPage && (
         <Button
@@ -170,10 +167,7 @@ function LogForm({ onDone }: { onDone(): void }) {
 
   return (
     <FormScrollView contentContainerClassName="gap-4 pb-4">
-      <View className="gap-0.5">
-        <Text className="text-xl font-black text-ink">{t("log.addTitle")}</Text>
-        <Text className="text-sm text-ink-soft">{t("log.addLead")}</Text>
-      </View>
+      <Heading lead={t("log.addLead")}>{t("log.addTitle")}</Heading>
       <View className="gap-3">
         <form.AppField name="start">
           {(field) => (
@@ -231,7 +225,7 @@ function LogForm({ onDone }: { onDone(): void }) {
           />
         )}
       </form.AppField>
-      <Note>{t("log.manualNote")}</Note>
+      <Notice>{t("log.manualNote")}</Notice>
       <form.AppForm>
         <form.SubmitButton testID="log-save" block>
           {t("log.addAction")}
@@ -310,13 +304,11 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
 
   return (
     <FormScrollView contentContainerClassName="gap-4 pb-4">
-      <View className="gap-0.5">
-        <Text className="text-xl font-black text-ink">{t("log.editTitle")}</Text>
-        <Text className="text-sm text-ink-soft">
-          {t(`log.source.${sourceKey(session.source)}`)} ·{" "}
-          {studyTime(session.studiedSeconds, i18n.language)}
-        </Text>
-      </View>
+      <Heading
+        lead={`${t(`log.source.${sourceKey(session.source)}`)} · ${studyTime(session.studiedSeconds, i18n.language)}`}
+      >
+        {t("log.editTitle")}
+      </Heading>
       <form.AppField name="subjectId">
         {(field) => (
           <field.Control>
@@ -379,7 +371,7 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
           )}
         </form.AppField>
       </View>
-      <Note>{timed ? t("log.timedNote") : t("log.manualNote")}</Note>
+      <Notice>{timed ? t("log.timedNote") : t("log.manualNote")}</Notice>
       {session.cheerCount > 0 && (
         <View className="gap-2">
           <Text className="px-1 text-sm font-bold text-ink-soft">
@@ -463,11 +455,5 @@ function Chip({ testID, label, onPress }: { testID: string; label: string; onPre
     >
       <Text className="text-base font-bold text-ink">{label}</Text>
     </Pressable>
-  );
-}
-
-function Note({ children }: { children: string }) {
-  return (
-    <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">{children}</Text>
   );
 }

@@ -4,36 +4,7 @@
     "copies": {
       "announcements": ["safeHref"],
       "ask": ["EMPTY_EMOJI", "FOLDERS"],
-      "chat": [
-        "deliver",
-        "fetchConversation",
-        "keep",
-        "MEDIA_FILTER",
-        "MUTE_CHOICES",
-        "noteLive",
-        "storeRequest",
-        "translate",
-        "translationQuery",
-        "useAssistSettings",
-        "useCalled",
-        "useConversation",
-        "useConversationActions",
-        "useCountdown",
-        "useItem",
-        "useMembers",
-        "useOpened",
-        "usePovActions",
-        "usePresent",
-        "useSecretFile",
-        "useSecretPeople",
-        "useTitleOf",
-        "useTyping",
-        "useUnread",
-        "useUnreadOf",
-        "useWaitedFor",
-        "useWho",
-        "withPicture"
-      ],
+      "chat": ["deliver", "keep", "useItem", "useSecretFile", "withPicture"],
       "comments": ["STATUS_FILTERS", "useHeldCount"],
       "community": [
         "CommunityBackground",
@@ -285,6 +256,30 @@
         "VideoStateChips"
       ],
       "wallet": ["ExpiryNote", "SpendingLimitScreen"]
+    }
+  },
+  {
+    "reason": "Hooks that only hand a rule, a query, a store or a clock to React, which packages/core does not know: what they go by is there.",
+    "copies": {
+      "chat": [
+        "useAssistSettings",
+        "useCalled",
+        "useConversation",
+        "useConversationActions",
+        "useCountdown",
+        "useLive",
+        "useMembers",
+        "useOpened",
+        "usePovActions",
+        "usePresent",
+        "useSecretPeople",
+        "useTitleOf",
+        "useTyping",
+        "useUnread",
+        "useUnreadOf",
+        "useWaitedFor",
+        "useWho"
+      ]
     }
   },
   {

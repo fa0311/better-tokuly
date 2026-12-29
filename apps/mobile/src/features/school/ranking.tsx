@@ -6,6 +6,7 @@ import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { RankingList } from "#/components/ranking";
@@ -109,9 +110,7 @@ export function Ranking() {
       >
         {viewing && (
           <View className="gap-3 pb-4">
-            <Text className="text-xl font-black text-ink">
-              {t("heatmap.of", { name: nameOf({ user: viewing }) })}
-            </Text>
+            <Heading>{t("heatmap.of", { name: nameOf({ user: viewing }) })}</Heading>
             <Heatmap userId={viewing.id} />
           </View>
         )}

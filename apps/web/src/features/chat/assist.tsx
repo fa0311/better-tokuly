@@ -1,6 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
-import { agreementPoints, isNotAgreed, REWRITE_TONES } from "@tokuly/core/chat";
+import {
+  agreementPoints,
+  isNotAgreed,
+  REWRITE_TONES,
+  translate,
+  translationQuery,
+} from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { shownName } from "@tokuly/core/hosts";
 import { Languages, Sparkles, X } from "lucide-react";
@@ -86,16 +92,6 @@ function showTranslation(messageId: string, on: boolean): void {
   });
 }
 
-const translationQuery = (message: chat.Message, language: string) => ({
-  queryKey: ["chat", "translation", message.id, language, message.text],
-  staleTime: Number.POSITIVE_INFINITY,
-  retry: false,
-});
-
-const translate =
-  (message: chat.Message, targetLanguage: string) => (agreedRecipient: chat.AssistRecipient) =>
-    assistClient().translateMessage({ messageId: message.id, targetLanguage, agreedRecipient });
-
 /** Shows (or hides again) the translation of a message. */
 export function useToggleTranslation(): (message: chat.Message) => void {
   const queryClient = useQueryClient();
@@ -112,7 +108,7 @@ export function useToggleTranslation(): (message: chat.Message) => void {
         () =>
           queryClient.fetchQuery({
             ...translationQuery(message, i18n.language),
-            queryFn: () => translate(message, i18n.language)(agreed),
+            queryFn: () => translate(assistClient, message, i18n.language)(agreed),
           }),
       ),
     ).catch((error) => {
@@ -144,7 +140,7 @@ export function TranslationBlock({
   const shown = useIsTranslated(message.id);
   const translation = useQuery({
     ...translationQuery(message, i18n.language),
-    queryFn: () => resendAgreed(queryClient, translate(message, i18n.language)),
+    queryFn: () => resendAgreed(queryClient, translate(assistClient, message, i18n.language)),
     enabled: shown,
   });
   const hide = () => showTranslation(message.id, false);
