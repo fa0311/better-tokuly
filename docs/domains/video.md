@@ -17,6 +17,9 @@ that `live` and `shorts` build on.
   schedule or when processing ends. Its status (`DRAFT`, `SCHEDULED`,
   `PUBLISHED`) is separate from the processing state of its upload
   (`PROCESSING`, `READY`, `FAILED`); a deleted upload deletes the video.
+- **Published as soon as its upload is processed**, a video says so at its address to those it is for: `VIDEO_PROCESSING`
+  ("being prepared", the page comes by itself), where a draft, a video with a time of its own and one that is not for
+  them stay `VIDEO_NOT_FOUND`.
 - **A draft shows its uploads to nobody but its owner**, whatever its visibility says (`VideoRow::shown_to`). They pass
   the [gate](media.md#screening) when publication is asked for, at once or for a set time: whoever asks is told, and
   what the check finds before the time comes withholds the video like a published one. Taking a video back to a draft
