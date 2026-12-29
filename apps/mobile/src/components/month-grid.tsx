@@ -70,6 +70,7 @@ export function MonthGrid({
           icon={<ChevronLeft size={20} color={colors.ink} />}
           onPress={() => onMonthChange(addMonths(month, -1))}
         />
+        {/* Drawn by hand: the month, between its two arrows. */}
         <Text
           accessibilityRole="header"
           accessibilityLiveRegion="polite"

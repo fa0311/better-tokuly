@@ -75,6 +75,7 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
       className="absolute inset-0 bg-[#17122b]"
       style={{ zIndex: 50, elevation: 10, paddingTop: insets.top + 8 }}
     >
+      {/* Drawn by hand: the bar over a call. */}
       <View className="flex-row items-center gap-3 px-4">
         <VoiceButton
           testID="call-minimize"

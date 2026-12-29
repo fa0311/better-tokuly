@@ -7,6 +7,7 @@ import { unreadBecause } from "@tokuly/core/query";
 import { rankingDates } from "@tokuly/core/ranking";
 import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
@@ -36,7 +37,7 @@ import {
   useTopFlames,
 } from "./api";
 import { localized } from "./model";
-import { SectionTitle, toastError } from "./parts";
+import { toastError } from "./parts";
 
 /** The flames inbox: compliments the viewer received (never from whom), hints for coins, and this week's ranking among friends. */
 export function FlamesScreen() {
@@ -112,7 +113,9 @@ export function FlamesScreen() {
             </Card>
           )}
 
-          <SectionTitle>{t("flames.ranking")}</SectionTitle>
+          <Heading oneLine className="mt-7 mb-3 px-1">
+            {t("flames.ranking")}
+          </Heading>
           <p className="-mt-2 mb-3 px-1 text-xs text-ink-soft">{t("flames.rankingLead")}</p>
           <RankingList
             label={t("flames.ranking")}
@@ -138,7 +141,9 @@ export function FlamesScreen() {
         </section>
 
         <section className="beside-lg lg:order-1">
-          <SectionTitle className="lg:mt-0">{t("flames.list")}</SectionTitle>
+          <Heading oneLine className="mt-7 mb-3 px-1 lg:mt-0">
+            {t("flames.list")}
+          </Heading>
           {notRead(flames) ? (
             <NotRead
               query={flames}

@@ -16,6 +16,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
@@ -146,12 +147,12 @@ export function usePeoplePicker({
           <NotRead query={pages} compact namespace="friends" />
         ) : (
           <>
-            {everybody && people.length > 0 && <Heading>{t("tabs.friends")}</Heading>}
+            {everybody && people.length > 0 && <PickerHeading>{t("tabs.friends")}</PickerHeading>}
             {people.map(row)}
             <LoadMore query={pages} button />
             {everybody && query !== "" && (
               <>
-                {others.length > 0 && <Heading>{t("picker.others")}</Heading>}
+                {others.length > 0 && <PickerHeading>{t("picker.others")}</PickerHeading>}
                 {others.map(row)}
                 {found.isLoadingError && <NotRead query={found} compact namespace="friends" />}
               </>
@@ -194,11 +195,11 @@ export function PeoplePicker({
   );
 }
 
-function Heading({ children }: { children: string }) {
+function PickerHeading({ children }: { children: string }) {
   return (
-    <Text accessibilityRole="header" className="px-3 pt-2 pb-1 text-sm font-black text-ink-soft">
-      {children}
-    </Text>
+    <View className="px-3 pt-2 pb-1">
+      <Heading level={4}>{children}</Heading>
+    </View>
   );
 }
 
@@ -325,9 +326,7 @@ function SheetPicker({
   const { single, testID } = choice;
   return (
     <View className="max-h-[640px] flex-shrink gap-3 px-3 pt-1">
-      <Text accessibilityRole="header" className="text-xl font-black text-ink">
-        {title}
-      </Text>
+      <Heading level={1}>{title}</Heading>
       {description && <Text className="-mt-2 text-sm text-ink-soft">{description}</Text>}
       <PeoplePicker
         {...choice}

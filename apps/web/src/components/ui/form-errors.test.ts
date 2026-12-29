@@ -52,6 +52,7 @@ const NO_FORM_NOTICES: Record<string, number> = {
   "features/map/safety.tsx": 1,
   "features/map/sos-countdown.tsx": 1,
   "features/news/admin/admin-news-screen.tsx": 1,
+  "features/plans/plan/plan-screen.tsx": 1,
   "features/wallet/admin/payout-queue.tsx": 1,
 };
 

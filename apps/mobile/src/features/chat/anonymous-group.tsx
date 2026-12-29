@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import * as v from "valibot";
 import { ActionSheet } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { ColorSwatches } from "#/components/color-swatches";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
@@ -188,7 +189,7 @@ function PersonaSheet({
     <Sheet visible onClose={onClose} dismissible={!sending} testID="persona-sheet">
       <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
         <View className="gap-1">
-          <Text className="text-lg font-black text-ink">{t("anonymous.editPersona")}</Text>
+          <Heading>{t("anonymous.editPersona")}</Heading>
           <Text className="text-sm text-ink-soft">{t("anonymous.editPersonaLead")}</Text>
         </View>
         <Pressable

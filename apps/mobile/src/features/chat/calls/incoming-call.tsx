@@ -46,6 +46,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
   const caller = call.startedBy;
   const group = conversation && isGroup(conversation);
   return (
+    // Drawn by hand: the card of a call that rings.
     <Urgent
       testID="incoming-call"
       accessibilityRole="alert"

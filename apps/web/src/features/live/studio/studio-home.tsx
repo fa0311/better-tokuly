@@ -6,6 +6,7 @@ import { liveQueries } from "@tokuly/core/live";
 import { BarChart3, Gift, Layers, Scissors, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 import { AUDIENCE_ICONS } from "#/components/audience-icons";
+import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
@@ -136,7 +137,7 @@ function ChannelStreams({ channelId }: { channelId: string }) {
     <>
       {open.length > 0 && (
         <section data-testid="studio-open-streams">
-          <h2 className="mb-1 text-lg font-black">{t("studio.open")}</h2>
+          <Heading className="mb-1">{t("studio.open")}</Heading>
           <ul className="flex flex-col">
             {open.map((stream) => (
               <StudioStreamRow key={stream.id} stream={stream} />
@@ -146,7 +147,7 @@ function ChannelStreams({ channelId }: { channelId: string }) {
       )}
       {past.length > 0 && (
         <section className="mt-5">
-          <h2 className="mb-1 text-lg font-black">{t("studio.past")}</h2>
+          <Heading className="mb-1">{t("studio.past")}</Heading>
           <ul className="flex flex-col">
             {past.map((stream) => (
               <StudioStreamRow key={stream.id} stream={stream} />
@@ -206,10 +207,9 @@ export function LiveStudioHome() {
           <ChannelStreams key={channelId} channelId={channelId} />
           {me?.user && (
             <section className="mt-6">
-              <h2 className="mb-2 flex items-center gap-2 text-lg font-black">
-                <Scissors className="size-5" />
+              <Heading icon={<Scissors />} className="mb-2">
                 {t("clip.mine")}
-              </h2>
+              </Heading>
               <ClipGrid kind="creator" id={me.user.id} mine />
             </section>
           )}

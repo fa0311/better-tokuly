@@ -541,6 +541,7 @@ function FileChip({ file }: { file: OutgoingFile }) {
     );
   }
   return (
+    // Drawn by hand: the tile of a file that goes with the message.
     <span className="flex h-16 w-40 items-center gap-2 rounded-2xl border-2 border-line bg-surface-2 px-2.5">
       <FileText className="size-6 shrink-0 text-ink-soft" />
       <span className="min-w-0 flex-1">

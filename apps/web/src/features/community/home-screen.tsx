@@ -5,7 +5,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
-import { Facts, Rules } from "./about";
+import { CommunityFacts, Rules } from "./about";
 import { NS, useAnnouncements } from "./api";
 import { Boards } from "./boards";
 import { useMakeHere } from "./community-actions";
@@ -44,7 +44,7 @@ export function HomeScreen({
         tab !== "about" && (
           <>
             <Rules community={c} />
-            <Facts community={c} />
+            <CommunityFacts community={c} />
           </>
         )
       }
@@ -62,7 +62,7 @@ export function HomeScreen({
       {tab === "about" && (
         <div className="flex flex-col gap-4">
           <Rules community={c} />
-          <Facts community={c} />
+          <CommunityFacts community={c} />
         </div>
       )}
     </CommunityProfile>

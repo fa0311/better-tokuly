@@ -5,11 +5,12 @@ import { formatDate } from "@tokuly/core/format";
 import { nextCursor } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { BadgeCheck } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChoiceChips } from "#/components/choice-chips";
+import { StatTile, StatTiles } from "#/components/facts";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
@@ -95,32 +96,20 @@ function Figures() {
   const limits = useSubmitterProfile().data;
   if (!limits) return null;
   return (
-    <View className="flex-row gap-2">
-      <Figure label={t("submissions.inCatalog")}>
-        <Text className="text-2xl font-black text-ink">{limits.approvedCount}</Text>
-      </Figure>
+    <StatTiles>
+      <StatTile label={t("submissions.inCatalog")} value={limits.approvedCount} />
       {limits.trusted ? (
-        <Figure label={t("submissions.trusted")}>
-          <BadgeCheck size={28} color={colors.success} />
-        </Figure>
+        <StatTile
+          label={t("submissions.trusted")}
+          value={<BadgeCheck size={28} color={colors.success} />}
+        />
       ) : (
-        <Figure label={t("submissions.waiting")}>
-          <Text className="text-2xl font-black text-ink">
-            {limits.pendingCount}
-            <Text className="text-sm text-ink-soft"> / {limits.maxPending}</Text>
-          </Text>
-        </Figure>
+        <StatTile
+          label={t("submissions.waiting")}
+          value={`${limits.pendingCount} / ${limits.maxPending}`}
+        />
       )}
-    </View>
-  );
-}
-
-function Figure({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <View accessible className="flex-1 items-center justify-end rounded-2xl bg-surface px-3 py-3">
-      {children}
-      <Text className="text-center text-xs font-bold text-ink-soft">{label}</Text>
-    </View>
+    </StatTiles>
   );
 }
 

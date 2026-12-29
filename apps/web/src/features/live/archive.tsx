@@ -4,6 +4,7 @@ import { live } from "@tokuly/api";
 import { addChatMessages, liveQueries } from "@tokuly/core/live";
 import { Film, Hourglass, Scissors, TriangleAlert } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { EmptyState } from "#/components/ui/page";
 import { type PlayerHandle, playbackAgain, VideoPlayer } from "#/features/video";
 import { cn } from "#/lib/cn";
@@ -85,7 +86,7 @@ export function ChatReplay({
       data-testid="chat-replay"
     >
       <header className="flex h-12 shrink-0 items-center border-b-2 border-line px-4">
-        <h2 className="font-black">{t("replay.title")}</h2>
+        <Heading level={3}>{t("replay.title")}</Heading>
       </header>
       <ChatList
         className="flex-1"

@@ -4,6 +4,7 @@ import { live } from "@tokuly/api";
 import { type ClipsOf, liveQueries } from "@tokuly/core/live";
 import { Loader, Scissors, TriangleAlert } from "lucide-react";
 import { useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -88,10 +89,9 @@ export function ClipStrip({
   if (clips.length === 0) return null;
   return (
     <section className={className}>
-      <h3 className="flex items-center gap-1.5 text-sm font-black text-ink-soft">
-        <Scissors className="size-4" />
+      <Heading level={4} icon={<Scissors />}>
         {t("clip.listTitle")}
-      </h3>
+      </Heading>
       <div className="scrollbar-none -mx-1 mt-2 flex gap-3 overflow-x-auto px-1 pb-1">
         {clips.map((clip) => (
           <ClipCard key={clip.id} clip={clip} className="w-44 shrink-0" />

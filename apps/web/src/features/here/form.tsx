@@ -24,7 +24,7 @@ import {
   leftToMake,
   makeHere,
   notePlaceAt,
-  shortestOf,
+  textMaxOf,
   tooLongFor,
   withKind,
 } from "@tokuly/core/here";
@@ -366,7 +366,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
           : one
             ? t("map:drops.form.submit")
             : t("here.submit");
-  const shortest = shortestOf(left.length > 0 ? left : offered);
+  const textMax = textMaxOf(kinds, outcome, offered);
 
   return (
     <Dialog
@@ -437,7 +437,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
           />
           <FieldMessage
             id={textMessage}
-            hint={shortest && t("here.textMax", { count: HERE_TEXT_MAX[shortest] })}
+            hint={textMax ? t("here.textMax", { count: textMax }) : undefined}
             error={long && t(`here.tooLong.${long}`, { count: HERE_TEXT_MAX[long] })}
           />
         </div>

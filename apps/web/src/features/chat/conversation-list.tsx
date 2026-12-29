@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type chat, toMillis } from "@tokuly/api";
 import {
   isGroup,
@@ -12,25 +11,17 @@ import {
   whoIn,
 } from "@tokuly/core/chat";
 import { HEADER_MENUS } from "@tokuly/core/navigation";
-import {
-  ArrowUpToLine,
-  AtSign,
-  BellOff,
-  Check,
-  Lock,
-  MoreHorizontal,
-  PhoneCall,
-  SquarePen,
-} from "lucide-react";
+import { ArrowUpToLine, AtSign, BellOff, Check, Lock, PhoneCall, SquarePen } from "lucide-react";
 import { useState } from "react";
 import { UserName } from "#/components/identity";
 import { NavIcon } from "#/components/nav-icon";
 import { CountBadge } from "#/components/ui/badge";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
-import { ContextActions, Menu } from "#/components/ui/menu";
+import { ContextActions } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, FillPage, HeaderButton, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Scroller } from "#/components/ui/scroller";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
@@ -228,111 +219,95 @@ function ConversationRow({
         : previewText(conversation.lastMessage, { myId, who }, group, link);
 
   return (
-    <div className="group relative">
+    <div>
       <ContextActions title={title} actions={menu}>
-        <Link
-          to="/chat/$conversationId"
-          params={{ conversationId: conversation.id }}
-          aria-current={active ? "page" : undefined}
-          data-testid="conversation-row"
-          className={cn(
-            "flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-surface-2",
-            active && "bg-brand-soft hover:bg-brand-soft",
-          )}
-        >
-          <ConversationAvatar conversation={conversation} myId={myId} />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5">
-              {group ? (
-                <span className="truncate font-black">{title}</span>
-              ) : (
-                <UserName user={peerOf(conversation, myId)} link={false} className="font-black" />
-              )}
-              {group && (
-                <span className="shrink-0 text-xs font-bold text-ink-faint">
-                  {conversation.memberCount}
-                </span>
-              )}
-              <AnonymousMark conversation={conversation} />
-              {isSecret(conversation) && (
-                <Lock className="size-3.5 shrink-0 text-ink-faint" aria-label={t("secret.badge")} />
-              )}
-              {muted && (
-                <BellOff
-                  className="size-3.5 shrink-0 text-ink-faint"
-                  aria-label={t("list.muted")}
-                />
-              )}
-              {viewer?.pinned && (
-                <ArrowUpToLine
-                  className="size-3.5 shrink-0 text-ink-faint"
-                  aria-label={t("list.pinned")}
-                />
-              )}
-              <span className="ml-auto shrink-0 pl-2 text-xs font-bold text-ink-faint md:group-hover:invisible">
-                {listTime(toMillis(conversation.lastActivityAt))}
-              </span>
-            </span>
-            <span className="mt-0.5 flex items-center gap-1.5">
-              <span
-                className={cn(
-                  "min-w-0 flex-1 truncate text-sm",
-                  conversation.activeCallId
-                    ? "font-bold text-success"
-                    : typing.length > 0
-                      ? "font-bold text-brand"
-                      : isUnread(unread)
-                        ? "font-bold text-ink"
-                        : "text-ink-soft",
+        <div>
+          <Row
+            link={{ to: "/chat/$conversationId", params: { conversationId: conversation.id } }}
+            selected={active}
+            leads={false}
+            data-testid="conversation-row"
+            leading={<ConversationAvatar conversation={conversation} myId={myId} />}
+            name={title}
+            menu={menu}
+            title={group ? title : <UserName user={peerOf(conversation, myId)} link={false} />}
+            badges={
+              <>
+                {group && (
+                  <span className="shrink-0 text-xs font-bold text-ink-faint">
+                    {conversation.memberCount}
+                  </span>
                 )}
-              >
-                {preview || " "}
+                <AnonymousMark conversation={conversation} />
+                {isSecret(conversation) && (
+                  <Lock
+                    className="size-3.5 shrink-0 text-ink-faint"
+                    aria-label={t("secret.badge")}
+                  />
+                )}
+                {muted && (
+                  <BellOff
+                    className="size-3.5 shrink-0 text-ink-faint"
+                    aria-label={t("list.muted")}
+                  />
+                )}
+                {viewer?.pinned && (
+                  <ArrowUpToLine
+                    className="size-3.5 shrink-0 text-ink-faint"
+                    aria-label={t("list.pinned")}
+                  />
+                )}
+                <span className="ml-auto shrink-0 pl-2 text-xs font-bold text-ink-faint">
+                  {listTime(toMillis(conversation.lastActivityAt))}
+                </span>
+              </>
+            }
+            below={
+              <span className="mt-0.5 flex items-center gap-1.5">
+                <span
+                  className={cn(
+                    "min-w-0 flex-1 truncate text-sm",
+                    conversation.activeCallId
+                      ? "font-bold text-success"
+                      : typing.length > 0
+                        ? "font-bold text-brand"
+                        : isUnread(unread)
+                          ? "font-bold text-ink"
+                          : "text-ink-soft",
+                  )}
+                >
+                  {preview || " "}
+                </span>
+                {unread.mentions > 0 && (
+                  <span
+                    className="grid size-5 shrink-0 place-items-center rounded-full bg-brand text-on-brand"
+                    role="img"
+                    aria-label={t("list.mentioned")}
+                  >
+                    <AtSign className="size-3" />
+                  </span>
+                )}
+                <CountBadge
+                  count={unread.count}
+                  className={cn("shrink-0 border-0", muted && "bg-ink-faint")}
+                />
+                {/* Marked by the viewer with nothing new in it: a dot, in the place of the count. */}
+                {unread.marked && unread.count === 0 && (
+                  <span
+                    className="grid size-5 shrink-0 place-items-center"
+                    role="img"
+                    aria-label={t("list.markedUnread")}
+                  >
+                    <span
+                      className={cn("size-2.5 rounded-full bg-pink", muted && "bg-ink-faint")}
+                    />
+                  </span>
+                )}
               </span>
-              {unread.mentions > 0 && (
-                <span
-                  className="grid size-5 shrink-0 place-items-center rounded-full bg-brand text-on-brand"
-                  role="img"
-                  aria-label={t("list.mentioned")}
-                >
-                  <AtSign className="size-3" />
-                </span>
-              )}
-              <CountBadge
-                count={unread.count}
-                className={cn("shrink-0 border-0", muted && "bg-ink-faint")}
-              />
-              {/* Marked by the viewer with nothing new in it: a dot, in the place of the count. */}
-              {unread.marked && unread.count === 0 && (
-                <span
-                  className="grid size-5 shrink-0 place-items-center"
-                  role="img"
-                  aria-label={t("list.markedUnread")}
-                >
-                  <span className={cn("size-2.5 rounded-full bg-pink", muted && "bg-ink-faint")} />
-                </span>
-              )}
-            </span>
-          </span>
-        </Link>
-      </ContextActions>
-      {menu.length > 0 && (
-        // Hidden but laid out, and kept while its menu is open: the menu is placed at its button.
-        <div className="absolute top-1.5 right-2 hidden md:invisible md:block md:group-focus-within:visible md:group-hover:visible md:has-[[data-popup-open]]:visible">
-          <Menu
-            title={title}
-            actions={menu}
-            trigger={
-              <button
-                type="button"
-                aria-label={t("menu.more", { name: title })}
-                className="grid size-7 place-items-center rounded-full bg-surface text-ink-soft shadow-pop-sm hover:text-ink"
-              >
-                <MoreHorizontal className="size-4" />
-              </button>
             }
           />
         </div>
-      )}
+      </ContextActions>
       {request && (
         <div className="flex gap-2 px-3 pb-2 pl-[4.25rem]">
           <Button

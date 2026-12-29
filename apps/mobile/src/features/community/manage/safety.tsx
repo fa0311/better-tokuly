@@ -16,12 +16,13 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead, Section, Skeleton } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS, useChannels, useSafetySettings } from "../data";
-import { Notice, useDurationLabel } from "../parts";
+import { useDurationLabel } from "../parts";
 import { useStaffWrite } from "./write";
 
 type Change = { add: string } | { remove: string } | { autoHideReports: number };

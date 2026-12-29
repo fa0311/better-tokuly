@@ -8,6 +8,7 @@ import { CalendarPlus, MapPin, MessageCircle } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
@@ -73,9 +74,7 @@ export function FreeFriendSheet({
         <View className="flex-row items-center gap-3">
           <UserFace user={user} size="lg" link={false} />
           <View className="min-w-0 flex-1">
-            <Text accessibilityRole="header" className="text-lg font-black text-ink">
-              {t("free.friend.title", { name })}
-            </Text>
+            <Heading>{t("free.friend.title", { name })}</Heading>
             <Text className="font-bold text-ink">{freeWhen(i18n, status, zone, now)}</Text>
             <Text className="text-sm font-bold text-ink-soft">
               ⏳ {freeExpiry(i18n, status, now)}

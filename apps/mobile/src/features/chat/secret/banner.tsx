@@ -38,6 +38,7 @@ export function SecretBanner({
             ? t("secret.failed")
             : undefined;
   return (
+    // Drawn by hand: the bar that says a talk is secret.
     <View
       testID="secret-banner"
       className="flex-row items-center gap-2.5 border-b border-line bg-surface-2 px-4 py-2"

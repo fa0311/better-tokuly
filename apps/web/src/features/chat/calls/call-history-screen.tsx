@@ -1,5 +1,4 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { chat, toMillis } from "@tokuly/api";
 import { missedBy } from "@tokuly/core/chat";
 import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react";
@@ -10,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, PageBody, PageHeader, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Scroller } from "#/components/ui/scroller";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -123,27 +123,22 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
           : t("call.summary.declined");
 
   return (
-    <div
-      className="flex items-center gap-3 rounded-2xl px-3 py-2.5 hover:bg-surface-2"
+    <Row
+      link={{ to: "/chat/$conversationId", params: { conversationId: call.conversationId } }}
       data-testid="call-row"
-    >
-      <Link
-        to="/chat/$conversationId"
-        params={{ conversationId: call.conversationId }}
-        className="flex min-w-0 flex-1 items-center gap-3"
-      >
-        <Avatar user={face} outlined />
-        <span className="min-w-0 flex-1">
-          <span className={cn("block truncate font-black", missed && "text-danger")}>{name}</span>
-          <span className="flex items-center gap-1.5 text-sm text-ink-soft">
-            <Icon className={cn("size-4 shrink-0", missed && "text-danger")} />
-            {call.video && <Video className="size-4 shrink-0" />}
-            <span className="truncate">
-              {outcome} · {dateTime(toMillis(call.startedAt))}
-            </span>
+      leading={<Avatar user={face} outlined />}
+      name={name}
+      title={<span className={cn(missed && "text-danger")}>{name}</span>}
+      below={
+        <span className="flex items-center gap-1.5 text-sm text-ink-soft">
+          <Icon className={cn("size-4 shrink-0", missed && "text-danger")} />
+          {call.video && <Video className="size-4 shrink-0" />}
+          <span className="truncate">
+            {outcome} · {dateTime(toMillis(call.startedAt))}
           </span>
         </span>
-      </Link>
+      }
+    >
       {live ? (
         <Button size="sm" variant="lime" onClick={() => void joinCall(queryClient, call)}>
           {t("call.join")}
@@ -159,6 +154,6 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
           {call.video ? <Video className="size-5" /> : <Phone className="size-5" />}
         </CallAgain>
       )}
-    </div>
+    </Row>
   );
 }

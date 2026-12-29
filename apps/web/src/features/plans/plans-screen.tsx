@@ -68,6 +68,7 @@ export function PlansScreen({
         <ul className="mt-4 flex flex-col gap-2">
           {todays.map((countdown) => (
             <li key={countdown.id}>
+              {/* Drawn by hand: the day itself, in its colour. */}
               <Link
                 to="/plans/countdowns/$countdownId"
                 params={{ countdownId: countdown.id }}

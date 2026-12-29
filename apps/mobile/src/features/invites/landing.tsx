@@ -4,6 +4,7 @@ import { Link } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
@@ -117,13 +118,9 @@ function InviteCard({
             </Text>
           </View>
         )}
-        <Text
-          accessibilityRole="header"
-          testID="invitation-name"
-          className="text-center text-2xl font-black text-ink"
-        >
+        <Heading level={1} centered testID="invitation-name">
           {emoji(name, 26)}
-        </Text>
+        </Heading>
         <Text testID="invitation-facts" className="text-center text-sm font-bold text-ink-soft">
           {facts.join(" · ")}
         </Text>

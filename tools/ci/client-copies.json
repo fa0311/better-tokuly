@@ -107,7 +107,10 @@
       "chat": [
         "AiMessageConsentSwitch",
         "AnonymousGroupSettings",
+        "BotOffBanner",
+        "CallRow",
         "ConversationDialogs",
+        "DeviceRow",
         "DisappearingMark",
         "GroupInviteScreen",
         "GroupSettings",
@@ -118,7 +121,13 @@
       ],
       "comments": ["AddWords"],
       "community": ["InvitesSection", "ThreadPoll"],
-      "components": ["AdultsOnlySwitch", "HashtagLink", "RankingPicker", "SpanPicker"],
+      "components": [
+        "AdultsOnlySwitch",
+        "ConfirmDialog",
+        "HashtagLink",
+        "RankingPicker",
+        "SpanPicker"
+      ],
       "create": ["CreateHost", "Nothing"],
       "decisions": ["SentAppeal"],
       "engagement": ["CollectionDialog", "ShareAction", "TextLinkCard"],
@@ -133,6 +142,7 @@
         "ClipEditorScreen",
         "Countdown",
         "ICONS",
+        "Health",
         "NoChannel",
         "RaidBanner",
         "ReceivedTab",

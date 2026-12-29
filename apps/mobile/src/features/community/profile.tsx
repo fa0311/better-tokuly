@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { useHeld } from "#/components/held";
 import { useTheme } from "#/lib/theme";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
@@ -28,13 +29,9 @@ function ProfileCommunities({ profile, user }: ProfileSectionProps) {
   return (
     <View testID="profile-communities">
       <View className="min-h-11 flex-row items-center justify-between gap-3">
-        <Text
-          accessibilityRole="header"
-          numberOfLines={1}
-          className="shrink text-sm font-black text-ink-soft"
-        >
+        <Heading level={4} oneLine inLine="shrinks">
           {t("profile.title")}
-        </Text>
+        </Heading>
         <Pressable
           testID="profile-communities-all"
           accessibilityRole="link"

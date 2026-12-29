@@ -43,6 +43,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
       className="pointer-events-none fixed inset-x-0 top-0 z-[80] flex justify-center px-3 pt-safe"
       data-testid="incoming-call"
     >
+      {/* Drawn by hand: the card of a call that rings. */}
       <div
         ref={urgent}
         className="sticker-lg pointer-events-auto flex w-full max-w-sm animate-slide-up items-center gap-3 rounded-[2rem] bg-surface p-3 text-ink"

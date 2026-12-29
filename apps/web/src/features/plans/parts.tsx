@@ -1,29 +1,11 @@
 import { type common, plans } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { rsvpKey } from "@tokuly/core/plans";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
-
-/** A heading inside a page of this area, with an optional control on the right. */
-export function SectionTitle({
-  children,
-  action,
-  className,
-}: {
-  children: ReactNode;
-  action?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("mb-2 flex min-h-9 items-center gap-2 px-1", className)}>
-      <h2 className="min-w-0 flex-1 truncate text-base font-black">{children}</h2>
-      {action}
-    </div>
-  );
-}
 
 /** A few faces overlapping, and how many more there are. */
 export function AvatarStack({

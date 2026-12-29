@@ -17,10 +17,11 @@ import {
   toggleKind,
 } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
-import { CalendarPlus, ChevronRight, Download, Hourglass } from "lucide-react";
+import { CalendarPlus, Download, Hourglass } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FilterChip } from "#/components/ui/choice-chips";
@@ -28,6 +29,7 @@ import { Held } from "#/components/ui/held";
 import { MonthGrid } from "#/components/ui/month-grid";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { useOpenTargetPath } from "#/features/notifications";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -188,14 +190,14 @@ export function CalendarScreen({
 
         <section aria-label={formatDay(day, i18n.language)} data-testid="calendar-day">
           <div className="mb-2 flex items-center gap-2 px-1">
-            <h2 className="min-w-0 flex-1 truncate text-lg font-black">
+            <Heading oneLine className="flex-1">
               {formatDay(day, i18n.language)}
               {day === today && (
                 <span className="ml-2 rounded-full bg-lime px-2 py-0.5 text-xs text-[#17122b]">
                   {t("plan.today")}
                 </span>
               )}
-            </h2>
+            </Heading>
           </div>
           {notRead(calendar) ? (
             <NotRead
@@ -218,23 +220,21 @@ export function CalendarScreen({
                 const label = entry.title ? localized(entry.label, i18n.language) : "";
                 return (
                   <li key={`${entry.kind}-${entry.refId}-${index}`}>
-                    <button
-                      type="button"
-                      disabled={!entry.path}
-                      onClick={() => openPath(entry.path)}
-                      className="pressable sticker flex w-full items-center gap-3 rounded-card bg-surface p-3 text-left"
+                    <Row
+                      card
+                      onClick={entry.path ? () => openPath(entry.path) : undefined}
+                      leads={Boolean(entry.path)}
                       data-testid="calendar-entry"
-                    >
-                      <span
-                        className="grid size-12 shrink-0 place-items-center rounded-2xl bg-surface-2 text-2xl"
-                        aria-hidden
-                      >
-                        {entry.emoji || kindOf(entry).emoji}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-black">
-                          {entryTitle(entry, i18n.language)}
+                      leading={
+                        <span
+                          className="grid size-12 shrink-0 place-items-center rounded-2xl bg-surface-2 text-2xl"
+                          aria-hidden
+                        >
+                          {entry.emoji || kindOf(entry).emoji}
                         </span>
+                      }
+                      title={entryTitle(entry, i18n.language)}
+                      below={
                         <span className="flex flex-wrap items-center gap-x-2 text-sm font-bold text-ink-soft">
                           <span className="flex items-center gap-1">
                             <span
@@ -251,16 +251,19 @@ export function CalendarScreen({
                           )}
                           {!start && !until && <span>{t("calendar.allDay")}</span>}
                         </span>
-                      </span>
-                      {entry.kind === plans.CalendarEntryKind.PLAN &&
-                        entry.rsvp !== plans.Rsvp.UNSPECIFIED && (
-                          <RsvpChip rsvp={entry.rsvp} className="shrink-0" />
-                        )}
-                      {entry.user && entry.kind !== plans.CalendarEntryKind.PLAN && (
-                        <Avatar user={entry.user} size="sm" />
-                      )}
-                      {entry.path && <ChevronRight className="size-4 shrink-0 text-ink-faint" />}
-                    </button>
+                      }
+                      trailing={
+                        <>
+                          {entry.kind === plans.CalendarEntryKind.PLAN &&
+                            entry.rsvp !== plans.Rsvp.UNSPECIFIED && (
+                              <RsvpChip rsvp={entry.rsvp} className="shrink-0" />
+                            )}
+                          {entry.user && entry.kind !== plans.CalendarEntryKind.PLAN && (
+                            <Avatar user={entry.user} size="sm" />
+                          )}
+                        </>
+                      }
+                    />
                   </li>
                 );
               })}

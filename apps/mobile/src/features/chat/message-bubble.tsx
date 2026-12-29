@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import {
+  besideOf,
   isAnswer,
   isBeingWritten,
   isBubble,
@@ -26,7 +27,7 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName } from "#/components/identity";
 import { type LineMenuContent, MessageLine } from "#/components/message";
@@ -231,6 +232,105 @@ function AnswerGrowing({ message, mayStop }: { message: chat.Message; mayStop: b
   );
 }
 
+function Pinned() {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={t("message.pinned")}>
+      <Pin size={12} color={colors["ink-faint"]} />
+    </View>
+  );
+}
+
+const SAID = "text-[11px] leading-[14px] font-bold";
+
+/**
+ * Beside a bubble, as on the web: that it was read and edited, and the time of a run at its last. On
+ * its way it says how far it is, in the room of the time it will have.
+ */
+function Meta({
+  message,
+  pending,
+  own,
+  group,
+  last,
+  readers,
+  onShowReaders,
+}: {
+  message: chat.Message;
+  pending?: PendingState;
+  own: boolean;
+  group: boolean;
+  last: boolean;
+  readers: number;
+  onShowReaders?(): void;
+}) {
+  const { t } = useTranslation("chat");
+  const { t: tm } = useTranslation("mobile");
+  const { colors } = useTheme();
+  if (pending) {
+    // What failed or waits says so under the bubble, with what can be done.
+    if (pending.status !== "sending") return null;
+    const uploading = pending.progress !== undefined && pending.progress < 1;
+    const percent = Math.round((pending.progress ?? 0) * 100);
+    return (
+      <View
+        testID="message-on-its-way"
+        accessible
+        accessibilityLabel={uploading ? tm("chat.uploading", { percent }) : tm("chat.sending")}
+        className="h-4 min-w-8 items-center justify-center"
+      >
+        {uploading ? (
+          <Text className={`${SAID} text-ink-faint`}>{percent}%</Text>
+        ) : (
+          <ActivityIndicator size={12} color={colors["ink-faint"]} />
+        )}
+      </View>
+    );
+  }
+  const beside = besideOf(message, { own, last, readers });
+  if (!Object.values(beside).some(Boolean)) return null;
+  const read = group ? t("message.readCount", { count: Math.max(readers, 1) }) : t("message.read");
+  return (
+    <View className={`shrink pb-0.5 ${own ? "items-end" : "items-start"}`}>
+      {beside.pinned && <Pinned />}
+      {beside.read === "room" ? (
+        <Text
+          numberOfLines={1}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          className={`${SAID} opacity-0`}
+        >
+          {read}
+        </Text>
+      ) : (
+        beside.read && (
+          <Text
+            testID="read-mark"
+            numberOfLines={1}
+            accessibilityRole={onShowReaders && "button"}
+            onPress={onShowReaders}
+            suppressHighlighting
+            className={`${SAID} text-brand`}
+          >
+            {read}
+          </Text>
+        )
+      )}
+      {beside.edited && (
+        <Text numberOfLines={1} className={`${SAID} text-ink-faint`}>
+          {t("message.edited")}
+        </Text>
+      )}
+      {beside.time && (
+        <Text numberOfLines={1} className={`${SAID} text-ink-faint`}>
+          {clock(toMillis(message.createdAt))}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 /** The message a reply answers, above it. */
 function ReplyQuote({
   reply,
@@ -272,8 +372,8 @@ function ReplyQuote({
 /**
  * One message as a bubble (or a centred notice for system messages): the
  * sender's face and name at the start of a run, a quoted reply, the text and
- * photos, reactions, and under the last of a run the time, "edited" and
- * the read mark of the viewer's own messages.
+ * photos, reactions, and beside it that it was read, edited or pinned, with the time of a run at
+ * its last (`Meta`).
  */
 export function MessageBubble({
   message,
@@ -282,7 +382,8 @@ export function MessageBubble({
   first,
   last,
   group,
-  readLabel,
+  readers,
+  onShowReaders,
   pending,
   canCall = false,
   canCallAgain = false,
@@ -302,8 +403,10 @@ export function MessageBubble({
   first: boolean;
   last: boolean;
   group: boolean;
-  /** "既読" / "既読 3" for the viewer's own message, when someone read it. */
-  readLabel?: string;
+  /** How many others read the viewer's own message. */
+  readers: number;
+  /** A tap on how many: who they are. */
+  onShowReaders?(): void;
   pending?: PendingState;
   /** The calls of this conversation may be joined. */
   canCall?: boolean;
@@ -325,7 +428,6 @@ export function MessageBubble({
   below?: ReactNode;
 }) {
   const { t } = useTranslation("chat");
-  const { t: tm } = useTranslation("mobile");
   const { colors } = useTheme();
   const who = useWho(message.conversationId);
   const reader = { myId, who };
@@ -381,6 +483,16 @@ export function MessageBubble({
     !povGone &&
     !opensOnce &&
     message.attachments.length === 0;
+  // An empty place under the bubble would still take the gap above it.
+  const says =
+    message.aiMessagesLeftOut ||
+    message.botRemembered ||
+    message.botForgot ||
+    below !== undefined ||
+    message.reactions.length > 0 ||
+    pending?.status === "failed" ||
+    pending?.status === "waiting" ||
+    isAnswer(message);
   return (
     <MessageLine
       look="bubble"
@@ -410,104 +522,101 @@ export function MessageBubble({
       bubble={`gap-1.5 rounded-3xl ${stamp || poll || photosAlone ? "" : `px-3.5 py-2 ${mine ? "bg-brand" : "bg-surface"}`} ${
         pending && pending.status !== "failed" ? "opacity-60" : ""
       }`}
-      under={
-        <>
-          {message.aiMessagesLeftOut && (
-            <Text testID="bot-left-out" className="px-1 text-xs text-ink-soft">
-              {t("bot.leftOut")}
-            </Text>
-          )}
-          {(message.botRemembered || message.botForgot) && (
-            <Text testID="bot-memory-line" className="px-1 text-xs text-ink-soft">
-              {t(message.botRemembered ? "bot.memory.remembered" : "bot.memory.forgot")}
-              {" · "}
-              <Text
-                accessibilityRole="link"
-                className="font-bold text-brand"
-                onPress={() => router.push("/settings/chat-ai-memory")}
-              >
-                {t("bot.memory.see")}
+      beside={
+        !isAnswer(message) && (
+          <Meta
+            message={message}
+            pending={pending}
+            own={mine}
+            group={group}
+            last={last}
+            readers={readers}
+            onShowReaders={onShowReaders}
+          />
+        )
+      }
+      foot={
+        says && (
+          <>
+            {message.aiMessagesLeftOut && (
+              <Text testID="bot-left-out" className="px-1 text-xs text-ink-soft">
+                {t("bot.leftOut")}
               </Text>
-            </Text>
-          )}
-          {below}
-          {message.reactions.length > 0 && (
-            <View className="flex-row flex-wrap gap-1">
-              {message.reactions.map((reaction) => (
-                <Pressable
-                  key={reaction.emoji}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("message.reactionCount", {
-                    emoji: reaction.emoji,
-                    count: reaction.count,
-                  })}
-                  accessibilityState={{ selected: reaction.reactedByMe }}
-                  onPress={() => onReact(reaction.emoji)}
-                  onLongPress={onShowReactions}
-                  delayLongPress={300}
-                  className={`flex-row items-center gap-1 rounded-full border px-2 py-0.5 ${
-                    reaction.reactedByMe ? "border-brand bg-brand-soft" : "border-line bg-surface"
-                  }`}
+            )}
+            {(message.botRemembered || message.botForgot) && (
+              <Text testID="bot-memory-line" className="px-1 text-xs text-ink-soft">
+                {t(message.botRemembered ? "bot.memory.remembered" : "bot.memory.forgot")}
+                {" · "}
+                <Text
+                  accessibilityRole="link"
+                  className="font-bold text-brand"
+                  onPress={() => router.push("/settings/chat-ai-memory")}
                 >
-                  <Text className="text-sm">{reaction.emoji}</Text>
-                  <Text className="text-xs font-black text-ink">{reaction.count}</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-          {pending?.status === "failed" ? (
-            <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-retry">
-              <Text className="px-1 text-xs font-black text-danger">
-                {t("message.failed")} · {t("message.retry")}
+                  {t("bot.memory.see")}
+                </Text>
               </Text>
-            </Pressable>
-          ) : pending?.status === "waiting" ? (
-            <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-waiting">
-              <Text className="px-1 text-xs font-black text-ink-soft">
-                {t("message.waiting")} · {t("message.discard")}
-              </Text>
-            </Pressable>
-          ) : pending ? (
-            <Text className="px-1 text-xs font-bold text-ink-faint">
-              {pending.progress !== undefined && pending.progress < 1
-                ? tm("chat.uploading", { percent: Math.round(pending.progress * 100) })
-                : tm("chat.sending")}
-            </Text>
-          ) : (
-            (last || isAnswer(message) || message.pinned) && (
-              <View className="flex-row items-center gap-1 px-1">
-                {message.pinned && (
-                  <View
-                    accessible
-                    accessibilityRole="image"
-                    accessibilityLabel={t("message.pinned")}
+            )}
+            {below}
+            {message.reactions.length > 0 && (
+              <View className="flex-row flex-wrap gap-1">
+                {message.reactions.map((reaction) => (
+                  <Pressable
+                    key={reaction.emoji}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("message.reactionCount", {
+                      emoji: reaction.emoji,
+                      count: reaction.count,
+                    })}
+                    accessibilityState={{ selected: reaction.reactedByMe }}
+                    onPress={() => onReact(reaction.emoji)}
+                    onLongPress={onShowReactions}
+                    delayLongPress={300}
+                    className={`flex-row items-center gap-1 rounded-full border px-2 py-0.5 ${
+                      reaction.reactedByMe ? "border-brand bg-brand-soft" : "border-line bg-surface"
+                    }`}
                   >
-                    <Pin size={12} color={colors["ink-faint"]} />
-                  </View>
-                )}
-                {isBeingWritten(message) ? (
-                  <AnswerGrowing
-                    message={message}
-                    mayStop={personId(message.replyTo?.sender) === myId}
-                  />
-                ) : (
-                  (last || isAnswer(message)) && (
+                    <Text className="text-sm">{reaction.emoji}</Text>
+                    <Text className="text-xs font-black text-ink">{reaction.count}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+            {pending?.status === "failed" ? (
+              <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-retry">
+                <Text className="px-1 text-xs font-black text-danger">
+                  {t("message.failed")} · {t("message.retry")}
+                </Text>
+              </Pressable>
+            ) : pending?.status === "waiting" ? (
+              <Pressable accessibilityRole="button" onPress={onUnsent} testID="message-waiting">
+                <Text className="px-1 text-xs font-black text-ink-soft">
+                  {t("message.waiting")} · {t("message.discard")}
+                </Text>
+              </Pressable>
+            ) : (
+              isAnswer(message) && (
+                <View className="flex-row items-center gap-1 px-1">
+                  {message.pinned && <Pinned />}
+                  {isBeingWritten(message) ? (
+                    <AnswerGrowing
+                      message={message}
+                      mayStop={personId(message.replyTo?.sender) === myId}
+                    />
+                  ) : (
                     <Text className="text-xs font-bold text-ink-faint">
-                      {mine && readLabel ? `${readLabel} · ` : ""}
                       {message.answerState === chat.AnswerState.STOPPED
                         ? `${t("bot.stopped")} · `
                         : message.answerState === chat.AnswerState.INTERRUPTED
                           ? `${t("bot.interrupted")} · `
                           : ""}
                       {clock(toMillis(message.createdAt))}
-                      {message.editedAt && !message.deleted ? ` · ${t("message.edited")}` : ""}
                     </Text>
-                  )
-                )}
-              </View>
-            )
-          )}
-        </>
+                  )}
+                </View>
+              )
+            )}
+          </>
+        )
       }
     >
       {(press) => (

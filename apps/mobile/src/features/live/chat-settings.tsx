@@ -4,7 +4,8 @@ import { CHAT_AUDIENCES, defaultChatSettings, patchStream, SLOW_MODES } from "@t
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text } from "react-native";
+import { ScrollView } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/row";
@@ -108,9 +109,9 @@ export function ChatSettingsSheet({ stream, onClose }: { stream: live.Stream; on
   return (
     <Sheet visible onClose={onClose} dismissible={!save.isPending} testID="chat-settings-sheet">
       <ScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {t("chatSettings.title")}
-        </Text>
+        </Heading>
         <Section>
           <ChatSettingsFields value={value} onChange={setDraft} />
         </Section>

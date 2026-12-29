@@ -6,6 +6,7 @@ import { PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -61,7 +62,9 @@ export function SidePanel({
       data-testid="side-panel"
     >
       <header className="flex h-16 shrink-0 items-center gap-2 border-b-2 border-line px-4">
-        <h2 className="min-w-0 flex-1 truncate text-lg font-black">{title}</h2>
+        <Heading oneLine className="flex-1">
+          {title}
+        </Heading>
         <button
           type="button"
           aria-label={t("actions.close")}
@@ -280,6 +283,7 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
           {items.map((item) => (
             <li key={`${item.messageId}:${item.attachment!.assetId}`} className="rounded-2xl">
               {tab === "audio" ? (
+                // Drawn by hand: a recording with its player.
                 <div className="flex items-center gap-3 rounded-2xl px-2 py-2">
                   <VoicePlayer attachment={item.attachment!} tone="other" />
                   <span className="min-w-0 flex-1 text-right text-[11px] font-bold text-ink-faint">

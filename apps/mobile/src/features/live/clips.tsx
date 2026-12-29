@@ -6,6 +6,7 @@ import { router } from "expo-router";
 import { Loader, Scissors, TriangleAlert } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead, Skeleton } from "#/components/page";
@@ -82,9 +83,9 @@ export function ClipStrip({ of, id }: { of: ClipsOf; id: string }) {
   if (clips.length === 0) return null;
   return (
     <View testID="clip-strip" className="gap-2">
-      <Text accessibilityRole="header" className="px-1 text-sm font-black text-ink-soft">
-        {t("clip.listTitle")}
-      </Text>
+      <View className="px-1">
+        <Heading level={4}>{t("clip.listTitle")}</Heading>
+      </View>
       <FlatList
         horizontal
         data={clips}

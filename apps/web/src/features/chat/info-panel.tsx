@@ -42,6 +42,7 @@ import { type ComponentProps, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
 import { UserHandle, UserLink, UserRow, useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -75,7 +76,6 @@ import { GroupSettings } from "./group-settings";
 import { inviteClient } from "./invite-client";
 import { GroupDoor } from "./invites";
 import { useMembers } from "./members";
-import { SectionTitle } from "./parts";
 import { useTitleOf } from "./people";
 import { useCalled } from "./secret/held";
 import { afterMembersChanged, secretTalks } from "./secret/talk";
@@ -508,9 +508,9 @@ function Members() {
   return (
     <section>
       <div className="flex items-center">
-        <SectionTitle className="flex-1 px-0">
+        <Heading level={4} className="flex-1 pt-3 pb-1">
           {t("members.title", { count: conversation.memberCount })}
-        </SectionTitle>
+        </Heading>
         {canAdd(conversation) &&
           conversation.memberCount < memberLimitOf(conversation, capabilities) && (
             <>
@@ -637,7 +637,9 @@ function Asked() {
   if (!asked.data?.length) return null;
   return (
     <>
-      <SectionTitle className="px-0">{t("hangout.pending")}</SectionTitle>
+      <Heading level={4} className="pt-3 pb-1">
+        {t("hangout.pending")}
+      </Heading>
       <ul className="-mx-2 flex flex-col" data-testid="asked-list">
         {asked.data.map(({ user, invitedBy }) => {
           if (!user) return null;

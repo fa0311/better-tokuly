@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead } from "#/components/ui/not-read";
@@ -197,14 +198,14 @@ export function FreeFriendsStrip() {
   return (
     <section aria-label={t("free.strip.title")}>
       <div className="mb-2 flex items-center gap-2 px-1">
-        <h2 className="min-w-0 flex-1 truncate text-base font-black">
+        <Heading level={3} oneLine className="flex-1">
           {t("free.strip.title")}
           {statuses.length > 0 && (
             <span className="ml-2 rounded-full bg-lime px-2 py-0.5 text-xs font-black text-[#17122b]">
               {statuses.length}
             </span>
           )}
-        </h2>
+        </Heading>
         <Link
           to="/plans/free"
           className="flex items-center text-sm font-bold text-ink-soft hover:text-ink"

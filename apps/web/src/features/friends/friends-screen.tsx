@@ -42,7 +42,7 @@ import { FollowSuggestions } from "./follow-suggestions";
 import { FriendButton } from "./friend-button";
 import { InviteCard } from "./invite-card";
 import { useNewFriend } from "./new-friend";
-import { RowsSkeleton, SectionTitle } from "./parts";
+import { RowsSkeleton } from "./parts";
 import { ScanDialog } from "./scan-dialog";
 import type { FriendsTab } from "./tabs";
 
@@ -197,7 +197,9 @@ function Requests() {
   return (
     <div className="flex flex-col gap-6">
       <section>
-        <SectionTitle>{t("requests.incoming")}</SectionTitle>
+        <Heading level={4} className="px-3 pb-1">
+          {t("requests.incoming")}
+        </Heading>
         {notRead(incoming) ? (
           <NotRead compact query={incoming} loading={<RowsSkeleton />} />
         ) : incoming.data?.requests.length ? (
@@ -241,7 +243,9 @@ function Requests() {
         )}
       </section>
       <section>
-        <SectionTitle>{t("requests.outgoing")}</SectionTitle>
+        <Heading level={4} className="px-3 pb-1">
+          {t("requests.outgoing")}
+        </Heading>
         {notRead(outgoing) ? (
           <NotRead compact query={outgoing} loading={<RowsSkeleton />} />
         ) : outgoing.data?.requests.length ? (
@@ -347,7 +351,9 @@ function Find({
           <Nearby />
           {suggestions.data && suggestions.data.suggestions.length > 0 && (
             <section>
-              <SectionTitle>{t("suggestions.title")}</SectionTitle>
+              <Heading level={4} className="px-3 pb-1">
+                {t("suggestions.title")}
+              </Heading>
               {suggestions.data.suggestions.map(
                 (suggestion) =>
                   suggestion.user && (

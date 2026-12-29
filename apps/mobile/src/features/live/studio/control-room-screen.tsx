@@ -7,10 +7,11 @@ import { router, useFocusEffect } from "expo-router";
 import { Settings2 } from "lucide-react-native";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { StatTile, StatTiles } from "#/components/charts";
+import { StatTile, StatTiles } from "#/components/facts";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useHandleOf, useNameOf } from "#/components/identity";
@@ -246,9 +247,9 @@ function Health({ streamId }: { streamId: string }) {
   const since = Math.max(0, Math.floor((now - query.dataUpdatedAt) / 1000));
   return (
     <View testID="control-health" className="gap-3">
-      <Text accessibilityRole="header" className="px-1 text-lg font-black text-ink">
-        {t("health.title")}
-      </Text>
+      <View className="px-1">
+        <Heading>{t("health.title")}</Heading>
+      </View>
       <StatTiles>
         <StatTile
           testID="health-viewers"

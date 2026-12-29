@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -20,7 +21,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { anniversaryClient, keys } from "../api";
 import { formatDay } from "../dates";
-import { SectionTitle } from "../parts";
 import { CountdownDialog } from "./countdown-dialog";
 import { markMomentSeen, momentSeen, TodayMoment } from "./today-moment";
 
@@ -119,7 +119,9 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
         <span className={cn("text-7xl", isToday && "animate-float")} aria-hidden>
           {countdown.emoji || "⏳"}
         </span>
-        <h2 className="mt-4 text-2xl font-black break-words">{countdown.title}</h2>
+        <Heading level={1} className="mt-4">
+          {countdown.title}
+        </Heading>
         <p className="mt-4 flex items-baseline gap-2 font-black">
           {parts.lead && <span className="text-xl">{parts.lead}</span>}
           <span className={cn("leading-none tabular-nums", isToday ? "text-6xl" : "text-8xl")}>
@@ -186,7 +188,9 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
             </Button>
           </div>
           <section className="mt-6">
-            <SectionTitle>{t("countdown.whoSees")}</SectionTitle>
+            <Heading level={3} oneLine className="mb-2 px-1">
+              {t("countdown.whoSees")}
+            </Heading>
             <div className="rounded-card bg-surface p-4 text-sm font-bold">
               {pinned ? (
                 <p>📌 {t("countdown.seenProfile")}</p>

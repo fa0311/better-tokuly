@@ -22,7 +22,7 @@ import {
   useInboxCounts,
   useSettings,
 } from "./api";
-import { SectionTitle, toastError } from "./parts";
+import { toastError } from "./parts";
 import { PromptCard } from "./prompt-card";
 import { BoxShareSheet } from "./share-sheet";
 
@@ -206,7 +206,9 @@ export function HubScreen() {
             )}
           </ul>
 
-          <SectionTitle
+          <Heading
+            oneLine
+            className="mt-7 mb-3 px-1"
             action={
               <Link to="/ask/prompts" className="text-sm font-bold text-brand">
                 {t("profile.more")}
@@ -214,7 +216,7 @@ export function HubScreen() {
             }
           >
             {t("hub.friendPrompts")}
-          </SectionTitle>
+          </Heading>
           {notRead(friendPrompts) ? (
             <NotRead query={friendPrompts} compact loading={<Skeleton className="h-20" />} />
           ) : prompts.length === 0 ? (

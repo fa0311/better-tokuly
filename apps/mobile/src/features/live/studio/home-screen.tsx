@@ -7,6 +7,7 @@ import { router } from "expo-router";
 import { ChartNoAxesColumn, Gift, Layers, Radio, ShieldCheck } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
@@ -86,7 +87,9 @@ export function LiveStudioScreen() {
       <ChannelStreams key={channelId} channelId={channelId} />
       {me?.user && (
         <View className="gap-2">
-          <Heading>{t("clip.mine")}</Heading>
+          <View className="px-1">
+            <Heading>{t("clip.mine")}</Heading>
+          </View>
           <MyClips userId={me.user.id} />
         </View>
       )}
@@ -109,14 +112,6 @@ function ModeratedLink() {
     >
       {t("moderation.title")}
     </Button>
-  );
-}
-
-function Heading({ children }: { children: string }) {
-  return (
-    <Text accessibilityRole="header" className="px-1 text-lg font-black text-ink">
-      {children}
-    </Text>
   );
 }
 
@@ -146,7 +141,9 @@ function ChannelStreams({ channelId }: { channelId: string }) {
     <>
       {open.length > 0 && (
         <View testID="studio-open-streams" className="gap-2">
-          <Heading>{t("studio.open")}</Heading>
+          <View className="px-1">
+            <Heading>{t("studio.open")}</Heading>
+          </View>
           {open.map((stream) => (
             <StudioStreamRow key={stream.id} stream={stream} />
           ))}
@@ -154,7 +151,9 @@ function ChannelStreams({ channelId }: { channelId: string }) {
       )}
       {past.length > 0 && (
         <View testID="studio-past-streams" className="gap-2">
-          <Heading>{t("studio.past")}</Heading>
+          <View className="px-1">
+            <Heading>{t("studio.past")}</Heading>
+          </View>
           {past.map((stream) => (
             <StudioStreamRow key={stream.id} stream={stream} />
           ))}

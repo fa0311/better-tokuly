@@ -72,6 +72,7 @@ export function MonthGrid({
         >
           <ChevronLeft className="size-5" />
         </button>
+        {/* Drawn by hand: the month, between its two arrows. */}
         <h2 className="min-w-0 flex-1 text-center text-lg font-black" aria-live="polite">
           {formatMonth(month, i18n.language)}
         </h2>

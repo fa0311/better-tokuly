@@ -315,6 +315,7 @@ export function MessageComposer({
     >
       {line && <Suggestions field={field} suggestions={suggestions} />}
       {about && (
+        // Drawn by hand: the message that is answered or changed, over the field.
         <View
           testID={editing ? "editing-bar" : "reply-bar"}
           className="flex-row items-center gap-2 rounded-2xl bg-surface-2 py-1 pl-3"

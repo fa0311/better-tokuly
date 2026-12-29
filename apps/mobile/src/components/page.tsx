@@ -6,6 +6,7 @@ import { ActivityIndicator, Animated, Text, View, type ViewProps } from "react-n
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
+import { Notice } from "#/components/notice";
 import { useOnline } from "#/components/offline-note";
 import { errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
@@ -81,6 +82,7 @@ export function EmptyState({
 }) {
   if (compact)
     return (
+      // Drawn by hand: the small empty state itself.
       <View
         testID={testID}
         className="flex-row items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3"
@@ -362,11 +364,8 @@ export function ProfileSkeleton() {
 /** What went wrong, in the place of what it kept from being shown. A form says it in a `FormError`. */
 export function ErrorNote({ children }: { children: string }) {
   return (
-    <Text
-      accessibilityRole="alert"
-      className="rounded-control bg-danger/10 px-4 py-3 text-sm font-bold text-danger"
-    >
+    <Notice tone="danger" alert>
       {children}
-    </Text>
+    </Notice>
   );
 }

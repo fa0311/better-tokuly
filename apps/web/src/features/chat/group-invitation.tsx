@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type chat, common } from "@tokuly/api";
 import { UserRow, useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Menu } from "#/components/ui/menu";
@@ -10,7 +11,6 @@ import { useVoiceRoom } from "#/features/spaces/hangout/data";
 import { useRespondToInvite } from "#/features/spaces/hangout/hangouts-tab";
 import { useTranslation } from "#/lib/use-translation";
 import { groupPage } from "./opening";
-import { SectionTitle } from "./parts";
 
 /** A group the person was asked into: who by, who is in it, who is in its room now, and the answer. */
 export function GroupInvitation({ invitation }: { invitation: chat.GroupInvitation }) {
@@ -76,7 +76,9 @@ export function GroupInvitation({ invitation }: { invitation: chat.GroupInvitati
         </div>
       </Card>
       <section>
-        <SectionTitle>{t("chat:members.title", { count: memberCount })}</SectionTitle>
+        <Heading level={4} className="px-3 pt-3 pb-1">
+          {t("chat:members.title", { count: memberCount })}
+        </Heading>
         <ul className="flex flex-col" data-testid="invited-members">
           {members.map((user) => (
             <li key={user.id}>

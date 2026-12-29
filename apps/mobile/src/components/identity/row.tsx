@@ -100,6 +100,7 @@ export function UserRow({
   const href = link ? profileHref(identity) : undefined;
   const suffix = [nickname && nameOf(who), detail].filter(Boolean).join(" · ") || undefined;
   return (
+    // Drawn by hand: the row of a person.
     <Pressable
       testID={rowId}
       // A row that does nothing itself leaves its controls to be found one by one.

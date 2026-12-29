@@ -17,6 +17,7 @@ import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { Heading } from "#/components/block";
 import { UserName, UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
@@ -24,7 +25,6 @@ import { useFriends } from "#/features/friends/data";
 import { useTheme } from "#/lib/theme";
 import { ConversationAvatar } from "./conversation-row";
 import { messageClient } from "./data";
-import { Heading } from "./heading";
 import { useOpenAtMessage } from "./jump";
 import { MessageResult } from "./message-result";
 import { useGoToChat } from "./open-beside";
@@ -110,7 +110,11 @@ export function SearchItemRow({
   const direct = useOpenDirect(useGoToChat());
   switch (item.type) {
     case "heading":
-      return <Heading>{t(`list.${item.of}`)}</Heading>;
+      return (
+        <View className="px-5 pt-3 pb-1.5">
+          <Heading level={4}>{t(`list.${item.of}`)}</Heading>
+        </View>
+      );
     case "friend":
       return (
         <UserRow
@@ -186,7 +190,9 @@ export function ListSearchFooter({
   if (search.reading)
     return (
       <>
-        <Heading>{t("list.messages")}</Heading>
+        <View className="px-5 pt-3 pb-1.5">
+          <Heading level={4}>{t("list.messages")}</Heading>
+        </View>
         <ListSkeleton rows={3} testID="chat-search-reading" />
       </>
     );

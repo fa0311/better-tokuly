@@ -4,6 +4,7 @@ import { planQueries, rsvpKey } from "@tokuly/core/plans";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
@@ -33,7 +34,9 @@ export function Answered({ plan }: { plan: plans.Plan }) {
   const people = query.data?.pages.flatMap((page) => page.participants);
   return (
     <View className="gap-3">
-      <Text className="px-1 text-lg font-black text-ink">{t("people.answered")}</Text>
+      <View className="px-1">
+        <Heading>{t("people.answered")}</Heading>
+      </View>
       <ChoiceChips
         testID="answered"
         label={t("people.answered")}

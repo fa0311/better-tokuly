@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -16,7 +17,6 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerPlan, planClient } from "../api";
-import { SectionTitle } from "../parts";
 import { CheckedIn } from "./checked-in";
 import { OnTheWay, usePlanTrips } from "./on-the-way";
 
@@ -116,7 +116,10 @@ export function Participants({ plan }: { plan: plans.Plan }) {
 
   return (
     <section>
-      <SectionTitle
+      <Heading
+        level={3}
+        oneLine
+        className="mb-2 px-1"
         action={
           canInvite(plan) && (
             <Button
@@ -131,7 +134,7 @@ export function Participants({ plan }: { plan: plans.Plan }) {
         }
       >
         {t("people.title", { count: plan.participants.length })}
-      </SectionTitle>
+      </Heading>
       <div className="flex flex-col gap-3 rounded-card bg-surface p-3">
         {groups.map((group) => (
           <div key={group.rsvp}>

@@ -117,6 +117,7 @@ export function AnswerPanel({
         const label = slotLabel(slot, i18n.language, zone);
         const isTop = slot.id === top;
         return (
+          // Drawn by hand: a day with its three answers.
           <View
             key={slot.id}
             testID={`poll-slot-${index}`}

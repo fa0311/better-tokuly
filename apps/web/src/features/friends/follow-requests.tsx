@@ -6,6 +6,7 @@ import { dropFollowRequest, followRequestsQuery } from "@tokuly/core/friends/fol
 import { Check, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -17,7 +18,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { followClient, refreshFollows, useFollowPushes } from "./follow-data";
-import { RowsSkeleton, SectionTitle } from "./parts";
+import { RowsSkeleton } from "./parts";
 
 const NS = { namespace: "follows" };
 
@@ -67,7 +68,9 @@ export function FollowRequests() {
   return (
     <div className="flex flex-col gap-6" data-testid="follow-requests">
       <section>
-        <SectionTitle>{t("requests.incoming")}</SectionTitle>
+        <Heading level={4} className="px-3 pb-1">
+          {t("requests.incoming")}
+        </Heading>
         {/* The two are one list to the person: neither is shown before both have answered. */}
         {incoming.isPending || elsewhere.isPending ? (
           <Held>
@@ -129,7 +132,9 @@ export function FollowRequests() {
         )}
       </section>
       <section>
-        <SectionTitle>{t("requests.outgoing")}</SectionTitle>
+        <Heading level={4} className="px-3 pb-1">
+          {t("requests.outgoing")}
+        </Heading>
         {notRead(outgoing) ? (
           <NotRead
             compact

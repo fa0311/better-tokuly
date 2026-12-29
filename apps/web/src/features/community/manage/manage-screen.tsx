@@ -1,9 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { community } from "@tokuly/api";
 import { can, communityHref } from "@tokuly/core/community";
 import {
   Ban,
-  ChevronRight,
   Hash,
   Inbox,
   ScrollText,
@@ -16,6 +14,7 @@ import { type ComponentType, useState } from "react";
 import { CountBadge } from "#/components/ui/badge";
 import { NewButton } from "#/components/ui/new-button";
 import { EmptyState, Page } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 import { NS } from "../api";
 import { useCurrentCommunity } from "../context";
@@ -95,22 +94,19 @@ export function ManageScreen() {
       ) : (
         <nav className="rounded-card bg-surface p-1.5">
           {sections.map(({ id, icon: Icon, count }) => (
-            <Link
+            <Row
               key={id}
-              to="/g/$handle/manage/$section"
-              params={{ handle: c.handle, section: id }}
-              className="flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors hover:bg-surface-2"
-            >
-              <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-surface-2">
-                <Icon className="size-5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-bold">{t(`manage.${id}.title`)}</span>
-                <span className="block text-sm text-ink-soft">{t(`manage.${id}.lead`)}</span>
-              </span>
-              {count && c.viewer && <CountBadge count={count(c.viewer)} />}
-              <ChevronRight className="size-5 text-ink-faint" />
-            </Link>
+              link={{ to: "/g/$handle/manage/$section", params: { handle: c.handle, section: id } }}
+              leading={
+                <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-surface-2">
+                  <Icon className="size-5" />
+                </span>
+              }
+              title={t(`manage.${id}.title`)}
+              note={t(`manage.${id}.lead`)}
+              trailing={count && c.viewer && <CountBadge count={count(c.viewer)} />}
+              leads
+            />
           ))}
         </nav>
       )}

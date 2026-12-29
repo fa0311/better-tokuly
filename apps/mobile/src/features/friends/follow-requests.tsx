@@ -7,6 +7,7 @@ import { router, Stack } from "expo-router";
 import { Check, Settings } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { UserRow } from "#/components/identity";
@@ -50,10 +51,6 @@ export function useFollowRequestCount(): number {
   return useQuery(followRequestCount(followClient, federationClient)).data ?? 0;
 }
 
-function SectionTitle({ children }: { children: string }) {
-  return <Text className="px-4 pt-4 pb-1 text-xs font-black text-ink-soft">{children}</Text>;
-}
-
 /**
  * Follow requests, as the web's: people asking to follow the viewer's locked
  * account (承認 / 削除 — declining is silent), those on other servers under them, and the requests the
@@ -82,7 +79,9 @@ export function FollowRequests() {
   return (
     <View testID="follow-requests" className="gap-2">
       <View>
-        <SectionTitle>{t("requests.incoming")}</SectionTitle>
+        <View className="px-4 pt-4 pb-1">
+          <Heading level={4}>{t("requests.incoming")}</Heading>
+        </View>
         {incoming.isPending || elsewhere.isPending ? (
           <Spinner />
         ) : incoming.isLoadingError ? (
@@ -151,7 +150,9 @@ export function FollowRequests() {
         )}
       </View>
       <View>
-        <SectionTitle>{t("requests.outgoing")}</SectionTitle>
+        <View className="px-4 pt-4 pb-1">
+          <Heading level={4}>{t("requests.outgoing")}</Heading>
+        </View>
         {notRead(outgoing) ? (
           <NotRead query={outgoing} loading={<Spinner />} compact namespace="follows" />
         ) : outgoingRows.length ? (

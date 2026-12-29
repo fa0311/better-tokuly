@@ -10,13 +10,16 @@ import {
 } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { shownName } from "@tokuly/core/hosts";
-import { Bot, ChevronRight, MessageCircle, NotebookPen } from "lucide-react";
+import { Bot, MessageCircle, NotebookPen } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BotMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Notice } from "#/components/ui/notice";
+import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
@@ -149,23 +152,17 @@ export function TalkToBotRow({ onOpen }: { onOpen(conversationId: string): void 
   if (!bot || !settings.data?.botEnabled) return null;
   return (
     <>
-      <button
-        type="button"
+      <Row
+        card
         disabled={opening}
         onClick={() => void talk()}
-        className="pressable sticker flex items-center gap-3 rounded-2xl bg-surface px-3 py-2.5 text-left disabled:opacity-60"
         data-testid="talk-to-bot"
-      >
-        <Avatar user={bot} outlined />
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 font-black">
-            {t("bot.talk")}
-            <BotMark />
-          </span>
-          <span className="block truncate text-sm text-ink-soft">{t("bot.talkLead")}</span>
-        </span>
-        <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-      </button>
+        leading={<Avatar user={bot} outlined />}
+        title={t("bot.talk")}
+        badges={<BotMark />}
+        note={t("bot.talkLead")}
+        leads
+      />
       {question}
     </>
   );
@@ -186,10 +183,9 @@ export function BotSettingsSection({
   if (!settings.bot) return null;
   return (
     <section className="rounded-card bg-surface p-4" data-testid="bot-settings">
-      <h2 className="flex items-center gap-2 font-black">
-        <Bot className="size-4" />
+      <Heading level={3} icon={<Bot />}>
         {t("bot.title")}
-      </h2>
+      </Heading>
       <p className="mt-1 text-sm text-ink-soft">{t("bot.lead")}</p>
       <div className="-mx-2 mt-2">
         <SwitchRow
@@ -211,18 +207,14 @@ export function BotSettingsSection({
         {BOT_TOOL_SWITCHES.map((entry) => (
           <ToolSwitch key={entry.id} settings={settings} entry={entry} />
         ))}
-        <Link
-          to="/settings/chat-ai/memory"
-          className="flex items-center gap-3 rounded-2xl px-2 py-3 hover:bg-surface-2"
+        <Row
+          link={{ to: "/settings/chat-ai/memory" }}
           data-testid="bot-memory-link"
-        >
-          <NotebookPen className="size-5 shrink-0" />
-          <span className="min-w-0 flex-1">
-            <span className="block font-bold">{t("bot.memory.title")}</span>
-            <span className="block text-sm text-ink-soft">{t("bot.memory.hint")}</span>
-          </span>
-          <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-        </Link>
+          leading={<NotebookPen className="size-5 shrink-0" />}
+          title={t("bot.memory.title")}
+          note={t("bot.memory.hint")}
+          leads
+        />
       </div>
       <Button
         className="mt-2"
@@ -285,19 +277,22 @@ export function BotOffBanner({ peer }: { peer?: common.UserSummary }) {
   // Without a recipient the bot itself says what to do.
   if (!off && (!data.recipient || data.botRecipientAgreed)) return null;
   return (
-    <div
-      className="sticker mx-3 mb-2 flex items-center gap-3 rounded-2xl bg-sky px-4 py-3 text-[#17122b]"
-      data-testid="bot-off"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block font-black">{t(off ? "bot.offTitle" : "bot.notAgreedTitle")}</span>
-        <span className="block text-sm">{t(off ? "bot.offBody" : "bot.notAgreedBody")}</span>
-      </span>
-      <Button size="sm" loading={isPending} onClick={() => void enable()}>
-        {t(off ? "bot.turnOn" : "bot.confirm")}
-      </Button>
+    <>
+      <Notice
+        tone="good"
+        className="mx-3 mb-2"
+        data-testid="bot-off"
+        title={t(off ? "bot.offTitle" : "bot.notAgreedTitle")}
+        action={
+          <Button size="sm" loading={isPending} onClick={() => void enable()}>
+            {t(off ? "bot.turnOn" : "bot.confirm")}
+          </Button>
+        }
+      >
+        {t(off ? "bot.offBody" : "bot.notAgreedBody")}
+      </Notice>
       {question}
-    </div>
+    </>
   );
 }
 

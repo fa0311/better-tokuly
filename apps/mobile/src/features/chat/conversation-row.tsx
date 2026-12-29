@@ -10,10 +10,11 @@ import {
 } from "@tokuly/core/chat";
 import { ArrowUpToLine, BellOff, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { FACE_PIXELS, type FaceSize, FaceTiles, UserFace, UserName } from "#/components/identity";
 import { faceRadius } from "#/components/identity/tint";
+import { Row } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
@@ -91,28 +92,23 @@ export function ConversationRow({
   const title = titleOf(conversation, myId);
   const link = useNamedLink(isSecret(conversation) ? undefined : conversation.lastMessage?.text);
   const typing = useTyping(conversation.id, myId).length > 0;
+  const request = viewer?.requestState === chat.RequestState.PENDING;
   const row = (
-    <Pressable
+    <Row
       testID={`conversation-${title}`}
-      accessibilityRole="button"
       accessibilityHint={
         unread.count > 0 ? String(unread.count) : unread.marked ? t("list.markedUnread") : undefined
       }
-      accessibilityState={{ selected: beside }}
+      selected={beside}
       onPress={() => goTo(conversation.id)}
-      onLongPress={onLongPress}
-      className={`flex-row items-center gap-3 px-4 py-3 ${beside ? "bg-brand-soft" : "bg-surface"}`}
-    >
-      <ConversationAvatar conversation={conversation} myId={myId} />
-      <View className="min-w-0 flex-1 gap-0.5">
-        <View className="flex-row items-center gap-1.5">
-          {isGroup(conversation) ? (
-            <Text numberOfLines={1} className="shrink font-black text-ink">
-              {title}
-            </Text>
-          ) : (
-            <UserName link={false} user={peerOf(conversation, myId)} />
-          )}
+      menu={onLongPress}
+      name={title}
+      leading={<ConversationAvatar conversation={conversation} myId={myId} />}
+      title={
+        isGroup(conversation) ? title : <UserName link={false} user={peerOf(conversation, myId)} />
+      }
+      badges={
+        <>
           {isGroup(conversation) && (
             <Text className="text-xs font-bold text-ink-faint">{conversation.memberCount}</Text>
           )}
@@ -133,7 +129,9 @@ export function ConversationRow({
           <Text className="ml-auto text-xs font-bold text-ink-faint">
             {listTime(toMillis(conversation.lastActivityAt))}
           </Text>
-        </View>
+        </>
+      }
+      below={
         <View className="flex-row items-center gap-2">
           <Text
             numberOfLines={1}
@@ -181,13 +179,13 @@ export function ConversationRow({
             </View>
           )}
         </View>
-      </View>
-    </Pressable>
+      }
+    />
   );
   return (
-    <View className="border-b border-line bg-surface">
+    <View className={request ? "border-b border-line bg-surface" : ""}>
       {row}
-      {viewer?.requestState === chat.RequestState.PENDING && (
+      {request && (
         <View className="flex-row gap-2 pr-4 pb-3 pl-[76px]">
           <Button
             size="sm"

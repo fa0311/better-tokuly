@@ -23,7 +23,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { UserFace, useNameOf } from "#/components/identity";
-import { Gone, NotRead, notRead, Page } from "#/components/page";
+import { Gone, NotRead, notRead, Page, Row } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { useMe } from "#/features/session/store";
 import { say } from "#/lib/say";
@@ -231,29 +231,23 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
               </Text>
               <View className="rounded-card bg-surface p-1.5">
                 {anniversary.upcoming.map((milestone) => (
-                  <View
+                  <Row
                     key={`${milestone.kind}-${milestone.number}`}
                     testID="milestone"
-                    className="flex-row items-center gap-3 rounded-2xl px-3 py-2.5"
-                  >
-                    <Text className="text-2xl">{milestoneEmoji(milestone)}</Text>
-                    <View className="flex-1">
-                      <Text numberOfLines={1} className="font-black text-ink">
-                        {localized(milestone.label, i18n.language)}
+                    leading={<Text className="text-2xl">{milestoneEmoji(milestone)}</Text>}
+                    title={localized(milestone.label, i18n.language)}
+                    note={formatDay(milestone.date, i18n.language, today)}
+                    trailing={
+                      <Text
+                        className={`rounded-full px-3 py-1 text-sm font-black ${milestone.daysLeft === 0 ? "bg-lime" : "bg-surface-2"}`}
+                        style={{
+                          color: milestone.daysLeft === 0 ? INK_ON_BRIGHT : colors["ink-soft"],
+                        }}
+                      >
+                        {inDaysText(i18n, milestone.daysLeft)}
                       </Text>
-                      <Text className="text-sm text-ink-soft">
-                        {formatDay(milestone.date, i18n.language, today)}
-                      </Text>
-                    </View>
-                    <Text
-                      className={`rounded-full px-3 py-1 text-sm font-black ${milestone.daysLeft === 0 ? "bg-lime" : "bg-surface-2"}`}
-                      style={{
-                        color: milestone.daysLeft === 0 ? INK_ON_BRIGHT : colors["ink-soft"],
-                      }}
-                    >
-                      {inDaysText(i18n, milestone.daysLeft)}
-                    </Text>
-                  </View>
+                    }
+                  />
                 ))}
               </View>
             </View>

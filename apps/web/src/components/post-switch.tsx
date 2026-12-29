@@ -30,6 +30,7 @@ export function PostSwitch({
   "data-testid"?: string;
 }) {
   return (
+    // Drawn by hand: the switch of a composer.
     // biome-ignore lint/a11y/noLabelWithoutControl: the switch renders the control inside this label.
     <label
       {...rest}
