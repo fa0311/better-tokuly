@@ -160,7 +160,6 @@ env:
 - runFlow: ../subflows/confirm-open-link.yaml
 - scrollUntilVisible:
     element: { id: "info-close" }
-    centerElement: true
 - tapOn: { id: "info-close" }
 - extendedWaitUntil:
     visible: { id: "close-group" }
