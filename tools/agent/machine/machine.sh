@@ -206,6 +206,7 @@ job() { # kind: sets JOB_MB, JOB_ONE and JOB_MANY
     vite) JOB_MB=1000 JOB_ONE="a development web server" JOB_MANY="development web servers" ;;
     web-build) JOB_MB=2400 JOB_ONE="a web build" JOB_MANY="web builds" ;;
     android-build) JOB_MB=9400 JOB_ONE="an Android build" JOB_MANY="Android builds" ;;
+    idle-gradle) JOB_MB=7000 JOB_ONE="the idle daemon of an Android build that ended" JOB_MANY="idle daemons of Android builds that ended" ;;
     app-tests) JOB_MB=6500 JOB_ONE="a run of the app's tests" JOB_MANY="runs of the app's tests" ;;
     browser-tests) JOB_MB=3500 JOB_ONE="a browser test run" JOB_MANY="browser test runs" ;;
     rust-build) JOB_MB=2500 JOB_ONE="a Rust build" JOB_MANY="Rust builds" ;;
@@ -215,15 +216,17 @@ job() { # kind: sets JOB_MB, JOB_ONE and JOB_MANY
 # The kinds of the heavy jobs that run, one line for each. By what they are called with and only ours: the owner's are
 # in what the room leaves out. A test run and an Android build are there from the moment their gate let them in.
 jobs_running() {
-  local kind pid file run=$MACHINE_HOME/run
+  local kind pid file run=$MACHINE_HOME/run builds
+  builds=$(sed -n 's/^pid=\([0-9]*\) .*/\1/p' "$run/android-build.holder" 2>/dev/null)
   ps -axwwo pid=,args= | awk '
     / [^ ]*\/vite\/bin\/vite\.js build/ {print "web-build", $1}
     / [^ ]*\/vite\/bin\/vite\.js dev/ {print "vite", $1}
     / [^ ]*\/expo\/bin\/cli start/ {print "metro", $1}
+    / org\.gradle\.launcher\.daemon\.bootstrap\.GradleDaemon / {print "idle-gradle", $1}
     / [^ ]*\/jest\/bin\/jest\.js/ {print "app-tests", $1}
     $2 ~ /\/qemu-system-[^\/]*$/ && / -avd tokuly/ {print "emulator", $1}
     $2 ~ /\/cargo$/ && $3 ~ /^(build|test|check|clippy|nextest|run)$/ {print "rust-build", $1}' |
-    while read -r kind pid; do ours "$pid" && echo "$kind"; done
+    while read -r kind pid; do [ "$pid" != "$builds" ] && ours "$pid" && echo "$kind"; done
   for file in "$run"/playwright-slots/*.holder "$run"/android-build.holder; do
     pid=$(sed -n 's/^pid=\([0-9]*\) .*/\1/p' "$file" 2>/dev/null)
     [ -n "$pid" ] && alive "$pid" || continue

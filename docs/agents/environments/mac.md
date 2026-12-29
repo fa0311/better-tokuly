@@ -181,7 +181,8 @@ So beside the shared web and Metro there fit:
   stops at once instead of after twenty minutes, and `android.sh use` takes one that runs instead of starting another.
 - What is started past the gates (`pnpm exec jest`, `gradlew` of a Gradle home without our settings) is counted and
   does not wait. `TOKULY_ROOM_MB=<n>` is another room for one command; empty, it waits for nothing.
-- An idle Gradle daemon with Kotlin's keeps 7 GB, by default for three hours; `setup-android.sh` makes it ten minutes.
+- An idle Gradle daemon with Kotlin's keeps 7 GB and is counted. By default it stays for three hours;
+  `setup-android.sh` makes it two minutes.
 
 **Measured** over twenty minutes with all guards acting, five agents at work and three emulators (two runs of the app's
 jest among it):
