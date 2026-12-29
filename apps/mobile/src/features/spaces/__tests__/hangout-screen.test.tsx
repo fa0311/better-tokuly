@@ -44,6 +44,7 @@ it("invites friends from the hangout's menu", async () => {
     getSpacesConfig: async () => ({ config: { audioEnabled: true } }),
     getHangout: async () => ({ hangout: HANGOUT }),
     listFriends: async () => ({ friends: [{ user: user("aoi") }, { user: user("me") }] }),
+    listRoomInvites: async () => ({ invites: [] }),
     inviteToHangout: async (request: object) => {
       sent.push(request);
       return { hangout: HANGOUT, invitedCount: 1 };
@@ -73,6 +74,10 @@ it("invites friends from the hangout's menu", async () => {
   await fireEvent.press(await screen.findByTestId("invite-friend-aoi"));
   // A member already in is not to be picked again.
   expect(screen.getByTestId("invite-friend-me")).toBeDisabled();
+  // The list of links, with their limits, and back to the friends.
+  await fireEvent.press(screen.getByTestId("invite-all"));
+  expect(await screen.findByTestId("invite-links")).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("invite-back"));
   await fireEvent.press(screen.getByTestId("invite-send"));
 
   await waitFor(() => expect(sent).toEqual([{ hangoutId: "h1", userIds: ["aoi"] }]));
