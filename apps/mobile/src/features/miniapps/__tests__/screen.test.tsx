@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
+import { chatKeys, type Timeline } from "@tokuly/core/chat";
 import { HAND_OVER_TIMEOUT_MS } from "@tokuly/core/miniapps";
 import { type Call, type Id, readResponse, requestOf } from "@tokuly/miniapp/protocol";
 import { Platform } from "react-native";
@@ -135,7 +136,10 @@ function answers(): { id: Id; ok: boolean; result?: unknown; error?: { code: str
 }
 const answerTo = (id: string) => answers().find((response) => response.id === id);
 
-async function open(conversationId = "c1") {
+async function open(
+  conversationId = "c1",
+  client = testQueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -143,9 +147,7 @@ async function open(conversationId = "c1") {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider
-        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
-      >
+      <QueryClientProvider client={client}>
         <MiniAppScreen appId={MINI_APP.appId} path="/?total=3600" conversationId={conversationId} />
       </QueryClientProvider>
     </SafeAreaProvider>,
@@ -531,6 +533,26 @@ describe("MiniAppScreen", () => {
         },
       },
     ]);
+  });
+
+  it("puts the card into the talk it came from by its own answer, not only by the live connection", async () => {
+    const message = create(chat.MessageSchema, { id: "m1", conversationId: "c1", seq: 1n });
+    signIn({ overrides: () => ({ sendMessage: async () => ({ message }) }) });
+    const client = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+    const talk: Timeline = {
+      messages: [],
+      olderCursor: "",
+      hasOlder: false,
+      newerCursor: "",
+      hasNewer: false,
+    };
+    client.setQueryData(chatKeys.timeline("c1"), talk);
+    await open("c1", client);
+    await ask("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } });
+    await screen.findByText("「割り勘」がこのカードを「ゆい」に送ろうとしているよ。");
+    await pressArmed("mini-app-send");
+    await waitFor(() => expect(answerTo("1")).toMatchObject({ ok: true }));
+    expect(client.getQueryData<Timeline>(chatKeys.timeline("c1"))?.messages).toEqual([message]);
   });
 
   it("says that where the card goes could not be read, and reads it again when asked", async () => {

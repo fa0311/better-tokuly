@@ -1,7 +1,8 @@
 // Arranges state through the API (Connect RPC with JSON), the way the web's browser tests
 // do. SERVER and FEED (the feed server on the host, `node maestro/news-feed.mjs`) come
-// from the command line, MAILPIT too when it is not the dev machine's, OUTSIDE where the server
-// reaches this machine from outside; PASSWORD from the flow.
+// from the command line, OUTSIDE where the server reaches this machine from outside; MAILPIT is
+// this machine's (`tools/agent/android.sh use` says which) or local port 8025. PASSWORD from the
+// flow.
 function call(method, body, token) {
   const headers = { "content-type": "application/json" };
   if (token) headers.authorization = `Bearer ${token}`;
@@ -34,7 +35,12 @@ function wait(ms) {
 // through the link Mailpit caught.
 const ADMIN = "e2e-admin@e2e.tokuly.test";
 const ADMIN_PASSWORD = "correct horse battery";
-const MAIL = typeof MAILPIT === "undefined" ? "http://127.0.0.1:58025" : MAILPIT;
+const MAIL =
+  typeof MAILPIT !== "undefined"
+    ? MAILPIT
+    : typeof MAESTRO_MAILPIT !== "undefined"
+      ? MAESTRO_MAILPIT
+      : "http://127.0.0.1:8025";
 function admin() {
   const signIn = () =>
     call("tokuly.identity.v1.AuthService/SignIn", { identifier: ADMIN, password: ADMIN_PASSWORD });
