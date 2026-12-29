@@ -271,6 +271,16 @@ rm "$T/answers"; sed -i.bak 's/^ANSWER_SECONDS=.*/ANSWER_SECONDS=1/' "$T/sdk/mae
 is "one that never answers is named, and no flow starts" "$(flow | grep -c 'emulator-5556 has not answered adb for 1 seconds'), $(flow | grep -c asks)" "1, 0"
 is "inside android.sh use too" "$(TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=2 flow | grep -c 'has not answered')" 1
 
+# --- android.sh: stopped with a signal it ends all of its command, a script called by the script too
+{ echo 'set -euo pipefail'; sed -n '/^end() {/,/^}/p; /^run() {/,/^}/p' "$here/../android.sh"; echo 'run "$@"'; } >"$T/run.sh"
+printf '#!/bin/bash\necho $$ >"%s/inner"\nfor _ in 1 2 3; do sleep 20; done\n' "$T" >"$T/inner.sh"
+printf '#!/bin/bash\nbash "%s/inner.sh"\necho went on >"%s/on"\n' "$T" "$T" >"$T/outer.sh"
+bash "$T/run.sh" bash "$T/outer.sh" </dev/null & whole=$!; made+=("$whole")
+within 5 test -s "$T/inner"
+kill "$whole"; code=0; wait "$whole" || code=$?
+is "a stopped run ends the script its script called" "$code $(kill -0 "$(cat "$T/inner")" 2>/dev/null && echo runs) $(cat "$T/on" 2>/dev/null)" "143  "
+is "a command's exit code and input go through" "$(echo in | bash "$T/run.sh" bash -c 'cat; exit 7'; echo $?)" "$(printf 'in\n7')"
+
 # --- keepalive: a dry run leaves the lock that others look at, and starts nothing
 PATH=$T/bin:$PATH TOKULY_KEEPALIVE_INTERVAL=1 "$here/../../dev/detached" bash "$here/keepalive.sh" --dry-run >"$T/keepalive.log" 2>&1 & dry=$!; made+=("$dry"); disown
 within 40 grep -q 'would start the shared servers' "$T/keepalive.log"
