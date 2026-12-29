@@ -54,8 +54,8 @@ export const PLANS_ANSWERS = answers("plans", {
   "rsvp.toast.maybe": "done",
   "rsvp.toast.declined": "done",
   "rsvp.toast.interested": { tone: "told", icon: "⭐" },
+  "calendar.exportEmpty": "told",
   ...onlyOn("web", "the app hands the month's file to the phone's share sheet", {
     "calendar.exported": "done",
-    "calendar.exportEmpty": "told",
   }),
 });

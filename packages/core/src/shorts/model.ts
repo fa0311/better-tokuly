@@ -6,8 +6,12 @@ const { PlaybackSource } = shorts;
 
 /** The longest short, in seconds, and the widest picture (width / height) the server accepts. */
 export const MAX_SECONDS = 180;
-export const MAX_ASPECT = 16 / 9;
+const MAX_ASPECT = 16 / 9;
 export const MAX_CAPTION = 500;
+
+/** Whether a video is wider than a short may be; one whose size is not known is not said to be. */
+export const tooWide = ({ width = 0, height = 0 }: { width?: number; height?: number }): boolean =>
+  width > 0 && height > 0 && width / height > MAX_ASPECT + 0.01;
 
 /** A short as the shared controls (reactions, comments, report, share to chat) know it. */
 export function shortSubject(short: Pick<shorts.Short, "id">): {

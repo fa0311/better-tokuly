@@ -9,6 +9,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { forgetEmojiUses } from "#/features/emoji/data";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
+import { copyAndSay } from "#/lib/clipboard";
 import { screenFor } from "#/seams/links";
 import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
@@ -28,6 +29,7 @@ jest.mock("#/lib/api", () => ({
     }),
   }),
 }));
+jest.mock("#/lib/clipboard", () => ({ canCopy: () => true, copyAndSay: jest.fn() }));
 jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isActive: jest.fn() }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), setParams: jest.fn() },
@@ -265,6 +267,15 @@ describe("DetailScreen", () => {
     await waitFor(() => expect(calls).toContain("deck::neko:"));
     expect(await screen.findByTestId("emoji-unpin")).toBeOnTheScreen();
     expect(said).toHaveBeenCalledWith("デッキにピンどめしたよ！");
+  });
+
+  it("copies what is typed for it", async () => {
+    server();
+    await show(<DetailScreen name="neko" />);
+    await fireEvent.press(await screen.findByTestId("emoji-copy"));
+    expect(copyAndSay).toHaveBeenCalledWith(":neko:", "emoji:detail.copied", {
+      values: { code: ":neko:" },
+    });
   });
 
   it("shows nothing of a save answered after the person switched accounts", async () => {

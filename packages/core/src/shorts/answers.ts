@@ -8,9 +8,9 @@ export const SHORTS_ANSWERS = answers("shorts", {
   "studio.pinned": "done",
   "studio.unpinned": "done",
   "notInterested.done": { tone: "told", step: "notInterested.undo" },
-  ...onlyOn("web", "any file can be dropped there; the app's chooser offers upright videos alone", {
+  "errors:SHORT_NOT_VERTICAL": "failed",
+  ...onlyOn("web", "any file can be dropped there; the app's chooser offers videos alone", {
     "create.notVideo": "failed",
-    "errors:SHORT_NOT_VERTICAL": "failed",
   }),
   ...onlyOn(
     "web",

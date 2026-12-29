@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { CalendarScreen } from "../calendar/calendar-screen";
 import { PlanNewScreen } from "../plan-new-screen";
@@ -61,12 +62,12 @@ const ENTRIES = [
   }),
 ];
 
-function server() {
+function server(entries = ENTRIES) {
   const sent: { method: string; request: unknown }[] = [];
   const service = {
     getCalendar: async (request: unknown) => {
       sent.push({ method: "getCalendar", request });
-      return { entries: ENTRIES };
+      return { entries };
     },
     listFriends: async () => ({ friends: [] }),
     createCountdown: async (request: unknown) => {
@@ -142,6 +143,13 @@ describe("the calendar", () => {
     await act(() => fireEvent.press(screen.getByTestId("calendar-kind-exam")));
     await act(() => fireEvent.press(screen.getByTestId("calendar-month-2026-12-24")));
     expect(screen.getAllByTestId("calendar-entry")).toHaveLength(2);
+  });
+
+  it("says that a month with nothing in it has nothing to take out", async () => {
+    server([]);
+    await show(<CalendarScreen />);
+    await fireEvent.press(await screen.findByTestId("calendar-export"));
+    expect(said).toHaveBeenCalledWith("この月には書き出すものがないよ");
   });
 
   it("starts a plan or a countdown on the tapped day", async () => {
