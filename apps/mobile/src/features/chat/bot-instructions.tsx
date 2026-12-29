@@ -32,9 +32,9 @@ export function BotInstructionsSection({ conversation }: { conversation: chat.Co
     <Section>
       <Row
         testID="info-bot-instructions"
-        icon={<Bot size={20} color={colors.ink} />}
-        label={t("bot.instructions.title")}
-        hint={t("bot.instructions.hint")}
+        leading={<Bot size={20} color={colors.ink} />}
+        title={t("bot.instructions.title")}
+        note={t("bot.instructions.hint")}
         onPress={() => setOpen(true)}
       />
       <Sheet visible={open} onClose={() => setOpen(false)} testID="bot-instructions">

@@ -1,89 +1,90 @@
-import type { common, live } from "@tokuly/api";
+import { common, type live } from "@tokuly/api";
+import type { Subject } from "@tokuly/core/engagement";
 import { canMention, chatLineRights } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { useNameOf } from "#/components/identity";
+import { copyLine, type LineAction, type LineMenuContent } from "#/components/message";
 import { toast } from "#/components/toast";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { chatClient } from "./data";
+import { RestrictSheet } from "./restrict-sheet";
 
 /**
- * What can be done with one chat line: reply to its author, report it, and
- * — for those who may, by the same rules as the server — pin or delete it,
- * and time its author out or ban them.
+ * What the viewer can do to the lines of a stream's chat, as on the web: answer their author, copy,
+ * report, and — for those who may, by the same rules as the server — pin or delete them, time their
+ * author out or ban them.
  */
-export function MessageActions({
-  message,
+export function useChatActions({
   stream,
   selfId,
-  onClose,
   onMention,
-  onReport,
-  onRestrict,
 }: {
-  /** The line the sheet is open for; `null` closes it. */
-  message: live.ChatMessage | null;
   stream: live.Stream;
   selfId: string | undefined;
-  onClose(): void;
-  onMention(message: live.ChatMessage): void;
-  onReport(message: live.ChatMessage): void;
-  onRestrict(author: common.UserSummary): void;
-}) {
+  /** Puts the author's handle in the field; left out where nothing can be written. */
+  onMention?(message: live.ChatMessage): void;
+}): { menuOf(message: live.ChatMessage): LineMenuContent; sheets: ReactNode } {
   const nameOf = useNameOf();
   const { t } = useTranslation("live");
+  const [reporting, setReporting] = useState<Subject | null>(null);
+  const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
   const viewer = stream.viewer;
-  const owner = Boolean(viewer?.isOwner);
-  const actions: SheetAction[] = [];
-  if (message) {
-    const author = message.author?.user;
-    const own = author !== undefined && author.id === selfId;
-    const rights = chatLineRights(message, viewer, selfId);
-    if (canMention(message) && !own)
-      actions.push({ key: "mention", label: t("chat.mention"), onPress: () => onMention(message) });
-    if (rights.pin)
-      actions.push({
-        key: "pin",
-        label: t("chat.pin"),
-        onPress: () =>
-          void moderate(
-            () => chatClient().pinChatMessage({ messageId: message.id }),
-            () => say(LIVE_ANSWERS, "chat.pinned"),
-          ),
-      });
-    if (rights.delete)
-      actions.push({
-        key: "delete",
-        label: t("chat.delete"),
-        destructive: true,
-        onPress: () =>
-          void moderate(
-            () => chatClient().deleteChatMessage({ messageId: message.id }),
-            () => say(LIVE_ANSWERS, "chat.deleted"),
-          ),
-      });
-    if (rights.restrict && author)
-      actions.push({
-        key: "restrict",
-        label: t("moderation.restrictAction"),
-        destructive: true,
-        onPress: () => onRestrict(author),
-      });
-    if (!own && !owner)
-      actions.push({ key: "report", label: t("chat.report"), onPress: () => onReport(message) });
-  }
-  return (
-    <ActionSheet
-      visible={message !== null}
-      title={
-        message ? t("chat.actionsTitle", { name: nameOf({ author: message.author }) }) : undefined
-      }
-      actions={actions}
-      onClose={onClose}
-    />
-  );
+  return {
+    menuOf: (message) => {
+      const author = message.author?.user;
+      const own = author !== undefined && author.id === selfId;
+      const rights = chatLineRights(message, viewer, selfId);
+      const offered: (LineAction | false | undefined)[] = [
+        onMention &&
+          canMention(message) &&
+          !own && { key: "reply", onPress: () => onMention(message) },
+        ...copyLine(message.text),
+        rights.pin && {
+          key: "pin",
+          onPress: () =>
+            void moderate(
+              () => chatClient().pinChatMessage({ messageId: message.id }),
+              () => say(LIVE_ANSWERS, "chat.pinned"),
+            ),
+        },
+        !own &&
+          !viewer?.isOwner && {
+            key: "report",
+            onPress: () =>
+              setReporting({ type: common.SubjectType.LIVE_CHAT_MESSAGE, id: message.id }),
+          },
+        rights.restrict && author && { key: "restrict", onPress: () => setRestricting(author) },
+        rights.delete && {
+          key: "delete",
+          onPress: () =>
+            void moderate(
+              () => chatClient().deleteChatMessage({ messageId: message.id }),
+              () => say(LIVE_ANSWERS, "chat.deleted"),
+            ),
+        },
+      ];
+      return {
+        title: t("chat.actionsTitle", { name: nameOf({ author: message.author }) }),
+        actions: offered.filter((action) => action !== false && action !== undefined),
+      };
+    },
+    sheets: (
+      <>
+        {restricting && (
+          <RestrictSheet
+            channelId={stream.summary?.channel?.id ?? ""}
+            user={restricting}
+            onClose={() => setRestricting(null)}
+          />
+        )}
+        <ReportSheet subject={reporting} onClose={() => setReporting(null)} />
+      </>
+    ),
+  };
 }
 
 /** Pins or deletes a line; the push brings the change to every screen, this one included. */

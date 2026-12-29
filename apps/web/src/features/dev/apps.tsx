@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { media } from "@tokuly/api";
-import { ChevronRight, RefreshCw, Trash2 } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
@@ -13,7 +13,8 @@ import { reasonOf, refuseFields, useAppForm, withForm } from "#/components/ui/fo
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiText } from "#/features/emoji";
@@ -344,7 +345,7 @@ export function AppsScreen() {
           <ul>
             {rows.map((app) => (
               <li key={app.id}>
-                <ListRow
+                <Row
                   onClick={() => open(app.id)}
                   leading={<SquareImage image={app.icon} name={app.name} />}
                   title={
@@ -355,8 +356,8 @@ export function AppsScreen() {
                       <StatusChip app={app} />
                     </span>
                   }
-                  subtitle={`${t(`apps.clientTypes.${app.clientType}.label`)} · ${t("apps.userCount", { count: app.userCount })}`}
-                  trailing={<ChevronRight className="size-5 shrink-0 text-ink-faint" />}
+                  note={`${t(`apps.clientTypes.${app.clientType}.label`)} · ${t("apps.userCount", { count: app.userCount })}`}
+                  leads
                 />
               </li>
             ))}

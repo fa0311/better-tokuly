@@ -143,21 +143,21 @@ function Links({ community: c }: { community: community.Community }) {
       <Section>
         <Row
           testID="community-members"
-          icon={<UsersRound size={20} color={colors.ink} />}
-          label={t("tabs.members")}
+          leading={<UsersRound size={20} color={colors.ink} />}
+          title={t("tabs.members")}
           onPress={() => router.push(`/g/${c.handle}/members`)}
         />
         <Row
           testID="community-plans"
-          icon={<CalendarDays size={20} color={colors.ink} />}
-          label={t("tabs.events")}
+          leading={<CalendarDays size={20} color={colors.ink} />}
+          title={t("tabs.events")}
           onPress={() => router.push(`/g/${c.handle}/events`)}
         />
         {isStaff(c) && (
           <Row
             testID="community-manage"
-            icon={<Settings2 size={20} color={colors.ink} />}
-            label={t("manage.title")}
+            leading={<Settings2 size={20} color={colors.ink} />}
+            title={t("manage.title")}
             badge={waiting}
             onPress={() => router.push(`/g/${c.handle}/manage`)}
           />

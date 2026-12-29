@@ -72,15 +72,6 @@
     {
       "reason": "The picture a streaming program lays over a stream: opened by that program.",
       "calls": ["live.OverlayService.getOverlay"]
-    },
-    {
-      "reason": "Comments come with the one composer (#3050).",
-      "calls": [
-        "engagement.CommentService.pinComment",
-        "engagement.CommentService.setCommentHeart",
-        "engagement.CommentService.unpinComment",
-        "engagement.CommentService.updateComment"
-      ]
     }
   ],
   "the web": [

@@ -14,6 +14,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -31,7 +32,6 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { streakClient } from "./api";
 import { FriendStreak } from "./friend-streak";
-import { SectionTitle } from "./parts";
 
 /**
  * `/quest/streaks`: every friend streak 🔥 — how many days, whose turn it is
@@ -125,7 +125,7 @@ export function StreaksScreen() {
         <>
           {lost.length > 0 && (
             <section aria-label={t("streaks.lost")} className="mb-7">
-              <SectionTitle>{t("streaks.lost")}</SectionTitle>
+              <Heading>{t("streaks.lost")}</Heading>
               <p className="mt-1 text-sm text-ink-soft">
                 {offer?.available
                   ? t("streaks.restoreHint", { count: cost, coins: cost })
@@ -155,9 +155,9 @@ export function StreaksScreen() {
 
           {running.length > 0 && (
             <section aria-label={t("streaks.running")}>
-              <SectionTitle aside={t("streaks.count", { count: running.length })}>
+              <Heading action={t("streaks.count", { count: running.length })}>
                 {t("streaks.running")}
-              </SectionTitle>
+              </Heading>
               <ul className="mt-3 flex flex-col gap-3">
                 {running.map(({ streak }) => (
                   <FriendStreak as="li" key={streak.friend?.id} streak={streak} now={now} />

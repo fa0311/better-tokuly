@@ -105,39 +105,39 @@ export function HubScreen() {
       <Section>
         <Row
           testID="ask-inbox-row"
-          label={t("hub.inbox")}
-          hint={counts?.unread ? t("hub.inboxNew", { count: counts.unread }) : t("hub.inboxLead")}
+          title={t("hub.inbox")}
+          note={counts?.unread ? t("hub.inboxNew", { count: counts.unread }) : t("hub.inboxLead")}
           badge={counts?.unread}
           onPress={() => open("/ask/inbox")}
         />
         <Row
           testID="ask-answers-row"
-          label={t("hub.myAnswers")}
-          hint={counts ? t("hub.myAnswersLead", { count: counts.answered }) : undefined}
+          title={t("hub.myAnswers")}
+          note={counts ? t("hub.myAnswersLead", { count: counts.answered }) : undefined}
           onPress={() => handle && open(`/ask/u/${handle}`)}
         />
         <Row
           testID="ask-sent-row"
-          label={t("hub.sent")}
-          hint={t("hub.sentLead")}
+          title={t("hub.sent")}
+          note={t("hub.sentLead")}
           onPress={() => open("/ask/sent")}
         />
         <Row
           testID="ask-polls-row"
-          label={t("polls.title")}
-          hint={t("hub.pollsLead")}
+          title={t("polls.title")}
+          note={t("hub.pollsLead")}
           onPress={() => open("/ask/polls")}
         />
         <Row
           testID="ask-prompts-row"
-          label={t("prompts.title")}
-          hint={t("hub.promptsLead")}
+          title={t("prompts.title")}
+          note={t("hub.promptsLead")}
           onPress={() => open("/ask/prompts")}
         />
         <Row
           testID="ask-flames-row"
-          label={t("flames.title")}
-          hint={t("hub.flamesLead")}
+          title={t("flames.title")}
+          note={t("hub.flamesLead")}
           badge={flames}
           onPress={() => open("/ask/flames")}
         />
@@ -146,7 +146,7 @@ export function HubScreen() {
       <Section>
         <Row
           testID="ask-settings-row"
-          label={t("settings.title")}
+          title={t("settings.title")}
           onPress={() => open("/ask/settings")}
         />
       </Section>

@@ -100,7 +100,12 @@ export function usePostActions(
           visible={open === "answer"}
           onClose={close}
         />
-        <CommentsSheet subject={subject} visible={open === "comments"} onClose={close} />
+        <CommentsSheet
+          subject={subject}
+          subjectAuthor={{ user: author }}
+          visible={open === "comments"}
+          onClose={close}
+        />
         <ReportSheet subject={open === "report" ? subject : null} onClose={close} />
       </>
     ),

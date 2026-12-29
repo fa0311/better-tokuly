@@ -20,16 +20,16 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
 import { type RankedPerson, RankingList, RankingPicker } from "#/components/ranking";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useNow } from "#/lib/clock";
 import { useRemainingText } from "#/lib/remaining";
-import { sticker, useTheme } from "#/lib/theme";
 import { leaderboardClient, useLocalized } from "./data";
 import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
 
@@ -67,7 +67,7 @@ export function RankingScreen() {
       >
         <SeasonCard />
         <View className="gap-3">
-          <Text className="px-1 text-lg font-black text-ink">{t("ranking.boards")}</Text>
+          <Heading>{t("ranking.boards")}</Heading>
           {notRead(boards) ? (
             <NotRead query={boards} namespace="quest" />
           ) : !chosen ? (
@@ -186,6 +186,7 @@ function SeasonCard() {
   ];
   return (
     <Card testID="quest-season" className="overflow-hidden">
+      {/* Drawn by hand: the head of the season's card, on its colour. */}
       <View className="flex-row items-center gap-4 bg-brand p-5">
         {season.badge && (
           <Pressable
@@ -237,49 +238,44 @@ function SeasonCard() {
 /** How earlier seasons ended. */
 function SeasonResults() {
   const { t } = useTranslation("quest");
-  const { colors } = useTheme();
   const text = useLocalized();
   const query = useInfiniteQuery(rankingQueries.seasonResults(leaderboardClient));
   const seasons = query.data?.pages.flatMap((page) => page.seasons) ?? [];
   if (query.isLoadingError)
     return (
       <View className="gap-3">
-        <Text className="px-1 text-lg font-black text-ink">{t("season.past")}</Text>
+        <Heading>{t("season.past")}</Heading>
         <NotRead query={query} namespace="quest" compact />
       </View>
     );
   if (seasons.length === 0) return null;
   return (
     <View className="gap-3">
-      <Text className="px-1 text-lg font-black text-ink">{t("season.past")}</Text>
-      <View className="rounded-card bg-surface px-4" style={sticker(colors, "sm")}>
-        {seasons.map((season, index) => (
-          <View
+      <Heading>{t("season.past")}</Heading>
+      <Section>
+        {seasons.map((season) => (
+          <Row
             key={season.id}
-            className={`flex-row items-center gap-3 py-3 ${index > 0 ? "border-t-2 border-line" : ""}`}
-          >
-            {season.badge && <BadgeMedal badge={season.badge} owned={season.badgeWon} size="sm" />}
-            <View className="flex-1">
-              <Text numberOfLines={1} className="font-black text-ink">
-                {text(season.name)}
+            leading={
+              season.badge && <BadgeMedal badge={season.badge} owned={season.badgeWon} size="sm" />
+            }
+            title={text(season.name)}
+            note={[
+              t("xp.amount", { xp: Number(season.xp).toLocaleString() }),
+              season.badgeWon ? t("season.won") : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            trailing={
+              <Text className="font-black text-ink">
+                {season.rank > 0
+                  ? t("season.rankOf", { rank: season.rank, size: season.groupSize })
+                  : "–"}
               </Text>
-              <Text className="text-xs font-bold text-ink-faint">
-                {[
-                  t("xp.amount", { xp: Number(season.xp).toLocaleString() }),
-                  season.badgeWon ? t("season.won") : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </Text>
-            </View>
-            <Text className="font-black text-ink">
-              {season.rank > 0
-                ? t("season.rankOf", { rank: season.rank, size: season.groupSize })
-                : "–"}
-            </Text>
-          </View>
+            }
+          />
         ))}
-      </View>
+      </Section>
       <LoadMore button query={query} />
     </View>
   );

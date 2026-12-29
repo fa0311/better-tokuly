@@ -23,7 +23,7 @@ import { GiftBubble } from "./chat-line";
 import { ChatList } from "./chat-list";
 import { ChatSettingsDialog } from "./chat-settings";
 import { ChatComposer, type ComposerHandle } from "./composer";
-import { MessageActions } from "./moderation";
+import { useChatActions } from "./moderation";
 import { ViewersDialog } from "./viewers";
 
 const { StreamStatus } = live;
@@ -149,7 +149,6 @@ export function LiveChat({
   const tiers = useGiftTiers().data?.tiers ?? [];
   const now = useNow(1000);
   const composer = useRef<ComposerHandle>(null);
-  const [selected, setSelected] = useState<live.ChatMessage | null>(null);
   const [gifting, setGifting] = useState(false);
   const [settings, setSettings] = useState(false);
   const [viewers, setViewers] = useState(false);
@@ -163,6 +162,11 @@ export function LiveChat({
   const newest = useNewest();
   const mention = (message: live.ChatMessage) =>
     composer.current?.insert(mentionOf(message, newest));
+  const lines = useChatActions({
+    stream,
+    selfId: me?.user?.id,
+    onMention: writable ? mention : undefined,
+  });
 
   return (
     <section
@@ -215,8 +219,7 @@ export function LiveChat({
           messages={chat.data ?? []}
           tiers={tiers}
           selfHandle={me?.user?.handle.toLowerCase()}
-          onMore={setSelected}
-          onMention={writable ? mention : undefined}
+          actionsOf={lines.actionsOf}
           onOpenStamp={setStampId}
           empty={
             <EmptyState
@@ -235,13 +238,7 @@ export function LiveChat({
         />
       )}
 
-      <MessageActions
-        message={selected}
-        stream={stream}
-        selfId={me?.user?.id}
-        onClose={() => setSelected(null)}
-        onMention={mention}
-      />
+      {lines.dialogs}
       {canGift && !guest && <GiftDialog stream={stream} open={gifting} onOpenChange={setGifting} />}
       {viewer?.isOwner && (
         <ChatSettingsDialog stream={stream} open={settings} onOpenChange={setSettings} />

@@ -23,7 +23,7 @@ const photo = create(media.AttachmentSchema, {
   },
 });
 
-const menu = jest.fn();
+const menu = jest.fn(() => ({ actions: [] }));
 
 async function show(text = "", attachments = [photo]) {
   await render(
@@ -47,7 +47,7 @@ async function show(text = "", attachments = [photo]) {
           first
           last
           group={false}
-          onLongPress={menu}
+          menu={menu}
           onReact={() => {}}
           onUnsent={() => {}}
         />

@@ -7,7 +7,7 @@ import { useNameOf } from "#/components/identity";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { TextField } from "#/components/ui/field";
 import { NotRead } from "#/components/ui/not-read";
-import { ListRow } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
@@ -113,7 +113,7 @@ export function SoundField({
                 .filter((sound) => sound.reusable)
                 .map((sound) => (
                   <li key={sound.id}>
-                    <ListRow
+                    <Row
                       onClick={() => onChange({ kind: "existing", sound })}
                       leading={
                         <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-pink text-white">
@@ -121,7 +121,7 @@ export function SoundField({
                         </span>
                       }
                       title={<EmojiText text={soundTitle(sound, original, nameOf)} />}
-                      subtitle={t("sound.uses", {
+                      note={t("sound.uses", {
                         count: compactCount(Number(sound.useCount), i18n.language),
                       })}
                     />

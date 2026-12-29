@@ -206,15 +206,15 @@ function Info({
       <Section>
         <Row
           testID="info-hide"
-          icon={<EyeOff size={20} color={colors.ink} />}
-          label={t("menu.hide")}
+          leading={<EyeOff size={20} color={colors.ink} />}
+          title={t("menu.hide")}
           onPress={() => setDialog({ type: "hide", conversation })}
         />
         {group && (
           <Row
             testID="info-leave"
-            icon={<LogOut size={20} color={colors.danger} />}
-            label={t("common:people.leave")}
+            leading={<LogOut size={20} color={colors.danger} />}
+            title={t("common:people.leave")}
             danger
             onPress={() => setDialog({ type: "leave", conversation })}
           />
@@ -485,23 +485,23 @@ function GroupDoor({ conversation }: { conversation: chat.Conversation }) {
     <Section>
       <Row
         testID="info-invites"
-        icon={<Link2 size={20} color={colors.ink} />}
-        label={t("invites:link.title")}
+        leading={<Link2 size={20} color={colors.ink} />}
+        title={t("invites:link.title")}
         onPress={() => inviting.open("links")}
       />
       {managing && (
         <>
           <Row
             testID="info-requests"
-            icon={<UserRoundCheck size={20} color={colors.ink} />}
-            label={t("invite.requests")}
+            leading={<UserRoundCheck size={20} color={colors.ink} />}
+            title={t("invite.requests")}
             badge={requests.data?.length}
             onPress={() => open("requests")}
           />
           <Row
             testID="info-removed"
-            icon={<UserRoundX size={20} color={colors.ink} />}
-            label={t("invite.removed")}
+            leading={<UserRoundX size={20} color={colors.ink} />}
+            title={t("invite.removed")}
             onPress={() => open("removed")}
           />
         </>

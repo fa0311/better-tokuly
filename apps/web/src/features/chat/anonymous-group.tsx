@@ -24,7 +24,7 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
-import { ListRow } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -105,7 +105,7 @@ export function SilenceDialog({
     >
       <div className="flex flex-col">
         {SILENCE_TIMES.map(({ key, forMs }) => (
-          <ListRow
+          <Row
             key={key}
             title={t(`anonymous.silenceTimes.${key}`)}
             onClick={() => {

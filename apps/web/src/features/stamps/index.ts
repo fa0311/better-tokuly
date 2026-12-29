@@ -9,5 +9,6 @@
  *   <StampSheet stampId={openStampId} onClose={() => setOpenStampId(undefined)} />
  */
 export { StampPicker, type StampPickerProps } from "./picker";
+export { SentStamp } from "./sent-stamp";
 export { StampImage, type StampImageProps } from "./stamp-image";
 export { StampSheet, type StampSheetProps } from "./stamp-sheet";

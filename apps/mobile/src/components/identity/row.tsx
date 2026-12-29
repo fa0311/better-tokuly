@@ -1,12 +1,10 @@
 import type { PersonRole } from "@tokuly/core/identity";
 import { router } from "expo-router";
-import { MoreHorizontal } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { IconButton } from "#/components/icon-button";
-import { useTheme } from "#/lib/theme";
+import type { SheetAction } from "#/components/action-sheet";
+import { useRowMenu } from "#/components/row";
 import { type FaceSize, UserFace } from "./face";
 import { useIdentity, useNameOf } from "./held";
 import { type IdentityProps, profileHref } from "./identity";
@@ -93,18 +91,14 @@ export function UserRow({
   ...who
 }: UserRowProps) {
   const { t } = useTranslation("common");
-  const { colors } = useTheme();
   const nameOf = useNameOf();
   const identity = useIdentity(who);
-  // The sheet stays once opened, so that it can close in its own time.
-  const [menuOpen, setMenuOpen] = useState<boolean>();
+  const called = nickname || nameOf(who);
+  const rowId = testID ?? (identity?.handle ? `person-${identity.handle}` : undefined);
+  const { open, more } = useRowMenu({ menu, name: called, busy: menuBusy, testID: rowId });
   if (!identity) return null;
   const href = link ? profileHref(identity) : undefined;
-  const rowId = testID ?? (identity.handle ? `person-${identity.handle}` : undefined);
-  const called = nickname || nameOf(who);
   const suffix = [nickname && nameOf(who), detail].filter(Boolean).join(" · ") || undefined;
-  const hasMenu = typeof menu === "function" || Boolean(menu?.length);
-  const openMenu = typeof menu === "function" ? menu : () => setMenuOpen(true);
   return (
     <Pressable
       testID={rowId}
@@ -119,7 +113,7 @@ export function UserRow({
             ? { checked: selected }
             : undefined
       }
-      disabled={disabled || (!onPress && !href && !hasMenu)}
+      disabled={disabled || (!onPress && !href && !more)}
       onPress={
         onPress ??
         (() => {
@@ -128,7 +122,7 @@ export function UserRow({
           router.push(href);
         })
       }
-      onLongPress={onLongPress ?? (hasMenu && !menuBusy ? openMenu : undefined)}
+      onLongPress={onLongPress ?? open}
       className={`min-h-[44px] flex-row items-center gap-3 ${
         choice
           ? `rounded-2xl px-3 py-2 ${selected ? "bg-brand-soft" : "active:bg-surface-2"}`
@@ -160,24 +154,7 @@ export function UserRow({
         )}
       </View>
       {children}
-      {hasMenu && (
-        <IconButton
-          testID={rowId && `${rowId}-menu`}
-          look="bar"
-          icon={<MoreHorizontal size={20} color={colors["ink-soft"]} />}
-          label={t("people.menu", { name: called })}
-          disabled={menuBusy}
-          onPress={openMenu}
-        />
-      )}
-      {Array.isArray(menu) && menuOpen !== undefined && (
-        <ActionSheet
-          visible={menuOpen}
-          title={called}
-          actions={menu}
-          onClose={() => setMenuOpen(false)}
-        />
-      )}
+      {more}
     </Pressable>
   );
 }

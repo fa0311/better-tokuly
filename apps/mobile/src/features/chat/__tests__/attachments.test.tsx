@@ -63,7 +63,7 @@ async function show(message: Record<string, unknown>) {
           first
           last
           group={false}
-          onLongPress={() => {}}
+          menu={() => ({ actions: [] })}
           onReact={() => {}}
           onUnsent={() => {}}
         />

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
 import { badgeLines, fraction, isHiddenSecret, nextInLine } from "@tokuly/core/quest";
 import { Sparkles } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
@@ -37,6 +38,7 @@ export function BadgesScreen() {
         />
       ) : (
         <>
+          {/* Drawn by hand: a card with the badges shown in it. */}
           <section
             aria-label={t("badges.showcase")}
             className="sticker flex flex-wrap items-center gap-x-5 gap-y-3 rounded-card bg-surface p-4"
@@ -90,14 +92,11 @@ function Family({ family }: { family: quest.BadgeFamily }) {
       aria-label={name}
       className="sticker mb-5 break-inside-avoid rounded-card bg-surface p-4"
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-black">
-          <span aria-hidden>{family.emoji}</span> {name}
-        </h2>
-        <span className="text-sm font-black text-ink-soft tabular-nums">
-          {t("badges.familyCount", { owned: family.ownedCount, total: family.badges.length })}
-        </span>
-      </div>
+      <Heading
+        action={t("badges.familyCount", { owned: family.ownedCount, total: family.badges.length })}
+      >
+        <span aria-hidden>{family.emoji}</span> {name}
+      </Heading>
       <ul className="mt-3 flex flex-col gap-1">
         {badgeLines(family.badges).map((line) => (
           <Line key={line[0]?.key} line={line} />
@@ -119,6 +118,7 @@ function Line({ line }: { line: quest.Badge[] }) {
   const counted = next.target > 0n && !next.owned;
   const name = text(next.name) || t("badges.secretName");
   return (
+    // Drawn by hand: every tier in it is a link of its own.
     <li className="flex items-center gap-3 rounded-2xl px-1 py-2">
       <div className="flex shrink-0 items-center gap-1.5">
         {line.map((badge) => (
@@ -150,7 +150,8 @@ function Line({ line }: { line: quest.Badge[] }) {
         {counted && (
           <div className="mt-1.5 flex items-center gap-2">
             <ProgressBar
-              className="h-2 flex-1 border-0 bg-surface-3"
+              thin
+              className="flex-1"
               value={fraction(next.progress, next.target)}
               label={t("badges.progressLabel", { name })}
               valueText={`${next.progress} / ${next.target}`}

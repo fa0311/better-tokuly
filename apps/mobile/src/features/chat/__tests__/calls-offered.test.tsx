@@ -74,7 +74,7 @@ it("a call that is over keeps the way to call again while nobody knows whether t
         group={false}
         canCall
         canCallAgain
-        onLongPress={() => {}}
+        menu={() => ({ actions: [] })}
         onReact={() => {}}
         onUnsent={() => {}}
       />

@@ -107,7 +107,7 @@ function QuestionView({ question }: { question: ask.Question }) {
       )}
       {hasEngagement(question) && (
         <View ref={comments.part}>
-          <CommentThread subject={questionSubject(question.id)} />
+          <CommentThread subject={questionSubject(question.id)} subjectAuthor={{ user: owner }} />
         </View>
       )}
       {isOwner && actions.sheets}

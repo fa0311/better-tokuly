@@ -1,18 +1,14 @@
 import type { IdentityProps, PersonRole } from "@tokuly/core/identity";
-import { type ReactNode, Suspense, useState } from "react";
-import { onDemand } from "#/components/on-demand";
+import type { ReactNode } from "react";
 import type { AvatarProps } from "#/components/ui/avatar";
 import type { MenuAction } from "#/components/ui/menu";
+import { RowMore } from "#/components/ui/row-more";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { UserFace } from "./face";
 import { useIdentity, useNameOf } from "./held";
-import { MoreButton } from "./more-button";
 import { UserHandle, UserName } from "./name";
 import { RoleChip } from "./role";
-
-/** Only rows that offer something need the menu, and rows stand in the layout: it comes after them. */
-const RowMenu = onDemand(() => import("./row-menu").then((module) => module.RowMenu));
 
 export interface UserRowProps extends IdentityProps {
   /** Before the face (a rank, a medal). */
@@ -104,8 +100,6 @@ export function UserRow({
     ) : (
       own || detail
     );
-  const [asked, setAsked] = useState(false);
-  const menuLabel = t("people.menu", { name: called });
   const body = (
     <>
       {leading}
@@ -142,11 +136,7 @@ export function UserRow({
           : note}
       </span>
       {children}
-      {menu && menu.length > 0 && (
-        <Suspense fallback={<MoreButton aria-label={menuLabel} onClick={() => setAsked(true)} />}>
-          <RowMenu name={called} label={menuLabel} actions={menu} asked={asked} />
-        </Suspense>
-      )}
+      <RowMore name={called} menu={menu} />
     </>
   );
   return onClick ? (

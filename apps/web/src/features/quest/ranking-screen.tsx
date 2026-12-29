@@ -10,11 +10,13 @@ import {
 } from "@tokuly/core/quest";
 import { rankingDates } from "@tokuly/core/ranking";
 import { useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { type RankedPerson, RankingList, RankingPicker } from "#/components/ui/ranking";
+import { Row, Section } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountNow } from "#/lib/account-time";
@@ -22,7 +24,7 @@ import { cn } from "#/lib/cn";
 import { useRemainingText } from "#/lib/remaining";
 import { useTranslation } from "#/lib/use-translation";
 import { leaderboardClient, useLocalized } from "./api";
-import { BadgeMedal, LevelPill, SectionTitle, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
 
 export interface RankingSearch {
   board?: string;
@@ -58,7 +60,7 @@ export function RankingScreen({
         </div>
 
         <section aria-label={t("ranking.boards")} className="beside-lg">
-          <SectionTitle>{t("ranking.boards")}</SectionTitle>
+          <Heading>{t("ranking.boards")}</Heading>
           {notRead(boards) ? (
             <NotRead
               query={boards}
@@ -182,6 +184,7 @@ function SeasonCard() {
           aria-busy
           className="sticker overflow-hidden rounded-card bg-surface"
         >
+          {/* Drawn by hand: the head of the season's card while it is read. */}
           <div className="flex items-center gap-4 bg-surface-2 p-5">
             <Skeleton className="size-24 shrink-0 rounded-full" />
             <div className="min-w-0 flex-1">
@@ -220,6 +223,7 @@ function SeasonCard() {
       aria-label={t("season.title")}
       className="sticker overflow-hidden rounded-card bg-surface"
     >
+      {/* Drawn by hand: the head of the season's card, on its colour. */}
       <div className="flex items-center gap-4 bg-brand p-5 text-on-brand">
         {season.badge && (
           <Link
@@ -233,6 +237,7 @@ function SeasonCard() {
         )}
         <div className="min-w-0 flex-1">
           <p className="text-xs font-black opacity-80">{t("season.title")}</p>
+          {/* Drawn by hand: its name, on the colour. */}
           <h2 className="text-xl leading-tight font-black">{text(season.name)}</h2>
           <p className="mt-1 text-sm font-bold">
             {formatDay(season.startsOn, i18n.language)} – {formatDay(season.endsOn, i18n.language)}
@@ -290,7 +295,7 @@ function SeasonResults() {
   if (query.isLoadingError)
     return (
       <section aria-label={t("season.past")}>
-        <SectionTitle>{t("season.past")}</SectionTitle>
+        <Heading>{t("season.past")}</Heading>
         <div className="mt-3">
           <NotRead query={query} namespace="quest" compact />
         </div>
@@ -299,26 +304,34 @@ function SeasonResults() {
   if (seasons.length === 0) return null;
   return (
     <section aria-label={t("season.past")}>
-      <SectionTitle>{t("season.past")}</SectionTitle>
-      <ul className="sticker mt-3 divide-y-2 divide-line rounded-card bg-surface px-4">
+      <Heading>{t("season.past")}</Heading>
+      <Section as="ul" className="mt-3">
         {seasons.map((season) => (
-          <li key={season.id} className="flex items-center gap-3 py-3">
-            {season.badge && <BadgeMedal badge={season.badge} owned={season.badgeWon} size="sm" />}
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-black">{text(season.name)}</span>
-              <span className="block text-xs font-bold text-ink-faint">
-                {t("xp.amount", { xp: Number(season.xp).toLocaleString() })}
-                {season.badgeWon && ` · ${t("season.won")}`}
-              </span>
-            </span>
-            <span className="shrink-0 font-black tabular-nums">
-              {season.rank > 0
-                ? t("season.rankOf", { rank: season.rank, size: season.groupSize })
-                : "–"}
-            </span>
+          <li key={season.id}>
+            <Row
+              leading={
+                season.badge && (
+                  <BadgeMedal badge={season.badge} owned={season.badgeWon} size="sm" />
+                )
+              }
+              title={text(season.name)}
+              note={
+                <>
+                  {t("xp.amount", { xp: Number(season.xp).toLocaleString() })}
+                  {season.badgeWon && ` · ${t("season.won")}`}
+                </>
+              }
+              trailing={
+                <span className="shrink-0 font-black tabular-nums">
+                  {season.rank > 0
+                    ? t("season.rankOf", { rank: season.rank, size: season.groupSize })
+                    : "–"}
+                </span>
+              }
+            />
           </li>
         ))}
-      </ul>
+      </Section>
       <LoadMore query={query} />
     </section>
   );

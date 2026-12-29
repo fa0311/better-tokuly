@@ -700,7 +700,7 @@ test("a pinned message is kept at the top and found again; search finds old mess
 
   // Pin it: a bar under the header shows it from now on.
   await openActions(page, "集合は駅の東口ね");
-  await page.getByRole("menuitem", { name: "ピン留め", exact: true }).click();
+  await page.getByRole("menuitem", { name: "ピン留めする" }).click();
   await expect(page.getByTestId("pinned-bar")).toContainText("集合は駅の東口ね");
   // The conversation notes who pinned it, down at the newest messages.
   await page.getByTestId("jump-to-latest").click();
@@ -1383,9 +1383,11 @@ test("a group's members are mentioned, see who read, and are managed by its owne
   await page.getByRole("button", { name: "テスト勉強会のトーク情報" }).click();
   await expect(page.getByTestId("member-row")).toHaveCount(3);
   await page.getByRole("button", { name: "追加", exact: true }).click();
-  const adding = page.getByRole("dialog").filter({ hasText: "メンバーを追加" });
+  const adding = page.getByRole("dialog").filter({ hasText: "ともだちを招待する" });
   await adding.getByRole("button", { name: "mio" }).click();
   await adding.getByRole("button", { name: "1人を追加する" }).click();
+  await expect(page.getByText("1人を追加したよ！")).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByTestId("member-row")).toHaveCount(4);
 
   await page.getByRole("button", { name: "aoiのメニュー" }).click();

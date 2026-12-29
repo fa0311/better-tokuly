@@ -360,7 +360,7 @@ export default {
   COMMENT_DELETE_FORBIDDEN: "このコメントは削除できないよ",
   COMMENT_EMPTY: "コメントを入力してね",
   COMMENT_NOT_FOUND: "このコメントは見つからなかったよ",
-  COMMENT_NOT_PINNABLE: "このコメントは固定できないよ",
+  COMMENT_NOT_PINNABLE: "このコメントはピン留めできないよ",
   COMMENT_NOT_PUBLISHED: "まだ公開されていないコメントには返信できないよ",
   COMMENT_TOO_LONG: "コメントが長すぎるよ",
   DUPLICATE_COMMENT: "同じコメントをさっき送ったみたい",

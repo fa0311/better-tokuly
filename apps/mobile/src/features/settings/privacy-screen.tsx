@@ -216,9 +216,9 @@ export function PrivacyScreen() {
       <Section>
         <Row
           testID="privacy-blocked"
-          icon={<Ban size={20} color={colors.ink} />}
-          label={t("privacy.blocked.title")}
-          hint={t("privacy.blocked.linkHint")}
+          leading={<Ban size={20} color={colors.ink} />}
+          title={t("privacy.blocked.title")}
+          note={t("privacy.blocked.linkHint")}
           onPress={() => router.push("/settings/blocked")}
         />
       </Section>

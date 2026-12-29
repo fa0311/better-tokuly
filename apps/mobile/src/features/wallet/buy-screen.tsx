@@ -103,8 +103,8 @@ export function BuyScreen() {
       <Section>
         <Row
           testID="wallet-buy-purchases"
-          icon={<ReceiptText size={20} color={colors.ink} />}
-          label={t("shop.purchases")}
+          leading={<ReceiptText size={20} color={colors.ink} />}
+          title={t("shop.purchases")}
           onPress={() => router.push("/wallet/purchases")}
         />
       </Section>

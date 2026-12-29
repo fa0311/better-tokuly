@@ -78,8 +78,8 @@ export function PlansScreen() {
       <Section>
         <Row
           testID="plans-calendar"
-          icon={<CalendarDays size={20} color={colors.ink} />}
-          label={t("plans:calendar.title")}
+          leading={<CalendarDays size={20} color={colors.ink} />}
+          title={t("plans:calendar.title")}
           onPress={() => router.push("/plans/calendar")}
         />
       </Section>

@@ -3,6 +3,7 @@ import { router, Stack } from "expo-router";
 import { Check, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, notRead, Page, Skeleton } from "#/components/page";
@@ -12,7 +13,7 @@ import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useBadgeChoices } from "./actions";
 import { useLocalized, useUserBadges } from "./data";
-import { BadgeMedal, SectionTitle, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, TitlePill, useBadgeName } from "./parts";
 
 /**
  * `/quest/showcase`: which badges (up to five, in which order) sit on the profile, and which
@@ -71,10 +72,9 @@ export function ShowcaseScreen() {
         }}
       />
       <View className="gap-2">
-        <SectionTitle
-          title={t("showcase.shown")}
-          aside={t("showcase.slots", { count: shown.length, max: SHOWCASE_SIZE })}
-        />
+        <Heading action={t("showcase.slots", { count: shown.length, max: SHOWCASE_SIZE })}>
+          {t("showcase.shown")}
+        </Heading>
         <Text className="px-1 text-sm text-ink-soft">{t("showcase.shownHint")}</Text>
         {shown.length === 0 ? (
           <Text className="rounded-card border-2 border-dashed border-line px-4 py-8 text-center text-sm font-bold text-ink-soft">
@@ -111,7 +111,7 @@ export function ShowcaseScreen() {
       </View>
 
       <View className="gap-2 pt-3">
-        <SectionTitle title={t("showcase.owned")} />
+        <Heading>{t("showcase.owned")}</Heading>
         {mine.data.badges.length === 0 ? (
           <Nothing of="badges" />
         ) : (
@@ -157,7 +157,7 @@ export function ShowcaseScreen() {
       </View>
 
       <View className="gap-2 pt-3">
-        <SectionTitle title={t("showcase.titles")} />
+        <Heading>{t("showcase.titles")}</Heading>
         <Text className="px-1 text-sm text-ink-soft">{t("showcase.titlesHint")}</Text>
         <Card accessibilityRole="radiogroup" className="p-2">
           <TitleOption

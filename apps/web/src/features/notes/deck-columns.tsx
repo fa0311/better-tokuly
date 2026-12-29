@@ -6,7 +6,8 @@ import { FieldRow } from "#/components/ui/field";
 import { useAppForm } from "#/components/ui/form";
 import { Gone } from "#/components/ui/load-failed";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Scroller } from "#/components/ui/scroller";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
@@ -198,11 +199,11 @@ export function ListPicker({ onPick }: PickerProps) {
   return (
     <div className="flex flex-col gap-0.5">
       {lists.map((list) => (
-        <ListRow
+        <Row
           key={list.id}
           leading={<PickIcon icon={<ListChecks className="size-[18px]" />} tint="bg-sky" />}
           title={list.name}
-          subtitle={t("pick.members", { count: list.memberCount })}
+          note={t("pick.members", { count: list.memberCount })}
           onClick={() => onPick({ listId: list.id }, list.name)}
         />
       ))}
@@ -220,7 +221,7 @@ export function AntennaPicker({ onPick }: PickerProps) {
   return (
     <div className="flex flex-col gap-0.5">
       {antennas.data.map((antenna) => (
-        <ListRow
+        <Row
           key={antenna.id}
           leading={<PickIcon icon={<Radio className="size-[18px]" />} tint="bg-lime" />}
           title={antenna.name}

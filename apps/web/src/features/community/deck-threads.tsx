@@ -1,7 +1,8 @@
 import { community } from "@tokuly/api";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, ListRow, Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Scroller } from "#/components/ui/scroller";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
@@ -87,11 +88,11 @@ export function CommunityPicker({ onPick }: { onPick(params: DeckParams, title: 
   return (
     <div className="flex flex-col gap-0.5">
       {communities.map((each) => (
-        <ListRow
+        <Row
           key={each.id}
           leading={<CommunityIcon community={each} size="sm" />}
           title={<EmojiText text={each.name} />}
-          subtitle={`@${each.handle}`}
+          note={`@${each.handle}`}
           onClick={() => onPick({ communityId: each.id }, each.name)}
         />
       ))}

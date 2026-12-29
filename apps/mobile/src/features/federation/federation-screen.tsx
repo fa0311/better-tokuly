@@ -100,8 +100,8 @@ export function FederationScreen() {
           </View>
           <Row
             testID="federation-share"
-            icon={<Share2 size={20} color={colors.ink} />}
-            label={t("address.share")}
+            leading={<Share2 size={20} color={colors.ink} />}
+            title={t("address.share")}
             onPress={() => void Share.share({ message: settings.address })}
           />
         </Section>
@@ -189,7 +189,7 @@ function Following() {
           ))
         )}
         {following.hasNextPage && (
-          <Row label={t("followers.more")} onPress={() => void following.fetchNextPage()} />
+          <Row title={t("followers.more")} onPress={() => void following.fetchNextPage()} />
         )}
       </Section>
     </>
@@ -227,13 +227,13 @@ function HiddenServers() {
         <Row
           key={host}
           testID="hidden-server"
-          label={shownName(host)}
-          hint={t("servers.unhide")}
+          title={shownName(host)}
+          note={t("servers.unhide")}
           onPress={() => void show(host)}
         />
       ))}
       {hidden.hasNextPage && (
-        <Row label={t("followers.more")} onPress={() => void hidden.fetchNextPage()} />
+        <Row title={t("followers.more")} onPress={() => void hidden.fetchNextPage()} />
       )}
     </Section>
   );
@@ -349,9 +349,9 @@ function SigningKey({ settings }: { settings: federation.FederationSettings }) {
     <Section title={t("key.title")}>
       <Row
         testID="federation-key-rotate"
-        icon={<KeyRound size={20} color={colors.ink} />}
-        label={t("key.rotate")}
-        hint={made && t("key.created", { when: made })}
+        leading={<KeyRound size={20} color={colors.ink} />}
+        title={t("key.rotate")}
+        note={made && t("key.created", { when: made })}
         onPress={() =>
           void confirm({
             title: t("key.confirmTitle"),
