@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { chooseFromLibrary, mediaEditor } from "./media";
 import { discPicture, uploadPicture } from "./pictures";
@@ -265,19 +265,19 @@ test("what another app shared into a note is asked about, or kept, when the rule
   me: _,
 }) => {
   /** Shares with the installed app: what its service worker keeps for the share page. */
-  const share = async (text: string, picture: boolean) => {
+  const share = async (text: string, file?: { name: string; type: string; bytes: Buffer }) => {
     await page.goto("/map");
     await page.evaluate(
-      async ([text, picture]) => {
+      async ([text, file]) => {
         const cache = await caches.open("tokuly-shared-in-v1");
-        const canvas = Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
-        canvas.getContext("2d")!.fillRect(0, 0, 64, 64);
-        const file = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
-        const files = picture ? [{ name: "sora.png", type: "image/png", lastModified: 1 }] : [];
-        await cache.put("/__shared-in/file/0", new Response(file));
+        if (file) {
+          const bytes = Uint8Array.from(atob(file.bytes), (byte) => byte.charCodeAt(0));
+          await cache.put("/__shared-in/file/0", new Response(bytes));
+        }
+        const files = file ? [{ name: file.name, type: file.type, lastModified: 1 }] : [];
         await cache.put("/__shared-in/meta", new Response(JSON.stringify({ text, files })));
       },
-      [text, picture] as const,
+      [text, file && { ...file, bytes: file.bytes.toString("base64") }] as const,
     );
     await page.goto("/share-in");
     await page.getByRole("button", { name: "ノートに書く" }).click();
@@ -285,18 +285,26 @@ test("what another app shared into a note is asked about, or kept, when the rule
   const rules = page.getByRole("dialog", { name: "ノートのルール" });
   const later = rules.getByRole("button", { name: "あとで" });
 
-  // A picture is kept nowhere.
-  await share("", true);
-  await later.click();
-  await keep(page).click();
-  await expect(rules).toBeVisible();
-  await later.click();
-  await discard(page).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // A picture and a video are kept nowhere.
+  const picture = discPicture("sora.png");
+  const video = makeTestVideo("shared", { width: 320, height: 240, seconds: 2 });
+  for (const file of [
+    { name: picture.name, type: picture.mimeType, bytes: picture.buffer },
+    { name: "umi.mp4", type: "video/mp4", bytes: readFileSync(video) },
+  ]) {
+    await share("", file);
+    await later.click();
+    await keep(page).click();
+    await expect(rules).toBeVisible();
+    await later.click();
+    await discard(page).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  rmSync(video);
 
   // Words are kept, and the next ones shared go under them.
   for (const text of ["よんでみて", "これも"]) {
-    await share(text, false);
+    await share(text);
     await later.click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText("下書きに保存したよ", { exact: true })).toBeVisible();

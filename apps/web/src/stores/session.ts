@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { api } from "#/lib/api";
 import { loadNow } from "#/lib/load-module";
 import { owedSignOut } from "#/lib/owed-sign-out";
+import { keepTokenAhead } from "#/lib/token-ahead";
 import { forgetSignedOutAccount } from "#/seams/sign-out";
 
 interface SessionStore {
@@ -174,6 +175,7 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
     // Refused at the start: the session ended while this browser was away.
     else if (state.status === "signedOut") forgetWhenIdle();
   });
+  keepTokenAhead(session);
   // The hand-off may have brought another account than the one kept here: the server says who.
   if (handedOff) {
     // Its cookie is new, and no sign-out from before is for it.

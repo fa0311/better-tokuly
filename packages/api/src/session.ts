@@ -200,6 +200,12 @@ function isUnanswered(error: unknown): error is ConnectError {
 export class Session {
   private accessTokenValue: string | null = null;
   private expiresAtMs = 0;
+  /**
+   * From when on the token is to be replaced, for whoever does so before a call has to wait for it
+   * (`renewalInMs`). None for a token that was as good as over when it came: this device's clock is
+   * ahead of the server's, and the next one would be no better.
+   */
+  private renewAtMs: number | null = null;
   private refreshing: Promise<Refreshed> | null = null;
   private restoring: Promise<boolean> | null = null;
   private settlingOwed: Promise<void> | null = null;
@@ -320,6 +326,8 @@ export class Session {
     }
     this.accessTokenValue = response.accessToken;
     this.expiresAtMs = toMillis(response.accessTokenExpiresAt);
+    const renewAtMs = this.expiresAtMs - REFRESH_MARGIN_MS;
+    this.renewAtMs = renewAtMs > Date.now() ? renewAtMs : null;
     this.adoptions++;
     // An older answer still to come would put its cookie over the one adopted now.
     this.abortRequests();
@@ -600,6 +608,17 @@ export class Session {
     await this.renew();
     this.throwIfStale();
     return this.accessTokenValue;
+  }
+
+  /**
+   * In how long the token is replaced behind the scenes by whoever asks for it then (0 or less: now),
+   * or nothing where that is of no use: nobody is signed in, or no token was handed out yet. A
+   * client whose calls end with the page asks ahead of them: one that has to wait for the next token first
+   * is not sent any more once the page is gone.
+   */
+  renewalInMs(): number | undefined {
+    if (this.stale || !this.accessTokenValue || this.renewAtMs === null) return undefined;
+    return this.renewAtMs - Date.now();
   }
 
   /** `refresh()` for a request that cannot go without it: throws the network's error when it is not answered. */
