@@ -147,9 +147,10 @@ async function takeSlot(
   }
 }
 
-/** A slot for a script that opens one browser (`tools/dev/shot.mjs`, `icons.mjs`); a no-op off the machine. */
+/** A slot for a script that opens one browser (`tools/dev/shot.mjs`, `icons.mjs`); no waiting off the machine. */
 export async function browserSlot(what: string): Promise<() => Promise<void>> {
   yieldToServices();
+  await readPlaywrightsFeatures();
   if (!onMachine || process.env.TOKULY_E2E_GATE === "off") return async () => {};
   return (await takeSlot("shots", setting("shots", 2), what)) ?? (async () => {});
 }
@@ -163,37 +164,64 @@ const softwareArgs = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
  * allowed: if the GPU process cannot start Chrome falls back to it instead of losing WebGL.
  */
 const gpuArgs = ["--use-angle=vulkan", "--enable-unsafe-swiftshader"];
-const commonArgs = ["--ignore-gpu-blocklist", "--enable-webgl", "--disable-dev-shm-usage"];
+const webglArgs = ["--ignore-gpu-blocklist", "--enable-webgl"];
 
-/** Chrome's arguments for the renderer this run chose (software until `chooseRenderer` says GPU). */
-export function chromeArgs(): string[] {
+/** A camera and a microphone that need no device and ask nobody: a test pattern and a beep. */
+export const fakeDevices = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"];
+
+/**
+ * Chrome's arguments, the renderer this run chose among them (software until `chooseRenderer` says
+ * GPU). Every Chrome this repository starts gets them, or `plainArgs`: launch options in a test file
+ * replace the configuration's as a whole.
+ */
+export function chromeArgs(...more: string[]): string[] {
   const renderer = process.env.TOKULY_E2E_RENDERER === "gpu" ? gpuArgs : softwareArgs;
-  const extra = (process.env.TOKULY_E2E_CHROME_FLAGS ?? "").split(/\s+/).filter(Boolean);
-  const own = process.env.TOKULY_E2E_OWN_NOTIFICATIONS;
-  return [...renderer, ...commonArgs, ...(own ? [own] : []), ...extra];
+  return plainArgs(...renderer, ...webglArgs, ...more);
 }
+
+/** The same for a page that draws no WebGL. */
+export function plainArgs(...more: string[]): string[] {
+  const extra = (process.env.TOKULY_E2E_CHROME_FLAGS ?? "").split(/\s+/).filter(Boolean);
+  return withNotificationsApart(["--disable-dev-shm-usage", ...more, ...extra]);
+}
+
+const DISABLED = "--disable-features=";
 
 /**
  * On a Mac every Chrome shares the system's notification centre, and one that closes empties it: the
  * notifications a test looks at would go as another worker's browser ends, and so would those of the
- * Chrome of whoever sits there. So a test browser there keeps its notifications to itself.
+ * Chrome of whoever sits there. So a Chrome of ours keeps its notifications to itself there.
  *
- * Chrome hears only the last `--disable-features`, and Playwright passes one: its list is read from a
- * browser it started, and passed on to the workers with this one more.
+ * Chrome hears only the last `--disable-features`, so all of them become one, Playwright's own
+ * (`readPlaywrightsFeatures`) included.
  */
-async function keepNotificationsApart(): Promise<void> {
+function withNotificationsApart(args: string[]): string[] {
+  if (process.platform !== "darwin") return args;
+  const features = [process.env.TOKULY_E2E_DISABLED_FEATURES, "NativeNotifications"];
+  for (const arg of args) if (arg.startsWith(DISABLED)) features.push(arg.slice(DISABLED.length));
+  return [
+    ...args.filter((arg) => !arg.startsWith(DISABLED)),
+    DISABLED + features.filter(Boolean).join(","),
+  ];
+}
+
+/**
+ * The features Playwright turns off, read from a Chrome it started and passed on to the workers
+ * through the environment.
+ */
+async function readPlaywrightsFeatures(): Promise<void> {
   if (process.platform !== "darwin") return;
   const { chromium } = await import("@playwright/test");
-  const server = await chromium.launchServer({ channel: "chrome", headless: true });
-  try {
-    const given = server.process().spawnargs.findLast((arg) => arg.startsWith(DISABLED));
-    process.env.TOKULY_E2E_OWN_NOTIFICATIONS = `${given ? `${given},` : DISABLED}NativeNotifications`;
-  } finally {
-    // Killed, not closed: closing is what empties the centre.
-    await server.kill();
-  }
+  const server = await chromium.launchServer({
+    channel: "chrome",
+    headless: true,
+    args: withNotificationsApart([]),
+  });
+  // Playwright's own argument comes before ours.
+  const given = server.process().spawnargs.find((arg) => arg.startsWith(DISABLED));
+  process.env.TOKULY_E2E_DISABLED_FEATURES = given?.slice(DISABLED.length) ?? "";
+  await server.kill();
 }
-const DISABLED = "--disable-features=";
 
 /** The card's free memory in MB, or undefined without `nvidia-smi` or a card. */
 function gpuFreeMb(): number | undefined {
@@ -216,7 +244,7 @@ async function probeRenderer(): Promise<string> {
   const browser = await chromium.launch({
     channel: "chrome",
     headless: true,
-    args: [...gpuArgs, ...commonArgs],
+    args: plainArgs(...gpuArgs, ...webglArgs),
     timeout: 30_000,
   });
   try {
@@ -273,7 +301,7 @@ export async function chooseRenderer(what: string, browsers = 1): Promise<() => 
 
 export default async function globalSetup(): Promise<(() => Promise<void>) | undefined> {
   yieldToServices();
-  await keepNotificationsApart();
+  await readPlaywrightsFeatures();
   if (!onMachine || process.env.TOKULY_E2E_GATE === "off") return undefined;
   const what = process.argv.slice(2).join(" ");
   const releaseSlot = await takeSlot("playwright", setting("runs", 2), what);

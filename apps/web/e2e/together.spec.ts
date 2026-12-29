@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
 import { createCommunity, createThread, firstChannelId, join } from "./communities";
+import { fakeDevices, plainArgs } from "./machine-gate";
 import {
   type Account,
   befriend,
@@ -20,12 +21,7 @@ import { makeTestVideo, makeVideo, makeVideoChannel, type Video } from "./videos
 test.use({
   permissions: ["microphone"],
   launchOptions: {
-    args: [
-      "--disable-dev-shm-usage",
-      "--use-fake-device-for-media-stream",
-      "--use-fake-ui-for-media-stream",
-      "--autoplay-policy=no-user-gesture-required",
-    ],
+    args: plainArgs(...fakeDevices, "--autoplay-policy=no-user-gesture-required"),
   },
 });
 test.setTimeout(180_000);

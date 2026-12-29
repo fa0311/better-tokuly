@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { chromeArgs } from "./machine-gate";
+import { chromeArgs, fakeDevices } from "./machine-gate";
 import { keepAsIs } from "./media";
 import { browserOf, openTalk, requireSecretTalks, say } from "./secret";
 import {
@@ -25,7 +25,7 @@ test.describe.configure({ timeout: 120_000 });
 test.use({
   permissions: ["geolocation", "notifications", "microphone"],
   launchOptions: {
-    args: [...chromeArgs(), "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    args: chromeArgs(...fakeDevices),
   },
 });
 

@@ -1,16 +1,11 @@
 import { expect } from "@playwright/test";
+import { fakeDevices, plainArgs } from "../../web/e2e/machine-gate";
 import { createAccount, createChannel, rpc, signIn, streamStatus, test } from "./helpers";
 
 // Chrome's fake devices stand in for the camera and the microphone (a test pattern, a beep), and
-// no permission prompt appears. Launch options replace the configuration's, so its flag is repeated.
+// no permission prompt appears.
 test.use({
-  launchOptions: {
-    args: [
-      "--disable-dev-shm-usage",
-      "--use-fake-device-for-media-stream",
-      "--use-fake-ui-for-media-stream",
-    ],
-  },
+  launchOptions: { args: plainArgs(...fakeDevices) },
 });
 
 test("a streamer goes live from the studio itself, without an encoder, and stops sending", async ({

@@ -2,6 +2,7 @@ import zlib from "node:zlib";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { chat } from "@tokuly/api";
+import { chromeArgs, fakeDevices } from "./machine-gate";
 import { keepAsIs } from "./media";
 import { uploadPicture } from "./pictures";
 import { realtimeLine } from "./races";
@@ -27,21 +28,10 @@ test.describe.configure({ timeout: 120_000 });
 
 // Calls, voice messages and POV use the camera and the microphone. Chrome's fake devices stand in for
 // them (a test pattern, a beep) and no permission prompt appears; the browser reports both as allowed,
-// as it does once someone has allowed them. Launch options replace the ones of the configuration as
-// a whole, so its flags are repeated here.
+// as it does once someone has allowed them.
 test.use({
   permissions: ["geolocation", "notifications", "camera", "microphone"],
-  launchOptions: {
-    args: [
-      "--use-angle=swiftshader",
-      "--enable-unsafe-swiftshader",
-      "--ignore-gpu-blocklist",
-      "--enable-webgl",
-      "--disable-dev-shm-usage",
-      "--use-fake-device-for-media-stream",
-      "--use-fake-ui-for-media-stream",
-    ],
-  },
+  launchOptions: { args: chromeArgs(...fakeDevices) },
 });
 
 const CONVERSATIONS = "tokuly.chat.v1.ConversationService";

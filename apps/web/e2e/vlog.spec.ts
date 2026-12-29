@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import type { APIRequestContext } from "@playwright/test";
+import { fakeDevices, plainArgs } from "./machine-gate";
 import { postVlog } from "./moments";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 
@@ -9,13 +10,7 @@ test.describe.configure({ timeout: 150_000 });
 // Chrome's fake camera and microphone stand in for the device's: the browser films by itself.
 test.use({
   permissions: ["geolocation", "notifications", "camera", "microphone"],
-  launchOptions: {
-    args: [
-      "--disable-dev-shm-usage",
-      "--use-fake-device-for-media-stream",
-      "--use-fake-ui-for-media-stream",
-    ],
-  },
+  launchOptions: { args: plainArgs(...fakeDevices) },
 });
 
 const SHORT = "2秒Vlogを撮る";

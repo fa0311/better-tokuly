@@ -36,7 +36,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
-import { browserSlot } from "../../apps/web/e2e/machine-gate.ts";
+import { browserSlot, plainArgs } from "../../apps/web/e2e/machine-gate.ts";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const web = path.join(repo, "apps/web");
@@ -206,7 +206,7 @@ const releaseSlot = await browserSlot("icons");
 const browser = await chromium.launch({
   channel: "chrome",
   headless: true,
-  args: ["--disable-dev-shm-usage"],
+  args: plainArgs(),
 });
 const pages = new Map();
 /** A page whose screenshots have `ratio` device pixels per CSS pixel. */
