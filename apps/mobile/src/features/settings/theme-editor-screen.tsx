@@ -18,10 +18,11 @@ import * as Sharing from "expo-sharing";
 import { CircleCheck, Download, RotateCcw, TriangleAlert, Upload } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { LoadFailed, Page, Section, Skeleton } from "#/components/page";
+import { Row } from "#/components/row";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -232,9 +233,8 @@ function TokenRow({
   const { t } = useTranslation("themeEditor");
   const label = t(`tokens.${name}`);
   return (
-    <Pressable
+    <Row
       testID={`theme-token-${name}`}
-      accessibilityRole="button"
       accessibilityLabel={[
         t("pick", { name: label }),
         color,
@@ -243,22 +243,23 @@ function TokenRow({
       ]
         .filter(Boolean)
         .join(" ")}
-      onPress={onPress}
-      className="min-h-14 flex-row items-center gap-3 border-b border-line px-4 py-3 active:bg-surface-2"
-    >
-      <View
-        className="size-10 rounded-full border-2 border-ink"
-        style={{ backgroundColor: color }}
-      />
-      <View className="flex-1">
-        <Text className="text-base font-bold text-ink">{label}</Text>
+      leading={
+        <View
+          className="size-10 rounded-full border-2 border-ink"
+          style={{ backgroundColor: color }}
+        />
+      }
+      title={label}
+      below={
         <View className="flex-row flex-wrap items-center gap-x-2">
           <Text className="font-mono text-xs text-ink-soft">--{name}</Text>
           {changed && <Text className="text-xs font-bold text-brand">{t("changed")}</Text>}
           {lowContrast && <LowContrast />}
         </View>
-      </View>
-      <Text className="font-mono text-sm text-ink-soft">{color}</Text>
-    </Pressable>
+      }
+      trailing={<Text className="font-mono text-sm text-ink-soft">{color}</Text>}
+      leads={false}
+      onPress={onPress}
+    />
   );
 }

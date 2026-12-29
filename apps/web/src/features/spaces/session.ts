@@ -1,24 +1,19 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { errorReason, isNotFound, spaces } from "@tokuly/api";
-import { pushTo, reread } from "@tokuly/core/query";
+import type { spaces } from "@tokuly/api";
 import {
-  answerHangout,
-  answerSpace,
-  goneReason,
-  markLeftHangout,
-  markLeftSpace,
+  type HangoutRoom,
+  hangoutDoor,
   onStage,
-  spacesKeys,
-  whyOutsideHangout,
-  whyOutsideSpace,
+  type SpaceDoorway,
+  spaceDoor,
 } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
-import type { ExitReason, VoiceDoor } from "@tokuly/core/voice";
+import type { ExitReason } from "@tokuly/core/voice";
 import { toast } from "sonner";
 import { voice } from "#/features/voice";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { hangoutClient, spaceClient } from "./api";
+import { groupRoomClient, spaceClient } from "./api";
 
 /**
  * The doors of this area to the voice session (`#/features/voice`): how a person gets into a room
@@ -26,107 +21,19 @@ import { hangoutClient, spaceClient } from "./api";
  */
 const fail = (error: unknown) => toast.error(errorMessage(error, { namespace: "spaces" }));
 
-/** Entering again was refused for good. */
-const refused = (error: unknown) => isNotFound(error) || errorReason(error) === "BANNED_FROM_SPACE";
-
 /** `ready`: the server put the person in already (they opened or started the room). */
-function spaceDoor(
+const intoSpace = (
   queryClient: QueryClient,
   space: Pick<spaces.Space, "id" | "title" | "viewer">,
-  ready?: { credentials: spaces.AudioCredentials | undefined },
-): VoiceDoor {
-  const { id } = space;
-  let first = ready;
-  const seen = () => queryClient.getQueryData<spaces.Space | null>(spacesKeys.space(id));
-  return {
-    room: { kind: "space", id, title: space.title, emoji: "" },
-    mayTalk: Boolean(ready),
-    opensMicrophone: () => false,
-    hosting: () => (seen() ?? space).viewer?.role === spaces.SpaceRole.HOST,
-    async enter() {
-      if (first) {
-        const { credentials } = first;
-        first = undefined;
-        return { credentials };
-      }
-      const response = await answerSpace(queryClient, id, spaceClient().joinSpace({ spaceId: id }));
-      const role = response.me?.role ?? response.space?.viewer?.role;
-      return {
-        credentials: response.credentials,
-        title: response.space?.title ?? space.title,
-        mayTalk: role !== undefined && onStage(role),
-      };
-    },
-    async leave() {
-      markLeftSpace(queryClient, id);
-      // Gone already (the room ended): there is nothing left to leave.
-      await spaceClient()
-        .leaveSpace({ spaceId: id })
-        .catch(() => {});
-      void queryClient.invalidateQueries({ queryKey: spacesKeys.space(id) });
-    },
-    async whyOutside(cut) {
-      const { space } = await answerSpace(queryClient, id, spaceClient().getSpace({ spaceId: id }));
-      return whyOutsideSpace(space, cut);
-    },
-    refusal: (error) => (refused(error) ? goneReason("space") : null),
-    failed(error) {
-      // The room exists and is the person's: they can come back in from its page.
-      if (ready) return say(SPACES_ANSWERS, "toast.connectFailed");
-      fail(error);
-      if (isNotFound(error))
-        pushTo<spaces.Space | null>(queryClient, spacesKeys.space(id), () => null);
-      else void reread(queryClient, [spacesKeys.space(id)]);
-      // Entered on the server but never connected: do not stay inside as a ghost.
-      void spaceClient()
-        .leaveSpace({ spaceId: id })
-        .catch(() => {});
-    },
-  };
-}
-
-function hangoutDoor(
-  queryClient: QueryClient,
-  { id, name, emoji }: Pick<spaces.Hangout, "id" | "name" | "emoji">,
-): VoiceDoor {
-  return {
-    room: { kind: "hangout", id, title: name, emoji },
-    mayTalk: true,
-    opensMicrophone: () => true,
-    async enter() {
-      const { credentials } = await answerHangout(
-        queryClient,
-        id,
-        hangoutClient().joinHangout({ hangoutId: id }),
-      );
-      return { credentials };
-    },
-    async leave() {
-      try {
-        await hangoutClient().leaveHangout({ hangoutId: id });
-        markLeftHangout(queryClient, id);
-      } catch {
-        // Gone already (the hangout closed): there is nothing left to leave.
-      }
-    },
-    async whyOutside() {
-      const { hangout } = await answerHangout(
-        queryClient,
-        id,
-        hangoutClient().getHangout({ hangoutId: id }),
-      );
-      return whyOutsideHangout(hangout);
-    },
-    refusal: (error) => (refused(error) ? goneReason("hangout") : null),
-    failed(error) {
-      fail(error);
-      void queryClient.invalidateQueries({ queryKey: spacesKeys.hangout(id) });
-      void hangoutClient()
-        .leaveHangout({ hangoutId: id })
-        .catch(() => {});
-    },
-  };
-}
+  ready?: SpaceDoorway["ready"],
+) =>
+  spaceDoor(space, {
+    queryClient,
+    service: spaceClient(),
+    ready,
+    onFailed: fail,
+    onNotConnected: () => say(SPACES_ANSWERS, "toast.connectFailed"),
+  });
 
 /** Enters a live room as whatever the person is there (host, co-host, listener). */
 export async function enterSpace(
@@ -134,7 +41,7 @@ export async function enterSpace(
   space: Pick<spaces.Space, "id" | "title">,
 ): Promise<boolean> {
   return (await voice.mayLeaveFor({ kind: "space", id: space.id }))
-    ? voice.enter(spaceDoor(queryClient, { ...space, viewer: undefined }))
+    ? voice.enter(intoSpace(queryClient, { ...space, viewer: undefined }))
     : false;
 }
 
@@ -148,16 +55,16 @@ export async function adoptSpace(
   space: spaces.Space,
   credentials: spaces.AudioCredentials | undefined,
 ): Promise<void> {
-  await voice.enter(spaceDoor(queryClient, space, { credentials }));
+  await voice.enter(intoSpace(queryClient, space, { credentials }));
 }
 
 /** Enters a hangout's voice room; everyone inside can talk, so the microphone opens. */
 export async function enterHangout(
   queryClient: QueryClient,
-  hangout: Pick<spaces.Hangout, "id" | "name" | "emoji">,
+  hangout: HangoutRoom,
 ): Promise<boolean> {
   return (await voice.mayLeaveFor({ kind: "hangout", id: hangout.id }))
-    ? voice.enter(hangoutDoor(queryClient, hangout))
+    ? voice.enter(hangoutDoor(hangout, { queryClient, service: groupRoomClient(), onFailed: fail }))
     : false;
 }
 

@@ -1,19 +1,14 @@
-//! Links that invite to a hangout or a room: whom they let in, what they show to whom, and what ends them.
+//! Links that invite to a room: whom they let in, what they show to whom, and what ends them.
 use crate::{cleanup::account, common::*};
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tokuly_core::api_tokens::{ApiToken, ApiTokenKind, ApiTokenVerifier, RateTier, Scopes, TokenRejection};
-use tokuly_proto::spaces::{SpaceAudience, spaces_event::Event as Push};
-use tokuly_spaces::SpacesConfig;
+use tokuly_proto::spaces::SpaceAudience;
 use tokuly_testkit::{RpcError, TestUser};
 
 const INVITES: &str = "tokuly.invites.v1.RoomInviteService";
-
-fn hangout(id: &str) -> Value {
-    json!({ "kind": "ROOM_KIND_HANGOUT", "id": id })
-}
 
 fn space(id: &str) -> Value {
     json!({ "kind": "ROOM_KIND_SPACE", "id": id })
@@ -67,117 +62,14 @@ impl Ctx {
             .unwrap_or_default()
     }
 
-    async fn new_hangout(&self, owner: &TestUser, members_can_invite: bool) -> String {
-        let request = json!({ "name": "いつメン", "membersCanInvite": members_can_invite });
-        let made: Value = self.call("Hangout", "CreateHangout", owner, &request).await.expect("a hangout");
-        made["hangout"]["id"].as_str().unwrap().to_owned()
+    /// A room of `owner` for whom it names, an hour from now.
+    async fn closed_room(&self, owner: &TestUser) -> Value {
+        space(&self.schedule(owner, "いつメン", SpaceAudience::SPACE_AUDIENCE_INVITED).await.id)
     }
 
     async fn done(&self, service: &str, method: &str, user: &TestUser, request: Value) {
         let _: Value = self.call(service, method, user, &request).await.unwrap_or_else(|e| panic!("{method}: {e}"));
     }
-}
-
-#[tokio::test]
-async fn a_link_to_a_hangout_lets_in_a_friend_of_its_maker_and_nobody_else() {
-    let ctx = start().await;
-    let (owner, friend) = ctx.friends("owner", "friend").await;
-    let stranger = ctx.app.user("stranger").await;
-    let room = hangout(&ctx.new_hangout(&owner, false).await);
-    let link = ctx.link(&owner, &room).await;
-    assert_eq!(link["room"], room);
-    assert!(link["url"].as_str().unwrap().ends_with(&format!("/join/room/{}", link["code"].as_str().unwrap())));
-
-    // Signed out: that it is a hangout and who invites, not which one.
-    let seen = ctx.preview(None, &link).await.unwrap();
-    assert_eq!((&seen["kind"], &seen["inviter"]["displayName"]), (&json!("ROOM_KIND_HANGOUT"), &json!("owner")));
-    assert_eq!((seen.get("title"), seen.get("emoji"), seen.get("room")), (None, None, None));
-    // Somebody it is not for is told what the hangout tells them.
-    assert_eq!(ctx.refused(&stranger, &link).await, ["HANGOUT_NOT_FOUND", "HANGOUT_NOT_FOUND"]);
-    assert_eq!(ctx.link_reason("JoinRoomByInvite", None, json!({ "code": link["code"] })).await, "SIGN_IN_REQUIRED");
-
-    let seen = ctx.preview(Some(&friend), &link).await.unwrap();
-    assert_eq!((&seen["title"], &seen["peopleCount"], seen.get("room")), (&json!("いつメン"), &json!(1), None));
-    let mut pushes = ctx.listen(&owner).await;
-    assert_eq!(ctx.take(&friend, &link).await.unwrap()["room"], room);
-    let told = ctx.events(&mut pushes).await;
-    assert!(told.iter().any(|push| matches!(push, Push::HangoutUpdated(update) if update.hangout.member_count == 2)));
-    // Nobody is rung for having come by themselves.
-    assert!(ctx.notifications(&friend).await.is_empty());
-
-    // Again is the same: they are in, and no second use is spent.
-    ctx.take(&friend, &link).await.unwrap();
-    assert_eq!(ctx.preview(Some(&friend), &link).await.unwrap()["room"], room);
-    assert_eq!(ctx.links(&owner, &room).await[0]["useCount"], 1);
-    assert_eq!(ctx.came(&owner, &room, &link).await, ["friend"]);
-}
-
-#[tokio::test]
-async fn who_may_invite_to_a_hangout_makes_links_and_losing_that_ends_them() {
-    let ctx = start().await;
-    let (owner, member) = ctx.friends("owner", "member").await;
-    let third = ctx.app.user("third").await;
-    ctx.befriend(&member, &third).await;
-    let id = ctx.new_hangout(&owner, false).await;
-    let room = hangout(&id);
-    let owners = ctx.link(&owner, &room).await;
-    ctx.take(&member, &owners).await.unwrap();
-
-    assert_eq!(
-        ctx.link_reason("CreateRoomInvite", Some(&member), json!({ "room": room })).await,
-        "INVITES_NOT_ALLOWED"
-    );
-    assert_eq!(ctx.link_reason("ListRoomInvites", Some(&third), json!({ "room": room })).await, "HANGOUT_NOT_FOUND");
-    let allow = |allowed: bool| json!({ "hangoutId": id, "membersCanInvite": allowed });
-    ctx.done("Hangout", "UpdateHangout", &owner, allow(true)).await;
-    let theirs = ctx.link(&member, &room).await;
-    // A member sees and ends their own, whoever runs the hangout everybody's.
-    assert_eq!(ctx.links(&member, &room).await.len(), 1);
-    assert_eq!(ctx.links(&owner, &room).await.len(), 2);
-    for method in ["RevokeRoomInvite", "ResetRoomInvite", "ListRoomInviteUses"] {
-        let others = json!({ "room": room, "inviteId": owners["id"] });
-        assert_eq!(ctx.link_reason(method, Some(&member), others).await, "INVITE_INVALID", "{method}");
-    }
-    // The owner's friend is not the member's: a link is its maker's word.
-    assert_eq!(ctx.refused(&third, &owners).await, ["HANGOUT_NOT_FOUND", "HANGOUT_NOT_FOUND"]);
-    assert_eq!(ctx.preview(Some(&third), &theirs).await.unwrap()["inviter"]["displayName"], "member");
-
-    // The right goes, and the link does not come back with it.
-    ctx.done("Hangout", "UpdateHangout", &owner, allow(false)).await;
-    ctx.done("Hangout", "UpdateHangout", &owner, allow(true)).await;
-    assert_eq!(ctx.refused(&third, &theirs).await, ["INVITE_INVALID", "INVITE_INVALID"]);
-    let theirs = ctx.link(&member, &room).await;
-    ctx.done("Hangout", "QuitHangout", &member, json!({ "hangoutId": id })).await;
-    assert_eq!(ctx.refused(&third, &theirs).await, ["INVITE_INVALID", "INVITE_INVALID"]);
-
-    // A closed hangout has no way in.
-    ctx.done("Hangout", "DeleteHangout", &owner, json!({ "hangoutId": id })).await;
-    assert_eq!(ctx.refused(&member, &owners).await, ["INVITE_INVALID", "INVITE_INVALID"]);
-}
-
-#[tokio::test]
-async fn who_was_removed_from_a_hangout_comes_back_by_name_only() {
-    let ctx = start().await;
-    let (owner, friend) = ctx.friends("owner", "friend").await;
-    let id = ctx.new_hangout(&owner, false).await;
-    let link = ctx.link(&owner, &hangout(&id)).await;
-    ctx.take(&friend, &link).await.unwrap();
-    // Going by oneself is no removal.
-    ctx.done("Hangout", "QuitHangout", &friend, json!({ "hangoutId": id })).await;
-    ctx.take(&friend, &link).await.unwrap();
-    ctx.done("Hangout", "RemoveHangoutMember", &owner, json!({ "hangoutId": id, "userId": friend.id })).await;
-    assert_eq!(ctx.refused(&friend, &link).await, ["HANGOUT_NOT_FOUND", "HANGOUT_NOT_FOUND"]);
-    // What is purged of former members leaves that standing.
-    sqlx::query("UPDATE hangout_members SET left_at = now() - interval '1000 days' WHERE user_id = $1")
-        .bind(friend.id)
-        .execute(&ctx.app.core.db)
-        .await
-        .unwrap();
-    ctx.spaces.purge().await.unwrap();
-    assert_eq!(ctx.refused(&friend, &link).await, ["HANGOUT_NOT_FOUND", "HANGOUT_NOT_FOUND"]);
-
-    ctx.done("Hangout", "InviteToHangout", &owner, json!({ "hangoutId": id, "userIds": [friend.id] })).await;
-    ctx.take(&friend, &link).await.unwrap();
 }
 
 #[tokio::test]
@@ -187,13 +79,13 @@ async fn a_link_ends_by_hand_by_its_time_and_by_its_uses() {
     let (second, third) = (ctx.app.user("second").await, ctx.app.user("third").await);
     ctx.befriend(&owner, &second).await;
     ctx.befriend(&owner, &third).await;
-    let room = hangout(&ctx.new_hangout(&owner, false).await);
+    let room = ctx.closed_room(&owner).await;
     for (request, reason) in [
         (json!({ "room": room, "expiresInSeconds": 30 * 86_400 + 1 }), "EXPIRY_INVALID"),
         (json!({ "room": room, "maxUses": 1001 }), "MAX_USES_INVALID"),
         (json!({ "room": { "kind": "ROOM_KIND_UNSPECIFIED", "id": room["id"] } }), "INVALID_ROOM_KIND"),
         (json!({}), "INVALID_ID"),
-        (json!({ "room": space(room["id"].as_str().unwrap()) }), "SPACE_NOT_FOUND"),
+        (json!({ "room": space(&uuid::Uuid::now_v7().to_string()) }), "SPACE_NOT_FOUND"),
     ] {
         assert_eq!(ctx.link_reason("CreateRoomInvite", Some(&owner), request).await, reason);
     }
@@ -237,10 +129,10 @@ async fn a_link_ends_by_hand_by_its_time_and_by_its_uses() {
 }
 
 #[tokio::test]
-async fn a_hangout_has_twenty_open_links_however_many_are_asked_for_at_once() {
+async fn a_room_has_twenty_open_links_however_many_are_asked_for_at_once() {
     let ctx = start().await;
     let owner = ctx.app.user("owner").await;
-    let room = hangout(&ctx.new_hangout(&owner, false).await);
+    let room = ctx.closed_room(&owner).await;
     let made = futures::future::join_all(
         (0..25).map(|_| ctx.link_call("CreateRoomInvite", Some(&owner), json!({ "room": room }))),
     )
@@ -248,28 +140,6 @@ async fn a_hangout_has_twenty_open_links_however_many_are_asked_for_at_once() {
     let refused: Vec<String> = made.into_iter().filter_map(|made| made.err().map(|error| error.reason)).collect();
     assert_eq!(refused, vec!["TOO_MANY_INVITES"; 5]);
     assert_eq!(ctx.links(&owner, &room).await.len(), 20);
-}
-
-#[tokio::test]
-async fn a_full_hangout_and_a_block_keep_out() {
-    let ctx = start_with(SpacesConfig { max_hangout_members: 2, ..Default::default() }).await;
-    let (owner, member) = ctx.friends("owner", "member").await;
-    let third = ctx.app.user("third").await;
-    ctx.befriend(&owner, &third).await;
-    ctx.befriend(&member, &third).await;
-    let room = hangout(&ctx.new_hangout(&owner, true).await);
-    let owners = ctx.link(&owner, &room).await;
-    ctx.take(&member, &owners).await.unwrap();
-    assert_eq!(ctx.refused(&third, &owners).await, ["HANGOUT_FULL", "HANGOUT_FULL"]);
-    assert_eq!(ctx.links(&owner, &room).await[0]["useCount"], 1, "nobody came, no use is spent");
-
-    // In a block with the owner: a member's link does not say so.
-    let theirs = ctx.link(&member, &room).await;
-    ctx.block(&owner, &third).await;
-    assert_eq!(ctx.refused(&third, &theirs).await, ["HANGOUT_NOT_FOUND", "HANGOUT_NOT_FOUND"]);
-    // In one with whoever made the link.
-    ctx.block(&member, &third).await;
-    assert_eq!(ctx.refused(&third, &theirs).await, ["INVITE_INVALID", "INVITE_INVALID"]);
 }
 
 #[tokio::test]
@@ -337,13 +207,15 @@ async fn a_cohosts_links_end_with_the_role() {
 async fn an_erased_account_leaves_no_links_and_no_trace_in_others() {
     let ctx = start().await;
     let (owner, friend) = ctx.friends("owner", "friend").await;
-    let room = hangout(&ctx.new_hangout(&owner, true).await);
+    let public = ctx.public_room(&owner, "みんなの部屋").await;
+    let room = space(&public.id);
     let owners = ctx.link(&owner, &room).await;
     ctx.take(&friend, &owners).await.unwrap();
+    ctx.join(&friend, &public.id).await;
     let theirs = ctx.link(&friend, &room).await;
     let exporters = ctx.app.core.exporters.all();
     let exporter = exporters.into_iter().find(|exporter| exporter.name() == "spaces").expect("registered");
-    let links = &exporter.export(friend.id).await.unwrap()["hangout_links"];
+    let links = &exporter.export(friend.id).await.unwrap()["room_links"];
     assert_eq!((&links["made"][0]["code"], &links["joined_by"][0]["room_id"]), (&theirs["code"], &room["id"]));
 
     ctx.spaces.handle_event(&account("identity.user.deleted", &friend)).await.unwrap();
@@ -374,7 +246,7 @@ impl ApiTokenVerifier for TokensOf {
 async fn a_token_reaches_the_links_of_the_rooms_its_scope_is_for() {
     let ctx = start().await;
     let (owner, friend) = ctx.friends("owner", "friend").await;
-    let request = json!({ "room": hangout(&ctx.new_hangout(&owner, false).await) });
+    let request = json!({ "room": ctx.closed_room(&owner).await });
     let with = |user: &TestUser, scope: &str| TestUser { token: format!("tkl_{scope}"), ..user.clone() };
 
     ctx.app.core.api_tokens.register(Arc::new(TokensOf(owner.id)));

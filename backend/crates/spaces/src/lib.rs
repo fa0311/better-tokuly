@@ -1,14 +1,15 @@
-//! Spaces (たまり場 / 音声ルーム): drop-in audio rooms and always-on hangout
-//! rooms on LiveKit.
+//! Spaces (たまり場 / 音声ルーム): drop-in audio rooms and the voice rooms
+//! of groups on LiveKit.
 //!
 //! Two products share the crate. A **room** is a talk with a stage and an
 //! audience (host, co-hosts, speakers, listeners), scheduled or started on
-//! the spot; it runs once and ends. A **hangout** is a voice room owned by a
-//! group of friends that is simply open whenever someone is inside.
+//! the spot; it runs once and ends. A **group's room** (たまり場) is the one
+//! voice room of a group chat, open whenever someone is inside; the group is
+//! the chat domain's.
 //!
 //! The database is the truth about who is inside and in which role; LiveKit
-//! (`core.livekit`) only carries the sound. Every change to a room or a
-//! hangout happens under a lock on its row, and LiveKit is brought in line
+//! (`core.livekit`) only carries the sound. Every change to a room
+//! happens under a lock on its row, and LiveKit is brought in line
 //! afterwards — at once for role changes and removals, and again by the
 //! reconciliation, which also removes people whose connection is gone.
 //!
@@ -28,10 +29,10 @@
 //! | [`rooms`] | a room's life: create, schedule, start, end, and the building blocks every change uses |
 //! | [`participants`] | inside a room: enter, leave, hands, the stage, co-hosts, mute, remove, ban, reactions, pin |
 //! | [`invites`] | invitations to rooms and "remind me" |
-//! | [`links`] | links that invite to a room or a hangout |
+//! | [`links`] | links that invite to a room |
 //! | [`limits`] | rate limits: per person, per pair of people, per room |
 //! | [`discovery`] | live among friends, public rooms by listeners, upcoming, tags, friends in rooms |
-//! | [`hangouts`] | hangouts: members, invitations, the voice room |
+//! | [`group_rooms`] | the voice rooms of groups |
 //! | [`presence`] | keeping "who is inside" true: reconciliation with LiveKit, hand-over and automatic end |
 //! | [`webhook`] | LiveKit's webhook, as an HTTP route |
 //! | [`render`], [`push`], [`notices`] | API messages per viewer; realtime pushes; notifications, activity and search documents |
@@ -49,8 +50,8 @@ mod audio;
 mod cleanup;
 mod dated;
 mod discovery;
-mod hangout_svc;
-mod hangouts;
+mod group_room_svc;
+mod group_rooms;
 mod invites;
 mod limits;
 mod links;
@@ -99,7 +100,7 @@ impl Deref for Spaces {
 impl Spaces {
     /// Builds the domain on the server's LiveKit (`core.livekit`) and plugs
     /// it into the generic domains: the realtime topic `space:<id>` gets
-    /// its guard, rooms and hangouts become reportable subjects, profiles
+    /// its guard, rooms become reportable subjects, profiles
     /// gain the "in a room" card and personal data exports a `spaces`
     /// section.
     pub fn new(core: Core, identity: Identity, cfg: SpacesConfig) -> anyhow::Result<Self> {
@@ -120,9 +121,9 @@ impl Spaces {
 
     /// Registers the two services on the Connect router.
     pub fn register(&self, router: connectrpc::Router) -> connectrpc::Router {
-        use tokuly_proto::spaces::{HangoutServiceExt, SpaceServiceExt};
+        use tokuly_proto::spaces::{GroupRoomServiceExt, SpaceServiceExt};
         let me = Arc::new(self.clone());
         let router = SpaceServiceExt::register(me.clone(), router);
-        HangoutServiceExt::register(me, router)
+        GroupRoomServiceExt::register(me, router)
     }
 }

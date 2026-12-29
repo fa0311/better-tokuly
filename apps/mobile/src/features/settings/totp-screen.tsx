@@ -9,6 +9,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Share, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm } from "#/components/form";
 import { LoadFailed, Page, Spinner } from "#/components/page";
@@ -81,10 +82,9 @@ export function TotpSetupScreen() {
     const text = recoveryCodes.join("\n");
     return (
       <Page testID="totp-recovery">
-        <Text className="text-lg font-black text-ink">
+        <Heading lead={t("settings:security.totp.recoveryLead")}>
           {t("settings:security.totp.recoveryTitle")}
-        </Text>
-        <Text className="text-sm text-ink-soft">{t("settings:security.totp.recoveryLead")}</Text>
+        </Heading>
         <Text className="text-xs text-ink-soft">{t("mobile:totp.noCapture")}</Text>
         <View testID="recovery-codes" className="flex-row flex-wrap rounded-card bg-surface p-4">
           {recoveryCodes.map((recovery) => (

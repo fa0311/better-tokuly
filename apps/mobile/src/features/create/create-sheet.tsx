@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { ActionSheet } from "#/components/action-sheet";
 import { useSlotActions } from "#/features/engagement/action-tiles";
 import { useMomentToday } from "#/features/moments/data";
-import { useHangouts, useSpacesConfig } from "#/features/spaces/data";
 import { StartTogether } from "./start-together";
 import { making, useCreate } from "./store";
 
@@ -34,18 +33,10 @@ function CreateSheet() {
   const { open, subject } = useCreate();
   const { here, friend, community } = subject;
   const today = useMomentToday().data;
-  const hangouts = useHangouts().data?.hangouts;
-  const most = useSpacesConfig().data?.maxHangouts;
   const { front } = offers(
     "me",
     { here, community, friend: friend && { id: friend.id, handle: friend.handle } },
-    {
-      today,
-      hangouts:
-        hangouts && most !== undefined
-          ? { owned: hangouts.filter((hangout) => hangout.viewer?.owner).length, most }
-          : undefined,
-    },
+    { today },
     { surface: "createSheet", client: "app" },
   );
   const actions = useSlotActions(

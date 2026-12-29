@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Page } from "#/components/page";
 import { FormError } from "#/components/text-field";
@@ -45,8 +46,11 @@ function TermsPrompt() {
     // No header above it: the gate stands in for the whole stack.
     <SafeAreaView edges={["top"]} className="flex-1 bg-bg">
       <Page testID="terms-screen">
-        <Text className="pt-4 text-2xl font-black text-ink">{t("settings:terms.title")}</Text>
-        <Text className="text-sm leading-relaxed text-ink-soft">{t("settings:terms.lead")}</Text>
+        <View className="pt-4">
+          <Heading level={1} lead={t("settings:terms.lead")}>
+            {t("settings:terms.title")}
+          </Heading>
+        </View>
         <View className="gap-1">
           {LEGAL_DOCUMENTS.map((key) => (
             <Pressable

@@ -1,13 +1,13 @@
-import { Link } from "@tanstack/react-router";
 import { common, identity } from "@tokuly/api";
 import { type AudienceOffer, NOTES_START_FOR } from "@tokuly/core/audience";
 import { BIRTHDAY_FOR, PROFILE_FOR } from "@tokuly/core/audience/identity";
 import type { SettingsChange } from "@tokuly/core/settings";
-import { Ban, ChevronRight } from "lucide-react";
+import { Ban } from "lucide-react";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { AiMessageConsentSwitch } from "#/features/chat/ai-consent-switch";
@@ -215,19 +215,18 @@ export function PrivacySection() {
         />
       </Group>
 
-      <Link
-        to="/settings/privacy/blocked"
-        className="pressable sticker mt-7 flex items-center gap-3 rounded-card bg-surface p-4"
-      >
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-coral text-[#17122b]">
-          <Ban className="size-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-black">{t("privacy.blocked.title")}</span>
-          <span className="block text-sm text-ink-soft">{t("privacy.blocked.linkHint")}</span>
-        </span>
-        <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-      </Link>
+      <Row
+        card
+        className="mt-7"
+        leading={
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-coral text-[#17122b]">
+            <Ban className="size-5" />
+          </span>
+        }
+        title={t("privacy.blocked.title")}
+        note={t("privacy.blocked.linkHint")}
+        link={{ to: "/settings/privacy/blocked" }}
+      />
     </SettingsPage>
   );
 }

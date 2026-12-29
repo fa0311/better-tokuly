@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { UserFace, UserHandle, UserName, useNewest } from "#/components/identity";
+import { UserRow, useNewest } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -46,16 +46,7 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
   return (
     <View>
       {accounts.map((account) => (
-        <View
-          key={account.sessionId}
-          testID="device-account"
-          className="flex-row items-center gap-3 border-b border-line px-4 py-3"
-        >
-          <UserFace link={false} user={account.user} size="md" />
-          <View className="min-w-0 flex-1">
-            <UserName link={false} user={account.user} />
-            <UserHandle user={account.user} className="font-bold text-ink-soft" />
-          </View>
+        <UserRow key={account.sessionId} testID="device-account" user={account.user} link={false}>
           {account.active ? (
             <Text className="rounded-full bg-mint/20 px-3 py-1 text-xs font-black text-success">
               {t("active")}
@@ -90,7 +81,7 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
               </Pressable>
             </>
           )}
-        </View>
+        </UserRow>
       ))}
       {question}
     </View>

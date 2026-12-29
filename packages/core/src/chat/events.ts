@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { chat } from "@tokuly/api";
-import { reread } from "../query";
+import { pushTo, reread } from "../query";
 import {
   dropConversation,
   patchConversation,
@@ -187,6 +187,17 @@ export function applyChatEvent(
     case "conversationRemoved":
       dropConversation(queryClient, event.value.conversationId);
       break;
+    case "groupInvitation": {
+      const { conversationId, invitation } = event.value;
+      pushTo<chat.GroupInvitation[]>(queryClient, chatKeys.invitations, (held) => [
+        ...(invitation ? [invitation] : []),
+        ...held.filter((other) => other.conversationId !== conversationId),
+      ]);
+      break;
+    }
+    case "invitedToGroup":
+      void reread(queryClient, [chatKeys.invited(event.value.conversationId)]);
+      break;
     case "call":
       if (event.value.call) onCall(queryClient, event.value.call);
       break;
@@ -210,6 +221,8 @@ export function resynchronize(queryClient: QueryClient, sync: ChatSync): void {
     chatKeys.unread,
     chatKeys.conversations,
     chatKeys.personaStores,
+    chatKeys.invitations,
+    chatKeys.everyInvited,
   ]);
   for (const query of queryClient.getQueryCache().findAll({ queryKey: chatKeys.timelines })) {
     const conversationId = query.queryKey[2] as string;

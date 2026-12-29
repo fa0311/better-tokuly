@@ -37,6 +37,7 @@ pub(crate) const KIND_MENTION: &str = "chat.mention";
 pub(crate) const KIND_REQUEST: &str = "chat.request";
 pub(crate) const KIND_REACTION: &str = "chat.reaction";
 pub(crate) const KIND_GROUP: &str = "chat.group";
+pub(crate) const KIND_INVITED: &str = "chat.invited";
 pub(crate) const KIND_CALL: &str = "chat.call";
 pub(crate) const KIND_POV: &str = "chat.pov";
 pub(crate) const KIND_SECRET: &str = "chat.secret";
@@ -276,6 +277,28 @@ pub(crate) fn added_to_group(
         .data(serde_json::json!({ "conversation_id": conv.id }))
 }
 
+/// Somebody asked the recipient into a group that asks first.
+pub(crate) fn asked_into_group(
+    recipient: Uuid,
+    inviter: &str,
+    inviter_id: Uuid,
+    conv: &ConversationRow,
+) -> NotificationRequest {
+    let name = &conv.name;
+    let label = if conv.emoji.is_empty() { name.clone() } else { format!("{} {name}", conv.emoji) };
+    NotificationRequest::new(
+        recipient,
+        KIND_INVITED,
+        Localized::new(format!("{inviter}さんがグループに招待したよ！"), format!("{inviter} invited you to a group")),
+        Localized::new(format!("「{label}」に参加しよう！"), format!("Join “{label}”")),
+        // They are not in it yet: its voice room's page shows who is, and asks.
+        tokuly_core::pages::HANGOUT.path(conv.id),
+    )
+    .actor(inviter_id)
+    .collapse(format!("chat-invited:{}", conv.id))
+    .data(serde_json::json!({ "conversation_id": conv.id, "name": name }))
+}
+
 /// Notifications of one call replace each other: "incoming" becomes "missed".
 fn call_collapse_key(call_id: Uuid) -> String {
     format!("chat-call:{call_id}")
@@ -499,6 +522,10 @@ mod tests {
             read_only: false,
             join_approval: false,
             members_can_invite: false,
+            emoji: String::new(),
+            asks_first: false,
+            links_for_friends: false,
+            owner_can_close: false,
             disappear_after_seconds: 0,
             disappear_set_by: None,
             only_managers_post: false,

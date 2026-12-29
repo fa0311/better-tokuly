@@ -1,7 +1,7 @@
 import type { BadgeSources } from "#/seams/badges";
-import { useHangouts } from "./data";
+import { useInvitations } from "./data";
 
 /** `spaces`: invitations to hangouts that wait for an answer. */
 export default {
-  spaces: () => useHangouts().data?.invitations.length ?? 0,
+  spaces: () => useInvitations().data?.length ?? 0,
 } satisfies BadgeSources;

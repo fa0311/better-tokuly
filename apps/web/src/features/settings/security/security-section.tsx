@@ -1,5 +1,5 @@
-import { Link } from "@tanstack/react-router";
-import { ChevronRight, MonitorSmartphone } from "lucide-react";
+import { MonitorSmartphone } from "lucide-react";
+import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useFreshMe } from "../data";
@@ -20,19 +20,18 @@ export function SecuritySection() {
       <PasskeysCard me={me} />
       <TotpCard me={me} />
       <SessionsCard />
-      <Link
-        to="/settings/security/device"
-        className="pressable sticker mt-7 flex items-center gap-3 rounded-card bg-surface p-4"
-      >
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-lime text-[#17122b]">
-          <MonitorSmartphone className="size-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-black">{t("security.device.linkTitle")}</span>
-          <span className="block text-sm text-ink-soft">{t("security.device.linkHint")}</span>
-        </span>
-        <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-      </Link>
+      <Row
+        card
+        className="mt-7"
+        leading={
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-lime text-[#17122b]">
+            <MonitorSmartphone className="size-5" />
+          </span>
+        }
+        title={t("security.device.linkTitle")}
+        note={t("security.device.linkHint")}
+        link={{ to: "/settings/security/device" }}
+      />
       <RecentSecurityEvents />
     </SettingsPage>
   );

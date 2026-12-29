@@ -1,5 +1,6 @@
 import { useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { Heading } from "#/components/ui/block";
 import { Page } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { groupPath, rowAt } from "#/seams/settings";
@@ -53,8 +54,9 @@ export function Group({
 }) {
   return (
     <section className={cn("mt-7 first:mt-0", className)}>
-      <h2 className="px-1 text-lg font-black">{title}</h2>
-      {lead && <p className="mt-0.5 px-1 text-sm leading-relaxed text-ink-soft">{lead}</p>}
+      <Heading className="px-1" lead={lead}>
+        {title}
+      </Heading>
       <div className={cn("sticker mt-3 rounded-card bg-surface", flush ? "p-2" : "p-4")}>
         {children}
       </div>

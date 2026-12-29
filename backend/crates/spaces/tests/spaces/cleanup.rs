@@ -36,18 +36,13 @@ fn space_request(space_id: &str) -> GetSpaceRequest {
     GetSpaceRequest { space_id: space_id.to_owned(), ..Default::default() }
 }
 
-fn hangout_request(hangout_id: &str) -> GetHangoutRequest {
-    GetHangoutRequest { hangout_id: hangout_id.to_owned(), ..Default::default() }
-}
-
 #[tokio::test]
-async fn moderation_takes_rooms_and_hangouts_down() {
+async fn moderation_takes_rooms_down() {
     let ctx = start().await;
     let (host, friend) = ctx.friends("taro", "hanako").await;
     let (live, credentials) = ctx.open_room(&host, "よくない話", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
     ctx.join(&friend, &live.id).await;
     let upcoming = ctx.schedule(&host, "よくない予定", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
-    let hangout = ctx.hangout(&host, "よくない場", &[&friend]).await;
 
     // Someone else's kind of content: not ours to touch.
     ctx.spaces.handle_event(&removed(SubjectType::SUBJECT_TYPE_NOTE, &live.id)).await.unwrap();
@@ -66,14 +61,8 @@ async fn moderation_takes_rooms_and_hangouts_down() {
     assert_eq!(cancelled.state, SpaceState::SPACE_STATE_CANCELLED);
     assert_eq!(cancelled.end_reason, SpaceEndReason::SPACE_END_REASON_MODERATION);
 
-    let mut friend_events = ctx.listen(&friend).await;
-    ctx.spaces.handle_event(&removed(SubjectType::SUBJECT_TYPE_SPACE, &hangout.id)).await.unwrap();
-    assert_eq!(ctx.reason("Hangout", "GetHangout", &host, &hangout_request(&hangout.id)).await, "HANGOUT_NOT_FOUND");
-    assert!(ctx.events(&mut friend_events).await.iter().any(|event| matches!(event, Push::HangoutRemoved(_))));
-
     // The event arriving again, or naming something unknown, is done.
     ctx.spaces.handle_event(&removed(SubjectType::SUBJECT_TYPE_SPACE, &live.id)).await.unwrap();
-    ctx.spaces.handle_event(&removed(SubjectType::SUBJECT_TYPE_SPACE, &hangout.id)).await.unwrap();
     ctx.spaces.handle_event(&removed(SubjectType::SUBJECT_TYPE_SPACE, &Uuid::now_v7().to_string())).await.unwrap();
     // Topics the domain does not know are ignored.
     ctx.spaces.handle_event(&event("something.else.happened", serde_json::json!({}))).await.unwrap();
@@ -134,14 +123,14 @@ async fn a_suspended_account_is_out_of_every_room() {
     suspend(&ctx, &guest).await;
     assert_eq!(ctx.get(&other_host, &their_room.id).await.listener_count, 1);
 
-    // In a hangout's voice room: out of it; the membership waits for them.
+    // In a group's voice room: out of it; they stay in the group.
     let voice = ctx.app.user("voice").await;
     ctx.befriend(&friend, &voice).await;
-    let hangout = ctx.hangout(&friend, "いつメン", &[&voice]).await;
-    ctx.join_hangout(&voice, &hangout.id).await;
+    let group = ctx.group(&friend, "いつメン", &[&voice]).await;
+    ctx.join_group_room(&voice, &group.group_id).await;
     suspend(&ctx, &voice).await;
-    let now = ctx.get_hangout(&friend, &hangout.id).await;
-    assert_eq!((now.inside_count, now.member_count), (0, 2));
+    let now = ctx.group_room(&friend, &group.group_id).await;
+    assert_eq!((now.inside.len(), now.member_count), (0, 2));
 }
 
 #[tokio::test]
@@ -153,7 +142,7 @@ async fn an_erased_account_leaves_nothing_behind() {
     ctx.befriend(&friend, &other).await;
 
     // What the account has: a live room, a past room, a place in someone's room,
-    // an invitation it sent, a reminder, a hangout it owns, one it belongs to.
+    // an invitation it sent, a reminder, groups with a voice room it was inside or silenced.
     let past = ctx.public_room(&erased, "むかしのルーム").await;
     let _: EndSpaceResponse = ctx
         .call("Space", "EndSpace", &erased, &EndSpaceRequest { space_id: past.id.clone(), ..Default::default() })
@@ -167,9 +156,14 @@ async fn an_erased_account_leaves_nothing_behind() {
     let invite =
         InviteToSpaceRequest { space_id: live.id.clone(), user_ids: vec![other.id.to_string()], ..Default::default() };
     let _: InviteToSpaceResponse = ctx.call("Space", "InviteToSpace", &erased, &invite).await.unwrap();
-    let owned = ctx.hangout(&erased, "じぶんの場", &[&friend, &other]).await;
-    let lonely = ctx.hangout(&erased, "ひとりの場", &[]).await;
-    let belonging = ctx.hangout(&friend, "ともだちの場", &[&erased]).await;
+    let group = ctx.group(&friend, "ともだちの場", &[&erased]).await;
+    let mute = SetGroupRoomMutedRequest { group_id: group.group_id.clone(), muted: true, ..Default::default() };
+    let _: SetGroupRoomMutedResponse = ctx.call("GroupRoom", "SetGroupRoomMuted", &erased, &mute).await.unwrap();
+    // One it owned and closed, still on record.
+    let closed = ctx.group(&erased, "とじた場", &[&friend]).await;
+    ctx.close_group(&erased, &closed.group_id).await;
+    let left_behind = ctx.group(&friend, "ぬけた場", &[&erased]).await;
+    ctx.leave_group(&erased, &left_behind.group_id).await;
 
     let mut friend_events = ctx.listen(&friend).await;
     ctx.spaces.handle_event(&account("identity.user.deleted", &erased)).await.unwrap();
@@ -185,14 +179,6 @@ async fn an_erased_account_leaves_nothing_behind() {
     // Its reminder no longer counts.
     assert_eq!(ctx.get(&friend, &friends_upcoming.id).await.reminder_count, 0);
 
-    // The hangout it owned passes to who has belonged longest; the one nobody else was in closes.
-    let inherited = ctx.get_hangout(&friend, &owned.id).await;
-    assert_eq!(inherited.owner.id, friend.id.to_string());
-    assert_eq!(inherited.member_count, 2);
-    assert!(inherited.members.iter().all(|member| member.user.id != erased.id.to_string()));
-    assert_eq!(ctx.reason("Hangout", "GetHangout", &friend, &hangout_request(&lonely.id)).await, "HANGOUT_NOT_FOUND");
-    assert_eq!(ctx.get_hangout(&friend, &belonging.id).await.member_count, 1);
-
     // Nothing of the account is left in the domain's tables.
     let left: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM spaces WHERE host_id = $1)
@@ -200,9 +186,10 @@ async fn an_erased_account_leaves_nothing_behind() {
               + (SELECT count(*) FROM space_invites WHERE user_id = $1 OR invited_by = $1)
               + (SELECT count(*) FROM space_reminders WHERE user_id = $1)
               + (SELECT count(*) FROM space_bans WHERE user_id = $1 OR banned_by = $1)
-              + (SELECT count(*) FROM hangouts WHERE owner_id = $1)
-              + (SELECT count(*) FROM hangout_members WHERE user_id = $1 OR invited_by = $1)
-              + (SELECT count(*) FROM hangout_presence WHERE user_id = $1)",
+              + (SELECT count(*) FROM group_rooms WHERE owner_id = $1)
+              + (SELECT count(*) FROM group_room_people WHERE user_id = $1)
+              + (SELECT count(*) FROM group_room_mutes WHERE user_id = $1)
+              + (SELECT count(*) FROM group_room_presence WHERE user_id = $1)",
     )
     .bind(erased.id)
     .fetch_one(&ctx.app.core.db)
@@ -232,19 +219,10 @@ async fn a_block_ends_what_the_two_shared() {
     let upcoming = created.space.id.clone();
     let remind = SetReminderRequest { space_id: upcoming.clone(), remind: true, ..Default::default() };
     let _: SetReminderResponse = ctx.call("Space", "SetReminder", &blocked, &remind).await.unwrap();
-    // They are in the blocker's hangout, and invited by the blocker to a third person's.
-    let blockers_hangout = ctx.hangout(&blocker, "ブロックする人の場", &[&blocked, &third]).await;
-    let thirds_hangout = ctx.hangout(&third, "三人目の場", &[&blocker]).await;
-    let invite = InviteToHangoutRequest {
-        hangout_id: thirds_hangout.id.clone(),
-        user_ids: vec![blocked.id.to_string()],
-        ..Default::default()
-    };
-    let _: InviteToHangoutResponse = ctx.call("Hangout", "InviteToHangout", &blocker, &invite).await.unwrap();
-    // And both belong to another hangout of the third person.
-    let shared = ctx.hangout(&third, "みんなの場", &[&blocker, &blocked]).await;
+    // Both are in a group, which keeps them: a block does there what it does in every group.
+    let shared = ctx.group(&blocker, "みんなの場", &[&blocked, &third]).await;
+    ctx.join_group_room(&blocked, &shared.group_id).await;
 
-    let mut blocked_events = ctx.listen(&blocked).await;
     ctx.block(&blocker, &blocked).await;
     let event = ctx.app.events_by("social.user.blocked", blocker.id).await.pop().unwrap();
     ctx.spaces.handle_event(&event).await.unwrap();
@@ -272,39 +250,10 @@ async fn a_block_ends_what_the_two_shared() {
         ctx.notifications(&blocked).await.iter().all(|n| n.kind != "spaces.reminder" && n.kind != "spaces.started")
     );
 
-    // Out of the blocker's hangout, and the blocker's invitation elsewhere is withdrawn.
-    assert_eq!(
-        ctx.reason("Hangout", "GetHangout", &blocked, &hangout_request(&blockers_hangout.id)).await,
-        "HANGOUT_NOT_FOUND"
-    );
-    assert_eq!(ctx.get_hangout(&blocker, &blockers_hangout.id).await.member_count, 2);
-    assert_eq!(
-        ctx.reason("Hangout", "GetHangout", &blocked, &hangout_request(&thirds_hangout.id)).await,
-        "HANGOUT_NOT_FOUND"
-    );
-    let removals =
-        ctx.events(&mut blocked_events).await.iter().filter(|event| matches!(event, Push::HangoutRemoved(_))).count();
-    assert_eq!(removals, 2);
-    // A third person's hangout keeps them both.
-    assert_eq!(ctx.get_hangout(&third, &shared.id).await.member_count, 3);
-
-    // Neither can invite the other any more: they are not friends.
-    let again = InviteToHangoutRequest {
-        hangout_id: blockers_hangout.id.clone(),
-        user_ids: vec![blocked.id.to_string()],
-        ..Default::default()
-    };
-    assert_eq!(ctx.reason("Hangout", "InviteToHangout", &blocker, &again).await, "NOT_FRIENDS");
-    // A third person cannot bring the blocked one into the blocker's
-    // hangout either — and is not told why: an error here would let them
-    // ask "are these two in a block?" about any two of their friends.
-    let quietly: InviteToHangoutResponse = ctx.call("Hangout", "InviteToHangout", &third, &again).await.unwrap();
-    assert_eq!(quietly.invited_count, 0);
-    assert_eq!(
-        ctx.reason("Hangout", "GetHangout", &blocked, &hangout_request(&blockers_hangout.id)).await,
-        "HANGOUT_NOT_FOUND"
-    );
-    // The same for the blocker's room.
+    let now = ctx.group_room(&third, &shared.group_id).await;
+    assert_eq!((now.member_count, now.inside.len()), (3, 1));
+    // A third person cannot bring the blocked one into the blocker's room, and is not told why: an error here would let
+    // them ask "are these two in a block?" about any two of their friends.
     let to_room = InviteToSpaceRequest {
         space_id: upcoming.clone(),
         user_ids: vec![blocked.id.to_string()],
@@ -323,8 +272,7 @@ async fn a_block_ends_what_the_two_shared() {
 async fn a_guest_who_blocks_the_host_just_walks_away() {
     let ctx = start().await;
     let (host, guest) = ctx.friends("taro", "hanako").await;
-    // The guest is inside the host's room on an invitation, with a seat in
-    // the host's hangout.
+    // The guest is inside the host's room on an invitation.
     let request = CreateSpaceRequest {
         title: "ホストのルーム".into(),
         invitee_ids: vec![guest.id.to_string()],
@@ -333,16 +281,13 @@ async fn a_guest_who_blocks_the_host_just_walks_away() {
     let created: CreateSpaceResponse = ctx.call("Space", "CreateSpace", &host, &request).await.unwrap();
     let room = created.space.id.clone();
     ctx.join(&guest, &room).await;
-    let hangout = ctx.hangout(&host, "ホストの場", &[&guest]).await;
 
     let mut guest_events = ctx.listen(&guest).await;
-    let mut host_events = ctx.listen(&host).await;
     ctx.block(&guest, &host).await;
     let event = ctx.app.events_by("social.user.blocked", guest.id).await.pop().unwrap();
     ctx.spaces.handle_event(&event).await.unwrap();
 
-    // To the host it looks like the guest left the room and quit the
-    // hangout. Blocks are silent: nothing else moves.
+    // To the host it looks like the guest left the room. Blocks are silent: nothing else moves.
     assert_eq!(ctx.get(&host, &room).await.listener_count, 1);
     let reason: i16 =
         sqlx::query_scalar("SELECT leave_reason FROM space_participants WHERE space_id = $1::uuid AND user_id = $2")
@@ -366,11 +311,6 @@ async fn a_guest_who_blocks_the_host_just_walks_away() {
         .await
         .unwrap();
     assert_eq!(invites.invites.len(), 1, "the invitation the host sent is still on the host's list");
-    assert_eq!(ctx.get_hangout(&host, &hangout.id).await.member_count, 1);
-    assert!(ctx.events(&mut host_events).await.iter().any(|event| matches!(
-        event,
-        Push::HangoutUpdated(updated) if updated.hangout.member_count == 1
-    )));
     // For the guest, the host's room is gone all the same.
     assert_eq!(ctx.reason("Space", "JoinSpace", &guest, &space_request(&room)).await, "SPACE_NOT_FOUND");
 }

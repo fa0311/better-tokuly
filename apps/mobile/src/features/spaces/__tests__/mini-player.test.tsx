@@ -71,24 +71,24 @@ describe("the mini player", () => {
   it("shows on every other screen that the microphone is open", async () => {
     useVoice.setState({ active: HANGOUT, exit: null });
     await showAt("/map");
-    expect(screen.getByTestId("spaces-inside-bar")).toBeTruthy();
+    expect(screen.getByTestId("voice-small-open")).toBeTruthy();
     expect(screen.getByText("マイクON")).toBeTruthy();
-    expect(screen.getByTestId("spaces-inside-bar-mic")).toBeSelected();
+    expect(screen.getByTestId("voice-small-mic")).toBeSelected();
   });
 
   it("is not there for a call, which its own screen makes small", async () => {
     useVoice.setState({ active: { ...HANGOUT, kind: "call", minimized: true }, exit: null });
     await showAt("/map");
-    expect(screen.queryByTestId("spaces-inside-bar")).toBeNull();
+    expect(screen.queryByTestId("voice-small-open")).toBeNull();
   });
 
   it("stays out of the way on the venue's own screen and outside", async () => {
     useVoice.setState({ active: HANGOUT, exit: null });
     await showAt("/spaces/hangouts/h1");
-    expect(screen.queryByTestId("spaces-inside-bar")).toBeNull();
+    expect(screen.queryByTestId("voice-small-open")).toBeNull();
 
     await act(() => useVoice.setState({ active: null, exit: null }));
     await showAt("/map");
-    expect(screen.queryByTestId("spaces-inside-bar")).toBeNull();
+    expect(screen.queryByTestId("voice-small-open")).toBeNull();
   });
 });

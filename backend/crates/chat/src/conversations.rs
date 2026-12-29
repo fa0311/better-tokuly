@@ -97,6 +97,34 @@ pub(crate) struct Settings {
     pub members_hidden: Option<bool>,
     /// Anonymous groups: seconds a member waits between two messages.
     pub slow_mode_seconds: Option<i32>,
+    /// This and the two below are the owner's to change, and no setting of an anonymous group.
+    pub asks_first: Option<bool>,
+    pub links_for_friends: Option<bool>,
+    pub owner_can_close: Option<bool>,
+}
+
+impl Settings {
+    fn owners(&self) -> bool {
+        self.asks_first.is_some() || self.links_for_friends.is_some() || self.owner_can_close.is_some()
+    }
+}
+
+/// What a group is made with beyond its name and its members.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Start<'a> {
+    pub emoji: &'a str,
+    pub members_can_invite: bool,
+    pub asks_first: bool,
+    pub links_for_friends: bool,
+    pub owner_can_close: bool,
+}
+
+impl Start<'_> {
+    /// None of it goes with an anonymous group.
+    fn is_plain(&self) -> bool {
+        self.emoji.trim().is_empty()
+            && !(self.members_can_invite || self.asks_first || self.links_for_friends || self.owner_can_close)
+    }
 }
 
 /// What kind of group is made.
@@ -106,6 +134,7 @@ pub(crate) enum NewGroup<'a> {
         name: &'a str,
         icon_asset_id: &'a str,
         anonymous: bool,
+        start: Start<'a>,
     },
     /// A secret talk of a group: nothing about it is told to the server but who is in it.
     Secret,
@@ -158,7 +187,12 @@ impl Chat {
         .bind(other_state)
         .execute(&mut *tx)
         .await?;
-        let created = ConversationCreated { conversation_id, kind: i32::from(kind::DIRECT), member_ids: vec![a, b] };
+        let created = ConversationCreated {
+            conversation_id,
+            kind: i32::from(kind::DIRECT),
+            member_ids: vec![a, b],
+            asks_first: false,
+        };
         events::emit(&mut *tx, CONVERSATION_CREATED, Key::of("conversation", conversation_id), actor, &created).await?;
         tx.commit().await?;
         Ok(conversation_id)
@@ -235,16 +269,20 @@ impl Chat {
         new: NewGroup<'_>,
     ) -> AppResult<Access> {
         let core = &self.core;
-        let (name, icon_asset_id, anonymous, group_kind, max_members) = match new {
-            NewGroup::Named { name, icon_asset_id, anonymous } => (
+        let (name, icon_asset_id, anonymous, start, group_kind, max_members) = match new {
+            NewGroup::Named { name, icon_asset_id, anonymous, start } => (
                 content::validate_group_name(name)?,
                 icon_asset_id,
                 anonymous,
+                start,
                 if anonymous { kind::ANONYMOUS } else { kind::GROUP },
                 self.cfg.max_group_members,
             ),
-            NewGroup::Secret => (String::new(), "", false, kind::SECRET_GROUP, self.cfg.e2ee_max_group_members),
+            NewGroup::Secret => {
+                (String::new(), "", false, Start::default(), kind::SECRET_GROUP, self.cfg.e2ee_max_group_members)
+            }
         };
+        let emoji = content::validate_group_emoji(start.emoji)?;
         let mut others: Vec<Uuid> = Vec::new();
         for id in member_ids {
             if *id != user_id && !others.contains(id) {
@@ -258,7 +296,18 @@ impl Chat {
             "NOT_IN_ANONYMOUS_GROUP",
             "people join these themselves"
         );
-        ensure!(anonymous || !others.is_empty(), invalid, "NO_MEMBERS", "a group needs at least one other member");
+        ensure!(
+            !anonymous || start.is_plain(),
+            precondition,
+            "NOT_IN_ANONYMOUS_GROUP",
+            "anonymous groups have no such setting"
+        );
+        ensure!(
+            anonymous || start.asks_first || !others.is_empty(),
+            invalid,
+            "NO_MEMBERS",
+            "a group needs at least one other member"
+        );
         ensure!(
             others.len() < max_members as usize,
             invalid,
@@ -269,12 +318,15 @@ impl Chat {
         let icon = if icon_asset_id.is_empty() { None } else { Some(self.resolve_icon(user_id, icon_asset_id).await?) };
         core.cache.rate_limit(limits::CHAT_GROUP_CREATE, user_id, 20, std::time::Duration::from_secs(3600)).await?;
         let creator = notices::name_of(&tokuly_identity::summary(core, user_id).await?);
+        // Where people are asked, the group starts with whoever makes it.
+        let (asked, others) = if start.asks_first { (others, Vec::new()) } else { (Vec::new(), others) };
 
         let conversation_id = new_id();
         let mut tx = core.db.begin().await?;
         let mut conv: ConversationRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO chat_conversations AS c (id, kind, name, icon, icon_asset_id, created_by, member_count)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING {CONV}"
+            "INSERT INTO chat_conversations AS c (id, kind, name, icon, icon_asset_id, created_by, member_count,
+                                                   emoji, members_can_invite, asks_first, links_for_friends, owner_can_close)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING {CONV}"
         )))
         .bind(conversation_id)
         .bind(group_kind)
@@ -283,6 +335,11 @@ impl Chat {
         .bind(icon.as_ref().map(|(_, asset_id)| *asset_id))
         .bind(user_id)
         .bind(others.len() as i32 + 1)
+        .bind(&emoji)
+        .bind(start.members_can_invite)
+        .bind(start.asks_first)
+        .bind(start.links_for_friends)
+        .bind(start.owner_can_close)
         .fetch_one(&mut *tx)
         .await?;
         if let Some((_, asset_id)) = &icon {
@@ -327,14 +384,21 @@ impl Chat {
             CONVERSATION_CREATED,
             Key::of("conversation", conversation_id),
             Some(user_id),
-            &ConversationCreated { conversation_id, kind: i32::from(group_kind), member_ids },
+            &ConversationCreated {
+                conversation_id,
+                kind: i32::from(group_kind),
+                member_ids,
+                asks_first: start.asks_first,
+            },
         )
         .await?;
         for other in &others {
             outbound::notify(&mut *tx, &notices::added_to_group(*other, &creator, user_id, &conv)).await?;
         }
+        let asked = self.ask_tx(&mut tx, &conv, user_id, &creator, &asked).await?;
         tx.commit().await?;
         self.announce(&posted).await;
+        self.after_asked(conversation_id, &asked).await;
         self.access(user_id, conversation_id).await
     }
 
@@ -346,6 +410,7 @@ impl Chat {
         conversation_id: Uuid,
         name: Option<&str>,
         icon_asset_id: Option<&str>,
+        emoji: Option<&str>,
         settings: Settings,
     ) -> AppResult<Access> {
         let access = self.access(user_id, conversation_id).await?;
@@ -364,6 +429,13 @@ impl Chat {
             // An invite shows its maker to the managers, and ends with them.
             shown::ensure_not_anonymous(&access.conv)?;
         }
+        if emoji.is_some() || settings.owners() {
+            shown::ensure_not_anonymous(&access.conv)?;
+        }
+        if settings.owners() && access.me.role != role::OWNER {
+            return Err(not_allowed());
+        }
+        let emoji = emoji.map(content::validate_group_emoji).transpose()?;
         let name = name.map(content::validate_group_name).transpose()?;
         let icon = match icon_asset_id {
             None => None,
@@ -383,7 +455,7 @@ impl Chat {
         let mut tx = self.core.db.begin().await?;
         let conv = access::lock_conversation(&mut tx, conversation_id).await?;
         let me = access::member_in_tx(&mut tx, conversation_id, user_id).await?.ok_or_else(conversation_not_found)?;
-        if !me.manages() {
+        if !me.manages() || (settings.owners() && me.role != role::OWNER) {
             return Err(not_allowed());
         }
         let mut announcements: Vec<Posted> = Vec::new();
@@ -418,35 +490,34 @@ impl Chat {
             }
         }
         // How people join, and what they see and do, shows itself: no line in the conversation.
-        let before = (
-            conv.join_approval,
-            conv.members_can_invite,
-            conv.only_managers_post,
-            conv.members_hidden,
-            conv.slow_mode_seconds,
-        );
-        let after = (
-            settings.approval.unwrap_or(before.0),
-            settings.members_can_invite.unwrap_or(before.1),
-            settings.only_managers_post.unwrap_or(before.2),
-            settings.members_hidden.unwrap_or(before.3),
-            settings.slow_mode_seconds.unwrap_or(before.4),
-        );
-        let settings_changed = before != after;
+        let updated = sqlx::query(
+            "UPDATE chat_conversations SET join_approval = COALESCE($2, join_approval),
+                    members_can_invite = COALESCE($3, members_can_invite), only_managers_post = COALESCE($4, only_managers_post),
+                    members_hidden = COALESCE($5, members_hidden), slow_mode_seconds = COALESCE($6, slow_mode_seconds),
+                    emoji = COALESCE($7, emoji), asks_first = COALESCE($8, asks_first),
+                    links_for_friends = COALESCE($9, links_for_friends), owner_can_close = COALESCE($10, owner_can_close)
+             WHERE id = $1
+               AND (join_approval, members_can_invite, only_managers_post, members_hidden, slow_mode_seconds,
+                    emoji, asks_first, links_for_friends, owner_can_close)
+                   IS DISTINCT FROM
+                   (COALESCE($2, join_approval), COALESCE($3, members_can_invite), COALESCE($4, only_managers_post),
+                    COALESCE($5, members_hidden), COALESCE($6, slow_mode_seconds), COALESCE($7, emoji),
+                    COALESCE($8, asks_first), COALESCE($9, links_for_friends), COALESCE($10, owner_can_close))",
+        )
+        .bind(conversation_id)
+        .bind(settings.approval)
+        .bind(settings.members_can_invite)
+        .bind(settings.only_managers_post)
+        .bind(settings.members_hidden)
+        .bind(settings.slow_mode_seconds)
+        .bind(emoji)
+        .bind(settings.asks_first)
+        .bind(settings.links_for_friends)
+        .bind(settings.owner_can_close)
+        .execute(&mut *tx)
+        .await?;
+        let settings_changed = updated.rows_affected() > 0;
         if settings_changed {
-            sqlx::query(
-                "UPDATE chat_conversations SET join_approval = $2, members_can_invite = $3, only_managers_post = $4,
-                        members_hidden = $5, slow_mode_seconds = $6
-                 WHERE id = $1",
-            )
-            .bind(conversation_id)
-            .bind(after.0)
-            .bind(after.1)
-            .bind(after.2)
-            .bind(after.3)
-            .bind(after.4)
-            .execute(&mut *tx)
-            .await?;
             invites::end_unentitled_tx(&mut tx, conversation_id).await?;
         }
         tx.commit().await?;
@@ -705,6 +776,10 @@ impl Chat {
                 only_managers_post: conv.only_managers_post,
                 members_hidden: conv.members_hidden,
                 slow_mode_seconds: conv.slow_mode_seconds,
+                emoji: conv.emoji.clone(),
+                asks_first: conv.asks_first,
+                links_for_friends: conv.links_for_friends,
+                owner_can_close: conv.owner_can_close,
                 bot_member: with_bot.contains(&conv.id),
                 active_call_id: live_calls.get(&conv.id).map(|id| id.to_string()).unwrap_or_default(),
                 viewer: viewer_state.into(),

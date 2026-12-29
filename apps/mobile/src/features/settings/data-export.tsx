@@ -6,6 +6,7 @@ import { Download, PackageOpen, TriangleAlert } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Linking, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead, Section, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -62,27 +63,26 @@ export function ExportSection({ me }: { me: identity.Me }) {
         {notRead(exports) ? (
           <NotRead query={exports} loading={<Skeleton className="h-16 w-full" />} />
         ) : current ? (
-          <View testID="export-state" className="flex-row gap-3 rounded-2xl bg-brand-soft p-4">
-            <Icon size={24} color={current.state === FAILED ? colors.danger : colors.brand} />
-            <View className="min-w-0 flex-1 gap-1">
-              <Text className="font-black text-ink">
-                {current.state === READY
-                  ? t("data.export.ready")
-                  : current.state === FAILED
-                    ? t("data.export.failed")
-                    : t("data.export.requested", { date: when(toDate(current.requestedAt)) })}
-              </Text>
-              <Text className="text-sm leading-relaxed text-ink-soft">
-                {current.state === READY
-                  ? t("data.export.readyBody", { date: when(toDate(current.expiresAt)) })
-                  : current.state === FAILED
-                    ? t("data.export.failedBody")
-                    : me.email
-                      ? t("data.export.requestedBody", { email: ownAccount(me.email) })
-                      : t("data.export.requestedNoEmail")}
-              </Text>
-            </View>
-          </View>
+          <Notice
+            testID="export-state"
+            tone={current.state === FAILED ? "danger" : "good"}
+            icon={Icon}
+            title={
+              current.state === READY
+                ? t("data.export.ready")
+                : current.state === FAILED
+                  ? t("data.export.failed")
+                  : t("data.export.requested", { date: when(toDate(current.requestedAt)) })
+            }
+          >
+            {current.state === READY
+              ? t("data.export.readyBody", { date: when(toDate(current.expiresAt)) })
+              : current.state === FAILED
+                ? t("data.export.failedBody")
+                : me.email
+                  ? t("data.export.requestedBody", { email: ownAccount(me.email) })
+                  : t("data.export.requestedNoEmail")}
+          </Notice>
         ) : (
           <Text className="text-sm leading-relaxed text-ink-soft">
             {me.email

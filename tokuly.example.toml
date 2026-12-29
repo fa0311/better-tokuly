@@ -1996,8 +1996,9 @@
 # (TOKULY_SPACES_RETENTION_DAYS; console; restart: api, worker)
 # retention_days = 90
 
-# Days a room or hangout stays on record after its owner deleted it, and a former member's trace in
-# a hangout after they left: time in which it can still be reported and moderators can look at it.
+# Days a room stays on record after its host deleted it or its group is gone, and that somebody was
+# in a group with one after they left: time in which it can still be reported and moderators can
+# look at it.
 # (TOKULY_SPACES_EVIDENCE_DAYS; console; restart: api, worker)
 # evidence_days = 30
 
@@ -2010,19 +2011,7 @@
 # (TOKULY_SPACES_REACTIONS_PER_10S; console; restart: api, worker)
 # reactions_per_10s = 20
 
-# Hangouts one person may own.
-# (TOKULY_SPACES_MAX_HANGOUTS; console; restart: api, worker)
-# max_hangouts = 10
-
-# Members of a hangout, open invitations included.
-# (TOKULY_SPACES_MAX_HANGOUT_MEMBERS; console; restart: api, worker)
-# max_hangout_members = 50
-
-# Hangouts one person may be a member of.
-# (TOKULY_SPACES_MAX_HANGOUT_MEMBERSHIPS; console; restart: api, worker)
-# max_hangout_memberships = 100
-
-# Seconds between two "someone is in the hangout" announcements of the same hangout.
+# Seconds between two "someone is in the hangout" announcements of the same group.
 # (TOKULY_SPACES_HANGOUT_ANNOUNCE_SECONDS; console; restart: api, worker)
 # hangout_announce_seconds = 600
 

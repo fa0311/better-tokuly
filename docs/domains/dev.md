@@ -35,10 +35,11 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   coins in a drop ([gifts](geo.md#a-gift-in-a-drop)). Who had agreed to it is not asked again.
 - **Second scopes.** What carries location (map stories, the activity feed, `GetProfile`, nearby discovery) also needs
   `geo:read`; the notification inbox also `chat:read` and `geo:read`; whatever spends coins also `wallet:write`;
-  `ListFriendStreams` and `ListTogether` also `social:read`, and `ListTogether` shows a token study rooms, watch
-  parties and group calls only with `school:read`, `video:read` and `chat:read`; `ListFriendsPlaying` also `identity:read`, as the
-  profile that shows the same song.
-- **Either scope.** Leaving a space or a hangout takes `spaces:write` or `spaces:join`: whoever may enter may leave. The
+  `ListFriendStreams` and `ListTogether` also `social:read`, and `ListTogether` shows a token the voice rooms of groups,
+  study rooms, watch parties and group calls only with `chat:read`, `school:read`, `video:read` and `chat:read`;
+  `ListFriendsPlaying` also `identity:read`, as the profile that shows the same song; the voice room of a group, whose
+  name and people the group's is, also `chat:read`, as does starting a watch party or a study room from a group.
+- **Either scope.** Leaving a space or a group's room takes `spaces:write` or `spaces:join`: whoever may enter may leave. The
   reference says that one is enough.
 - **Own tokens only** (`OWN_TOKEN_REQUIRED`) is what an application cannot do for the person who allowed it, though a
   personal or bot token with the scope can: having the host of a webhook proved.
@@ -51,7 +52,7 @@ the scope check of the RPC, and the handler sees an `AuthContext` with the accou
   handing over, whatever answers with a secret, and who uses an application (`ListAppUsers`).
 - **Session only** (`SESSION_REQUIRED`) is what a leaked token must never do, or what only the person decides:
   obtaining or minting a credential (signing in, passwords, devices; the audio of a call is handed to a token with
-  `chat:write`, that of a space or hangout to one with `spaces:join`, a stream key to one with `live:broadcast`, the
+  `chat:write`, that of a space to one with `spaces:join` and of a group's room with `chat:read` besides, a stream key to one with `live:broadcast`, the
   address of an overlay to one with `live:manage`), consent (to an application, an AI, training), the account itself (its
   age, export, deletion, move), money in or out, SOS, secret
   talks, showing friends [imported location history](geo.md), credentials and ownership of applications and bots (webhooks a token sets up for

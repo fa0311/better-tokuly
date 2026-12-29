@@ -4,7 +4,7 @@ import { friendsInRooms, spacesQueries, TOGETHER_EVERY_MS } from "@tokuly/core/s
 import { api } from "#/lib/api";
 
 export const spaceClient = () => api().service(spaces.SpaceService);
-export const hangoutClient = () => api().service(spaces.HangoutService);
+export const groupRoomClient = () => api().service(spaces.GroupRoomService);
 
 /** What this server offers: whether audio works at all, and its limits. */
 export function useSpacesConfig() {
@@ -41,7 +41,7 @@ export function useTogether() {
   });
 }
 
-/** Friends who are inside a room or hangout the caller could enter right now. */
+/** Friends who are inside a room, a group's too, the caller could enter right now. */
 export function useFriendsInRooms(enabled = true) {
   return useQuery({ ...spacesQueries.together(spaceClient), select: friendsInRooms, enabled });
 }
@@ -69,15 +69,6 @@ export function useBans(spaceId: string, enabled: boolean) {
 
 export function useSpaceInvites(spaceId: string, enabled: boolean) {
   return useInfiniteQuery({ ...spacesQueries.invites(spaceClient, spaceId), enabled });
-}
-
-export function useHangouts(enabled = true) {
-  return useQuery({ ...spacesQueries.hangouts(hangoutClient), enabled });
-}
-
-/** One hangout; `null` when the caller is no part of it (any more). */
-export function useHangout(hangoutId: string) {
-  return useQuery(spacesQueries.hangout(hangoutClient, hangoutId));
 }
 
 export { useAllFriends as useFriends } from "#/lib/friends";

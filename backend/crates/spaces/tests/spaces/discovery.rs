@@ -265,17 +265,17 @@ async fn profiles_show_friends_where_someone_is() {
         .unwrap();
     assert!(cards(&ctx, &friend, &host).await.is_empty());
 
-    // In a hangout, for the friends who belong to it.
+    // In a group's room, for the friends who are in the group.
     let outsider_friend = ctx.app.user("saburo").await;
     ctx.befriend(&host, &outsider_friend).await;
-    let hangout = ctx.hangout(&host, "いつメン", &[&friend]).await;
-    ctx.join_hangout(&host, &hangout.id).await;
+    let group = ctx.group(&host, "いつメン", &[&friend]).await;
+    ctx.join_group_room(&host, &group.group_id).await;
     let shown = cards(&ctx, &friend, &host).await;
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].title.ja, "たまり場にいるよ！");
-    assert_eq!(shown[0].path, format!("/spaces/hangouts/{}", hangout.id));
-    assert_eq!(shown[0].data.get("hangout_id"), Some(&hangout.id));
-    assert!(cards(&ctx, &outsider_friend, &host).await.is_empty(), "a friend, but not of this hangout");
+    assert_eq!(shown[0].path, format!("/spaces/hangouts/{}", group.group_id));
+    assert_eq!(shown[0].data.get("group_id"), Some(&group.group_id));
+    assert!(cards(&ctx, &outsider_friend, &host).await.is_empty(), "a friend, but not of this group");
 }
 
 #[tokio::test]
@@ -287,10 +287,10 @@ async fn a_link_to_a_room_says_how_it_goes() {
     let space = SubjectType::SUBJECT_TYPE_SPACE;
     let public = ctx.schedule(&host, "公開", SpaceAudience::SPACE_AUDIENCE_PUBLIC).await;
     let private = ctx.schedule(&host, "ともだちだけ", SpaceAudience::SPACE_AUDIENCE_FRIENDS).await;
-    let hangout = ctx.hangout(&host, "いつメン", &[&friend]).await;
+    let group = ctx.group(&host, "いつメン", &[&friend]).await;
 
     // A link to a room says whether it is announced, open or over, to those
-    // who may see it; a hangout is on while somebody is inside.
+    // who may see it; a group's room is on while somebody is inside.
     let state = async |id: &str, viewer: Option<&TestUser>| {
         core.subjects.state(space, id.parse().unwrap(), viewer.map(|viewer| viewer.id)).await.unwrap()
     };
@@ -302,30 +302,23 @@ async fn a_link_to_a_room_says_how_it_goes() {
     let end = EndSpaceRequest { space_id: open.id.clone(), ..Default::default() };
     let _: EndSpaceResponse = ctx.call("Space", "EndSpace", &host, &end).await.unwrap();
     assert_eq!(state(&open.id, None).await, SubjectState::Ended);
-    assert_eq!(state(&hangout.id, Some(&friend)).await, SubjectState::Timeless);
-    assert_eq!(state(&hangout.id, Some(&stranger)).await, SubjectState::Removed);
+    assert_eq!(state(&group.group_id, Some(&friend)).await, SubjectState::Timeless);
+    assert_eq!(state(&group.group_id, Some(&stranger)).await, SubjectState::Removed);
     let asked = ctx.app.user("saburo").await;
     ctx.befriend(&host, &asked).await;
-    let invite = InviteToHangoutRequest {
-        hangout_id: hangout.id.clone(),
-        user_ids: vec![asked.id.to_string()],
-        ..Default::default()
-    };
-    let _: InviteToHangoutResponse = ctx.call("Hangout", "InviteToHangout", &host, &invite).await.unwrap();
-    ctx.join_hangout(&host, &hangout.id).await;
-    assert_eq!(state(&hangout.id, Some(&friend)).await, SubjectState::OnAir);
+    ctx.ask(&host, &group.group_id, &asked).await;
+    ctx.join_group_room(&host, &group.group_id).await;
+    assert_eq!(state(&group.group_id, Some(&friend)).await, SubjectState::OnAir);
     // Their page is the invitation, which does not say that somebody is inside.
-    assert_eq!(state(&hangout.id, Some(&asked)).await, SubjectState::Timeless);
-    assert_eq!(state(&hangout.id, Some(&stranger)).await, SubjectState::Removed);
-    assert_eq!(state(&hangout.id, None).await, SubjectState::Removed);
-    let leave = LeaveHangoutRequest { hangout_id: hangout.id.clone(), ..Default::default() };
-    let _: LeaveHangoutResponse = ctx.call("Hangout", "LeaveHangout", &host, &leave).await.unwrap();
-    assert_eq!(state(&hangout.id, Some(&friend)).await, SubjectState::Timeless);
-    let closed = ctx.hangout(&host, "とじた", &[&friend]).await;
-    let delete = DeleteHangoutRequest { hangout_id: closed.id.clone(), ..Default::default() };
-    let _: DeleteHangoutResponse = ctx.call("Hangout", "DeleteHangout", &host, &delete).await.unwrap();
-    assert!(core.subjects.resolve(space, &closed.id, Some(friend.id)).await.is_ok(), "to be reported");
-    assert_eq!(state(&closed.id, Some(&friend)).await, SubjectState::Removed);
+    assert_eq!(state(&group.group_id, Some(&asked)).await, SubjectState::Timeless);
+    assert_eq!(state(&group.group_id, Some(&stranger)).await, SubjectState::Removed);
+    assert_eq!(state(&group.group_id, None).await, SubjectState::Removed);
+    ctx.leave_group_room(&host, &group.group_id).await;
+    assert_eq!(state(&group.group_id, Some(&friend)).await, SubjectState::Timeless);
+    let closed = ctx.group(&host, "とじた", &[&friend]).await;
+    ctx.close_group(&host, &closed.group_id).await;
+    assert!(core.subjects.resolve(space, &closed.group_id, Some(friend.id)).await.is_ok(), "to be reported");
+    assert_eq!(state(&closed.group_id, Some(&friend)).await, SubjectState::Removed);
 }
 
 #[tokio::test]
@@ -349,12 +342,12 @@ async fn rooms_are_subjects_and_their_topic_is_guarded() {
         assert_eq!(error.reason, "SUBJECT_NOT_FOUND");
     }
     assert!(core.subjects.resolve(space, "not-an-id", Some(host.id)).await.is_err());
-    // Hangouts can be reported by the people in them.
-    let hangout = ctx.hangout(&host, "いつメン", &[&friend]).await;
-    let subject = core.subjects.resolve(space, &hangout.id, Some(friend.id)).await.unwrap();
+    // The room of a group can be reported by the people in the group.
+    let group = ctx.group(&host, "いつメン", &[&friend]).await;
+    let subject = core.subjects.resolve(space, &group.group_id, Some(friend.id)).await.unwrap();
     assert_eq!((subject.owner_id, subject.title.as_str()), (host.id, "いつメン"));
-    assert_eq!(subject.path, format!("/spaces/hangouts/{}", hangout.id));
-    assert!(core.subjects.resolve(space, &hangout.id, Some(stranger.id)).await.is_err());
+    assert_eq!(subject.path, format!("/spaces/hangouts/{}", group.group_id));
+    assert!(core.subjects.resolve(space, &group.group_id, Some(stranger.id)).await.is_err());
 
     // The realtime topic of a room follows who may see it.
     let topic = |space_id: &str| format!("space:{space_id}");
@@ -380,9 +373,6 @@ async fn rooms_are_subjects_and_their_topic_is_guarded() {
     let hosted: Vec<&str> =
         export["hosted_rooms"].as_array().unwrap().iter().filter_map(|room| room["title"].as_str()).collect();
     assert_eq!(hosted, ["公開", "ともだちだけ"]);
-    assert_eq!(export["hangouts"][0]["name"], "いつメン");
-    assert_eq!(export["hangouts"][0]["owner"], true);
     let theirs = exporter.export(friend.id).await.unwrap();
     assert!(theirs["hosted_rooms"].as_array().unwrap().is_empty());
-    assert_eq!(theirs["hangouts"][0]["owner"], false);
 }

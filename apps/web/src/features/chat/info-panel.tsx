@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, fromDate } from "@tokuly/api";
 import {
+  canAdd,
   isAnonymous,
   isGroup,
   isMuted,
@@ -452,7 +453,7 @@ function Members() {
         <SectionTitle className="flex-1 px-0">
           {t("members.title", { count: conversation.memberCount })}
         </SectionTitle>
-        {!isAnonymous(conversation) &&
+        {canAdd(conversation) &&
           conversation.memberCount < memberLimitOf(conversation, capabilities) && (
             <>
               {/* It would send what is said to an AI. */}

@@ -58,9 +58,8 @@ describe("an event that tells of a changed state", () => {
         }),
       },
       ...[
-        { case: "hangoutUpdated" as const, value: { hangout: { id: "id-1" } } },
-        { case: "hangoutPresence" as const, value: { hangoutId: "id-1", inside: true } },
-        { case: "hangoutRemoved" as const, value: { hangoutId: "id-1" } },
+        { case: "groupRoomUpdated" as const, value: { room: { groupId: "id-1" } } },
+        { case: "groupRoomPresence" as const, value: { groupId: "id-1", inside: true } },
       ].map((event) => ({
         case: "spaces",
         value: create(spaces.SpacesEventSchema, { event }),

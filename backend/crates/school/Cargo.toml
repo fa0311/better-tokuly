@@ -15,6 +15,7 @@ tokuly-core.workspace = true
 tokuly-proto = { workspace = true, features = ["common", "identity", "school"] }
 tokuly-identity.workspace = true
 tokuly-social.workspace = true
+tokuly-chat.workspace = true
 tokuly-invites.workspace = true
 tokio.workspace = true
 async-trait.workspace = true

@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Page } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -74,8 +75,9 @@ function VerifyEmail({ me }: { me: identity.Me }) {
         <Text className="pt-4 text-center text-6xl" accessibilityElementsHidden>
           ✉️
         </Text>
-        <Text className="text-2xl font-black text-ink">{t("verifyEmail.title")}</Text>
-        <Text className="text-sm leading-relaxed text-ink-soft">{t("verifyEmail.lead")}</Text>
+        <Heading level={1} lead={t("verifyEmail.lead")}>
+          {t("verifyEmail.title")}
+        </Heading>
         <EmailSection me={me} />
         <Button testID="verify-email-check" block loading={checking} onPress={check}>
           {t("verifyEmail.check")}

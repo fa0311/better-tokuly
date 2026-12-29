@@ -26,6 +26,7 @@ export function WelcomeScreen() {
       <View className="flex-1 justify-center gap-3 px-6">
         <LogoMark size={88} />
         <Text className="text-5xl font-black tracking-tight text-ink">{tc("appName")}</Text>
+        {/* Drawn by hand: what the app is, under its name, in its colour. */}
         <Text className="text-2xl font-black text-brand">{t("landing.headline")}</Text>
         <Text className="text-base text-ink-soft">{t("landing.lead")}</Text>
       </View>

@@ -5,6 +5,7 @@ import {
   atRest,
   befriend,
   createAccount,
+  createHangout,
   expect,
   rpc,
   signInAs,
@@ -97,12 +98,7 @@ test("a hangout, a space and a study room open the same sheet, with who was aske
   request,
 }, testInfo) => {
   const friend = await friendOf(request, me, "Haruto");
-  const { hangout } = await rpc<{ hangout: { id: string } }>(
-    request,
-    "tokuly.spaces.v1.HangoutService/CreateHangout",
-    { name: "いつメン", emoji: "🛋️", membersCanInvite: true },
-    me,
-  );
+  const hangoutId = await createHangout(request, me, { name: "いつメン" });
   const { space } = await rpc<{ space: { id: string } }>(
     request,
     "tokuly.spaces.v1.SpaceService/CreateSpace",
@@ -117,7 +113,7 @@ test("a hangout, a space and a study room open the same sheet, with who was aske
   );
   const rooms = [
     {
-      path: `/spaces/hangouts/${hangout.id}`,
+      path: `/spaces/hangouts/${hangoutId}`,
       menu: /^(その他|メニュー)/,
       item: "ともだちをさそう",
     },
@@ -154,11 +150,16 @@ test("a hangout, a space and a study room have links: a friend comes in by one, 
   const stranger = await createAccount(request, "Ren");
   const make = async (method: string, body: object) =>
     Object.values(await rpc<Record<string, { id: string }>>(request, method, body, me))[0]?.id;
+  const hangoutId = await createHangout(request, me, { name: "いつメン" });
   const rooms = [
     {
       name: "いつメン",
-      kind: "たまり場",
-      path: `/spaces/hangouts/${await make("tokuly.spaces.v1.HangoutService/CreateHangout", { name: "いつメン", emoji: "🛋️" })}`,
+      kind: "グループ",
+      path: `/spaces/hangouts/${hangoutId}`,
+      // A hangout is a group: its link is a group's, and leads into its talk.
+      link: /^\/join\/group\/\w+$/,
+      inside: `/chat/${hangoutId}`,
+      refuses: "この招待は使えないみたい",
       menu: /^(その他|メニュー)/,
       item: "ともだちをさそう",
     },
@@ -188,7 +189,8 @@ test("a hangout, a space and a study room have links: a friend comes in by one, 
     return other;
   };
   const [visitor, theirs, others] = [await open(), await open(friend), await open(stranger)];
-  for (const [index, { name, kind, path, menu, item }] of rooms.entries()) {
+  for (const [index, room] of rooms.entries()) {
+    const { name, kind, path, menu, item } = room;
     await page.goto(path);
     await page.getByRole("button", { name: menu }).last().click();
     await page.getByRole("menuitem", { name: item }).click();
@@ -196,7 +198,7 @@ test("a hangout, a space and a study room have links: a friend comes in by one, 
     await sheet.getByRole("button", { name: "リンクをつくる" }).click();
     await expect(sheet.getByRole("img", { name: "招待のQRコード" })).toBeVisible();
     const link = new URL((await sheet.getByTestId("invite-url").textContent()) ?? "").pathname;
-    expect(link).toMatch(/^\/join\/room\/\w{16}$/);
+    expect(link).toMatch(room.link ?? /^\/join\/room\/\w{16}$/);
     await atRest(sheet);
     await page.screenshot({ path: testInfo.outputPath(`link-${index}.png`) });
 
@@ -211,14 +213,14 @@ test("a hangout, a space and a study room have links: a friend comes in by one, 
 
     // Whom its maker could not have invited is told what the room tells them without it.
     await others.goto(link);
-    await expect(others.getByText(/見つからないよ/)).toBeVisible();
+    await expect(others.getByText(room.refuses ?? /見つからないよ/)).toBeVisible();
 
     await theirs.goto(link);
     await expect(theirs.getByRole("heading", { name })).toBeVisible();
     await theirs.screenshot({ path: testInfo.outputPath(`landing-${index}.png`) });
     await theirs.getByRole("button", { name: "参加する！" }).click();
-    await expect(theirs).toHaveURL(new RegExp(`${path}$`));
-    await expect(theirs.getByText(name).first()).toBeVisible();
+    await expect(theirs).toHaveURL(new RegExp(`${room.inside ?? path}$`));
+    await expect(theirs.getByText(name).filter({ visible: true }).first()).toBeVisible();
 
     // Who came by it, and its end.
     await page.reload();

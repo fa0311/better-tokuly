@@ -200,6 +200,13 @@
       "search": ["useHistoryActions", "useInApp"],
       "settings": ["changesOf", "useBirthdate", "useFormatDistance", "useOnTheMap"],
       "shorts": ["reportStay", "useReport", "useShort", "useSound"],
+      "spaces": [
+        "newBurstNonce",
+        "SpacesBackground",
+        "useParticipants",
+        "useSpaceTopic",
+        "useTogether"
+      ],
       "stories": [
         "refreshHighlights",
         "SUBJECTS",
@@ -289,6 +296,7 @@
         "VerifyEmailGate"
       ],
       "shorts": ["ReportView", "SettingsFields", "ShortAnalytics", "ShortsAnalytics", "SoundField"],
+      "spaces": ["Player", "StageTile", "TogetherList"],
       "stamps": ["CreatorLink", "StampMetaFields"],
       "stories": ["SegmentThing", "StoryReply"],
       "video": [
@@ -307,23 +315,10 @@
     }
   },
   {
-    "reason": "Changing with voice sessions and their screens (#3168).",
+    "reason": "A client's way into core's voice session (#3168): it hands over its own account, device, permissions and words.",
     "copies": {
       "chat": ["enter", "joinCall", "startCall"],
-      "spaces": [
-        "enterHangout",
-        "enterSpace",
-        "hangoutDoor",
-        "newBurstNonce",
-        "roleChanged",
-        "roleKey",
-        "spaceDoor",
-        "SpacesBackground",
-        "TogetherList",
-        "useParticipants",
-        "useSpaceTopic",
-        "useTogether"
-      ],
+      "spaces": ["enterHangout", "enterSpace", "intoSpace", "roleChanged"],
       "voice": ["flipCamera", "trackOf", "useVoices"]
     }
   },
@@ -350,6 +345,12 @@
     "reason": "The composer and the message line, new as one each (#3108).",
     "copies": {
       "chat": ["localAttachment", "MENTION_HINTS", "previewMessage", "ToolSwitch"]
+    }
+  },
+  {
+    "reason": "A hook with nothing in it but the client's own queries and clients: what it makes of them is in packages/core.",
+    "copies": {
+      "spaces": ["useHangout", "useHangoutCalls"]
     }
   }
 ]

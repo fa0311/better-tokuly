@@ -85,7 +85,7 @@ function server(
     updatePreferences: write("updatePreferences"),
     setMemberRole: write("setMemberRole"),
     removeMember: write("removeMember"),
-    addMembers: write("addMembers", { added: [user("mio", "みお")] }),
+    addMembers: write("addMembers", { added: [user("mio", "みお")], invitedCount: 0 }),
     leaveConversation: write("leaveConversation"),
     hideConversation: write("hideConversation"),
     updateGroup: write("updateGroup"),
