@@ -152,6 +152,25 @@ env:
 - extendedWaitUntil:
     visible: { id: "call-row", index: 1 }
     timeout: 10000
+# A row opens its conversation, and the button at its end calls back.
+- waitForAnimationToEnd
+- takeScreenshot: 03c-calls
+- tapOn: { id: "call-row", index: 1 }
+- extendedWaitUntil:
+    visible: "いいね、またあとで！"
+    timeout: 15000
+- runFlow: ../subflows/back.yaml
+- extendedWaitUntil:
+    visible: { id: "call-back", index: 0 }
+    timeout: 10000
+- tapOn: { id: "call-back", index: 0 }
+- extendedWaitUntil:
+    visible: { id: "call-screen" }
+    timeout: 20000
+- tapOn: { id: "voice-leave" }
+- extendedWaitUntil:
+    visible: { id: "call-history" }
+    timeout: 10000
 - runFlow: ../subflows/back.yaml
 
 # A new chat with the same friend opens the same conversation.
