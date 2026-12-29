@@ -10,7 +10,7 @@ use tokuly_community::CommunityConfig;
 use tokuly_core::{
     config::Config,
     keys::Keys,
-    settings::{self, Layers, Process, Registry, Renamed, SectionSpec, Source, State},
+    settings::{self, Layers, Process, Registry, Renamed, Retired, SectionSpec, Source, State},
 };
 use tokuly_dev::DevConfig;
 use tokuly_emoji::EmojiConfig;
@@ -276,7 +276,7 @@ pub fn sections() -> Vec<SectionSpec> {
 }
 
 pub fn registry() -> anyhow::Result<Registry> {
-    Registry::new(sections())?.with_renamed(RENAMED)
+    Registry::new(sections())?.with_renamed(RENAMED)?.with_retired(RETIRED)
 }
 
 /// Settings that moved, whose old names keep working with a warning.
@@ -307,6 +307,14 @@ const RENAMED: &[Renamed] = &[
         env: "TOKULY_STAMP_CUTOUT_MODELS",
         now: ("media", "cutout_models"),
     },
+];
+
+/// Settings that are gone, which an operator's `tokuly.toml` or `.env` may still set.
+const RETIRED: &[Retired] = &[
+    // Rewinding a stream is HLS over the recorded fragments (#2984).
+    Retired { section: "live", key: "playback_url", env: "TOKULY_LIVE_PLAYBACK_URL" },
+    // A saved short is a bookmark, and `[engagement] max_bookmarks` counts it (#3054).
+    Retired { section: "shorts", key: "max_saves", env: "TOKULY_SHORTS_MAX_SAVES" },
 ];
 
 /// The command line, the environment and `tokuly.toml`, and the console
@@ -719,6 +727,28 @@ mod tests {
             current == generated,
             "tokuly.example.toml is out of date ({differs}): run `cargo run --manifest-path backend/Cargo.toml -p tokuly-server -- config example > tokuly.example.toml.new && mv tokuly.example.toml.new tokuly.example.toml` from the repository root"
         );
+    }
+
+    #[test]
+    fn a_file_of_an_earlier_release_still_starts() {
+        let registry = registry().unwrap();
+        let text = include_str!("../fixtures/settings-v0.3.0-rc.11.toml");
+        let (values, warnings) = settings::file::parse_with_warnings(&registry, text, "tokuly.toml").unwrap();
+        assert!(values.len() > 450, "{} settings parsed", values.len());
+        let mut said: Vec<&str> = warnings.iter().filter_map(|w| w.split(": ").nth(1)).collect();
+        said.sort_unstable();
+        assert_eq!(
+            said,
+            [
+                "[community] check_in_code_seconds is now [plans] check_in_code_seconds; it is read as that (rename it there)",
+                "[live] playback_url is no longer a setting",
+                "[shorts] max_saves is no longer a setting",
+            ]
+        );
+        let layers = Layers { file: values, ..Default::default() };
+        for section in registry.sections() {
+            settings::check_section(&registry, &layers, section.name, false).unwrap();
+        }
     }
 
     #[test]

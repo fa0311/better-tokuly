@@ -7,7 +7,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AntennaEditor } from "./antennas-editor";
 
 const createAntenna = vi.hoisted(() => vi.fn());
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => () => {} }));
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<object>()),
+  useNavigate: () => () => {},
+}));
 vi.mock("sonner", () => ({ toast: { success: () => {}, error: () => {} } }));
 vi.mock("#/lib/use-translation", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("./lists-api", () => ({

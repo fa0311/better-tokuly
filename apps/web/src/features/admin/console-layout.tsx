@@ -1,6 +1,7 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { ShieldCheck } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
+import { CurrentLink } from "#/components/ui/current-link";
 import { EmptyState } from "#/components/ui/page";
 import { centreInRail, Scroller } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
@@ -70,10 +71,10 @@ function ConsoleNav({ access }: { access: StaffAccess }) {
           const Icon = item.icon;
           return (
             <li key={item.to} className="shrink-0">
-              <Link
+              <CurrentLink
                 ref={active ? current : undefined}
                 to={item.to}
-                aria-current={active ? "page" : undefined}
+                current={active}
                 className={cn(
                   "flex h-10 items-center gap-2 rounded-full px-3.5 text-sm font-bold whitespace-nowrap transition-colors xl:rounded-xl xl:px-3",
                   active
@@ -83,7 +84,7 @@ function ConsoleNav({ access }: { access: StaffAccess }) {
               >
                 <Icon className="size-[18px] shrink-0" />
                 {name(item.label)}
-              </Link>
+              </CurrentLink>
             </li>
           );
         })}

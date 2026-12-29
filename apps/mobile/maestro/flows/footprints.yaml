@@ -57,6 +57,8 @@ env:
 # What is new since the last look, marked seen.
 - scrollUntilVisible:
     element: { id: "footprints-recap-seen" }
+# A press while the list still moves lands beside the sheet, on the map.
+- waitForAnimationToEnd
 - tapOn: { id: "footprints-recap-seen" }
 - extendedWaitUntil:
     notVisible: { id: "footprints-recap" }

@@ -1,13 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ask, errorReason, toMillis } from "@tokuly/api";
-import { askKeys, hintOnOffer, knownFlame } from "@tokuly/core/ask";
+import { askKeys, flameWeek, hintOnOffer, knownFlame } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { unreadBecause } from "@tokuly/core/query";
+import { rankingDates } from "@tokuly/core/ranking";
 import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react";
 import { useEffect, useState } from "react";
-import { UserName } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
@@ -19,9 +18,9 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { RankingList } from "#/components/ui/ranking";
 import { Nothing } from "#/features/create/nothing";
 import { BalancePill, useBalance } from "#/features/wallet";
-import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -46,6 +45,7 @@ export function FlamesScreen() {
   const summaryRead = useFlameSummary();
   const summary = summaryRead.data;
   const topRead = useTopFlames();
+  const week = topRead.data && flameWeek(topRead.data);
   const list = flames.data?.pages.flatMap((page) => page.flames) ?? [];
 
   // Opening the inbox is seeing the flames: the badge clears, the NEW marks stay for this visit.
@@ -112,48 +112,27 @@ export function FlamesScreen() {
 
           <SectionTitle>{t("flames.ranking")}</SectionTitle>
           <p className="-mt-2 mb-3 px-1 text-xs text-ink-soft">{t("flames.rankingLead")}</p>
-          {notRead(topRead) ? (
-            <NotRead
-              query={topRead}
-              compact
-              loading={
-                <Held>
-                  <Skeleton className="h-24" />
-                </Held>
+          <RankingList
+            label={t("flames.ranking")}
+            read={topRead}
+            namespace="ask"
+            entries={topRead.data?.entries.map(({ user, rank, count }) => ({
+              user,
+              rank,
+              me: user?.id === me?.user?.id,
+              value: `🔥${count}`,
+            }))}
+            dates={
+              week && {
+                text: t("common:ranking.dates", rankingDates(week.from, week.to, i18n.language)),
               }
-            />
-          ) : topRead.data.entries.length === 0 ? (
-            <p className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
-              🏆 {t("flames.rankingEmpty")}
-            </p>
-          ) : (
-            <ol
-              className="flex flex-col gap-1 rounded-card bg-surface p-2"
-              data-testid="flame-ranking"
-            >
-              {topRead.data.entries.map((entry) => {
-                const isMe = entry.user?.id === me?.user?.id;
-                return (
-                  <li
-                    key={entry.user?.id}
-                    className={cn(
-                      "flex items-center gap-3 rounded-2xl px-3 py-2",
-                      isMe && "bg-brand-soft",
-                    )}
-                  >
-                    <span className="w-6 text-center font-black tabular-nums">
-                      {entry.rank <= 3 ? ["🥇", "🥈", "🥉"][entry.rank - 1] : entry.rank}
-                    </span>
-                    <Avatar user={entry.user} size="sm" />
-                    <span className="min-w-0 flex-1 truncate font-bold">
-                      {isMe ? t("flames.you") : <UserName user={entry.user} link={false} />}
-                    </span>
-                    <span className="font-black tabular-nums">🔥{entry.count}</span>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
+            }
+            empty={
+              <p className="px-4 py-6 text-center text-sm font-bold text-ink-soft">
+                🏆 {t("flames.rankingEmpty")}
+              </p>
+            }
+          />
         </section>
 
         <section className="beside-lg lg:order-1">
