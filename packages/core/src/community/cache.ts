@@ -13,6 +13,7 @@ import {
   reread,
 } from "../query";
 import { communityKeys as keys } from "./keys";
+import { isMember } from "./model";
 import type { MyCommunitiesPage, Paged, ThreadPage } from "./queries";
 
 /**
@@ -86,7 +87,7 @@ async function upsertFetchedReply(
   queryClient: QueryClient,
   threadUuid: string,
   read: () => Promise<community.Reply | undefined>,
-): Promise<void> {
+): Promise<community.Reply | undefined> {
   const answer = read();
   await Promise.all([
     answer,
@@ -97,6 +98,7 @@ async function upsertFetchedReply(
       }),
     ),
   ]);
+  return answer;
 }
 
 /** Applies a change to a thread wherever it is loaded (its page and every list), and to their reads in flight. */
@@ -130,6 +132,38 @@ const inList =
       ...(page.pinned ? { pinned: page.pinned.map(inPage(threadUuid, patch)) } : {}),
     })),
   });
+
+/**
+ * A member has read what they see of a thread: said to the server, then wherever the thread is shown. A
+ * reply that came meanwhile stays unread, for the next call.
+ */
+export async function readThread(
+  queryClient: QueryClient,
+  boards: Boards,
+  { id, communityId, viewer }: community.Thread,
+): Promise<void> {
+  await boards().markRead({ target: { case: "threadId", value: id } });
+  patchThread(queryClient, id, (thread) =>
+    thread.viewer && thread.viewer.unreadReplyCount === viewer?.unreadReplyCount
+      ? { ...thread, viewer: { ...thread.viewer, unread: false, unreadReplyCount: 0 } }
+      : thread,
+  );
+  for (const queryKey of [keys.channels(communityId), keys.communities, keys.my])
+    void queryClient.invalidateQueries({ queryKey });
+}
+
+/** A thread somebody else replied to, as the server tells its members: unread until `readThread`. */
+const withUnreadReply: ThreadPatch = (thread) =>
+  thread.viewer
+    ? {
+        ...thread,
+        viewer: {
+          ...thread.viewer,
+          unread: true,
+          unreadReplyCount: thread.viewer.unreadReplyCount + 1,
+        },
+      }
+    : thread;
 
 /** The read of a thread's numbers when they are out of date (`readInTurn`): no push of them is applied meanwhile. */
 const numbersOf = (threadUuid: string) => `thread-counts:${threadUuid}`;
@@ -353,6 +387,14 @@ export function applyCommunityEvent(
         threadId,
         async () => (await boards().getReply({ replyId })).reply,
       )
+        .then((reply) => {
+          if (event.case !== "replyCreated" || !reply || reply.viewer?.mine) return;
+          const { communityId } = event.value;
+          const member = queryClient
+            .getQueriesData<community.Community | null>({ queryKey: keys.communities })
+            .some(([, c]) => c?.id === communityId && isMember(c));
+          if (member) patchThread(queryClient, threadId, withUnreadReply);
+        })
         // Not the caller's to read (a block, a lost membership): nothing to show.
         .catch(() => {});
       break;

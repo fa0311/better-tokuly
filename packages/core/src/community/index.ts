@@ -17,6 +17,7 @@ export {
   dropThread,
   patchReplies,
   patchThread,
+  readThread,
   refreshMembership,
   rereadCommunity,
   storeCommunity,

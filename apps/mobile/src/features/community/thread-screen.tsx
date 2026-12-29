@@ -8,6 +8,7 @@ import {
   patchThread,
   pseudonymName,
   REPLY_BODY_LENGTH,
+  readThread,
   timeoutUntilMs,
   upsertReply,
 } from "@tokuly/core/community";
@@ -116,21 +117,12 @@ export function ThreadScreen({
 
   // Opening a thread reads it, and so does looking at it as a reply comes.
   const lookedAt = useLookedAt();
+  const unreadReplies = thread?.viewer?.unreadReplyCount;
+  // Again for a reply that comes while the ones before it are being read.
   useEffect(() => {
-    if (!lookedAt || !threadUuid || !member || !unread) return;
-    boardClient()
-      .markRead({ target: { case: "threadId", value: threadUuid } })
-      .then(() => {
-        patchThread(queryClient, threadUuid, (each) =>
-          each.viewer
-            ? { ...each, viewer: { ...each.viewer, unread: false, unreadReplyCount: 0 } }
-            : each,
-        );
-        void queryClient.invalidateQueries({ queryKey: communityKeys.communities });
-        void queryClient.invalidateQueries({ queryKey: communityKeys.my });
-      })
-      .catch(() => {});
-  }, [lookedAt, threadUuid, member, unread, queryClient]);
+    if (!lookedAt || !thread || !member || !unread) return;
+    readThread(queryClient, boardClient, thread).catch(() => {});
+  }, [lookedAt, threadUuid, member, unread, unreadReplies, queryClient]);
 
   // Taken down while it was open: what was read of it does not stay.
   if (notRead(query) || !thread || (c && thread.communityId !== c.id))
