@@ -22,6 +22,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { UserFace } from "#/components/identity";
+import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { NotRead, Page, Row, RowBlock, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -84,13 +85,15 @@ export function MoveScreen() {
           onPress={() => void Share.share({ message: settings.address })}
         />
       </Section>
-      {/* Where the form was, so that who has just moved sees what became of it. */}
-      {settings.movedTo ? (
-        <Moved settings={settings} movedTo={settings.movedTo} />
-      ) : (
-        <MoveAway settings={settings} />
-      )}
-      <MoveHere settings={settings} />
+      <UnsavedForms>
+        {/* Where the form was, so that who has just moved sees what became of it. */}
+        {settings.movedTo ? (
+          <Moved settings={settings} movedTo={settings.movedTo} />
+        ) : (
+          <MoveAway settings={settings} />
+        )}
+        <MoveHere settings={settings} />
+      </UnsavedForms>
     </Page>
   );
 }
@@ -153,6 +156,7 @@ function MoveHere({ settings }: { settings: federation.MoveSettings }) {
     },
   });
   const typed = useStore(form.store, (state) => state.values.account.trim() !== "");
+  useUnsavedForm(typed);
   return (
     <Section title={t("move.in.title")} lead={t("move.in.lead")}>
       <View className="gap-3 p-4">
@@ -247,6 +251,7 @@ function MoveAway({ settings }: { settings: federation.MoveSettings }) {
     },
   });
   const typed = useStore(form.store, (state) => state.values.account.trim() !== "");
+  useUnsavedForm(typed);
   const next = toDate(settings.nextMoveAt);
   return (
     <Section title={t("move.out.title")} lead={t("move.out.lead")}>

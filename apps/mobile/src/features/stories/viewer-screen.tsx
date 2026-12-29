@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, media, type moments, type notes } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
+import { draftKey } from "@tokuly/core/drafts";
 import { compactAge } from "@tokuly/core/format";
 import { latenessText } from "@tokuly/core/moments";
 import { unreadBecause } from "@tokuly/core/query";
@@ -66,6 +67,7 @@ import { momentClient, useMomentToday } from "#/features/moments/data";
 import { vlogClient, vlogSource } from "#/features/moments/vlog/data";
 import { openTab } from "#/features/navigation/tabs-under";
 import { asAccount } from "#/features/session/as-account";
+import { useDraft } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { useAppInFront } from "#/lib/app-state";
 import { mediaUrl } from "#/lib/config";
@@ -347,12 +349,17 @@ function Player({
   const reactToStory = useReactToStory();
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
   const owner = useFriendsById()[reel.user?.id ?? ""];
-  const words = reply.storyId === story?.id ? reply.text : "";
+  const draft = useDraft(story && draftKey.passing("story", story.id), () =>
+    setReply({ ...reply }),
+  );
+  const written = reply.storyId === story?.id ? reply.text : undefined;
+  // Words kept from another time hold nothing up until they are gone on with.
+  const words = written ?? draft.load();
   const paused =
     holding ||
     keeping ||
     typing ||
-    words !== "" ||
+    Boolean(written) ||
     sheet !== null ||
     share.isOpen ||
     !inFront ||
@@ -484,13 +491,15 @@ function Player({
     if (!text || !story || !reel.user) return;
     // Said: the story goes on.
     Keyboard.dismiss();
-    setReply({ storyId: "", text: "" });
+    setReply({ storyId: story.id, text: "" });
+    draft.save("");
     try {
       const { id } = reel.user;
       if (await asAccount(() => replyInChat(queryClient, id, storyReply(story, text))))
         say(STORIES_ANSWERS, "viewer.replied");
     } catch (error) {
       // Back in the field, unless something else is being written by now.
+      draft.save(text);
       setReply((current) => (current.text ? current : { storyId: story.id, text }));
       toast.error(errorMessage(error, { namespace: "chat" }));
     }

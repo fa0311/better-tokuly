@@ -17,8 +17,8 @@ import { keepOnly, readKept, removeKept, writeKept } from "#/platform/kept";
  * - each account's chat messages still on their way (`<server>.<session>.outbox`: what the
  *   server never got, `#/features/chat/outbox`; of a secret talk only that something waits), sent
  *   when the app runs again;
- * - each account's chat drafts (`<server>.<session>.drafts`: what was typed in a conversation
- *   and not sent, `#/features/chat/drafts`), back in the field when the conversation opens;
+ * - each account's drafts (`<server>.<session>.drafts`: what was typed and not sent, `./drafts`),
+ *   back in the field when the same thing is written to again;
  * - each account's agreements to send text to an AI service (`<server>.<session>.agreed`: which
  *   services, `#/features/chat/assist-consent`), so that it is asked once;
  * - whom each account showed its last ひま to (`<server>.<session>.free`,
@@ -97,12 +97,12 @@ export function writeKeptOutbox(sessionId: string, text: string | null): void {
   else writeKept(outboxName(sessionId), text);
 }
 
-/** What the account's chat drafts last wrote (`writeKeptDrafts`), if anything. */
+/** What the account's drafts last wrote (`writeKeptDrafts`), if anything. */
 export function readKeptDrafts(sessionId: string): Promise<string | null> {
   return readKept(draftsName(sessionId));
 }
 
-/** Writes the account's chat drafts, or removes the file when there is none (`null`). Only while it is signed in. */
+/** Writes the account's drafts, or removes the file when there is none (`null`). Only while it is signed in. */
 export function writeKeptDrafts(sessionId: string, text: string | null): void {
   if (active !== sessionId) return;
   if (text === null) removeKept(draftsName(sessionId));

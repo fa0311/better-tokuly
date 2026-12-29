@@ -1,4 +1,5 @@
 import { common, video } from "@tokuly/api";
+import { draftKey } from "@tokuly/core/drafts";
 import { formatDate } from "@tokuly/core/format";
 import {
   PARTY_MESSAGE_MAX,
@@ -55,7 +56,7 @@ export function PartyChat({ room }: { room: PartyRoom }) {
   const entries = partyChatEntries(room.state);
   const list = useRef<FlatList<PartyChatEntry>>(null);
   const pinned = useRef(true);
-  const field = useComposerField();
+  const field = useComposerField({ draft: draftKey.party(room.state.party.id) });
   const [sending, setSending] = useState(false);
   const [reporting, setReporting] = useState<video.PartyMessage | null>(null);
   const emojiText = useEmojiText();

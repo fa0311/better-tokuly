@@ -1,23 +1,21 @@
+import { DRAFTS_MAX, staysInMemory } from "@tokuly/core/drafts";
 import type { HereKind } from "@tokuly/core/here";
 import type { Audience } from "@tokuly/core/notes";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import { create } from "zustand";
-import { currentAccount } from "#/features/session/account";
-import { readKeptDrafts, writeKeptDrafts } from "#/features/session/kept";
+import { currentAccount } from "./account";
+import { readKeptDrafts, writeKeptDrafts } from "./kept";
 
 /**
- * What was typed in a conversation and not sent, per conversation, of the account signed in
- * (the web's `drafts.ts`). Drafts are the device's concern: they are in memory while the account
- * is on screen and in the account's own kept file (`#/features/session/kept`), which no other
- * account reads and which goes when it signs out. Leaving a conversation, switching accounts
- * and closing the app keep them; the server never hears of them. The note composer keeps the
- * words of a note not posted here too, under keys of its own (`note:…`, `#/features/notes/compose-screen`).
+ * What was typed and not sent, per thing written to or answered (`draftKey` of `@tokuly/core/drafts`), of
+ * the account signed in, as the web's `lib/drafts`. Drafts are the device's concern: they are in memory
+ * while the account is on screen and in the account's own kept file (`./kept`), which no other
+ * account reads and which goes when it signs out. Leaving the screen, switching accounts
+ * and closing the app keep them; the server never hears of them. `useDraft` is what a field uses.
  */
 
-/** The device keeps this many drafts: the ones typed longest ago go first. */
-const MAX_DRAFTS = 100;
 /** The file is written this long after the last key. */
 const WRITE_AFTER_MS = 400;
 
@@ -34,7 +32,7 @@ export interface NoteChoices {
 interface Drafts {
   /** What the device kept is in `texts` (a field that opened earlier takes its draft now). */
   ready: boolean;
-  /** Conversation → text, the one typed last at the end. */
+  /** Key → text, the one typed last at the end. */
   texts: Record<string, string>;
   /** Note drafts (`note:…`): what was set besides the words. */
   choices: Record<string, NoteChoices>;
@@ -51,23 +49,16 @@ function write(): void {
   timer = undefined;
   if (!keptFor) return;
   const { texts: all, choices } = useDrafts.getState();
-  const texts = Object.fromEntries(Object.entries(all).filter(([key]) => !key.startsWith(SECRET)));
+  const texts = Object.fromEntries(Object.entries(all).filter(([key]) => !staysInMemory(key)));
   writeKeptDrafts(
     keptFor,
     Object.keys(texts).length > 0 ? toKeptText({ version: 1, texts, choices }) : null,
   );
 }
 
-/**
- * The key of a secret talk's draft: it is kept while the app runs, never written to the device,
- * where it would lie in the clear next to talks that are encrypted.
- */
-export const secretDraft = (conversationId: string) => `${SECRET}${conversationId}`;
-const SECRET = "secret:";
-
-/** The draft of a conversation; empty when there is none. */
-export function loadDraft(conversationId: string): string {
-  return useDrafts.getState().texts[conversationId] ?? "";
+/** The words kept under `key`; empty when there are none. */
+export function loadDraft(key: string): string {
+  return useDrafts.getState().texts[key] ?? "";
 }
 
 /** What was set for the note kept under `key`, besides its words. */
@@ -76,22 +67,43 @@ export function loadNoteChoices(key: string): NoteChoices {
 }
 
 /**
- * Keeps `text` as the conversation's draft (a note's with what was set for it); nothing but
- * spaces takes the draft away.
+ * Keeps `text` under `key` (a note's with what was set for it); nothing but spaces takes the draft
+ * away.
  */
-export function saveDraft(conversationId: string, text: string, noteChoices?: NoteChoices): void {
+export function saveDraft(key: string, text: string, noteChoices?: NoteChoices): void {
   const state = useDrafts.getState();
-  const { [conversationId]: before, ...others } = state.texts;
+  const { [key]: before, ...others } = state.texts;
   if ((before ?? "") === text && !noteChoices) return;
-  const texts = text.trim() ? { ...others, [conversationId]: text } : others;
-  for (const oldest of Object.keys(texts).slice(0, -MAX_DRAFTS)) delete texts[oldest];
+  const texts = text.trim() ? { ...others, [key]: text } : others;
+  for (const oldest of Object.keys(texts).slice(0, -DRAFTS_MAX)) delete texts[oldest];
   const choices = Object.fromEntries(
-    Object.entries(
-      noteChoices ? { ...state.choices, [conversationId]: noteChoices } : state.choices,
-    ).filter(([key]) => key in texts),
+    Object.entries(noteChoices ? { ...state.choices, [key]: noteChoices } : state.choices).filter(
+      ([kept]) => kept in texts,
+    ),
   );
   useDrafts.setState({ texts, choices });
   timer ??= setTimeout(write, WRITE_AFTER_MS);
+}
+
+/**
+ * The draft of a field that writes to, or answers, what `key` names; without one nothing is kept. What
+ * the device kept arrives a moment after a cold start: `restore` is given it then, for a field that is
+ * still as it began.
+ */
+export function useDraft(key: string | undefined, restore: (text: string) => void) {
+  const ready = useDrafts((state) => state.ready);
+  const late = useRef(!ready);
+  useEffect(() => {
+    if (!ready || !late.current) return;
+    late.current = false;
+    const text = key === undefined ? "" : loadDraft(key);
+    if (text) restore(text);
+  }, [ready]);
+  return {
+    kept: key !== undefined,
+    load: () => (key === undefined ? "" : loadDraft(key)),
+    save: (text: string) => key !== undefined && saveDraft(key, text),
+  };
 }
 
 /**

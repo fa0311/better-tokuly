@@ -12,6 +12,7 @@ import type { HeldUpload } from "@tokuly/core/media";
 import type { SealedFile } from "@tokuly/secret-talk/client";
 import { useEffect } from "react";
 import { create as createStore } from "zustand";
+import { loadDraft, saveDraft } from "#/lib/drafts";
 import { loadNow } from "#/lib/load-module";
 import { holdPage } from "#/lib/page-held";
 import { realtime } from "#/lib/realtime";
@@ -19,7 +20,6 @@ import { AssetFailedError, abandonUpload, uploadAndProcess, uploadFile } from "#
 import { conversationClient, messageClient, povClient } from "./api";
 import { type OutgoingFile, PURPOSE, releaseFiles } from "./attachments";
 import { fetchConversation } from "./conversations";
-import { loadDraft, saveDraft } from "./drafts";
 import { errorMessage } from "./errors";
 import { storeCreated } from "./messages";
 

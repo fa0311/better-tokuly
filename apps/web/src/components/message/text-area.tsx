@@ -184,6 +184,7 @@ export function SuggestingTextArea({
       )}
       <textarea
         ref={input}
+        data-kept={field.kept ? "" : undefined}
         rows={rows}
         value={text}
         maxLength={inputMax}

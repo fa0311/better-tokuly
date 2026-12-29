@@ -211,8 +211,9 @@ before the network answers, and at all without one:
   posts (`src/platform/transfer.ts`): sent when the app runs again, with the same idempotency key;
   older than an hour they come back waiting for the person. Those of secret talks are in these talks' own store
   (`docs/domains/chat.md`, "On the phone");
-- per account, what was typed in a chat and not sent (`src/features/chat/drafts.ts`): back in
-  the field when the conversation opens again.
+- per account, what was typed and not sent, in a chat, a comment, an answer or a note
+  (`src/features/session/drafts.ts`): back in the field when the same thing is opened again
+  ([`ui.md`](../../docs/develop/ui.md#words-not-sent-yet)).
 
 Error reports on their way (`src/platform/pending-reports.ts`, at most ten, already cleaned) belong to the phone and not to an
 account: an error that ends the app is written down first and sent at the next start.

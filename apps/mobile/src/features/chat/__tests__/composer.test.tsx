@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { syncCatalog, useCatalogStore } from "#/features/emoji/catalog";
+import { clearDrafts, loadDraft } from "#/features/session/drafts";
 import { useSessionStore } from "#/features/session/store";
 import { useHanded } from "#/features/share/shared";
 import { api } from "#/lib/api";
@@ -16,7 +17,6 @@ import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { Composer } from "../composer";
 import { editMessage } from "../data";
-import { clearDrafts, loadDraft } from "../drafts";
 import { send } from "../outbox";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));

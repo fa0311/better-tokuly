@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { errorReason, type live, toMillis } from "@tokuly/api";
+import { draftKey } from "@tokuly/core/drafts";
 import { formatDate } from "@tokuly/core/format";
 import { CHAT_MAX_LENGTH, slowModeWait } from "@tokuly/core/live";
 import { Hourglass } from "lucide-react";
@@ -46,12 +47,12 @@ export function ChatComposer({
   const { t, i18n } = useTranslation("live");
   const queryClient = useQueryClient();
   const guest = useGuest();
-  const field = useComposerField();
   /** When the last message went out, for slow mode. */
   const [sentAt, setSentAt] = useState<number | null>(null);
   const inFlight = useRef(false);
   const now = useNow(1000);
   const streamId = stream.summary?.id ?? "";
+  const field = useComposerField({ draft: draftKey.live(streamId) });
   const viewer = stream.viewer;
   const exempt = Boolean(viewer?.isModerator);
   const wait = exempt ? 0 : slowModeWait(stream.chat?.slowModeSeconds ?? 0, sentAt, now);

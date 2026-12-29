@@ -55,8 +55,28 @@ env:
     timeout: 15000
 - tapOn: { id: "composer-input" }
 - inputText: "e2e reply"
-- tapOn: { id: "composer-send" }
+
+# Not sent yet: it is still in the field after the app was closed and opened again.
 - runFlow: ../subflows/done-writing.yaml
+- runFlow: ../subflows/start-again.yaml
+- runFlow:
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: community }
+- extendedWaitUntil:
+    visible: { id: "${'community-' + output.handle}" }
+    timeout: 15000
+- tapOn: { id: "${'community-' + output.handle}" }
+- runFlow:
+    file: ../subflows/to-middle.yaml
+    env: { ID: "${'thread-' + output.thread}", DIRECTION: DOWN }
+- tapOn: { id: "${'thread-' + output.thread}" }
+- extendedWaitUntil:
+    visible: { id: "composer-input", text: "e2e reply" }
+    timeout: 15000
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    visible: { id: "composer-input", text: "" }
+    timeout: 15000
 - extendedWaitUntil:
     visible: "e2e reply"
     timeout: 15000

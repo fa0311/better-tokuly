@@ -3,6 +3,7 @@ import { ask, type common } from "@tokuly/api";
 import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { ANSWER_FOR } from "@tokuly/core/audience/ask";
+import { draftKey } from "@tokuly/core/drafts";
 import { Smile, X } from "lucide-react";
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
@@ -12,6 +13,7 @@ import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { StampImage, StampPicker } from "#/features/stamps";
 import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
+import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient } from "./api";
 import {
@@ -32,7 +34,9 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const existing = question.answer;
-  const [text, setText] = useState(existing?.text ?? "");
+  // An answer not sent yet is kept; one that is there already is only changed.
+  const draft = useDraft(existing ? undefined : draftKey.answer(question.id));
+  const [text, setText] = useState(existing?.text ?? draft.load());
   const [audience, setAudience] = useState(existing?.audience || ask.AnswerAudience.PUBLIC);
   const [stamp, setStamp] = useState<common.StampRef | undefined>(existing?.stamp);
   // The picture already on the answer stays until it is taken out or replaced.
@@ -68,6 +72,7 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
       ).question!;
     },
     onSuccess: (answered) => {
+      draft.save("");
       if (!existing) dropFromInbox(queryClient, question.id);
       refreshAnswers(queryClient, answered);
       say(ASK_ANSWERS, existing ? "answer.saved" : "answer.done");
@@ -106,7 +111,11 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
         <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
           <textarea
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              setText(event.target.value);
+              draft.save(event.target.value);
+            }}
+            data-kept={draft.kept ? "" : undefined}
             placeholder={t("answer.placeholder")}
             aria-label={t("answer.placeholder")}
             rows={4}

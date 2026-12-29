@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type common, geo, maxItems, media } from "@tokuly/api";
 import { AFTER, noteThings } from "@tokuly/core/actions";
 import { DROP_FOR } from "@tokuly/core/audience";
+import { draftKey } from "@tokuly/core/drafts";
 import {
   DROP_PEOPLE_MAX,
   DROP_PICTURES_MAX,
@@ -58,11 +59,6 @@ import { Section, Spinner } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { type Part, Reveal } from "#/components/reveal";
 import { Field, FieldMessage } from "#/components/text-field";
-import {
-  saveDraft as keepUnsent,
-  loadNoteChoices,
-  loadDraft as loadUnsent,
-} from "#/features/chat/drafts";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { useNextStep } from "#/features/engagement/next-step";
 import { GiftFields, useGiftChoice } from "#/features/map/drops/gift";
@@ -87,6 +83,11 @@ import { useNamed } from "#/features/notes/place-field";
 import { useSaysKept } from "#/features/notes/says-kept";
 import { placeClient } from "#/features/places/data";
 import { asAccount } from "#/features/session/as-account";
+import {
+  saveDraft as keepUnsent,
+  loadNoteChoices,
+  loadDraft as loadUnsent,
+} from "#/features/session/drafts";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -98,7 +99,7 @@ const MAX_WITH = maxItems(geo.CheckInRequestSchema, "withUserIds") ?? 20;
 /** As many pictures as a note takes, the kind that takes most. */
 const PICTURES_MAX = 10;
 /** Where the words of this form that were not sent wait on the device, beside the composer's. */
-const UNSENT = "note:here";
+const UNSENT = draftKey.here;
 /** The namespace each kind's refusals are worded in. */
 const REFUSED_IN = { checkIn: "places", note: "notes", drop: "map" } as const;
 

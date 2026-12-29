@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, engagement, media } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
+import { draftKey } from "@tokuly/core/drafts";
 import {
   COMMENT_INPUT_MAX,
   COMMENT_MAX,
@@ -98,6 +99,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
 
   // Answering a reply starts with its author's handle, the way people expect a thread to read.
   const field = useComposerField({
+    draft: draftKey.comment(thread.subject, replyTo),
     initial: () =>
       replyTo?.parentId && replyTo.author?.user ? `@${replyTo.author.user.handle} ` : "",
     completes: { mentions: "handles" },

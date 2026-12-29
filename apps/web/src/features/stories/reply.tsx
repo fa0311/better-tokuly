@@ -21,7 +21,7 @@ export function StoryReply({
   onSend(): void;
 }) {
   const { t } = useTranslation("stories");
-  const field = useComposerField({ initial: words, onChange: onWords });
+  const field = useComposerField({ initial: words, kept: true, onChange: onWords });
   useEffect(() => {
     if (field.text !== words) field.put(words);
   }, [words]);

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type common, errorReason, media, type notes, social } from "@tokuly/api";
 import { AFTER, noteThings } from "@tokuly/core/actions";
+import { draftKey } from "@tokuly/core/drafts";
 import { withSharedLink } from "@tokuly/core/engagement";
 import {
   charCount,
@@ -31,7 +32,7 @@ import { takeShared } from "#/lib/shared-in";
 import { askUnsent } from "#/lib/unsent";
 import { useTranslation } from "#/lib/use-translation";
 import { type ComposeContext, closeCompose } from "./compose-store";
-import { discardDraft, draftKey, loadDraft, saveDraft } from "./drafts";
+import { discardDraft, loadDraft, saveDraft } from "./drafts";
 import { NoteBody } from "./note-card";
 import {
   keepWritten,
@@ -64,7 +65,7 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const rules = useNoteRules();
-  const key = draftKey(context);
+  const key = draftKey.note(context);
   const [draft] = useState(() => loadDraft(user.id, key));
 
   const [text, setText] = useState(

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, geo } from "@tokuly/api";
 import { deletable, type Offers, offers, type Said, type Surface } from "@tokuly/core/actions";
+import { draftKey } from "@tokuly/core/drafts";
 import { postSubject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { takeOffMap } from "@tokuly/core/happenings";
@@ -94,6 +95,7 @@ export function usePostActions(
         {share.sheet}
         <AnswerSheet
           to={author}
+          draft={draftKey.passing(kind, id)}
           words={(text) =>
             kind === "moment" ? momentReply({ caption: title }, text) : storyReply({ title }, text)
           }

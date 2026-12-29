@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { errorReason, type notes } from "@tokuly/api";
+import { draftKey } from "@tokuly/core/drafts";
 import { charCount, NOTE_MAX_CHARS, noteSubject, notesKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { ImagePlus, SendHorizontal } from "lucide-react";
@@ -22,11 +23,12 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { isInputMethodKey } from "#/lib/input-method";
 import { say } from "#/lib/say";
+import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { postNote } from "./actions";
 import { useDeletedNotes, useIsDeleted, useQuotes, useThread } from "./api";
-import { openCompose } from "./compose-store";
+import { openCompose, useCompose } from "./compose-store";
 import { PeopleDialog } from "./note-actions";
 import { NoteCard } from "./note-card";
 import { useNoteRules } from "./rules";
@@ -229,7 +231,14 @@ function ReplyBox({ note }: { note: notes.Note }) {
   const me = useMe();
   const queryClient = useQueryClient();
   const rules = useNoteRules();
-  const [text, setText] = useState("");
+  // The composer's own draft of an answer to this note.
+  const draft = useDraft(draftKey.note({ replyTo: note }));
+  const [text, setText] = useState(draft.load);
+  const composing = useCompose(({ open }) => open);
+  // What the composer did with the words is so here too.
+  useEffect(() => {
+    if (!composing) setText(draft.load());
+  }, [composing]);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const field = useRef<HTMLTextAreaElement>(null);
   const length = charCount(text.trim());
@@ -248,6 +257,7 @@ function ReplyBox({ note }: { note: notes.Note }) {
       postNote(queryClient, { text: text.trim(), replyToId: note.id, idempotencyKey }),
     onSuccess: () => {
       setText("");
+      draft.save("");
       setIdempotencyKey(crypto.randomUUID());
       say(NOTES_ANSWERS, "toast.replied");
     },
@@ -288,7 +298,11 @@ function ReplyBox({ note }: { note: notes.Note }) {
         })}
         // Before the rules are agreed to, the field leads to the composer, which shows them.
         onFocus={agreed ? undefined : openFull}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          draft.save(event.target.value);
+        }}
+        data-kept=""
         onKeyDown={onKeyDown}
         className="max-h-40 min-w-0 flex-1 resize-none bg-transparent py-1.5 text-[15px] leading-relaxed outline-none placeholder:text-ink-faint"
       />

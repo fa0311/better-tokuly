@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, type engagement, media, video } from "@tokuly/api";
+import { draftKey } from "@tokuly/core/drafts";
+import type { Subject } from "@tokuly/core/engagement";
 import {
   COMMENT_INPUT_MAX,
   COMMENT_MAX,
@@ -24,6 +26,7 @@ import {
 } from "#/components/message";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { usePhotoUploads } from "#/features/media/photos";
+import { loadDraft, saveDraft } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { api } from "#/lib/api";
@@ -46,16 +49,20 @@ const useLastSpeaker = create<{ channelId?: string }>(() => ({}));
  */
 export function CommentComposer({
   look,
+  subject,
   replyTo,
-  onCancelReply,
+  onReplied,
   onSend,
   playing,
   defaultChannelId,
 }: {
   look: "line" | "box";
+  /** What is commented on. */
+  subject: Subject;
   /** The comment, or the reply, that is answered. */
   replyTo?: engagement.Comment;
-  onCancelReply(): void;
+  /** Nothing is answered any more: by its cross, or because the answer is there. */
+  onReplied(): void;
   /** Sends it; true once it was written (the field empties). */
   onSend(draft: CommentDraft): Promise<boolean>;
   playing?: CommentVideo;
@@ -67,21 +74,27 @@ export function CommentComposer({
   const { t } = useTranslation("comments");
   const { colors } = useTheme();
   const me = useMe();
-  const field = useComposerField({ completes: { mentions: "handles" } });
+  // Answering a reply starts with its author's handle, the way people expect a thread to read.
+  const greeting = (answered?: engagement.Comment) =>
+    answered?.parentId && answered.author?.user ? `@${answered.author.user.handle} ` : "";
+  const field = useComposerField({
+    draft: draftKey.comment(subject, replyTo),
+    initial: () => greeting(replyTo),
+    completes: { mentions: "handles" },
+  });
+  // Someone pressed "reply": the field is ready to write in. What was being written goes along, unless
+  // this one has words of its own from before: then each keeps its own.
   const asked = useRef<engagement.Comment>(undefined);
-  const greeting = useRef("");
-  // Someone pressed "reply": the field is ready to write in. Answering a reply starts with its author's
-  // handle, the way people expect a thread to read; what was being written stays.
   useEffect(() => {
-    if (asked.current === replyTo) return;
+    const before = asked.current;
+    if (before === replyTo) return;
     asked.current = replyTo;
-    // The handle of who is not answered any more goes, unless something was written after it.
-    const written = field.text === greeting.current ? "" : field.text;
-    const { user } = replyTo?.author ?? {};
-    greeting.current = replyTo?.parentId && user && !written.trim() ? `@${user.handle} ` : "";
-    if ((greeting.current || written) !== field.text) field.put(greeting.current || written);
-    if (!replyTo) return;
-    field.focus();
+    const own = loadDraft(draftKey.comment(subject, replyTo));
+    if (!own && field.text.trim() && field.text !== greeting(before)) {
+      saveDraft(draftKey.comment(subject, before), "");
+      field.put(field.text);
+    }
+    if (replyTo) field.focus();
   }, [replyTo]);
   const suggestions = usePeopleSuggestions(field);
   const [stamp, setStamp] = useState<common.StampRef>();
@@ -118,6 +131,7 @@ export function CommentComposer({
     setSending(false);
     if (!written) return;
     field.put("");
+    onReplied();
     setStamp(undefined);
     setMoment(undefined);
     photos.clear();
@@ -158,7 +172,7 @@ export function CommentComposer({
           replyTo && {
             kind: "reply",
             title: t("composer.replyingTo", { name: nameOf(replyTo) }),
-            onCancel: onCancelReply,
+            onCancel: onReplied,
           }
         }
         above={

@@ -21,6 +21,7 @@ import {
   threadPollRule,
   threadTagsRule,
 } from "@tokuly/core/community/rules";
+import { draftKey } from "@tokuly/core/drafts";
 import { newPoll, type PollDraft, THREAD_POLL } from "@tokuly/core/polls";
 import { BarChart3, ImagePlus, VenetianMask } from "lucide-react";
 import { useEffect } from "react";
@@ -344,7 +345,10 @@ export function ReplyComposer({
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const field = useComposerField({ completes: { mentions: "handles" } });
+  const field = useComposerField({
+    draft: draftKey.thread(thread.id),
+    completes: { mentions: "handles" },
+  });
   const body = field.text;
   const people = usePeopleSuggestions(field);
   const attachments = useImageAttachments(4);

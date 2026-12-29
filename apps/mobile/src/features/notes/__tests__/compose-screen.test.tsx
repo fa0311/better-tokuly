@@ -4,8 +4,8 @@ import { Code, ConnectError, chat, common, create, notes, stamp } from "@tokuly/
 import { shouldRetry } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { clearDrafts, loadDraft } from "#/features/chat/drafts";
 import { uploadFile } from "#/features/media/upload";
+import { clearDrafts, loadDraft } from "#/features/session/drafts";
 import { useHanded } from "#/features/share/shared";
 import { api } from "#/lib/api";
 import { positionSoon } from "#/platform/location";

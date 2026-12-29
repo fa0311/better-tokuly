@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { errorReason, type live, toMillis } from "@tokuly/api";
+import { draftKey } from "@tokuly/core/drafts";
 import { formatDate } from "@tokuly/core/format";
 import { CHAT_MAX_LENGTH, chatBlockReason, slowModeWait } from "@tokuly/core/live";
 import { Hourglass } from "lucide-react-native";
@@ -39,7 +40,6 @@ export function ChatComposer({
   const { t, i18n } = useTranslation("live");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const field = useComposerField();
   const [sending, setSending] = useState(false);
   /** A line on its way: a second press in the same frame (before `sending` shows) sends nothing. */
   const inFlight = useRef(false);
@@ -47,6 +47,7 @@ export function ChatComposer({
   const [sentAt, setSentAt] = useState<number | null>(null);
   const now = useNow(1000);
   const streamId = stream.summary?.id ?? "";
+  const field = useComposerField({ draft: draftKey.live(streamId) });
   const viewer = stream.viewer;
   const exempt = Boolean(viewer?.isModerator);
   const slowSeconds = stream.chat?.slowModeSeconds ?? 0;

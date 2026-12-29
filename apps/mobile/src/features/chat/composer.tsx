@@ -14,6 +14,7 @@ import {
   TypingSignal,
 } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
+import { draftKey } from "@tokuly/core/drafts";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { CHAT_POLL } from "@tokuly/core/polls";
@@ -58,7 +59,6 @@ import { SlowModeLine, SlowModeWait } from "./anonymous-posting";
 import { useAssistant } from "./assist";
 import { BotMentionHint } from "./bot";
 import { editMessage, useCapabilities, useFeature, useWho } from "./data";
-import { loadDraft, saveDraft, secretDraft, useDrafts } from "./drafts";
 import { useMembers } from "./members";
 import { useNamedLink } from "./named-link";
 import { type OutgoingFile, send, useOutgoing } from "./outbox";
@@ -87,7 +87,7 @@ function fileOf(media: LocalMedia): OutgoingFile {
  * camera (through `useAddMedia`), a file from the system's chooser, a voice message, a place, a
  * stamp, a mini app from the store (its card), asking for a POV, the AI assistant (`./assist`), a reply to a message, or editing one of the viewer's own messages.
  * In a group, an `@` being typed lists the members (and everyone) to pick from. What is typed
- * and not sent is the conversation's draft (`./drafts`): it is back when the conversation opens
+ * and not sent is the conversation's draft (`draftKey.talk`): it is back when the conversation opens
  * again and after an edit. Others see "typing" while it goes on.
  */
 export function Composer({
@@ -141,7 +141,6 @@ export function Composer({
   const assistNotYet = assists === "unknown" ? t("toast.featureUnknown") : undefined;
   const anonymous = among !== undefined;
   const textOnly = requestLeft >= 0 || (secret && maxSecretFileBytes === 0);
-  const draftKey = secret ? secretDraft(conversationId) : conversationId;
   const [files, setFiles] = useState<OutgoingFile[]>([]);
   const [onceChosen, setOnceChosen] = useState(false);
   const [place, setPlace] = useState(false);
@@ -156,24 +155,16 @@ export function Composer({
     () => new TypingSignal((typing) => realtime().sendTyping(conversationId, typing)),
   );
   const field = useComposerField({
-    initial: () => loadDraft(draftKey),
+    draft: editing ? undefined : draftKey.talk(conversationId, secret),
     completes: group ? { mentions: anonymous ? "names" : "handles" } : {},
     onChange: (value) => {
       if (editing) return;
-      saveDraft(draftKey, value);
       // Who posts as the group is not seen typing either.
       if (asGroup) return;
       signal.typed(value);
     },
   });
   const { text } = field;
-
-  // What the device kept arrives a moment after a cold start: a field still empty takes its draft.
-  // Once, when the kept drafts are in.
-  const draftsReady = useDrafts((state) => state.ready);
-  useEffect(() => {
-    if (draftsReady && !editing && !text) field.put(loadDraft(draftKey));
-  }, [draftsReady]);
 
   // What the share chooser handed to this conversation: the text and the files are here to be
   // looked at and sent, as if they had been written and picked.
@@ -205,8 +196,9 @@ export function Composer({
   useEffect(() => {
     if (wasEditing.current === editingId) return;
     wasEditing.current = editingId;
-    field.put(editing ? editing.text : loadDraft(draftKey));
-    if (editing) field.focus();
+    if (!editing) return;
+    field.put(editing.text);
+    field.focus();
   }, [editingId]);
   useEffect(() => {
     if (replyTo) field.focus();
@@ -317,7 +309,6 @@ export function Composer({
     });
     setOnceChosen(false);
     signal.sent();
-    saveDraft(draftKey, "");
     field.put("");
     setFiles([]);
     onDone();
