@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { useModalClose } from "#/components/full-screen-modal";
 import { UnsentChoices } from "#/components/sheet-text";
 import { DarkStage } from "#/components/stage";
 import { JPEG_QUALITY } from "#/features/media/prepare";
@@ -59,7 +60,6 @@ export function PictureEditor({
   onDone,
   onSkip,
   onSkipRest,
-  onCancel,
 }: {
   picture: LocalMedia;
   /** The surface's frame; without one, the person picks 元の比率 or 正方形. */
@@ -72,7 +72,6 @@ export function PictureEditor({
   onSkip(): void;
   /** Adds this one and the rest as they are (more than one picture chosen). */
   onSkipRest?(): void;
-  onCancel(): void;
 }) {
   const { t } = useTranslation("media");
   /** What is turned and cut: the picture as it came, or cut out of its background. */
@@ -101,6 +100,7 @@ export function PictureEditor({
 
   const shown = untouched ? picture : preview?.key === key ? preview.media : null;
 
+  const close = useModalClose();
   /** Taken out of its background by hand: closing the editor over it asks first. */
   const made = <UnsentChoices changed={picture !== original} />;
   if (cutting)
@@ -132,7 +132,7 @@ export function PictureEditor({
       {made}
       <SafeAreaView className="flex-1">
         <View className="flex-row items-center justify-between px-4 py-2">
-          <Button variant="ghost" testID="media-editor-cancel" onPress={onCancel}>
+          <Button variant="ghost" testID="media-editor-cancel" onPress={close}>
             {t("editor.cancel")}
           </Button>
           <Text className="font-black text-white">

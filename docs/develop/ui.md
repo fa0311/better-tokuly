@@ -754,7 +754,8 @@ form with unsaved work that a link would close asks over whatever page is in fro
 `confirm()`, or a sheet of its own in `LeaveQuestion` (`components/leave-guard.tsx`). A
 `FullScreenModal` asks the same, closed by the back button, by the X of its bar (`ModalClose`) or by a link to the page
 under it; `UnsentChoices` tells it, or a sheet, of what was made or chosen rather than typed. A cancel button closes it
-unasked, as a sheet's does. With a screen that is left it goes, and is back with it, by itself. `stays` is for the one no link closes (the update). A
+unasked, as a sheet's does, unless it is the only way out on the screen (the picture editor, the cut-out): then it
+asks as the X would. With a screen that is left it goes, and is back with it, by itself. `stays` is for the one no link closes (the update). A
 system alert is not used: it looks like no other overlay of the app and cannot hold an icon, a description or a
 third choice.
 
