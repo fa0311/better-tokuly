@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { chat, create, fromDate } from "@tokuly/api";
+import { chat, common, create, fromDate } from "@tokuly/api";
 import { chatKeys, readTimeline, timelineOf } from "@tokuly/core/chat";
 import type { ComponentProps } from "react";
 import { testQueryClient } from "#/testing/query";
@@ -103,7 +103,7 @@ it("a vote refused because the poll is over closes it, as the news of its end wo
   );
   const over = create(chat.MessageSchema, {
     ...message,
-    poll: { ...poll(2, [3, 1]), closed: true },
+    poll: create(common.PollSchema, { ...poll(2, [3, 1]), closed: true }),
   });
   mockService.getMessage.mockResolvedValue({ message: over });
   const held = await show();
