@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { createAccount, expect, rpc, test } from "./support";
+import { befriend, createAccount, expect, rpc, test } from "./support";
 
 // A page that saves and stays asks before what was typed and not saved is lost, wherever it is
 // (`src/components/leave-guard.tsx`).
@@ -88,13 +88,14 @@ test("the profile's forms ask once together, and no more once each is saved", as
   await leaves(page);
 });
 
-test("answers to a date poll ask before they are lost", async ({ page, me: _, request }) => {
+test("answers to a date poll ask before they are lost", async ({ page, me, request }) => {
   const owner = await createAccount(request, "Aoi");
+  await befriend(request, me, owner);
   const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const { poll } = await rpc<{ poll: { id: string; shortId: string } }>(
     request,
     "tokuly.plans.v1.PollService/CreatePoll",
-    { title: "ごはん", slots: [{ date: day(7) }, { date: day(8) }] },
+    { title: "ごはん", openToFriends: true, slots: [{ date: day(7) }, { date: day(8) }] },
     owner,
   );
   await page.goto(`/plans/polls/${poll.shortId}`);
