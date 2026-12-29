@@ -1,5 +1,9 @@
+import { rmSync } from "node:fs";
 import type { Locator, Page } from "@playwright/test";
-import { befriend, createAccount, expect, make, rpc, test } from "./support";
+import { chooseFromLibrary, mediaEditor } from "./media";
+import { discPicture } from "./pictures";
+import { atRest, befriend, createAccount, dragDown, expect, make, rpc, test } from "./support";
+import { makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
 
 // What the person closes over words they typed, or work they made, asks before it is lost, in the one place
 // a followed link asks too (`src/lib/unsent.ts`).
@@ -13,13 +17,32 @@ const WAYS: Record<string, (page: Page, dialog: Locator) => Promise<unknown>> = 
   "the X": (_page, dialog) => dialog.getByRole("button", { name: "閉じる" }).click(),
   "a press outside": (page) => page.mouse.click(8, 8),
   "the back button": (page) => page.goBack(),
+  "a drag down": (page, dialog) => dragDown(page, dialog),
 };
+
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 640;
+
+/** Closing over what was made in `dialog` asks each way: kept it is as it was (`as`), given up it is gone. */
+async function asksOver(page: Page, dialog: Locator, as: () => Promise<void>) {
+  for (const way of ["Escape", "the X", ...(isPhone(page) ? ["a drag down"] : [])]) {
+    await WAYS[way]!(page, dialog);
+    await keep(page).click();
+    await expect(question(page)).toBeHidden();
+    // Dragged away and kept, it comes back to its place.
+    await atRest(dialog);
+    await as();
+  }
+  await page.keyboard.press("Escape");
+  await discard(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+}
 
 for (const [way, close] of Object.entries(WAYS))
   test(`${way} closes an empty dialog at once, and asks over typed words`, async ({
     page,
     me: _,
   }) => {
+    test.skip(way === "a drag down" && !isPhone(page), "only a phone's sheet is dragged");
     await page.goto("/circles");
     const editor = page.getByRole("dialog", { name: "シェア先をつくる" });
     const open = async () => {
@@ -143,4 +166,102 @@ test("what is left at a place keeps its words with what they become, and asks ov
   await make(page, "チェックイン");
   await expect(words).toHaveValue("");
   await expect(kind("ノート")).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a stamp's cut-out asks once something is cut, not over the picture as it was chosen", async ({
+  page,
+  me: _,
+}) => {
+  await page.goto("/stamps/library?tab=personal");
+  const cutout = page.getByRole("dialog", { name: "切り抜く" });
+  const open = async () => {
+    await page.getByRole("main").getByRole("button", { name: "つくる", exact: true }).click();
+    await page.getByTestId("stamp-source").setInputFiles(discPicture("maru.png"));
+    await expect(cutout.getByTestId("cutout-stage")).toBeVisible();
+    await atRest(cutout);
+  };
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await open();
+  await cutout.getByRole("radio", { name: "けす" }).click();
+  await cutout.getByTestId("cutout-stage").click();
+  const undo = cutout.getByRole("button", { name: "もとに戻す" });
+  await expect(undo).toBeEnabled();
+  await asksOver(page, cutout, () => expect(undo).toBeEnabled());
+});
+
+test("a picture changed in the editor asks, one only looked at does not", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: friend.userId },
+    me,
+  );
+  await page.goto(`/chat/${conversation.id}`);
+  const editor = mediaEditor(page);
+  const crop = editor.getByRole("button", { name: "切りとる" });
+  const open = async () => {
+    await chooseFromLibrary(
+      page,
+      async () => {
+        await page.getByTestId("composer").getByRole("button", { name: "追加する" }).click();
+        await page.getByRole("menuitem", { name: "写真・ファイル" }).click();
+      },
+      discPicture("maru.png"),
+    );
+    await expect(crop).toBeVisible();
+    await atRest(editor);
+  };
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await open();
+  await crop.click();
+  await editor.getByRole("button", { name: "回転" }).click();
+  await editor.getByRole("button", { name: "これでOK" }).click();
+  await expect(editor.getByTestId("editor-preview")).toBeVisible();
+  await asksOver(page, editor, () => expect(editor.getByTestId("editor-preview")).toBeVisible());
+  await expect(page.getByTestId("attachment-chip")).toHaveCount(0);
+});
+
+test("subtitles from a file ask, an empty form does not", async ({ page, request, me }) => {
+  await makeVideoChannel(request, me, "字幕の部屋");
+  const file = makeTestVideo("subtitled", { width: 320, height: 180, seconds: 1 });
+  const video = await makeVideo(request, me, file, "字幕まち", {
+    publish: false,
+    processed: false,
+  }).finally(() => rmSync(file));
+  await page.goto(`/studio/videos/${video.shortId}`);
+  await page.getByRole("tab", { name: "字幕" }).click();
+  const form = page.getByRole("dialog");
+  const open = async () => {
+    await page.getByRole("main").getByRole("button", { name: "字幕を追加" }).click();
+    await expect(form.getByLabel("字幕の内容")).toBeVisible();
+    await atRest(form);
+  };
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+
+  await open();
+  const line = "WEBVTT\n\n00:00:00.000 --> 00:00:30.000\nこんにちは\n";
+  await form.getByTestId("subtitle-file").setInputFiles({
+    name: "ja.vtt",
+    mimeType: "text/vtt",
+    buffer: Buffer.from(line),
+  });
+  // Put there by a file, not typed.
+  await expect(form.getByLabel("字幕の内容")).toHaveValue(line);
+  await asksOver(page, page.getByRole("dialog").filter({ hasText: "字幕の内容" }), () =>
+    expect(form.getByLabel("字幕の内容")).toHaveValue(line),
+  );
 });
