@@ -15,6 +15,7 @@ vi.mock("#/lib/api", () => ({
         fake.accountChanged = listener;
         return () => {};
       },
+      renewalInMs: () => undefined,
       restore: fake.restore,
       assumeSignedOut: fake.assumeSignedOut,
     },
@@ -37,6 +38,7 @@ vi.stubGlobal("window", {
     removeItem: (key: string) => void stored.delete(key),
   },
 });
+vi.stubGlobal("document", { addEventListener: () => {} });
 vi.stubGlobal(
   "BroadcastChannel",
   class {

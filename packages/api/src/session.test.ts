@@ -336,6 +336,21 @@ describe("Session", () => {
       expect(await session.accessToken()).not.toBe(first.accessToken);
     });
 
+    it("says when it is to be replaced, for whoever does so ahead of the calls", async () => {
+      const { transport } = server();
+      const session = new Session(transport, memoryStore());
+      expect(session.renewalInMs()).toBeUndefined();
+      await session.adopt(tokens("alice", "s1", 5 * MINUTE));
+      expect(session.renewalInMs()).toBe(4 * MINUTE);
+      vi.advanceTimersByTime(6 * MINUTE);
+      expect(session.renewalInMs()).toBe(-2 * MINUTE);
+      // A clock ahead of the server's: the next one would be over as soon.
+      await session.adopt(tokens("alice", "s1", -MINUTE));
+      expect(session.renewalInMs()).toBeUndefined();
+      await session.signOut();
+      expect(session.renewalInMs()).toBeUndefined();
+    });
+
     it("is null once signed out", async () => {
       const { transport } = server();
       const session = new Session(transport, memoryStore(null));

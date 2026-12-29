@@ -15,6 +15,7 @@ const fake = vi.hoisted(() => {
         return () => listeners.delete(listener);
       },
       onAccountChange: () => () => {},
+      renewalInMs: () => undefined,
       restore: async () => true,
       assumeSignedOut: () => {},
       signOut: async () => {
@@ -41,7 +42,7 @@ vi.stubGlobal("window", {
     removeItem: (key: string) => void stored.delete(key),
   },
 });
-vi.stubGlobal("document", { cookie: "" });
+vi.stubGlobal("document", { cookie: "", addEventListener: () => {} });
 vi.stubGlobal(
   "BroadcastChannel",
   class {

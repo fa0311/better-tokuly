@@ -1,6 +1,8 @@
-import type { Locator } from "@playwright/test";
+import { fromBinary, toBinary } from "@bufbuild/protobuf";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { identity } from "@tokuly/api";
 import { createCommunity, createThread, firstChannelId } from "./communities";
-import { expect, rpc, test } from "./support";
+import { type Account, expect, rpc, test } from "./support";
 
 const NOTES = "tokuly.notes.v1.NoteService";
 
@@ -54,7 +56,8 @@ test("a thread that was followed stays followed", async ({ page, request, me }) 
     .toBe(false);
 });
 
-test("a note that was liked stays liked", async ({ page, request, me }) => {
+/** A note of `me` and whether they like it, as the server has it. */
+async function likedNote(request: APIRequestContext, me: Account) {
   const { version } = await rpc<{ version: string }>(request, `${NOTES}/GetNoteRules`, {}, me);
   await rpc(request, `${NOTES}/AgreeToNoteRules`, { version }, me);
   const { note } = await rpc<{ note: { id: string } }>(
@@ -63,18 +66,63 @@ test("a note that was liked stays liked", async ({ page, request, me }) => {
     { text: "きょうの夕焼けすごい", visibility: "VISIBILITY_FRIENDS" },
     me,
   );
-  await page.goto(`/notes/${note.id}`);
+  const liked = async () => {
+    const read = await rpc<{ note: { viewer?: { liked?: boolean } } }>(
+      request,
+      `${NOTES}/GetNote`,
+      { noteId: note.id },
+      me,
+    );
+    return read.note.viewer?.liked ?? false;
+  };
+  return { path: `/notes/${note.id}`, liked };
+}
+
+test("a note that was liked stays liked", async ({ page, request, me }) => {
+  const { path, liked } = await likedNote(request, me);
+  await page.goto(path);
   await pressAndLeave(page.getByRole("button", { name: "いいね" }).first());
   await page.waitForURL("about:blank");
-  await expect
-    .poll(async () => {
-      const read = await rpc<{ note: { viewer?: { liked?: boolean } } }>(
-        request,
-        `${NOTES}/GetNote`,
-        { noteId: note.id },
-        me,
-      );
-      return read.note.viewer?.liked ?? false;
-    })
-    .toBe(true);
+  await expect.poll(liked).toBe(true);
+});
+
+/**
+ * Lets time pass for the page. The server's stands still, so each token the page is given is said to
+ * end as much later: `pass` has moved the page's clock by then.
+ */
+async function pageClock(page: Page) {
+  let passedMs = 0;
+  await page.clock.install();
+  await page.route(/AuthService\/RefreshToken$/, async (route) => {
+    const response = await route.fetch();
+    const answer = fromBinary(identity.AuthResponseSchema, await response.body());
+    if (!answer.accessTokenExpiresAt) return route.fulfill({ response });
+    answer.accessTokenExpiresAt.seconds += BigInt(passedMs / 1000);
+    const body = Buffer.from(toBinary(identity.AuthResponseSchema, answer));
+    await route.fulfill({ response, body });
+  });
+  return (seconds: number) => {
+    passedMs += seconds * 1000;
+    return page.clock.fastForward(seconds * 1000);
+  };
+}
+
+test("a like on a page that lay open longer than its token lives stays too", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { path, liked } = await likedNote(request, me);
+  const pass = await pageClock(page);
+  await page.goto(path);
+  const like = page.getByRole("button", { name: "いいね" }).first();
+  await expect(like).toBeVisible();
+  // A token lives for 15 minutes. Nobody touches the page; its last minute begins, and passes.
+  const renewed = page.waitForResponse(/RefreshToken$/);
+  await pass(14.5 * 60);
+  await renewed;
+  await pass(60);
+  await pressAndLeave(like);
+  await page.waitForURL("about:blank");
+  await expect.poll(liked).toBe(true);
 });
