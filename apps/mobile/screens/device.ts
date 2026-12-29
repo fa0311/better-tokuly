@@ -172,7 +172,7 @@ export function setNight(on: boolean): void {
 export function restart(devClientUrl?: string): void {
   shell(`am force-stop ${APP_ID}`);
   if (devClientUrl) openLink(devClientUrl);
-  else shell(`monkey -p ${APP_ID} -c android.intent.category.LAUNCHER 1`);
+  else shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${APP_ID}`);
 }
 
 /** Waits until one of `ids` is on screen; returns it, or `null` after `timeout`. */
