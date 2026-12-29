@@ -63,15 +63,38 @@ export function forgetFiles(postId: string): void {
   if (directory.exists) directory.delete();
 }
 
+const CHAT = "chat.";
+
+/** The folder of a chat message's files; without `clientId`, what those of the session begin with. */
+export const messageFolder = (sessionId: string, clientId = "") =>
+  `${CHAT}${sessionId}.${clientId}`;
+
+/** Where a file kept in an earlier run is now: iOS moves the app's own folder with an update. */
+export const keptFile = (postId: string, uri: string): string =>
+  new File(new Directory(ROOT, postId), new File(uri).name).uri;
+
+/** Throws away the chat messages' folders `stray` says are nobody's any more. */
+export function forgetMessageFolders(stray: (folder: string) => boolean): void {
+  if (!ROOT.exists) return;
+  for (const entry of ROOT.list())
+    if (entry instanceof Directory && entry.name.startsWith(CHAT) && stray(entry.name))
+      forgetFiles(entry.name);
+}
+
 /**
  * Throws away the folders left by an earlier run: those of no post in
- * `queued` and of nothing open in this run (a draft whose picked photo was
+ * `queued`, of no chat message (`forgetMessageFolders`) and of nothing open in this run (a draft whose picked photo was
  * just copied, while the app came back from the picker, stays).
  */
 export function forgetStrayFiles(queued: ReadonlySet<string>): void {
   if (!ROOT.exists) return;
   for (const entry of ROOT.list())
-    if (entry instanceof Directory && !queued.has(entry.name) && !held.has(entry.name))
+    if (
+      entry instanceof Directory &&
+      !entry.name.startsWith(CHAT) &&
+      !queued.has(entry.name) &&
+      !held.has(entry.name)
+    )
       entry.delete();
 }
 

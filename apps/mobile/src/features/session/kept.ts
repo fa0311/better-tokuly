@@ -14,8 +14,9 @@ import { keepOnly, readKept, removeKept, writeKept } from "#/platform/kept";
  *   `Session.restore` to start as when the server cannot be reached;
  * - each account's last lists (`<server>.<session>.cache`: the queries `@tokuly/core/query`
  *   names, shortened), restored into its query cache before its screens draw;
- * - each account's chat messages still on their way (`<server>.<session>.outbox`: text the
- *   server never got, `#/features/chat/outbox`), sent when the app runs again;
+ * - each account's chat messages still on their way (`<server>.<session>.outbox`: what the
+ *   server never got, `#/features/chat/outbox`; of a secret talk only that something waits), sent
+ *   when the app runs again;
  * - each account's chat drafts (`<server>.<session>.drafts`: what was typed in a conversation
  *   and not sent, `#/features/chat/drafts`), back in the field when the conversation opens;
  * - each account's agreements to send text to an AI service (`<server>.<session>.agreed`: which

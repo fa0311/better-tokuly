@@ -1,11 +1,14 @@
+import { pendingId } from "@tokuly/core/chat";
 import * as mls from "ts-mls";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { itemOf, uploadsOf } from "./client";
+import { waitingFile } from "./drawn";
 import { type SecretApi, SecretApiError, SecretEngine } from "./engine";
 import {
   FileTooLarge,
   type PreparedFile,
   type SealedFile,
+  type StoredBytes,
   sealFile,
   UnreadableFile,
 } from "./files";
@@ -32,6 +35,7 @@ import {
   toldOf,
 } from "./testing/server";
 import { bytesOf as allOf, desk, STORES } from "./testing/stores";
+import { dropWaiting, keepWaiting, listWaiting, noteWaiting } from "./waiting";
 
 /** Of the kind the running tests are about. */
 let newStore: () => SecretStore;
@@ -612,6 +616,73 @@ describe.each(STORES)("files in a secret talk, kept in %s", (_, store) => {
       expect(server.downloads).toBe(downloads);
     },
   );
+
+  /** `alice` sends every kind of file without a network, and the app is closed. */
+  async function leftWaiting(alice: Client, clientId: string) {
+    const files = await Promise.all(FILES.map((file) => sealFile(file, desk, LIMIT)));
+    const { conversationId } = alice;
+    const waiting = { conversationId, clientId, item: { text: "look" }, files };
+    await keepWaiting(alice.store, waiting, ALICE);
+    return waiting;
+  }
+
+  it("keeps a message on its way until it is sent, and opens its files meanwhile", async () => {
+    const { server, talk, alice, bob } = await pair();
+    await leftWaiting(alice, "c1");
+    const again = await client(server, ALICE, "a1", talk, alice.store);
+    const [waiting] = await listWaiting<{ text: string }, StoredBytes>(again.store);
+    expect(waiting).toMatchObject({ conversationId: talk, clientId: "c1", item: { text: "look" } });
+    expect(await open(again, pendingId("c1"), waitingFile(1))).toEqual(await contentOf(FILES[1]!));
+    expect(await open(again, pendingId("c1"), waitingFile(1, true))).toEqual(FILES[1]!.preview);
+
+    const sealed = waiting!.files;
+    for (const upload of sealed.flatMap(uploadsOf)) {
+      upload.assetId = crypto.randomUUID();
+      server.blobs.set(upload.assetId, await allOf(upload.bytes.stream()));
+      // How far it came is kept too.
+    }
+    await noteWaiting(again.store, waiting!);
+    expect((await listWaiting(again.store))[0]?.files[1]?.file.assetId).toBe(
+      sealed[1]?.file.assetId,
+    );
+    const message = await again.engine.send(
+      talk,
+      again.people,
+      "c1",
+      { t: "media", text: "look", items: sealed.map(itemOf) },
+      sealed.flatMap(keptOf),
+    );
+    // One message, with its files, and nothing that waits.
+    expect(await again.store.keys("waiting/")).toEqual([]);
+    expect(JSON.stringify(await again.store.keys(""))).not.toContain("pending:");
+    expect(await open(again, message.id, sealed[1]?.file.assetId)).toEqual(
+      await contentOf(FILES[1]!),
+    );
+    await sync(bob);
+    expect(await plainOf(bob, message.id)).toMatchObject({ payload: { t: "media", text: "look" } });
+  });
+
+  it("leaves nothing of a message on its way that is given up, or whose talk the person left", async () => {
+    const { talk, alice } = await pair();
+    const before = await alice.store.keys("");
+    const waiting = await leftWaiting(alice, "c1");
+    await leftWaiting(alice, "c2");
+    await dropWaiting(alice.store, talk, "c1");
+    expect((await listWaiting(alice.store)).map(({ clientId }) => clientId)).toEqual(["c2"]);
+    // An upload that ends after that does not bring it back.
+    await noteWaiting(alice.store, waiting);
+    await alice.engine.left(talk);
+    const after = await alice.store.keys("");
+    expect(after.filter((key) => !before.includes(key))).toEqual([]);
+  });
+
+  it("does not send again half of a message whose files went on with it", async () => {
+    const { talk, alice } = await pair();
+    await leftWaiting(alice, "c1");
+    await alice.store.write([], [`file/${talk}/${pendingId("c1")}/${waitingFile(1)}`]);
+    expect(await listWaiting(alice.store)).toEqual([]);
+    expect(JSON.stringify(await alice.store.keys(""))).not.toContain("pending:");
+  });
 
   it("tells the server no key, no name and nothing of what the files hold", async () => {
     const { server, talk, alice, bob } = await pair();

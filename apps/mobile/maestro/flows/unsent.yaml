@@ -1,0 +1,127 @@
+appId: app.tokuly.mobile
+name: Messages sent without a network are sent when the app was closed and opened again, in an ordinary and a secret talk
+tags:
+  - stand-in
+env:
+  PASSWORD: tokuly-e2e-pass
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+# Needs the stand-in between the app and the server (its header says how), and secret talks on:
+#   node apps/mobile/maestro/checked.mjs http://localhost:53000 58096
+#   maestro test maestro/flows/unsent.yaml --env SERVER=… --env CHECKED=http://localhost:58096
+# In CI: tools/ci/stand-in-flows.sh. The app reaches both over the cable, which airplane mode leaves alone; what
+# it hears of that is that there is no network, so it goes on waiting instead of giving up after some tries.
+- runScript: ../scripts/secret-talk.js
+- addMedia:
+    - "../fixtures/story.jpg"
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+
+# Both talks are open once: what they say is on the phone. The secret one has its keys then.
+- openLink: "tokuly://chat/${output.direct}"
+- extendedWaitUntil:
+    visible: { id: "composer-voice" }
+    timeout: 30000
+- openLink: "tokuly://chat/${output.invited}"
+- extendedWaitUntil:
+    visible: { id: "request-accept" }
+    timeout: 15000
+- tapOn: { id: "request-accept" }
+- extendedWaitUntil:
+    visible: { id: "secret-state-ready" }
+    timeout: 180000
+
+- setAirplaneMode: enabled
+- runScript: { file: ../scripts/checked-set.js, env: { AWAY: "yes" } }
+- runFlow: { file: ../subflows/send-unsent.yaml, env: { WORDS: "naisho" } }
+- takeScreenshot: unsent-1-secret
+- openLink: "tokuly://chat/${output.direct}"
+- extendedWaitUntil:
+    visible: { id: "composer-add" }
+    timeout: 30000
+- runFlow: { file: ../subflows/send-unsent.yaml, env: { WORDS: "tunnel" } }
+- takeScreenshot: unsent-2-ordinary
+
+# Closed, and opened again where there is still no network: they wait, the pictures too.
+- runFlow: ../subflows/start-again.yaml
+- openLink: "tokuly://chat/${output.invited}"
+- extendedWaitUntil:
+    visible: "naisho"
+    timeout: 180000
+- assertVisible: { id: "message-photo" }
+- assertVisible: { id: "message-waiting" }
+- takeScreenshot: unsent-3-secret-again
+- openLink: "tokuly://chat/${output.direct}"
+- extendedWaitUntil:
+    visible: "tunnel"
+    timeout: 30000
+- assertVisible: { id: "message-photo" }
+- assertVisible: { id: "message-waiting" }
+# The person may still take one back.
+- tapOn: { id: "composer-input" }
+- inputText: "yappari"
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    visible: "yappari"
+    timeout: 15000
+- takeScreenshot: unsent-4-ordinary-again
+
+# Closed, back in reach, and opened: everything goes, once.
+- stopApp
+- runScript: { file: ../scripts/checked-set.js, env: { AWAY: "no" } }
+- setAirplaneMode: disabled
+- runFlow: ../subflows/start-again.yaml
+- openLink: "tokuly://chat/${output.direct}"
+- extendedWaitUntil:
+    visible: "yappari"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: { id: "message-waiting" }
+    timeout: 30000
+- assertNotVisible: { id: "message-retry" }
+- takeScreenshot: unsent-5-ordinary-sent
+- openLink: "tokuly://chat/${output.invited}"
+- extendedWaitUntil:
+    visible: "naisho"
+    timeout: 180000
+- extendedWaitUntil:
+    notVisible: { id: "message-waiting" }
+    timeout: 60000
+- assertNotVisible: { id: "message-retry" }
+- assertVisible: { id: "message-photo" }
+- takeScreenshot: unsent-6-secret-sent
+- runScript: { file: ../scripts/unsent-arrived.js, env: { WORDS: "tunnel,yappari" } }
+
+# One that is given up after the app was closed is gone, also from the next start.
+- setAirplaneMode: enabled
+- runScript: { file: ../scripts/checked-set.js, env: { AWAY: "yes" } }
+- tapOn: { id: "composer-input" }
+- inputText: "yameru"
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    visible: { id: "message-waiting" }
+    timeout: 30000
+- runFlow: ../subflows/start-again.yaml
+- openLink: "tokuly://chat/${output.invited}"
+- extendedWaitUntil:
+    visible: { id: "message-waiting" }
+    timeout: 180000
+- tapOn: { id: "message-waiting" }
+- tapOn: { id: "sheet-discard" }
+- extendedWaitUntil:
+    notVisible: "yameru"
+    timeout: 15000
+- stopApp
+- runScript: { file: ../scripts/checked-set.js, env: { AWAY: "no" } }
+- setAirplaneMode: disabled
+- runFlow: ../subflows/start-again.yaml
+- openLink: "tokuly://chat/${output.invited}"
+- extendedWaitUntil:
+    visible: "naisho"
+    timeout: 180000
+- assertNotVisible: "yameru"

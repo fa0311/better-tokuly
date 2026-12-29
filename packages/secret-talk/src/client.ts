@@ -15,8 +15,9 @@ import type { SafetyNumber } from "./safety";
 import type { FileRef } from "./shown-files";
 import type { SafetyComparison, SecretState } from "./state";
 import type { SecretTalks } from "./talks";
+import type { Waiting } from "./waiting";
 
-export type { ExternalPart, FileRef, MediaItem, PreparedFile, SealedFile, SealedUpload };
+export type { ExternalPart, FileRef, MediaItem, PreparedFile, SealedFile, SealedUpload, Waiting };
 
 export interface SecretClientOptions<Stored extends StoredBytes = StoredBytes> {
   /** Loads the cryptography and makes the account's talks; asked again after a failure. */
@@ -124,6 +125,29 @@ export class SecretClient<Stored extends StoredBytes = StoredBytes> {
    */
   async sealFile(myId: string, file: PreparedFile, limit: number): Promise<SealedFile<Stored>> {
     return (await this.talks(myId)).sealFile(file, limit);
+  }
+
+  /** Keeps a message on its way in the account's store (`./waiting`); answers with its files, which that has now. */
+  async keepWaiting<Item>(
+    myId: string,
+    waiting: Waiting<Item, Stored>,
+  ): Promise<SealedFile<Stored>[]> {
+    return (await this.talks(myId)).keepWaiting(waiting);
+  }
+
+  /** Keeps how far a message on its way is. */
+  async noteWaiting<Item>(myId: string, waiting: Waiting<Item, Stored>): Promise<void> {
+    await (await this.talks(myId)).noteWaiting(waiting);
+  }
+
+  /** The messages an earlier run of the app left on their way. */
+  async waiting<Item>(myId: string): Promise<Waiting<Item, Stored>[]> {
+    return (await this.talks(myId)).waiting<Item>();
+  }
+
+  /** A message on its way is given up: nothing of it stays. */
+  async dropWaiting(myId: string, conversationId: string, clientId: string): Promise<void> {
+    await (await this.talks(myId)).dropWaiting(conversationId, clientId);
   }
 
   /** A file of a message is on the screen until `hideFile`: `SecretState.files` says how far it is. */

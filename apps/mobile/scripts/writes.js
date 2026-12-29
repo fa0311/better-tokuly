@@ -167,7 +167,7 @@ function detoursIn(source, file) {
       if (nameOf(node.key) !== "networkMode") return;
       const call = ancestors.findLast((each) => each.type === "CallExpression");
       // How a read waits is its own business.
-      if (!/^use\w*Quer(y|ies)$/.test(nameOf(call?.callee))) add(node, "networkMode");
+      if (!/^(use\w*Quer(y|ies)|fetchQuery)$/.test(nameOf(call?.callee))) add(node, "networkMode");
       return;
     }
     if (

@@ -5,7 +5,7 @@
  * cryptography with it.
  */
 import { type chat, errorReason, fromDate } from "@tokuly/api";
-import { personId } from "@tokuly/core/chat";
+import { pendingId, personId } from "@tokuly/core/chat";
 import type { ClientSource } from "@tokuly/core/query";
 import { uploadsOf } from "./client";
 import {
@@ -37,6 +37,14 @@ import type { SafetyNumber } from "./safety";
 import { type FileRef, ShownFiles } from "./shown-files";
 import type { SecretState, TalkStatus } from "./state";
 import type { DeviceStore } from "./store";
+import {
+  dropWaiting,
+  keepWaiting,
+  listWaiting,
+  noteWaiting,
+  plainOf,
+  type Waiting,
+} from "./waiting";
 
 export interface TalksOptions<Stored extends StoredBytes = StoredBytes> {
   /** The signed-in account. */
@@ -436,11 +444,38 @@ export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
           });
       const stored = this.sent.get(message.id);
       this.sent.delete(message.id);
+      if (this.shown.has(conversationId)) this.publish(conversationId, [], [pendingId(clientId)]);
       if (!stored) throw new Error("the sent message went missing");
       return stored;
     } catch (error) {
       throw refusal(error);
     }
+  }
+
+  /** Keeps a message on its way, until it is sent or given up; answers with its files, which the store has now. */
+  async keepWaiting<Item>(waiting: Waiting<Item, Stored>): Promise<SealedFile<Stored>[]> {
+    const { userId } = this.options;
+    const files = await keepWaiting(await this.store(), waiting, userId);
+    this.publishWaiting({ ...waiting, files });
+    return files;
+  }
+
+  /** Keeps how far a message on its way is. */
+  async noteWaiting<Item>(waiting: Waiting<Item, Stored>): Promise<void> {
+    await noteWaiting(await this.store(), waiting);
+  }
+
+  /** The messages an earlier run of the app left on their way. */
+  async waiting<Item>(): Promise<Waiting<Item, Stored>[]> {
+    const found = await listWaiting<Item, Stored>(await this.store());
+    for (const waiting of found) this.publishWaiting(waiting);
+    return found;
+  }
+
+  /** A message on its way is given up. */
+  async dropWaiting(conversationId: string, clientId: string): Promise<void> {
+    await dropWaiting(await this.store(), conversationId, clientId);
+    if (this.shown.has(conversationId)) this.publish(conversationId, [], [pendingId(clientId)]);
   }
 
   /** Lets go of the store, so it can be deleted. Nothing is shown or kept from here on. */
@@ -451,6 +486,20 @@ export class SecretTalks<Stored extends StoredBytes = StoredBytes> {
     const held = this.open;
     this.open = undefined;
     await held?.store.close();
+  }
+
+  /** Its bubble is drawn from what the state says of its files; a talk not opened yet reads that later. */
+  private publishWaiting(waiting: Waiting<unknown, Stored>): void {
+    if (!this.shown.has(waiting.conversationId)) return;
+    const plain = plainOf(waiting, this.options.userId);
+    if (plain) this.publish(waiting.conversationId, [[pendingId(waiting.clientId), plain]], []);
+  }
+
+  /** What the engine keeps things in. */
+  private async store(): Promise<DeviceStore> {
+    await this.engine();
+    if (!this.open) throw new Error("the account's secret talks are closed");
+    return this.open.store;
   }
 
   private engine(): Promise<SecretEngine> {

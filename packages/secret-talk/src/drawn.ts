@@ -53,6 +53,10 @@ const PROBLEMS = {
   gone: "secret.cannotShow",
 } as const;
 
+/** What stands for the server's ID of a file of a message on its way (`./waiting`). */
+export const waitingFile = (index: number, preview = false) =>
+  `waiting-${index}${preview ? "-preview" : ""}`;
+
 export interface DrawnFile {
   /** Where this device has the file; "" until then. */
   address: string;

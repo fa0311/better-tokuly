@@ -641,7 +641,7 @@ function UnsentLine({ message, pending }: { message: chat.Message; pending: Pend
       data-testid={waiting ? "message-waiting" : "message-failed"}
     >
       <span className={waiting ? "text-ink-soft" : "text-danger"}>
-        {waiting ? t("message.waiting") : pending.error || t("message.failed")}
+        {waiting ? t("message.waitingOnPage") : pending.error || t("message.failed")}
       </span>
       <button
         type="button"

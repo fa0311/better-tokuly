@@ -723,8 +723,12 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   the next start, once the server said whose session it is, what was left behind). An account set aside for another one keeps them, as a browser does until the
   sign-out: there is no backup of the keys, so a switch would lose what was said, and the other person would see a
   device leave and join each time. Set aside, nothing opens its store; it is opened again after the switch back, with
-  the second factor where the switch asks for it. What was typed and not sent, and a message on its way, stay in
-  memory: they are lost on a switch and when the app is closed, never written down in the clear.
+  the second factor where the switch asks for it. What was typed and not sent stays in
+  memory: it is lost on a switch and when the app is closed, never written down in the clear.
+  A message on its way waits in that same store until it is sent, is given up, or the person leaves the talk
+  (`packages/secret-talk/src/waiting.ts`): its words in the database, its files encrypted beside it as they go to the
+  server. So an app that was closed sends it when it runs again; outside the store is only that something waits, not
+  what or in which talk. A browser keeps it in memory.
   Files read stay encrypted on the disk beside the database, which holds their names and, in the messages, their keys; one
   that no row names goes when the store opens. Players, pictures and the share sheet read from the disk, so a file that is shown
   is decrypted into the app's cache (never the gallery or the image cache) and deleted when nothing shows it, at the latest when

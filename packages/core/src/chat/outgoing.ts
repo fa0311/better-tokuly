@@ -57,6 +57,9 @@ export interface OutgoingMessage {
   error?: string;
 }
 
+/** The ID a message on its way is drawn with. */
+export const pendingId = (clientId: string) => `pending:${clientId}`;
+
 /** A poll as the API takes it with a message. */
 export const pollOf = ({ choices, multiple, seconds }: OutgoingPoll): common.PollInput =>
   create(common.PollInputSchema, { choices, multiple, durationSeconds: BigInt(seconds) });

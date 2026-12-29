@@ -1,5 +1,5 @@
-// Stands between the app and the server for the flow about "being checked": the server's screening
-// is off where flows run (it needs its models), so nothing waits for one.
+// Stands between the app and the server for the flows about what a server at hand does not do: a check
+// that takes its time (the screening is off where flows run, it needs its models), and being out of reach.
 //   node apps/mobile/maestro/checked.mjs <the server, e.g. http://localhost:53000> [port]     (default 58096)
 // The app's server port leads here (`adb reverse tcp:<port of the app's server> tcp:58096`) and the
 // flow is run with `--env CHECKED=http://localhost:58096`. Everything goes through as it is, until
@@ -8,6 +8,8 @@
 // it, and `none` lets go of all of them. A video's new file may have taken the old one's place on the
 // server by then, which with a check would still be to come: so the video stays as it was before,
 // with the new file on its way.
+//   POST /away {"away": true | false}
+// breaks every connection off while it is true, as where there is no network.
 //   POST /prompt {"userId": "…"}
 // lets the day's prompt for a moment reach an account, as the browser tests do
 // (`apps/web/e2e/moment-prompt.ts`, with their `TOKULY_E2E_DATABASE_URL`).
@@ -59,6 +61,10 @@ const CHECKS = {
 };
 /** The check that ready uploads are said to be in; undefined: none. */
 let check;
+/** Whether the server is out of reach. */
+let away = false;
+/** The realtime connections there are. */
+const live = new Set();
 /** Resolves with the next change of `check`. */
 let changed = Promise.withResolvers();
 /** The videos that were given a new file meanwhile, as they are told until its check is over. */
@@ -163,7 +169,10 @@ async function videoOf(videoId, request, signal) {
 async function control(path, body, response) {
   const wish = JSON.parse(body.toString() || "{}");
   if (path === "/prompt") promptReached([{ userId: wish.userId }]);
-  else {
+  else if (path === "/away") {
+    away = wish.away === true;
+    if (away) for (const socket of live) socket.destroy();
+  } else {
     if (!(wish.check in CHECKS)) throw new Error(`no such check: ${wish.check}`);
     check = CHECKS[wish.check];
     if (check === undefined) replacing.clear();
@@ -177,8 +186,9 @@ async function control(path, body, response) {
 async function handle(request, response, signal) {
   const path = new URL(request.url, server).pathname;
   const body = await bodyOf(request);
-  if (request.method === "POST" && (path === "/checked" || path === "/prompt"))
+  if (request.method === "POST" && ["/checked", "/prompt", "/away"].includes(path))
     return control(path, body, response);
+  if (away) return request.socket.destroy();
 
   const method = path.split("/").slice(-2).join("/");
   const proto = request.headers["content-type"] === "application/proto";
@@ -236,6 +246,9 @@ const standIn = createServer((request, response) => {
 });
 // The realtime connection, where the server has it at the same address: both ways as it is.
 standIn.on("upgrade", (request, socket, head) => {
+  if (away) return socket.destroy();
+  live.add(socket);
+  socket.on("close", () => live.delete(socket));
   const { hostname, port: at } = new URL(server);
   const there = connect(Number(at || 80), hostname);
   for (const [one, other] of [

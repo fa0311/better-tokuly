@@ -4,7 +4,7 @@ import { useJump } from "./jump";
 import { forgetListView } from "./list-view";
 import { useLive } from "./live";
 import { onceViews } from "./once-views";
-import { clearOutbox } from "./outbox";
+import { clearOutbox, forgetMessageFiles } from "./outbox";
 import { secretTalkEntries } from "./secret/storage";
 import { closeSecretTalks, forgetSecretTalks } from "./secret/talk";
 
@@ -26,6 +26,9 @@ export default {
     // An event may have opened them again while the account was leaving.
     void closeSecretTalks();
   },
-  keepOnly: forgetSecretTalks,
+  keepOnly(held) {
+    forgetMessageFiles(held);
+    return forgetSecretTalks(held);
+  },
   secureKeys: secretTalkEntries,
 } satisfies AccountLifecycle;
