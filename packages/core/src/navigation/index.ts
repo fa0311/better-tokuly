@@ -392,7 +392,7 @@ export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[
       path: "/notes/channels",
       label: "common:nav.channels",
       icon: "Hash",
-      keywords: { ja: ["ノートチャンネル", "話題"], en: ["channels", "topics"] },
+      keywords: { ja: ["ノートチャンネル", "チャンネル", "話題"], en: ["channels", "topics"] },
     },
     {
       id: "bookmarks",
@@ -487,8 +487,8 @@ export const SUB_PAGES: Readonly<Partial<Record<SectionParent, readonly SubPage[
       label: "common:nav.circles",
       icon: "Star",
       keywords: {
-        ja: ["親しい友達", "親しいともだち", "サークル", "公開範囲"],
-        en: ["circles", "close friends", "audience"],
+        ja: ["親しい友達", "親しいともだち", "リスト", "サークル", "公開範囲"],
+        en: ["circles", "lists", "close friends", "audience"],
       },
     },
   ],

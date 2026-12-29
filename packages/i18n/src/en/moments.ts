@@ -245,7 +245,7 @@ export default {
         sepia: "Sepia",
       },
       draw: "Drawing",
-      drawHint: "Pick a colour and draw on the clip. Tap it again to put the pen down.",
+      drawHint: "Pick a colour and draw on the video. Tap it again to put the pen down.",
       inks: {
         white: "White",
         black: "Black",
@@ -258,7 +258,7 @@ export default {
     detail: {
       title: "{{name}}'s vlog",
       mineTitle: "Your vlog",
-      unavailable: "This clip is still being prepared",
+      unavailable: "This video is still being prepared",
       play: "Play",
       pause: "Pause",
       place: "Open where it was filmed on a map",

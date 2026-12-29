@@ -9,7 +9,7 @@ export default {
   },
   home: {
     title: "トークをえらんでね",
-    body: "左のリストからトークをひらくか、新しいチャットをはじめよう！",
+    body: "左の一覧からトークをひらくか、新しいチャットをはじめよう！",
   },
   list: {
     title: "チャット",
@@ -200,7 +200,7 @@ export default {
   },
   hide: {
     title: "{{name}}を非表示にする？",
-    lead: "つぎのメッセージが届くと、またリストに戻ってくるよ。",
+    lead: "つぎのメッセージが届くと、また一覧に戻ってくるよ。",
     clear: "これまでの履歴も消す",
     clearHint: "あなたの画面からだけ消えるよ。元には戻せないよ。",
     confirm: "非表示にする",
@@ -447,11 +447,11 @@ export default {
     pins: "ピン留めしたメッセージ",
     media: "メディア",
     pinned: "トークを上に固定",
-    pinnedHint: "リストのいちばん上から動かなくなるよ",
+    pinnedHint: "一覧のいちばん上から動かなくなるよ",
     muted: "通知オフ",
     mutedHint: "未読はつくけど、お知らせは来なくなるよ",
     archived: "アーカイブ",
-    archivedHint: "トークをリストからしまっておくよ",
+    archivedHint: "トークを一覧からしまっておくよ",
   },
   search: {
     placeholder: "メッセージをさがす",

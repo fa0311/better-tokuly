@@ -6,8 +6,8 @@ import { Text, useWindowDimensions, View } from "react-native";
 import Animated, { FadeOut, ZoomIn } from "react-native-reanimated";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
-import { useKeyboardVisible } from "#/components/keyboard";
-import { useUrgentEnd, useWindowOver } from "#/components/toast";
+import { usePersonBusy } from "#/components/person-busy";
+import { useUrgentEnd } from "#/components/toast";
 import { celebrate } from "#/features/footprints/celebrate";
 import { openHref } from "#/features/navigation/tabs-under";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -29,15 +29,13 @@ export function RevealLayer() {
   const { height } = useWindowDimensions();
   const next = useReveals((state) => state.queue[0]);
   const waiting = useReveals((state) => Math.max(0, state.queue.length - 1));
-  const typing = useKeyboardVisible();
-  const covered = useWindowOver();
+  const busy = usePersonBusy();
   const urgent = useUrgentEnd();
   useEffect(() => clearReveals, []);
 
   // Once up it stays its time, whatever is opened meanwhile.
   const [up, setUp] = useState<number>();
   const nextId = next?.id;
-  const busy = typing || covered;
   useEffect(() => {
     if (nextId !== undefined && !busy) setUp(nextId);
   }, [nextId, busy]);

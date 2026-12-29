@@ -118,6 +118,8 @@ export interface Said {
     ghost: geo.GetGhostSettingsResponse | undefined;
     /** `MapStoryService/GetMapStoryTray` has an entry of theirs. */
     reel: Told;
+    /** `Friend.favorite`: the viewer starred them, as `FriendService/ListBestFriends` says. */
+    starred?: boolean;
     now: number;
   };
   /** `PlaceService/GetPlace` answered, so the viewer may see it. */
@@ -347,6 +349,8 @@ const FRIEND: readonly Action<"friend">[] = [
   },
   // `SafetyService/CreatePlaceAlert`
   { id: "alert", allowed: friendsOnly },
+  // `FriendService/UpdateFriendPrefs`
+  { id: "star", allowed: friendsOnly, on: ({ starred }) => starred === true },
   { id: "profile", path: ({ handle }) => `/u/${seg(handle)}` },
   { id: "share" },
   // `LocationService/SetGhostMode`

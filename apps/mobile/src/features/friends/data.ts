@@ -6,6 +6,7 @@ import {
   followKeys,
   friendKeys,
   friendQueries,
+  isStarred,
   refreshFollows,
 } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
@@ -55,6 +56,25 @@ export function useFollowSummary(userId: string | undefined, card?: social.Follo
 export const useFriends = (query: string) => useQuery(friendQueries.list(friendClient, query));
 export const useIncomingRequests = () => useQuery(friendQueries.incoming(friendClient));
 export const useOutgoingRequests = () => useQuery(friendQueries.outgoing(friendClient));
+/** Whether the viewer starred a friend, who is among their 親友 then, and what stars them or takes it back, as the web's. */
+export function useStar(userId: string, name: string, isFriend: boolean) {
+  const queryClient = useQueryClient();
+  // Unread is quiet: the star shows as not set, and setting it twice changes nothing.
+  const best = useQuery({ ...friendQueries.best(friendClient), enabled: isFriend });
+  const { mutate } = useMutation({
+    mutationFn: (favorite: boolean) =>
+      asAccount(() => friendClient().updateFriendPrefs({ userId, favorite })),
+    onSuccess: (answer, favorite) => {
+      if (!answer) return;
+      say(FRIENDS_ANSWERS, favorite ? "friends:toast.starred" : "friends:toast.unstarred", {
+        name,
+      });
+      return queryClient.invalidateQueries({ queryKey: friendKeys.all });
+    },
+    onError: (error) => toast.error(errorMessage(error, { namespace: "friends" })),
+  });
+  return [isStarred(best.data, userId), mutate] as const;
+}
 export const useMyInvite = () => useQuery(friendQueries.invite(friendClient));
 
 /**

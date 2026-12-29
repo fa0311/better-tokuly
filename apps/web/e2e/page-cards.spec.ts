@@ -251,7 +251,7 @@ test("a public video, a clip of it and a playlist show their own card; closed on
   expectOwnCard(listed, {
     path: `/playlist/${list.shortId}`,
     title: name,
-    description: "プレイリスト",
+    description: "再生リスト",
     type: "website",
   });
   await expectPicture(request, listed);
