@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "#/components/button";
 import { LoadFailed } from "#/components/load-failed";
 import { LoadMore } from "#/components/load-more";
+import { useFormatMoment } from "#/lib/account";
 import { cn } from "#/lib/cn";
 import { WEB_URL } from "#/lib/config";
 import { openInBrowser } from "#/lib/desktop";
@@ -64,6 +65,7 @@ function Group({
   onSelect(streamId: string): void;
 }) {
   const { i18n } = useTranslation();
+  const moment = useFormatMoment();
   if (streams.length === 0) return null;
   return (
     <section className="mb-4">
@@ -88,10 +90,7 @@ function Group({
                 {stream.status === StreamStatus.LIVE
                   ? formatCount(i18n.language, stream.viewerCount)
                   : stream.scheduledAt && stream.status === StreamStatus.UPCOMING
-                    ? new Date(toMillis(stream.scheduledAt)).toLocaleString(i18n.language, {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })
+                    ? moment(toMillis(stream.scheduledAt))
                     : null}
               </span>
             </button>

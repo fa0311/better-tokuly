@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/button";
 import { SelectInput, TextInput } from "#/components/fields";
 import { LoadFailed } from "#/components/load-failed";
+import { useFormatMoment } from "#/lib/account";
 import { chatClient, profileClient, streamClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -230,7 +231,7 @@ function Moderators({ channelId }: { channelId: string }) {
 
 /** Who is timed out or banned now, newest first, and letting them back in. */
 function Restrictions({ channelId }: { channelId: string }) {
-  const { t, i18n } = useTranslation("live");
+  const { t } = useTranslation("live");
   const queryClient = useQueryClient();
   const query = useInfiniteQuery(liveQueries.restrictions(chatClient, channelId));
   const lift = useMutation({
@@ -245,8 +246,7 @@ function Restrictions({ channelId }: { channelId: string }) {
     },
   });
   const restrictions = query.data?.pages.flatMap((page) => page.restrictions) ?? [];
-  const until = (ms: number) =>
-    new Date(ms).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const moment = useFormatMoment();
   return (
     <Section title={t("moderation.restrictions")} lead={t("moderation.restrictionsLead")}>
       {restrictions.length > 0 ? (
@@ -257,7 +257,7 @@ function Restrictions({ channelId }: { channelId: string }) {
               name={restriction.user?.displayName ?? ""}
               detail={[
                 restriction.expiresAt
-                  ? t("moderation.until", { time: until(toMillis(restriction.expiresAt)) })
+                  ? t("moderation.until", { time: moment(toMillis(restriction.expiresAt)) })
                   : t("moderation.forGood"),
                 restriction.reason,
               ]

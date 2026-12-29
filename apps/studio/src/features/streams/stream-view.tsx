@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button, IconButton } from "#/components/button";
 import { ConfirmDialog } from "#/components/dialog";
 import { LoadFailed } from "#/components/load-failed";
+import { useFormatMoment } from "#/lib/account";
 import { streamClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { copyStreamLink, streamUrl } from "#/lib/copy-link";
@@ -113,14 +114,12 @@ function Room({ stream, onOpenClip }: { stream: live.Stream; onOpenClip(clipId: 
 }
 
 function ScheduledAt({ atMs }: { atMs: number }) {
-  const { t, i18n } = useTranslation("live");
+  const { t } = useTranslation("live");
+  const moment = useFormatMoment();
   return (
     <span className="text-xs font-bold text-ink-soft">
       {t("upcoming.startsAt", {
-        time: new Date(atMs).toLocaleString(i18n.language, {
-          dateStyle: "medium",
-          timeStyle: "short",
-        }),
+        time: moment(atMs),
       })}
     </span>
   );
