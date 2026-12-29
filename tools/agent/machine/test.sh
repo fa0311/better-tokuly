@@ -83,11 +83,16 @@ is "then it is stopped" "$(kill -0 "$first" 2>/dev/null || echo gone)" gone
 is "one in a round" "$(grep -c stopping "$T/guard.log"), $(kill -0 "$older" && echo older runs)" "1, older runs"
 [ -d /proc/self ] || is "another project's compiler is left alone" "$(kill -0 "$stranger" && echo runs)" runs
 is "a database is left alone" "$(kill -0 "$postgres" && echo runs)" runs
+printf '%s\n' "$postgres" >"$T/visible"
+is "with only that left it says so once, and what is largest" \
+  "$(guard 6 | grep -cE "nothing left that may be stopped; the largest are .*postgres \(0.0 GB\) pid $postgres\$")" 1
+printf '%s\n' "$postgres" "$older" "$younger" "$stranger" >"$T/visible"
 
 sleep 300 & made+=($!); web=$!; disown
 echo "$web" >"$D/run/web-mine.pid"; LC_ALL=C ps -o lstart= -p "$web" | tr -s ' ' >"$D/run/web-mine.start"
 mkdir -p "$D/logs"; echo "Listening" >"$D/logs/web-mine.log"
-guard 5 >/dev/null
+guard 5 >"$T/guard.log"
+is "the guard names the server it stops" "$(grep -c "stopping extra web server web-mine, " "$T/guard.log")" 1
 is "a checkout's web server that is stopped has it in its own log" \
   "$(kill -0 "$web" 2>/dev/null || echo gone), $(grep -c Listening "$D/logs/web-mine.log"), $(grep -c "memguard stopped this server" "$D/logs/web-mine.log")" "gone, 1, 1"
 rm "$D"/run/web-mine.*
