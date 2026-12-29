@@ -1011,6 +1011,14 @@ test("a gift lowers the sender's coins and shows highlighted in the chat", async
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByTestId("gift-balance")).toHaveAttribute("data-coins", "100");
   await dialog.getByLabel("コインの数").fill("50");
+  // Counted as the server counts, an emoji as one letter: what it would refuse cannot be sent on.
+  const next = dialog.getByRole("button", { name: "確認へすすむ" });
+  await dialog.getByLabel("メッセージ").fill("👨‍👩‍👧‍👦".repeat(51));
+  await expect(dialog.getByText("この金額では、メッセージが長すぎるよ")).toBeVisible();
+  await expect(next).toBeDisabled();
+  await dialog.getByLabel("メッセージ").fill("👨‍👩‍👧‍👦".repeat(50));
+  await expect(dialog.getByText("50 / 50文字")).toBeVisible();
+  await expect(next).toBeEnabled();
   await dialog.getByLabel("メッセージ").fill("いつも応援してるよ！");
   await expect(dialog.getByTestId("gift-message")).toContainText("いつも応援してるよ！");
   await dialog.getByRole("button", { name: "確認へすすむ" }).click();

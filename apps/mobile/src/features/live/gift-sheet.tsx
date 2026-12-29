@@ -9,6 +9,7 @@ import {
   type GiftAttempt,
   giftAttempt,
   giftCoins,
+  giftMessage,
   giftRefused,
   liveKeys,
   newIdempotencyKey,
@@ -33,7 +34,7 @@ import { Field, TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, reasonText } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { GiftBubble, tierColors } from "./chat-line";
 import { useCoins, useGiftTiers } from "./data";
@@ -91,8 +92,7 @@ export function GiftSheet({
   const coins = giftCoins(amountText, range);
   const inRange = coins !== null;
   const tier = inRange ? tierFor(tiers, coins) : undefined;
-  const maxLength = tier?.maxMessageLength ?? 0;
-  const text = message.slice(0, maxLength).trim();
+  const { text, length, max: maxLength, tooLong } = giftMessage(message, tier);
   const short = inRange && balance.data !== undefined && balance.data < coins;
   const streamId = stream.summary?.id ?? "";
   const channelName = nameOf({ channel: stream.summary?.channel });
@@ -278,11 +278,14 @@ export function GiftSheet({
               {maxLength > 0 ? (
                 <form.AppField name="message">
                   {(field) => (
-                    <field.TextField
+                    <TextField
                       testID="gift-message"
+                      value={field.state.value}
+                      onChangeText={field.handleChange}
+                      onBlur={field.handleBlur}
+                      error={tooLong ? reasonText("GIFT_MESSAGE_TOO_LONG") : undefined}
                       label={t("gift.message")}
-                      hint={t("gift.messageHint", { count: message.length, max: maxLength })}
-                      maxLength={maxLength}
+                      hint={t("gift.messageHint", { count: length, max: maxLength })}
                       multiline
                     />
                   )}
@@ -325,7 +328,7 @@ export function GiftSheet({
               </Button>
             ) : (
               <form.AppForm>
-                <form.SubmitButton testID="gift-next" disabled={!inRange || !tier}>
+                <form.SubmitButton testID="gift-next" disabled={!inRange || !tier || tooLong}>
                   {t("gift.next")}
                 </form.SubmitButton>
               </form.AppForm>

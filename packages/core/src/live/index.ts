@@ -72,6 +72,7 @@ export {
   type GiftAttempt,
   giftAttempt,
   giftCoins,
+  giftMessage,
   giftRefused,
   maskSecret,
   maskUrl,

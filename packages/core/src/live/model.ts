@@ -1,6 +1,7 @@
 import { Code, errorReason, isApiError, live, toMillis } from "@tokuly/api";
 import * as v from "valibot";
 import { formatNumber } from "../format";
+import { graphemes } from "../format/graphemes";
 import type { Newest } from "../identity/held";
 import { parseCoins } from "../wallet/checkout";
 import { formatCoins } from "../wallet/format.js";
@@ -70,6 +71,21 @@ export function newIdempotencyKey(random: () => string): string {
 }
 
 /** What is given: to which stream, how much, with which words. */
+/**
+ * The message of a gift of `tier` as it is sent, and whether it is longer than the tier carries:
+ * counted as the server counts (`validate_message` in the live crate), an emoji as one letter.
+ * A tier that carries none sends none.
+ */
+export function giftMessage(
+  typed: string,
+  tier: live.GiftTier | undefined,
+): { text: string; length: number; max: number; tooLong: boolean } {
+  const max = tier?.maxMessageLength ?? 0;
+  const text = max > 0 ? typed.trim() : "";
+  const length = graphemes(text).length;
+  return { text, length, max, tooLong: length > max };
+}
+
 export interface GiftAsked {
   streamId: string;
   coins: bigint;

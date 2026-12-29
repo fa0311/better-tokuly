@@ -9,6 +9,7 @@ import {
   type GiftAttempt,
   giftAttempt,
   giftCoins,
+  giftMessage,
   giftRefused,
   newIdempotencyKey,
   repeatsGift,
@@ -23,12 +24,12 @@ import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
-import { TextField } from "#/components/ui/field";
+import { TextArea, TextField } from "#/components/ui/field";
 import { FormError, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { useBalance } from "#/features/wallet";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, reasonText } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -108,8 +109,7 @@ export function GiftDialog({
   const coins = giftCoins(amountText, range);
   const inRange = coins !== null;
   const tier = inRange ? tierFor(tiers, coins) : undefined;
-  const maxLength = tier?.maxMessageLength ?? 0;
-  const text = message.slice(0, maxLength).trim();
+  const { text, length, max: maxLength, tooLong } = giftMessage(message, tier);
   const short = inRange && balance.coins !== undefined && balance.coins < coins;
   const channelName = nameOf({ channel: stream.summary?.channel });
   const asked = { streamId, coins: coins ?? 0n, message: text };
@@ -213,7 +213,7 @@ export function GiftDialog({
               {t("gift.buyCoins")}
             </Link>
           ) : (
-            <form.SubmitButton form={formId} disabled={!inRange || !tier}>
+            <form.SubmitButton form={formId} disabled={!inRange || !tier || tooLong}>
               {t("gift.next")}
             </form.SubmitButton>
           )
@@ -289,10 +289,14 @@ export function GiftDialog({
               {maxLength > 0 ? (
                 <form.AppField name="message">
                   {(field) => (
-                    <field.TextArea
+                    <TextArea
+                      name={field.name}
+                      value={field.state.value}
+                      onChange={(event) => field.handleChange(event.target.value)}
+                      onBlur={field.handleBlur}
                       label={t("gift.message")}
-                      hint={t("gift.messageHint", { count: message.length, max: maxLength })}
-                      maxLength={maxLength}
+                      error={tooLong ? reasonText("GIFT_MESSAGE_TOO_LONG") : undefined}
+                      hint={t("gift.messageHint", { count: length, max: maxLength })}
                     />
                   )}
                 </form.AppField>
