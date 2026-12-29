@@ -458,7 +458,7 @@ function NudgeTile({
 function BumpHistory({ userId }: { userId: string }) {
   const { t } = useTranslation("map");
   const bumps = useQuery(bumpsQuery(interactionClient, userId));
-  if (notRead(bumps)) return <NotRead compact query={bumps} namespace="map" loading={null} />;
+  if (notRead(bumps)) return <NotRead compact query={bumps} namespace="map" loading={<Held />} />;
   const { data } = bumps;
   if (data.length === 0) return null;
   return (

@@ -151,5 +151,6 @@ export function useCountUp(target: bigint | undefined): bigint | undefined {
     return () => cancelAnimationFrame(frame);
   }, [target]);
 
-  return shown;
+  // The state follows an effect later: until it does, the first balance shows as it is.
+  return target === undefined ? undefined : (shown ?? target);
 }

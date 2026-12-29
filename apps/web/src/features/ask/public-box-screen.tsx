@@ -165,7 +165,7 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
               </Heading>
               {shared.isLoading || (notRead(answers) && !sharedQuestion) ? (
                 <NotRead
-                  query={answers}
+                  query={shared.isLoading ? [answers, shared] : answers}
                   loading={
                     <Held>
                       <Skeleton className="h-40" />

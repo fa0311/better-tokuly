@@ -42,6 +42,13 @@ it("shows the skeleton while the read is on its way", () => {
   expect(host.textContent).toBe("skeleton");
 });
 
+it("shows nothing meanwhile where the place has said so, and a spinner where it has said nothing", () => {
+  act(() => root.render(<NotRead query={read({ isPending: true })} loading={null} />));
+  expect(host.innerHTML).toBe("");
+  act(() => root.render(<NotRead query={read({ isPending: true })} />));
+  expect(host.querySelector("[aria-busy]")).not.toBeNull();
+});
+
 it.each([false, true])("says what went wrong and asks again (compact: %s)", (compact) => {
   const query = failed(Code.Unavailable);
   show(query, compact);

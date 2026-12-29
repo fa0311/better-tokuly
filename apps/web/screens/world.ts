@@ -1882,7 +1882,7 @@ async function renewPayment(request: APIRequestContext, world: World): Promise<v
   world.dev.payment = await payment(request, world.dev.shop, person);
 }
 
-/** Somebody inside the hangout, and an open room: nobody is connected to either, so both are gone in a minute. */
+/** Somebody inside the hangout, and an open room: nobody is connected to either, so both are gone in some minutes. */
 async function renewOnAir(request: APIRequestContext, world: World): Promise<void> {
   const [me, friend] = await Promise.all(
     [world.me, world.friend].map((who) => refreshAccount(request, asAccount(who))),
@@ -1898,7 +1898,13 @@ async function renewOnAir(request: APIRequestContext, world: World): Promise<voi
     "tokuly.spaces.v1.SpaceService/CreateSpace",
     { title: "いまのおしゃべり", audience: "SPACE_AUDIENCE_FRIENDS" },
     me,
-  );
+  ).catch((error: unknown) => {
+    // The one opened for the screen just before is still on, and the chat has its link.
+    if (error instanceof RpcError && error.reason === "ALREADY_HOSTING")
+      return { space: undefined };
+    throw error;
+  });
+  if (!space) return;
   await rpc(
     request,
     "tokuly.chat.v1.MessageService/SendMessage",

@@ -65,7 +65,12 @@ export function GroupRooms({ starts, runs }: { starts: Slot[]; runs: ActionRuns 
           compact
           query={room}
           namespace="spaces"
-          loading={<Skeleton className="h-[5.75rem]" />}
+          // With people inside it is as much taller as there are.
+          loading={
+            <Held>
+              <Skeleton className="h-[5.75rem]" />
+            </Held>
+          }
         />
       ) : (
         room.data && (

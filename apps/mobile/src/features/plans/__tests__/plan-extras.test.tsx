@@ -126,6 +126,7 @@ function server() {
       totalCount: 2n,
       commentsEnabled: true,
     }),
+    listMyChannels: async () => ({ channels: [] }),
     addChecklistItem: record("addChecklistItem", (request: { text: string }) => ({
       item: create(plans.ChecklistItemSchema, {
         id: "i2",

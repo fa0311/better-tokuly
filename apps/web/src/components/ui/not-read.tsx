@@ -17,13 +17,14 @@ export { notRead } from "@tokuly/core/query";
  */
 export function NotRead({
   query,
-  loading,
+  loading = <Waiting />,
   gone,
   compact,
   ...failed
 }: {
   /** Several, where the content needs them all: another try asks for those that failed. */
   query: FirstRead | readonly FirstRead[];
+  /** `null` where nothing is to show until it has come. */
   loading?: ReactNode;
   /** Where to go when it is gone (`Gone`'s `action`). */
   gone?: ReactNode;
@@ -48,7 +49,7 @@ export function NotRead({
       );
     }
     case "loading":
-      return loading ?? <Waiting />;
+      return loading;
     default:
       return (
         <InRoomOf loading={compact && loading}>

@@ -19,7 +19,8 @@ export function Slider({
   disabled,
   className,
 }: {
-  value: number;
+  /** `undefined`: nobody knows it yet. The track stands there alone, so the thumb never shows in a wrong place. */
+  value: number | undefined;
   onChange(value: number): void;
   onCommit?(value: number): void;
   min?: number;
@@ -36,7 +37,7 @@ export function Slider({
 }) {
   return (
     <BaseSlider.Root
-      value={value}
+      value={value ?? min}
       onValueChange={(next) => onChange(Array.isArray(next) ? (next[0] ?? min) : next)}
       onValueCommitted={(next) => onCommit?.(Array.isArray(next) ? (next[0] ?? min) : next)}
       min={min}
@@ -56,7 +57,10 @@ export function Slider({
           <BaseSlider.Thumb
             aria-label={label}
             getAriaValueText={valueText === undefined ? undefined : () => valueText}
-            className="size-8 rounded-full border-[2.5px] border-ink bg-surface shadow-pop-sm transition-transform duration-150 ease-bounce has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand data-[dragging]:scale-110"
+            className={cn(
+              "size-8 rounded-full border-[2.5px] border-ink bg-surface shadow-pop-sm transition-transform duration-150 ease-bounce has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand data-[dragging]:scale-110",
+              value === undefined && "invisible",
+            )}
           />
         </BaseSlider.Track>
       </BaseSlider.Control>

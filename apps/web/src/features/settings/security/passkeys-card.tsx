@@ -94,7 +94,7 @@ export function PasskeysCard({ me }: { me: identity.Me }) {
       {notRead(read) || reading ? (
         <NotRead
           compact
-          query={read}
+          query={capabilities.isLoading ? [read, capabilities] : read}
           loading={
             <Held>
               <Skeleton className="m-1 h-14" />
