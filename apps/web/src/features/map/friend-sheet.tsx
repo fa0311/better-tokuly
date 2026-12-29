@@ -29,6 +29,7 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Spinner } from "#/components/ui/spinner";
 import { ActionIcon, ActionTiles, useReason } from "#/features/engagement";
 import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
@@ -464,13 +465,16 @@ function BumpHistory({ userId }: { userId: string }) {
     <SheetSection title={t("bump.history", { count: data[0]?.pairCount ?? data.length })}>
       <ul className="space-y-1">
         {data.map((bump) => (
-          <li
-            key={bump.id}
-            className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-1.5 text-xs font-bold"
-          >
-            <span aria-hidden>⚡</span>
-            <span className="min-w-0 flex-1 truncate">{bump.placeName || t("bump.somewhere")}</span>
-            <span className="text-ink-soft">{compactAge(toMillis(bump.createdAt))}</span>
+          <li key={bump.id}>
+            <Row
+              leading={<span aria-hidden>⚡</span>}
+              title={bump.placeName || t("bump.somewhere")}
+              trailing={
+                <span className="text-sm text-ink-soft">
+                  {compactAge(toMillis(bump.createdAt))}
+                </span>
+              }
+            />
           </li>
         ))}
       </ul>

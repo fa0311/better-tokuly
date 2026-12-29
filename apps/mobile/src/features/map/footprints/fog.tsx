@@ -85,7 +85,7 @@ export function FogLayer({
     count: data?.cells.length ?? 0,
     name: nameOf({ user: person.data?.profile?.user }),
     here: here.data ?? undefined,
-    failed: errorMessage(error, { namespace: "footprints" }),
+    failed: error ? errorMessage(error, { namespace: "footprints" }) : undefined,
   });
   useEffect(() => {
     useLayerSays.setState({ note, line, find: null, retry: () => void refetch() });

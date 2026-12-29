@@ -3,6 +3,7 @@ import { byDistance, distanceBetween, placeText, placeWords } from "@tokuly/core
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserRow, useNameOf } from "#/components/identity";
 import { SearchField } from "#/components/search-field";
@@ -138,7 +139,9 @@ export function FriendList({
       {locatedMatches.map(({ location, distance }) => row(location.userId, location, distance))}
       {unlocatedMatches.length > 0 && (
         <>
-          <Text className="px-1 pt-3 text-xs font-black text-ink-soft">{t("list.notOnMap")}</Text>
+          <View className="px-1 pt-3">
+            <Heading level={4}>{t("list.notOnMap")}</Heading>
+          </View>
           {unlocatedMatches.map((userId) => row(userId))}
         </>
       )}
