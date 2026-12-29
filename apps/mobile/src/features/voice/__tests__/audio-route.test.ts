@@ -4,14 +4,7 @@ import "#/lib/i18n";
 import { takeHeadset } from "#/lib/livekit";
 import { type AudioOutputs, audioOutputs, chooseAudioRoute } from "#/platform/audio-route";
 import { permissionState } from "#/platform/permissions";
-import {
-  arrived,
-  otherRoute,
-  routeShown,
-  rowsOf,
-  startRoute,
-  useAudioRoute,
-} from "../calls/audio-route";
+import { arrived, otherRoute, routeShown, rowsOf, startRoute, useAudioRoute } from "../audio-route";
 
 let mockLook = () => {};
 jest.mock("#/platform/audio-route", () => ({

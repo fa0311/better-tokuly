@@ -43,7 +43,7 @@ export interface FriendAbout {
 export function useFriendActions(
   { user, relationship, reach, name: called }: FriendAbout,
   surface: Surface,
-  { mode, inCall, runs: own }: { mode?: geo.TravelMode; inCall?: boolean; runs?: ActionRuns } = {},
+  { mode, runs: own }: { mode?: geo.TravelMode; runs?: ActionRuns } = {},
 ): { offers: Offers; runs: ActionRuns; dialogs: ReactNode } {
   const handleOf = useHandleOf();
   const nameOf = useNameOf();
@@ -77,7 +77,6 @@ export function useFriendActions(
       {
         relationship,
         reach,
-        inCall,
         location,
         own: position,
         ghost,

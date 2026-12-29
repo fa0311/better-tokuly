@@ -554,7 +554,6 @@ export default {
     saved: "Saved",
   },
   call: {
-    cameraWhy: "To show you to the others in a video call.",
     startVoice: "Voice call",
     startVideo: "Video call",
     title: "Call with {{name}}",
@@ -603,11 +602,8 @@ export default {
       failed: "Call failed",
     },
     toast: {
-      busy: "You're already in a call",
       unknown: "Can't tell yet if calls work here. Check your connection and try again soon",
       ended: "Call ended",
-      noMicrophone: "Couldn't use the microphone. Check your browser settings",
-      noCamera: "Couldn't use the camera. Check your browser settings",
     },
   },
   calls: {

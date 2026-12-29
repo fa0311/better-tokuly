@@ -535,7 +535,6 @@ export default {
     saved: "保存済み",
   },
   call: {
-    cameraWhy: "ビデオ通話で、あなたの顔を相手に見せるのに使うよ。",
     startVoice: "音声通話",
     startVideo: "ビデオ通話",
     title: "{{name}}との通話",
@@ -584,11 +583,8 @@ export default {
       failed: "通話できなかったよ",
     },
     toast: {
-      busy: "いまは別の通話中だよ",
       unknown: "通話できるかまだ確認できてないよ。通信を確認して、少し待ってからためしてね",
       ended: "通話が終了したよ",
-      noMicrophone: "マイクを使えなかったよ。ブラウザの設定を確認してね",
-      noCamera: "カメラを使えなかったよ。ブラウザの設定を確認してね",
     },
   },
   calls: {

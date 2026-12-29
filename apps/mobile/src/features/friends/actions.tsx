@@ -12,7 +12,7 @@ import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { startCall, useCallSession } from "#/features/chat/calls/session";
+import { startCall } from "#/features/chat/calls/session";
 import { useOpenDirect } from "#/features/chat/open-direct";
 import { startTogether } from "#/features/create/store";
 import { ActionButtons, type ActionRuns, useSlotActions } from "#/features/engagement/action-tiles";
@@ -64,7 +64,6 @@ export function useFriendActions(
   const myId = useMe()?.user?.id;
   const location = useLocations((state) => state.friends[user.id]);
   const position = useLocations((state) => state.own);
-  const inCall = useCallSession((state) => state.active !== null);
   const isFriend = relationship === identity.Relationship.FRIENDS;
   const { data: ghost } = useGhostSettings(isFriend);
   const { data: tray } = useReelTray(isFriend && surface !== "row");
@@ -83,7 +82,6 @@ export function useFriendActions(
       {
         relationship,
         reach,
-        inCall,
         location,
         own: position,
         ghost,

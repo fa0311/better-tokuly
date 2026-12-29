@@ -45,7 +45,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
     >
       <div
         ref={urgent}
-        className="sticker-lg pointer-events-auto flex w-full max-w-sm animate-slide-up items-center gap-3 rounded-[2rem] bg-surface p-3"
+        className="sticker-lg pointer-events-auto flex w-full max-w-sm animate-slide-up items-center gap-3 rounded-[2rem] bg-surface p-3 text-ink"
       >
         <span className="relative shrink-0">
           <span className="absolute inset-0 animate-pulse-ring rounded-[0.85rem] bg-success" />
