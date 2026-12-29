@@ -3,6 +3,7 @@ import {
   AndroidConfig,
   type ConfigPlugin,
   withAndroidManifest,
+  withAndroidStyles,
   withAppBuildGradle,
 } from "expo/config-plugins";
 
@@ -123,6 +124,30 @@ const withDensityKept: ConfigPlugin = (config) =>
     return config;
   });
 
+/**
+ * No grey band behind a text that can be copied. Such a text takes the focus, a window gives its focus
+ * to the first that does before it knows that it is touched, and Android marks it for as long as the
+ * window is open: the first value of every sheet with facts had it. A theme's text style is the one place
+ * that turns the mark off; React Native has no property for it. Fields and buttons have styles of their own.
+ */
+const withoutFocusMarkOnText: ConfigPlugin = (config) =>
+  withAndroidStyles(config, (config) => {
+    const { resources } = config.modResults;
+    const name = "Tokuly.Text";
+    const item = { $: { name: "android:defaultFocusHighlightEnabled" }, _: "false" };
+    resources.style = [
+      ...(resources.style ?? []).filter((style) => style.$.name !== name),
+      { $: { name, parent: "Widget.AppCompat.TextView" }, item: [item] },
+    ];
+    config.modResults = AndroidConfig.Styles.assignStylesValue(config.modResults, {
+      add: true,
+      parent: AndroidConfig.Styles.getAppThemeGroup(),
+      name: "android:textViewStyle",
+      value: `@style/${name}`,
+    });
+    return config;
+  });
+
 /** What Android itself says for the app (the widget's picker, the notice of a shared screen), in the phone's language. */
 const { withAndroidWords } = require("./scripts/android-words.js") as {
   withAndroidWords: ConfigPlugin;
@@ -145,7 +170,11 @@ const withoutGwpAsan: ConfigPlugin = (config) =>
 
 /** What the build needs beyond the plugins' own work. */
 const withBuildFixes: ConfigPlugin = (config) =>
-  withAndroidWords(withOpenSsl(withoutGwpAsan(withDensityKept(withLegacyBluetooth(config)))));
+  withAndroidWords(
+    withoutFocusMarkOnText(
+      withOpenSsl(withoutGwpAsan(withDensityKept(withLegacyBluetooth(config)))),
+    ),
+  );
 
 /**
  * The native projects are generated (`expo prebuild`, Continuous Native

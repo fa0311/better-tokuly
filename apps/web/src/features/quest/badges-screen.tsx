@@ -4,6 +4,7 @@ import { formatNumber } from "@tokuly/core/format";
 import { badgeLines, fraction, isHiddenSecret, nextInLine } from "@tokuly/core/quest";
 import { Sparkles } from "lucide-react";
 import { Heading } from "#/components/ui/block";
+import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
@@ -42,26 +43,26 @@ export function BadgesScreen() {
           {/* Drawn by hand: a card with the badges shown in it. */}
           <section
             aria-label={t("badges.showcase")}
-            className="sticker flex flex-wrap items-center gap-x-5 gap-y-3 rounded-card bg-surface p-4"
+            className="sticker flex flex-wrap items-start gap-x-5 gap-y-3 rounded-card bg-surface p-4"
           >
             <div className="min-w-0 flex-1">
               <p className="text-2xl font-black tabular-nums" data-testid="quest-badge-count">
                 {t("badges.count", { owned: data.ownedCount, total: data.totalCount })}
               </p>
-              {mine.isLoadingError ? (
-                <NotRead query={mine} namespace="quest" compact />
-              ) : (
+              {mine.data && (
                 <div className="mt-1.5 flex min-h-10 flex-wrap items-center gap-2">
-                  {mine.data?.showcase.length ? (
+                  {mine.data.showcase.length ? (
                     mine.data.showcase.map((badge) => (
                       <BadgeMedal key={badge.key} badge={badge} owned size="sm" />
                     ))
                   ) : (
                     <p className="text-sm font-bold text-ink-soft">{t("badges.showcaseEmpty")}</p>
                   )}
-                  {mine.data?.title && <TitlePill title={text(mine.data.title.text)} />}
+                  {mine.data.title && <TitlePill title={text(mine.data.title.text)} />}
                 </div>
               )}
+              {/* How many lines the badges and the title take is not known before. */}
+              {mine.isLoading && <Held />}
             </div>
             <Link
               to="/quest/showcase"
@@ -70,6 +71,11 @@ export function BadgesScreen() {
               <Sparkles className="size-4" />
               {t("badges.editShowcase")}
             </Link>
+            {mine.isLoadingError && (
+              <div className="basis-full">
+                <NotRead query={mine} namespace="quest" compact loading={null} />
+              </div>
+            )}
           </section>
 
           {/* Families differ a lot in height: columns pack them without holes. */}

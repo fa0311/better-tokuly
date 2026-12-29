@@ -34,7 +34,7 @@ export function NewButton({
       options={{
         headerRight: () => (
           // A view of its own, with the button's shadow in it: what the native header holds is cut at its edge.
-          <View collapsable={false} className="flex-row items-center gap-1 py-1.5 pr-3">
+          <View collapsable={false} className="flex-row items-center gap-1 py-1.5 pr-3 pl-2">
             {beside}
             {shown && (
               <Button

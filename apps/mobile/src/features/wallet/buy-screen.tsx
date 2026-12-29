@@ -22,6 +22,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { Fact, Facts } from "#/components/facts";
+import { HeldBack, HeldScope, useHeld } from "#/components/held";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
@@ -40,9 +41,21 @@ import { DevelopmentNote, PurchaseProgress } from "./purchase-progress";
  * itself in a sheet.
  */
 export function BuyScreen() {
+  const packages = usePackages();
+  return (
+    <Page testID="wallet-buy-screen" refresh={() => packages.refetch()}>
+      <HeldScope>
+        <Shop />
+      </HeldScope>
+    </Page>
+  );
+}
+
+function Shop() {
   const { t } = useTranslation(["wallet", "common"]);
   const { colors } = useTheme();
   const packages = usePackages();
+  useHeld(packages);
   // Unread is quiet: the row over the packages says it, and the server decides at the purchase.
   const { data: limit } = useSpendingLimit();
   /** The provider the buyer picked; the server's first one until they choose. */
@@ -56,7 +69,7 @@ export function BuyScreen() {
     setBuying((previous) => ({ pkg, attempt: (previous?.attempt ?? 0) + 1 }));
 
   return (
-    <Page testID="wallet-buy-screen" refresh={() => packages.refetch()}>
+    <>
       {notRead(packages) ? (
         <NotRead query={packages} namespace="wallet" />
       ) : providers.length === 0 ? (
@@ -65,44 +78,48 @@ export function BuyScreen() {
         <>
           <Text className="px-1 text-sm font-bold text-ink-soft">{t("shop.lead")}</Text>
           <LimitRow />
-          {providers.length > 1 && (
-            <View className="gap-2">
-              <Text className="px-1 text-sm font-black text-ink-soft">{t("shop.payWith")}</Text>
-              <Tabs
-                testID="wallet-buy-providers"
-                value={provider}
-                onChange={setChosen}
-                items={providers.map((name) => ({ value: name, label: providerName(name, t) }))}
-              />
-            </View>
-          )}
-          {provider === DEVELOPMENT_PROVIDER && <DevelopmentNote />}
-          {packages.data.packages.length > 0 ? (
-            <View className="-mx-1.5 flex-row flex-wrap pt-1.5">
-              {packages.data.packages.map((pkg) => (
-                <View key={pkg.id} className="w-1/2 p-1.5">
-                  <PackageCard
-                    pkg={pkg}
-                    overLimit={!fitsLimit(limit ?? undefined, packageYen(pkg))}
-                    onBuy={() => buy(pkg)}
-                  />
-                </View>
-              ))}
-            </View>
-          ) : (
-            <EmptyState emoji="📦" title={t("shop.empty")} body={t("shop.emptyBody")} />
-          )}
+          <HeldBack className="gap-4">
+            {providers.length > 1 && (
+              <View className="gap-2">
+                <Text className="px-1 text-sm font-black text-ink-soft">{t("shop.payWith")}</Text>
+                <Tabs
+                  testID="wallet-buy-providers"
+                  value={provider}
+                  onChange={setChosen}
+                  items={providers.map((name) => ({ value: name, label: providerName(name, t) }))}
+                />
+              </View>
+            )}
+            {provider === DEVELOPMENT_PROVIDER && <DevelopmentNote />}
+            {packages.data.packages.length > 0 ? (
+              <View className="-mx-1.5 flex-row flex-wrap pt-1.5">
+                {packages.data.packages.map((pkg) => (
+                  <View key={pkg.id} className="w-1/2 p-1.5">
+                    <PackageCard
+                      pkg={pkg}
+                      overLimit={!fitsLimit(limit ?? undefined, packageYen(pkg))}
+                      onBuy={() => buy(pkg)}
+                    />
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <EmptyState emoji="📦" title={t("shop.empty")} body={t("shop.emptyBody")} />
+            )}
+          </HeldBack>
         </>
       )}
 
-      <Section>
-        <Row
-          testID="wallet-buy-purchases"
-          leading={<ReceiptText size={20} color={colors.ink} />}
-          title={t("shop.purchases")}
-          onPress={() => router.push("/wallet/purchases")}
-        />
-      </Section>
+      <HeldBack>
+        <Section>
+          <Row
+            testID="wallet-buy-purchases"
+            leading={<ReceiptText size={20} color={colors.ink} />}
+            title={t("shop.purchases")}
+            onPress={() => router.push("/wallet/purchases")}
+          />
+        </Section>
+      </HeldBack>
 
       {buying && (
         <PurchaseSheet
@@ -113,7 +130,7 @@ export function BuyScreen() {
           onRetry={buy}
         />
       )}
-    </Page>
+    </>
   );
 }
 

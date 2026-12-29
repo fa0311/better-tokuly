@@ -20,7 +20,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
-import { Button } from "#/components/button";
 import { Card, Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
@@ -175,15 +174,13 @@ function Analytics() {
   const { t } = useTranslation("shorts");
   const { colors } = useTheme();
   return (
-    <Button
+    <IconButton
       testID="shorts-analytics"
-      size="sm"
-      variant="secondary"
-      icon={<ChartNoAxesColumn size={16} color={colors.ink} />}
+      look="bar"
+      label={t("studio.analytics")}
+      icon={<ChartNoAxesColumn size={20} color={colors.ink} />}
       onPress={() => router.push(numbersHref({ kind: "shorts" }))}
-    >
-      {t("studio.analytics")}
-    </Button>
+    />
   );
 }
 
