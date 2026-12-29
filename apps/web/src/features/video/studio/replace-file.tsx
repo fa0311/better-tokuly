@@ -8,13 +8,14 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FormError } from "#/components/ui/form";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { uploadFile, waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient } from "../api";
-import { ProcessingProgress, ProgressBar } from "./shared";
+import { ProcessingProgress } from "./shared";
 
 const { ProcessingState } = video;
 
@@ -158,7 +159,12 @@ export function ReplaceFile({
           <p className="text-sm font-bold">
             {t("studio.replace.uploading", { percent: Math.round(step.progress * 100) })}
           </p>
-          <ProgressBar value={step.progress * 100} label={t("studio.replace.title")} />
+          <ProgressBar
+            value={step.progress}
+            label={t("studio.replace.title")}
+            tone="lime"
+            className="mt-3"
+          />
           <Button
             size="sm"
             variant="ghost"

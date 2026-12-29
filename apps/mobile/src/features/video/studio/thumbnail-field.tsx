@@ -10,6 +10,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { BeingChecked, UploadVeil } from "#/components/being-checked";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -189,10 +190,7 @@ function FramePicker({
   return (
     <Sheet visible onClose={onClose} testID="thumbnail-frame-sheet">
       <View className="gap-3 px-4 pb-4">
-        <Text accessibilityRole="header" className="text-lg font-black text-ink">
-          {t("studio.thumbnail.pickTitle")}
-        </Text>
-        <Text className="text-sm text-ink-soft">{t("studio.thumbnail.pickLead")}</Text>
+        <Heading lead={t("studio.thumbnail.pickLead")}>{t("studio.thumbnail.pickTitle")}</Heading>
         <View className="aspect-video w-full overflow-hidden rounded-2xl bg-black">
           <VideoView
             player={player}

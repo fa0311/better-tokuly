@@ -22,6 +22,7 @@ import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { useNameOf } from "#/components/identity";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
+import { Block, Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow, TextField } from "#/components/ui/field";
@@ -37,7 +38,6 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { channelClient, useMyChannels, videoKeys } from "../api";
 import { afterChannelCreation, type NewChannelSearch } from "./channel-create-search";
-import { FormSection } from "./shared";
 import { useSetDefaultChannel } from "./studio-home";
 
 const ART_TYPES = ["image/png", "image/jpeg", "image/webp"];
@@ -207,7 +207,7 @@ function ChannelForm({
           </p>
         )}
 
-        <FormSection title={t("studio.channel.basics")}>
+        <Block card className="gap-4" title={t("studio.channel.basics")}>
           <form.AppField name="name" validators={{ onChange: channelNameRule }}>
             {(field) => (
               <field.TextField
@@ -242,9 +242,14 @@ function ChannelForm({
               />
             )}
           </form.AppField>
-        </FormSection>
+        </Block>
 
-        <FormSection title={t("studio.channel.art")} lead={t("studio.channel.artLead")}>
+        <Block
+          card
+          className="gap-4"
+          title={t("studio.channel.art")}
+          lead={t("studio.channel.artLead")}
+        >
           <div className="flex flex-col gap-4 sm:flex-row">
             <form.AppField name="icon">
               {(field) => (
@@ -279,9 +284,14 @@ function ChannelForm({
               )}
             </form.AppField>
           </div>
-        </FormSection>
+        </Block>
 
-        <FormSection title={t("studio.channel.links")} lead={t("studio.channel.linksLead")}>
+        <Block
+          card
+          className="gap-4"
+          title={t("studio.channel.links")}
+          lead={t("studio.channel.linksLead")}
+        >
           <form.AppField name="links" mode="array">
             {(list) => (
               <>
@@ -355,10 +365,15 @@ function ChannelForm({
               </>
             )}
           </form.AppField>
-        </FormSection>
+        </Block>
 
         {channel && summary && (
-          <FormSection title={t("studio.channel.featured")} lead={t("studio.channel.featuredLead")}>
+          <Block
+            card
+            className="gap-4"
+            title={t("studio.channel.featured")}
+            lead={t("studio.channel.featuredLead")}
+          >
             <form.AppField name="trailer">
               {(field) => (
                 <SelectField
@@ -394,7 +409,7 @@ function ChannelForm({
                 </Button>
               </div>
             )}
-          </FormSection>
+          </Block>
         )}
 
         <div className="flex justify-end">
@@ -406,10 +421,9 @@ function ChannelForm({
 
         {channel && summary && (
           <section className="rounded-card border-2 border-dashed border-danger p-4">
-            <h2 className="font-black text-danger">{t("studio.channel.dangerTitle")}</h2>
-            <p className="mt-1 text-sm leading-relaxed text-ink-soft">
-              {t("studio.channel.dangerLead")}
-            </p>
+            <Heading level={3} className="text-danger" lead={t("studio.channel.dangerLead")}>
+              {t("studio.channel.dangerTitle")}
+            </Heading>
             <Button
               variant="danger"
               className="mt-3"

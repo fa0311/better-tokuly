@@ -72,10 +72,8 @@ const WAITING = [
   "features/shorts/",
   "features/spaces/",
   "features/stamps/",
-  "features/stories/",
   "features/video/",
   "features/wallet/",
-  "routes/",
   // Being changed by other work: last.
   "features/chat/", // talks (#3168, #3184)
   "features/live/", // the lines of a chat (#3108)

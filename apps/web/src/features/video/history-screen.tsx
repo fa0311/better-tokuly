@@ -9,6 +9,7 @@ import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { History, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
@@ -170,10 +171,9 @@ export function HistoryScreen() {
             {entries.map(({ summary, day, heading }) => (
               <div key={summary.id} className="flex flex-col gap-3">
                 {heading && (
-                  <h2 className="flex items-center gap-2 px-1 pt-2 text-sm font-black text-ink-soft">
-                    <History className="size-4" />
+                  <Heading level={4} icon={<History />} className="px-1 pt-2">
                     {day}
-                  </h2>
+                  </Heading>
                 )}
                 <VideoCard
                   video={summary}

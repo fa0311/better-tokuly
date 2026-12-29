@@ -11,6 +11,7 @@ import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { NewPasswordHint } from "#/components/new-password-hint";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
+import { Notice } from "#/components/ui/notice";
 import { SharedThing } from "#/features/guest/shared-thing";
 import { LegalLink } from "#/features/legal";
 import {
@@ -109,13 +110,9 @@ function SignUp() {
       {/* The server says it with the page; on the way from another page it is asked here. */}
       {capabilities.isLoading && <Held />}
       {registration === identity.Registration.CLOSED && (
-        <p
-          role="status"
-          className="mb-4 rounded-2xl bg-brand-soft px-4 py-3 text-sm font-bold leading-relaxed"
-          data-testid="sign-up-closed"
-        >
+        <Notice tone="good" role="status" className="mb-4" data-testid="sign-up-closed">
           {t("signUp.closed")}
-        </p>
+        </Notice>
       )}
       <form.AppForm>
         <form.Form className="flex flex-col gap-4">

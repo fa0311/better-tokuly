@@ -9,6 +9,8 @@ import {
 import { ChevronDown, ChevronUp, Gamepad2, RefreshCw } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { HashtagLink } from "#/components/named-links";
+import { Heading } from "#/components/ui/block";
+import { Row } from "#/components/ui/row";
 import { TextLinkCard } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -193,24 +195,20 @@ function Chapters({
   const { t } = useTranslation("video");
   return (
     <div>
-      <h3 className="text-sm font-black">{t("watch.chapters")}</h3>
+      <Heading level={3}>{t("watch.chapters")}</Heading>
       <ol className="mt-1.5 flex flex-col">
         {chapters.map((chapter) => (
           <li key={chapter.startSeconds}>
-            <button
-              type="button"
-              aria-current={chapter === playing ? "true" : undefined}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left hover:bg-surface",
-                chapter === playing && "bg-surface",
-              )}
+            <Row
+              leading={
+                <span className="w-14 shrink-0 rounded-md bg-brand-soft px-1.5 text-center text-xs leading-6 font-black text-brand-strong tabular-nums">
+                  {formatClock(chapter.startSeconds)}
+                </span>
+              }
+              title={chapter.title}
+              selected={chapter === playing}
               onClick={() => onSeek(chapter.startSeconds)}
-            >
-              <span className="w-14 shrink-0 rounded-md bg-brand-soft px-1.5 text-center text-xs leading-6 font-black text-brand-strong tabular-nums">
-                {formatClock(chapter.startSeconds)}
-              </span>
-              <span className="min-w-0 flex-1 truncate font-bold">{chapter.title}</span>
-            </button>
+            />
           </li>
         ))}
       </ol>

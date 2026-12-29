@@ -19,6 +19,7 @@ import { Plus, Star, Trash2, X } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ConfirmDialog, confirm } from "#/components/confirm";
 import { showRefusal, useAppForm } from "#/components/form";
@@ -512,10 +513,9 @@ function DeleteChannel({
   };
   return (
     <View className="gap-3 rounded-card border-2 border-dashed border-danger p-4">
-      <Text accessibilityRole="header" className="font-black text-danger">
-        {t("studio.channel.dangerTitle")}
-      </Text>
-      <Text className="text-sm leading-5 text-ink-soft">{t("studio.channel.dangerLead")}</Text>
+      <Heading level={3} lead={t("studio.channel.dangerLead")}>
+        <Text className="text-danger">{t("studio.channel.dangerTitle")}</Text>
+      </Heading>
       <Button
         testID="channel-delete"
         variant="danger"

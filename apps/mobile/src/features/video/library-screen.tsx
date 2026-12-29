@@ -1,10 +1,10 @@
 import { router } from "expo-router";
 import { Clapperboard, History, Tv } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text } from "react-native";
 import { NewButton } from "#/components/new-button";
-import { NotRead, notRead, Page, Section } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { useMyPlaylists } from "./data";
 import { PlaylistForm } from "./playlist-form";
@@ -27,33 +27,29 @@ export function LibraryScreen() {
       <Section>
         <Row
           testID="library-history"
-          icon={<History color={colors.ink} size={22} />}
-          label={t("history.title")}
-          onPress={() => router.push("/watch/history")}
+          leading={<History color={colors.ink} size={22} />}
+          title={t("history.title")}
+          link="/watch/history"
         />
         <Row
           testID="library-subscriptions"
-          icon={<Tv color={colors.ink} size={22} />}
-          label={t("subscriptions.title")}
-          onPress={() => router.push("/watch/channels")}
+          leading={<Tv color={colors.ink} size={22} />}
+          title={t("subscriptions.title")}
+          link="/watch/channels"
         />
         <Row
           testID="library-studio"
-          icon={<Clapperboard color={colors.ink} size={22} />}
-          label={t("app.studio")}
-          hint={t("app.studioHint")}
-          onPress={() => router.push("/studio")}
+          leading={<Clapperboard color={colors.ink} size={22} />}
+          title={t("app.studio")}
+          note={t("app.studioHint")}
+          link="/studio"
         />
       </Section>
       <Section title={t("playlist.libraryTitle")}>
         {notRead(playlists) ? (
           <NotRead query={playlists} compact />
         ) : (
-          <View className="py-2">
-            {playlists.data?.map((playlist) => (
-              <PlaylistRow key={playlist.id} playlist={playlist} />
-            ))}
-          </View>
+          playlists.data?.map((playlist) => <PlaylistRow key={playlist.id} playlist={playlist} />)
         )}
       </Section>
       <Text className="px-1 text-xs text-ink-soft">{t("playlist.libraryHint")}</Text>
@@ -69,34 +65,5 @@ export function LibraryScreen() {
         />
       )}
     </Page>
-  );
-}
-
-function Row({
-  testID,
-  icon,
-  label,
-  hint,
-  onPress,
-}: {
-  testID: string;
-  icon: ReactNode;
-  label: string;
-  hint?: string;
-  onPress(): void;
-}) {
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      onPress={onPress}
-      className="flex-row items-center gap-3 px-4 py-3.5 active:bg-surface-2"
-    >
-      {icon}
-      <View className="flex-1">
-        <Text className="text-base font-black text-ink">{label}</Text>
-        {hint ? <Text className="text-xs text-ink-soft">{hint}</Text> : null}
-      </View>
-    </Pressable>
   );
 }

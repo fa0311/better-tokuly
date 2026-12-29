@@ -20,12 +20,14 @@ import { Pressable, Text, type TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { KeyboardFormWithBar } from "#/components/keyboard";
 import { NotRead, notRead, Page, Section } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { SteadyText } from "#/components/steady-text";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -74,8 +76,9 @@ export function UploadScreen() {
   if (!channel?.summary)
     return (
       <Page testID="upload-needs-channel">
-        <Text className="text-xl font-black text-ink">{t("studio.upload.needChannel")}</Text>
-        <Text className="text-sm text-ink-soft">{t("studio.upload.needChannelBody")}</Text>
+        <Heading lead={t("studio.upload.needChannelBody")}>
+          {t("studio.upload.needChannel")}
+        </Heading>
         <Button onPress={() => router.push("/studio/channels/new")}>
           {t("studio.welcome.action")}
         </Button>
@@ -348,17 +351,11 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
               onPress={discard}
             />
           </View>
-          <View
-            accessibilityRole="progressbar"
-            accessibilityLabel={t("studio.upload.progress")}
-            accessibilityValue={{ min: 0, max: 100, now: percent }}
-            className="h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-          >
-            <View
-              className={`h-full ${wrong ? "bg-danger" : "bg-lime"}`}
-              style={{ width: `${percent}%` }}
-            />
-          </View>
+          <ProgressBar
+            value={percent / 100}
+            label={t("studio.upload.progress")}
+            tone={wrong ? "danger" : "lime"}
+          />
         </View>
 
         <Section title={t("studio.upload.detailsTitle")} lead={t("studio.upload.detailsLead")}>

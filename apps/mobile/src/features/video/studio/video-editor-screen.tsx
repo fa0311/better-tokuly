@@ -27,6 +27,7 @@ import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AudienceField } from "#/components/audience-field";
 import { BeingChecked } from "#/components/being-checked";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
@@ -192,6 +193,7 @@ function Editor({
         bar={
           tab === "details" &&
           dirty && (
+            // Drawn by hand: the bar under the page that says what is not saved, not a thing in a list.
             <View
               testID="editor-save-bar"
               className="flex-row items-center gap-3 border-t border-line bg-bg px-4 py-3"
@@ -547,14 +549,15 @@ function PublishSheet({
   return (
     <Sheet visible onClose={onClose} testID="publish-sheet">
       <View className="gap-3 px-4 pb-4">
-        <Text accessibilityRole="header" className="text-lg font-black text-ink">
+        <Heading
+          lead={
+            summary.processing === ProcessingState.PROCESSING
+              ? t("studio.publish.leadProcessing")
+              : t("studio.publish.lead")
+          }
+        >
           {t("studio.publish.title")}
-        </Text>
-        <Text className="text-sm text-ink-soft">
-          {summary.processing === ProcessingState.PROCESSING
-            ? t("studio.publish.leadProcessing")
-            : t("studio.publish.lead")}
-        </Text>
+        </Heading>
         <Section>
           <AudienceField
             testID="publish-audience"
