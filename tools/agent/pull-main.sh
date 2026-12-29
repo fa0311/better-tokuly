@@ -5,11 +5,15 @@
 # package.json, since the steps below rewrite node_modules and the generated API) starts it again:
 # such a pull waits for the locks of all emulators and holds them until the new Metro is up. Any other
 # pull and a checkout Metro does not serve go ahead at once.
-# In the main checkout (not a worktree) the pull is followed by what the new files need, so Metro
-# does not answer "Failed to compile" from old node_modules or an old generated API:
-#   - `pnpm install --frozen-lockfile` after a change of pnpm-lock.yaml or any package.json;
-#   - `pnpm --filter @tokuly/api run generate` (buf, into the ignored packages/api/src/gen) after a
-#     change of proto/, buf.yaml, buf.lock or packages/api/buf.gen.yaml.
+# In the main checkout (not a worktree) the pull is followed by what is not made from its files as they
+# are now, so Metro does not answer "Failed to compile" from old node_modules or an old generated API:
+#   - `pnpm install --frozen-lockfile`, from pnpm-lock.yaml and every package.json;
+#   - `pnpm --filter @tokuly/api run generate` (buf, into the ignored packages/api/src/gen), from proto/,
+#     the buf files and the package's own script.
+# Each leaves a note of what it was made from beside its result, and every pull compares the two, also one
+# that brings nothing: a step that failed, was stopped or was never run is made up for at the next pull.
+# A generated API that is not of proto/VERSION is said in a line starting "pull-main: FAIL", whatever else
+# happened, also when nothing could be pulled.
 # The app's own generated files (src/generated) are written by `dev.sh metro` as it starts.
 # The shared web (`dev.sh web`) starts again after a change of pnpm-lock.yaml: a running one mixes the
 # packages it loaded before with their new versions (two copies of React: every page is a 500). The app
@@ -53,20 +57,45 @@ serves() {
 # The main checkout (the one Metro and the web serve), not a worktree of it.
 is_main_checkout() { [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ]; }
 
-# What the pull from $1 to HEAD needs: install, then generate. 0 when nothing, 1 when a tracked file
+# What each step's result is made from, and the note beside it (`clean` of buf.gen.yaml empties src/gen,
+# note included, so a generate that did not finish has none).
+install_from=(pnpm-lock.yaml ':(glob)**/package.json')
+install_note=node_modules/.made-from
+generate_from=(proto buf.yaml buf.lock packages/api/buf.gen.yaml packages/api/scripts)
+generate_note=packages/api/src/gen/.made-from
+# The paths as they are in the checkout now, in one line.
+fingerprint() { git ls-files -z -- "$@" | xargs -0 sha256sum | sha256sum | cut -d' ' -f1; }
+# Whether the result with the note $1 is made from something else than the paths after it.
+is_behind() { local note=$1; shift; [ "$(cat "$note" 2>/dev/null)" != "$(fingerprint "$@")" ]; }
+install_behind() { is_main_checkout && is_behind "$install_note" "${install_from[@]}"; }
+generate_behind() { is_main_checkout && is_behind "$generate_note" "${generate_from[@]}"; }
+
+# Says it when the generated API is not of the checkout's version: every call of the app is refused then.
+check_client() {
+  local made now
+  is_main_checkout || return 0
+  made=$(sed -n 's/^export const API_VERSION = "\(.*\)";$/\1/p' packages/api/src/gen/version.ts 2>/dev/null)
+  now=$(cat proto/VERSION)
+  [ "$made" = "$now" ] && return 0
+  echo "pull-main: FAIL the generated API client of $repo is of version ${made:-none}, proto/VERSION is $now: the shared Metro serves an app the server refuses; run tools/agent/pull-main.sh there, or see why its generate fails" >&2
+  return 1
+}
+
+# What the checkout needs after the pull: install, then generate. 0 when nothing, 1 when a tracked file
 # changed or a step failed.
 refresh() {
-  local old=$1 dirty_before dirty_after
+  local dirty_before dirty_after
   is_main_checkout || return 0
-  [ "$old" != "$(git rev-parse HEAD)" ] || return 0
   dirty_before=$(git status --porcelain --untracked-files=no)
-  if [ -n "$(git diff --name-only "$old" HEAD -- pnpm-lock.yaml ':(glob)**/package.json')" ]; then
-    echo "pull-main: dependencies changed: pnpm install --frozen-lockfile" >&2
-    pnpm install --frozen-lockfile >&2 || { echo "pull-main: pnpm install failed" >&2; return 1; }
+  if install_behind; then
+    echo "pull-main: node_modules is behind: pnpm install --frozen-lockfile" >&2
+    pnpm install --frozen-lockfile >&2 || { echo "pull-main: FAIL pnpm install; the next pull tries again" >&2; return 1; }
+    fingerprint "${install_from[@]}" >"$install_note"
   fi
-  if [ -n "$(git diff --name-only "$old" HEAD -- proto buf.yaml buf.lock packages/api/buf.gen.yaml)" ]; then
-    echo "pull-main: the API's proto changed: pnpm --filter @tokuly/api run generate" >&2
-    pnpm --filter @tokuly/api run generate >&2 || { echo "pull-main: generate failed" >&2; return 1; }
+  if generate_behind; then
+    echo "pull-main: the generated API is behind: pnpm --filter @tokuly/api run generate" >&2
+    pnpm --filter @tokuly/api run generate >&2 || { echo "pull-main: FAIL generate; the next pull tries again" >&2; return 1; }
+    fingerprint "${generate_from[@]}" >"$generate_note"
   fi
   dirty_after=$(git status --porcelain --untracked-files=no)
   if [ "$dirty_before" != "$dirty_after" ]; then
@@ -79,19 +108,24 @@ refresh() {
 # What each shared server has to start again for.
 web_paths=(pnpm-lock.yaml)
 metro_paths=(apps/mobile packages pnpm-lock.yaml pnpm-workspace.yaml proto ':(glob)**/package.json')
-# Starts the shared servers of this checkout again that the pull from $1 to HEAD left behind.
+# Starts the shared servers of this checkout again that the pull from $1 to HEAD left behind, and Metro
+# also after a step that was made up for ($2 is 1).
 restart_servers() {
-  local old=$1 server paths status=0
+  local old=$1 made_up=$2 server paths status=0
   for server in metro web; do
     paths=("${web_paths[@]}"); [ "$server" = metro ] && paths=("${metro_paths[@]}")
-    serves "$server" && [ -n "$(git diff --name-only "$old" HEAD -- "${paths[@]}")" ] || continue
+    serves "$server" || continue
+    [ -n "$(git diff --name-only "$old" HEAD -- "${paths[@]}")" ] || { [ "$server" = metro ] && [ "$made_up" = 1 ]; } || continue
     echo "pull-main: the shared $server starts again" >&2
-    without_locks "$repo/tools/agent/machine/dev.sh" "$server" >&2 || { echo "pull-main: the shared $server did not start" >&2; status=1; }
+    without_locks "$repo/tools/agent/machine/dev.sh" "$server" >&2 || { echo "pull-main: FAIL the shared $server did not start" >&2; status=1; }
   done
   return "$status"
 }
 
 old=$(git rev-parse HEAD)
+# Something an earlier pull left undone.
+made_up=0
+{ install_behind || generate_behind; } && made_up=1
 # What a flow on an emulator would notice: a restart of either.
 watched=()
 serves web && watched=("${web_paths[@]}")
@@ -99,16 +133,14 @@ serves metro && watched=("${metro_paths[@]}")
 if [ -e "$(emulator_lock 1)" ] && [ ${#watched[@]} -gt 0 ]; then
   git fetch -q "$@" 2>/dev/null
   upstream=$(git rev-parse -q --verify '@{u}' 2>/dev/null || git rev-parse -q --verify origin/main 2>/dev/null || true)
-  if [ -n "$upstream" ] && [ -n "$(git diff --name-only HEAD "$upstream" -- "${watched[@]}" 2>/dev/null)" ]; then
-    hold_emulators || exit 0
-    git pull -q --ff-only "$@"
-    status=$?
-    [ "$status" = 0 ] && { refresh "$old" || status=1; restart_servers "$old" || status=1; }
-    exit "$status"
+  if [ "$made_up" = 1 ] || { [ -n "$upstream" ] && [ -n "$(git diff --name-only HEAD "$upstream" -- "${watched[@]}" 2>/dev/null)" ]; }; then
+    hold_emulators || { check_client; exit 0; }
   fi
 fi
-git pull -q --ff-only "$@" || exit $?
 status=0
-refresh "$old" || status=1
-restart_servers "$old" || status=1
+# A pull that fails leaves the files as they are, and what they need is made all the same.
+git pull -q --ff-only "$@" || status=$?
+refresh || status=1
+restart_servers "$old" "$made_up" || status=1
+check_client || status=1
 exit "$status"
