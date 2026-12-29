@@ -96,8 +96,8 @@ test("a day is played again, loses what is taken back meanwhile, and leaves the 
   const time = page.getByTestId("replay-time");
   const walker = page.getByTestId("replay-traveller");
   await slider.press("ArrowRight");
-  await expect(time).toHaveText("09:00");
-  await expect(slider).toHaveAttribute("aria-valuetext", "09:00");
+  await expect(time).toHaveText("9:00");
+  await expect(slider).toHaveAttribute("aria-valuetext", "9:00");
   await expect(thing(page, ren)).toHaveCount(1);
   await expect(walker).toHaveCount(0);
 
