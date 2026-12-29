@@ -5,8 +5,14 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { errorReason, identity, social } from "@tokuly/api";
-import { followKeys, refreshFollows } from "@tokuly/core/friends";
+import { errorReason, identity, type social } from "@tokuly/api";
+import {
+  FOLLOW_LISTS,
+  type FollowListTab,
+  followKeys,
+  followTabs,
+  refreshFollows,
+} from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { profileQuery } from "@tokuly/core/profile";
 import { useNavigation } from "expo-router";
@@ -31,23 +37,6 @@ import { say } from "#/lib/say";
 import { followClient } from "./data";
 import { FollowButton } from "./relation";
 
-/** The four lists of someone's follows, as the web's `/u/<handle>/followers` and its siblings. */
-export type FollowListTab = "followers" | "following" | "mutuals" | "known-followers";
-
-export const FOLLOW_TABS: FollowListTab[] = [
-  "followers",
-  "following",
-  "mutuals",
-  "known-followers",
-];
-
-const LISTS: Record<FollowListTab, social.FollowList> = {
-  followers: social.FollowList.FOLLOWERS,
-  following: social.FollowList.FOLLOWING,
-  mutuals: social.FollowList.MUTUALS,
-  "known-followers": social.FollowList.KNOWN_FOLLOWERS,
-};
-
 /**
  * Who follows someone, whom they follow, the mutuals and the people the viewer
  * follows among their followers, one swipeable rail as on the web's tabs.
@@ -61,8 +50,7 @@ export function FollowListsScreen({ handle, tab }: { handle: string; tab: Follow
   const profile = useQuery(profileQuery(profileClient, handle));
   const user = profile.data?.profile?.user;
   const isSelf = profile.data?.profile?.relationship === identity.Relationship.SELF;
-  // "Followed by people you follow" says nothing about your own account.
-  const tabs = FOLLOW_TABS.filter((candidate) => !(isSelf && candidate === "known-followers"));
+  const tabs = followTabs(isSelf);
   const title = user ? nameOf({ user }) : `@${handle}`;
   useLayoutEffect(() => navigation.setOptions({ title }), [navigation, title]);
 
@@ -102,12 +90,12 @@ function FollowList({
   const [filter, setFilter] = useState("");
   // The request follows the typing a moment later.
   const [query] = useDebounce(filter.trim(), 300);
-  const key = followKeys.list(userId, LISTS[tab], query);
+  const key = followKeys.list(userId, FOLLOW_LISTS[tab], query);
   const list = useInfiniteQuery({
     queryKey: key,
     queryFn: ({ pageParam, signal }) =>
       followClient().listFollows(
-        { userId, list: LISTS[tab], query, page: { limit: 30, cursor: pageParam } },
+        { userId, list: FOLLOW_LISTS[tab], query, page: { limit: 30, cursor: pageParam } },
         { signal },
       ),
     initialPageParam: "",

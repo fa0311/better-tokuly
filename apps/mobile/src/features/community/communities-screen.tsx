@@ -1,6 +1,13 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { community, plans } from "@tokuly/api";
-import { CATEGORIES, communityQueries, handleOfPath, inviteCodeOf } from "@tokuly/core/community";
+import {
+  CATEGORIES,
+  communityQueries,
+  DIRECTORY_SORTS,
+  type DirectorySortKey,
+  handleOfPath,
+  inviteCodeOf,
+} from "@tokuly/core/community";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -224,12 +231,6 @@ function UnreadThreads() {
   );
 }
 
-const SORTS = [
-  { value: "members", sort: community.DirectorySort.MEMBERS },
-  { value: "active", sort: community.DirectorySort.ACTIVE },
-  { value: "new", sort: community.DirectorySort.NEW },
-] as const;
-
 /** A row of communities that scrolls sideways; nothing when it is empty. */
 function Shelf({
   title,
@@ -272,14 +273,14 @@ function Find() {
   // A search is not sent on every keystroke.
   const [searched] = useDebounce(query.trim(), 300);
   const [tag, setTag] = useState("");
-  const [sort, setSort] = useState<(typeof SORTS)[number]["value"]>("members");
+  const [sort, setSort] = useState<DirectorySortKey>("members");
   const browsing =
     searched === "" && tag === "" && category === community.CommunityCategory.UNSPECIFIED;
   const directory = useDirectory({
     category,
     tag,
     query: searched,
-    sort: SORTS.find((each) => each.value === sort)?.sort ?? community.DirectorySort.MEMBERS,
+    sort: DIRECTORY_SORTS[sort],
   });
   const tags = usePopularTags(category).data ?? [];
   const trending = useTrending(community.CommunityCategory.UNSPECIFIED);
@@ -370,7 +371,10 @@ function Find() {
               label={t("discover.sortLabel")}
               value={sort}
               onChange={setSort}
-              options={SORTS.map(({ value }) => ({ value, label: t(`discover.sort.${value}`) }))}
+              options={(Object.keys(DIRECTORY_SORTS) as DirectorySortKey[]).map((value) => ({
+                value,
+                label: t(`discover.sort.${value}`),
+              }))}
             />
           </View>
         </View>

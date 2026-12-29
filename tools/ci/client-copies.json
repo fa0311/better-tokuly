@@ -4,20 +4,6 @@
     "copies": {
       "announcements": ["safeHref"],
       "ask": ["EMPTY_EMOJI", "FOLDERS"],
-      "comments": ["STATUS_FILTERS", "useHeldCount"],
-      "community": [
-        "CommunityBackground",
-        "communityHandle",
-        "SORTS",
-        "useCommunityBadge",
-        "useCommunityOffers",
-        "useCommunityRoom",
-        "useCommunityTopic",
-        "useDurationLabel",
-        "useFollowedThreads",
-        "useReplies",
-        "useThreads"
-      ],
       "components": [
         "accountHandle",
         "AUDIENCE_ICONS",
@@ -57,16 +43,6 @@
         "usePublicCollections",
         "useReactionChange",
         "useReason"
-      ],
-      "friends": [
-        "LISTS",
-        "REASONS",
-        "useCircleName",
-        "useCircles",
-        "useFollowSummary",
-        "useNewFriend",
-        "useRequestList",
-        "useStar"
       ],
       "here": ["useHerePlace"],
       "lib": [
@@ -306,7 +282,20 @@
         "useUnreadOf",
         "useWaitedFor",
         "useWho"
-      ]
+      ],
+      "comments": ["useHeldCount"],
+      "community": [
+        "CommunityBackground",
+        "useCommunityBadge",
+        "useCommunityOffers",
+        "useCommunityRoom",
+        "useCommunityTopic",
+        "useDurationLabel",
+        "useFollowedThreads",
+        "useReplies",
+        "useThreads"
+      ],
+      "friends": ["useCircleName", "useCircles", "useFollowSummary", "useNewFriend", "useStar"]
     }
   },
   {

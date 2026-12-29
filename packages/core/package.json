@@ -40,6 +40,7 @@
     "./chat/personas": "./src/chat/personas.ts",
     "./chat/sealed": "./src/chat/sealed.ts",
     "./comments": "./src/comments/index.ts",
+    "./comments/moderation": "./src/comments/moderation.ts",
     "./community": "./src/community/index.ts",
     "./community/categories": "./src/community/categories.ts",
     "./decisions": "./src/decisions/index.ts",

@@ -4,6 +4,7 @@ import {
   type ArtDraft as ArtChange,
   CATEGORIES,
   COMMUNITY_VISIBILITIES,
+  communityHandleCheck,
   emptyDraft,
   usesSchool,
   VISIBILITY_KEYS,
@@ -21,7 +22,7 @@ import {
   ruleBodyRule,
   ruleTitleRule,
 } from "@tokuly/core/community/rules";
-import { type HandleCheck, SCHOOL_NAME_MAX, schoolNameRule } from "@tokuly/core/profile/rules";
+import { SCHOOL_NAME_MAX, schoolNameRule } from "@tokuly/core/profile/rules";
 import { Plus, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -39,12 +40,6 @@ import { AVATAR_FRAME, BANNER_FRAME } from "#/features/settings/profile-image";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
 import { communityClient, NS } from "./data";
-
-/** Whether a community may take the handle: the reason it may not. */
-const communityHandle: HandleCheck = async (handle, signal) => {
-  const result = await communityClient().checkHandle({ handle }, { signal });
-  return result.available ? undefined : result.reason || "HANDLE_INVALID";
-};
 
 /** A picture as the request takes it: as it is (`undefined`), another one, or none (`null`). */
 const changeOf = ({ assetId, uri }: ArtDraft): ArtChange =>
@@ -81,7 +76,7 @@ export const CommunityFields = withForm({
   render: function CommunityFieldsRender({ form, current, pictures }) {
     const { t } = useTranslation(NS);
     const { colors } = useTheme();
-    const handle = useHandleValidators(current?.handle, communityHandle);
+    const handle = useHandleValidators(current?.handle, communityHandleCheck(communityClient));
     const [category, visibility] = useStore(form.store, ({ values }) => [
       values.category,
       values.visibility,

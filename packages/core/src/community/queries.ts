@@ -1,5 +1,6 @@
 import type { community } from "@tokuly/api";
 import { type ClientSource, journal } from "../query";
+import { TOGETHER_EVERY_MS } from "../spaces/together";
 import { type DirectoryOptions, communityKeys as keys, type ThreadListOptions } from "./keys";
 
 type Communities = ClientSource<typeof community.CommunityService>;
@@ -196,11 +197,15 @@ export const communityQueries = {
       return { items: response.threads, nextCursor: cursorOf(response) };
     }),
 
-  followed: (client: Boards) =>
-    journaled(keys.followed, async (cursor, signal) => {
+  /** The threads the viewer follows, those with something new marked so. No push says that somebody answered: whoever shows them asks again. */
+  followed: (client: Boards) => ({
+    ...journaled(keys.followed, async (cursor, signal) => {
       const response = await client().listFollowedThreads({ page: pageOf(cursor) }, { signal });
       return { items: response.threads, nextCursor: cursorOf(response) };
     }),
+    refetchOnMount: "always" as const,
+    refetchInterval: TOGETHER_EVERY_MS,
+  }),
 
   /** One thread; `null` when it is gone (deleted, hidden) or not the caller's to read. */
   thread: (client: Boards, threadId: string) => ({

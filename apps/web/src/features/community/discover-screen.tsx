@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { community, plans } from "@tokuly/api";
 import {
   CATEGORIES,
+  DIRECTORY_SORTS,
   handleOfPath,
   inviteCodeOf,
   ROLE_KEYS,
@@ -45,18 +46,11 @@ import {
   useTrending,
   useUserCommunities,
 } from "./api";
-import type { DiscoverSearch, DiscoverSort } from "./discover-search";
+import type { DiscoverSearch } from "./discover-search";
 import { CommunityCard, CommunityRow, SectionTitle } from "./parts";
 import { ThreadCard } from "./thread-card";
 
 const C = community.CommunityCategory;
-const D = community.DirectorySort;
-
-const SORTS: Record<DiscoverSort, community.DirectorySort> = {
-  members: D.MEMBERS,
-  new: D.NEW,
-  active: D.ACTIVE,
-};
 
 /** `/communities`: the person's own communities, and the directory to find more. */
 export function DiscoverScreen({
@@ -313,7 +307,7 @@ function Directory({
     category,
     tag: search.tag ?? "",
     query: search.q ?? "",
-    sort: SORTS[search.sort ?? "members"],
+    sort: DIRECTORY_SORTS[search.sort ?? "members"],
   });
   // Unread is quiet: a filter less over the directory, which says itself when it was not read.
   const tags = usePopularTags(category);

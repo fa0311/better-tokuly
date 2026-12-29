@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { social } from "@tokuly/api";
+import { isKnownReason } from "@tokuly/core/friends";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
@@ -9,18 +10,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { FollowButton } from "./follow-button";
 import { followClient, followKeys } from "./follow-data";
 import { SectionTitle, Tag } from "./parts";
-
-/** The reasons this screen has words for; anything else (a future signal) is not shown. */
-const REASONS = [
-  "FOLLOWS_YOU",
-  "FRIEND_OF_FRIEND",
-  "FOLLOWED_BY_FOLLOWING",
-  "POPULAR_AT_SCHOOL",
-  "POPULAR_IN_COMMUNITY",
-] as const;
-
-const known = (reason: string): reason is (typeof REASONS)[number] =>
-  (REASONS as readonly string[]).includes(reason);
 
 /**
  * おすすめアカウント: people to follow, each with why, follow and "not interested".
@@ -88,7 +77,7 @@ export function FollowSuggestions({ link = true }: { link?: boolean }) {
 function Reasons({ suggestion }: { suggestion: social.FollowSuggestion }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("follows");
-  const reasons = suggestion.reasons.filter(known).slice(0, 2);
+  const reasons = suggestion.reasons.filter(isKnownReason).slice(0, 2);
   const first = suggestion.followedBy[0];
   if (reasons.length === 0 && !first) return null;
   return (

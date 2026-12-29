@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { social } from "@tokuly/api";
-import { circleBg } from "@tokuly/core/friends";
+import { circleBg, circlesQuery } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { ArrowDown, ArrowUp, ChevronRight, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -26,12 +26,7 @@ export interface GroupPartProps {
 
 const NS = { namespace: "circles" };
 
-export function useCircles() {
-  return useQuery({
-    queryKey: circleKeys.list,
-    queryFn: async () => (await circleClient().listCircles({})).circles,
-  });
-}
+export const useCircles = () => useQuery(circlesQuery(circleClient));
 
 /** The circle's bubble: the green star for close friends, its emoji (or initial) otherwise. */
 export function CircleBadge({ circle, className }: { circle: social.Circle; className?: string }) {

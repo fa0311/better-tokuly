@@ -1,6 +1,6 @@
 import { common, type community } from "@tokuly/api";
-import { type ActionId, offers } from "@tokuly/core/actions";
-import { isMember } from "@tokuly/core/community";
+import type { ActionId } from "@tokuly/core/actions";
+import { communityOffers, isMember } from "@tokuly/core/community";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActionTiles } from "#/features/engagement/action-tiles";
@@ -12,17 +12,7 @@ import { useCommunityRoom } from "./invites";
 
 function useCommunityOffers(c: community.Community) {
   const channels = useChannels(c.id, isMember(c)).data;
-  return offers(
-    "community",
-    { handle: c.handle },
-    {
-      viewer: c.viewer,
-      visibility: c.visibility,
-      posts: channels ? channels.some((channel) => channel.canPost) : "unknown",
-      now: Date.now(),
-    },
-    { surface: "page", client: "app" },
-  );
+  return communityOffers(c, channels, "app");
 }
 
 const makes = (handle: string, channelId = "") => ({

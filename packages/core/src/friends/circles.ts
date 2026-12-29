@@ -19,6 +19,12 @@ export function circleBg(color: social.CircleColor): string {
   return TINT_CLASS[CIRCLE_COLORS.find((entry) => entry.color === color)?.key ?? "brand"];
 }
 
+/** The viewer's circles: 親しいともだち first, then their own lists in their order. */
+export const circlesQuery = (client: ClientSource<typeof social.CircleService>) => ({
+  queryKey: circleKeys.list,
+  queryFn: async () => (await client().listCircles({})).circles,
+});
+
 /** The viewer's custom circles, an audience to post to (close friends has a choice of its own). */
 export const customCirclesQuery = (client: ClientSource<typeof social.CircleService>) => ({
   queryKey: circleKeys.custom,

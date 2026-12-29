@@ -1,12 +1,11 @@
-import {
-  type InfiniteData,
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
-import { followKeys, followRequestCount, refreshFollows } from "@tokuly/core/friends";
+import {
+  dropFollowRequest,
+  followRequestCount,
+  followRequestsQuery,
+  refreshFollows,
+} from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { router, Stack } from "expo-router";
 import { Check, Settings } from "lucide-react-native";
@@ -30,27 +29,6 @@ import { useTheme } from "#/lib/theme";
 import { followClient } from "./data";
 
 const { INCOMING, OUTGOING } = social.FollowRequestDirection;
-type Pages = InfiniteData<social.ListFollowRequestsResponse>;
-
-function useRequestList(direction: social.FollowRequestDirection) {
-  return useInfiniteQuery({
-    queryKey: followKeys.requestList(direction),
-    queryFn: ({ pageParam }) =>
-      followClient().listFollowRequests({ direction, page: { limit: 30, cursor: pageParam } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
-}
-
-/** Takes one request out of a loaded list at once (the lists are read again behind it). */
-const dropRequest = (data: Pages | undefined, requestId: string) =>
-  data && {
-    ...data,
-    pages: data.pages.map((page) => ({
-      ...page,
-      requests: page.requests.filter((request) => request.id !== requestId),
-    })),
-  };
 
 /** A write about one request, as the account that pressed; the request leaves its list. */
 function useRequestWrite<T extends { requestId: string }>(
@@ -63,9 +41,7 @@ function useRequestWrite<T extends { requestId: string }>(
     mutationFn: (input: T) => asAccount(() => send(input)),
     onSuccess: (result, input) => {
       if (result === undefined) return;
-      queryClient.setQueryData<Pages>(followKeys.requestList(direction), (data) =>
-        dropRequest(data, input.requestId),
-      );
+      dropFollowRequest(queryClient, direction, input.requestId);
       onDone(input);
       return refreshFollows(queryClient);
     },
@@ -90,9 +66,9 @@ function SectionTitle({ children }: { children: string }) {
 export function FollowRequests() {
   const { t } = useTranslation("follows");
   const { colors } = useTheme();
-  const incoming = useRequestList(INCOMING);
+  const incoming = useInfiniteQuery(followRequestsQuery(followClient, INCOMING));
   const elsewhere = useRemoteFollowRequests();
-  const outgoing = useRequestList(OUTGOING);
+  const outgoing = useInfiniteQuery(followRequestsQuery(followClient, OUTGOING));
   const respond = useRequestWrite(
     INCOMING,
     (input: { requestId: string; approve: boolean }) => followClient().respondFollowRequest(input),

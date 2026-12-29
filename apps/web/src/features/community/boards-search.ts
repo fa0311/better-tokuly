@@ -1,4 +1,4 @@
-export type BoardSort = "hot" | "new" | "top";
+import type { BoardSort } from "@tokuly/core/community";
 
 const BOARD_WINDOWS = ["day", "week", "month", "year", "all"] as const;
 export type BoardWindow = (typeof BOARD_WINDOWS)[number];
