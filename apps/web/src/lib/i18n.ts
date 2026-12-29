@@ -4,6 +4,7 @@ import {
   type Language,
   normalizeLanguage,
   preferredLanguage,
+  SUPPORTED_LANGUAGES,
 } from "@tokuly/i18n/language";
 import {
   loadNamespace as loadShared,
@@ -321,9 +322,10 @@ export const deviceLanguage = (): Language => preferredLanguage(navigator.langua
 
 /**
  * Shows the app in the language chosen, from now on also where the browser asks for another;
- * `null` chooses none, and it follows the browser again. Returns the language shown.
+ * `null` chooses none, and it follows the browser again. One the app does not have changes nothing. Returns the language shown.
  */
 export function setLanguage(chosen: Language | null): Language {
+  if (chosen && !SUPPORTED_LANGUAGES.includes(chosen)) return i18n.language as Language;
   const language = chosen ?? deviceLanguage();
   // Remembered for the next page the server renders; the page itself changes at once.
   void loadNow(() => import("./cookies")).then(
