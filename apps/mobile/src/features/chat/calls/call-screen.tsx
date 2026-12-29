@@ -19,25 +19,16 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNameOf } from "#/components/identity";
+import { AudioButton } from "#/features/voice/audio-button";
+import { flipCamera, useCamera } from "#/features/voice/camera";
+import { canShareScreen } from "#/features/voice/screen";
+import { voice } from "#/features/voice/session";
 import { useLayout } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
-import type { AudioRoute } from "#/platform/audio-route";
 import { useConversation } from "../data";
 import { useLive } from "../live";
 import { useTitleOf } from "../text";
-import { otherRoute, startRoute, useAudioRoute } from "./audio-route";
-import { AudioRouteIcon, AudioRouteSheet } from "./audio-route-sheet";
-import {
-  type ActiveCall,
-  canShareScreen,
-  currentRoom,
-  flipCamera,
-  hangUp,
-  setMinimized,
-  toggleCamera,
-  toggleMicrophone,
-  toggleScreenShare,
-} from "./session";
+import type { ActiveCall } from "./session";
 import { type CallView, canGrid, Stage } from "./tiles";
 
 /** Seconds since `since` (ms since the epoch), ticking; 0 while unset. */
@@ -63,21 +54,21 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
   const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const insets = useSafeAreaInsets();
-  const call = useLive((state) => (active.callId ? state.calls[active.callId] : undefined));
-  const conversation = useConversation(active.conversationId).data;
+  const call = useLive((state) => (active.id ? state.calls[active.id] : undefined));
+  const conversation = useConversation(active.call.conversationId).data;
   const title = conversation ? titleOf(conversation, me.id) : "";
   const nameOf = useNameOf();
+  const front = useCamera((state) => state.front);
   const [view, setView] = useState<CallView>("speaker");
   const connected = active.phase === "connected" || active.phase === "reconnecting";
   const tiles = callTiles<Track>({
-    room: (connected && currentRoom()) || undefined,
+    room: (connected && voice.connection()) || undefined,
     call,
     me,
-    frontCamera: active.frontCamera,
+    frontCamera: front,
     nameOf: (user) => nameOf({ user }),
   });
-  const line = callLine(active, call);
-  const audio = useAudioRoute(connected);
+  const line = callLine({ ...active, ...active.call }, call);
   const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
   const status = line.kind === "talking" ? playTime(elapsed) : t(`call.status.${line.kind}`);
 
@@ -92,7 +83,7 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
           testID="call-expand"
           accessibilityRole="button"
           accessibilityLabel={t("call.expand")}
-          onPress={() => setMinimized(false)}
+          onPress={() => voice.setMinimized(false)}
           className="flex-1 flex-row items-center gap-2"
         >
           <Maximize2 size={16} color="#ffffff" />
@@ -121,7 +112,7 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
         <Control
           testID="call-minimize"
           label={t("call.minimize")}
-          onPress={() => setMinimized(true)}
+          onPress={() => voice.setMinimized(true)}
           small
         >
           <Minimize2 size={20} color="#ffffff" />
@@ -156,32 +147,14 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
       <View className="flex-1 p-3">
         <Stage tiles={tiles} view={view} />
       </View>
-      <Controls active={active} audio={audio} bottom={insets.bottom + 16} />
+      <Controls active={active} bottom={insets.bottom + 16} />
     </View>
   );
 }
 
-function Controls({
-  active,
-  audio,
-  bottom,
-}: {
-  active: ActiveCall;
-  audio: ReturnType<typeof useAudioRoute>;
-  bottom: number;
-}) {
+function Controls({ active, bottom }: { active: ActiveCall; bottom: number }) {
   const { t } = useTranslation("chat");
   const { t: tm } = useTranslation("mobile");
-  // The list of outputs, while it is open: the ones it opened with.
-  const [listed, setListed] = useState<AudioRoute[] | null>(null);
-  const { outputs, choose } = audio;
-  const route = outputs ? outputs.inUse : startRoute(active.video);
-  const press = () => {
-    if (!outputs) return;
-    const other = otherRoute(outputs);
-    if (other) void choose(other);
-    else setListed(outputs.routes);
-  };
   return (
     <View className="items-center pt-1" style={{ paddingBottom: bottom }}>
       <View className="w-full max-w-md flex-row items-center justify-between px-4">
@@ -189,27 +162,22 @@ function Controls({
           testID="call-mic"
           label={t(active.micOn ? "call.mute" : "call.unmute")}
           selected={!active.micOn}
-          onPress={() => void toggleMicrophone()}
+          onPress={() => void voice.toggleMicrophone()}
         >
           {active.micOn ? <Mic size={24} color="#ffffff" /> : <MicOff size={24} color="#17122b" />}
         </Control>
-        <Control
-          testID="call-audio"
-          label={
-            route
-              ? tm("chat.call.audio.now", { route: tm(`chat.call.audio.${route}`) })
-              : tm("chat.call.audio.title")
-          }
-          disabled={!outputs || outputs.routes.length < 2}
-          onPress={press}
-        >
-          <AudioRouteIcon route={route} size={24} color="#ffffff" />
-        </Control>
+        <AudioButton>
+          {({ label, disabled, onPress, icon }) => (
+            <Control testID="call-audio" label={label} disabled={disabled} onPress={onPress}>
+              {icon(24, "#ffffff")}
+            </Control>
+          )}
+        </AudioButton>
         <Control
           testID="call-camera"
           label={t(active.cameraOn ? "call.cameraOff" : "call.cameraOn")}
           selected={!active.cameraOn}
-          onPress={() => void toggleCamera()}
+          onPress={() => void voice.toggleCamera()}
         >
           {active.cameraOn ? (
             <Video size={24} color="#ffffff" />
@@ -222,7 +190,7 @@ function Controls({
           testID="call-flip"
           label={tm("chat.call.flip")}
           disabled={!active.cameraOn}
-          onPress={() => void flipCamera()}
+          onPress={() => void flipCamera(voice.connection())}
         >
           <SwitchCamera size={24} color="#ffffff" />
         </Control>
@@ -231,21 +199,13 @@ function Controls({
             testID="call-share-screen"
             label={t(active.screenOn ? "call.stopSharing" : "call.shareScreen")}
             selected={active.screenOn}
-            onPress={() => void toggleScreenShare()}
+            onPress={() => void voice.toggleScreen()}
           >
             <MonitorUp size={24} color={active.screenOn ? "#17122b" : "#ffffff"} />
           </Control>
         )}
         <HangUp />
       </View>
-      {listed && outputs && (
-        <AudioRouteSheet
-          opened={listed}
-          outputs={outputs}
-          onChoose={(chosen) => void choose(chosen)}
-          onClose={() => setListed(null)}
-        />
-      )}
     </View>
   );
 }
@@ -293,7 +253,7 @@ function HangUp({ small }: { small?: boolean }) {
       testID="call-hangup"
       accessibilityRole="button"
       accessibilityLabel={t("call.leave")}
-      onPress={() => void hangUp()}
+      onPress={() => void voice.leave()}
       className={`items-center justify-center rounded-full bg-danger ${small ? "size-9" : "size-14"}`}
     >
       <PhoneOff size={small ? 18 : 26} color={colors["on-brand"]} />

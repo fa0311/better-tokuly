@@ -7,6 +7,6 @@ import { useVoice, voice } from "./session";
  * account, nor is it offered the way back to a room of the one before.
  */
 export default {
-  beforeLeave: () => voice.leave(),
+  beforeLeave: () => voice.leave({ wayBack: false }),
   forget: () => useVoice.setState({ active: null, exit: null }),
 } satisfies AccountLifecycle;

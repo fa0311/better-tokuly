@@ -1,8 +1,8 @@
 import { VideoPresets } from "livekit-client";
 import { describe, expect, it } from "vitest";
-import { cameraCapture, cameraPublish, facesThePerson } from "./session";
+import { cameraCapture, cameraPublish, facesThePerson } from "./camera";
 
-describe("the camera of a call", () => {
+describe("the camera while talking", () => {
   it("asks for the camera facing the person, in 720p, unless it was turned around", () => {
     expect(cameraCapture(VideoPresets, true)).toEqual({
       facingMode: "user",

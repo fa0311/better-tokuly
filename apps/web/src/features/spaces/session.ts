@@ -41,7 +41,7 @@ function spaceDoor(
   return {
     room: { kind: "space", id, title: space.title, emoji: "" },
     mayTalk: Boolean(ready),
-    opensMicrophone: false,
+    opensMicrophone: () => false,
     hosting: () => (seen() ?? space).viewer?.role === spaces.SpaceRole.HOST,
     async enter() {
       if (first) {
@@ -92,7 +92,7 @@ function hangoutDoor(
   return {
     room: { kind: "hangout", id, title: name, emoji },
     mayTalk: true,
-    opensMicrophone: true,
+    opensMicrophone: () => true,
     async enter() {
       const { credentials } = await answerHangout(
         queryClient,

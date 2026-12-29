@@ -20,7 +20,7 @@ export function AudioRouteIcon({
   return <Icon size={size} color={color} />;
 }
 
-/** The call's outputs to choose from; one that goes while the list is open stays in it, dimmed. */
+/** The outputs to choose from; one that goes while the list is open stays in it, dimmed. */
 export function AudioRouteSheet({
   opened,
   outputs,
@@ -37,11 +37,11 @@ export function AudioRouteSheet({
   return (
     <ActionSheet
       visible
-      title={t("chat.call.audio.title")}
+      title={t("voice.audio.title")}
       onClose={onClose}
       actions={rowsOf(opened, outputs.routes).map(({ route, gone }) => ({
         key: `audio-${route}`,
-        label: t(`chat.call.audio.${route}`),
+        label: t(`voice.audio.${route}`),
         icon: <AudioRouteIcon route={route} size={20} color={colors.ink} />,
         disabled: gone,
         checked: route === outputs.inUse,

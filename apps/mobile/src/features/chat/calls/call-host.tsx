@@ -7,7 +7,7 @@ import { useLive } from "../live";
 import { CallScreen } from "./call-screen";
 import { IncomingCall } from "./incoming-call";
 import { joinAnsweredCall, useAnsweredCall } from "./ring";
-import { useCallSession } from "./session";
+import { useActiveCall } from "./session";
 
 /**
  * Calls, wherever the person is in the app: the banner that rings for an
@@ -26,10 +26,10 @@ export function CallHost() {
     void joinAnsweredCall(queryClient, answered);
   }, [answered, myId, queryClient]);
   const calls = useLive((state) => state.calls);
-  const active = useCallSession((state) => state.active);
+  const active = useActiveCall();
   // One call rings at a time: the one that started first.
   const ringing = Object.values(calls)
-    .filter((call) => ringsFor(call, myId) && call.id !== active?.callId)
+    .filter((call) => ringsFor(call, myId) && call.id !== active?.id)
     .sort((a, b) => toMillis(a.startedAt) - toMillis(b.startedAt))[0];
   return (
     <>

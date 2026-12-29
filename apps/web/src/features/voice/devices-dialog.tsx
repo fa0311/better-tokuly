@@ -12,9 +12,12 @@ const DEVICES = ["voice", "devices"] as const;
 export function DevicesDialog({
   open,
   onOpenChange,
+  layer,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
+  /** Above the full-screen layer it is opened from (`Dialog`). */
+  layer?: string;
 }) {
   const { t } = useTranslation("voice");
   const queryClient = useQueryClient();
@@ -43,6 +46,7 @@ export function DevicesDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
+      layer={layer}
       title={t("devices.title")}
       description={t("devices.body")}
     >
@@ -53,6 +57,7 @@ export function DevicesDialog({
           {data.microphones.length > 0 ? (
             <SelectField
               label={t("devices.microphone")}
+              layer={layer}
               value={current(data.microphones, data.microphoneId)}
               onChange={(id) => void choose("audioinput", id)}
               options={optionsOf(data.microphones, t("devices.microphone"))}
@@ -63,6 +68,7 @@ export function DevicesDialog({
           {data.speakers.length > 0 ? (
             <SelectField
               label={t("devices.speaker")}
+              layer={layer}
               value={current(data.speakers, data.speakerId)}
               onChange={(id) => void choose("audiooutput", id)}
               options={optionsOf(data.speakers, t("devices.speaker"))}

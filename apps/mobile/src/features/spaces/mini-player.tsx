@@ -18,12 +18,14 @@ const ABOVE_BOTTOM_BARS = 76;
 /**
  * The room or hangout the person is inside, as a pill over every other
  * screen: what is playing, whether the microphone is open, mute and leave.
- * The venue's own screen is the full player, so it is not shown there.
+ * The venue's own screen is the full player, so it is not shown there. A call is made small by
+ * its own screen.
  */
 export function MiniPlayer() {
   const active = useVoice((state) => state.active);
   const pathname = usePathname();
-  if (!active || pathname.replace(/\/+$/, "") === pathOf(active)) return null;
+  if (!active || active.kind === "call" || pathname.replace(/\/+$/, "") === pathOf(active))
+    return null;
   return <Pill active={active} />;
 }
 

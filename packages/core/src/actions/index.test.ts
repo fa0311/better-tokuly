@@ -323,13 +323,6 @@ describe("offers", () => {
     expect(friendSlot("call", { reach: undefined })).toBeUndefined();
   });
 
-  it("dims a call while the viewer is in another, unless it is never theirs", () => {
-    expect(friendSlot("call", { inCall: true })?.dimmed).toEqual({ key: "chat:call.toast.busy" });
-    expect(
-      friendSlot("call", { inCall: true, reach: { messages: true, calls: false } }),
-    ).toBeUndefined();
-  });
-
   it("lets somebody named inside something else be written to, by their reach alone", () => {
     for (const client of CLIENTS) {
       const to = (reach: Said["friend"]["reach"]) => messageTo(friend, reach, client);
@@ -354,17 +347,13 @@ describe("offers", () => {
     expect(slots.find((slot) => slot.id === "call")?.dimmed?.key).toBe(why);
   });
 
-  it("calls again only where a call may start, dimmed while the viewer is in another or nobody knows", () => {
+  it("calls again only where a call may start, dimmed while nobody knows", () => {
     for (const client of CLIENTS) {
-      expect(callAgain("c1", { calls: false, inCall: false }, client)).toBeUndefined();
-      expect(callAgain("c1", { calls: false, inCall: true }, client)).toBeUndefined();
-      const free = callAgain("c1", { calls: true, inCall: false }, client);
+      expect(callAgain("c1", false, client)).toBeUndefined();
+      const free = callAgain("c1", true, client);
       expect(free).toMatchObject({ id: "call" });
       expect(free?.dimmed).toBeUndefined();
-      expect(callAgain("c1", { calls: true, inCall: true }, client)?.dimmed).toEqual({
-        key: "chat:call.toast.busy",
-      });
-      expect(callAgain("c1", { calls: "unknown", inCall: false }, client)?.dimmed).toEqual({
+      expect(callAgain("c1", "unknown", client)?.dimmed).toEqual({
         key: "chat:call.toast.unknown",
       });
     }

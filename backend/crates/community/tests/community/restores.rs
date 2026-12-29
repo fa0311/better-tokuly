@@ -375,10 +375,14 @@ async fn nothing_comes_back_into_a_purged_community() {
         ctx.call("CommunityService", "DeleteCommunity", Some(&owner), &close).await.unwrap();
     let db = &ctx.app.core.db;
     let age = async || {
-        for table in ["communities", "community_threads", "community_replies"] {
+        for (table, column) in
+            [("communities", "id"), ("community_threads", "community_id"), ("community_replies", "community_id")]
+        {
             sqlx::query(sqlx::AssertSqlSafe(format!(
-                "UPDATE {table} SET deleted_at = now() - interval '900 days' WHERE deleted_at IS NOT NULL"
+                "UPDATE {table} SET deleted_at = now() - interval '900 days'
+                 WHERE {column} = $1::uuid AND deleted_at IS NOT NULL"
             )))
+            .bind(&community.id)
             .execute(db)
             .await
             .unwrap();
@@ -400,7 +404,13 @@ async fn nothing_comes_back_into_a_purged_community() {
         ctx.deliver("admin.content.restored", None, takedown.restored.clone()).await;
     }
     age().await;
-    sqlx::query("UPDATE content_takedowns SET restored_at = now() - interval '900 days'").execute(db).await.unwrap();
+    // Only this test's: the others of this file still reverse theirs.
+    let reversed: Vec<_> = takedowns.iter().map(|takedown| takedown.action_id).collect();
+    sqlx::query("UPDATE content_takedowns SET restored_at = now() - interval '900 days' WHERE action_id = ANY($1)")
+        .bind(&reversed)
+        .execute(db)
+        .await
+        .unwrap();
     tokuly_core::takedown::forget_restored(db, 30).await.unwrap();
     ctx.community.purge_removed().await.unwrap();
     assert_eq!(left().await, 0);

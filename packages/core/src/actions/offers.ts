@@ -201,12 +201,8 @@ export function chatAdds(
  * by the server's answer (`Call.can_call_again`; inside the conversation, what its own call button
  * goes by, `unknown` while the server has not said whether it has calls).
  */
-export function callAgain(
-  conversationId: string,
-  { calls, inCall }: { calls: Told; inCall: boolean },
-  client: Client,
-): Slot | undefined {
-  const said: Said["group"] = { open: true, calls, full: false, inCall };
+export function callAgain(conversationId: string, calls: Told, client: Client): Slot | undefined {
+  const said: Said["group"] = { open: true, calls, full: false };
   return offers("group", { conversationId }, said, { surface: "callAgain", client }).front[0];
 }
 

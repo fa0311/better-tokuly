@@ -12,11 +12,11 @@ const running = call(chat.CallState.ACTIVE, 5000);
 
 describe("the line of a call", () => {
   it("rings for whoever started it, also while their own connection opens", () => {
-    for (const phase of ["starting", "connecting", "connected"] as const)
+    for (const phase of ["connecting", "connected"] as const)
       expect(callLine({ phase, startedByMe: true, met: false }, ringing)).toEqual({
         kind: "calling",
       });
-    expect(callLine({ phase: "starting", startedByMe: true, met: false }, undefined).kind).toBe(
+    expect(callLine({ phase: "connecting", startedByMe: true, met: false }, undefined).kind).toBe(
       "calling",
     );
   });
