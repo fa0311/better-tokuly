@@ -190,7 +190,7 @@ function account(viewer = me, over: Parameters<typeof party>[0] = {}) {
   return calls;
 }
 
-async function open() {
+async function open(code = "CODE1") {
   return render(
     <SafeAreaProvider
       initialMetrics={{
@@ -199,7 +199,7 @@ async function open() {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <PartyScreen code="CODE1" />
+        <PartyScreen code={code} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -240,10 +240,22 @@ describe("a watch party's link", () => {
 
   it("says a party is over and leads to its video", async () => {
     account(me, { ended: true });
-    await open();
+    await open("CODE2");
+    // To somebody who was never in it.
+    expect(await screen.findByText("このリンクからはもう参加できないよ。")).toBeOnTheScreen();
     await act(async () => fireEvent.press(await screen.findByTestId("party-keep-watching")));
     expect(router.replace).toHaveBeenCalledWith("/watch/abc123");
     expect(screen.queryByTestId("invitation-join")).toBeNull();
+  });
+
+  it("thanks whoever was in it once it is over", async () => {
+    account();
+    await join();
+    await screen.unmount();
+    account(me, { ended: true });
+    await open();
+    expect(await screen.findByText("一緒に見てくれてありがとう！")).toBeOnTheScreen();
+    expect(screen.getByTestId("party-keep-watching")).toBeOnTheScreen();
   });
 });
 

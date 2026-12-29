@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { errorReason, isNotFound, type video } from "@tokuly/api";
 import { partyHref, partyRoomKey, videoQueries } from "@tokuly/core/video";
 import { Play, Users } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Chip } from "#/components/ui/card";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -14,10 +14,12 @@ import { type Invitation, InviteCard } from "#/features/invites";
 import { errorMessage } from "#/lib/errors";
 import { useJoinAsked } from "#/lib/join-asked";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { partyClient, videoKeys } from "../api";
 import { Thumbnail } from "../video-card";
 import { MemberAvatar } from "./chat";
 import { PartyRoomView } from "./party-room";
+import { rememberIn, wasIn } from "./was-in";
 
 /** What an invite link shows before joining: the video, who hosts, how many are in. */
 export function usePartyPreview(code: string) {
@@ -50,14 +52,14 @@ export function usePartyInvitation() {
   });
 }
 
-/** A party that is over. */
-export function PartyEnded({ videoId }: { videoId?: string }) {
+/** A party that is over: to whoever was in it, and to whoever only holds its link. */
+export function PartyEnded({ videoId, wasIn }: { videoId?: string; wasIn: boolean }) {
   const { t } = useTranslation("video");
   return (
     <EmptyState
       emoji="👋"
       title={t("party.ended.title")}
-      body={t("party.ended.generic")}
+      body={t(wasIn ? "party.ended.generic" : "party.ended.byLink")}
       action={
         videoId && (
           <Link
@@ -83,6 +85,7 @@ export function PartyEnded({ videoId }: { videoId?: string }) {
 export function PartyScreen({ code }: { code: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const myId = useMe()?.user?.id;
   const [session, setSession] = useState<video.PartySession | undefined>(() =>
     queryClient.getQueryData<video.PartySession>(videoKeys.party(code)),
   );
@@ -120,6 +123,10 @@ export function PartyScreen({ code }: { code: string }) {
   });
 
   const current = session ?? existing.data ?? undefined;
+  const seated = current?.self !== undefined;
+  useEffect(() => {
+    if (seated) rememberIn(code, myId);
+  }, [seated, code, myId]);
   useJoinAsked(partyId, open && !existing.isPending && !current, () => join.mutate());
   if (current?.party && current.self) {
     return (
@@ -156,7 +163,7 @@ export function PartyScreen({ code }: { code: string }) {
     return (
       <div className="relative grid h-full place-items-center">
         <FloatingBack />
-        <PartyEnded videoId={preview.data.ended.video?.shortId} />
+        <PartyEnded videoId={preview.data.ended.video?.shortId} wasIn={wasIn(code, myId)} />
       </div>
     );
   return (

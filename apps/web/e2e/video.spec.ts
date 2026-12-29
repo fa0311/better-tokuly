@@ -1230,8 +1230,43 @@ test("the link of a watch party that is over says so and leads to its video", as
   for (const visitor of [page, guestPage]) {
     await visitor.goto(`/join/party/${session.party.code}`);
     await expect(visitor.getByText("パーティーは終了したよ")).toBeVisible();
+    // To somebody who was never in it.
+    await expect(visitor.getByText("このリンクからはもう参加できないよ。")).toBeVisible();
     await visitor.getByRole("link", { name: "動画のページへ" }).click();
     await expect(visitor).toHaveURL(new RegExp(`/watch/${video.shortId}`));
+  }
+});
+
+test("the page of a watch party that is over thanks whoever was in it", async ({
+  page,
+  me,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const { video } = await makeCreator(request, `おわりの動画 ${suffix()}`);
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const parties = "tokuly.video.v1.WatchPartyService";
+  const { session } = await rpc<{ session: { party: { id: string; code: string } } }>(
+    request,
+    `${parties}/CreateParty`,
+    { videoId: video.id, allowGuests: true },
+    friend,
+  );
+  const guestPage = await secondBrowser(browser, page, baseURL);
+  await guestPage.goto(`/join/party/${session.party.code}`);
+  await guestPage.getByLabel("なまえ").fill("ゲスト");
+  await guestPage.getByRole("button", { name: "ゲストで参加する" }).click();
+  await page.goto(`/party/${session.party.code}`);
+  await page.getByRole("button", { name: "参加する！" }).click();
+  for (const visitor of [page, guestPage])
+    await expect(visitor.getByTestId("party-room")).toBeVisible();
+  await rpc(request, `${parties}/EndParty`, { partyId: session.party.id }, friend);
+  for (const visitor of [page, guestPage]) {
+    await visitor.goto(`/join/party/${session.party.code}`);
+    await expect(visitor.getByText("一緒に見てくれてありがとう！")).toBeVisible();
+    await expect(visitor.getByRole("link", { name: "動画のページへ" })).toBeVisible();
   }
 });
 

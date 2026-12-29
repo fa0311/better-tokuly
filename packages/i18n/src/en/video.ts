@@ -349,6 +349,7 @@ export default {
     ended: {
       title: "The party is over",
       generic: "Thanks for watching together!",
+      byLink: "You can't join it with this link anymore.",
       byHost: "The host ended the party.",
       empty: "It ended because everyone left.",
       expired: "It ended because it ran for too long.",

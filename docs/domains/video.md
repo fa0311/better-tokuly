@@ -90,6 +90,8 @@ that `live` and `shorts` build on.
   narrows, when the host is gone, or after its lifetime. Its link then says that
   it is over and names the video to whoever may watch it, and nothing else of
   the party (`PreviewParty`, `ended`), until the party is deleted a day later.
+  The page thanks whoever was in it, as far as the client itself knows (`party/was-in.ts`), and tells
+  anybody else only that it is over.
 - Creator analytics describe an audience only above a minimum number of
   distinct viewers, so reports cannot be compared to expose one person.
 - Locked accounts and audiences follow [Audiences](#audiences) below.
