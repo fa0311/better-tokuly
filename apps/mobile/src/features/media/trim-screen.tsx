@@ -7,6 +7,7 @@ import { Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { DragArea } from "#/components/drag-area";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { DarkStage } from "#/components/stage";
 import { FormError } from "#/components/text-field";
@@ -133,26 +134,28 @@ export function TrimScreen({
               length: clock(length),
             })}
           </Text>
-          <View
-            testID="trim-track"
-            className="h-14 justify-center rounded-xl bg-white/15"
-            onLayout={(event) => setTrack(event.nativeEvent.layout.width)}
-          >
-            <GestureDetector gesture={pan}>
-              <View
-                testID="trim-window"
-                accessibilityRole="adjustable"
-                accessibilityLabel={t("media.trimWindow")}
-                accessibilityValue={{ text: `${clock(start)} – ${clock(start + length)}` }}
-                accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-                onAccessibilityAction={(event) =>
-                  nudge(event.nativeEvent.actionName === "increment" ? 1 : -1)
-                }
-                className="absolute h-14 rounded-xl border-4 border-sun bg-sun/25"
-                style={{ left: track * (start / duration), width: windowWidth }}
-              />
-            </GestureDetector>
-          </View>
+          <DragArea>
+            <View
+              testID="trim-track"
+              className="h-14 justify-center rounded-xl bg-white/15"
+              onLayout={(event) => setTrack(event.nativeEvent.layout.width)}
+            >
+              <GestureDetector gesture={pan}>
+                <View
+                  testID="trim-window"
+                  accessibilityRole="adjustable"
+                  accessibilityLabel={t("media.trimWindow")}
+                  accessibilityValue={{ text: `${clock(start)} – ${clock(start + length)}` }}
+                  accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+                  onAccessibilityAction={(event) =>
+                    nudge(event.nativeEvent.actionName === "increment" ? 1 : -1)
+                  }
+                  className="absolute h-14 rounded-xl border-4 border-sun bg-sun/25"
+                  style={{ left: track * (start / duration), width: windowWidth }}
+                />
+              </GestureDetector>
+            </View>
+          </DragArea>
           <FormError>{failed ? t("media.trimFailed") : undefined}</FormError>
           <View className="flex-row justify-end gap-3">
             <Button variant="ghost" disabled={busy} onPress={onCancel}>
