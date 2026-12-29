@@ -64,7 +64,7 @@ export function GroupRooms({
         <NotRead compact query={room} namespace="spaces" />
       ) : (
         room.data && (
-          <Card className={`gap-3 ${open ? "bg-lime" : ""}`} testID="hangout-room">
+          <Card tone={open ? "lime" : "surface"} className="gap-3 p-4" testID="hangout-room">
             <View>
               <Text className="text-sm font-black opacity-70" style={ink}>
                 {t("together.kinds.hangout")}・{t(open ? "hangout.open" : "hangout.closed")}

@@ -1,6 +1,5 @@
 import { View } from "react-native";
 import { TabBar } from "#/components/tab-bar";
-import { CreateHost } from "#/features/create/create-sheet";
 import { PageStack } from "#/features/navigation/page-stack";
 
 /**
@@ -14,7 +13,6 @@ export default function PagesLayout() {
     <View style={{ flex: 1 }}>
       <PageStack first="(tabs)" covering={false} />
       <TabBar />
-      <CreateHost />
     </View>
   );
 }

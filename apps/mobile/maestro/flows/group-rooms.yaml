@@ -20,7 +20,7 @@ env:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: spaces }
 - tapOn: { id: "spaces-tab-hangouts" }
-- tapOn: { id: "spaces-create" }
+- tapOn: { id: "hangouts-create" }
 - extendedWaitUntil:
     visible: { id: "group-name" }
     timeout: 10000
@@ -129,6 +129,31 @@ env:
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: group-rooms-11-study-room
+
+# The party itself, where the server has a video to watch.
+- openLink: "tokuly://chat/${output.group}/info"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "group-starts-party" }
+    timeout: 15000
+- tapOn: { id: "group-starts-party" }
+- extendedWaitUntil:
+    visible: { id: "start-from-group" }
+    timeout: 10000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      visible: { id: "pick-video" }
+    commands:
+      - tapOn: { id: "pick-video", index: 0 }
+      - scrollUntilVisible:
+          element: { id: "party-start" }
+      - tapOn: { id: "party-start" }
+      - extendedWaitUntil:
+          visible: { id: "party-room" }
+          timeout: 20000
+      - waitForAnimationToEnd
+      - takeScreenshot: group-rooms-13-party-room
 
 # Closing it says that the messages go too.
 - openLink: "tokuly://chat/${output.group}/info"

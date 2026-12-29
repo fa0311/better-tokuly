@@ -34,7 +34,7 @@ export function GroupInvitation({ invitation }: { invitation: chat.GroupInvitati
   };
   return (
     <Page testID="group-invitation">
-      <Card className="items-center gap-3">
+      <Card className="items-center gap-3 p-4">
         {icon?.url ? (
           <Image
             source={icon.url}
