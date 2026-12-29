@@ -1,4 +1,4 @@
-import { DRAFTS_MAX, staysInMemory, writtenBefore } from "@tokuly/core/drafts";
+import { DRAFTS_MAX, draftKey, staysInMemory, writtenBefore } from "@tokuly/core/drafts";
 import { readStorage, recordOf } from "@tokuly/core/stored";
 import * as v from "valibot";
 
@@ -8,7 +8,7 @@ import * as v from "valibot";
  * live in this browser's storage and nowhere else. They belong to the account that typed them: the
  * storage key names it, and signing out removes them. `useDraft` is what a field uses.
  */
-interface Draft {
+export interface Draft {
   text: string;
   /** What was set beside the words (a note's audience): whoever keeps it reads it. */
   set?: unknown;
@@ -28,12 +28,11 @@ const storageKey = (userId: string) => `tokuly.drafts.${userId}`;
 const inMemory = new Map<string, string>();
 const memoryKey = (userId: string, key: string) => `${userId} ${key}`;
 
-function readAll(userId: string): Record<string, Draft> {
-  takeOver(userId);
+export function readAll(userId: string): Record<string, Draft> {
   return readStorage(() => window.localStorage, storageKey(userId), recordOf(DraftSchema)) ?? {};
 }
 
-function writeAll(userId: string, drafts: Record<string, Draft>): void {
+export function writeAll(userId: string, drafts: Record<string, Draft>): void {
   const newestFirst = Object.entries(drafts).sort(([, a], [, b]) => b.savedAt - a.savedAt);
   try {
     if (newestFirst.length === 0) window.localStorage.removeItem(storageKey(userId));
@@ -51,7 +50,7 @@ function writeAll(userId: string, drafts: Record<string, Draft>): void {
 export function loadDraft(userId: string | undefined, key: string): string {
   if (!userId) return "";
   if (staysInMemory(key)) {
-    // Which talks are secret is known only as one is opened: that is when its old words leave the storage.
+    // `./drafts-before` found no sign of a secret talk here, and this is one: its old words leave now.
     const { [writtenBefore(key)]: old, ...others } = readAll(userId);
     if (old) {
       writeAll(userId, others);
@@ -59,8 +58,22 @@ export function loadDraft(userId: string | undefined, key: string): string {
     }
     return inMemory.get(memoryKey(userId, key)) ?? "";
   }
-  return readAll(userId)[key]?.text ?? "";
+  const kept = readAll(userId)[key]?.text;
+  if (kept !== undefined) return kept;
+  const held = memoryKey(userId, draftKey.talk(key, true));
+  const undecided = inMemory.get(held);
+  if (undecided === undefined) return "";
+  inMemory.delete(held);
+  saveDraft(userId, key, undecided);
+  return undecided;
 }
+
+/**
+ * Holds what may be a secret talk's words (`./drafts-before`) as such a talk's are, until the talk is opened:
+ * whoever opens it knows its kind, and an ordinary one's are stored again.
+ */
+export const holdUndecided = (userId: string, conversationId: string, text: string) =>
+  inMemory.set(memoryKey(userId, draftKey.talk(conversationId, true)), text);
 
 /** What was set beside the words kept under `key`. */
 export const loadDraftSet = (userId: string, key: string): unknown => readAll(userId)[key]?.set;
@@ -88,36 +101,3 @@ export function saveDraft(
 
 /** Forgets the drafts in memory: the account left. Its stored ones go with the rest of its storage. */
 export const forgetDraftsInMemory = () => inMemory.clear();
-
-/** Where drafts were before they had one place: a talk's, one entry each, and the notes', in one entry. */
-const TALKS_BEFORE = "tokuly.chat.draft.";
-const NOTES_BEFORE = "tokuly.notes.drafts.";
-const takenOver = new Set<string>();
-
-/** Puts what an earlier version kept of the account with the rest, once. */
-function takeOver(userId: string): void {
-  if (takenOver.has(userId)) return;
-  takenOver.add(userId);
-  try {
-    const { localStorage } = window;
-    const talks = `${TALKS_BEFORE}${userId}.`;
-    const notes = `${NOTES_BEFORE}${userId}`;
-    const found: Record<string, Draft> = {};
-    const old = Array.from({ length: localStorage.length }, (_, at) => localStorage.key(at)).filter(
-      (name) => name?.startsWith(talks) === true,
-    ) as string[];
-    for (const name of old)
-      found[name.slice(talks.length)] = { text: localStorage.getItem(name) ?? "", savedAt: 0 };
-    for (const [key, { text, savedAt, ...set }] of Object.entries(
-      readStorage(() => localStorage, notes, recordOf(NoteBefore)) ?? {},
-    ))
-      found[`note:${key}`] = { text, savedAt, set };
-    if (Object.keys(found).length > 0) writeAll(userId, { ...found, ...readAll(userId) });
-    for (const name of old) localStorage.removeItem(name);
-    localStorage.removeItem(notes);
-  } catch {
-    // Storage is blocked: there is nothing to take over.
-  }
-}
-
-const NoteBefore = v.looseObject({ text: v.string(), savedAt: v.fallback(v.number(), 0) });

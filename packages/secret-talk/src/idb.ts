@@ -79,6 +79,26 @@ export class IdbStore implements DeviceStore {
   }
 }
 
+/**
+ * Whether an account has a database here, which its first secret talk opened in this browser made; none
+ * is made by asking. Rejects where the browser does not say.
+ */
+export function hasSecretDatabase(userId: string): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(`${PREFIX}${userId}`);
+    let missing = false;
+    req.onupgradeneeded = () => {
+      missing = true;
+      req.transaction?.abort();
+    };
+    req.onsuccess = () => {
+      req.result.close();
+      resolve(true);
+    };
+    req.onerror = () => (missing ? resolve(false) : reject(req.error));
+  });
+}
+
 /** Deletes every account's secret-talk database on this browser. */
 export async function deleteSecretDatabases(): Promise<void> {
   if (typeof indexedDB === "undefined") return;
