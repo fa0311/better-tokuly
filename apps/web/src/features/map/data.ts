@@ -5,13 +5,16 @@ import {
   activeTripsQuery,
   gatheringsQuery,
   geoEventTold,
+  ghostSettingsQuery,
   liveSharesQuery,
   type MapWords,
   mapFriendsQuery,
   mapKeys,
+  mapViewsQuery,
   nextGhostEnd,
   placeAlertsQuery,
   positionsQuery,
+  rereadAtGhostEnd,
   socialEffect,
 } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
@@ -90,12 +93,7 @@ export function useFriendName() {
 }
 
 export const useGhostSettings = (enabled = true) =>
-  useQuery({
-    enabled,
-    queryKey: mapKeys.ghost,
-    queryFn: () => locationClient().getGhostSettings({}),
-    staleTime: 60_000,
-  });
+  useQuery({ ...ghostSettingsQuery(locationClient), enabled });
 
 export const useGatherings = () => useQuery(gatheringsQuery(locationClient));
 
@@ -107,12 +105,7 @@ export const usePlaceAlerts = () => useQuery(placeAlertsQuery(safetyClient));
 
 export const useLiveShares = () => useQuery(liveSharesQuery(locationClient));
 
-export const useMapViews = () =>
-  useQuery({
-    queryKey: mapKeys.mapViews,
-    queryFn: () => interactionClient().getMapViews({}),
-    staleTime: 60_000,
-  });
+export const useMapViews = () => useQuery(mapViewsQuery(interactionClient));
 
 /**
  * What the map itself draws from: friends, where they are, how they see me, who needs help, who is together, who is on
@@ -194,12 +187,5 @@ export function useGhostExpiryRefetch(): void {
   const queryClient = useQueryClient();
   const { data } = useGhostSettings();
   const next = nextGhostEnd(data, serverNow());
-  useEffect(() => {
-    if (!next) return;
-    const timer = setTimeout(
-      () => void queryClient.invalidateQueries({ queryKey: mapKeys.ghost }),
-      Math.min(Math.max(0, next - serverNow()) + 500, 2 ** 31 - 1),
-    );
-    return () => clearTimeout(timer);
-  }, [next, queryClient]);
+  useEffect(() => rereadAtGhostEnd(queryClient, next, serverNow), [next, queryClient]);
 }

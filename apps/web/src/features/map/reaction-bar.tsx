@@ -1,4 +1,5 @@
 import { social } from "@tokuly/api";
+import { QUICK_REACTIONS } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { Smile, Sticker } from "lucide-react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
@@ -11,12 +12,6 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { interactionClient } from "./data";
 import { emitEffect } from "./effects";
-
-const QUICK = [
-  { key: "hearts", kind: social.MapReactionKind.HEARTS, glyph: "❤️" },
-  { key: "eyes", kind: social.MapReactionKind.EYES, glyph: "👀" },
-  { key: "drinks", kind: social.MapReactionKind.DRINKS, glyph: "🍻" },
-] as const;
 
 /** Holding a reaction charges it: one more level every this many milliseconds, up to 5. */
 const CHARGE_STEP_MS = 350;
@@ -60,7 +55,7 @@ export function ReactionBar({ userIds }: { userIds: string[] }) {
     clearInterval(held.timer);
     hold.current = null;
     setCharge(null);
-    const quick = QUICK.find((entry) => entry.key === held.key);
+    const quick = QUICK_REACTIONS.find((entry) => entry.key === held.key);
     if (fire && quick)
       void send(
         { kind: quick.kind },
@@ -87,7 +82,7 @@ export function ReactionBar({ userIds }: { userIds: string[] }) {
   return (
     <div>
       <div className="flex items-center justify-between gap-1">
-        {QUICK.map((quick) => {
+        {QUICK_REACTIONS.map((quick) => {
           const level = charge?.key === quick.key ? charge.level : 0;
           return (
             <button

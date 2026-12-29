@@ -1,5 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { fogLine, fogNote, footprintQueries, regionSpot, topRegion } from "@tokuly/core/footprints";
+import {
+  FOG_COLOURS,
+  fogLine,
+  fogNote,
+  footprintQueries,
+  regionSpot,
+  topRegion,
+} from "@tokuly/core/footprints";
 import { cellPolygons, fogShapes } from "@tokuly/core/footprints/hexes";
 import { personQuery } from "@tokuly/core/profile";
 import { useEffect, useMemo, useRef } from "react";
@@ -17,16 +24,6 @@ import { useIsDark, useMap } from "../map-view";
 import { useMapValue } from "../pins";
 import { FootprintsBar } from "./bar";
 import { useViewAtRest } from "./view";
-
-/**
- * Colours of the fog on the map canvas. The map draws with its own style
- * language, which cannot read the app's CSS tokens, so they are repeated
- * here: ink for the fog, lime for the edge of what has been uncovered.
- */
-const FOG = {
-  light: { fog: "#3a2f6b", fogOpacity: 0.5, edge: "#7c5cff", fresh: "#c6f24e" },
-  dark: { fog: "#05040a", fogOpacity: 0.62, edge: "#c6f24e", fresh: "#c6f24e" },
-} as const;
 
 /**
  * The fog over everything not yet visited, lifted where `userId` (empty = me) has been; of one's own
@@ -49,7 +46,7 @@ export function FogLayer({ userId }: { userId: string }) {
   useFlyToTop(userId ? stats.data?.regions : undefined);
   const here = useRegionHere(!userId);
 
-  const palette = dark ? FOG.dark : FOG.light;
+  const palette = FOG_COLOURS[dark ? "dark" : "light"];
   const { data, error } = cells;
   const fresh = recap.data?.newCells;
   const shapes = useMemo(() => fogShapes(data?.cells ?? []), [data]);

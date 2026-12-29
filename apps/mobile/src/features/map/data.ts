@@ -7,14 +7,17 @@ import {
   friendsTold,
   gatheringsQuery,
   geoEventTold,
+  ghostSettingsQuery,
   keepPositions,
   liveSharesQuery,
   type MapWords,
   mapFriendsQuery,
   mapKeys,
+  mapViewsQuery,
   nextGhostEnd,
   placeAlertsQuery,
   positionsQuery,
+  rereadAtGhostEnd,
 } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
@@ -103,12 +106,7 @@ export function useFriendName() {
 }
 
 export const useGhostSettings = (enabled = true) =>
-  useQuery({
-    queryKey: mapKeys.ghost,
-    queryFn: () => locationClient().getGhostSettings({}),
-    enabled,
-    staleTime: 60_000,
-  });
+  useQuery({ ...ghostSettingsQuery(locationClient), enabled });
 
 /** The running SOS the account may see: its own and its friends'. */
 export const useActiveSos = () => useQuery(activeSosQuery(safetyClient));
@@ -124,12 +122,7 @@ export const usePlaceAlerts = () => useQuery(placeAlertsQuery(safetyClient));
 export const useLiveShares = () => useQuery(liveSharesQuery(locationClient));
 
 /** Who looked at the account's pin in the last day. */
-export const useMapViews = () =>
-  useQuery({
-    queryKey: mapKeys.mapViews,
-    queryFn: () => interactionClient().getMapViews({}),
-    staleTime: 60_000,
-  });
+export const useMapViews = () => useQuery(mapViewsQuery(interactionClient));
 
 /**
  * Asks for the ghost settings again the moment a timed rule ends (by the server's clock), so that
@@ -139,14 +132,7 @@ function useGhostExpiryRefetch(): void {
   const queryClient = useQueryClient();
   const { data } = useGhostSettings();
   const next = nextGhostEnd(data, serverNow());
-  useEffect(() => {
-    if (!next) return;
-    const timer = setTimeout(
-      () => void queryClient.invalidateQueries({ queryKey: mapKeys.ghost }),
-      Math.min(Math.max(0, next - serverNow()) + 500, 2 ** 31 - 1),
-    );
-    return () => clearTimeout(timer);
-  }, [next, queryClient]);
+  useEffect(() => rereadAtGhostEnd(queryClient, next, serverNow), [next, queryClient]);
 }
 
 /**

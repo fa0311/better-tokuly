@@ -4,6 +4,7 @@ import {
   type LayerState,
   NO_HAPPENINGS,
   tellOpened,
+  withOpened,
 } from "@tokuly/core/happenings";
 import type { Echo } from "@tokuly/core/happenings/echo";
 import { useState } from "react";
@@ -103,10 +104,7 @@ export function markOpened(ids: readonly string[]): void {
 
 /** These were opened, on whichever device. */
 export function wereOpened(ids: readonly string[]): void {
-  useHappenings.setState(({ opened, unseen }) => ({
-    opened: new Set([...opened, ...ids]),
-    unseen: new Set([...unseen].filter((id) => !ids.includes(id))),
-  }));
+  useHappenings.setState((marks) => withOpened(marks, ids));
 }
 
 /** It has had its moment and settles. */

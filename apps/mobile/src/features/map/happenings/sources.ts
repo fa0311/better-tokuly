@@ -1,26 +1,18 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { feed, plans, social } from "@tokuly/api";
-import { friendKeys, friendQueries } from "@tokuly/core/friends";
+import { friendQueries } from "@tokuly/core/friends";
 import {
   type Area,
-  applyFeedEvent,
-  callHappenings,
-  dropSubject,
-  HAPPENING_KEYS,
+  allAnswered,
   type Happening,
   happeningQueries,
-  listedHappenings,
-  merged,
-  musicHappenings,
-  openRooms,
-  planHappenings,
-  roomHappenings,
-  withNewest,
+  happeningsOf,
+  hearHappenings,
+  type MapReads,
+  pullHappenings,
+  roomsOf,
 } from "@tokuly/core/happenings";
-import { liveKeys } from "@tokuly/core/live";
 import { planQueries } from "@tokuly/core/plans";
-import { reread, rereadOnWelcome } from "@tokuly/core/query";
-import { spacesKeys } from "@tokuly/core/spaces";
 import { useEffect, useMemo } from "react";
 import { useNewest } from "#/components/identity";
 import { useActiveCallId } from "#/features/chat/calls/session";
@@ -34,11 +26,6 @@ import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { wereOpened } from "./store";
-
-/** What nobody announces: a stream ended, a friend left the room or plays a song. */
-const PULLED_KEYS = [liveKeys.friends, spacesKeys.together, friendKeys.playing];
-/** It is asked for this often while the map is on screen. */
-const ASK_EVERY_MS = 60_000;
 
 const happeningClient = () => api().service(feed.HappeningService);
 const friendClient = () => api().service(social.FriendService);
@@ -77,62 +64,38 @@ export function useHappeningSources(
   const inRooms = useFriendsInRooms();
   const listening = useQuery(friendQueries.playing(friendClient));
 
-  useEffect(() => {
-    const client = realtime();
-    const keys = [...HAPPENING_KEYS, liveKeys.friends];
-    const offWelcome = rereadOnWelcome(queryClient, client, keys);
-    const offForeground = client.onForeground(() => void reread(queryClient, keys));
-    const offFrame = client.onFrame(({ topic, body }) => {
-      if (topic) return;
-      if (body.case === "feed") {
-        const { event } = body.value;
-        applyFeedEvent(queryClient, i18n.language, body.value);
-        if (event.case === "opened") wereOpened(event.value.things);
-        // A stream shows while it is on air, and that is for the friends' streams to say.
-        if (event.case === "happened" && event.value.ja?.activity?.kind === "live.started")
-          void reread(queryClient, [liveKeys.friends]);
-      } else if (body.case === "notes" && body.value.event.case === "storyDeleted")
-        dropSubject(queryClient, body.value.event.value.storyId);
-    });
-    client.start();
-    return () => {
-      offWelcome();
-      offForeground();
-      offFrame();
-    };
-  }, [queryClient]);
+  useEffect(
+    () =>
+      hearHappenings(queryClient, realtime(), {
+        language: () => i18n.language,
+        opened: wereOpened,
+      }),
+    [queryClient],
+  );
 
   // A stream that ended is no longer among the friends' streams, and who left a room not among
   // those in one; nor does anything say to a map what friends listen to.
-  useEffect(() => {
-    if (!watched) return;
-    const timer = setInterval(() => void reread(queryClient, PULLED_KEYS), ASK_EVERY_MS);
-    return () => clearInterval(timer);
-  }, [queryClient, watched]);
+  useEffect(() => (watched ? pullHappenings(queryClient) : undefined), [queryClient, watched]);
 
-  const answered =
-    [newest, streams, stories, planned].every((query) => query.isFetched) &&
-    // Of other ground than before, what was there stays until it is read.
-    (here.data !== undefined || here.isLoadingError);
+  const answered = allAnswered([newest, streams, stories, planned], here);
 
   return useMemo(() => {
-    const standing = { viewerId, streams: streams.data ?? [], reels: stories.data ?? [] };
-    const venue = venueKind && venueId ? { kind: venueKind, id: venueId } : null;
+    const reads: MapReads = {
+      viewerId,
+      streams: streams.data ?? [],
+      reels: stories.data ?? [],
+      newest: newest.data,
+      here: here.data,
+      call,
+      venue: venueKind && venueId ? { kind: venueKind, id: venueId } : null,
+      inRooms: inRooms.data,
+      listening: listening.data,
+      planned: planned.data?.pages[0]?.plans,
+      zone,
+    };
     return {
-      happenings: answered
-        ? withNewest(
-            merged(
-              callHappenings(call, viewerId),
-              roomHappenings(inRooms.data ?? [], venue),
-              musicHappenings(listening.data ?? []),
-              listedHappenings(newest.data ?? [], standing),
-              listedHappenings(here.data ?? [], standing),
-              planHappenings(planned.data?.pages[0]?.plans ?? [], zone),
-            ),
-            newestCopy,
-          )
-        : undefined,
-      rooms: openRooms(call, inRooms.data ?? [], venue),
+      happenings: answered ? happeningsOf(reads, newestCopy) : undefined,
+      rooms: roomsOf(reads),
     };
   }, [
     newestCopy,

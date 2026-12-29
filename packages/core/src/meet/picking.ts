@@ -45,3 +45,13 @@ export function meetNote(
   if (shown.length < MEET_LEAST) return known ? "nobody" : null;
   return picked.length === 1 ? "one" : "pick";
 }
+
+/** Who is picked once the map becomes "pick who": whoever was before, and `userId` with them. */
+export function pickedWith(
+  picked: readonly string[] | null,
+  pins: Pins,
+  userId?: string,
+): readonly string[] {
+  const now = stillThere(picked ?? [], pins);
+  return userId && !now.includes(userId) ? toggled(now, [userId]) : now;
+}

@@ -1,6 +1,13 @@
 import { GeoJSONSource, Layer } from "@maplibre/maplibre-react-native";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { fogLine, fogNote, footprintQueries, regionSpot, topRegion } from "@tokuly/core/footprints";
+import {
+  FOG_COLOURS,
+  fogLine,
+  fogNote,
+  footprintQueries,
+  regionSpot,
+  topRegion,
+} from "@tokuly/core/footprints";
 import {
   cellPolygons,
   type FootprintView,
@@ -21,12 +28,6 @@ import { useTheme } from "#/lib/theme";
 import { middleOf } from "../happenings";
 import type { ViewAtRest } from "./layer";
 import { useLayerSays } from "./store";
-
-/** Colours of the fog on the map canvas, repeated from the web because the map cannot read the app's theme tokens. */
-const FOG = {
-  light: { fog: "#3a2f6b", fogOpacity: 0.5, edge: "#7c5cff", fresh: "#c6f24e" },
-  dark: { fog: "#05040a", fogOpacity: 0.62, edge: "#c6f24e", fresh: "#c6f24e" },
-} as const;
 
 const NO_CELLS: string[] = [];
 
@@ -90,7 +91,7 @@ export function FogLayer({
     useLayerSays.setState({ note, line, find: null, retry: () => void refetch() });
   }, [note, line, refetch]);
 
-  const palette = dark ? FOG.dark : FOG.light;
+  const palette = FOG_COLOURS[dark ? "dark" : "light"];
   const shapes = useMemo(() => fogShapes(data?.cells ?? NO_CELLS), [data]);
   const fresh = recap.data?.newCells ?? NO_CELLS;
   const lit = useMemo(() => cellPolygons(fresh, data?.resolution), [fresh, data?.resolution]);

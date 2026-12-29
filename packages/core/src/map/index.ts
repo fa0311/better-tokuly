@@ -82,7 +82,9 @@ export {
   ghostForEveryone,
   ghostModeKey,
   ghostRows,
+  ghostSettingsQuery,
   nextGhostEnd,
+  rereadAtGhostEnd,
 } from "./ghost";
 export { distanceBetween, friendsAtAGlance, type Glance } from "./glance";
 export { hereOnMap } from "./here";
@@ -137,7 +139,13 @@ export {
   postedPlaceStartsOff,
   postingFixQuery,
 } from "./posted-place";
-export { RECAP_AFTER_MS, RECAP_APART_MS, reactionRecap } from "./reactions";
+export {
+  mapViewsQuery,
+  QUICK_REACTIONS,
+  RECAP_AFTER_MS,
+  RECAP_APART_MS,
+  reactionRecap,
+} from "./reactions";
 export {
   awaitsAnswer,
   type Delivery,
@@ -206,6 +214,7 @@ export {
 export { travelTime } from "./travel";
 export {
   activeTripsQuery,
+  arrivalClock,
   directionsQuery,
   endTrip,
   isTripTo,
