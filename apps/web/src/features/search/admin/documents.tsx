@@ -10,6 +10,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient, searchClient } from "../api";
@@ -90,31 +91,33 @@ export function Documents() {
             className="divide-y-2 divide-line border-t-2 border-line"
           >
             {hits.map((hit) => (
-              <li
-                key={`${hit.kind}:${hit.id}`}
-                data-testid="document-row"
-                className="flex items-center gap-3 px-4 py-2.5"
-              >
-                <KindTile
-                  kind={hit.kind}
-                  className="size-9 rounded-xl"
-                  iconClassName="size-[18px]"
-                />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold">{hit.title}</p>
-                  <p className="truncate text-xs text-ink-soft">
-                    {kindName(hit.kind)} · <span className="font-mono">{hit.id}</span>
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={<Trash2 className="size-4" />}
-                  onClick={() => setTarget({ kind: hit.kind, id: hit.id, title: hit.title })}
-                  aria-label={t("staff.documents.removeNamed", { title: hit.title })}
+              <li key={`${hit.kind}:${hit.id}`}>
+                <Row
+                  data-testid="document-row"
+                  leading={
+                    <KindTile
+                      kind={hit.kind}
+                      className="size-9 rounded-xl"
+                      iconClassName="size-[18px]"
+                    />
+                  }
+                  title={hit.title}
+                  note={
+                    <>
+                      {kindName(hit.kind)} · <span className="font-mono">{hit.id}</span>
+                    </>
+                  }
                 >
-                  {t("staff.documents.remove")}
-                </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<Trash2 className="size-4" />}
+                    onClick={() => setTarget({ kind: hit.kind, id: hit.id, title: hit.title })}
+                    aria-label={t("staff.documents.removeNamed", { title: hit.title })}
+                  >
+                    {t("staff.documents.remove")}
+                  </Button>
+                </Row>
               </li>
             ))}
           </ul>

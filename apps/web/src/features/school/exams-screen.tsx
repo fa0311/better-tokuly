@@ -25,6 +25,7 @@ import {
 import { ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -35,6 +36,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row, Section } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -44,7 +46,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { examClient, toastError, useAssignment, useAssignments, useExams } from "./api";
 import { AssignmentDialog, AssignmentRow, DueList, useExamCountdown } from "./due";
-import { Block, RowsSkeleton, SchoolPage, SubjectPill } from "./parts";
+import { RowsSkeleton, SchoolPage, SubjectPill } from "./parts";
 import { SubjectSelect } from "./subject-select";
 
 /** Exams and assignments together: what is due, the exam periods, and the way to the assignment list. */
@@ -63,6 +65,7 @@ export function ExamsScreen() {
       actions={<NewButton onClick={() => setCreating(true)}>{t("exams.add")}</NewButton>}
     >
       <Block
+        className="mt-6 first:mt-0"
         title={t("due.title")}
         action={
           <Button
@@ -85,7 +88,7 @@ export function ExamsScreen() {
         </Link>
       </Block>
 
-      <Block title={t("exams.title")}>
+      <Block className="mt-6 first:mt-0" title={t("exams.title")}>
         {notRead(exams) ? (
           <NotRead
             query={exams}
@@ -100,46 +103,46 @@ export function ExamsScreen() {
               const finished = exam.status === school.ExamStatus.FINISHED;
               return (
                 <li key={exam.id}>
-                  <Link
-                    to="/school/exams/$examId"
-                    params={{ examId: exam.id }}
-                    className={cn(
-                      "pressable sticker flex items-center gap-4 rounded-card p-4",
+                  <Row
+                    card
+                    link={{ to: "/school/exams/$examId", params: { examId: exam.id } }}
+                    className={
                       finished
                         ? "bg-surface-2"
                         : exam.status === school.ExamStatus.ONGOING
-                          ? "bg-sun text-[#17122b]"
-                          : "bg-surface",
-                    )}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-lg font-black">{exam.name}</span>
-                      <span className="block text-sm font-bold opacity-70">
+                          ? "bg-sun text-[#17122b] hover:bg-sun"
+                          : undefined
+                    }
+                    title={exam.name}
+                    below={
+                      <span className="text-sm font-bold opacity-70">
                         {dayLabel(exam.startDate, i18n.language)}
                         {exam.endDate !== exam.startDate &&
                           ` 〜 ${dayLabel(exam.endDate, i18n.language)}`}
                         {" · "}
                         {t("exams.subjectCount", { count: exam.subjects.length })}
                       </span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      {exam.status === school.ExamStatus.UPCOMING && exam.daysUntilStart > 0 ? (
-                        <>
-                          <span className="block text-xs font-black opacity-70">
-                            {t("exams.until")}
-                          </span>
-                          <span className="block text-3xl font-black leading-none">
-                            {exam.daysUntilStart}
-                            <span className="text-base">
-                              {t("exams.days", { count: exam.daysUntilStart })}
+                    }
+                    trailing={
+                      <span className="shrink-0 text-right">
+                        {exam.status === school.ExamStatus.UPCOMING && exam.daysUntilStart > 0 ? (
+                          <>
+                            <span className="block text-xs font-black opacity-70">
+                              {t("exams.until")}
                             </span>
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-sm font-black">{countdown(exam)}</span>
-                      )}
-                    </span>
-                  </Link>
+                            <span className="block text-3xl font-black leading-none">
+                              {exam.daysUntilStart}
+                              <span className="text-base">
+                                {t("exams.days", { count: exam.daysUntilStart })}
+                              </span>
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-sm font-black">{countdown(exam)}</span>
+                        )}
+                      </span>
+                    }
+                  />
                 </li>
               );
             })}
@@ -354,6 +357,7 @@ export function ExamScreen({ examId }: { examId: string }) {
       </div>
 
       <Block
+        className="mt-6 first:mt-0"
         title={t("exams.subjects")}
         action={
           <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setSubject("new")}>
@@ -758,11 +762,13 @@ export function AssignmentsScreen({
           <EmptyState emoji="🌱" title={t("assignments.emptyDone")} />
         )
       ) : (
-        <ul className="flex flex-col gap-1.5">
-          {list.map((assignment) => (
-            <AssignmentRow key={assignment.id} assignment={assignment} onOpen={setOpened} />
-          ))}
-        </ul>
+        <Section>
+          <ul className="divide-y-2 divide-line">
+            {list.map((assignment) => (
+              <AssignmentRow key={assignment.id} assignment={assignment} onOpen={setOpened} />
+            ))}
+          </ul>
+        </Section>
       )}
       <LoadMore query={assignments.paging} />
       {opened && (

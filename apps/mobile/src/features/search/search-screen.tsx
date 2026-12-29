@@ -16,13 +16,15 @@ import {
   type Sort,
 } from "@tokuly/core/search";
 import { type Href, router } from "expo-router";
-import { Clock, Globe, Search, TrendingUp, X } from "lucide-react-native";
+import { Clock, Globe, Search, TrendingUp } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { confirm } from "#/components/confirm";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { Row } from "#/components/row";
 import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { NAV_ICONS, TINT_CLASS } from "#/features/navigation/nav-icon";
@@ -40,6 +42,7 @@ import { Explore } from "./explore";
 import { Filters, type Narrowed } from "./filters";
 import { HitRow } from "./hit-row";
 import { type InAppEntry, useInApp } from "./in-app";
+import { LINE_HEIGHT, Line } from "./line";
 import { NoResults } from "./no-results";
 import { openHit } from "./open";
 
@@ -116,85 +119,33 @@ export function SearchScreen({ start }: { start: SearchStart }) {
   );
 }
 
-/** A tappable line of a suggestion list. */
-function Line({
-  icon,
-  label,
-  under,
-  detail,
-  onPress,
-  onForget,
-  testID,
-}: {
-  icon: ReactNode;
-  label: string;
-  /** What it belongs to or where it is, under the label. */
-  under?: string;
-  detail?: string;
-  onPress(): void;
-  onForget?(): void;
-  testID: string;
-}) {
-  const { t } = useTranslation("search");
-  const { colors } = useTheme();
+/** The heading of a part of the list, whose rows run to the screen's edges. */
+function ListHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      onPress={onPress}
-      className="min-h-14 flex-row items-center gap-3 border-b border-line bg-surface px-4 py-1 active:bg-surface-2"
-    >
-      {icon}
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="text-base font-bold text-ink">
-          {label}
-        </Text>
-        {under ? (
-          <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
-            {under}
-          </Text>
-        ) : null}
-      </View>
-      {detail ? <Text className="text-xs font-bold text-ink-soft">{detail}</Text> : null}
-      {onForget ? (
-        <Pressable
-          testID={`${testID}-forget`}
-          accessibilityRole="button"
-          accessibilityLabel={t("recent.forget", { query: label })}
-          hitSlop={8}
-          onPress={onForget}
-        >
-          <X size={16} color={colors["ink-faint"]} />
-        </Pressable>
-      ) : null}
-    </Pressable>
-  );
-}
-
-function Heading({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <View className="flex-row items-center justify-between gap-2 px-4 pt-4 pb-1">
-      <Text className="text-xs font-black text-ink-soft">{title}</Text>
-      {children}
+    <View className="px-4 pt-4 pb-1">
+      <Heading level={4} action={children}>
+        {title}
+      </Heading>
     </View>
   );
 }
 
 /** An area or a setting: its icon in its colour, its name and what it belongs to. */
-function InAppLine({ entry }: { entry: InAppEntry }) {
+function InAppLine({ entry, line }: { entry: InAppEntry; line?: boolean }) {
   const { t } = useTranslation();
   const Icon = NAV_ICONS[entry.icon];
   const under = entry.within ?? entry.hint;
+  const Shown = line ? Line : Row;
   return (
-    <Line
+    <Shown
       testID={`search-app-${entry.id}`}
-      icon={
+      leading={
         <View className={`size-9 items-center justify-center rounded-xl ${TINT_CLASS[entry.tint]}`}>
           <Icon size={18} color={INK_ON_BRIGHT} />
         </View>
       }
-      label={t(entry.label)}
-      under={under && t(under)}
+      title={t(entry.label)}
+      note={under && t(under)}
       onPress={entry.open}
     />
   );
@@ -214,21 +165,21 @@ function SuggestionLine({
   const { colors } = useTheme();
   if (item.type === "hit")
     return <HitRow line hit={item.hit} onPress={() => openHit(item.hit, onSearch)} />;
-  if (item.type === "app") return <InAppLine entry={item.entry} />;
+  if (item.type === "app") return <InAppLine line entry={item.entry} />;
   if (item.type === "place") {
     const { place, address } = item.found;
     return (
       <Line
         testID={`search-place-${place.id}`}
-        icon={
+        leading={
           <View
             className={`size-9 items-center justify-center rounded-xl ${labelMeta(place.label).tint}`}
           >
             <Text className="text-lg">{placeEmoji(place)}</Text>
           </View>
         }
-        label={place.name}
-        under={address || t("kinds.places")}
+        title={place.name}
+        note={address || t("kinds.places")}
         onPress={() => router.push(wherePath({ placeId: place.id }) as Href)}
       />
     );
@@ -237,8 +188,8 @@ function SuggestionLine({
     return (
       <Line
         testID="search-submit"
-        icon={<Search size={18} color={colors.brand} />}
-        label={t("suggest.searchFor", { query: item.query })}
+        leading={<Search size={18} color={colors.brand} />}
+        title={t("suggest.searchFor", { query: item.query })}
         onPress={() => onSearch(item.query)}
       />
     );
@@ -246,7 +197,7 @@ function SuggestionLine({
   return (
     <Line
       testID={`search-${item.id}`}
-      icon={
+      leading={
         item.source === "trending" ? (
           <TrendingUp size={18} color={colors.pink} />
         ) : item.source === "recent" ? (
@@ -255,9 +206,12 @@ function SuggestionLine({
           <Search size={18} color={colors["ink-faint"]} />
         )
       }
-      label={item.query}
-      detail={item.rank ? `${item.rank}` : undefined}
+      title={item.query}
+      trailing={
+        item.rank ? <Text className="text-xs font-bold text-ink-soft">{item.rank}</Text> : undefined
+      }
       onPress={() => onSearch(item.query)}
+      forgets={item.query}
       onForget={recentId ? () => onForget(recentId) : undefined}
     />
   );
@@ -290,7 +244,9 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
   };
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="pb-12">
-      <Heading title={paused ? `${t("recent.title")} · ${t("recent.paused")}` : t("recent.title")}>
+      <ListHeading
+        title={paused ? `${t("recent.title")} · ${t("recent.paused")}` : t("recent.title")}
+      >
         <View className="flex-row gap-3">
           {/* Until the history is known, so is not whether it is paused. */}
           {recent.data && (
@@ -316,7 +272,7 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
             </Pressable>
           )}
         </View>
-      </Heading>
+      </ListHeading>
       {notRead(recent) ? (
         <NotRead query={recent} loading={<Spinner />} />
       ) : recents.length ? (
@@ -328,7 +284,7 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
           {paused ? t("recent.emptyPaused") : t("recent.empty")}
         </Text>
       )}
-      <Heading title={t("trending.title")} />
+      <ListHeading title={t("trending.title")} />
       {notRead(trending) ? (
         <NotRead query={trending} loading={<Spinner />} />
       ) : trends.length ? (
@@ -342,9 +298,6 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
     </ScrollView>
   );
 }
-
-/** The height of a line while typing, and of the room a section keeps for one that is not there. */
-const LINE_HEIGHT = 56;
 
 /**
  * While typing: areas and settings, people, places, communities, posts and "search for this", each
@@ -369,7 +322,7 @@ function Typeahead({
     >
       {useTypeahead(text, near).map(({ id, items, room = 0, pending }) => (
         <View key={id} testID={`search-section-${id}`}>
-          <Heading title={t(`sections.${id}`)} />
+          <ListHeading title={t(`sections.${id}`)} />
           <View style={{ height: room * LINE_HEIGHT }}>
             {items.map((item) => (
               <View key={item.id} style={{ height: LINE_HEIGHT }}>
@@ -403,10 +356,10 @@ function RemoteAddressLine({ address }: { address: string }) {
   const { t } = useTranslation("federation");
   const { colors } = useTheme();
   return (
-    <Line
+    <Row
       testID="search-remote-address"
-      icon={<Globe size={18} color={colors.brand} />}
-      label={t("following.openAddress", { address: shownAccount(address) })}
+      leading={<Globe size={18} color={colors.brand} />}
+      title={t("following.openAddress", { address: shownAccount(address) })}
       onPress={() => router.push({ pathname: "/fediverse/[address]", params: { address } })}
     />
   );
@@ -518,7 +471,7 @@ function Results({
             ) : row.type === "app" ? (
               <InAppLine entry={row.entry} />
             ) : (
-              <Heading title={row.title}>
+              <ListHeading title={row.title}>
                 {row.more !== undefined && (
                   <Pressable
                     testID={`search-more-${row.id}`}
@@ -531,7 +484,7 @@ function Results({
                     </Text>
                   </Pressable>
                 )}
-              </Heading>
+              </ListHeading>
             )
           }
           onEndReached={() => {

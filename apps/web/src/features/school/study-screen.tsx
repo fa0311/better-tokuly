@@ -12,19 +12,20 @@ import {
 import { studyStreak } from "@tokuly/core/streak";
 import { Target } from "lucide-react";
 import { useState } from "react";
+import { Block } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { StreakCard } from "#/components/ui/streak-card";
 import { useAccountNow, useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useStreakEnds } from "#/lib/remaining";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, useProgress } from "./api";
-
 import { Heatmap } from "./heatmap";
-import { Block, Figure, SchoolPage, SubjectPill } from "./parts";
+import { Figure, SchoolPage, SubjectPill } from "./parts";
 import { StudyLog } from "./study-log";
 import { Ranking, StudyingFriends } from "./study-social";
 import { TimerCard } from "./timer-card";
@@ -39,18 +40,18 @@ export function StudyScreen() {
           <TimerCard />
           <ProgressCard />
           <StudyStreak />
-          <Block title={t("study.friendsTitle")}>
+          <Block className="mt-6 first:mt-0" title={t("study.friendsTitle")}>
             <StudyingFriends />
           </Block>
-          <Block title={t("ranking.title")}>
+          <Block className="mt-6 first:mt-0" title={t("ranking.title")}>
             <Ranking />
           </Block>
         </div>
         <div className="beside-lg min-w-0">
-          <Block title={t("study.totals")} className="lg:mt-0">
+          <Block title={t("study.totals")} className="mt-6 lg:mt-0">
             <Summary />
           </Block>
-          <Block title={t("heatmap.title")}>
+          <Block className="mt-6 first:mt-0" title={t("heatmap.title")}>
             <Heatmap />
           </Block>
           <StudyLog />
@@ -90,22 +91,11 @@ export function ProgressCard({ className }: { className?: string }) {
       <Figure value={studyTime(data.todaySeconds, i18n.language)} label={t("study.today")} />
       {goalSeconds > 0 ? (
         <div className="mt-3">
-          <div
-            role="progressbar"
-            aria-label={t("study.goal")}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(fraction * 100)}
-            className="h-4 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-          >
-            <div
-              className={cn(
-                "h-full transition-[width] duration-500",
-                data.goalReached ? "bg-lime" : "bg-brand",
-              )}
-              style={{ width: `${fraction * 100}%` }}
-            />
-          </div>
+          <ProgressBar
+            value={fraction}
+            label={t("study.goal")}
+            tone={data.goalReached ? "lime" : "brand"}
+          />
           <p className="mt-1.5 flex items-center gap-1 text-xs font-bold text-ink-soft">
             <Target className="size-3.5" />
             {data.goalReached

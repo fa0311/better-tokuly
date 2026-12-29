@@ -6,7 +6,8 @@ import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { SCHOOL_NAME_MAX, termNameRule } from "@tokuly/core/school/rules";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
+import { Heading } from "#/components/block";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { NotRead, notRead, Section } from "#/components/page";
@@ -85,10 +86,7 @@ function CopyForm({
   const own = terms.data ?? [];
   return (
     <FormScrollView contentContainerClassName="gap-4 px-1 pb-2">
-      <View className="gap-0.5">
-        <Text className="text-xl font-black text-ink">{t("copy.title")}</Text>
-        <Text className="text-sm text-ink-soft">{t("copy.lead", { name: friend })}</Text>
-      </View>
+      <Heading lead={t("copy.lead", { name: friend })}>{t("copy.title")}</Heading>
       {own.length > 0 && (
         <Section>
           <SelectField

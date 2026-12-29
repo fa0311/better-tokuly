@@ -13,6 +13,7 @@ import { Globe, Lock, Users } from "lucide-react";
 import { useState } from "react";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Block } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { NewButton } from "#/components/ui/new-button";
@@ -22,7 +23,7 @@ import { startTogether } from "#/features/create/start";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { roomClient } from "./api";
-import { Block, RowsSkeleton, SchoolPage, useNow } from "./parts";
+import { RowsSkeleton, SchoolPage, useNow } from "./parts";
 import { syncClock, timerAt } from "./timer";
 
 type RoomTab = "friends" | "public";
@@ -48,7 +49,7 @@ export function RoomsScreen() {
       </p>
       {mine.isLoading && <Held />}
       {(mine.data ?? []).length > 0 && (
-        <Block title={t("rooms.mine")}>
+        <Block className="mt-6 first:mt-0" title={t("rooms.mine")}>
           <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {(mine.data ?? []).map((room) => (
               <RoomCard key={room.id} room={room} />
@@ -57,6 +58,7 @@ export function RoomsScreen() {
         </Block>
       )}
       <Block
+        className="mt-6 first:mt-0"
         title={t("rooms.open_")}
         action={
           <ChoiceChips

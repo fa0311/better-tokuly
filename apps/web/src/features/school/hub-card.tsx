@@ -1,6 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { classWhen, clock, currentClass } from "@tokuly/core/school";
-import { ChevronRight } from "lucide-react";
+import { Row } from "#/components/ui/row";
 import { useAccountNow } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
 import { useClassNow } from "./api";
@@ -24,18 +23,16 @@ export default function SchoolHubCard() {
         })
       : t("now.tileEmpty");
   return (
-    <Link
-      to="/school"
-      className="pressable sticker flex items-center gap-4 rounded-card bg-surface p-4"
-    >
-      <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-2xl">
-        🏫
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-black">{t("title")}</span>
-        <span className="block truncate text-sm font-bold text-ink-soft">{line}</span>
-      </span>
-      <ChevronRight className="size-6 shrink-0 text-ink-faint" />
-    </Link>
+    <Row
+      card
+      link={{ to: "/school" }}
+      leading={
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-2xl">
+          🏫
+        </span>
+      }
+      title={t("title")}
+      note={line}
+    />
   );
 }

@@ -19,6 +19,7 @@ import {
 } from "@tokuly/core/school/rules";
 import { PenLine, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { FieldRow } from "#/components/ui/field";
@@ -27,13 +28,13 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Row, Section } from "#/components/ui/row";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, toastError } from "./api";
-
-import { Block, RowsSkeleton, SubjectPill } from "./parts";
+import { RowsSkeleton, SubjectPill } from "./parts";
 import { SubjectSelect } from "./subject-select";
 import { CheersDialog } from "./timer-card";
 
@@ -48,6 +49,7 @@ export function StudyLog() {
 
   return (
     <Block
+      className="mt-6 first:mt-0"
       title={t("log.title")}
       action={
         <Button
@@ -74,46 +76,45 @@ export function StudyLog() {
       ) : sessions.length === 0 ? (
         <Nothing of="studyLog" runs={{ studyLog: () => setLogging(true) }} />
       ) : (
-        <ul className="flex flex-col gap-1.5" aria-label={t("log.title")}>
-          {sessions.map((session) => {
-            const started = toDate(session.startedAt);
-            const source = sourceKey(session.source);
-            return (
-              <li key={session.id}>
-                <button
-                  type="button"
-                  onClick={() => setEditing(session)}
-                  className="flex w-full items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5 text-left transition-colors hover:bg-surface-3"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <SubjectPill subject={session.subject} />
-                      <span
-                        className={
-                          source === "manual"
-                            ? "rounded-full border-2 border-dashed border-ink-faint px-2 text-[11px] font-black text-ink-soft"
-                            : "rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-black text-ink-soft"
-                        }
-                      >
-                        {t(`log.source.${source}`)}
+        <Section>
+          <ul className="divide-y-2 divide-line" aria-label={t("log.title")}>
+            {sessions.map((session) => {
+              const started = toDate(session.startedAt);
+              const source = sourceKey(session.source);
+              return (
+                <li key={session.id}>
+                  <Row
+                    onClick={() => setEditing(session)}
+                    title={studyTime(session.studiedSeconds, i18n.language)}
+                    below={
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <SubjectPill subject={session.subject} />
+                        <span
+                          className={
+                            source === "manual"
+                              ? "rounded-full border-2 border-dashed border-ink-faint px-2 text-[11px] font-black text-ink-soft"
+                              : "rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-black text-ink-soft"
+                          }
+                        >
+                          {t(`log.source.${source}`)}
+                        </span>
+                        {session.cheerCount > 0 && (
+                          <span className="text-xs font-bold">📣 {session.cheerCount}</span>
+                        )}
                       </span>
-                      {session.cheerCount > 0 && (
-                        <span className="text-xs font-bold">📣 {session.cheerCount}</span>
-                      )}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs font-bold text-ink-soft">
-                      {started && momentLabel(started, i18n.language, zone)}
-                      {session.memo && ` · ${session.memo}`}
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-black">
-                    {studyTime(session.studiedSeconds, i18n.language)}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                    }
+                    note={
+                      <>
+                        {started && momentLabel(started, i18n.language, zone)}
+                        {session.memo && ` · ${session.memo}`}
+                      </>
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
       )}
       <LoadMore query={query} />
       {logging && <LogDialog onClose={() => setLogging(false)} />}

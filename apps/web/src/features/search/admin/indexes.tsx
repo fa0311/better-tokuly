@@ -9,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { searchAdminClient } from "../api";
@@ -126,6 +127,7 @@ export function Indexes() {
             const done =
               registered > 0 ? Math.min(1, Math.max(0, (registered - pending) / registered)) : 1;
             return (
+              // Drawn by hand: a line of a table with its columns
               <li
                 key={index.indexUid}
                 data-testid="index-row"
@@ -148,22 +150,13 @@ export function Indexes() {
                       </span>
                     )}
                   </p>
-                  <div
-                    className="mt-1 h-2 overflow-hidden rounded-full bg-surface-3"
-                    role="progressbar"
-                    aria-label={t("staff.indexes.progress", { kind: kindName(index) })}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={Math.round(done * 100)}
-                  >
-                    <div
-                      className={cn(
-                        "h-full rounded-full transition-[width] duration-500",
-                        working ? "bg-sky" : "bg-lime",
-                      )}
-                      style={{ width: `${done * 100}%` }}
-                    />
-                  </div>
+                  <ProgressBar
+                    thin
+                    className="mt-1"
+                    value={done}
+                    label={t("staff.indexes.progress", { kind: kindName(index) })}
+                    tone={working ? "brand" : "lime"}
+                  />
                 </div>
                 <ToneChip tone={tone} className="justify-self-start">
                   {t(`staff.indexes.state.${state}`)}
