@@ -45,7 +45,27 @@ if [ "${1:-}" != --force ] && [ -x "$bin" ] && [ -n "$built" ] \
 fi
 
 say "building ${sha:0:8}"
-(cd "$wt/backend" && CARGO_TARGET_DIR="$home/target/dev-api" CARGO_INCREMENTAL=0 cargo build -p tokuly-server --bin tokuly)
+target="$home/target/dev-api"
+messages=$(mktemp); trap 'rm -f "$messages"' EXIT
+(cd "$wt/backend" && CARGO_TARGET_DIR="$target" CARGO_INCREMENTAL=0 \
+  cargo build -p tokuly-server --bin tokuly --message-format=json-render-diagnostics >"$messages")
+
+# cargo keeps every version of every crate it ever built, 7 GB after ten days. It names what this build is made of,
+# new or not, but for the program itself, which it names by its second name (a hard link): the rest goes.
+remove_unused_builds() (
+  export LC_ALL=C
+  builds="$target/debug/build"
+  # <crate>/<hash> of each
+  units() { sed -n "s|^$builds/\([^/]*/[^/]*\).*|\1|p" | sort -u; }
+  used=$({ jq -r '(.filenames // [])[], .out_dir // empty' "$messages"; find "$builds/tokuly-server" -samefile "$target/debug/tokuly"; } | units)
+  grep -q '^tokuly-server/' <<<"$used" || return 1
+  unused=$(comm -13 <(echo "$used") <(find "$builds" -mindepth 2 -maxdepth 2 | units))
+  [ -n "$unused" ] || return 0
+  while read -r unit; do rm -rf "${builds:?}/${unit:?}"; done <<<"$unused"
+  find "$builds" -mindepth 1 -maxdepth 1 -type d -empty -delete
+  say "removed $(wc -l <<<"$unused" | tr -d ' ') builds that this one does not use"
+)
+remove_unused_builds || say "FAIL the builds of before could not be told from this one's: nothing removed"
 
 # As a UTC time, the one form both GNU and BSD touch take.
 changed=$(TZ=UTC git -C "$repo" log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd "$sha" -- backend proto ':!*.md')

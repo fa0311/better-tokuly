@@ -4,7 +4,8 @@
 # app's debug build on :58085, memguard and diskguard (process-compose.yaml), and starts it again when it is gone.
 # Besides, what is no server's work: it writes down what happened when a process went away (the kernel's
 # OOM killer, whose count rose and which large processes vanished with it, or something else, with the
-# load and the memory left), stops a worktree's extra Vite or Metro nobody uses, and clears stale test browsers.
+# load and the memory left), stops a worktree's extra Vite or Metro nobody uses, and clears stale test browsers. It also starts what a
+# checkout runs for itself (dev.sh …-here), so that this outlives the agent that asked (own-start.sh).
 # Run it once, from the main checkout (it starts the dev servers from there):
 #   tools/agent/machine/keepalive.sh --start        starts it for good, in place of one that runs; the servers go on as they are
 #   tools/agent/machine/keepalive.sh --stop         stops it and the guards; the servers stay
@@ -12,7 +13,8 @@
 #   tools/agent/machine/keepalive.sh --dry-run      only says what it would start or stop, beside one that runs
 # Where a systemd runs the user's processes that is a user service, `tokuly-keepalive`, which also comes up
 # with the machine (`journalctl` has nothing: the log is the file); on macOS after `--at-login` a launchd
-# agent (~/Library/LaunchAgents), elsewhere a detached process. It always writes logs/keepalive.log.
+# agent (~/Library/LaunchAgents). In a container with a desktop the session's D-Bus starts it, which is no agent's
+# process; elsewhere it is a detached process of the shell this is run in, and an agent's ends with the agent. It always writes logs/keepalive.log.
 # A change to this script, to a guard or to what they read counts by itself: each looks at its own files and starts
 # again. After one to process-compose.yaml or its version, `dev.sh stop` and `--start`, which end the shared servers.
 # The servers are those of the checkout this script is in, or of the one TOKULY_REPO names (dev.sh).
@@ -29,7 +31,9 @@ export TOKULY_DEV_HOME
 . "$HERE/machine.sh"
 # shellcheck source=tools/agent/machine/servers.sh
 . "$HERE/servers.sh"
-watch_own_files "$HERE/keepalive.sh" "$HERE/machine.sh" "$HERE/servers.sh"
+# shellcheck source=tools/agent/machine/own-start.sh
+. "$HERE/own-start.sh"
+watch_own_files "$HERE/keepalive.sh" "$HERE/machine.sh" "$HERE/servers.sh" "$HERE/own-start.sh"
 RUN="$TOKULY_DEV_HOME/run"; LOGS="$TOKULY_DEV_HOME/logs"
 DETACHED="$HERE/../../dev/detached"; DEV="$HERE/dev.sh"
 INTERVAL=${TOKULY_KEEPALIVE_INTERVAL:-5}
@@ -82,6 +86,23 @@ load_agent() { # launchd takes a moment to forget the one before
   for _ in 1 2 3 4 5; do launchctl bootstrap "$domain" "$agent" 2>/dev/null && return; sleep 1; done
   echo "launchd does not take $agent: launchctl bootstrap $domain $agent" >&2; return 1
 }
+# Has the desktop session's D-Bus start it (a service file, D-Bus specification, "Message Bus Starting Services"):
+# a process of the session's, whoever asks.
+by_session_bus() {
+  local name=com.tokuly.Keepalive dir="${XDG_DATA_HOME:-$HOME/.local/share}/dbus-1/services" bus=org.freedesktop.DBus
+  command -v dbus-send >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] || return 1
+  mkdir -p "$dir"
+  cat >"$dir/$name.service" <<SERVICE
+[D-BUS Service]
+Name=$name
+Exec=/usr/bin/env "TOKULY_DEV_HOME=$TOKULY_DEV_HOME" "TOKULY_REPO=${TOKULY_REPO:-$(cd "$HERE/../../.." && pwd)}" "PATH=$PATH" "$HERE/keepalive.sh" --background
+SERVICE
+  dbus-send --session --print-reply --dest=$bus /org/freedesktop/DBus $bus.ReloadConfig >/dev/null 2>&1 || return 1
+  # The answer is the error of `--background`; the lock says whether it runs.
+  dbus-send --session --print-reply --dest=$bus /org/freedesktop/DBus $bus.StartServiceByName "string:$name" uint32:0 >/dev/null 2>&1
+  for _ in $(seq 50); do flock -n "$RUN/keepalive.lock" true || return 0; sleep 0.1; done
+  return 1
+}
 DRY=
 case "${1:-}" in
   '') ;;
@@ -133,10 +154,13 @@ UNIT
       [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" = yes ] || sudo loginctl enable-linger "$(id -un)"
       systemctl --user daemon-reload && systemctl --user enable -q "$unit" && systemctl --user restart "$unit" || exit 1
     else
-      "$DETACHED" "$HERE/keepalive.sh" >>"$LOGS/keepalive.log" 2>&1 </dev/null &
+      by_session_bus || "$DETACHED" "$HERE/keepalive.sh" >>"$LOGS/keepalive.log" 2>&1 </dev/null &
     fi
     echo "keepalive started: $LOGS/keepalive.log"
     exit 0 ;;
+  # What the session's D-Bus runs. It waits two minutes for the name to be taken and starts nothing under it
+  # meanwhile, unless what it ran says that it will not come: hence the 1.
+  --background) "$DETACHED" "$HERE/keepalive.sh" >>"$LOGS/keepalive.log" 2>&1 </dev/null & exit 1 ;;
   *) echo "usage: keepalive.sh --start | --stop | --at-login | --no-login | --dry-run" >&2; exit 2 ;;
 esac
 # A dry run has files of its own.
@@ -196,7 +220,7 @@ deathwatch() {
         echo "--- processes (pid ppid session or group, age, state, command)"; process_report | cut -c1-400; } >"$file" 2>&1
       say "$name (pid $pid) vanished: everything running then is in $file"
       case "$name" in web-* | api-* | metro-* | mediamtx-*)
-        echo "$(date '+%F %T') this server (pid $pid) ended, and none of the machine's tools stopped it: it ended by itself, or somebody's signal did it. What ran then: $file" >>"$LOGS/$name.log" ;;
+        echo "$(date '+%F %T') this server (pid $pid) is gone, and none of the machine's tools stopped it. What ran then: $file" >>"$LOGS/$name.log" ;;
       esac
     done
   done
@@ -259,6 +283,7 @@ start_servers() {
 say "$NAME started (pid $$) from $HERE: looks every ${INTERVAL}s ($(context))"
 prev_oom=$(oom_kills); prev_big=$(big_processes)
 deathwatch 9>&- &
+[ -n "$DRY" ] || starter 9>&- &
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
 # The next one has a watch of its own, and takes the lock again.
 before_renewal() { kill $(jobs -p) 2>/dev/null; wait; }

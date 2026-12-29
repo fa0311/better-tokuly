@@ -14,6 +14,9 @@
 # five test programs, and cargo never removes them; the two newest of each stay, and nothing touched in
 # the last 30 minutes goes), and rustc's incremental state that was not used for two hours (rustc-gate).
 #
+# Every hour, in the folder for temporary files: what jest and Metro keep there of files nobody asked for since two
+# days (they never remove any: 4 GB in a week), and what tests of Tokuly left behind a day ago.
+#
 # Below the threshold of free space, or when the build directories together are over their limit, also
 # whole build directories, until there is room again, the one not used for longest first:
 #   1. those of a checkout that is gone, and a `backend/target` inside a checkout (built without
@@ -50,6 +53,8 @@ HOST_PATH=${DISKGUARD_HOST_PATH:-}
 D=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
 TARGETS=$D/target
 CHECKOUTS=$D/wt
+# Where T3 Code puts the checkouts of its threads.
+THREADS=$HOME/.t3/worktrees/better-tokuly
 # When each build directory was last seen in use, as the time of a file.
 SEEN=$D/run/diskguard-seen
 OVER=$D/run/diskguard.over
@@ -63,7 +68,7 @@ free_gb() {
 # Every build directory: a checkout's own, and those cargo made inside a checkout.
 build_dirs() {
   local dir
-  for dir in "$TARGETS"/*/ "$CHECKOUTS"/*/backend/target/; do
+  for dir in "$TARGETS"/*/ "$CHECKOUTS"/*/backend/target/ "$THREADS"/*/backend/target/; do
     dir=${dir%/}
     [ -d "$dir" ] && [ ! -L "$dir" ] && echo "$dir"
   done
@@ -136,7 +141,7 @@ idle() { # minutes, lost|kept
 # build-box.sh made is not one, and has its directory's name.
 lost() { # build directory
   local name=${1##*/} owner
-  case "$1" in "$CHECKOUTS"/*) return 0 ;; esac
+  case "$1" in "$CHECKOUTS"/* | "$THREADS"/*) return 0 ;; esac
   case "$name" in main | dev-api) return 1 ;; esac
   owner=$(cat "$1/.checkout" 2>/dev/null)
   if [ -n "$owner" ]; then [ ! -e "$owner/.git" ] && [ ! -e "$CHECKOUTS/$name.from" ]
@@ -196,6 +201,11 @@ make_room() {
   left="$(state), and what is left is in use or was within half an hour (GB): $(sizes)"
   echo "$left" >"$OVER"; say "FAIL no room: $left"
 }
+old_temporary() {
+  local tmp=${TMPDIR:-/tmp}; tmp=${tmp%/}
+  find "$tmp"/jest_* "$tmp"/metro-* -type f -user "$(id -un)" -mmin +2880 -amin +2880 2>/dev/null
+  find "$tmp" -mindepth 1 -maxdepth 1 -name 'tokuly-*' -user "$(id -un)" -mmin +1440 2>/dev/null
+}
 sizes() { build_dirs | tr '\n' '\0' | xargs -0 du -sk 2>/dev/null | sort -rn | awk -v home="$D/" '{gb = $1 / 1048576; sub(home, "", $2); if (gb >= 1) printf "%s%s %d", (n++ ? ", " : ""), $2, gb}'; }
 round() {
   local age dir
@@ -204,11 +214,11 @@ round() {
   if tight; then make_room; elif [ -z "$DRY" ]; then rm -f "$OVER"; fi
 }
 [ "${1:-}" = --list-earlier ] && { while IFS= read -r dir; do earlier_builds "$dir"; done < <(build_dirs); exit; }
-[ -n "$ONCE" ] && { round; exit; }
+[ -n "$ONCE" ] && { round; old_temporary | gone "temporary files nobody used for days"; exit; }
 say "diskguard ${DRY:+(dry run) }started (pid $$): makes room below ${THRESHOLD_GB} GB free, $(state) now"
 beat=$SECONDS
 while sleep 60; do
   renew "$@"
   round
-  [ $((SECONDS - beat)) -ge 3600 ] && { say "diskguard alive: $(state)"; beat=$SECONDS; }
+  [ $((SECONDS - beat)) -ge 3600 ] && { say "diskguard alive: $(state)"; old_temporary | gone "temporary files nobody used for days"; beat=$SECONDS; }
 done

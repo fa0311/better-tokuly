@@ -176,8 +176,13 @@ scripts fetch it in one pinned version (`servers.sh`). `keepalive.sh` starts pro
 
 What runs for everyone is started through `tools/dev/detached`: out of the starting agent's session and, with
 systemd, out of its scope, which is stopped whole when the agent ends. Without systemd (a container) that is not enough:
-what an agent's shell started ends with the agent's turn. So `tools/dev/infra.sh restart <service>` stops the
-service and has process-compose start it (`dev.sh infra`).
+T3 Code ends (SIGKILL) every process it ever saw below an agent's command line, and every one with that command line's
+mark in its environment (`T3CODE_CLAUDE_CLI`), when the agent's turn is over. So nothing that is to stay is started from
+an agent's shell: a checkout's own servers (`dev.sh …-here`) are started by `keepalive.sh`
+([`own-start.sh`](../../../tools/agent/machine/own-start.sh)), `tools/dev/infra.sh restart <service>` stops the service
+and has process-compose start it (`dev.sh infra`), and `keepalive.sh --start` has the desktop session's D-Bus start
+keepalive itself. A server that ended says in the last line of its own log who stopped it, by which signal it was
+killed, or with which code it ended.
 
 A machine-wide setting lives in machine configuration and in `env-check.sh`, which the hourly `tools/agent/watchdog.sh` also runs.
 `dev.sh api fresh` recreates the dev database (after a migration that already ran was edited).

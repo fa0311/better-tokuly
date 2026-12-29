@@ -18,6 +18,8 @@ DETACHED=$REPO/tools/dev/detached
 . "$(dirname "$(readlink -f "$0")")/machine.sh"
 # shellcheck source=tools/agent/machine/servers.sh
 . "$(dirname "$(readlink -f "$0")")/servers.sh"
+# shellcheck source=tools/agent/machine/own-start.sh
+. "$(dirname "$(readlink -f "$0")")/own-start.sh"
 # macOS: Homebrew's ffmpeg has no WebP encoder and its ffmpeg-full is not linked. The API takes the first
 # one on its PATH, so it comes first here, whatever the shell that starts it has.
 [ -x /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg ] && PATH=/opt/homebrew/opt/ffmpeg-full/bin:$PATH
@@ -66,8 +68,7 @@ pair_mediamtx() { # name port
     MTX_WEBRTCLOCALUDPADDRESS="127.0.0.1:$(($2 + 5))" MTX_APIADDRESS="127.0.0.1:$(($2 + 6))" \
     MTX_RTMPADDRESS="127.0.0.1:$(($2 + 8))" \
     MTX_SRTADDRESS="127.0.0.1:$(($2 + 9))" MTX_PATHDEFAULTS_RECORDPATH="$recordings/%path/%s-%f" \
-    "$DETACHED" "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/mediamtx" "$REPO/infra/mediamtx/mediamtx.yml" \
-    >"$LOGS/mediamtx-$1.log" 2>&1 & record_pid "mediamtx-$1"
+    start_own "mediamtx-$1" "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/bin/mediamtx" "$REPO/infra/mediamtx/mediamtx.yml"
 }
 # One production web build at a time on the machine: each takes about a gigabyte and every core for
 # a minute, and overlapping ones slowed every agent's tests. Waits for the one running; who holds
@@ -189,6 +190,16 @@ record_pid() {
   local pid=${2:-$!}
   echo "$pid" >"$RUN/$1.pid"; started_at "$pid" >"$RUN/$1.start"
   if [ -w "/proc/$pid/oom_score_adj" ]; then echo "${TOKULY_DEV_OOM_ADJ:--500}" >"/proc/$pid/oom_score_adj" 2>/dev/null || true; fi
+}
+# Starts a checkout's own server under <name>, with this shell's directory and environment, and its log beside it.
+start_own() { # <name> <command…>
+  local name=$1 pid; shift
+  pid=$(start_outside "$name" "$LOGS/$name.log" "$@") || {
+    "$DETACHED" "$@" >"$LOGS/$name.log" 2>&1 </dev/null & pid=$!
+    [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/private" ] ||
+      echo "dev.sh: no keepalive.sh to start $name (keepalive.sh --start): where an agent runs this, the server ends with the agent's turn" >&2
+  }
+  record_pid "$name" "$pid"
 }
 # Stops what this script started under <name>, only if the PID in the file still is that process
 # (a PID is reused: a stale file must not take down a stranger). Every kill is logged with who asked.
@@ -391,7 +402,7 @@ case "${1:-}" in
     stop_one "metro-$name"
     extra_server_gate metro "$name"
     top=$(git rev-parse --show-toplevel); metro_settings "$top" "$watch"
-    "$DETACHED" pnpm exec expo start --dev-client --port "$port" --host localhost 7>&- >"$LOGS/metro-$name.log" 2>&1 & record_pid "metro-$name"
+    start_own "metro-$name" pnpm exec expo start --dev-client --port "$port" --host localhost
     keep_tsconfig "$top" "$LOGS/metro-$name.log" 0
     # Whoever had the app on it before goes on with the new one; not on another port than the one they had.
     while read -r serial from to; do
@@ -433,7 +444,7 @@ case "${1:-}" in
     export TOKULY_RT_WS_LISTEN="127.0.0.1:$((port + 1))" TOKULY_RT_WT_LISTEN="0.0.0.0:$((port + 2))"
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$((port + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://$DEV_HOST:$((port + 1))/rt/ws"
     [ -z "${TOKULY_MEDIAMTX_API_URL:-}" ] || pair_mediamtx "$name" "$port"
-    "$DETACHED" "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name"
+    start_own "api-$name" "$TOKULY_BIN" all
     answers_as_checkout "$name" "$port"
     echo "rooms and calls: LiveKit's webhooks go to the shared API, so this one sees who connected or dropped out up to 20 seconds late" ;;
   api-here-stop)
@@ -453,7 +464,7 @@ case "${1:-}" in
     stop_one "web-$name"
     extra_server_gate web "$name"
     vite_settings "$api" "$(git rev-parse --show-toplevel)"
-    "$DETACHED" pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 7>&- >"$LOGS/web-$name.log" 2>&1 & record_pid "web-$name" ;;
+    start_own "web-$name" pnpm exec vite dev --port "$port" --strictPort --host 127.0.0.1 ;;
   web-build-here)
     # A production build of the checkout you are in, served as CI's browser tests use it. Run the
     # browser tests against this: a development server sends a page's hundreds of modules one by
@@ -464,8 +475,7 @@ case "${1:-}" in
     stop_one "web-$name"
     vite_settings "$api" "$(git rev-parse --show-toplevel)"
     build_gate "$LOGS/web-$name-build.log" pnpm build || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
-    PORT=$port HOST=127.0.0.1 "$DETACHED" node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
-    record_pid "web-$name" ;;
+    PORT=$port HOST=127.0.0.1 start_own "web-$name" node .output/server/index.mjs ;;
   web-here-stop) stop_here "web-${2:?name}" ;;
   *) echo "usage: dev.sh api [fresh] | web | metro | infra | stop | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-here <name> <api port> <web port> [fresh] | api-here-stop <name> [--drop] | api-here-list | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name>"; exit 1 ;;
 esac

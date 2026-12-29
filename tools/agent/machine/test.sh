@@ -6,10 +6,10 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 T=$(mktemp -d); T=$(cd "$T" && pwd -P)
-export TOKULY_DEV_HOME=$T/home HOME=$T/user
+export TOKULY_DEV_HOME=$T/home HOME=$T/user TMPDIR=$T/tmp
 unset CARGO_TARGET_DIR XDG_CONFIG_HOME RUSTC_GATE_BYPASS TSC_GATE_BYPASS DISKGUARD_THRESHOLD_GB DISKGUARD_TARGETS_MAX_GB
 D=$TOKULY_DEV_HOME
-mkdir -p "$D"/{run/rustc-slots/heavy,run/rustc-slots/normal,run/tsc-slots,libexec,target} "$HOME" "$T/bin" "$T/count"
+mkdir -p "$TMPDIR" "$D"/{run/rustc-slots/heavy,run/rustc-slots/normal,run/tsc-slots,libexec,target} "$HOME" "$T/bin" "$T/count"
 cp "$here/machine.sh" "$D/libexec/"
 made=()
 clean_up() { local pid; for pid in ${made[@]+"${made[@]}"}; do kill_tree "$pid"; done; rm -rf "$T"; }
@@ -256,8 +256,12 @@ build() { # hash, minutes since it was built, and since it was first built there
   touch -t "$(ago "$2")" "$crate/$1/out"; touch -t "$(ago "${3:-$2}")" "$crate/$1"
 }
 build a 200; build b 100; build c 90; build d 50; build e 12 300; build f 11 400
+mkdir -p "$T/tmp/jest_rs" "$T/tmp/tokuly-left"; touch "$T"/tmp/jest_rs/{old,fresh} "$T/tmp/tokuly-now" "$T/tmp/others"
+touch -t "$(ago 3000)" "$T/tmp/jest_rs/old" "$T/tmp/tokuly-left" "$T/tmp/others"
 is "diskguard lists the earlier builds" "$(bash "$here/diskguard.sh" --list-earlier | sed 's|.*/||' | sort | tr '\n' ' ')" "a b c d "
 is "and lists without removing" "$(ls "$crate" | wc -l | tr -d ' ')" 6
+bash "$here/diskguard.sh" --once >/dev/null
+is "of the temporary files the old ones of the tools and tests go" "$(cd "$T/tmp" && find jest_rs* tokuly-* others | sort | tr '\n' ' ')" "jest_rs jest_rs/fresh others tokuly-now "
 # One round. Nothing is looked at before it was seen idle: the test writes down since when.
 round() { bash "$here/diskguard.sh" --once "$@"; }
 idle_for() { # minutes, directory below the home…
@@ -448,6 +452,39 @@ is "one that brings nothing starts nothing" "$(pull; started)" ""
 arrives apps/mobile/a three; git -C "$P/main" pull -q
 is "Metro left behind by another pull starts again too" "$(pull >/dev/null; started)" "metro "
 rm "$D"/run/metro.*
+
+# --- own-start.sh: what an agent has started outlives the agent, whose every process is ended as T3 Code does it:
+# whatever was seen below its command line once a second, and what carries the command line's own mark
+mkdir -p "$D/logs"
+cat >"$T/keepalive.sh" <<K
+exec 9>"$D/run/keepalive.lock"; flock 9
+RUN=$D/run LOGS=$D/logs DETACHED=$here/../../dev/detached
+. "$here/own-start.sh"; starter 9>&-
+K
+"$here/../../dev/detached" bash "$T/keepalive.sh" >/dev/null 2>&1 & door=$!; made+=("$door"); disown
+within 5 test -p "$D/run/start/door"
+cat >"$T/agent.sh" <<A
+. "$here/own-start.sh"; cd "$T/count"
+"$here/../../dev/detached" sleep 301 >/dev/null 2>&1 & echo \$! >"$T/shell.pid"
+SAID='two
+lines' start_outside web-out "$D/logs/web-out.log" bash -c 'echo "\$PWD \$SAID \$1 \${T3CODE_CLAUDE_CLI:-unmarked}"; exec sleep 301' _ 'a  b' >"$T/out.pid"
+sleep 300
+A
+T3CODE_CLAUDE_CLI=mark-$$ bash "$T/agent.sh" & agent=$!; made+=("$agent"); disown
+within 15 test -s "$T/out.pid"
+below() { local child; for child in $(pgrep -P "$1"); do echo "$child"; below "$child"; done; }
+seen=$(below "$agent"); out=$(cat "$T/out.pid"); made+=("$out")
+kill -9 "$agent" $seen
+is "a server started from the agent's shell ends with it" "$(within 5 sh -c "! kill -0 $(cat "$T/shell.pid") 2>/dev/null" && echo gone)" gone
+is "one that keepalive started runs on" "$(kill -0 "$out" && echo runs)" runs
+is "in the asker's directory, with its environment but the mark" "$(tr '\n' '|' <"$D/logs/web-out.log")" "$T/count two|lines a  b unmarked|"
+is "nothing of the request stays" "$(ls "$D/run/start")" door
+kill -9 "$out"
+is "one that was killed says so last" "$(within 5 grep -q 'by the signal KILL' "$D/logs/web-out.log" && echo said)" said
+ended=$(. "$here/own-start.sh"; start_outside web-ends "$D/logs/web-ends.log" sh -c 'exit 3')
+is "one that ended by itself says its code" "$(within 5 grep -q "(pid $ended) is gone: it ended by itself, with the code 3" "$D/logs/web-ends.log" && echo said)" said
+kill_tree "$door"; within 5 flock -n "$D/run/keepalive.lock" true
+is "without keepalive nothing is started" "$(. "$here/own-start.sh"; start_outside web-none "$D/logs/none" true || echo no)" no
 
 # --- keepalive: a dry run leaves the lock that others look at, and starts nothing
 PATH=$T/bin:$PATH TOKULY_KEEPALIVE_INTERVAL=1 "$here/../../dev/detached" bash "$here/keepalive.sh" --dry-run >"$T/keepalive.log" 2>&1 & dry=$!; made+=("$dry"); disown
