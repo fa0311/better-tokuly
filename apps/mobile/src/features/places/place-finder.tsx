@@ -3,7 +3,7 @@ import { foundPath } from "@tokuly/core/map";
 import { type FoundPlace, foundPlaces, placeFinderQuery, placesAtRest } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import type { Href } from "expo-router";
-import { ArrowLeft, Check, LocateFixed, MapPinned } from "lucide-react-native";
+import { Check, LocateFixed, MapPinned } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -15,6 +15,7 @@ import { UserFace } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { Row } from "#/components/row";
+import { BackMark } from "#/components/screen-header";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { Nothing } from "#/features/create/nothing";
@@ -231,12 +232,7 @@ function OnMap({ place, onBack, onPick }: { place: FoundPlace; onBack(): void; o
         </Text>
       </View>
       <View className="flex-row justify-between gap-2">
-        <Button
-          testID="found-back"
-          variant="ghost"
-          icon={<ArrowLeft size={16} color={colors.ink} />}
-          onPress={onBack}
-        >
+        <Button testID="found-back" variant="ghost" icon={<BackMark size={16} />} onPress={onBack}>
           {t("common:actions.back")}
         </Button>
         <Button

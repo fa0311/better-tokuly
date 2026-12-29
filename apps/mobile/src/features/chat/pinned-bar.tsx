@@ -4,6 +4,7 @@ import { pinnedQuery, shownSender } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import { Pin } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { UserName } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { messageClient, useWho } from "./data";
@@ -41,9 +42,9 @@ export function PinnedBar({
         {contentText(latest, { myId, who }, link)}
       </Text>
       {messages.length > 1 && (
-        <Text className="rounded-full bg-surface-2 px-2 text-xs font-bold text-ink-soft">
-          {messages.length}
-        </Text>
+        <View>
+          <Chip>{String(messages.length)}</Chip>
+        </View>
       )}
     </Pressable>
   );

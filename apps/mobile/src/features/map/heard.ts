@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import type { social } from "@tokuly/api";
 import { mapFlights } from "@tokuly/core/happenings";
 import {
@@ -7,12 +8,16 @@ import {
   RECAP_AFTER_MS,
   RECAP_APART_MS,
   reactionRecap,
+  SAID_WITH_EFFECTS,
   socialEffect,
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
+import { withStampName } from "@tokuly/core/map/stamp-picture";
+import { saysItself } from "@tokuly/core/notifications/said-here";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { nameAsGiven } from "#/components/identity";
 import { useVibrate } from "#/features/settings/preferences";
+import { storeClient } from "#/features/stamps/data";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { interactionClient } from "./data";
@@ -29,6 +34,7 @@ export function useHeard(
   watched: boolean,
   play: (effect: MapEffect) => void,
 ): void {
+  const queryClient = useQueryClient();
   const vibrate = useVibrate();
   const latest = useRef({ play, vibrate });
   useLayoutEffect(() => {
@@ -46,7 +52,9 @@ export function useHeard(
       // Not heard: they play once more when the app is next opened, no worse.
       client.ackMapReactions({ reactionIds: reactions.map(({ id }) => id) }).catch(() => undefined);
     };
-    const offEffect = onEffect((effect) => {
+    const heard = (effect: MapEffect) => {
+      // Left while a stamp's name was looked up: it was not seen, and comes with the next recap.
+      if (!live) return;
       const id = effectId(effect);
       if (id && played.current.has(id)) return;
       if (id) played.current.add(id);
@@ -55,7 +63,9 @@ export function useHeard(
       const pattern = effectVibration(effect);
       if (pattern) latest.current.vibrate(pattern);
       latest.current.play(effect);
-    });
+    };
+    const offEffect = onEffect((effect) => withStampName(queryClient, storeClient, effect, heard));
+    const offSaid = saysItself(SAID_WITH_EFFECTS);
     const offFrame = realtime().onFrame(({ topic, body }) => {
       if (topic || body.case !== "social") return;
       const effect = socialEffect(body.value.event, viewerId);
@@ -79,10 +89,11 @@ export function useHeard(
     return () => {
       live = false;
       offEffect();
+      offSaid();
       offFrame();
       timers.forEach(clearTimeout);
     };
-  }, [viewerId, watched]);
+  }, [viewerId, watched, queryClient]);
 
   // In a replay too, where nothing of it moves (`useMotion`): a gift is said all the same.
   useEffect(() => {

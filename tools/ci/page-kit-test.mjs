@@ -72,7 +72,7 @@ test("a number with its caption, over or under it", () => {
       <dd className="text-lg font-black tabular-nums">{season.rank}</dd>
       <dd className="text-[11px]">{hint}</dd>
     </div>`),
-    ["StatTile"],
+    ["StatTile", "Fact"],
   );
   deepEqual(
     reported(
@@ -101,6 +101,19 @@ test("no number tile: a name, words, a label beside its value, a number over its
 test("a progress bar", () => {
   deepEqual(reported(`<div role="progressbar" />`), ["ProgressBar"]);
   deepEqual(reported(`<View accessibilityRole="progressbar" />`, "mobile"), ["ProgressBar"]);
+});
+
+test("a label with its value", () => {
+  deepEqual(reported(`<dl><div><dt>{label}</dt><dd>{value}</dd></div></dl>`), ["Fact"]);
+});
+
+test("a chip of the app, and words over a picture", () => {
+  const chip = (paper) =>
+    `<Text className="rounded-full px-2 py-0.5 text-xs ${paper}">{word}</Text>`;
+  deepEqual(reported(chip("bg-lime"), "mobile"), ["Chip"]);
+  deepEqual(reported(chip("bg-black/60 text-white"), "mobile"), []);
+  // The web's `Chip` takes its colours as classes.
+  deepEqual(reported(chip("bg-lime")), []);
 });
 
 test("what says that it is something else", () => {

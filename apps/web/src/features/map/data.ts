@@ -18,11 +18,11 @@ import {
   SAID_AS_NEWS,
   socialEffect,
 } from "@tokuly/core/map";
+import { saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useCallback, useEffect } from "react";
 import { nameAsGiven, useNameOf } from "#/components/identity";
-import { saysItself } from "#/lib/announced";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { useLocations } from "#/stores/locations";

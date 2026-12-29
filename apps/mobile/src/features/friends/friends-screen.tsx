@@ -4,6 +4,7 @@ import { Link, router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, LoadFailed, NotRead, notRead, Skeleton, Spinner } from "#/components/page";
@@ -139,7 +140,9 @@ function RequestLists() {
       data={rows}
       ListFooterComponent={
         <View className="mt-5 border-t-2 border-line pt-3">
-          <Text className="px-4 text-base font-black text-ink">{t("requests.followTitle")}</Text>
+          <View className="px-4">
+            <Heading level={3}>{t("requests.followTitle")}</Heading>
+          </View>
           <FollowRequests />
         </View>
       }

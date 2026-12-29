@@ -2,7 +2,7 @@ import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { type notify, toMillis } from "@tokuly/api";
-import { entriesOf, type InboxFilter } from "@tokuly/core/notifications";
+import { type DayBucket, dayBucket, entriesOf, type InboxFilter } from "@tokuly/core/notifications";
 import {
   CheckCheck,
   Inbox,
@@ -31,7 +31,6 @@ import { CategoryIcon } from "./category";
 import { openNotification, useInboxActions } from "./inbox-actions";
 import { NotificationRow } from "./notification-row";
 import { PushPrompt } from "./push-prompt";
-import { type DayBucket, dayBucket } from "./when";
 
 /** The filter tabs: everything, unread only, or one category (`c:<id>`). */
 export type InboxTab = "all" | "unread" | `c:${string}`;

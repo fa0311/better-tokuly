@@ -1,7 +1,5 @@
-import { ask, type common, engagement, toMillis } from "@tokuly/api";
+import { ask, type common, toMillis } from "@tokuly/api";
 import { charCount, hasEngagement, questionSubject } from "@tokuly/core/ask";
-import type { Subject } from "@tokuly/core/engagement";
-import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { compactAge } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -9,21 +7,16 @@ import { ImageDown } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { ActionSheet } from "#/components/action-sheet";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { CommentAction, ContentActions, LikeAction } from "#/features/engagement/content-actions";
 import { TextLinkCard } from "#/features/engagement/link-card";
-import { viewMyReports } from "#/features/engagement/report-sheet";
-import { currentAccount, isActive } from "#/features/session/account";
 import { StampImage } from "#/features/stamps/stamp-image";
-import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
-import { say } from "#/lib/say";
-import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { AnswerShareSheet } from "./share";
 
 /** An API failure in this area's words. */
@@ -93,15 +86,7 @@ export function AudienceBadge({ audience }: { audience: ask.AnswerAudience }) {
         ? `🔒 ${t("answer.badge.private")}`
         : null;
   if (!label) return null;
-  return (
-    <View
-      className={`rounded-full px-2 py-0.5 ${audience === ask.AnswerAudience.FRIENDS ? "bg-sky" : "bg-sun"}`}
-    >
-      <Text className="text-[11px] font-black" style={{ color: INK_ON_BRIGHT }}>
-        {label}
-      </Text>
-    </View>
-  );
+  return <Chip tone={audience === ask.AnswerAudience.FRIENDS ? "sky" : "sun"}>{label}</Chip>;
 }
 
 /** "12 / 300", turning red past the limit. */
@@ -199,57 +184,5 @@ export function QaCard({
       )}
       {sharing && <AnswerShareSheet question={question} onClose={() => setSharing(false)} />}
     </Card>
-  );
-}
-
-const REPORT_CATEGORIES = [
-  ["SPAM", engagement.ReportCategory.SPAM],
-  ["HARASSMENT", engagement.ReportCategory.HARASSMENT],
-  ["HATE", engagement.ReportCategory.HATE],
-  ["SEXUAL", engagement.ReportCategory.SEXUAL],
-  ["VIOLENCE", engagement.ReportCategory.VIOLENCE],
-  ["SELF_HARM", engagement.ReportCategory.SELF_HARM],
-  ["ILLEGAL", engagement.ReportCategory.ILLEGAL],
-  ["OTHER", engagement.ReportCategory.OTHER],
-] as const;
-
-/**
- * Reporting an answer, a prompt or what somebody sent: the reasons rise from the bottom.
- * The server decides who is told what; an anonymous sender stays anonymous
- * to the one who reports. The report is made as the account in use when the
- * reason was tapped, and only that account hears how it went.
- */
-export function ReportSheet({
-  subject,
-  onClose,
-}: {
-  /** What is reported; `null` closes the sheet. */
-  subject: Subject | null;
-  onClose(): void;
-}) {
-  const { t } = useTranslation("mobile");
-  const send = async (category: engagement.ReportCategory) => {
-    if (!subject) return;
-    const account = currentAccount();
-    const reports = (account?.api ?? api()).service(engagement.ReportService);
-    const mine = () => account !== null && isActive(account);
-    try {
-      await reports.createReport({ subject, category, text: "" });
-      if (mine()) say(ENGAGEMENT_ANSWERS, "report.sent", {}, { step: viewMyReports });
-    } catch (error) {
-      if (mine()) showAskError(error);
-    }
-  };
-  return (
-    <ActionSheet
-      visible={subject !== null}
-      title={t("ask.report.title")}
-      onClose={onClose}
-      actions={REPORT_CATEGORIES.map(([key, category]) => ({
-        key: `report-${key}`,
-        label: t(`ask.report.categories.${key}`),
-        onPress: () => void send(category),
-      }))}
-    />
   );
 }

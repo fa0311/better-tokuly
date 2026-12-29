@@ -164,7 +164,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
       {extras.tags.length > 0 && (
         <View accessibilityLabel={t("tags.title")} className="flex-row flex-wrap gap-1.5">
           {extras.tags.map((tag) => (
-            <Chip key={`${tag.category}-${tag.name}`}>{"#".concat(tag.name)}</Chip>
+            <Chip key={`${tag.category}-${tag.name}`}>{`#${tag.name}`}</Chip>
           ))}
         </View>
       )}

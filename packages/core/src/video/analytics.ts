@@ -1,5 +1,6 @@
 import { video } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
+import { formatNumber } from "../format";
 
 /** What the creator's numbers of videos and shorts share between the apps: names, spans. */
 
@@ -33,6 +34,6 @@ export function formatWatchTime(i18n: I18n, seconds: number): string {
   const hours = seconds / 3600;
   return span(
     "hours",
-    hours < 100 ? hours.toFixed(1) : Math.round(hours).toLocaleString(i18n.language),
+    hours < 100 ? hours.toFixed(1) : formatNumber(i18n.language, Math.round(hours)),
   );
 }

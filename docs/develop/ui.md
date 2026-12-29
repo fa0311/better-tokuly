@@ -419,6 +419,11 @@ way back written in a screen fails the lint (`apps/web/lint/no-hand-rolled-heade
 `e2e/navigation.spec.ts` measures the bar, the title and the way back on each kind of page. `Scroller` cuts
 what is wider than the page; `Tabs` and `SectionSwitcher` bring their open item into view with `centreInRail`.
 
+In the app the bar is the phone's own header, or `ScreenHeader` where that one does not fit. `BackMark` is the one
+arrow of a way back, the same as in the phone's header. A profile, a channel and a community stand in `BannerPage`:
+no bar, the banner on top, and the way back over its corner while the page scrolls under it. Reporting anything is
+`ReportSheet` of `features/engagement`.
+
 In the app the navigator draws the header of every screen. A screen that cannot use it, since the title's
 place holds more than a name (a conversation, a mini app), draws `ScreenHeader` of
 `components/screen-header.tsx`; a player has `FloatingBack` over its stage. Both hold `BackButton`, which goes
@@ -527,8 +532,8 @@ phone, an unfolded phone is not. Only whether the app may be turned goes by the 
 
 Pages read alike because their insides are made of the same few parts, under the same names in both apps
 (`components/ui/` of the web, `components/` of the app). An area never draws one of them itself;
-[`tools/ci/page-kit.mjs`](../../tools/ci/page-kit.mjs) fails on a row, a heading, a notice, a
-number with its caption or a progress bar drawn by hand. What only looks like one says what it is in a comment above it: `// Drawn by hand: <what it is>`.
+[`tools/ci/page-kit.mjs`](../../tools/ci/page-kit.mjs) fails on a row, a heading, a label with its
+value, a notice, a number with its caption, a progress bar or a chip drawn by hand. What only looks like one says what it is in a comment above it: `// Drawn by hand: <what it is>`.
 
 - **A thing in a list is a `Row`** when people find it by its name, one under the other: a setting, a badge, a
   track, a file, a result. A row is a link, a button or plain. It has what stands before the words (`leading`),
@@ -549,6 +554,10 @@ number with its caption or a progress bar drawn by hand. What only looks like on
   careful with, `danger` what went wrong. What has just been done is a toast
   ([Messages](#messages)); a read that failed is `NotRead`.
 - **How far something is, is a `ProgressBar`**, with the name of what it measures.
+- **A word on a colour is a `Chip`**: a state, a tag, a count beside a name. It is read, not pressed; what narrows
+  a list is a filter chip.
+- **Things side by side that scroll sideways are a `Shelf`**: a heading with the way to all of them, and nothing at
+  all when there are none.
 - **Nothing there is an `EmptyState`**; inside a card, a sheet or a tab it is `compact`.
 
 ## Nothing moves once it is shown
@@ -817,11 +826,11 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - **How the menu opens**: 「…」 on the line, beside its time where it is a bubble (over the bubble with a mouse). A long press
   opens it on every line of the app and on a bubble of the web, where a right click does too. A talk's bubble has no
   time over it: by touch it has the long press alone.
-- **An open menu of the app says what is so now** (`useLineMenu`; the rule is `followedMenu` in
-  `@tokuly/core/message`): a message that
-  was pinned meanwhile is offered to be unpinned, in the same place. What can no longer be done stays where it was,
+- **An open menu says what is so now** (the rule is `followedMenu` in `@tokuly/core/message`): a message that was
+  pinned meanwhile is offered to be unpinned, in the same place. What can no longer be done stays where it was,
   dimmed; what came to be possible is there when the menu is opened again. A message that is gone leaves its menu open
-  and says so in it.
+  and says so in it, without moving an entry. For that a room has one menu for all its lines, on both clients: it
+  stands around them (`LineMenus`) and says which messages it still has (`holds`), as a line may go before its menu.
 - **Reactions one tap away stand over the actions** where the room takes them (`QuickReactions`).
 - What an entry leads to (who has read it, reporting it, asking before it is deleted) belongs to the room.
 - Sending, drafts and the room's rules stay with the room. A secret talk seals what it sends itself; only what a

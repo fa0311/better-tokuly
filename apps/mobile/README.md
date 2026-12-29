@@ -49,7 +49,7 @@ behaviour ([`docs/develop/ui.md`](../../docs/develop/ui.md#the-two-apps)): `Butt
 `useAppForm` ("Forms" below), `Section`, `Row`, `EmptyState`, `Spinner`, `ErrorNote`, `LoadMore`, `Tabs` with `TabPages` and
 `TabSwipe`, `ChoiceChips`, `SwipeableRow`, `Sortable` with `SortableGrip`, `Sheet`, `ActionSheet` (the web's `Menu`),
 `PickerSheet`, `FullScreenModal`, `ConfirmDialog` and `confirm()`, `toast`, `ScreenHeader` with
-`BackButton` and `FloatingBack` (the web's `PageHeader`, for a screen the native header does not fit), and for permissions
+`BackButton`, `FloatingBack` and `BannerPage` (the web's `PageHeader`, for a screen the native header does not fit), and for permissions
 `askPermission`, `usePermission` and `PermissionNote` over `platform/permissions.ts`. A feature that needs
 something they cannot do extends them; it never writes its own.
 

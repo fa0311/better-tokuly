@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { create, identity, notify } from "@tokuly/api";
 import { deviceTimeZone } from "@tokuly/core/format";
+import { minutesToTime, timeToMinutes } from "@tokuly/core/notifications";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { Globe, Moon } from "lucide-react";
 import { useState } from "react";
@@ -18,7 +19,6 @@ import { useTranslation } from "#/lib/use-translation";
 import { notifyKeys } from "../api";
 import { type QuietHoursValue, usePreferenceActions } from "../preferences";
 import { Toggle } from "../toggle";
-import { minutesToTime, timeToMinutes } from "../when";
 
 /** Quiet hours: a nightly window without pushes, in the account's time zone. */
 export function QuietHoursCard({ preferences }: { preferences: notify.Preferences }) {

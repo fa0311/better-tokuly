@@ -3,7 +3,8 @@ import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
@@ -35,7 +36,7 @@ export function DaysList({
   return (
     <View testID="countdown-list" className="gap-3">
       <View className="flex-row items-center justify-between px-1">
-        <Text className="text-base font-black text-ink">{t("days.title")}</Text>
+        <Heading level={3}>{t("days.title")}</Heading>
         <Button
           testID="counters-new"
           variant="secondary"

@@ -51,6 +51,8 @@ const POPUP = cn(
 
 interface QuickChoices {
   label: string;
+  /** None of them can be taken any more: they stay where they are, dimmed. */
+  over?: boolean;
   items: { key: string; label: string; content: ReactNode; onSelect(): void }[];
 }
 
@@ -113,13 +115,17 @@ function MenuSheet({
         <div
           role="group"
           aria-label={quick.label}
-          className="mb-1 flex items-center justify-between border-b-2 border-line px-1 pb-2"
+          className={cn(
+            "mb-1 flex items-center justify-between border-b-2 border-line px-1 pb-2",
+            quick.over && "opacity-40",
+          )}
         >
           {quick.items.map((item) => (
             <button
               key={item.key}
               type="button"
               role="menuitem"
+              disabled={quick.over}
               aria-label={item.label}
               onClick={choose(item.onSelect)}
               className="grid size-11 select-none place-items-center rounded-xl text-2xl outline-none focus-visible:bg-surface-2 active:bg-surface-2 [&>svg]:size-5"
@@ -215,46 +221,158 @@ export function Menu({
   );
 }
 
+/** The row of one-tap choices above the entries of an anchored menu. */
+function QuickRow({ quick }: { quick: QuickChoices }) {
+  return (
+    <BaseMenu.Group
+      aria-label={quick.label}
+      className={cn(
+        "mb-1 flex items-center gap-0.5 border-b-2 border-line pb-1.5",
+        quick.over && "opacity-40",
+      )}
+    >
+      {quick.items.map((item) => (
+        <BaseMenu.Item
+          key={item.key}
+          disabled={quick.over}
+          aria-label={item.label}
+          onClick={item.onSelect}
+          className="grid size-10 cursor-default select-none place-items-center rounded-xl text-2xl outline-none data-[highlighted]:bg-surface-2 [&>svg]:size-5"
+        >
+          {item.content}
+        </BaseMenu.Item>
+      ))}
+    </BaseMenu.Group>
+  );
+}
+
+/** Where a menu hangs: a place on the screen, which stays when the thing that was there does not. */
+export interface MenuPlace {
+  getBoundingClientRect(): DOMRect;
+}
+
 /**
  * The same menu opened by something else than a trigger around it: `anchor` is the button that was
- * pressed, which the list hangs off on a wide screen.
+ * pressed, which the list hangs off on a wide screen, or a place; at a `point`, the list opens as a
+ * right click has it.
  */
 export function MenuAt({
   open,
   onOpenChange,
   anchor,
+  point = false,
+  returnTo,
   title,
+  description,
   actions,
+  quick,
+  gone,
   side,
   align = "end",
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
-  anchor: HTMLElement | null;
+  anchor: HTMLElement | MenuPlace | null;
+  point?: boolean;
+  /** Has the focus again when the menu closes, where the anchor is only a place. */
+  returnTo?: HTMLElement | null;
   title: string;
+  /** A line under the heading, on a phone. */
+  description?: ReactNode;
   actions: MenuAction[];
+  quick?: QuickChoices;
+  /** What it is about is not there any more: said without moving an entry. `false` where that may come. */
+  gone?: string | false;
   side?: "right" | "bottom";
   align?: "start" | "center" | "end";
 }) {
   const wide = useWideWhileOpen(open);
   useBackToClose(open && wide, () => onOpenChange(false));
-  if (!wide) return <MenuSheet {...{ open, onOpenChange, title, actions }} />;
-  return (
+  const back = returnTo ?? (anchor instanceof HTMLElement ? anchor : null);
+  if (!wide)
+    return (
+      <MenuSheet
+        {...{ open, onOpenChange, title, actions, quick }}
+        description={gone || description}
+      />
+    );
+  const list = (
     <BaseMenu.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
       <BaseMenu.Portal>
         <BaseMenu.Positioner
           anchor={anchor}
           side={side}
-          align={align}
-          sideOffset={8}
-          className="z-50 outline-none"
+          {...(point
+            ? {
+                align: "start",
+                alignOffset: 2,
+                sideOffset: -5,
+                collisionAvoidance: { side: "shift", align: "shift" },
+              }
+            : { align, sideOffset: 8 })}
+          // Room for the word that it is gone, kept from the start.
+          collisionPadding={
+            gone === undefined ? undefined : { top: 48, bottom: 48, left: 5, right: 5 }
+          }
+          className="group/menu z-50 outline-none"
         >
-          <BaseMenu.Popup aria-label={title} finalFocus={() => anchor} className={POPUP}>
+          <BaseMenu.Popup
+            aria-label={title}
+            finalFocus={() => (back?.isConnected ? back : true)}
+            className={POPUP}
+          >
+            {quick && <QuickRow quick={quick} />}
             <MenuItems actions={actions} />
           </BaseMenu.Popup>
+          {/* Beside the list, whose entries stay under the pointer. */}
+          <p
+            role="status"
+            className="pointer-events-none absolute inset-x-0 bottom-full flex justify-center py-2 group-data-[side=bottom]/menu:top-full group-data-[side=bottom]/menu:bottom-auto"
+          >
+            {gone && (
+              <span className="rounded-full bg-ink px-3 py-1.5 text-sm font-bold text-bg">
+                {gone}
+              </span>
+            )}
+          </p>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
     </BaseMenu.Root>
+  );
+  if (!point) return list;
+  return (
+    // A right click beside the open list is not the browser's.
+    <div className="contents" onContextMenu={(event) => event.preventDefault()}>
+      {list}
+    </div>
+  );
+}
+
+/**
+ * Tells of a right click and a long press on `children`, and where: what they open is not here (the one
+ * menu of a room's messages). `children` must be one element that forwards its props and ref.
+ */
+export function ContextPress({
+  onPress,
+  children,
+}: {
+  onPress(at: { x: number; y: number }): void;
+  children: ReactElement<Record<string, unknown>>;
+}) {
+  return (
+    <ContextMenu.Root
+      open={false}
+      onOpenChange={(next, details) => {
+        // Letting go of the press is not an answer to what it opened.
+        details.cancel();
+        if (!next) return;
+        const { event } = details;
+        const at = "touches" in event ? event.touches[0] : event;
+        if (at && "clientX" in at) onPress({ x: at.clientX, y: at.clientY });
+      }}
+    >
+      <ContextMenu.Trigger render={children} />
+    </ContextMenu.Root>
   );
 }
 
@@ -265,23 +383,18 @@ export function MenuAt({
  */
 export function ContextActions({
   title,
-  description,
   actions,
-  quick,
   children,
 }: {
   /** What the actions are about, as in `Menu`. */
   title: string;
-  description?: ReactNode;
   actions: MenuAction[];
-  /** A row of one-tap choices above the actions (the quick reactions of a message). */
-  quick?: QuickChoices;
   children: ReactElement<Record<string, unknown>>;
 }) {
   const [open, setOpen] = useState(false);
   const wide = useWideWhileOpen(open);
   useBackToClose(open && wide, () => setOpen(false));
-  if (actions.length === 0 && !quick) return children;
+  if (actions.length === 0) return children;
   return (
     <>
       <ContextMenu.Root
@@ -297,31 +410,12 @@ export function ContextActions({
         <ContextMenu.Portal>
           <ContextMenu.Positioner className="z-50 outline-none">
             <ContextMenu.Popup className={POPUP}>
-              {quick && (
-                <ContextMenu.Group
-                  aria-label={quick.label}
-                  className="mb-1 flex items-center gap-0.5 border-b-2 border-line pb-1.5"
-                >
-                  {quick.items.map((item) => (
-                    <ContextMenu.Item
-                      key={item.key}
-                      aria-label={item.label}
-                      onClick={item.onSelect}
-                      className="grid size-10 cursor-default select-none place-items-center rounded-xl text-2xl outline-none data-[highlighted]:bg-surface-2 [&>svg]:size-5"
-                    >
-                      {item.content}
-                    </ContextMenu.Item>
-                  ))}
-                </ContextMenu.Group>
-              )}
               <MenuItems actions={actions} />
             </ContextMenu.Popup>
           </ContextMenu.Positioner>
         </ContextMenu.Portal>
       </ContextMenu.Root>
-      {!wide && (
-        <MenuSheet {...{ open, title, description, actions, quick }} onOpenChange={setOpen} />
-      )}
+      {!wide && <MenuSheet {...{ open, title, actions }} onOpenChange={setOpen} />}
     </>
   );
 }

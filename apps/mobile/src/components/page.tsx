@@ -103,6 +103,7 @@ export function EmptyState({
   return (
     <View testID={testID} className="items-center gap-2 px-6 py-14">
       <Text className="text-6xl leading-[72px]">{emoji}</Text>
+      {/* Drawn by hand: the empty state itself. */}
       <Text
         accessibilityRole={alert ? "alert" : undefined}
         className="mt-2 text-center text-lg font-black text-ink"

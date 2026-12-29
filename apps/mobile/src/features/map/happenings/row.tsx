@@ -60,6 +60,7 @@ function HappeningRow({
   const { colors } = useTheme();
   const about = useAbout(thing);
   const takeOff = useTakeOff();
+  const [leaving, setLeaving] = useState(false);
   const open = useOpenHappening(opens);
   const viewerId = useMe()?.user?.id ?? "";
   const kind = thing.called ?? t(`happenings.kinds.${thing.kind}`);
@@ -87,11 +88,16 @@ function HappeningRow({
                   label: t("happenings.takeOff"),
                   icon: <MapPinOff size={20} color={colors.danger} />,
                   destructive: true,
-                  onPress: () => void takeOff(thing.where?.id),
+                  onPress: async () => {
+                    setLeaving(true);
+                    await takeOff(thing.where?.id);
+                    setLeaving(false);
+                  },
                 },
               ]
             : undefined
         }
+        menuBusy={leaving}
       />
     </View>
   );
@@ -119,7 +125,7 @@ export function HappeningFace({
   unseen = false,
   ...row
 }: { thing: Happening; unseen?: boolean } & Partial<
-  Pick<RowProps, "onPress" | "menu" | "accessibilityLabel" | "testID">
+  Pick<RowProps, "onPress" | "menu" | "menuBusy" | "accessibilityLabel" | "testID">
 >) {
   const { t } = useTranslation("map");
   const about = useAbout(thing);

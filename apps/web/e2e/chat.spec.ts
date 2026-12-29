@@ -582,6 +582,77 @@ test("a message is answered, reacted to, edited and unsent", async ({ page, requ
   );
 });
 
+/** The entries of the menu that is open: where each stands, and which can be pressed. */
+async function entriesOf(page: Page): Promise<{ words: string; off: boolean; at: string }[]> {
+  return page.getByRole("menu").evaluate(async (menu) => {
+    for (let at: Element | null = menu; at; at = at.parentElement)
+      await Promise.all(at.getAnimations().map(({ finished }) => finished.catch(() => {})));
+    return [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((entry) => {
+      const { x, y, width, height } = entry.getBoundingClientRect();
+      return {
+        words: entry.getAttribute("aria-label") ?? entry.textContent?.trim() ?? "",
+        off: entry.matches(':disabled, [aria-disabled="true"]'),
+        at: [x, y, width, height].map(Math.round).join(" "),
+      };
+    });
+  });
+}
+
+for (const way of ["pressed", "button"] as const)
+  test(`an open menu says what became of its message, and moves nothing (${way})`, async ({
+    page,
+    request,
+    me,
+  }) => {
+    test.skip(
+      way === "button" && (page.viewportSize()?.width ?? 0) < 1024,
+      "the hover buttons are for a mouse",
+    );
+    const { friend, conversationId } = await withFriend(request, me);
+    const sent = await sendText(request, friend, conversationId, "集合は北口で");
+    await rpc(request, `${MESSAGES}/AddReaction`, { messageId: sent.id, emoji: "👍" }, friend);
+    await openConversation(page, conversationId);
+    await expect(bubble(page, "集合は北口で").getByTestId("reactions")).toContainText("👍");
+    if (way === "pressed") await openActions(page, "集合は北口で");
+    else {
+      await bubble(page, "集合は北口で").getByText("集合は北口で").first().hover();
+      await bubble(page, "集合は北口で").getByRole("button", { name: "その他" }).click();
+    }
+    const menu = page.getByRole("menu");
+    const entry = (name: string) => menu.getByRole("menuitem", { name, exact: true });
+    await expect(entry("ピン留めする")).toBeVisible();
+    const before = await entriesOf(page);
+    const places = before.map(({ at }) => at);
+    const press = before.map(({ words }) => words);
+
+    // Pinned by the other side: the entry turns where it stands.
+    await rpc(request, `${MESSAGES}/PinMessage`, { messageId: sent.id }, friend);
+    await expect(entry("ピン留めをはずす")).toBeVisible();
+    let now = await entriesOf(page);
+    expect(now.map(({ at }) => at)).toEqual(places);
+    expect(now.map(({ words }) => words)).toEqual(
+      press.map((words) => (words === "ピン留めする" ? "ピン留めをはずす" : words)),
+    );
+
+    // The last reaction taken back, and the words changed: nobody to list any more, the rest as it was.
+    await rpc(request, `${MESSAGES}/RemoveReaction`, { messageId: sent.id, emoji: "👍" }, friend);
+    await rpc(request, `${MESSAGES}/EditMessage`, { messageId: sent.id, text: "南口で" }, friend);
+    await expect(bubble(page, "南口で")).toBeAttached();
+    await expect(entry("リアクションした人")).toBeDisabled();
+    now = await entriesOf(page);
+    expect(now.map(({ at }) => at)).toEqual(places);
+    expect(now.filter(({ off }) => off).map(({ words }) => words)).toEqual(["リアクションした人"]);
+
+    // Taken back: the menu stays, says so, and offers nothing.
+    await rpc(request, `${MESSAGES}/DeleteMessage`, { messageId: sent.id }, friend);
+    await expect(page.getByText("このメッセージはもうないよ")).toBeInViewport({ ratio: 1 });
+    now = await entriesOf(page);
+    expect(now.map(({ at }) => at)).toEqual(places);
+    expect(now.every(({ off }) => off)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+  });
+
 test("a message's menu from its hover button stays at the button, and unsends from there", async ({
   page,
   request,

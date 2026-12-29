@@ -6,6 +6,8 @@ import {
   effectShake,
   type Flying,
   fliesAsPicture,
+  flightEdge,
+  flightTop,
   giftFlying,
   type MapEffect,
   reactionFlying,
@@ -24,6 +26,7 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { useToastEnd } from "#/components/toast";
 import { useMe } from "#/features/session/store";
 import { useHaptics } from "#/features/settings/preferences";
 import { storeClient } from "#/features/stamps/data";
@@ -56,7 +59,7 @@ type InTheAir = {
   /** Whose pins it goes between: with one of them hidden it is gone. */
   people: readonly string[];
 } & (
-  | { kind: "flying"; what: Flying; from: Point; to: Point; picture?: string }
+  | { kind: "flying"; what: Flying; from: Point; to: Point; clear: number; picture?: string }
   | { kind: "confetti"; what: Confetti; at: Point }
 );
 type Thrown<Kind> = Kind extends unknown ? Omit<Kind, "id" | "people"> : never;
@@ -108,12 +111,13 @@ export function EffectsLayer({
 
   const project = projector(view, size.width, size.height);
   const middle = { x: size.width / 2, y: size.height / 2 };
-  const edge = { x: size.width / 2, y: -20 };
-  /** The face of a person's pin. Someone who is not on the map throws from its top edge, and is thrown at there. */
-  const faceOf = (id: string | null | undefined): Point => {
+  const clear = useToastEnd();
+  /** The face of a person's pin. Someone who is not on the map throws from its top, under the toasts, and is thrown at there. */
+  const faceOf = (id: string | null | undefined, what?: Flying): Point => {
     const { own, friends } = useLocations.getState();
     const position = id === viewerId ? own : id ? friends[id]?.position : undefined;
-    if (!position) return id === viewerId ? middle : edge;
+    if (!position)
+      return id === viewerId || !what ? middle : { x: size.width / 2, y: flightEdge(what, clear) };
     const { x, y } = project(position);
     // One's own pin has no name under its face.
     return { x, y: y - (id === viewerId ? FACE_POINTS : pinHeight) + FACE_POINTS / 2 };
@@ -127,7 +131,7 @@ export function EffectsLayer({
   const withPicture = (id: number, picture: string) =>
     setAir((all) => all.map((one) => (one.id === id ? { ...one, picture } : one)));
   const fly = (what: Flying | undefined, from: Point, to: Point, people?: readonly string[]) =>
-    what && launch({ kind: "flying", what, from, to }, people);
+    what && launch({ kind: "flying", what, from, to, clear }, people);
   const burst = (at: Point) => {
     const what = confetti(motion);
     if (what) launch({ kind: "confetti", what, at });
@@ -143,7 +147,13 @@ export function EffectsLayer({
         if (!what) break;
         const [from, to] =
           direction === "outgoing" ? [viewerId, reaction.toUserId] : [reaction.from?.id, viewerId];
-        const id = launch({ kind: "flying", what, from: faceOf(from), to: faceOf(to) });
+        const id = launch({
+          kind: "flying",
+          what,
+          from: faceOf(from, what),
+          to: faceOf(to, what),
+          clear,
+        });
         if (direction === "incoming") vibrate("medium");
         void stampPicture(queryClient, storeClient, reaction, loadPicture).then(
           (picture) => picture && withPicture(id, picture),
@@ -154,15 +164,16 @@ export function EffectsLayer({
         burst(faceOf(viewerId));
         break;
       case "flight": {
-        const [from, to] = [faceOf(effect.from), faceOf(effect.to)];
         const people = [effect.from, effect.to].filter(
           (id): id is string => id !== null && id !== viewerId,
         );
         const what = (effect.what === "gift" ? giftFlying : bumpFlying)(motion);
+        if (!what) break;
+        const [from, to] = [faceOf(effect.from, what), faceOf(effect.to, what)];
         fly(what, from, to, people);
         // Two who met: it goes both ways.
         if (effect.what === "bump") fly(what, to, from, people);
-        if (what) vibrate("medium");
+        vibrate("medium");
         break;
       }
       case "newGround": {
@@ -218,12 +229,14 @@ function Flight({
   what,
   from,
   to,
+  clear,
   picture,
   onEnd,
 }: {
   what: Flying;
   from: Point;
   to: Point;
+  clear: number;
   picture?: string;
   onEnd: () => void;
 }) {
@@ -234,19 +247,20 @@ function Flight({
       what={what}
       glyph={glyph}
       picture={fliesAsPicture(index) ? picture : undefined}
-      {...{ index, from, to, clock }}
+      {...{ index, from, to, clear, clock }}
     />
   ));
 }
 
 /** One glyph on its way: up in an arc, down onto its end, and gone. */
 function Particle({
-  what: { apart, size, pictureSize, everyMs, lastsMs },
+  what,
   glyph,
   picture,
   index,
   from,
   to,
+  clear,
   clock,
 }: {
   what: Flying;
@@ -255,14 +269,17 @@ function Particle({
   index: number;
   from: Point;
   to: Point;
+  /** Down to where the toasts reach: the arc stays under it. */
+  clear: number;
   clock: SharedValue<number>;
 }) {
+  const { apart, size, pictureSize, everyMs, lastsMs } = what;
   const box = picture ? pictureSize : size * 1.5;
   // Each takes its own way: apart in the middle, close together at the end.
   const aside = (index % 5) / 4 - 0.5;
   const middle = {
     x: (from.x + to.x) / 2 + aside * apart,
-    y: Math.min(from.y, to.y) - 60 - ((index % 3) / 2) * apart * (2 / 3),
+    y: flightTop(what, from, to, ((index % 3) / 2) * apart * (2 / 3), clear),
   };
   const end = { x: to.x + (aside * apart) / 3, y: to.y + (((index % 4) / 3 - 0.5) * apart) / 3 };
   const style = useAnimatedStyle(() => {

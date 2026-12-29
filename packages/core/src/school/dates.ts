@@ -9,7 +9,7 @@ import {
   startOfISOWeek,
 } from "date-fns";
 import { durationClock, minuteClock } from "../format/clock";
-import { formatMinute } from "../format/dates";
+import { formatDate, formatMinute } from "../format/dates";
 import { zonedMoment, zonedTime } from "../format/zoned";
 
 /**
@@ -88,7 +88,7 @@ export function dayLabel(value: string, language: string): string {
   const date = parseYmd(value);
   if (language.startsWith("ja"))
     return `${date.getMonth() + 1}/${date.getDate()}(${"日月火水木金土"[date.getDay()]})`;
-  return date.toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric" });
+  return formatDate("en", date, "dayWeekday");
 }
 
 /** A moment as "5/12(火) 17:00" / "Tue, May 12, 5:00 PM", on the clock of `zone` (the account's). */

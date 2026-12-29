@@ -20,10 +20,11 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
-import { ReportSheet, showAskError } from "./parts";
+import { showAskError } from "./parts";
 
 const ICONS = drawn(createLucideIcon, QUESTION_ICON_SHAPES);
 

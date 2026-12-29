@@ -29,6 +29,7 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Block } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
@@ -529,13 +530,5 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
       />
       <InvitesSheet room={room} visible={sheet === "invite"} onClose={() => setSheet(undefined)} />
     </Page>
-  );
-}
-
-function Chip({ children }: { children: string }) {
-  return (
-    <Text className="overflow-hidden rounded-full bg-surface-2 px-2.5 py-1 text-xs font-black text-ink-soft">
-      {children}
-    </Text>
   );
 }

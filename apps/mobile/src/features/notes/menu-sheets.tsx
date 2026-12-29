@@ -161,7 +161,9 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
   return (
     <Sheet visible onClose={onClose} testID="note-stats">
       <View className="flex-shrink gap-3 px-2 pt-1">
-        <Text className="text-center text-base font-black text-ink">{t("stats.title")}</Text>
+        <Heading level={3} centered>
+          {t("stats.title")}
+        </Heading>
         <ScrollView contentContainerClassName="gap-4 pb-4">
           <StatTiles>
             {stats.map(([key, label, value]) => (

@@ -103,10 +103,7 @@ async function signatures(page: Page, texts: RegExp): Promise<Map<string, string
 }
 
 const openInfo = (page: Page) =>
-  page
-    .getByRole("button", { name: /そうだん室/ })
-    .first()
-    .click();
+  page.getByRole("button", { name: "そうだん室のトーク情報" }).click();
 
 async function say(page: Page, text: string) {
   await page.getByLabel("メッセージを入力").fill(text);

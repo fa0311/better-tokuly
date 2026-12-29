@@ -20,7 +20,7 @@ import { create } from "zustand";
 export const BAR = Platform.OS === "ios" ? 44 : 56;
 
 /** Less than this between two of them holds no toast. */
-const A_TOAST = 80;
+export const A_TOAST = 80;
 
 export interface Part {
   top: number;

@@ -1,7 +1,8 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { toMillis, wallet } from "@tokuly/api";
+import { formatMoney } from "../format/money";
 import { halfWidth } from "../format/typed";
-import { formatMoney, timeLeft, type WalletLine } from "./format";
+import { timeLeft, type WalletLine } from "./format";
 import { walletKeys } from "./keys";
 
 /** What a payout of `coins` pays at the current rate, in the minor unit of the payout currency. */

@@ -6,7 +6,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
@@ -88,11 +88,7 @@ function SentRow({ question }: { question: ask.Question }) {
             </Text>
           </Pressable>
         )}
-        {!question.anonymous && (
-          <View className="rounded-full bg-surface-2 px-2 py-0.5">
-            <Text className="text-[11px] font-black text-ink-soft">🙋 {t("sent.signed")}</Text>
-          </View>
-        )}
+        {!question.anonymous && <Chip>{`🙋 ${t("sent.signed")}`}</Chip>}
         <View className="flex-1" />
         <Age at={question.createdAt} />
       </View>

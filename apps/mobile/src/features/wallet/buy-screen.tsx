@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { Fact, Facts } from "#/components/facts";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -149,6 +150,7 @@ function PackageCard({
       style={[sticker(colors), overLimit && { opacity: 0.6 }]}
     >
       {badge && (
+        // Drawn by hand: a sticker over the edge of the card.
         <Text
           className="absolute -top-3 overflow-hidden rounded-full px-3 py-0.5 text-xs font-black"
           style={[
@@ -164,12 +166,7 @@ function PackageCard({
       </Text>
       <Text className="text-2xl font-black text-ink">{formatCoins(pkg.coins)}</Text>
       {pkg.bonusCoins > 0n ? (
-        <Text
-          className="overflow-hidden rounded-full bg-lime px-2.5 py-0.5 text-xs font-black"
-          style={{ color: INK_ON_BRIGHT }}
-        >
-          {t("shop.bonus", { coins: formatCoins(pkg.bonusCoins) })}
-        </Text>
+        <Chip tone="lime">{t("shop.bonus", { coins: formatCoins(pkg.bonusCoins) })}</Chip>
       ) : (
         <View className="h-6" />
       )}

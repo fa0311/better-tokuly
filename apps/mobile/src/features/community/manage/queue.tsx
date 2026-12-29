@@ -79,13 +79,11 @@ function QueueItem({
   return (
     <View testID={`queue-${post.id}`} className="gap-3 rounded-card bg-surface p-4">
       <View className="flex-row flex-wrap gap-1.5">
-        <View className="h-6 justify-center rounded-full bg-danger px-2.5">
-          <Text className="text-xs font-bold text-white">
-            {item.reason === community.HiddenReason.MUTED_WORD
-              ? t("manage.queue.mutedWord")
-              : t("manage.queue.reports", { count: item.reportCount })}
-          </Text>
-        </View>
+        <Chip tone="danger">
+          {item.reason === community.HiddenReason.MUTED_WORD
+            ? t("manage.queue.mutedWord")
+            : t("manage.queue.reports", { count: item.reportCount })}
+        </Chip>
         <Chip>{t(item.post.case === "thread" ? "manage.queue.thread" : "manage.queue.reply")}</Chip>
       </View>
       <Pressable

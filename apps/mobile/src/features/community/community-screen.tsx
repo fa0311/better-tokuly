@@ -8,12 +8,13 @@ import {
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
 import { formatDate, formatNumber } from "@tokuly/core/format";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { CalendarDays, Settings2, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { BeingChecked } from "#/components/being-checked";
+import { Heading } from "#/components/block";
 import { Fact, Facts } from "#/components/facts";
 import { loadMore } from "#/components/load-more";
 import { Notice } from "#/components/notice";
@@ -52,12 +53,7 @@ export function CommunityScreen({ handle }: { handle: string }) {
   useCommunityTopic(c);
 
   if (!c) return <CommunityMissing query={query} />;
-  return (
-    <>
-      <Stack.Screen options={{ title: c.name }} />
-      {readable ? <Inside community={c} /> : <FrontDoor community={c} />}
-    </>
-  );
+  return <>{readable ? <Inside community={c} /> : <FrontDoor community={c} />}</>;
 }
 
 /** The community in the one profile layout: banner, icon, name, what it is, the caller's membership as the main action, and what can be done in it. */
@@ -231,7 +227,7 @@ function About({ community: c }: { community: community.Community }) {
     <View testID="community-about" className="gap-4 px-4 pb-8">
       {c.rules.length > 0 && (
         <View className="gap-2 rounded-card bg-surface p-4">
-          <Text className="font-black text-ink">{t("about.rules")}</Text>
+          <Heading level={3}>{t("about.rules")}</Heading>
           {c.rules.map((rule, index) => (
             <View key={`${index}-${rule.title}`} className="gap-0.5">
               <Text className="text-sm font-bold text-ink">{`${index + 1}. ${rule.title}`}</Text>
@@ -275,7 +271,7 @@ function FrontDoor({ community: c }: { community: community.Community }) {
       </Text>
       {c.joinQuestions.length > 0 && (
         <View className="mx-4 mb-4 gap-1 rounded-card bg-surface p-4">
-          <Text className="font-black text-ink">{t("frontDoor.questions")}</Text>
+          <Heading level={3}>{t("frontDoor.questions")}</Heading>
           {c.joinQuestions.map((question) => (
             <Text key={question} className="text-sm text-ink-soft">{`・${question}`}</Text>
           ))}

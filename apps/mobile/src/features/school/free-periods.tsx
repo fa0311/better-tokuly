@@ -7,12 +7,13 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Block } from "#/components/block";
+import { Chip } from "#/components/card";
 import { FilterChip } from "#/components/choice-chips";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Skeleton } from "#/components/page";
 import { messageFriend } from "#/features/friends/message";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountNow, useFreePeriods, useFriendTimetables } from "./data";
 
 /** 空きコマ: the caller's free periods of the coming week, each with the friends who are free then too. */
@@ -173,14 +174,7 @@ function FreePeriod({
           <Text className="text-sm font-bold text-ink-faint">{t("free.alone")}</Text>
         )}
       </View>
-      {period.betweenClasses && (
-        <Text
-          className="overflow-hidden rounded-full bg-sun px-2 py-0.5 text-[11px] font-black"
-          style={{ color: INK_ON_BRIGHT }}
-        >
-          {t("free.between")}
-        </Text>
-      )}
+      {period.betweenClasses && <Chip tone="sun">{t("free.between")}</Chip>}
     </View>
   );
 }

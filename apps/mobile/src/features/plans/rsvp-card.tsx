@@ -6,12 +6,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { RelationButton } from "#/components/relation-button";
 import { TextField } from "#/components/text-field";
 import { useJoin } from "#/features/community/membership";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { Chip } from "./parts";
 import { useMyAnswer, useMyPart } from "./respond";
 
 /**
@@ -200,14 +200,12 @@ function PlanNumbers({ plan }: { plan: plans.Plan }) {
     <View className="flex-row flex-wrap gap-1.5">
       {left !== undefined &&
         (left > 0 ? (
-          <Chip label={t("plan.placesLeft", { count: left })} box="bg-surface-2" />
+          <Chip>{t("plan.placesLeft", { count: left })}</Chip>
         ) : (
-          <Chip label={t("plan.full")} box="bg-sun" ink={INK_ON_BRIGHT} />
+          <Chip tone="sun">{t("plan.full")}</Chip>
         ))}
-      {waitlisted > 0 && (
-        <Chip label={t("plan.waitlist", { count: waitlisted })} box="bg-surface-2" />
-      )}
-      {attended > 0 && <Chip label={t("plan.attended", { count: attended })} box="bg-surface-2" />}
+      {waitlisted > 0 && <Chip>{t("plan.waitlist", { count: waitlisted })}</Chip>}
+      {attended > 0 && <Chip>{t("plan.attended", { count: attended })}</Chip>}
     </View>
   );
 }

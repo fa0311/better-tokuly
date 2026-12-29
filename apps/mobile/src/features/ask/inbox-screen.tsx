@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
@@ -151,9 +151,9 @@ function QuestionRow({ question }: { question: ask.Question }) {
           <View className="flex-row items-center gap-2">
             <Sender anonymous={question.anonymous} user={question.asker} />
             {unread && (
-              <View testID="ask-unread" className="rounded-full bg-pink px-2 py-0.5">
-                <Text className="text-[11px] font-black text-white">{t("inbox.unread")}</Text>
-              </View>
+              <Chip testID="ask-unread" tone="pink">
+                {t("inbox.unread")}
+              </Chip>
             )}
             <View className="flex-1" />
             <Age at={question.createdAt} />

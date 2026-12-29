@@ -25,6 +25,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Block, Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { Notice } from "#/components/notice";
@@ -89,11 +90,9 @@ export function StudyLog() {
                 below={
                   <View className="mt-0.5 flex-row flex-wrap items-center gap-1.5">
                     <SubjectPill subject={session.subject} />
-                    <Text
-                      className={`overflow-hidden rounded-full px-2 py-0.5 text-[11px] font-black text-ink-soft ${source === "manual" ? "border-2 border-dashed border-ink-faint" : "bg-surface-3"}`}
-                    >
+                    <Chip tone={source === "manual" ? "quiet" : "gray"}>
                       {t(`log.source.${source}`)}
-                    </Text>
+                    </Chip>
                     {session.cheerCount > 0 && (
                       <Text className="text-xs font-bold text-ink">📣 {session.cheerCount}</Text>
                     )}
@@ -423,12 +422,12 @@ function MomentInput({
   return (
     <>
       <View className="flex-row gap-2">
-        <Chip
+        <MomentButton
           testID={`${testID}-date`}
           label={date.replaceAll("-", "/")}
           onPress={() => setPicking("date")}
         />
-        <Chip
+        <MomentButton
           testID={`${testID}-time`}
           label={formatClock(i18n.language, time)}
           onPress={() => setPicking("time")}
@@ -450,7 +449,15 @@ function MomentInput({
   );
 }
 
-function Chip({ testID, label, onPress }: { testID: string; label: string; onPress(): void }) {
+function MomentButton({
+  testID,
+  label,
+  onPress,
+}: {
+  testID: string;
+  label: string;
+  onPress(): void;
+}) {
   return (
     <Pressable
       testID={testID}

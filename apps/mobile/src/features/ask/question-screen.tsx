@@ -10,10 +10,11 @@ import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { EmptyState, Gone, NotRead, notRead, Page } from "#/components/page";
 import { CommentThread, useCommentsPart } from "#/features/comments";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useQuestion } from "./data";
-import { QaCard, ReportSheet } from "./parts";
+import { QaCard } from "./parts";
 import { useQuestionActions } from "./question-actions";
 
 /** `/ask/q/<id>`: one question with its answer, where notifications and links lead. */

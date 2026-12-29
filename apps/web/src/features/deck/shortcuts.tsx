@@ -18,6 +18,7 @@ export function ShortcutList() {
     <dl className="flex flex-col gap-1">
       {SHORTCUTS.map((shortcut) => (
         <div key={shortcut.label} className="flex items-center gap-3 rounded-xl px-1 py-1.5">
+          {/* Drawn by hand: the keys before what they do. */}
           <dt className="flex w-24 shrink-0 gap-1">
             {shortcut.keys.map((key) =>
               key === "…" ? (

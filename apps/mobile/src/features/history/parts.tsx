@@ -4,6 +4,7 @@ import { visitEmoji, visitName, visitTimes } from "@tokuly/core/history";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { UserFace } from "#/components/identity";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone } from "./data";
@@ -81,11 +82,7 @@ export function VisitCard({
           <Text numberOfLines={1} className="shrink font-black text-ink">
             {name}
           </Text>
-          {visit.checkIn && (
-            <Text className="overflow-hidden rounded-full bg-brand px-2 py-0.5 text-[10px] font-black text-on-brand">
-              {t("visit.checkIn")}
-            </Text>
-          )}
+          {visit.checkIn && <Chip tone="brand">{t("visit.checkIn")}</Chip>}
         </View>
         <Text className="text-sm font-bold text-ink-soft">
           {dateLabel ? `${dateLabel} ` : ""}

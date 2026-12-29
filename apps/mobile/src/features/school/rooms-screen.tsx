@@ -12,6 +12,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Block } from "#/components/block";
+import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserFace, UserName } from "#/components/identity";
 import { NewButton } from "#/components/new-button";
@@ -19,7 +20,7 @@ import { NotRead, notRead, Page, Skeleton } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { startTogether } from "#/features/create/store";
 import { useNow } from "#/lib/clock";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { timerAt } from "./clock";
 import { NS, useRooms } from "./data";
 
@@ -121,13 +122,9 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
             />
           </View>
         </View>
-        <Text
-          className={`overflow-hidden rounded-full px-2.5 py-1 text-xs font-black ${running ? "bg-brand text-on-brand" : "bg-surface-3 text-ink-soft"}`}
-          style={{ fontVariant: ["tabular-nums"] }}
-        >
-          {t(`timer.phase.${phaseKey(view)}`)}
-          {view.state !== school.TimerState.IDLE ? ` ${timerText(roomTimerSeconds(view))}` : ""}
-        </Text>
+        <Chip tone={running ? "brand" : "gray"}>
+          {`${t(`timer.phase.${phaseKey(view)}`)}${view.state === school.TimerState.IDLE ? "" : ` ${timerText(roomTimerSeconds(view))}`}`}
+        </Chip>
       </View>
       <View className="flex-row items-center gap-2">
         <View className="flex-row">
@@ -141,22 +138,8 @@ function RoomCard({ room }: { room: school.StudyRoom }) {
           {t("rooms.memberCount", { count: room.memberCount, cap: room.memberCap })}
         </Text>
         <View className="ml-auto flex-row gap-1.5">
-          {room.invited && !room.joined && (
-            <Text
-              className="overflow-hidden rounded-full bg-sun px-2 py-0.5 text-xs font-black"
-              style={{ color: INK_ON_BRIGHT }}
-            >
-              {t("rooms.invitedBadge")}
-            </Text>
-          )}
-          {room.joined && (
-            <Text
-              className="overflow-hidden rounded-full bg-lime px-2 py-0.5 text-xs font-black"
-              style={{ color: INK_ON_BRIGHT }}
-            >
-              {t("rooms.joinedBadge")}
-            </Text>
-          )}
+          {room.invited && !room.joined && <Chip tone="sun">{t("rooms.invitedBadge")}</Chip>}
+          {room.joined && <Chip tone="lime">{t("rooms.joinedBadge")}</Chip>}
         </View>
       </View>
     </Pressable>

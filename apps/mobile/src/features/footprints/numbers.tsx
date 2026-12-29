@@ -16,7 +16,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { StatTile, StatTiles } from "#/components/facts";
 import { UserFace, useNameOf } from "#/components/identity";
@@ -259,9 +259,7 @@ function RegionList({
                 {/* Drawn by hand: a region's share over its level, at the end of its card. */}
                 <View className="items-end">
                   <Text className="text-xl font-black text-ink">{formatPercent(stat.percent)}</Text>
-                  <Text className="overflow-hidden rounded-full bg-brand-soft px-2 text-xs font-black text-brand-strong">
-                    Lv.{level.level}
-                  </Text>
+                  <Chip tone="brandSoft">{`Lv.${level.level}`}</Chip>
                 </View>
               </View>
               <View className="flex-row">

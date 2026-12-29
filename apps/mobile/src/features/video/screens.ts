@@ -24,7 +24,7 @@ export default [
     options: () => ({ title: i18n.t("video:studio.editor.pageTitle") }),
   },
   // Channel and playlist screens set their name once it has loaded.
-  { name: "c/[handle]", options: () => ({ title: "" }) },
+  { name: "c/[handle]", options: () => ({ headerShown: false }) },
   { name: "playlist/[id]", options: () => ({ title: "" }) },
   { name: "party/[code]", covers: true, options: () => ({ title: i18n.t("video:party.title") }) },
 ] satisfies ScreenEntry[];

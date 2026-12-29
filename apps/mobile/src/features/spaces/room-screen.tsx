@@ -296,7 +296,7 @@ function LiveRoom({ space }: { space: spaces.Space }) {
             className="mb-4 gap-3 rounded-card bg-lime/50 p-4"
             style={sticker(colors, "sm")}
           >
-            <Text className="text-base font-black text-ink">{t("room.stageInvite")}</Text>
+            <Heading level={3}>{t("room.stageInvite")}</Heading>
             <View className="flex-row gap-2">
               <Button testID="stage-accept" size="sm" onPress={() => void answerInvite(true)}>
                 {t("room.stageAccept")}

@@ -1,10 +1,20 @@
 import { ageOrDate } from "@tokuly/core/format";
 import { drawn } from "@tokuly/core/icons";
-import { inMenuOrder, isGrave, type LineActionKey } from "@tokuly/core/message";
+import { followedMenu, inMenuOrder, isGrave, type LineActionKey } from "@tokuly/core/message";
 import { LINE_ICON_SHAPES } from "@tokuly/core/message/icons";
 import { CornerUpLeft, createLucideIcon, MoreHorizontal } from "lucide-react";
-import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
-import { ContextActions, Menu, type MenuAction } from "#/components/ui/menu";
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { ContextPress, type MenuAction, MenuAt, type MenuPlace } from "#/components/ui/menu";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { useMediaQuery } from "#/lib/media-query";
@@ -34,64 +44,186 @@ const ICONS = drawn(createLucideIcon, LINE_ICON_SHAPES);
 export const copyLine = (text: string): LineAction[] =>
   text.trim() ? [{ key: "copy", onSelect: () => void copyAndSay(text) }] : [];
 
-/** What a room offers, as the entries of a menu: in the one order, with the one word each has. */
-function useMenuActions(actions: readonly LineAction[]): MenuAction[] {
-  const { t } = useTranslation("message");
-  return inMenuOrder(actions).map(({ key, label, icon, ...rest }) => {
-    const Icon = ICONS[key];
-    return {
-      ...rest,
-      label: label ?? t(`actions.${key}`),
-      icon: icon ?? <Icon />,
-      danger: isGrave(key),
-    };
-  });
-}
-
-/** The menu of a message behind its 「…」. Nothing where the room offers nothing. */
-export function LineMenu({
-  title,
-  description,
-  actions,
-  label,
-  align,
-  className,
-  onOpenChange,
-}: {
+/** What opens over a message: whose it is, what it says, and what can be done to it. */
+interface LineMenuContent {
+  /** The message it is about: a list may draw another one with the same line. */
+  id: string;
   /** Whose message it is, or what it is called: the heading on a phone. */
   title: string;
   description?: ReactNode;
   actions: readonly LineAction[];
+  quick?: QuickReactions;
+}
+
+/** Where a menu opens: at the 「…」 that was pressed, or where the pointer is. */
+interface OpenedAt {
+  place: MenuPlace;
+  point: boolean;
+  align?: "start" | "end";
+  /** The button, and what tells it from the others. */
+  button?: HTMLElement;
+  by?: string;
+}
+
+interface Menus {
+  show(content: LineMenuContent, at: OpenedAt): void;
+  /** A line was drawn again: what it offers now, for the menu that is open over it. */
+  follow(content: LineMenuContent): void;
+  /** A line is not drawn any more: the room is asked again whether it has the message. */
+  left(): void;
+}
+
+const Menus = createContext<Menus>({
+  show: () => {
+    throw new Error("A message's menu is opened by the room's `LineMenus`.");
+  },
+  follow: () => {},
+  left: () => {},
+});
+
+/** The 「…」 whose menu is open. */
+const OpenedBy = createContext<string | undefined>(undefined);
+
+/** Has the open menu of a message say what is so now, whenever its line is drawn. */
+function useLineMenu(content: LineMenuContent): Menus["show"] {
+  const { show, follow, left } = use(Menus);
+  useEffect(() => follow(content));
+  useEffect(() => left, [left]);
+  return show;
+}
+
+/**
+ * The one menu of a room's messages: put around the lines. It stays where it was opened whatever becomes
+ * of the line; an entry keeps its place and says what it does now. `holds`: whether the room still has a
+ * message, as one that is gone may have no line that could say so.
+ */
+export function LineMenus({
+  holds,
+  children,
+}: {
+  holds(id: string): boolean;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("message");
+  /** As it was opened, and as it is. */
+  const [menu, setMenu] = useState<{
+    opened: LineMenuContent;
+    now: LineMenuContent;
+    at: OpenedAt;
+  }>();
+  const [open, setOpen] = useState(false);
+  const shown = useRef<string>(undefined);
+  useEffect(() => {
+    shown.current = open ? menu?.opened.id : undefined;
+  });
+  const menus = useMemo(
+    (): Menus => ({
+      show(content, at) {
+        if (content.actions.length === 0 && !content.quick) return;
+        const opened = { ...content, actions: inMenuOrder(content.actions) };
+        setMenu({ opened, now: opened, at });
+        setOpen(true);
+      },
+      follow(now) {
+        if (now.id === shown.current) setMenu((held) => held && { ...held, now });
+      },
+      left() {
+        if (shown.current !== undefined) setMenu((held) => held && { ...held });
+      },
+    }),
+    [],
+  );
+  const entries = menu ? followedMenu(menu.opened.actions, inMenuOrder(menu.now.actions)) : [];
+  // As it was when the menu closed: what an entry did to its message is not told on the way out.
+  const [gone, setGone] = useState(false);
+  const isGone =
+    menu !== undefined &&
+    (!holds(menu.opened.id) || (entries.length > 0 && entries.every(({ over }) => over)));
+  if (open && gone !== isGone) setGone(isGone);
+  const actions = entries.map(({ action: { key, label, icon, ...rest }, over }, place) => {
+    const Icon = ICONS[key];
+    return {
+      ...rest,
+      id: String(place),
+      disabled: rest.disabled || over || gone,
+      label: label ?? t(`actions.${key}`),
+      icon: icon ?? <Icon />,
+      danger: isGrave(key),
+    } satisfies MenuAction;
+  });
+  const quick = menu?.opened.quick && {
+    ...(menu.now.quick ?? menu.opened.quick),
+    over: gone || !menu.now.quick,
+  };
+  return (
+    <Menus value={menus}>
+      <OpenedBy value={open ? menu?.at.by : undefined}>{children}</OpenedBy>
+      {menu && (
+        <MenuAt
+          open={open}
+          onOpenChange={setOpen}
+          anchor={menu.at.place}
+          point={menu.at.point}
+          align={menu.at.align}
+          returnTo={menu.at.button}
+          title={menu.now.title}
+          description={menu.now.description}
+          actions={actions}
+          quick={quick}
+          gone={gone && t("gone")}
+        />
+      )}
+    </Menus>
+  );
+}
+
+/** The 「…」 of a message. */
+function LineMenuButton({
+  content,
+  label,
+  align = "end",
+  className,
+}: {
+  content: LineMenuContent;
   /** What the button is called, where 「その他」 does not tell it from the others. */
   label?: string;
   align?: "start" | "end";
   className?: string;
-  onOpenChange?(open: boolean): void;
 }) {
   const { t } = useTranslation("message");
-  const entries = useMenuActions(actions);
-  if (entries.length === 0) return null;
+  const { show } = use(Menus);
+  const by = useId();
+  const open = use(OpenedBy) === by;
+  if (content.actions.length === 0) return null;
   return (
-    <Menu
-      title={title}
-      description={description}
-      align={align}
-      onOpenChange={onOpenChange}
-      actions={entries}
-      trigger={
-        <button
-          type="button"
-          aria-label={label ?? t("more")}
-          className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2",
-            className,
-          )}
-        >
-          <MoreHorizontal className="size-[18px]" />
-        </button>
-      }
-    />
+    <button
+      type="button"
+      aria-label={label ?? t("more")}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      data-popup-open={open ? "" : undefined}
+      onClick={({ currentTarget: button }) => {
+        const box = button.getBoundingClientRect();
+        // The reactions stand beside the button already, or are the long press's.
+        show(
+          { ...content, quick: undefined },
+          { place: { getBoundingClientRect: () => box }, point: false, align, button, by },
+        );
+      }}
+      className={cn(
+        "grid size-8 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2",
+        className,
+      )}
+    >
+      <MoreHorizontal className="size-[18px]" />
+    </button>
   );
+}
+
+/** The menu of what is no line but has the menu of one (the head of a thread). Nothing where nothing is offered. */
+export function LineMenu({ label, ...content }: LineMenuContent & { label?: string }) {
+  useLineMenu(content);
+  return <LineMenuButton content={content} label={label} />;
 }
 
 /** An age for a month, the date after it. It grows by itself. */
@@ -133,6 +265,8 @@ export interface MessageLineProps
   foot?: ReactNode;
   /** Under all of it: its answers, that it failed. */
   under?: ReactNode;
+  /** The message, as `LineMenus` asks the room for it. */
+  menuId: string;
   /** What the room lets the viewer do to it, in any order. */
   actions?: readonly LineAction[];
   quick?: QuickReactions;
@@ -140,7 +274,6 @@ export interface MessageLineProps
   menuTitle: string;
   menuDescription?: ReactNode;
   menuLabel?: string;
-  onMenuOpenChange?(open: boolean): void;
   /** It is what an address or a search led to. */
   lit?: boolean;
 }
@@ -165,31 +298,35 @@ export function MessageLine({
   under,
   actions = [],
   quick,
+  menuId,
   menuTitle,
   menuDescription,
   menuLabel,
-  onMenuOpenChange,
   lit,
   className,
   ...article
 }: MessageLineProps) {
   const { t } = useTranslation("message");
   const hover = useMediaQuery("(hover: hover) and (pointer: fine)");
-  const entries = useMenuActions(actions);
   const answer = actions.find((action) => action.key === "reply");
-  const menu = {
+  const content = {
+    id: menuId,
     title: menuTitle,
     description: menuDescription,
-    label: menuLabel,
     actions,
-    onOpenChange: onMenuOpenChange,
+    quick,
   };
+  const show = useLineMenu(content);
+  const menu = { content, label: menuLabel };
   const when = (time !== undefined || edited) && (
     <span className="shrink-0 text-xs text-ink-faint">
       {typeof time === "number" ? <When ms={time} /> : time}
       {edited && ` · ${t("edited")}`}
     </span>
   );
+
+  const offered = Boolean(quick) || actions.length > 0;
+  const bubble = <div className="min-w-0 max-w-full">{children}</div>;
 
   if (look === "bubble")
     return (
@@ -215,7 +352,7 @@ export function MessageLine({
               {badges}
               {when}
               {/* A mouse has it over the bubble. */}
-              {when && !hover && <LineMenu {...menu} className="size-7 text-ink-faint" />}
+              {when && !hover && <LineMenuButton {...menu} className="size-7 text-ink-faint" />}
             </span>
           )}
           <div
@@ -224,16 +361,20 @@ export function MessageLine({
               own && "flex-row-reverse",
             )}
           >
-            <ContextActions
-              title={menuTitle}
-              description={menuDescription}
-              actions={entries}
-              quick={quick}
-            >
-              <div className="min-w-0 max-w-full">{children}</div>
-            </ContextActions>
+            {offered ? (
+              <ContextPress
+                onPress={({ x, y }) => {
+                  const box = new DOMRect(x, y);
+                  show(content, { place: { getBoundingClientRect: () => box }, point: true });
+                }}
+              >
+                {bubble}
+              </ContextPress>
+            ) : (
+              bubble
+            )}
             {beside}
-            {hover && (quick || entries.length > 0) && (
+            {hover && offered && (
               <div
                 className={cn(
                   // Just above the bubble (touching it, so the pointer can travel there), never over its text.
@@ -267,7 +408,7 @@ export function MessageLine({
                     <CornerUpLeft className="size-[18px]" />
                   </button>
                 )}
-                <LineMenu {...menu} align={own ? "end" : "start"} />
+                <LineMenuButton {...menu} align={own ? "end" : "start"} />
               </div>
             )}
           </div>
@@ -301,7 +442,7 @@ export function MessageLine({
           )}
           {children}
         </div>
-        <LineMenu
+        <LineMenuButton
           {...menu}
           className="size-7 text-ink-faint opacity-0 transition-opacity hover:bg-surface-3 hover:text-ink focus-visible:opacity-100 group-hover/line:opacity-100 data-[popup-open]:opacity-100 [@media(hover:none)]:opacity-100"
         />
@@ -326,7 +467,7 @@ export function MessageLine({
             {badges}
             {when}
           </div>
-          <LineMenu {...menu} />
+          <LineMenuButton {...menu} />
         </div>
         {children}
         {(foot || answer) && (

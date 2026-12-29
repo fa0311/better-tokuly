@@ -57,7 +57,7 @@ async function signUp(page: Page, name: string) {
 async function openInfo(page: Page, conversationId: string) {
   await page.goto(`/chat/${conversationId}`);
   await expect(page.locator('[data-testid="message-list"][data-ready]')).toBeVisible();
-  await page.getByRole("button", { name: "放課後メンバー" }).first().click();
+  await page.getByRole("button", { name: "放課後メンバーのトーク情報" }).click();
   await expect(page.getByTestId("group-door")).toBeVisible();
 }
 

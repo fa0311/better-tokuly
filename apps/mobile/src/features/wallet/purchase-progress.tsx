@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { toast } from "#/components/toast";
 import { useOnAppActive } from "#/lib/app-state";
 import { useNow } from "#/lib/clock";
@@ -189,9 +190,7 @@ export function PurchaseProgress({
             {t(`purchase.${step}.body`)}
           </Text>
           {step === "failed" && purchase.failureReason !== "" && (
-            <Text className="overflow-hidden rounded-full bg-surface-2 px-3 py-1 font-mono text-xs font-bold text-ink-soft">
-              {purchase.failureReason}
-            </Text>
+            <Chip>{purchase.failureReason}</Chip>
           )}
           {/* A payment always wins: if money did leave the account, asking again turns this purchase into coins. */}
           <Button

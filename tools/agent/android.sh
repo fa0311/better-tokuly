@@ -100,24 +100,31 @@ end_flow() {
   fi
   rm -f "$LOCK.flow"
 }
-# Stops one process and waits until it is gone, ten seconds before it is killed.
-end() { # <pid>
+# Stops a process, or with a minus in front a whole process group, and waits until it is gone, ten seconds
+# before it is killed.
+end() { # <pid | -group>
   local i
-  kill "$1" 2>/dev/null || return 0
+  kill -- "$1" 2>/dev/null || return 0
   for i in $(seq 100); do
-    kill -0 "$1" 2>/dev/null || return 0
-    [ "$i" != 99 ] || kill -KILL "$1" 2>/dev/null || true
+    kill -0 -- "$1" 2>/dev/null || return 0
+    [ "$i" != 99 ] || kill -KILL -- "$1" 2>/dev/null || true
     sleep 0.1
   done
 }
 # Runs the command of `use` in the place it was called from. A signal to this script ends the command first
-# (a shell that waits for a command in the foreground would leave it running), then the hold.
+# (a shell that waits for a command in the foreground would leave it running), then the hold. All of the command:
+# it has a process group of its own, so a script it calls ends too instead of going on with its next flow. What is
+# to outlive it leaves the group (tools/dev/detached). At a terminal it stays in the terminal's group, or it could
+# not read from it; Ctrl+C reaches all of that one.
 run() {
-  local pid status=0
+  local pid all status=0
+  [ -t 0 ] || set -m
   "$@" <&0 &
   pid=$!
+  case $- in *m*) all=-$pid ;; *) all=$pid ;; esac
+  set +m
   # shellcheck disable=SC2064 # the PID as it is now
-  trap "end $pid; exit 143" TERM INT HUP
+  trap "end $all; exit 143" TERM INT HUP
   wait "$pid" || status=$?
   trap - TERM INT HUP
   return "$status"

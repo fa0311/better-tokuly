@@ -23,7 +23,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
@@ -35,7 +35,7 @@ import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { usePlanZone } from "../data";
-import { AvatarStack, Chip } from "../parts";
+import { AvatarStack } from "../parts";
 import { useAnswerFree, useEndFree, useFreeAlerts, useFreeAnswers, useFreeBoard } from "./data";
 import { FreeFriendSheet, planWith } from "./friend-sheet";
 import { SetFreeSheet } from "./set-free-sheet";
@@ -272,11 +272,9 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
             below={
               <View className="items-start gap-0.5">
                 <View className="flex-row flex-wrap items-center gap-1.5">
-                  <Chip
-                    label={freeBadge(i18n, status, zone, now)}
-                    box={running ? "bg-lime" : "bg-surface-2"}
-                    ink={running ? INK_ON_BRIGHT : undefined}
-                  />
+                  <Chip tone={running ? "lime" : undefined}>
+                    {freeBadge(i18n, status, zone, now)}
+                  </Chip>
                   {running && (
                     <Text className="text-xs font-bold text-ink-soft">
                       {freeWhen(i18n, status, zone, now)}

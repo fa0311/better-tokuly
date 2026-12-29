@@ -1,13 +1,8 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { type notify, toMillis } from "@tokuly/api";
-import {
-  type DayBucket,
-  dayBucket,
-  entriesOf,
-  formatWhen,
-  type InboxFilter,
-} from "@tokuly/core/notifications";
+import { ageOrDay } from "@tokuly/core/format";
+import { type DayBucket, dayBucket, entriesOf, type InboxFilter } from "@tokuly/core/notifications";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import * as WebBrowser from "expo-web-browser";
 import { Ellipsis, MailCheck, Trash2, UserRound } from "lucide-react-native";
@@ -356,7 +351,7 @@ function EntryRow({
             </Text>
           ) : null}
           <Text className="text-xs font-bold text-ink-faint">
-            {formatWhen(i18n, toMillis(entry.occurredAt), now)}
+            {ageOrDay(i18n, toMillis(entry.occurredAt), now)}
             {entry.groupCount > 1 ? ` · ${t("row.grouped", { count: entry.groupCount - 1 })}` : ""}
           </Text>
         </View>

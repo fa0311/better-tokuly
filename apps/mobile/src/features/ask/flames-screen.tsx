@@ -23,7 +23,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { Fact, Facts, StatTile, StatTiles } from "#/components/facts";
 import { LoadMore } from "#/components/load-more";
@@ -210,11 +210,7 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
             {localized(flame.question?.text, i18n.language)}
           </Text>
           <View className="flex-row flex-wrap items-center gap-1.5">
-            {!flame.seen && (
-              <Text className="overflow-hidden rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
-                {t("flames.new")}
-              </Text>
-            )}
+            {!flame.seen && <Chip tone="pink">{t("flames.new")}</Chip>}
             <Text className="text-xs font-bold text-ink-soft">{t("flames.from")}</Text>
             <Age at={flame.createdAt} />
           </View>

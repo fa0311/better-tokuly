@@ -14,9 +14,9 @@ import { router } from "expo-router";
 import { CalendarDays } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { NotRead, notRead } from "#/components/page";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountNow, useClassNow } from "./data";
 
 /** A small coloured pill: the subject's emoji and name on its colour, struck through when off. */
@@ -79,9 +79,7 @@ export function ClassNowCard() {
       {current ? (
         <View className="gap-1 p-4" style={{ backgroundColor: fill }}>
           <View className="flex-row items-center gap-2">
-            <Text className="overflow-hidden rounded-full bg-live px-2 py-0.5 text-xs font-black text-white">
-              {t("now.current")}
-            </Text>
+            <Chip tone="live">{t("now.current")}</Chip>
             <Text className="text-xs font-black" style={{ color: ink }}>
               {t("day.period", { period: current.period })} · {rangeMark(i18n.language)}
               {formatMinute(i18n.language, current.endMinute)}
@@ -205,12 +203,9 @@ export function DayClasses({
       {chips.length > 0 && (
         <View className="flex-row flex-wrap gap-1.5 px-1">
           {chips.map((chip) => (
-            <Text
-              key={chip}
-              className="overflow-hidden rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft"
-            >
+            <Chip key={chip} tone="quiet">
               {chip}
-            </Text>
+            </Chip>
           ))}
         </View>
       )}
@@ -250,11 +245,7 @@ export function DayClasses({
                 ))
               )}
             </View>
-            {live && (
-              <Text className="overflow-hidden rounded-full bg-live px-2 py-0.5 text-[11px] font-black text-white">
-                {t("day.now")}
-              </Text>
-            )}
+            {live && <Chip tone="live">{t("day.now")}</Chip>}
           </Pressable>
         );
       })}
@@ -278,14 +269,7 @@ function ClassLine({ item }: { item: school.ScheduledClass }) {
   return (
     <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
       <SubjectPill subject={item.subject} color={classColor(item)} off={off} />
-      {key && (
-        <Text
-          className={`overflow-hidden rounded-full px-2 py-0.5 text-[11px] font-black ${off ? "bg-danger text-white" : "bg-sun"}`}
-          style={off ? undefined : { color: INK_ON_BRIGHT }}
-        >
-          {t(`day.status.${key}`)}
-        </Text>
-      )}
+      {key && <Chip tone={off ? "danger" : "sun"}>{t(`day.status.${key}`)}</Chip>}
       {detail ? (
         <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-soft">
           {detail}

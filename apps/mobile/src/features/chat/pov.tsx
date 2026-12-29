@@ -7,6 +7,7 @@ import { BookmarkCheck, Camera, Clapperboard, Clock, ImagePlus, X } from "lucide
 import { createContext, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useNameOf } from "#/components/identity";
@@ -114,7 +115,9 @@ export function PovRequestSheet({
   return (
     <Sheet visible={visible} onClose={onClose} dismissible={!submitting} testID="pov-request-sheet">
       <FormScrollView contentContainerClassName="gap-3 px-2 pt-1">
-        <Text className="text-center text-base font-black text-ink">{t("pov.requestTitle")}</Text>
+        <Heading level={3} centered>
+          {t("pov.requestTitle")}
+        </Heading>
         <Text className="text-sm leading-5 text-ink-soft">
           {peer
             ? t("pov.requestLead", {
@@ -463,7 +466,9 @@ export function PovAnswerSheet({
     <>
       <Sheet visible={requestId !== null} onClose={onClose} testID="pov-answer-sheet">
         <View className="gap-3 px-2 pt-1">
-          <Text className="text-center text-base font-black text-ink">{t("pov.cameraTitle")}</Text>
+          <Heading level={3} centered>
+            {t("pov.cameraTitle")}
+          </Heading>
           <Text className="text-center text-sm text-ink-soft">{t("pov.cameraLead")}</Text>
           <View className="flex-row gap-2">
             <View className="flex-1">

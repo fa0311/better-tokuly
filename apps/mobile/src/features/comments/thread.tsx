@@ -9,6 +9,7 @@ import { useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type ScrollViewInstance, Text, View } from "react-native";
 import { Heading } from "#/components/block";
+import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { type IdentityProps, UserFace, UserName, useNameOf } from "#/components/identity";
@@ -417,12 +418,10 @@ function CommentRow({
       }
       badges={
         <>
-          {sameAuthor(comment.author, subjectAuthor) && (
-            <Badge look="bg-ink text-bg">{t("item.creator")}</Badge>
-          )}
-          {held && <Badge look="bg-sun text-[#17122b]">{t("status.held")}</Badge>}
+          {sameAuthor(comment.author, subjectAuthor) && <Chip tone="ink">{t("item.creator")}</Chip>}
+          {held && <Chip tone="sun">{t("status.held")}</Chip>}
           {comment.status === engagement.CommentStatus.HIDDEN && (
-            <Badge look="bg-surface-3 text-ink-soft">{t("status.hidden")}</Badge>
+            <Chip tone="gray">{t("status.hidden")}</Chip>
           )}
         </>
       }
@@ -512,14 +511,6 @@ function CommentRow({
         </>
       )}
     </MessageLine>
-  );
-}
-
-function Badge({ look, children }: { look: string; children: string }) {
-  return (
-    <Text className={`overflow-hidden rounded-full px-2 py-0.5 text-[11px] font-black ${look}`}>
-      {children}
-    </Text>
   );
 }
 

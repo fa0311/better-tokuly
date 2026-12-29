@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Heading } from "#/components/block";
+import { FillsDown, useHeld } from "#/components/held";
 import { UserFace, UserName, useHandleOf } from "#/components/identity";
 import { friendClient } from "#/features/friends/data";
 import { FriendButton } from "#/features/friends/relation";
@@ -30,10 +31,12 @@ const ARTICLES = 4;
 export function Explore() {
   return (
     <View testID="search-explore" className="gap-7 pt-6">
-      <HotTags />
-      <PeopleYouMayKnow />
-      <FreshNews />
-      <PopularStamps />
+      <FillsDown className="gap-7">
+        <HotTags />
+        <PeopleYouMayKnow />
+        <FreshNews />
+        <PopularStamps />
+      </FillsDown>
     </View>
   );
 }
@@ -76,7 +79,9 @@ function Shelf({
 
 function HotTags() {
   const { t, i18n } = useTranslation("search");
-  const tags = useTrendingHashtags().data ?? [];
+  const trending = useTrendingHashtags();
+  useHeld(trending);
+  const tags = trending.data ?? [];
   if (tags.length === 0) return null;
   return (
     <Shelf title={t("explore.hashtags")}>
@@ -99,7 +104,9 @@ function HotTags() {
 
 function PeopleYouMayKnow() {
   const { t } = useTranslation("search");
-  const found = useQuery(friendQueries.suggestions(friendClient)).data?.suggestions ?? [];
+  const suggestions = useQuery(friendQueries.suggestions(friendClient));
+  useHeld(suggestions);
+  const found = suggestions.data?.suggestions ?? [];
   const people = found.filter(({ user }) => user && !user.deleted).slice(0, PEOPLE);
   if (people.length === 0) return null;
   return (
@@ -160,7 +167,9 @@ function PersonCard({
 
 function FreshNews() {
   const { t } = useTranslation("news");
-  const articles = useQuery(newsQueries.fresh(newsClient, ARTICLES)).data?.articles ?? [];
+  const latest = useQuery(newsQueries.fresh(newsClient, ARTICLES));
+  useHeld(latest);
+  const articles = latest.data?.articles ?? [];
   if (articles.length === 0) return null;
   return (
     <Shelf

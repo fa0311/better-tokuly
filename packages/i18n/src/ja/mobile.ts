@@ -295,19 +295,6 @@ export default {
   ask: {
     actions: "この質問でできること",
     keepsAttachment: "つけてある画像・スタンプはそのままだよ",
-    report: {
-      title: "どうして通報する？",
-      categories: {
-        SPAM: "スパム・宣伝",
-        HARASSMENT: "いやがらせ・いじめ",
-        HATE: "差別・ヘイト",
-        SEXUAL: "性的な内容",
-        VIOLENCE: "暴力的な内容",
-        SELF_HARM: "自傷・自殺",
-        ILLEGAL: "違法な内容",
-        OTHER: "その他",
-      },
-    },
   },
   school: {
     subject: "教科",

@@ -8,10 +8,11 @@ import { ChevronRight } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { planClient, usePlanZone } from "#/features/plans/data";
 import { OnTheWay, usePlanTrips } from "#/features/plans/on-the-way";
-import { AvatarStack, Chip, MyAnswerChip } from "#/features/plans/parts";
+import { AvatarStack, MyAnswerChip } from "#/features/plans/parts";
 import { PlanActions } from "#/features/plans/plan-actions";
 import { useTheme } from "#/lib/theme";
 
@@ -43,11 +44,7 @@ export function FlagCard({ flag: { id } }: { flag: FlagSubject }) {
       pageName={t("map:flag.plan")}
       place={plan.place?.name}
       answer={
-        cancelled ? (
-          <Chip label={t("plan.cancelled")} box="bg-danger" ink="#ffffff" />
-        ) : (
-          <MyAnswerChip plan={plan} />
-        )
+        cancelled ? <Chip tone="danger">{t("plan.cancelled")}</Chip> : <MyAnswerChip plan={plan} />
       }
       faces={<AvatarStack users={people} total={plan.counts?.going ?? people.length} />}
       going={t("plan.goingCount", { count: plan.counts?.going ?? 0 })}

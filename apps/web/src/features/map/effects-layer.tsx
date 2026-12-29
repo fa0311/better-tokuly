@@ -10,6 +10,8 @@ import {
   effectWords,
   type Flying,
   fliesAsPicture,
+  flightEdge,
+  flightTop,
   giftFlying,
   type MapEffect,
   RECAP_AFTER_MS,
@@ -21,13 +23,13 @@ import {
   stepsFlying,
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
-import { stampPicture } from "@tokuly/core/map/stamp-picture";
+import { stampPicture, withStampName } from "@tokuly/core/map/stamp-picture";
+import { saysItself } from "@tokuly/core/notifications/said-here";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useVibrate } from "#/features/settings/preferences";
 import { storeClient } from "#/features/stamps/api";
-import { saysItself } from "#/lib/announced";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
@@ -42,6 +44,9 @@ async function loadPicture(src: string): Promise<string> {
   await Object.assign(new Image(), { src }).decode();
   return src;
 }
+
+/** How tall one pill is: what flies stays under it. */
+const PILL = 48;
 
 /** By then every glyph of a flight has landed. */
 const FLIGHT_MS = 5_000;
@@ -73,6 +78,7 @@ export function EffectsLayer() {
   const me = useMe();
   const queryClient = useQueryClient();
   const overlay = useRef<HTMLDivElement>(null);
+  const pills = useRef<HTMLDivElement>(null);
   const [banners, setBanners] = useState<Banner[]>([]);
   const nextId = useRef(1);
   const played = useRef(new Set<string>());
@@ -96,6 +102,9 @@ export function EffectsLayer() {
     return { x: point.x, y: point.y - 44 };
   };
 
+  /** Down to where the map says something. */
+  const clear = () => (pills.current?.offsetTop ?? 0) + PILL;
+
   /** The middle of the part of the map nothing covers. */
   const visibleCentre = () => {
     const padding = map.getPadding();
@@ -106,14 +115,22 @@ export function EffectsLayer() {
     };
   };
 
+  /** Lets `what` fly; an end that is `null` is with somebody who is not on the map: at its top edge. */
   const fly = (
     what: Flying | undefined,
-    from: { x: number; y: number },
-    to: { x: number; y: number },
+    start: { x: number; y: number } | null,
+    target: { x: number; y: number } | null,
     picture?: Promise<string | undefined>,
   ): (() => void) => {
     const layer = overlay.current;
     if (!layer || !what) return () => undefined;
+    const under = clear();
+    const edge = {
+      x: map.getContainer().getBoundingClientRect().width / 2,
+      y: flightEdge(what, under),
+    };
+    const from = start ?? edge;
+    const to = target ?? edge;
     const flying: Animation[] = [];
     for (const [i, glyph] of what.glyphs.entries()) {
       const particle = document.createElement("span");
@@ -129,7 +146,7 @@ export function EffectsLayer() {
           particle.replaceChildren(image);
         });
       const midX = (from.x + to.x) / 2 + (Math.random() - 0.5) * what.apart;
-      const midY = Math.min(from.y, to.y) - 60 - Math.random() * what.apart * (2 / 3);
+      const midY = flightTop(what, from, to, Math.random() * what.apart * (2 / 3), under);
       const endX = to.x + ((Math.random() - 0.5) * what.apart) / 3;
       const endY = to.y + ((Math.random() - 0.5) * what.apart) / 3;
       const spin = (Math.random() - 0.5) * 80;
@@ -226,73 +243,74 @@ export function EffectsLayer() {
   const playReaction = (reaction: social.MapReaction, direction: "incoming" | "outgoing") => {
     const other = direction === "incoming" ? reaction.from?.id : reaction.toUserId;
     const mine = screenPoint(me?.user?.id) ?? visibleCentre();
-    const box = map.getContainer().getBoundingClientRect();
-    // Someone who is not on the map throws from (or is thrown at) the top edge.
-    const theirs = screenPoint(other) ?? { x: box.width / 2, y: -20 };
+    const theirs = screenPoint(other);
     const [from, to] = direction === "incoming" ? [theirs, mine] : [mine, theirs];
     const what = reactionFlying(reaction, motionFactor());
     fly(what, from, to, what && stampPicture(queryClient, storeClient, reaction, loadPicture));
   };
 
-  useEffect(
-    () =>
-      onEffect((effect: MapEffect) => {
-        const id = effectId(effect);
-        if (id && played.current.has(id)) return;
-        if (id) played.current.add(id);
-        const words = effectWords(effect, (user) => nameOf({ user }));
-        if (words) say(effect.kind, words);
-        const pattern = effectVibration(effect);
-        if (pattern) vibrate(pattern);
-        const swings = effectShake(effect, motionFactor());
-        if (swings) shake(swings);
-        switch (effect.kind) {
-          case "reaction":
-            // Seen live: it must not come back in the next recap.
-            if (id)
-              void interactionClient()
-                .ackMapReactions({ reactionIds: [id] })
-                .catch(() => undefined);
-            playReaction(effect.reaction, effect.direction);
-            break;
-          case "bump":
-            burst(screenPoint(me?.user?.id) ?? visibleCentre());
-            break;
-          case "flight": {
-            const edge = { x: map.getContainer().getBoundingClientRect().width / 2, y: -20 };
-            const place = (id: string | null) =>
-              id === null
-                ? edge
-                : (screenPoint(id) ?? (id === me?.user?.id ? visibleCentre() : edge));
-            const [from, to] = [place(effect.from), place(effect.to)];
-            const what = (effect.what === "gift" ? giftFlying : bumpFlying)(motionFactor());
-            const stops = [fly(what, from, to)];
-            // Two who met: it goes both ways.
-            if (effect.what === "bump") stops.push(fly(what, to, from));
-            whileSeen(
-              [effect.from, effect.to].filter((id): id is string => !!id && id !== me?.user?.id),
-              () => {
-                for (const stop of stops) stop();
-              },
-            );
-            break;
-          }
-          case "newGround": {
-            const at = screenPoint(me?.user?.id);
-            if (!at) break;
-            if (effect.region) burst(at);
-            else fly(stepsFlying(motionFactor()), { x: at.x, y: at.y + 44 }, at);
-            break;
-          }
-          case "celebrate": {
-            const point = effect.at ? map.project([effect.at.lng, effect.at.lat]) : visibleCentre();
-            burst({ x: point.x, y: point.y });
-            break;
-          }
+  useEffect(() => {
+    // Left while a stamp's name was looked up: it was not seen, and comes with the next recap.
+    let here = true;
+    const heard = (effect: MapEffect) => {
+      if (!here) return;
+      const id = effectId(effect);
+      if (id && played.current.has(id)) return;
+      if (id) played.current.add(id);
+      const words = effectWords(effect, (user) => nameOf({ user }));
+      if (words) say(effect.kind, words);
+      const pattern = effectVibration(effect);
+      if (pattern) vibrate(pattern);
+      const swings = effectShake(effect, motionFactor());
+      if (swings) shake(swings);
+      switch (effect.kind) {
+        case "reaction":
+          // Seen live: it must not come back in the next recap.
+          if (id)
+            void interactionClient()
+              .ackMapReactions({ reactionIds: [id] })
+              .catch(() => undefined);
+          playReaction(effect.reaction, effect.direction);
+          break;
+        case "bump":
+          burst(screenPoint(me?.user?.id) ?? visibleCentre());
+          break;
+        case "flight": {
+          const place = (id: string | null) =>
+            screenPoint(id ?? undefined) ?? (id === me?.user?.id ? visibleCentre() : null);
+          const [from, to] = [place(effect.from), place(effect.to)];
+          const what = (effect.what === "gift" ? giftFlying : bumpFlying)(motionFactor());
+          const stops = [fly(what, from, to)];
+          // Two who met: it goes both ways.
+          if (effect.what === "bump") stops.push(fly(what, to, from));
+          whileSeen(
+            [effect.from, effect.to].filter((id): id is string => !!id && id !== me?.user?.id),
+            () => {
+              for (const stop of stops) stop();
+            },
+          );
+          break;
         }
-      }),
-    [],
-  );
+        case "newGround": {
+          const at = screenPoint(me?.user?.id);
+          if (!at) break;
+          if (effect.region) burst(at);
+          else fly(stepsFlying(motionFactor()), { x: at.x, y: at.y + 44 }, at);
+          break;
+        }
+        case "celebrate": {
+          const point = effect.at ? map.project([effect.at.lng, effect.at.lat]) : visibleCentre();
+          burst({ x: point.x, y: point.y });
+          break;
+        }
+      }
+    };
+    const off = onEffect((effect) => withStampName(queryClient, storeClient, effect, heard));
+    return () => {
+      here = false;
+      off();
+    };
+  }, []);
 
   useEffect(() => saysItself(SAID_WITH_EFFECTS), []);
   useEffect(
@@ -343,6 +361,7 @@ export function EffectsLayer() {
         aria-hidden
       />
       <div
+        ref={pills}
         className="pointer-events-none absolute inset-x-0 top-24 z-40 flex flex-col items-center gap-2 px-4 md:top-6"
         aria-live="polite"
       >

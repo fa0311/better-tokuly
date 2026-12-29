@@ -6,6 +6,7 @@
  * limit allows, where a purchase stands, and how earnings are paid out.
  * The staff tools stay in the web app until another app has them.
  */
+export { formatMoney } from "../format/money";
 export { type BonusStep, bonusLadder, bonusUnlocked, nextBonusIn } from "./bonus";
 export {
   applyWalletEvent,
@@ -52,7 +53,7 @@ export {
   type LedgerFilter,
   RECENT_ENTRIES,
 } from "./entries";
-export { formatCoins, formatMoney, formatYen, type WalletLine } from "./format";
+export { formatCoins, formatYen, type WalletLine } from "./format";
 export { walletKeys } from "./keys";
 export {
   fitsLimit,

@@ -11,6 +11,7 @@ import {
   vibrates,
 } from "@tokuly/core/settings";
 import * as Haptics from "expo-haptics";
+import { useTranslation } from "react-i18next";
 import { Vibration } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { settingsKeys, useSettings } from "./data";
@@ -20,10 +21,11 @@ export function usePreferredMapStyle(): MapStyleId {
   return mapStyleOf(useSettings().data);
 }
 
-/** Writes a distance in the account's unit (kilometres until its settings are there). */
+/** Writes a distance in the account's unit and the language shown (kilometres until its settings are there). */
 export function useFormatDistance(): (meters: number) => string {
+  const { i18n } = useTranslation();
   const unit = distanceUnitOf(useSettings().data);
-  return (meters) => formatDistance(meters, unit);
+  return (meters) => formatDistance(i18n.language, meters, unit);
 }
 
 /**

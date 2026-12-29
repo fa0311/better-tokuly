@@ -12,7 +12,7 @@ import {
   workingLink,
 } from "@tokuly/core/invites";
 import { randomUUID } from "expo-crypto";
-import { ArrowLeft, Link2, Plus, Send } from "lucide-react-native";
+import { Link2, Plus, Send } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -23,6 +23,7 @@ import { useNameOf } from "#/components/identity";
 import { NotRead, notRead, Row, Section } from "#/components/page";
 import { PeoplePicker, PersonChip } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
+import { BackMark } from "#/components/screen-header";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { useShareLink, useShareSheet } from "#/features/engagement/share-sheet";
@@ -133,7 +134,6 @@ function Head({
   onBack?(): void;
 }) {
   const { t } = useTranslation(["invites", "common"]);
-  const { colors } = useTheme();
   return (
     <View className="gap-1">
       <View className="min-h-11 flex-row items-center gap-1">
@@ -141,7 +141,7 @@ function Head({
           <IconButton
             testID="invite-back"
             label={t("common:actions.back")}
-            icon={<ArrowLeft size={22} color={colors.ink} />}
+            icon={<BackMark size={22} />}
             onPress={onBack}
           />
         )}

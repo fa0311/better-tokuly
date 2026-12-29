@@ -1,5 +1,5 @@
 import { type geo, toMillis } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "../format";
 import { mapKeys } from "../map/keys";
 import { type ClientSource, journal } from "../query";
 
@@ -18,10 +18,7 @@ export const dropQuery = (client: Drops, dropId: string) => ({
 
 /** The day it ends by itself: 「1月26日」. */
 export const dropEndsOn = (language: string, { endsAt }: Pick<geo.Drop, "endsAt">): string =>
-  new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-    month: "long",
-    day: "numeric",
-  }).format(new Date(toMillis(endsAt)));
+  formatDate(language, toMillis(endsAt), "dayLong");
 
 /** Who found a drop together, as a line of its own: the two of them, or the one beside the viewer. */
 export function foundWords(

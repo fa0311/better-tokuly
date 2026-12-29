@@ -18,6 +18,7 @@ import { createLucideIcon, ShieldCheck } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { Chip, type ChipTone } from "#/components/card";
 import { Fact, Facts } from "#/components/facts";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead, Row, Section } from "#/components/page";
@@ -30,12 +31,12 @@ export function coinText(amount: bigint, signed = false): string {
 }
 
 const STATE_TONES = {
-  neutral: { fill: "bg-surface-2", text: "text-ink-soft" },
-  wait: { fill: "bg-sun", text: "text-[#17122b]" },
-  good: { fill: "bg-lime", text: "text-[#17122b]" },
-  info: { fill: "bg-sky", text: "text-[#17122b]" },
-  bad: { fill: "bg-danger", text: "text-white" },
-} as const satisfies Record<StateTone, { fill: string; text: string }>;
+  neutral: "quiet",
+  wait: "sun",
+  good: "lime",
+  info: "sky",
+  bad: "danger",
+} as const satisfies Record<StateTone, ChipTone>;
 
 /** A state label (pending, paid, rejected…). The word carries the meaning; the colour only helps scanning. */
 export function StatusChip({
@@ -47,13 +48,10 @@ export function StatusChip({
   tone: StateTone;
   children: string;
 }) {
-  const { fill, text } = STATE_TONES[tone];
   return (
-    <View className={`h-6 justify-center self-start rounded-full px-2.5 ${fill}`}>
-      <Text testID={testID} className={`text-xs font-black ${text}`}>
-        {children}
-      </Text>
-    </View>
+    <Chip testID={testID} tone={STATE_TONES[tone]}>
+      {children}
+    </Chip>
   );
 }
 

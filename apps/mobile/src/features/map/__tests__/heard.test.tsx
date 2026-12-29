@@ -1,7 +1,11 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react-native";
 import { create, social } from "@tokuly/api";
 import type { MapEffect } from "@tokuly/core/map";
+import { isSaidHere } from "@tokuly/core/notifications/said-here";
+import type { ReactNode } from "react";
 import { Vibration } from "react-native";
+import { testQueryClient } from "#/testing/query";
 import { emitEffect } from "../effects";
 import { useHeard } from "../heard";
 
@@ -13,6 +17,8 @@ jest.mock("../data", () => ({
     ackMapReactions: mockAck,
   }),
 }));
+const mockStamp = jest.fn();
+jest.mock("#/features/stamps/data", () => ({ storeClient: () => ({ getStamp: mockStamp }) }));
 const mockSaid = jest.fn();
 jest.mock("#/lib/say", () => ({
   say: (_table: unknown, line: string, values: unknown) => mockSaid(line, values),
@@ -47,6 +53,12 @@ const arrives = (id: string) => pushed({ case: "mapReaction", value: thrown(id) 
 const aoi = { id: "aoi", handle: "aoi", displayName: "あおい" };
 
 const play = jest.fn<void, [MapEffect]>();
+const signedIn = () => {
+  const client = testQueryClient();
+  return ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+};
 const playedKinds = () => play.mock.calls.map(([{ kind }]) => kind);
 beforeEach(() => {
   jest.useFakeTimers();
@@ -60,7 +72,7 @@ describe("reactions thrown at me", () => {
     mockPending.mockReturnValue([thrown("1"), thrown("2")]);
     const { rerender } = await renderHook(
       ({ watched }: { watched: boolean }) => useHeard("me", watched, play),
-      { initialProps: { watched: true } },
+      { initialProps: { watched: true }, wrapper: signedIn() },
     );
     await act(() => jest.advanceTimersByTimeAsync(5_000));
     expect(
@@ -77,7 +89,7 @@ describe("reactions thrown at me", () => {
   it("plays one as it arrives, and leaves what arrives unseen for the next look", async () => {
     const { rerender } = await renderHook(
       ({ watched }: { watched: boolean }) => useHeard("me", watched, play),
-      { initialProps: { watched: true } },
+      { initialProps: { watched: true }, wrapper: signedIn() },
     );
     await act(async () => arrives("3"));
     await act(async () => arrives("3"));
@@ -88,13 +100,51 @@ describe("reactions thrown at me", () => {
     await act(() => jest.advanceTimersByTimeAsync(5_000));
     expect(mockAck).not.toHaveBeenCalled();
   });
+
+  const stampArrives = (id: string) => {
+    const kind = social.MapReactionKind.STAMP;
+    const value = create(social.MapReactionSchema, { id, kind, stamp: { id: "s" }, from: aoi });
+    pushed({ case: "mapReaction", value });
+  };
+
+  it("calls a stamp by its name, which the reaction does not bring", async () => {
+    mockStamp.mockResolvedValue({ stamp: { stampRef: { id: "s", name: "ねこ" } } });
+    await renderHook(() => useHeard("me", true, play), { wrapper: signedIn() });
+    await act(async () => stampArrives("5"));
+    await act(() => jest.advanceTimersByTimeAsync(10));
+    expect(JSON.stringify(mockSaid.mock.calls)).toContain("ねこ");
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a stamp for the next look where the map is left before its name is there", async () => {
+    mockStamp.mockReturnValue(new Promise(() => undefined));
+    const { rerender } = await renderHook(
+      ({ watched }: { watched: boolean }) => useHeard("me", watched, play),
+      { initialProps: { watched: true }, wrapper: signedIn() },
+    );
+    await act(async () => stampArrives("6"));
+    await rerender({ watched: false });
+    await act(() => jest.advanceTimersByTimeAsync(5_000));
+    expect(play).not.toHaveBeenCalled();
+    expect(mockAck).not.toHaveBeenCalled();
+  });
+
+  it("is what says these kinds only while the map is looked at", async () => {
+    const { rerender } = await renderHook(
+      ({ watched }: { watched: boolean }) => useHeard("me", watched, play),
+      { initialProps: { watched: true }, wrapper: signedIn() },
+    );
+    expect(isSaidHere("social.knock")).toBe(true);
+    await rerender({ watched: false });
+    expect(isSaidHere("social.knock")).toBe(false);
+  });
 });
 
 describe("what friends do while the map is looked at", () => {
   const vibrate = jest.spyOn(Vibration, "vibrate").mockImplementation(() => undefined);
 
   it("plays and says a knock and a buzz, and a buzz is felt", async () => {
-    await renderHook(() => useHeard("me", true, play));
+    await renderHook(() => useHeard("me", true, play), { wrapper: signedIn() });
     const knock = create(social.KnockEventSchema, { from: aoi, count: 3 });
     await act(async () => pushed({ case: "knock", value: knock }));
     expect(vibrate).not.toHaveBeenCalled();
@@ -109,7 +159,7 @@ describe("what friends do while the map is looked at", () => {
   });
 
   it("plays one's own bump once, though the call and the push both tell it", async () => {
-    await renderHook(() => useHeard("me", true, play));
+    await renderHook(() => useHeard("me", true, play), { wrapper: signedIn() });
     const bump = create(social.BumpSchema, { id: "b", participants: [{ id: "me" }, aoi] });
     await act(async () => pushed({ case: "bump", value: bump }));
     await act(async () => {
@@ -125,7 +175,7 @@ describe("what friends do while the map is looked at", () => {
   });
 
   it("leaves it to who asked while the map is out of sight", async () => {
-    await renderHook(() => useHeard("me", false, play));
+    await renderHook(() => useHeard("me", false, play), { wrapper: signedIn() });
     expect(emitEffect({ kind: "celebrate" })).toBe(false);
     expect(play).not.toHaveBeenCalled();
   });

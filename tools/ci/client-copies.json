@@ -50,7 +50,11 @@
       "components": [
         "AdultsOnlySwitch",
         "ConfirmDialog",
+        "Gone",
         "HashtagLink",
+        "NotRead",
+        "ProfileCounts",
+        "ProfileTabs",
         "RankingPicker",
         "SpanPicker"
       ],
@@ -67,8 +71,8 @@
         "ChatSettingsFields",
         "ClipEditorScreen",
         "Countdown",
-        "ICONS",
         "Health",
+        "ICONS",
         "NoChannel",
         "RaidBanner",
         "ReceivedTab",
@@ -105,7 +109,15 @@
         "RecapHighlights"
       ],
       "places": ["PlaceActions", "PlaceEngagement", "PlaceRow"],
-      "plans": ["Actions", "Days", "InCommunity", "PlanActions", "RsvpCard", "usePlanRuns"],
+      "plans": [
+        "Actions",
+        "Days",
+        "InCommunity",
+        "PlanActions",
+        "PlanNumbers",
+        "RsvpCard",
+        "usePlanRuns"
+      ],
       "polls": ["PollCard"],
       "quest": ["Board", "Family", "FriendStreak", "LostRow", "QuestLink", "XpScreen"],
       "school": ["CheerButton", "NewRoomFields", "NumberSetting", "Ranking", "StudyStreak"],
@@ -212,12 +224,6 @@
       "chat": ["enter", "joinCall", "startCall", "useEnter"],
       "spaces": ["enterHangout", "enterSpace", "intoSpace", "roleChanged"],
       "voice": ["flipCamera", "trackOf", "useVoices"]
-    }
-  },
-  {
-    "reason": "Changing with the one row and the kit of a page (#3191).",
-    "copies": {
-      "components": ["Gone", "NotRead", "ProfileCounts", "ProfileTabs"]
     }
   },
   {

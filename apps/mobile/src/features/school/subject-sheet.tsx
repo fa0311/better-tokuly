@@ -13,7 +13,8 @@ import {
 } from "@tokuly/core/school/rules";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ColorSwatches } from "#/components/color-swatches";
 import { confirm } from "#/components/confirm";
@@ -127,9 +128,7 @@ function SubjectForm({
   });
   return (
     <FormScrollView testID="subject-form" contentContainerClassName="gap-4 px-1 pb-2">
-      <Text className="text-xl font-black text-ink">
-        {subject ? t("subjects.edit") : t("subjects.add")}
-      </Text>
+      <Heading>{subject ? t("subjects.edit") : t("subjects.add")}</Heading>
       <form.AppField name="name" validators={{ onChange: subjectNameRule }}>
         {(field) => (
           <field.TextField

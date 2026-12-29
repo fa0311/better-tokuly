@@ -5,6 +5,7 @@ import { Check, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Row } from "#/components/page";
@@ -47,9 +48,9 @@ function ListChoices({ user, onClose }: { user: common.UserSummary; onClose(): v
     <Sheet visible onClose={onClose} testID="add-to-list">
       <View className="gap-2 px-2 pt-1">
         <View>
-          <Text className="text-center text-base font-black text-ink">
+          <Heading level={3} centered>
             {t("profile.addTitle", { name })}
-          </Text>
+          </Heading>
           <Text className="text-center text-xs text-ink-soft">{t("profile.addLead")}</Text>
         </View>
         <ScrollView contentContainerClassName="gap-1 pb-2">

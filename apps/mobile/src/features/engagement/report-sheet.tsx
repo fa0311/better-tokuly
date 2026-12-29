@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import { ActionSheet } from "#/components/action-sheet";
 import { SwitchRow } from "#/components/form-rows";
 import { toast } from "#/components/toast";
+import { askToForward } from "#/features/federation/forward";
 import { asAccount } from "#/features/session/as-account";
 import { WEB_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
@@ -42,6 +43,7 @@ export function ReportSheet({
   subject,
   attached,
   files,
+  remote = false,
   onClose,
 }: {
   /** What is reported; `null` closes the sheet. */
@@ -50,9 +52,12 @@ export function ReportSheet({
   attached?: string;
   /** The files of such a message, decrypted on this phone: they go along when the person leaves the switch on. */
   files?: Evidence;
+  /** It is from another server: whether that one is told is asked once a reason is picked. */
+  remote?: boolean;
   onClose(): void;
 }) {
   const { t } = useTranslation("engagement");
+  const { t: aboutServer } = useTranslation("federation");
   const [withFiles, setWithFiles] = useState(true);
   // Every report starts with them.
   const [of, setOf] = useState(files);
@@ -68,6 +73,7 @@ export function ReportSheet({
     let ready = !evidence;
     try {
       const sent = await asAccount(async (account) => {
+        const forwardToRemote = remote && (await askToForward(aboutServer));
         const evidenceAssetIds = await evidence?.upload();
         ready = true;
         return account.api.service(engagement.ReportService).createReport({
@@ -75,6 +81,7 @@ export function ReportSheet({
           category,
           text: reportText("", attached),
           evidenceAssetIds,
+          forwardToRemote,
         });
       });
       if (sent) say(ENGAGEMENT_ANSWERS, "report.sent", {}, { step: viewMyReports });

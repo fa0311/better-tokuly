@@ -1,5 +1,6 @@
 import { type geo, toDate } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
+import { formatDate } from "../format";
 import { flagEmoji, regionName } from "./keys";
 import { formatPercent } from "./levels";
 
@@ -7,11 +8,7 @@ const ns = { ns: "footprints" } as const;
 
 /** Since when a report of new cells counts, on `zone`'s calendar; empty when it does not say. */
 export function footprintsSince(i18n: I18n, recap: geo.GetRecapResponse, zone: string): string {
-  const date = toDate(recap.since)?.toLocaleDateString(i18n.language, {
-    timeZone: zone,
-    month: "short",
-    day: "numeric",
-  });
+  const date = formatDate(i18n.language, toDate(recap.since), "day", zone);
   return date ? i18n.t("recap.since", { ...ns, date }) : "";
 }
 

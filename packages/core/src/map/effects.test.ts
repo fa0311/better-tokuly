@@ -8,6 +8,7 @@ import {
   effectShake,
   effectVibration,
   effectWords,
+  flightTop,
   type MapEffect,
   reactionFlying,
   socialEffect,
@@ -85,4 +86,11 @@ describe("where an effect is told", () => {
     hub.sayEffect(knock(2));
     expect(said).toEqual([["reactions.knocked", { name: "Aoi", count: 2 }]]);
   });
+});
+
+it("flies in an arc over both ends, under what is said at the top of the map", () => {
+  const what = { size: 30, pictureSize: 60 };
+  expect(flightTop(what, { y: 500 }, { y: 400 }, 20, 100)).toBe(320);
+  // The largest that flies is free of it whole, turned as it is.
+  expect(flightTop(what, { y: 150 }, { y: 400 }, 20, 100)).toBe(142);
 });

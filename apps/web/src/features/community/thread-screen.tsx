@@ -39,6 +39,7 @@ import {
   copyLine,
   type LineAction,
   LineMenu,
+  LineMenus,
   MessageComposer,
   MessageLine,
   useComposerField,
@@ -163,7 +164,9 @@ function ThreadBody({
   const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
 
   return (
-    <>
+    <LineMenus
+      holds={(id) => id === thread.id || Boolean(replies.items?.some((reply) => reply.id === id))}
+    >
       <article className="sticker rounded-card bg-surface p-4 sm:p-5">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
@@ -289,7 +292,7 @@ function ThreadBody({
         </Notice>
       )}
       <StampSheet stampId={stampId} onClose={() => setStampId(undefined)} />
-    </>
+    </LineMenus>
   );
 }
 
@@ -409,7 +412,7 @@ function ThreadActions({
 
   return (
     <>
-      <LineMenu title={thread.title} label={t("thread.more")} actions={actions} />
+      <LineMenu id={thread.id} title={thread.title} label={t("thread.more")} actions={actions} />
       {reporting && (
         <ReportDialog subject={subject} open onOpenChange={setReporting} label={thread.title} />
       )}
@@ -607,6 +610,7 @@ function ReplyItem({
         }
         time={toMillis(reply.createdAt)}
         edited={Boolean(reply.editedAt)}
+        menuId={reply.id}
         menuTitle={`#${reply.number}`}
         menuDescription={reply.body.slice(0, 80)}
         menuLabel={t("reply.more", { number: reply.number })}

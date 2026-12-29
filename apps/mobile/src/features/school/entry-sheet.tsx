@@ -10,6 +10,7 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
@@ -132,10 +133,10 @@ function EntryForm({
   return (
     <>
       <View className="gap-0.5">
-        <Text className="text-xl font-black text-ink">
+        <Heading>
           {entry.subject?.emoji ? `${entry.subject.emoji} ` : ""}
           {entry.subject?.name}
-        </Text>
+        </Heading>
         <Text className="text-sm font-bold text-ink-soft">
           {t("timetable.slotLabel", {
             weekday: t(`weekdays.long.${entry.weekday}`),

@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { useNameOf } from "#/components/identity";
 import { ProfileLink } from "#/components/profile";
 import { useTheme } from "#/lib/theme";
@@ -44,14 +44,7 @@ function QuestCard({ profile, user, isSelf }: ProfileSectionProps) {
         </Pressable>
       )}
       {streak && (
-        <View className="rounded-full bg-surface-2 px-2.5 py-0.5">
-          <Text className="text-xs font-black text-ink">
-            {read.streakExpiring ? "⌛ " : "🔥 "}
-            {t(read.streakExpiring ? "profile.streakExpiring" : "common:streak.days", {
-              count: read.streakDays,
-            })}
-          </Text>
-        </View>
+        <Chip>{`${read.streakExpiring ? "⌛ " : "🔥 "}${t(read.streakExpiring ? "profile.streakExpiring" : "common:streak.days", { count: read.streakDays })}`}</Chip>
       )}
     </View>
   );

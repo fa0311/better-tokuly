@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, BackHandler, Linking, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewNavigation } from "react-native-webview";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { BackButton, goBack } from "#/components/screen-header";
 import { AccountChanged, currentAccount } from "#/features/session/account";
@@ -36,7 +37,6 @@ type Opening =
   | { status: "ready"; session: WebSession }
   | { status: "failed"; message: string };
 
-const ORIGIN = new URL(SERVER_URL).origin;
 /** The web's sign-in: where a hand-off that did not work, or a web session that ended, leads. */
 const SIGN_IN = "/login";
 /** How long after the web view reports a new address its history has the entry. */
@@ -197,7 +197,7 @@ export function WebScreen({ path }: { path: string }) {
   const onNavigation = (state: WebViewNavigation) => {
     canGoBack.current = state.canGoBack;
     backPending.current = false;
-    const page = pagePath(state.url, ORIGIN);
+    const page = pagePath(state.url, SERVER_URL);
     // The hand-off itself, or another site's page on its way to the system browser.
     if (page === null || page.startsWith("/api/")) return;
     // The web's sign-in: the hand-off was refused, or the web session ended (the server keeps one
@@ -227,7 +227,9 @@ export function WebScreen({ path }: { path: string }) {
   if (opening.status === "failed")
     return (
       <View testID="web-failed" className="flex-1 items-center justify-center gap-3 bg-bg px-6">
-        <Text className="text-base font-black text-ink">{t("web.failed")}</Text>
+        <Heading level={3} centered>
+          {t("web.failed")}
+        </Heading>
         <Text className="text-center text-sm text-ink-soft">{opening.message}</Text>
         {/* A button starts at the row's edge: in a row of its own it is as wide as its label, centred. */}
         <View className="flex-row">
