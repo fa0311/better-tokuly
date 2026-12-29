@@ -64,7 +64,8 @@ vi.mock("./highlights", () => ({
   HighlightPicker: () => null,
   useDeleteHighlight: () => vi.fn(),
 }));
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 vi.mock("#/lib/toast-room", () => ({ useStandsOnBottom: () => null }));

@@ -11,7 +11,7 @@ import {
   Sticker,
   X,
 } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
@@ -77,15 +77,17 @@ export interface MessageComposerProps {
   // ── Where it stands ──
   /**
    * `line`: at the foot of a room, everything in one row. `box`: in a page, the field over its
-   * buttons, in the same order.
+   * buttons, in the same order. `over`: a `line` over a picture, with no ground of its own and white on it.
    */
-  look?: "line" | "box";
+  look?: "line" | "box" | "over";
   /** How many lines the empty field of a `box` shows. */
   rows?: number;
   /** A room whose messages are one line: the keyboard's own key sends. */
   singleLine?: boolean;
   /** It is what its sheet opened for: ready to write in at once. */
   autoFocus?: boolean;
+  /** Told while somebody is writing here, the emoji they pick included: what plays around it waits. */
+  onWriting?(writing: boolean): void;
   onBlur?(): void;
 }
 
@@ -98,6 +100,7 @@ function Tool({
   disabled,
   refused,
   narrow,
+  over,
 }: {
   icon: LucideIcon;
   label: string;
@@ -106,6 +109,7 @@ function Tool({
   disabled?: boolean;
   refused?: string;
   narrow?: boolean;
+  over?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -119,7 +123,7 @@ function Tool({
       onPress={onPress}
       className={`h-11 items-center justify-center rounded-full active:bg-surface-2 ${narrow ? "w-9" : "w-10"} ${disabled ? "opacity-40" : refused ? "opacity-55" : ""}`}
     >
-      <Icon size={22} color={colors["ink-soft"]} />
+      <Icon size={22} color={over ? "white" : colors["ink-soft"]} />
     </Pressable>
   );
 }
@@ -156,6 +160,7 @@ export function MessageComposer({
   rows = 1,
   singleLine = false,
   autoFocus = false,
+  onWriting,
   onBlur,
 }: MessageComposerProps) {
   const { t } = useTranslation("common");
@@ -164,10 +169,17 @@ export function MessageComposer({
   const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState<"adds" | "stamps" | "emoji">();
   const close = () => setOpen(undefined);
+  const writing = focused || open !== undefined;
+  useEffect(() => {
+    if (!writing) return;
+    onWriting?.(true);
+    return () => onWriting?.(false);
+  }, [writing]);
   // What is being written here is not taken away by the next video starting.
   useAttention(focused || field.text.trim() !== "" || Boolean(attached));
 
-  const line = look === "line";
+  const over = look === "over";
+  const line = look !== "box";
   const left = leftToSay(length, max);
   const editing = about?.kind === "edit";
   const recording = voice?.recording ?? false;
@@ -222,6 +234,7 @@ export function MessageComposer({
       label={t("composer.emoji")}
       onPress={() => setOpen("emoji")}
       narrow={line}
+      over={over}
     />
   );
   const gift = !editing && coins && (
@@ -259,7 +272,7 @@ export function MessageComposer({
       testID="composer-input"
       accessibilityLabel={label}
       placeholder={placeholder}
-      placeholderTextColor={colors["ink-faint"]}
+      placeholderTextColor={over ? "rgba(255,255,255,0.7)" : colors["ink-faint"]}
       value={field.text}
       autoFocus={autoFocus}
       maxLength={inputMax}
@@ -277,7 +290,7 @@ export function MessageComposer({
         onSubmitEditing: send,
       })}
       style={rows > 1 && { minHeight: rows * 24 + 20, textAlignVertical: "top" }}
-      className={`${line ? "max-h-32 flex-1 pr-1" : "max-h-60 pr-4"} min-h-11 py-2.5 pl-4 text-base text-ink`}
+      className={`${line ? "max-h-32 flex-1 pr-1" : "max-h-60 pr-4"} min-h-11 py-2.5 pl-4 text-base ${over ? "text-white" : "text-ink"}`}
     />
   );
   const count = left !== undefined && (
@@ -293,9 +306,11 @@ export function MessageComposer({
     <View
       testID="composer"
       className={
-        line
-          ? "gap-2 border-t border-line bg-surface px-2 pt-2 pb-2"
-          : "gap-2 rounded-control border-2 border-line bg-surface p-1.5"
+        over
+          ? "gap-2"
+          : line
+            ? "gap-2 border-t border-line bg-surface px-2 pt-2 pb-2"
+            : "gap-2 rounded-control border-2 border-line bg-surface p-1.5"
       }
     >
       {line && <Suggestions field={field} suggestions={suggestions} />}
@@ -341,7 +356,9 @@ export function MessageComposer({
             ) : (
               <>
                 {tools}
-                <View className="min-w-0 flex-1 flex-row items-end rounded-3xl bg-surface-2">
+                <View
+                  className={`min-w-0 flex-1 flex-row items-end rounded-3xl ${over ? "border border-white/50 bg-black/35" : "bg-surface-2"}`}
+                >
                   {words}
                   {emoji}
                 </View>

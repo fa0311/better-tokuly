@@ -1,12 +1,13 @@
 import type { common } from "@tokuly/api";
 import { type AddKey, inComposerOrder, leftToSay } from "@tokuly/core/message";
 import { CornerUpLeft, Gift, Pencil, Plus, SendHorizontal, Smile, Sticker, X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiPicker } from "#/features/emoji";
 import { StampPicker } from "#/features/stamps";
 import { cn } from "#/lib/cn";
+import { focusOnOpen } from "#/lib/focus";
 import { useHasKeyboard } from "#/lib/media-query";
 import { useAttention } from "#/lib/use-attention";
 import { useTranslation } from "#/lib/use-translation";
@@ -63,14 +64,19 @@ export interface MessageComposerProps {
   // ── Where it stands ──
   /**
    * `line`: at the foot of a room, everything in one row; Enter sends. `box`: in a page, the field over
-   * its buttons, in the same order; there Enter breaks the line and Ctrl+Enter sends.
+   * its buttons, in the same order; there Enter breaks the line and Ctrl+Enter sends. `over`: a `line`
+   * over a picture, with no ground of its own and white on it.
    */
-  look?: "line" | "box";
+  look?: "line" | "box" | "over";
   /** How many lines the empty field of a `box` shows. */
   rows?: number;
   /** A room whose messages are one line: Enter always sends. */
   singleLine?: boolean;
   readOnly?: boolean;
+  /** It is what its dialog opened for: ready to write in at once. */
+  autoFocus?: boolean;
+  /** Told while somebody is writing here, the emoji they pick included: what plays around it waits. */
+  onWriting?(writing: boolean): void;
   onBlur?(): void;
   className?: string;
   testId?: string;
@@ -78,6 +84,7 @@ export interface MessageComposerProps {
 
 const ROUND =
   "grid size-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-2 hover:text-ink disabled:opacity-40";
+const OVER = "text-white hover:bg-white/15 hover:text-white";
 
 /**
  * Where a message is written, the same in every room: 「＋」, a stamp, the words with an emoji, coins, then
@@ -109,6 +116,8 @@ export function MessageComposer({
   rows,
   singleLine,
   readOnly,
+  autoFocus,
+  onWriting,
   onBlur,
   className,
   testId = "composer",
@@ -117,10 +126,22 @@ export function MessageComposer({
   const keyboard = useHasKeyboard();
   const me = useMe();
   const [focused, setFocused] = useState(false);
+  const { input } = field;
+  useEffect(() => {
+    if (autoFocus) focusOnOpen(input.current);
+  }, [autoFocus, input]);
+  const [picking, setPicking] = useState(false);
+  const writing = focused || picking;
+  useEffect(() => {
+    if (!writing) return;
+    onWriting?.(true);
+    return () => onWriting?.(false);
+  }, [writing]);
   // What is being written here is not taken away by the next video starting.
   useAttention(focused || field.text.trim() !== "" || Boolean(attached));
 
-  const line = look === "line";
+  const over = look === "over";
+  const line = look !== "box";
   const left = leftToSay(length, max);
   const editing = about?.kind === "edit";
   const recording = voice?.recording ?? false;
@@ -195,12 +216,13 @@ export function MessageComposer({
   const emojiButton = me && (
     <EmojiPicker
       keepOpen
+      onOpenChange={setPicking}
       onPick={field.insert}
       trigger={
         <button
           type="button"
           aria-label={t("composer.emoji")}
-          className={line ? cn(ROUND, "mr-0.5 size-9") : ROUND}
+          className={cn(ROUND, line && "mr-0.5 size-9", over && OVER)}
         >
           <Smile className={line ? "size-5" : "size-[22px]"} />
         </button>
@@ -270,7 +292,8 @@ export function MessageComposer({
         onBlur?.();
       }}
       className={cn(
-        "block min-w-0 resize-none bg-transparent text-[15px] leading-6 outline-none placeholder:text-ink-faint",
+        "block min-w-0 resize-none bg-transparent text-[15px] leading-6 outline-none",
+        over ? "text-white placeholder:text-white/70" : "placeholder:text-ink-faint",
         line ? "min-h-10 flex-1 py-2 pr-1 pl-4" : "min-h-11 w-full px-4 py-2.5",
       )}
     />
@@ -280,9 +303,11 @@ export function MessageComposer({
     <div
       className={cn(
         "relative",
-        line
-          ? "shrink-0 border-t-2 border-line bg-surface"
-          : "min-w-0 rounded-control border-2 border-line bg-surface focus-within:border-brand",
+        over
+          ? "shrink-0"
+          : line
+            ? "shrink-0 border-t-2 border-line bg-surface"
+            : "min-w-0 rounded-control border-2 border-line bg-surface focus-within:border-brand",
         className,
       )}
       data-testid={testId}
@@ -314,12 +339,19 @@ export function MessageComposer({
       {above}
       {line && attached}
       {line ? (
-        <div className="flex items-end gap-1 px-2 pt-2 pb-safe">
+        <div className={cn("flex items-end gap-1", !over && "px-2 pt-2 pb-safe")}>
           {!recording && (
             <>
               {addButton}
               {!editing && stampButton}
-              <div className="relative flex min-w-0 flex-1 items-end rounded-[1.4rem] border-2 border-line bg-bg focus-within:border-brand">
+              <div
+                className={cn(
+                  "relative flex min-w-0 flex-1 items-end rounded-[1.4rem] border-2",
+                  over
+                    ? "border-white/40 bg-black/35 focus-within:border-white"
+                    : "border-line bg-bg focus-within:border-brand",
+                )}
+              >
                 {words}
                 {emojiButton}
                 {leftLine}

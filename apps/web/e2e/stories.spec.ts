@@ -266,9 +266,11 @@ test("a friend's story is answered in words, which arrive in the chat", async ({
 
   await page.goto(`/stories/${story.id}`);
   const viewer = page.getByTestId("story-viewer");
-  const field = page.getByTestId("story-reply-input");
+  const field = page.getByTestId("story-reply").getByRole("textbox");
   await expect(viewer.getByText(title)).toBeVisible();
-  await expect(page.getByTestId("story-reply-send")).toBeDisabled();
+  await expect(
+    page.getByTestId("story-reply").getByRole("button", { name: "送る" }),
+  ).toBeDisabled();
   await field.fill("いいね！");
   // The story waits for what is being written, longer than its photo stays.
   await page.waitForTimeout(6_000);

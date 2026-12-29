@@ -69,14 +69,14 @@ env:
 # While an answer is written the story waits, and takes a reaction too; the answer goes out as a
 # message to the friend.
 - tapOn:
-    id: "story-reply-input"
+    id: "composer-input"
     waitToSettleTimeoutMs: 500
 - tapOn:
     id: "react-👍"
     waitToSettleTimeoutMs: 500
 - inputText: "nice"
 - tapOn:
-    id: "story-reply-send"
+    id: "composer-send"
     waitToSettleTimeoutMs: 500
 # Watched: the viewer is gone once its three pictures have played (15 seconds), and the ring is no
 # longer the unseen one.

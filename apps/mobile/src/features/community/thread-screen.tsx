@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, community, toMillis } from "@tokuly/api";
 import {
+  afterPost,
   communityKeys,
   isMember,
   patchThread,
@@ -46,6 +47,7 @@ import {
   itemsOf,
   MAX_IMAGES,
   NS,
+  useChannels,
   useCommunity,
   useReplies,
   useThread,
@@ -54,6 +56,7 @@ import { Byline, PostFace, PostMine, PostName, ThreadFlags } from "./parts";
 import { ThreadPoll } from "./poll";
 import { PostBody, PostImages } from "./post-body";
 import { ThreadMenu, useReplyMenu } from "./post-menu";
+import { SlowModeLine, useSlowMode, useSlowWait } from "./slow-mode";
 import { useCommunitySubject } from "./subject";
 import { useCommunityTopic } from "./topic";
 
@@ -188,6 +191,7 @@ export function ThreadScreen({
           />
         </LineMenus>
         <ReplyComposer
+          community={c ?? undefined}
           thread={thread}
           member={member}
           timedOut={timeoutUntilMs(c?.viewer, Date.now()) > 0}
@@ -378,12 +382,14 @@ function cannotReplyKey(thread: community.Thread, member: boolean, timedOut: boo
 }
 
 function ReplyComposer({
+  community: c,
   thread,
   member,
   timedOut,
   replyTo,
   onClearReplyTo,
 }: {
+  community: community.Community | undefined;
   thread: community.Thread;
   member: boolean;
   timedOut: boolean;
@@ -402,6 +408,10 @@ function ReplyComposer({
     if (replyTo) field.focus();
   }, [replyTo]);
   const photos = usePhotoUploads(MAX_IMAGES);
+  const channel = useChannels(c?.id ?? "", Boolean(c)).data?.find(
+    (each) => each.id === thread.channelId,
+  );
+  const wait = useSlowWait(channel?.id);
 
   if (!thread.viewer?.canReply)
     return (
@@ -437,6 +447,7 @@ function ReplyComposer({
         photos.clear();
       }
       onClearReplyTo();
+      if (c && channel) useSlowMode.setState(afterPost(c, channel, Date.now()));
       if (reply) {
         upsertReply(queryClient, reply);
         say(
@@ -447,6 +458,7 @@ function ReplyComposer({
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.shortId) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.id) });
     } catch (error) {
+      if (c && channel) useSlowMode.setState(afterPost(c, channel, Date.now(), error));
       complain(error);
     } finally {
       setSending(false);
@@ -477,7 +489,7 @@ function ReplyComposer({
             onPress: photos.pick,
           },
         ]}
-        stamp={{ onPick: (stamp) => void send(stamp), disabled: sending }}
+        stamp={{ onPick: (stamp) => void send(stamp), disabled: wait > 0 || sending }}
         about={
           replyTo
             ? {
@@ -489,14 +501,26 @@ function ReplyComposer({
             : undefined
         }
         above={
-          thread.pseudonym && (
-            <Text className="px-1 text-[11px] text-ink-soft">{`🎭 ${t("anonymous.replyHint")}`}</Text>
+          (thread.pseudonym || channel) && (
+            <>
+              {thread.pseudonym && (
+                <Text className="px-1 text-[11px] text-ink-soft">{`🎭 ${t("anonymous.replyHint")}`}</Text>
+              )}
+              {channel && <SlowModeLine channel={channel} wait={wait} />}
+            </>
           )
         }
         attached={
           photos.photos.length > 0 && (
             <PhotoStrip photos={photos.photos} onRemove={photos.remove} everyone="fixed" />
           )
+        }
+        wait={
+          wait > 0 ? (
+            <Button testID="slow-mode-wait" disabled>
+              {t("slow.button", { count: wait })}
+            </Button>
+          ) : undefined
         }
         canSend={ready}
         sending={sending}

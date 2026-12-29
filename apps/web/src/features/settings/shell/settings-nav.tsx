@@ -1,9 +1,10 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { SETTINGS_GROUPS, type SettingsGroup, type SettingsGroupId } from "@tokuly/core/navigation";
+import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import { ChevronRight, LogOut } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { UserHandle, UserLink, UserName } from "#/components/identity";
-import { NavIcon, TINT_CLASS } from "#/components/nav-icon";
+import { NavIcon } from "#/components/nav-icon";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { cn } from "#/lib/cn";

@@ -108,7 +108,7 @@
     "i18next": "catalog:",
     "livekit-client": "catalog:",
     "lottie-react-native": "~7.5.2",
-    "lucide-react-native": "1.94.0",
+    "lucide-react-native": "catalog:",
     "m3u8-parser": "7.2.1",
     "nativewind": "4.2.7",
     "p-retry": "catalog:",
