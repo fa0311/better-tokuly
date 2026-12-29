@@ -39,17 +39,21 @@ permissions:
   packages: read # pull the images under test
 
 env:
-  # How many jobs the browser tests and the phone flows are split across, each with its own
-  # stack (and, for the flows, its own emulator).
+  # How many jobs the browser tests are split across, each with its own stack.
   PLAYWRIGHT_SHARDS: 12
-  MAESTRO_SHARDS: 5
+  # The phone flows are split across as many jobs, each with its own stack and emulator, as it takes
+  # for none to have more than this many minutes of flows by tools/ci/maestro-durations.txt. A job has
+  # 45 minutes: 7 go to what stands around the flows, and a slow runner took a third longer than the
+  # table says (December 2026).
+  MAESTRO_MINUTES: 27
   REGISTRY: ghcr.io/${{ github.repository }}
 
 jobs:
   changes:
     name: What changed
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read # the flows, to share them out
     # Every run is a nightly one or started on purpose: both test everything.
     outputs:
       playwright: "true"
@@ -59,13 +63,17 @@ jobs:
       maestro-shards: ${{ steps.shards.outputs.maestro-list }}
       maestro-shard-count: ${{ steps.shards.outputs.maestro-count }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: shards
         run: |
+          maestro=$(tools/ci/maestro-shards.py count "$MAESTRO_MINUTES")
           {
             echo "count=$PLAYWRIGHT_SHARDS"
             echo "list=[$(seq -s , 1 "$PLAYWRIGHT_SHARDS")]"
-            echo "maestro-count=$MAESTRO_SHARDS"
-            echo "maestro-list=[$(seq -s , 1 "$MAESTRO_SHARDS")]"
+            echo "maestro-count=$maestro"
+            echo "maestro-list=[$(seq -s , 1 "$maestro")]"
           } >> "$GITHUB_OUTPUT"
 
   images:
@@ -395,6 +403,7 @@ jobs:
       # (WebAuthn) relying party, and the backend refuses to start with one.
       SERVER: http://localhost:8080
       SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ needs.changes.outputs.maestro-shard-count }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -439,7 +448,7 @@ jobs:
       # and fixtures stay where the flows find them.
       - name: Choose this shard's flows
         run: |
-          flows="$(tools/ci/maestro-shards.py plan "$MAESTRO_SHARDS" "$SHARD" | sed 's/^/  - /')"
+          flows="$(tools/ci/maestro-shards.py plan "$SHARDS" "$SHARD" | sed 's/^/  - /')"
           FLOWS="$flows" perl -0pi -e 's|^  - flows/\*\.yaml\n|$ENV{FLOWS}\n|m or die' apps/mobile/maestro/config.yaml
           cat apps/mobile/maestro/config.yaml
       - name: Maestro flows
