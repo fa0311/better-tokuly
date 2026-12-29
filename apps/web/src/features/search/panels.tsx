@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -32,6 +33,7 @@ export function RecentPanel({ className }: { className?: string }) {
   const searches = recent.data?.searches ?? [];
   const shown = expanded ? searches : searches.slice(0, RECENT_PREVIEW);
   const paused = recent.data?.historyPaused ?? false;
+  if (recent.isLoading) return <Held />;
   if (recent.isPending || recent.isLoadingError) return null;
 
   return (
@@ -164,11 +166,13 @@ export function TrendingPanel({ limit = 10, className }: { limit?: number; class
         <NotRead
           query={trending}
           loading={
-            <div className="flex flex-col gap-2" aria-busy>
-              <Skeleton className="h-10" />
-              <Skeleton className="h-10" />
-              <Skeleton className="h-10" />
-            </div>
+            <Held>
+              <div className="flex flex-col gap-2" aria-busy>
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+                <Skeleton className="h-10" />
+              </div>
+            </Held>
           }
         />
       ) : queries.length === 0 ? (

@@ -7,6 +7,7 @@ import { UserLink, UserName, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Block } from "#/components/ui/block";
 import { Coins } from "#/components/ui/coins";
+import { Held } from "#/components/ui/held";
 import { FriendButton } from "#/features/friends";
 import { FreshNews } from "#/features/news";
 import { api } from "#/lib/api";
@@ -23,7 +24,8 @@ const stampStoreClient = () => api().service(stamp.StampStoreService);
  * What `/search` shows before a query: the person's recent searches, what is
  * trending, people they may know, fresh news and popular stamp packs. Every
  * block comes from an RPC that exists; one that has nothing to show (or whose
- * domain is not running) simply is not there.
+ * domain is not running) simply is not there, which is known once it was read:
+ * until then it is `<Held>`, and the page fills from the top down.
  */
 export function Explore() {
   return (
@@ -33,7 +35,7 @@ export function Explore() {
         <TrendingPanel limit={10} />
         <TrendingHashtags />
       </div>
-      <div className="flex min-w-0 flex-col gap-7">
+      <div className="beside-lg flex min-w-0 flex-col gap-7">
         <PeopleYouMayKnow />
         <FreshNews />
         <PopularPacks />
@@ -52,6 +54,7 @@ function TrendingHashtags() {
     staleTime: 60_000,
     retry: false,
   });
+  if (trending.isLoading) return <Held />;
   const hashtags = (trending.data?.hashtags ?? []).flatMap((entry) =>
     entry.hashtag ? [entry.hashtag] : [],
   );
@@ -89,6 +92,7 @@ function PeopleYouMayKnow() {
     queryFn: () => friendClient().listSuggestions({ limit: 8 }),
     retry: false,
   });
+  if (suggestions.isLoading) return <Held />;
   const people = (suggestions.data?.suggestions ?? []).filter(
     (suggestion) => suggestion.user && !suggestion.user.deleted,
   );
@@ -161,6 +165,7 @@ function PopularPacks() {
     staleTime: 5 * 60_000,
     retry: false,
   });
+  if (packs.isLoading) return <Held />;
   const list = packs.data?.packs ?? [];
   if (list.length === 0) return null;
   return (
