@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { cellToCenterChild, cellToLatLng, latLngToCell } from "h3-js";
 import {
   type Account,
   befriend,
@@ -13,12 +14,17 @@ import {
 // Turf: the ground friends uncovered, in the colour of who knows it best. Whose ground a viewer gets
 // is the server's rule (backend/crates/geo/tests/geo/turf.rs); here it is the layer that is looked at.
 
-/** A town of its own for each run. */
-const lat = 43 + Math.random() * 0.9;
-const lng = 142.2 + Math.random() * 1.2;
-
-/** The ground that is tapped: a little east of where the friends' rides end. */
-const GROUND = { lat, lng: lng + 0.0046 };
+/**
+ * The ground that is tapped, in a town of its own for each run: the middle of a neighbourhood. Who knows
+ * more of the neighbourhood comes first, and of two who know as much the one with the older account; at a
+ * neighbourhood's edge the ride north and south can be all outside it, and the two friends are even.
+ */
+const [lat, east] = cellToLatLng(
+  cellToCenterChild(latLngToCell(43 + Math.random() * 0.9, 142.2 + Math.random() * 1.2, 7), 9),
+);
+const GROUND = { lat, lng: east };
+/** Where the friends' rides end: a little west of it. */
+const lng = east - 0.0046;
 const EAST = 111_320 * Math.cos((lat * Math.PI) / 180);
 
 /** A ride over these points, a sample every 50 m, which ends at the last one now. */
@@ -78,7 +84,7 @@ test("friends' ground is on the map in who knows it best, a tap names them, and 
   for (const friend of [aoi, ren]) await befriend(request, me, friend);
   const start = { lat, lng: lng + 0.0074 };
   await rides(request, aoi, start, { lat, lng });
-  // Ren was north and south of the ground too: more of its neighbourhood, wherever that ends.
+  // Ren was north and south of the ground too: more of its neighbourhood.
   const [north, south] = [0.01, -0.01].map((by) => ({ lat: lat + by, lng: GROUND.lng }));
   if (north && south) await rides(request, ren, north, south, GROUND, start, { lat, lng });
 
