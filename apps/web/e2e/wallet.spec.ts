@@ -1,5 +1,5 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { create, fromDate, wallet } from "@tokuly/api";
 import { buyCoins, laidOut, type PackageJson } from "./coins";
 import { holdAnswers, pushes } from "./races";
@@ -744,6 +744,27 @@ test.describe("earnings", () => {
   });
 });
 
+/**
+ * A request in the review queue, read down to as staff do: the oldest come first, page by page, and a
+ * new one stands behind all that wait.
+ */
+async function inQueue(page: Page, handle: string): Promise<Locator> {
+  const rows = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: /@\w+ · / }) });
+  const mine = rows.getByRole("button", { name: new RegExp(`${handle}\\b`) });
+  await expect(rows.first()).toBeVisible();
+  for (;;) {
+    // Counted before it is looked for: what arrives after that makes the count grow.
+    const shown = await rows.count();
+    if ((await mine.count()) > 0) return mine;
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => rows.count(), { message: `${handle} is not among the ${shown} that wait` })
+      .toBeGreaterThan(shown);
+  }
+}
+
 test.describe("staff", () => {
   test("a payout request is approved and then marked as paid", async ({ page, request }) => {
     const creator = await createAccount(request, "creator");
@@ -797,7 +818,7 @@ test.describe("staff", () => {
       await page.goto("/admin/wallet");
       // The tab carries the number waiting for review.
       await expect(page.getByRole("tab", { name: /出金審査/ })).toContainText(/\d/);
-      await page.getByRole("button", { name: new RegExp(`@${creator.handle}`) }).click();
+      await (await inQueue(page, `@${creator.handle}`)).click();
 
       await page.getByRole("button", { name: "却下する" }).click();
       const dialog = page.getByRole("dialog", { name: "この出金申請を却下する？" });
