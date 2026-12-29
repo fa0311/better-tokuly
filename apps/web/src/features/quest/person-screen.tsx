@@ -68,6 +68,7 @@ export function PersonScreen({ handle }: { handle: string }) {
     <Page title={t("person.titleOf", { name: nameOf({ user }) })} back={PERSON_BACK}>
       <section className="sticker rounded-card bg-surface p-5">
         <div className="flex items-center gap-4">
+          {/* Own layout, not UserRow or UserByline: the head of the person's page, large, with their level. */}
           <UserFace user={user} size="lg" outlined />
           <div className="min-w-0 flex-1">
             <p className="truncate text-xl font-black">
