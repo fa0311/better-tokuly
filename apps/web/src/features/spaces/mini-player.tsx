@@ -1,4 +1,5 @@
 import { Link, useLocation } from "@tanstack/react-router";
+import { venuePath } from "@tokuly/core/spaces";
 import { smallLine, type VoiceSession } from "@tokuly/core/voice";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { onDemand } from "#/components/on-demand";
@@ -8,11 +9,6 @@ import { useTranslation } from "#/lib/use-translation";
 const SmallPlayer = onDemand(() =>
   import("#/features/voice/small-player").then((module) => module.SmallPlayer),
 );
-
-/** The page of a venue: where the full view of what is playing lives. */
-function pathOf(venue: Pick<VoiceSession, "kind" | "id">): string {
-  return venue.kind === "space" ? `/spaces/${venue.id}` : `/spaces/hangouts/${venue.id}`;
-}
 
 /**
  * The small player of a room or a hangout. On the venue's own page the page itself is the player. A
@@ -26,7 +22,7 @@ export function MiniPlayer() {
   useEffect(() => {
     if (inside) void SmallPlayer.preload();
   }, [inside]);
-  if (!active || active.kind === "call" || pathname.replace(/\/+$/, "") === pathOf(active))
+  if (!active || active.kind === "call" || pathname.replace(/\/+$/, "") === venuePath(active))
     return null;
   return (
     <Suspense fallback={null}>

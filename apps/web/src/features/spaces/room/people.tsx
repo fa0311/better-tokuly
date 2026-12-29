@@ -1,7 +1,7 @@
 import { spaces } from "@tokuly/api";
-import { isModerator, onStage } from "@tokuly/core/spaces";
+import { isModerator, onStage, stageRole } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
-import { micOf, type Voices } from "@tokuly/core/voice";
+import { talkerOf, type Voices } from "@tokuly/core/voice";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -29,13 +29,6 @@ import type { RoomAction } from "./actions";
 
 const Role = spaces.SpaceRole;
 
-function roleKey(role: spaces.SpaceRole): "host" | "cohost" | "speaker" | "listener" {
-  if (role === Role.HOST) return "host";
-  if (role === Role.COHOST) return "cohost";
-  if (role === Role.SPEAKER) return "speaker";
-  return "listener";
-}
-
 /** Someone on stage. */
 export function StageTile({
   participant,
@@ -48,19 +41,14 @@ export function StageTile({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
-  const user = participant.user;
-  const id = user?.id ?? "";
   const myId = useMe()?.user?.id;
-  const role = roleKey(participant.role);
+  const role = stageRole(participant.role);
   return (
     <li>
       <VoiceTile
-        user={user}
-        you={id === myId}
-        speaking={voices.speaking.has(id)}
-        mic={micOf(voices, id)}
+        {...talkerOf(participant.user, voices, myId)}
         mark={<RoleChip personRole={role} />}
-        label={t(`room.personLabel.${role}`, { name: nameOf({ user }) })}
+        label={t(`room.personLabel.${role}`, { name: nameOf(participant) })}
         onOpen={onOpen}
         className="aspect-square w-full"
         data-testid="stage-person"
@@ -165,7 +153,7 @@ export function PersonSheet({
       <Dialog
         open={participant !== null && confirming === null}
         onOpenChange={(open) => !open && onClose()}
-        title={<UserRow user={user} link={false} outlined personRole={roleKey(shown.role)} />}
+        title={<UserRow user={user} link={false} outlined personRole={stageRole(shown.role)} />}
       >
         <ul className="flex flex-col gap-1">
           <li>

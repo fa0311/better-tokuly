@@ -5,7 +5,7 @@ import { AFTER } from "@tokuly/core/actions";
 import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
-import { micOf } from "@tokuly/core/voice";
+import { talkerOf } from "@tokuly/core/voice";
 import {
   Bell,
   BellOff,
@@ -274,10 +274,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
                     return (
                       <li key={id}>
                         <VoiceTile
-                          user={member.user}
-                          you={id === myId}
-                          speaking={voices.speaking.has(id)}
-                          mic={micOf(voices, id)}
+                          {...talkerOf(member.user, voices, myId)}
                           className="aspect-square ring-2 ring-ink"
                         />
                       </li>

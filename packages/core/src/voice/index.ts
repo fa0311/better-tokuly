@@ -20,4 +20,4 @@ export {
   voiceSession,
 } from "./session";
 export { hasPictures, type SmallLine, smallLine } from "./view";
-export { micOf, SILENCE, SPEAKING_LINGER_MS, type Voices, voicesOf } from "./voices";
+export { micOf, SILENCE, SPEAKING_LINGER_MS, talkerOf, type Voices, voicesOf } from "./voices";

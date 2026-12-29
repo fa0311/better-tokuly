@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import { answerSpace, isModerator, onStage, spacesKeys } from "@tokuly/core/spaces";
+import { answerSpace, isModerator, onStage, spacesKeys, stageRole } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
-import { micOf, type Voices } from "@tokuly/core/voice";
+import { talkerOf, type Voices } from "@tokuly/core/voice";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -18,13 +18,6 @@ import { say } from "#/lib/say";
 import { spaceClient } from "./data";
 
 const Role = spaces.SpaceRole;
-
-export function roleKey(role: spaces.SpaceRole): "host" | "cohost" | "speaker" | "listener" {
-  if (role === Role.HOST) return "host";
-  if (role === Role.COHOST) return "cohost";
-  if (role === Role.SPEAKER) return "speaker";
-  return "listener";
-}
 
 /**
  * Runs something a person does in a room (a hand, a stage invitation, a
@@ -61,19 +54,14 @@ export function StageTile({
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const myId = useMe()?.user?.id;
-  const user = participant.user;
-  const id = user?.id ?? "";
-  const role = roleKey(participant.role);
+  const role = stageRole(participant.role);
   return (
     <View className="w-1/3 p-1">
       <VoiceTile
         testID="stage-person"
-        user={user}
-        you={id === myId}
-        speaking={voices.speaking.has(id)}
-        mic={micOf(voices, id)}
+        {...talkerOf(participant.user, voices, myId)}
         mark={<RoleChip personRole={role} />}
-        label={t(`room.personLabel.${role}`, { name: nameOf({ user: user }) })}
+        label={t(`room.personLabel.${role}`, { name: nameOf(participant) })}
         onOpen={onOpen}
         className="aspect-square"
       />
@@ -277,7 +265,7 @@ export function PersonSheet({
   return (
     <ActionSheet
       visible
-      title={`${name}・${t(`common:people.role.${roleKey(participant.role)}`)}`}
+      title={`${name}・${t(`common:people.role.${stageRole(participant.role)}`)}`}
       actions={actions}
       onClose={onClose}
     />

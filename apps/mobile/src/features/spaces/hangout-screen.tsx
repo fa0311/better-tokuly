@@ -4,7 +4,7 @@ import { AFTER } from "@tokuly/core/actions";
 import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
-import { micOf } from "@tokuly/core/voice";
+import { talkerOf } from "@tokuly/core/voice";
 import { router, Stack } from "expo-router";
 import {
   Bell,
@@ -331,10 +331,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
                 return (
                   <View key={id} className="w-1/3 p-1">
                     <VoiceTile
-                      user={member.user}
-                      you={id === myId}
-                      speaking={voices.speaking.has(id)}
-                      mic={micOf(voices, id)}
+                      {...talkerOf(member.user, voices, myId)}
                       className="aspect-square border-2 border-ink"
                     />
                   </View>

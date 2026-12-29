@@ -214,6 +214,13 @@
       "search": ["useHistoryActions", "useInApp"],
       "settings": ["CATEGORIES", "changesOf", "useBirthdate", "useFormatDistance", "useOnTheMap"],
       "shorts": ["reportStay", "useReport", "useShort", "useSound"],
+      "spaces": [
+        "newBurstNonce",
+        "SpacesBackground",
+        "useParticipants",
+        "useSpaceTopic",
+        "useTogether"
+      ],
       "stories": [
         "refreshHighlights",
         "SUBJECTS",
@@ -297,6 +304,7 @@
         "VerifyEmailGate"
       ],
       "shorts": ["ReportView", "SettingsFields", "ShortAnalytics", "ShortsAnalytics", "SoundField"],
+      "spaces": ["Player", "StageTile", "TogetherList"],
       "stamps": ["CreatorLink", "StampMetaFields"],
       "stories": ["SegmentThing"],
       "video": [
@@ -315,23 +323,10 @@
     }
   },
   {
-    "reason": "Changing with voice sessions and their screens (#3168).",
+    "reason": "A client's way into core's voice session (#3168): it hands over its own account, device, permissions and words.",
     "copies": {
       "chat": ["enter", "joinCall", "startCall"],
-      "spaces": [
-        "enterHangout",
-        "enterSpace",
-        "hangoutDoor",
-        "newBurstNonce",
-        "roleChanged",
-        "roleKey",
-        "spaceDoor",
-        "SpacesBackground",
-        "TogetherList",
-        "useParticipants",
-        "useSpaceTopic",
-        "useTogether"
-      ],
+      "spaces": ["enterHangout", "enterSpace", "intoSpace", "roleChanged"],
       "voice": ["flipCamera", "trackOf", "useVoices"]
     }
   },
