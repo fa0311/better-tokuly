@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, forAdults } from "@tokuly/api";
+import { storeCreated } from "@tokuly/core/chat";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   type Asked,
@@ -529,7 +530,9 @@ function Host({
           { timeoutMs: HAND_OVER_TIMEOUT_MS },
         ),
       );
-      if (!sent || pending.current !== asked) return;
+      if (!sent) return;
+      if (sent.message) storeCreated(queryClient, sent.message);
+      if (pending.current !== asked) return;
       asked.answer({ shared: true });
       settle();
       say(MINIAPPS_ANSWERS, "share.done");

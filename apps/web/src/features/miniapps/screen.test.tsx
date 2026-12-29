@@ -7,7 +7,8 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { create } from "@tokuly/api";
+import { chat, common, create } from "@tokuly/api";
+import { accountPerson, chatKeys, type Timeline } from "@tokuly/core/chat";
 import { type Call, type Id, readResponse, requestOf } from "@tokuly/miniapp/protocol";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -133,13 +134,13 @@ const until = (check: () => void) =>
     { timeout: 3_000 },
   );
 
-async function open() {
+async function open({ client = new QueryClient(), c = "" } = {}) {
   const router = createRouter({
     routeTree: createRootRoute({
       component: () => (
         <MiniAppScreen
           appId="0193b7a2-1c2d-7e3f-8a9b-0c1d2e3f4a5b"
-          search={{ o: ORIGIN } as never}
+          search={{ o: ORIGIN, c } as never}
         />
       ),
     }),
@@ -148,7 +149,7 @@ async function open() {
   await act(async () =>
     root.render(
       <I18nextProvider i18n={ja}>
-        <QueryClientProvider client={new QueryClient()}>
+        <QueryClientProvider client={client}>
           <RouterProvider router={router as never} />
         </QueryClientProvider>
       </I18nextProvider>,
@@ -316,4 +317,38 @@ it("says once that a mini app of another version cannot connect, and leaves its 
   ]);
   expect([refusalOf("1"), refusalOf("2")]).toEqual(["PROTOCOL_MISMATCH", "PROTOCOL_MISMATCH"]);
   expect(frame()).not.toBeNull();
+});
+
+it("puts a shared card into the talk by its own answer, not only by the live connection", async () => {
+  serve();
+  const message = create(chat.MessageSchema, { id: "m1", conversationId: "c1", seq: 1n });
+  const person = (id: string) =>
+    accountPerson(create(common.UserSummarySchema, { id, handle: id, displayName: id }));
+  Object.assign(service.current, {
+    getConversation: async () => ({
+      conversation: create(chat.ConversationSchema, {
+        id: "c1",
+        kind: chat.ConversationKind.DIRECT,
+        members: [person("me"), person("yui")],
+      }),
+    }),
+    sendMessage: async () => ({ message }),
+  });
+  const client = new QueryClient();
+  const talk: Timeline = {
+    messages: [],
+    olderCursor: "",
+    hasOlder: false,
+    newerCursor: "",
+    hasNewer: false,
+  };
+  client.setQueryData(chatKeys.timeline("c1"), talk);
+  await open({ client, c: "c1" });
+  await act(async () =>
+    say("1", { method: "shareCard", card: { title: "割り勘", text: "", path: "/" } }),
+  );
+  await until(() => expect(button(/^送る$/)).toHaveProperty("disabled", false));
+  await press(button(/^送る$/));
+  await until(() => expect(answerTo("1")).toMatchObject({ ok: true, result: { shared: true } }));
+  expect(client.getQueryData<Timeline>(chatKeys.timeline("c1"))?.messages).toEqual([message]);
 });

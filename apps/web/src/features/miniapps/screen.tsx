@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, forAdults, notThere } from "@tokuly/api";
+import { storeCreated } from "@tokuly/core/chat";
 import { shownAddress } from "@tokuly/core/hosts";
 import {
   type Asked,
@@ -444,7 +445,7 @@ function Frame({
     if (waiting?.kind !== "share") return;
     const { asked, card, clientId } = waiting;
     try {
-      await messageClient().sendMessage(
+      const { message } = await messageClient().sendMessage(
         {
           conversationId,
           clientId,
@@ -452,6 +453,7 @@ function Frame({
         },
         { timeoutMs: HAND_OVER_TIMEOUT_MS },
       );
+      if (message) storeCreated(queryClient, message);
       if (pending.current !== asked) return;
       asked.answer({ shared: true });
       settle();
