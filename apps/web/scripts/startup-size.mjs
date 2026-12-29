@@ -159,6 +159,8 @@
  * the choice of devices load when used. It is at 223.4 kB; its budget is 226 kB, about 1.2 % above.
  * What a community's plan changes in the kept plans when a push of it comes (#3157) is 0.1 kB more, in the background
  * feature that hears it; the budget stays.
+ * Main had grown to 1157.0 kB on the heaviest route (`/me`), its whole budget; the voice session that
+ * holds the camera, the shared screen and the calls (#3168) adds 0.6 kB. The budget is 1162 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
