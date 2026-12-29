@@ -5,9 +5,10 @@ import { attentionHeld } from "@tokuly/core/attention";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { clearDrafts } from "#/features/session/drafts";
+import { clearDrafts, useDrafts } from "#/features/session/drafts";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
+import { asksToLeave } from "#/testing/leaving";
 import { answerNextConfirm, pendingConfirms } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { CommentThread } from "../comment-thread";
@@ -15,6 +16,7 @@ import { CommentsSheet } from "../sheet";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   useLocalSearchParams: jest.fn(() => ({})),
   router: { push: jest.fn(), setParams: jest.fn() },
 }));
@@ -282,6 +284,47 @@ describe("CommentThread", () => {
       { method: "updateComment", request: { commentId: "c1", text: "ただしい" } },
     ]);
     expect(screen.queryByTestId("comment-edit")).toBeNull();
+  });
+
+  it("keeps new words for a comment until they are saved, and shows the comment's own without any", async () => {
+    const mine = comment("c1", ME, "まちがい", { viewer: { isAuthor: true, canEdit: true } });
+    const { sent } = server({ listed: [mine] });
+    const edit = async () => {
+      await act(async () => fireEvent.press(await screen.findByTestId("comment-more-c1")));
+      await act(() => fireEvent.press(screen.getByTestId("sheet-edit")));
+      return within(screen.getByTestId("comment-edit"));
+    };
+    await show(<CommentThread subject={SUBJECT} />);
+    let sheet = await edit();
+    await act(() => fireEvent.changeText(sheet.getByTestId("composer-input"), "ただし"));
+    await screen.unmount();
+
+    await show(<CommentThread subject={SUBJECT} />);
+    sheet = await edit();
+    expect(sheet.getByTestId("composer-input")).toHaveDisplayValue("ただし");
+    await act(() => fireEvent.press(sheet.getByTestId("composer-send")));
+    expect(sent[0]?.request).toEqual({ commentId: "c1", text: "ただし" });
+    sheet = await edit();
+    expect(sheet.getByTestId("composer-input")).toHaveDisplayValue("まちがい");
+    // Typed back to what it says: nothing is kept.
+    await act(() => fireEvent.changeText(sheet.getByTestId("composer-input"), "まちがいだ"));
+    await act(() => fireEvent.changeText(sheet.getByTestId("composer-input"), "まちがい"));
+    expect(useDrafts.getState().texts).toEqual({});
+  });
+
+  it("asks over what stands beside the words, and not over the words", async () => {
+    server();
+    await show(
+      <CommentThread subject={SUBJECT} playing={{ currentTime: () => 12, seekTo: jest.fn() }} />,
+    );
+    await screen.findByTestId("comment-reply-c1");
+    await act(() => fireEvent.changeText(screen.getByTestId("composer-input"), "ここ好き"));
+    expect(asksToLeave()).toBe(false);
+    await act(() => fireEvent.press(screen.getByTestId("composer-add")));
+    await act(() => fireEvent.press(screen.getByText("いまの再生位置をつける")));
+    expect(asksToLeave()).toBe(true);
+    await act(() => fireEvent.press(screen.getByTestId("comment-time-remove")));
+    expect(asksToLeave()).toBe(false);
   });
 
   it("offers report, not delete, on someone else's comment", async () => {

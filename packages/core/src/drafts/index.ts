@@ -24,6 +24,8 @@ export const draftKey = {
     answered ? `comment:reply:${answered.id}` : `comment:${subject.type}:${subject.id}`,
   /** An answer in a community's thread. */
   thread: (threadId: string) => `thread:${threadId}`,
+  /** New words for one's own comment, or for one's own answer in a thread. */
+  change: (kind: "comment" | "reply", id: string) => `change:${kind}:${id}`,
   /** The chat of a broadcast. */
   live: (streamId: string) => `live:${streamId}`,
   /** The chat of a watch party. */

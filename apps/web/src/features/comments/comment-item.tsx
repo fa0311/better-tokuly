@@ -7,6 +7,7 @@ import {
 import { common, create, engagement, toMillis } from "@tokuly/api";
 import { commentParts } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
+import { draftKey } from "@tokuly/core/drafts";
 import {
   COMMENT_INPUT_MAX,
   COMMENT_MAX,
@@ -39,6 +40,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { say } from "#/lib/say";
+import { askUnsent } from "#/lib/unsent";
 import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
@@ -648,11 +650,18 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
   const thread = useThread();
   const queryClient = useQueryClient();
   const field = useComposerField({
+    draft: draftKey.change("comment", comment.id),
     initial: comment.text,
     completes: { mentions: "handles" },
   });
   const { text, input } = field;
   const suggestions = usePeopleSuggestions(field);
+  const close = () => {
+    field.put("");
+    onDone();
+  };
+  const changed = text.trim() !== comment.text.trim();
+  const cancel = () => (changed ? askUnsent(close) : close());
   // The person just chose "edit".
   useEffect(() => focusOnOpen(input.current), [input]);
   const save = useMutation({
@@ -665,7 +674,7 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
           say(COMMENTS_ANSWERS, "composer.held");
       }
       void queryClient.invalidateQueries({ queryKey: commentKeys.mine });
-      onDone();
+      close();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "comments" })),
   });
@@ -683,8 +692,8 @@ function EditForm({ comment, onDone }: { comment: Comment; onDone(): void }) {
       length={commentLength(text)}
       inputMax={COMMENT_INPUT_MAX}
       suggestions={suggestions}
-      about={{ kind: "edit", title: t("composer.editing"), onCancel: onDone }}
-      canSend={refusal === undefined && text.trim() !== comment.text.trim()}
+      about={{ kind: "edit", title: t("composer.editing"), onCancel: cancel }}
+      canSend={refusal === undefined && changed}
       sending={save.isPending}
       onSend={() => save.mutate()}
     />

@@ -5,6 +5,7 @@ import { formatNumber } from "@tokuly/core/format";
 import { journal } from "@tokuly/core/query";
 import { MessageSquareOff, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { UnsavedForms } from "#/components/leave-guard";
 import { LineMenus } from "#/components/message";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -150,95 +151,97 @@ export function CommentThread({
         defaultChannelId,
       }}
     >
-      <section
-        aria-label={t("title")}
-        data-testid="comment-thread"
-        className={cn("fills-down flex flex-col gap-4", className)}
-      >
-        <header
-          className={cn(
-            "flex min-h-11 items-center gap-x-3 gap-y-2",
-            canModerate && variant === "page" && "max-sm:flex-wrap",
-          )}
+      <UnsavedForms>
+        <section
+          aria-label={t("title")}
+          data-testid="comment-thread"
+          className={cn("fills-down flex flex-col gap-4", className)}
         >
-          {variant === "page" && (
-            <Heading oneLine>
-              {t("title")}
-              {query.data && (
-                <span
-                  className="ml-2 text-base font-bold text-ink-soft tabular-nums"
-                  data-testid="comment-count"
-                >
-                  {t("count", { count: total, formatted: formatNumber(i18n.language, total) })}
-                </span>
-              )}
-            </Heading>
-          )}
-          <span className="flex-1" />
-          {canModerate && (
-            <Link
-              to="/settings/comments"
-              className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-surface-2 hover:text-ink"
-            >
-              <Settings2 className="size-4 shrink-0" />
-              {t("manage")}
-            </Link>
-          )}
-          {/* On a phone the order has a row of its own where the owner's way in stands beside the title. */}
-          {canModerate && variant === "page" && <span className="basis-full sm:hidden" />}
-          {!reading && (
-            <ChoiceChips<SortTab>
-              label={t("common:choose.order")}
-              value={sort}
-              onChange={setSort}
-              options={[
-                { value: "top", label: t("sort.top") },
-                { value: "new", label: t("sort.new") },
-              ]}
-            />
-          )}
-        </header>
+          <header
+            className={cn(
+              "flex min-h-11 items-center gap-x-3 gap-y-2",
+              canModerate && variant === "page" && "max-sm:flex-wrap",
+            )}
+          >
+            {variant === "page" && (
+              <Heading oneLine>
+                {t("title")}
+                {query.data && (
+                  <span
+                    className="ml-2 text-base font-bold text-ink-soft tabular-nums"
+                    data-testid="comment-count"
+                  >
+                    {t("count", { count: total, formatted: formatNumber(i18n.language, total) })}
+                  </span>
+                )}
+              </Heading>
+            )}
+            <span className="flex-1" />
+            {canModerate && (
+              <Link
+                to="/settings/comments"
+                className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-surface-2 hover:text-ink"
+              >
+                <Settings2 className="size-4 shrink-0" />
+                {t("manage")}
+              </Link>
+            )}
+            {/* On a phone the order has a row of its own where the owner's way in stands beside the title. */}
+            {canModerate && variant === "page" && <span className="basis-full sm:hidden" />}
+            {!reading && (
+              <ChoiceChips<SortTab>
+                label={t("common:choose.order")}
+                value={sort}
+                onChange={setSort}
+                options={[
+                  { value: "top", label: t("sort.top") },
+                  { value: "new", label: t("sort.new") },
+                ]}
+              />
+            )}
+          </header>
 
-        {!commentsEnabled && query.data && (
-          <p className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
-            <MessageSquareOff className="size-5 shrink-0" />
-            {closedNotice ?? (canModerate ? t("disabledOwner") : t("disabled"))}
-          </p>
-        )}
-        {commentsEnabled && query.data && me && <Composer />}
-
-        <LineMenus
-          holds={(id) =>
-            ordered.some((comment) => comment.id === id) ||
-            focusReply?.id === id ||
-            holdsReply(queryClient, key, id)
-          }
-        >
-          {reading ? (
-            <Held>
-              <CommentsSkeleton />
-            </Held>
-          ) : notRead(query) ? (
-            <NotRead query={query} namespace="comments" compact />
-          ) : ordered.length === 0 ? (
-            commentsEnabled && (
-              <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
-            )
-          ) : (
-            <div className="flex flex-col gap-5">
-              {ordered.map((comment) => (
-                <CommentItem
-                  key={comment.id}
-                  comment={comment}
-                  focused={comment.id === focusRoot?.id && !focusReply}
-                  focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
-                />
-              ))}
-              <LoadMore query={query} />
-            </div>
+          {!commentsEnabled && query.data && (
+            <p className="flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
+              <MessageSquareOff className="size-5 shrink-0" />
+              {closedNotice ?? (canModerate ? t("disabledOwner") : t("disabled"))}
+            </p>
           )}
-        </LineMenus>
-      </section>
+          {commentsEnabled && query.data && me && <Composer />}
+
+          <LineMenus
+            holds={(id) =>
+              ordered.some((comment) => comment.id === id) ||
+              focusReply?.id === id ||
+              holdsReply(queryClient, key, id)
+            }
+          >
+            {reading ? (
+              <Held>
+                <CommentsSkeleton />
+              </Held>
+            ) : notRead(query) ? (
+              <NotRead query={query} namespace="comments" compact />
+            ) : ordered.length === 0 ? (
+              commentsEnabled && (
+                <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
+              )
+            ) : (
+              <div className="flex flex-col gap-5">
+                {ordered.map((comment) => (
+                  <CommentItem
+                    key={comment.id}
+                    comment={comment}
+                    focused={comment.id === focusRoot?.id && !focusReply}
+                    focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
+                  />
+                ))}
+                <LoadMore query={query} />
+              </div>
+            )}
+          </LineMenus>
+        </section>
+      </UnsavedForms>
     </ThreadContext>
   );
 }

@@ -32,6 +32,7 @@ import {
   threadBodyRule,
   threadTagsRule,
 } from "@tokuly/core/community/rules";
+import { draftKey } from "@tokuly/core/drafts";
 import { ArrowDownUp, Bell, BellOff, CornerDownRight, Lock } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -65,6 +66,8 @@ import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { useLookedAt } from "#/lib/looked-at";
 import { say } from "#/lib/say";
+import { askUnsent } from "#/lib/unsent";
+import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS, useChannels, useReplies, useThread } from "./api";
 import { ReplyComposer } from "./composer";
@@ -710,8 +713,11 @@ function ReplyItem({
 function EditReplyForm({ reply, onClose }: { reply: community.Reply; onClose(): void }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
+  const key = draftKey.change("reply", reply.id);
+  const draft = useDraft(key);
   // What was there when it was opened: an edit from elsewhere does not change what is typed.
-  const [defaultValues] = useState({ body: reply.body });
+  const [before] = useState(reply.body);
+  const [defaultValues] = useState(() => ({ body: draft.load() || before }));
   const form = useAppForm({
     defaultValues,
     onSubmit: async ({ value, formApi }) => {
@@ -721,19 +727,25 @@ function EditReplyForm({ reply, onClose }: { reply: community.Reply; onClose(): 
           body: value.body.trim(),
         });
         if (next) upsertReply(queryClient, next);
-        onClose();
+        close();
       } catch (error) {
         showRefusal(formApi, error, REPLY_FIELD_OF_REASON, NS);
       }
     },
   });
   const body = useComposerField({
-    initial: defaultValues.body,
+    draft: key,
+    initial: before,
     completes: { mentions: "handles" },
     onChange: (text) => form.setFieldValue("body", text),
   });
   const people = usePeopleSuggestions(body);
   const { input } = body;
+  const close = () => {
+    draft.save("");
+    onClose();
+  };
+  const cancel = () => (body.text.trim() === before.trim() ? close() : askUnsent(close));
   // The person just chose "edit".
   useEffect(() => focusOnOpen(input.current), [input]);
   return (
@@ -752,7 +764,7 @@ function EditReplyForm({ reply, onClose }: { reply: community.Reply; onClose(): 
                   max={REPLY_BODY_LENGTH}
                   inputMax={REPLY_BODY_LENGTH}
                   suggestions={people}
-                  about={{ kind: "edit", title: t("reply.editLabel"), onCancel: onClose }}
+                  about={{ kind: "edit", title: t("reply.editLabel"), onCancel: cancel }}
                   canSend={canSubmit}
                   sending={isSubmitting}
                   onSend={() => void form.handleSubmit()}

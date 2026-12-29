@@ -1,5 +1,6 @@
 import { engagement } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
+import { draftKey } from "@tokuly/core/drafts";
 import {
   COMMENT_INPUT_MAX,
   COMMENT_MAX,
@@ -26,7 +27,11 @@ export function EditCommentSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation(["comments", "message"]);
-  const field = useComposerField({ initial: comment.text, completes: { mentions: "handles" } });
+  const field = useComposerField({
+    draft: draftKey.change("comment", comment.id),
+    initial: comment.text,
+    completes: { mentions: "handles" },
+  });
   const suggestions = usePeopleSuggestions(field);
   const [saving, setSaving] = useState(false);
   const refusal = commentRefusal(field.text, Boolean(comment.stamp || comment.image));
@@ -41,6 +46,7 @@ export function EditCommentSheet({
       saved.comment?.status === engagement.CommentStatus.HELD
     )
       say(COMMENTS_ANSWERS, "composer.held");
+    field.put("");
     onClose();
   };
   return (

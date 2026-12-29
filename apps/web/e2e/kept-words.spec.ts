@@ -1,5 +1,7 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { createCommunity, createThread, firstChannelId, join, unique } from "./communities";
+import { keepAsIs } from "./media";
+import { discPicture, uploadPicture } from "./pictures";
 import { createChannel, createStream } from "./streams";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 import { makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
@@ -38,6 +40,25 @@ async function commented(request: APIRequestContext, owner: Account): Promise<st
   return `/playlist/${playlist.shortId}`;
 }
 
+const STORIES = "tokuly.notes.v1.StoryService";
+const NOTES = "tokuly.notes.v1.NoteService";
+const BOARD = "tokuly.community.v1.CommunityBoardService";
+
+/** 「編集する」 in the menu of `own`, one's own comment or answer. */
+async function change(page: Page, own: Locator, menu: string | RegExp): Promise<void> {
+  await own.getByRole("button", { name: menu }).click();
+  await page.getByRole("menuitem", { name: "編集する" }).click();
+}
+
+/** A thread `other` started in a community `me` is in. */
+async function threadOf(request: APIRequestContext, me: Account, other: Account) {
+  const community = await createCommunity(request, other);
+  await join(request, community, other, me);
+  const channel = await firstChannelId(request, community, other);
+  const thread = await createThread(request, channel, other, "きいて");
+  return { id: thread.id, path: `/g/${community.handle}/t/${thread.shortId}` };
+}
+
 const openBox = (request: APIRequestContext, owner: Account) =>
   rpc(
     request,
@@ -68,15 +89,76 @@ const PLACES: Record<string, Place> = {
         .click(),
   },
   "an answer in a community's thread": {
-    at: async (request, me, other) => {
-      const community = await createCommunity(request, other);
-      await join(request, community, other, me);
-      const channel = await firstChannelId(request, community, other);
-      const thread = await createThread(request, channel, other, "きいて");
-      return `/g/${community.handle}/t/${thread.shortId}`;
-    },
+    at: async (request, me, other) => (await threadOf(request, me, other)).path,
     field: (page) => page.getByRole("region", { name: "返信を書く" }).getByRole("textbox"),
     send: (page) => page.getByRole("button", { name: "返信する", exact: true }).click(),
+  },
+  "new words for one's own comment": {
+    at: (request, me) => commented(request, me),
+    field: (page) => comments(page).getByLabel("編集する"),
+    open: (page) => change(page, comments(page).getByTestId("comment").first(), "その他"),
+    send: (page) => comments(page).getByRole("button", { name: "保存する", exact: true }).click(),
+  },
+  "new words for one's own answer in a thread": {
+    at: async (request, me, other) => {
+      const { id, path } = await threadOf(request, me, other);
+      await rpc(request, `${BOARD}/CreateReply`, { threadId: id, body: "さいしょのへんじ" }, me);
+      return path;
+    },
+    field: (page) => page.getByTestId("community-reply").getByRole("textbox"),
+    open: (page) => change(page, page.getByTestId("community-reply"), /メニュー/),
+    send: (page) =>
+      page
+        .getByTestId("community-reply")
+        .getByRole("button", { name: "保存する", exact: true })
+        .click(),
+  },
+  "the quick answer under a note": {
+    at: async (request, me, other) => {
+      for (const account of [me, other]) {
+        const { version } = await rpc<{ version: number }>(
+          request,
+          `${NOTES}/GetNoteRules`,
+          {},
+          account,
+        );
+        await rpc(request, `${NOTES}/AgreeToNoteRules`, { version }, account);
+      }
+      const { note } = await rpc<{ note: { id: string } }>(
+        request,
+        `${NOTES}/CreateNote`,
+        { text: "きょうのノート", visibility: "VISIBILITY_PUBLIC" },
+        other,
+      );
+      return `/notes/${note.id}`;
+    },
+    field: (page) => page.getByTestId("reply-box").getByRole("textbox"),
+    send: (page) => page.getByTestId("reply-box").getByRole("textbox").press("Control+Enter"),
+  },
+  "the answer to a story": {
+    at: async (request, me, other) => {
+      await befriend(request, me, other);
+      const { story } = await rpc<{ story: { id: string } }>(
+        request,
+        `${STORIES}/CreateStory`,
+        {
+          title: "きのう",
+          items: [
+            {
+              assetId: await uploadPicture(
+                request,
+                other,
+                discPicture("kept-story"),
+                "ASSET_PURPOSE_STORY",
+              ),
+            },
+          ],
+        },
+        other,
+      );
+      return `/stories/${story.id}`;
+    },
+    field: (page) => page.getByTestId("story-reply").getByRole("textbox"),
   },
   "a question to somebody's box": {
     at: async (request, _, other) => {
@@ -162,6 +244,42 @@ for (const [what, { at, field, open, send }] of Object.entries(PLACES))
     if (!send) return;
     await send(page);
     await expect(page.getByText("まだとちゅう").first()).toBeVisible();
+  });
+
+/** What is written, and what then stands beside it: kept nowhere, so leaving asks once. */
+const ATTACHED: Record<string, Pick<Place, "at" | "field"> & { input: string }> = {
+  "a comment": { ...PLACES["a comment"]!, input: "comment-image" },
+  "an answer in a community's thread": {
+    ...PLACES["an answer in a community's thread"]!,
+    input: "media-library",
+  },
+};
+for (const [what, { at, field, input }] of Object.entries(ATTACHED))
+  test(`a picture beside ${what} is asked about, and the words are kept all the same`, async ({
+    page,
+    me,
+    request,
+  }) => {
+    const path = await at(request, me, await createAccount(request, "other"));
+    await page.goto(path);
+    await field(page).fill("まだとちゅう");
+    await page.getByTestId(input).setInputFiles(discPicture("kept-words"));
+    await keepAsIs(page);
+    const picture = page.getByRole("button", { name: /画像を(外す|はずす)/ });
+    await expect(picture).toBeVisible();
+    const elsewhere = page
+      .getByRole("navigation", { name: "main" })
+      .getByRole("link", { name: /^チャット/ })
+      .filter({ visible: true });
+    await elsewhere.click();
+    await question(page).getByRole("button", { name: "つづける" }).click();
+    await expect(picture).toBeVisible();
+    await elsewhere.click();
+    await question(page).getByRole("button", { name: "やめる" }).click();
+    await expect(field(page)).toBeHidden();
+    await page.goto(path);
+    await expect(field(page)).toHaveValue("まだとちゅう");
+    await expect(picture).toBeHidden();
   });
 
 test("the chat of a watch party keeps a line that was not sent", async ({ page, me, request }) => {

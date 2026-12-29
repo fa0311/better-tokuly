@@ -53,6 +53,8 @@ export function useComposerField({
     if (text === first()) show(words);
   });
   const begin = () => draft.load() || first();
+  // What the field starts with is no draft.
+  const keep = (next: string) => draft.save(next === first() ? "" : next);
   const [text, setText] = useState(begin);
   const [caret, setCaret] = useState(text.length);
   // Text that is there already is not being typed: nothing is offered for it until it changes.
@@ -86,7 +88,7 @@ export function useComposerField({
     setCaret(next.caret);
     setText(next.text);
     setTouched(true);
-    draft.save(next.text);
+    keep(next.text);
     onChange?.(next.text);
   };
   return {
@@ -97,7 +99,7 @@ export function useComposerField({
     typed: (next) => {
       setText(next);
       setTouched(true);
-      draft.save(next);
+      keep(next);
       onChange?.(next);
     },
     moved: setCaret,

@@ -24,6 +24,7 @@ import {
   threadBodyRule,
   threadTagsRule,
 } from "@tokuly/core/community/rules";
+import { draftKey } from "@tokuly/core/drafts";
 import { router } from "expo-router";
 import { NavigationContext } from "expo-router/react-navigation";
 import { MoreHorizontal } from "lucide-react-native";
@@ -49,6 +50,7 @@ import { Field, FormError } from "#/components/text-field";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import type { Account } from "#/features/session/account";
+import { loadDraft, saveDraft } from "#/features/session/drafts";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
@@ -451,7 +453,9 @@ function EditThreadSheet({ thread, onClose }: { thread: community.Thread; onClos
 function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose(): void }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const [before] = useState(() => ({ body: reply.body }));
+  const key = draftKey.change("reply", reply.id);
+  const [before] = useState(reply.body);
+  const [defaultValues] = useState(() => ({ body: loadDraft(key) || before }));
   const [error, setError] = useState<string>();
   const save = useStaffWrite(
     `reply-${reply.id}`,
@@ -459,14 +463,18 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
     ({ reply: next }) => {
       if (next) upsertReply(queryClient, next);
       say(COMMUNITY_ANSWERS, "saved");
+      saveDraft(key, "");
       onClose();
     },
   );
   const form = useAppForm({
-    defaultValues: before,
+    defaultValues,
     onSubmit: async ({ value, formApi }) => {
       const body = value.body.trim();
-      if (body === before.body.trim()) return onClose();
+      if (body === before.trim()) {
+        saveDraft(key, "");
+        return onClose();
+      }
       setError(undefined);
       try {
         await save.send(body);
@@ -477,7 +485,8 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
   });
   const sendable = useStore(form.store, ({ canSubmit }) => canSubmit);
   const body = useComposerField({
-    initial: before.body,
+    draft: key,
+    initial: before,
     completes: { mentions: "handles" },
     onChange: (text) => form.setFieldValue("body", text),
   });
