@@ -3,7 +3,7 @@
  * the same components, under the same names, as the web's `apps/web/src/components/identity`.
  * Features never print `displayName` (`lint/no-display-name.grit`).
  */
-export { type FaceSize, UserFace, type UserFaceProps } from "./face";
+export { type FaceSize, FaceTiles, UserFace, type UserFaceProps } from "./face";
 export {
   type NameOf,
   nameAsGiven,

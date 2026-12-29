@@ -23,6 +23,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useVibrate } from "#/features/settings/preferences";
+import { saysItself } from "#/lib/announced";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
@@ -42,6 +43,9 @@ interface Banner {
   text: ReactNode;
   kind: string;
 }
+
+/** What the pills say as it happens (`effectWords`), by the kinds of its notifications. */
+const SAID_HERE = ["social.knock", "social.buzz", "social.map_reaction"];
 
 /**
  * Plays what happens on the map for a moment: reactions flying between pins,
@@ -273,6 +277,8 @@ export function EffectsLayer() {
       }),
     [],
   );
+
+  useEffect(() => saysItself(SAID_HERE), []);
 
   // Calm, or motion switched off: what is in the air is gone at once.
   const motion = useMotion();

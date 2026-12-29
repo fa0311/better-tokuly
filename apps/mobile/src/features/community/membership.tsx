@@ -17,7 +17,7 @@ import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
-import { asAccount, communityClient, NS } from "./data";
+import { asAccount, boardClient, communityClient, NS } from "./data";
 
 const S = community.MembershipStatus;
 const L = community.NotificationLevel;
@@ -216,6 +216,15 @@ export function MembershipButton({
           label: `${each === level ? "✓ " : ""}${t("notify.level")}: ${t(`notify.${key}`)}`,
           onPress: () => void setLevel(each),
         })),
+        {
+          key: "read-all",
+          label: t("read.all"),
+          onPress: () =>
+            void run(
+              () => boardClient().markRead({ target: { case: "communityId", value: c.id } }),
+              () => say(COMMUNITY_ANSWERS, "read.done"),
+            ),
+        },
         ...(isStaff(c)
           ? [
               {

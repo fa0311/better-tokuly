@@ -35,6 +35,11 @@ export const hasLeft = ({ reason }: chat.ConversationRemoved): boolean =>
   reason === chat.ConversationRemovalReason.LEFT ||
   reason === chat.ConversationRemovalReason.REMOVED;
 
+/** The members whose faces stand for a group without a picture of its own; none when there are too few of them. */
+export function groupFaces({ members }: Pick<chat.Conversation, "members">): chat.Person[] {
+  return members.length < 2 ? [] : members.slice(0, 4);
+}
+
 /** The other person of a direct conversation (undefined for groups). */
 export function peerOf(
   conversation: chat.Conversation,

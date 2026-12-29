@@ -103,6 +103,7 @@ import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
 import { useOpening } from "./opening";
 import { discard, type Outgoing, retry, send, useOutgoing } from "./outbox";
+import { PinnedBar } from "./pinned-bar";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { SecretBanner } from "./secret/banner";
 import { reportedFiles } from "./secret/evidence";
@@ -872,6 +873,8 @@ function Open({
           <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
           <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />
           {secret && !pendingRequest && <SecretBanner conversation={conversation} myId={me.id} />}
+          {/* The server cannot pin what a secret talk says. */}
+          {!secret && <PinnedBar conversation={conversation} myId={me.id} />}
           <View className="flex-1">
             {window.unread ? (
               <NotRead query={window.timeline} namespace="chat" />
