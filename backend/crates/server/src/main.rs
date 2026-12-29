@@ -50,6 +50,8 @@ mod bot_notes;
 mod bot_reads;
 mod bridges;
 #[cfg(test)]
+mod cards_across_a_block;
+#[cfg(test)]
 mod cards_in_texts;
 #[cfg(test)]
 mod copied_addresses;

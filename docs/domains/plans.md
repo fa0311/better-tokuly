@@ -52,7 +52,8 @@ circle is chosen when the plan is made and never changes.
   those of a community with `community:read` / `community:write`. A token with one of them lists only what it reaches,
   and gets `INSUFFICIENT_SCOPE` for the rest.
 - **An event's old address leads to its plan.** An event kept its ID as it became a plan, so `/g/<handle>/events/<id>`
-  is `/plans/<id>` in either app, and a link to it anywhere is the plan's card.
+  is `/plans/<id>` in either app, and a link to it anywhere is the plan's card, for whomever the page opens for (a
+  block between two people in the plan takes away neither).
 
 ## Behaviour
 

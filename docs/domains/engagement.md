@@ -98,8 +98,12 @@ that links to `/notes/<id>`, `/watch/<id>`, `/places/<id>` or `/u/<handle>` show
 every client. No page is fetched. `links::subject_of` reads the kind and the ID off the path (`tokuly_core::pages`,
 the one table of pages that are one thing) and the kind's subject resolver answers with the caller's own
 access, so the card follows who looks at it, never who sent the link. A thing the caller may not see, a
-deleted one, one that never existed and one across a block are one answer (`available = false`, nothing
-else filled in). The owner is named only where the thing carries a byline by its nature (a profile, a
+deleted one and one that never existed are one answer (`available = false`, nothing
+else filled in). **A card is there for whom its page opens, also across a block**: a card that is gone while the
+page still opens would tell somebody of the block. Where the page closes to the two (a profile, a watch party, a
+video) so does the card. A page that belongs to the people in it (a plan, a community, a group's room) or to everybody
+(a stamp pack, an emoji) stays, and so does its card: its resolver says so (`decides_on_blocks`), and as its card never
+names the owner, it says nothing of them (test `cards_across_a_block`). The owner is named only where the thing carries a byline by its nature (a profile, a
 note, a story, a moment): a video may be a channel's and a thread may be anonymous. A URL that is not a
 page of one thing, or of a kind no domain serves, comes back without a subject and is shown as any link.
 A playlist's card has the picture its page has: that of the first video in it the caller may watch.
@@ -223,6 +227,9 @@ reactions, the feed's entries, search results, one's own reports.
   `Ended`; `SubjectState::at` for one with a start and an end), for the card of a link to it; `Removed` for one
   that only still resolves for the viewer so that they can report it (deleted, or no longer theirs to see),
   which a card shows as gone.
+- `decides_on_blocks()` (optional, false): true when `resolve` itself decides what a block with the owner does, as the
+  subject's page does. The card of a link then follows `resolve` alone; otherwise a block with the owner makes it
+  unavailable. Say true only where the card carries no byline.
 - `cards(ids, viewer)` (optional, defaults to `resolve` and `state` for each) answers what links to many of your
   subjects show: a page of notifications or search results asks for all its links at once. Override it for what is
   linked often (users, notes, stories, videos, streams, shorts and places do), with the same answers as `resolve`;

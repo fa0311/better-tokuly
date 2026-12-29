@@ -45,6 +45,11 @@ struct EmojiSubjects {
 
 #[async_trait]
 impl SubjectResolver for EmojiSubjects {
+    /// The catalogue is one for everybody.
+    fn decides_on_blocks(&self) -> bool {
+        true
+    }
+
     fn marks(&self) -> Option<Marks> {
         Some(Marks { table: "emojis", owner: "author_id", from_cases: false, follow: None })
     }

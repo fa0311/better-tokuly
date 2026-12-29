@@ -261,6 +261,11 @@ impl Resolver {
 
 #[async_trait]
 impl SubjectResolver for Resolver {
+    /// A community stays open to its members. A named post does not, which opening it says.
+    fn decides_on_blocks(&self) -> bool {
+        true
+    }
+
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         self.resolve_as(&Caller::viewer(viewer), id).await
     }

@@ -156,6 +156,12 @@ struct ClipSubjects {
 
 #[async_trait]
 impl SubjectResolver for ClipSubjects {
+    /// A clip closes to somebody in a block with whoever cut it, except to the
+    /// owner of the footage.
+    fn decides_on_blocks(&self) -> bool {
+        true
+    }
+
     fn marks(&self) -> Option<Marks> {
         Some(CLIP_MARKS)
     }
