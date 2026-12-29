@@ -16,6 +16,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { useHeld } from "#/components/held";
 import { useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
+import { hrefOf } from "#/features/navigation/destinations";
 import { sticker, useTheme } from "#/lib/theme";
 import { useTogether } from "./data";
 import { Faces } from "./parts";
@@ -80,7 +81,7 @@ function TogetherCard({ entry: { place, kind, emoji, people, more } }: { entry: 
   const { colors } = useTheme();
   const name = nameOf({ user: people[0] });
   const title = place.title || t(`together.kinds.${kind}`);
-  const open = () => router.push(place.path as Href);
+  const open = () => router.push(hrefOf(place.path) as Href);
   return (
     <Pressable
       testID={`together-${kind}`}

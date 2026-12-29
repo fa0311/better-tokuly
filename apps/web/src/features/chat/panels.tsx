@@ -31,10 +31,13 @@ import { dateTime } from "./text";
 export function SidePanel({
   title,
   onClose,
+  foot,
   children,
 }: {
   title: ReactNode;
   onClose(): void;
+  /** Below what scrolls, from edge to edge. */
+  foot?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation("chat");
@@ -45,6 +48,7 @@ export function SidePanel({
         open
         onOpenChange={(open) => !open && onClose()}
         title={title}
+        foot={foot}
         className="h-[85dvh] sm:h-[min(44rem,calc(100dvh-4rem))]"
       >
         {children}
@@ -68,6 +72,7 @@ export function SidePanel({
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
+      {foot}
     </aside>
   );
 }

@@ -19,10 +19,13 @@ const ICON: MediaRules = {
  */
 export function GroupIconPicker({
   imageUrl,
+  emoji,
   onUploaded,
   disabled,
 }: {
   imageUrl?: string;
+  /** What stands for the group while it has no picture. */
+  emoji?: string;
   /** Its promise is the save: the chosen picture stays up until then. */
   onUploaded(assetId: string, previewUrl: string): void | Promise<void>;
   disabled?: boolean;
@@ -58,6 +61,8 @@ export function GroupIconPicker({
       >
         {url ? (
           <img src={url} alt="" className="size-full object-cover" />
+        ) : emoji ? (
+          <span className="text-4xl leading-none">{emoji}</span>
         ) : (
           <Users className="size-9" />
         )}

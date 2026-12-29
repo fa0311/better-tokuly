@@ -15,6 +15,8 @@ export interface DialogProps {
   children: ReactNode;
   /** Buttons row at the bottom. */
   footer?: ReactNode;
+  /** Its foot from edge to edge, in place of `footer`: a bar of controls. */
+  foot?: ReactNode;
   className?: string;
   /**
    * False while it must wait for an answer on its way: outside taps, Escape, back and dragging
@@ -50,6 +52,7 @@ function DialogSheet({
   description,
   children,
   footer,
+  foot,
   className,
   dismissible = true,
   finalFocus,
@@ -80,6 +83,7 @@ function DialogSheet({
       </header>
       <SheetContent className={body}>{children}</SheetContent>
       {footer && <footer className={footerClass}>{footer}</footer>}
+      {foot}
     </Sheet>
   );
 }
@@ -91,6 +95,7 @@ function CentredDialog({
   description,
   children,
   footer,
+  foot,
   className,
   dismissible = true,
   finalFocus,
@@ -145,6 +150,12 @@ function CentredDialog({
           </header>
           <div className={body}>{children}</div>
           {footer && <footer className={footerClass}>{footer}</footer>}
+          {/* Its corners are the card's; what it shows above itself is not cut. */}
+          {foot && (
+            <div className="shrink-0 [clip-path:inset(-100vh_0_0_0_round_0_0_1.9rem_1.9rem)]">
+              {foot}
+            </div>
+          )}
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>

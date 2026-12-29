@@ -1,10 +1,12 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, type common, fromDate, media } from "@tokuly/api";
+import { AFTER } from "@tokuly/core/actions";
 import {
   canAdd,
   canInvite,
   chatKeys,
   groupInviteQueries,
+  hasRooms,
   isAnonymous,
   isGroup,
   isMuted,
@@ -23,6 +25,7 @@ import {
 } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
+import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import {
@@ -40,6 +43,7 @@ import {
   Search,
   Shield,
   ShieldOff,
+  Trash2,
   UserMinus,
   UserPlus,
   UserRound,
@@ -70,7 +74,9 @@ import { LoadMore } from "#/components/load-more";
 import { Gone, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
+import { EmojiPicker } from "#/features/emoji/picker";
 import { ActionTiles } from "#/features/engagement/action-tiles";
+import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia } from "#/features/media/add-media";
 import { usePictureUpload } from "#/features/media/picture-upload";
 import type { LocalMedia } from "#/features/media/posts";
@@ -79,6 +85,7 @@ import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { AVATAR_FRAME } from "#/features/settings/profile-image";
+import { useGroupCalls, useInvitations, useVoiceRoom } from "#/features/spaces/data";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -91,6 +98,9 @@ import { ConversationAvatar } from "./conversation-row";
 import { conversationClient, inviteClient, useCapabilities, useConversation, useWho } from "./data";
 import { DisappearingSection } from "./disappearing";
 import { useGroupActions } from "./group-actions";
+import { GroupInvitation } from "./group-invitation";
+import { GroupRoomFoot, GroupRooms } from "./group-room";
+import { GroupSettings } from "./group-settings";
 import { useGroupInvites } from "./invites";
 import { useMembers } from "./members";
 import { useCalled } from "./secret/held";
@@ -105,9 +115,17 @@ import { useTitleOf } from "./text";
 export function ConversationInfoScreen({ conversationId }: { conversationId: string }) {
   const me = useMe()?.user;
   const conversation = useConversation(conversationId);
+  // Asked into a group and not in it yet, the person sees who asks.
+  const invitations = useInvitations();
+  const invitation = invitations.data?.find((asked) => asked.conversationId === conversationId);
   if (!me) return null;
-  if (notRead(conversation)) return <NotRead query={conversation} namespace="chat" />;
-  if (!conversation.data) return <Gone />;
+  if (!conversation.data && invitation) return <GroupInvitation invitation={invitation} />;
+  if (!conversation.data)
+    return notRead(conversation) || notRead(invitations) ? (
+      <NotRead query={[conversation, invitations]} namespace="chat" />
+    ) : (
+      <Gone />
+    );
   return <Info conversation={conversation.data} account={me} />;
 }
 
@@ -131,7 +149,14 @@ function Info({
     router.push({ pathname: `/chat/[id]/${panel}`, params: { id: conversation.id } });
 
   return (
-    <Page testID="conversation-info">
+    <Page
+      testID="conversation-info"
+      foot={
+        accepted && hasRooms(conversation) ? (
+          <GroupRoomFoot conversation={conversation} />
+        ) : undefined
+      }
+    >
       {group ? (
         <GroupIdentity conversation={conversation} me={me} />
       ) : (
@@ -200,6 +225,8 @@ function Info({
 
       <AnonymousGroupSettings conversation={conversation} />
 
+      <GroupSettings conversation={conversation} />
+
       {group && <GroupDoor conversation={conversation} />}
 
       {group && <Members conversation={conversation} me={me} />}
@@ -211,6 +238,15 @@ function Info({
           title={t("menu.hide")}
           onPress={() => setDialog({ type: "hide", conversation })}
         />
+        {conversation.ownerCanClose && viewer?.role === chat.MemberRole.OWNER && (
+          <Row
+            testID="info-close"
+            leading={<Trash2 size={20} color={colors.danger} />}
+            title={t("group.close")}
+            danger
+            onPress={() => setDialog({ type: "close", conversation })}
+          />
+        )}
         {group && (
           <Row
             testID="info-leave"
@@ -237,9 +273,19 @@ function Info({
 function GroupActions({ conversation, myId }: { conversation: chat.Conversation; myId: string }) {
   const titleOf = useTitleOf();
   const { tiles, runs, sheet } = useGroupActions(conversation);
+  const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
+  const next = useNextStep(AFTER.hangoutMade, runs);
+  useJustMade(
+    conversation.id,
+    (step) => say(SPACES_ANSWERS, "toast.hangoutCreated", {}, step),
+    () => next({ group: { conversationId: conversation.id } }),
+  );
   return (
     <>
       <ActionTiles offers={tiles} about={titleOf(conversation, myId)} runs={runs} />
+      {accepted && hasRooms(conversation) && (
+        <GroupRooms conversation={conversation} starts={tiles.own} runs={runs} />
+      )}
       {sheet}
     </>
   );
@@ -308,6 +354,8 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
   const { name: calledNow } = useCalled()(conversation, me.id);
   const [saving, setSaving] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const actions = useConversationActions();
 
   const update = (change: { name?: string; iconAssetId?: string }) =>
     putAnswer(queryClient, conversation.id, () =>
@@ -449,18 +497,44 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
         {t("group.memberCount", { count: conversation.memberCount })}
       </Text>
       {isAnonymous(conversation) && <ShownAs conversation={conversation} me={me} />}
-      {canEdit && conversation.icon?.url && (
-        <Button
-          center
-          testID="group-icon-remove"
-          size="sm"
-          variant="ghost"
-          disabled={saving}
-          onPress={() => void changeIcon(null)}
-        >
-          {t("group.removeIcon")}
-        </Button>
+      {canEdit && (
+        <View className="flex-row flex-wrap justify-center gap-1">
+          {conversation.icon?.url && (
+            <Button
+              testID="group-icon-remove"
+              size="sm"
+              variant="ghost"
+              disabled={saving}
+              onPress={() => void changeIcon(null)}
+            >
+              {t("group.removeIcon")}
+            </Button>
+          )}
+          {hasRooms(conversation) && (
+            <Button testID="group-emoji" size="sm" variant="ghost" onPress={() => setPicking(true)}>
+              {t("group.emoji")}
+            </Button>
+          )}
+          {hasRooms(conversation) && conversation.emoji !== "" && (
+            <Button
+              testID="group-emoji-remove"
+              size="sm"
+              variant="ghost"
+              onPress={() => void actions.updateGroup(conversation, { emoji: "" })}
+            >
+              {t("group.removeEmoji")}
+            </Button>
+          )}
+        </View>
       )}
+      <EmojiPicker
+        visible={picking}
+        once
+        custom={false}
+        title={t("group.emoji")}
+        onPick={(emoji) => void actions.updateGroup(conversation, { emoji })}
+        onClose={() => setPicking(false)}
+      />
       {icon.node}
     </View>
   );
@@ -515,7 +589,7 @@ function GroupDoor({ conversation }: { conversation: chat.Conversation }) {
 /** The members of a group with their roles, and what the viewer's own role lets them do. */
 function Members({ conversation, me }: { conversation: chat.Conversation; me: Shown }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("chat");
+  const { t } = useTranslation(["chat", "spaces"]);
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
@@ -524,6 +598,9 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
   const members = useMembers(conversation.id, visible);
   const inviting = useGroupInvites(conversation);
   const [silencing, setSilencing] = useState<chat.Person>();
+  // Unread is quiet: who is inside is said beside the names, and in its own place on this page.
+  const voiceRoom = useVoiceRoom(conversation.id, hasRooms(conversation)).data;
+  const inside = new Set(voiceRoom?.inside.map(({ user }) => user?.id));
   const rows = members.data?.pages.flatMap((page) => page.members) ?? [];
   const memberIds = rows.flatMap((member) => personId(member.user) ?? []);
   const myRole = conversation.viewer?.role;
@@ -711,6 +788,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
                   isSilenced(member) &&
                   !manages(member.role) && <Chip>{t("anonymous.silenced")}</Chip>
                 }
+                detail={inside.has(user.id) ? t("spaces:hangout.insideNow") : undefined}
                 menu={menuOf(member)}
               />
             );
@@ -718,6 +796,7 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         </View>
       )}
       {visible && <LoadMore query={members} button />}
+      {hasRooms(conversation) && <Asked conversation={conversation} myId={me.id} />}
       <SilenceSheet
         member={who(silencing)}
         onPick={(user, forMs) => void silence(user.id, true, forMs)}
@@ -725,5 +804,49 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
       />
       {inviting.sheet}
     </View>
+  );
+}
+
+/** Who was asked into the group and has not answered, latest first. */
+function Asked({ conversation, myId }: { conversation: chat.Conversation; myId: string }) {
+  const { t } = useTranslation("spaces");
+  const { colors } = useTheme();
+  const calls = useGroupCalls();
+  // Unread is quiet: a group that asks nobody first has none.
+  const asked = useQuery(groupInviteQueries.invited(inviteClient, conversation.id));
+  const takeBack = useMutation({
+    mutationFn: (userId: string) => asAccount(() => calls.takeBack(conversation.id, userId)),
+    onError: (error) => toast.error(errorMessage(error, { namespace: "chat" })),
+  });
+  if (!asked.data?.length) return null;
+  return (
+    <Section title={t("hangout.pending")} testID="asked-list">
+      {asked.data.map(({ user, invitedBy }) => {
+        if (!user) return null;
+        const mine = manages(conversation.viewer?.role) || invitedBy?.id === myId;
+        return (
+          <UserRow
+            key={user.id}
+            testID={`asked-${user.handle}`}
+            user={user}
+            detail={t("hangout.waiting")}
+            menuBusy={takeBack.isPending}
+            menu={
+              mine
+                ? [
+                    {
+                      key: "withdraw",
+                      label: t("hangout.withdraw"),
+                      icon: <UserMinus size={20} color={colors.danger} />,
+                      destructive: true,
+                      onPress: () => takeBack.mutate(user.id),
+                    },
+                  ]
+                : []
+            }
+          />
+        );
+      })}
+    </Section>
   );
 }

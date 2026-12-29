@@ -7,7 +7,7 @@ describe("where a server path goes", () => {
     expect(pushRoute(`${SERVER_URL}/u/alice`)).toBe("/u/alice");
     expect(pushRoute("/notes/abc")).toBe("/notes/abc");
     expect(pushRoute("/spaces/xyz")).toBe("/spaces/xyz");
-    expect(pushRoute("/hangouts/h1")).toBe("/spaces/hangouts/h1");
+    expect(pushRoute("/hangouts/h1")).toBe("/chat/h1/info");
   });
 
   it("opens what only the web has in the web view, signed in, not the inbox", () => {

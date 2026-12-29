@@ -88,7 +88,13 @@ export function roomFormOf(room: school.StudyRoom): RoomForm {
   };
 }
 
-export function createRoomRequest(form: RoomForm, subjectId: string, inviteUserIds: string[]) {
+/** `groupId`: started from that group, with everyone in it asked in. */
+export function createRoomRequest(
+  form: RoomForm,
+  subjectId: string,
+  inviteUserIds: string[],
+  groupId = "",
+) {
   return {
     title: form.title.trim(),
     audience: form.audience,
@@ -96,6 +102,7 @@ export function createRoomRequest(form: RoomForm, subjectId: string, inviteUserI
     memberCap: Number(form.memberCap) || 0,
     subjectId,
     inviteUserIds,
+    groupId,
   };
 }
 

@@ -13,6 +13,7 @@ import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { SearchField } from "#/components/search-field";
+import type { FromGroup } from "#/features/create/start-together";
 import { searchClient } from "#/features/search/data";
 import { asAccount } from "#/features/session/as-account";
 import { useTheme } from "#/lib/theme";
@@ -33,7 +34,16 @@ export interface PartyOf {
  * caller as host, and goes to its room. Beside a video (`of`) the party picks up where the host's
  * player is; elsewhere the video is picked here first.
  */
-export function NewPartyFields({ of, onDone }: { of?: PartyOf; onDone(): void }) {
+export function NewPartyFields({
+  of,
+  group,
+  onDone,
+}: {
+  of?: PartyOf;
+  /** Started from it: everyone in it is asked in. */
+  group?: FromGroup;
+  onDone(): void;
+}) {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
@@ -52,6 +62,7 @@ export function NewPartyFields({ of, onDone }: { of?: PartyOf; onDone(): void })
           playlistId: beside?.playlistId ?? "",
           allowGuests,
           positionSeconds: beside?.position() ?? 0,
+          groupId: group?.id ?? "",
         }),
       );
       const session = answer?.session;

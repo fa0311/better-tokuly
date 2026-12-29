@@ -235,10 +235,12 @@ export const WEB_SCREENS: Record<string, Entry> = {
   ...area("chat", {
     "_app/chat.index.tsx": member(),
     "_app/chat.$conversationId.tsx": member({
-      variants: ["direct", "group", "links", "upcoming", "onAir", "over"],
+      variants: ["direct", "group", "groupPage", "links", "upcoming", "onAir", "over"],
       params: (w, variant) => ({ conversationId: conversationOf(w, variant) }),
-      renew: (variant) => (variant === "onAir" ? "onAir" : undefined),
+      search: (_w, variant) => (variant === "groupPage" ? "panel=info" : undefined),
+      renew: (variant) => (variant === "onAir" || variant === "groupPage" ? "onAir" : undefined),
     }),
+    "_app/chat.$conversationId_.info.tsx": redirect("/chat/<id>?panel=info"),
     "_app/chat.calls.tsx": member(),
     "join.group.$code.tsx": guest({ params: (w) => ({ code: w.chat.groupInvite.code }) }),
     "_app/circles.index.tsx": member(),
@@ -476,10 +478,8 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "join.room.$code.tsx": guest({ params: (w) => ({ code: w.spaces.inviteCode }) }),
     "_app/spaces.index.tsx": member(),
     "_app/spaces.$spaceId.tsx": owner({ params: (w) => ({ spaceId: w.spaces.space }) }),
-    "_app/spaces.hangouts.$hangoutId.tsx": owner({
-      params: (w) => ({ hangoutId: w.spaces.hangout }),
-    }),
-    "_app/hangouts.$hangoutId.tsx": redirect("/spaces/hangouts/<id>"),
+    "_app/spaces.hangouts.$hangoutId.tsx": redirect("/chat/<id>?panel=info"),
+    "_app/hangouts.$hangoutId.tsx": redirect("/chat/<id>?panel=info"),
   }),
 
   ...area("school", {

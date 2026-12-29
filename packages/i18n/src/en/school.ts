@@ -369,6 +369,7 @@ export default {
     open: "Open",
     tabs: { friends: "Friends", public: "Everyone" },
     create: "Open a room",
+    start: "Open a study room",
     createLead: "You enter it right away. The timer waits until you start it.",
     createAction: "Open and enter",
     titleField: "Room name",

@@ -5,19 +5,20 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
+import { voice } from "#/features/voice";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
 import { useTitleOf } from "./people";
 
 /** Which of the dialogs about a whole conversation is open. */
 export type ConversationDialog = {
-  type: "mute" | "hide" | "leave";
+  type: "mute" | "hide" | "leave" | "close";
   conversation: chat.Conversation;
 } | null;
 
 /**
  * The dialogs that go with the actions on a conversation: how long to mute,
- * hide (optionally forgetting the history), leave a group. The caller keeps
+ * hide (optionally forgetting the history), leave a group, close it for everyone. The caller keeps
  * `dialog` and is told when the conversation is gone from the lists.
  */
 export function ConversationDialogs({
@@ -100,6 +101,28 @@ export function ConversationDialogs({
     );
   }
 
+  /** Out of the group's voice room first: it is not the room that puts the person out. */
+  const outOfRoom = async (then: () => Promise<boolean>) => {
+    const at = voice.current();
+    if (at?.kind === "hangout" && at.id === conversation.id) await voice.leave();
+    return then();
+  };
+
+  if (type === "close") {
+    return (
+      <ConfirmDialog
+        open={open}
+        onOpenChange={(next) => !next && onClose()}
+        title={t("group.closeTitle", { name })}
+        description={t("group.closeLead")}
+        confirmLabel={t("group.close")}
+        danger
+        loading={busy}
+        onConfirm={() => finish(outOfRoom(() => actions.close(conversation)))}
+      />
+    );
+  }
+
   return (
     <ConfirmDialog
       open={open}
@@ -109,7 +132,7 @@ export function ConversationDialogs({
       confirmLabel={t("common:people.leave")}
       danger
       loading={busy}
-      onConfirm={() => finish(actions.leave(conversation))}
+      onConfirm={() => finish(outOfRoom(() => actions.leave(conversation)))}
     />
   );
 }

@@ -14,7 +14,7 @@ function mockFields(id: string) {
   };
 }
 jest.mock("#/features/spaces/space-form", () => ({ SpaceFields: mockFields("room") }));
-jest.mock("#/features/spaces/hangout-form", () => ({ NewHangoutFields: mockFields("hangout") }));
+jest.mock("#/features/chat/group-form", () => ({ NewTogetherGroup: mockFields("hangout") }));
 jest.mock("#/features/school/new-room", () => ({ NewRoomFields: mockFields("study") }));
 jest.mock("#/features/video/party/party-form", () => ({ NewPartyFields: mockFields("party") }));
 

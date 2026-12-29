@@ -4,6 +4,7 @@ import type { FriendInRoom } from "@tokuly/core/spaces";
 import { Mic } from "lucide-react";
 import { useNameOf } from "#/components/identity";
 import { Held } from "#/components/ui/held";
+import { groupPage } from "#/features/chat/opening";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -24,12 +25,7 @@ function VenueLink({
   label?: string;
 }) {
   return inHangout(friend) ? (
-    <Link
-      to="/spaces/hangouts/$hangoutId"
-      params={{ hangoutId: friend.place.id }}
-      className={className}
-      aria-label={label}
-    >
+    <Link {...groupPage(friend.place.id)} className={className} aria-label={label}>
       {children}
     </Link>
   ) : (

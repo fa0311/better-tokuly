@@ -169,8 +169,8 @@ export const APP_SCREENS: Record<string, Entry> = {
       variants: ["direct", "group", "links", "upcoming", "onAir", "over"],
       params: (w, variant) => ({ id: conversationOf(w, variant) }),
     }),
-    "(app)/(pages)/chat/[id]/info.tsx": member(undefined, {
-      params: (w) => ({ id: w.chat.group }),
+    "(app)/chat/[id]/info.tsx": owner(undefined, {
+      params: (w) => ({ id: w.spaces.hangout }),
     }),
     "(app)/(pages)/chat/[id]/requests.tsx": member(undefined, {
       params: (w) => ({ id: w.chat.group }),
@@ -522,9 +522,6 @@ export const APP_SCREENS: Record<string, Entry> = {
     "(app)/(pages)/spaces/index.tsx": member("_app/spaces.index.tsx"),
     "(app)/spaces/[id].tsx": owner("_app/spaces.$spaceId.tsx", {
       params: (w) => ({ id: w.spaces.space }),
-    }),
-    "(app)/spaces/hangouts/[id].tsx": owner("_app/spaces.hangouts.$hangoutId.tsx", {
-      params: (w) => ({ id: w.spaces.hangout }),
     }),
   }),
 

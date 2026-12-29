@@ -2,9 +2,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import { type Offers, offers, type Slot, type Surface } from "@tokuly/core/actions";
 import { canWrite, groupSaid, isAnonymous, isGroup } from "@tokuly/core/chat";
+import type { StartKind } from "@tokuly/core/spaces/kinds";
 import { Phone, Video } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { startTogether } from "#/features/create/store";
 import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { useTheme } from "#/lib/theme";
 import { startCall } from "./calls/session";
@@ -35,6 +37,8 @@ export function useGroupActions(conversation: chat.Conversation): {
   const inviting = useGroupInvites(conversation);
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
   const call = (video: boolean) => () => void startCall(queryClient, conversation.id, video);
+  const start = (kind: StartKind) => () =>
+    startTogether({ kind, group: { id: conversation.id, name: conversation.name } });
   const offersOn = (surface: Surface) =>
     // Nothing here is made with personas: a call shows who is in it, a plan whose it is.
     isGroup(conversation) && !isAnonymous(conversation)
@@ -70,6 +74,8 @@ export function useGroupActions(conversation: chat.Conversation): {
         },
       ],
       invite: () => inviting.open("invite"),
+      party: start("party"),
+      studyRoom: start("study"),
     },
     sheet: inviting.sheet,
   };

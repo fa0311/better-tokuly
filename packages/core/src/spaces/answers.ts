@@ -5,8 +5,6 @@ export const SPACES_ANSWERS = answers("spaces", {
   "toast.mutedByModerator": { tone: "told", icon: "🔇" },
   "toast.stageInvite": { tone: "told", step: "toast.open", icon: "🎤" },
   "toast.saved": "done",
-  "toast.hangoutQuit": "done",
-  "toast.hangoutDeleted": "done",
   "toast.hangoutJoined": "done",
   "toast.cancelled": "done",
   "toast.reminderOn": "done",
