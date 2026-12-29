@@ -1,178 +1,165 @@
 #!/usr/bin/env bash
-# `git pull --ff-only` for the main checkout, which the shared web and Metro serve, without the app
-# reloading in the middle of a Maestro flow. Called from a worktree it pulls the main checkout all the
-# same: that is the one everybody uses, and a worktree's branch is its agent's. The main checkout has to
-# be on `main`; otherwise nothing is pulled, and a line "pull-main: FAIL" says so.
-# Metro serves the checkout as it was when it started (`dev.sh metro`), so a
-# pull that changes what it serves (apps/mobile, packages, the lockfile, the proto files and any
-# package.json, since the steps below rewrite node_modules and the generated API) starts it again:
-# such a pull waits for the locks of all emulators and holds them until the new Metro is up. It does not
-# wait for flows that run against another Metro (`dev.sh metro-here`): the shared one has loaded no app
-# since they took their emulator. Any other pull goes ahead at once.
-# The pull is followed by what is not made from the checkout's files as they
-# are now, so Metro does not answer "Failed to compile" from old node_modules or an old generated API:
-#   - `pnpm install --frozen-lockfile`, from pnpm-lock.yaml and every package.json;
-#   - `pnpm --filter @tokuly/api run generate` (buf, into the ignored packages/api/src/gen), from proto/,
-#     the buf files and the package's own script.
-# Each leaves a note of what it was made from beside its result, and every pull compares the two, also one
-# that brings nothing: a step that failed, was stopped or was never run is made up for at the next pull.
-# A generated API that is not of proto/VERSION is said in a line starting "pull-main: FAIL", whatever else
-# happened, also when nothing could be pulled.
-# The machine's adb and maestro are wrapped by a copy of machine/emulator-lock, and the gates of builds and tests are
-# copies too: a pull puts the current ones there.
-# The app's own generated files (src/generated) are written by `dev.sh metro` as it starts.
-# The shared web (`dev.sh web`) starts again after a change of pnpm-lock.yaml: a running one mixes the
-# packages it loaded before with their new versions (two copies of React: every page is a 500). The app
-# reaches the API through it, so this pull waits for the emulators' locks too.
-# None may leave the checkout dirty: when a tracked file changed, the script says which and
-# exits with status 1 (nothing is reverted).
+# Brings this machine to `main`: the main checkout (`git pull --ff-only`) and what the shared web and Metro serve.
+# Called from a worktree it pulls the main checkout all the same: that is the one everybody uses, and a worktree's
+# branch is its agent's. The main checkout has to be on `main`; otherwise nothing is pulled, and a line
+# "pull-main: FAIL" says so.
 #   pull-main.sh [--wait <seconds>] [<git pull arguments>]
-#     --wait  how long to wait for the locks (default 20); when a flow still runs then nothing is
-#             pulled and the exit status is 0 (the next pull brings it up to date); the same for
-#             another pull that still runs. Either is one line, "not pulled: …", which merge-pr.sh passes on.
-# What such a call left out, the next one brings: it looks at what each shared server was started from
-# (run/<server>.of, by dev.sh), not at what this very pull brought, so a server also starts again when the
-# checkout moved on without it (a pull stopped before the start, a `git pull` by hand).
+#   pull-main.sh --later      only the second part, as keepalive.sh calls it while something is left of it
+#
+# At once, whoever is at work: the main checkout, its packages (`pnpm install --frozen-lockfile`) and its generated
+# API; and the machine's copies of our scripts: the wrapper of adb and maestro (machine/emulator-lock) and the gates of
+# builds and tests. Nothing is served from there, so a running flow notices none of it.
+#
+# When nobody uses it: the two servers, each from a tree of its own (machine/served.sh). What they serve is looked at,
+# not what this very pull brought, so what was left out, or moved without this script, is made up for.
+#   - Metro starts again when apps/mobile, packages, the lockfile, the proto files or a package.json changed: a flow
+#     that starts the app loads it from there. It waits for the locks of all emulators, except of flows that run
+#     against another Metro (`dev.sh metro-here`), and holds them until the new one answers.
+#   - The web takes new files over by itself, which loads an open page again: that waits for the test browsers that have
+#     one open. A new lockfile takes a new start, during which nothing answers: that waits for all flows as well, since
+#     the app reaches the API through the web.
+#   - Neither is waited for when nothing it serves changed.
+# --wait says for how many seconds this call waits for them (default 0). What it could not do is one line,
+# "not pulled: the shared …", which merge-pr.sh passes on, and is done within five seconds of the moment they are
+# free: run/serve-later is there as long as something is left, and keepalive.sh calls this for it. A flow that starts
+# before that has what was served before to its end. After ten minutes without such a moment it keeps each emulator that
+# is free for up to two minutes, so that on a machine with several, which are never all free at once, it still comes.
+#
+# None of this may leave the checkout dirty: when a tracked file changed, the script says which and exits with status 1
+# (nothing is reverted).
 set -u
-wait=20
-[ "${1:-}" = --wait ] && { wait=${2:?--wait needs seconds}; shift 2; }
+later=0 wait=0
+[ "${1:-}" != --later ] || { later=1; shift; }
+[ "${1:-}" != --wait ] || { wait=${2:?--wait needs seconds}; shift 2; }
 here=$(dirname "$(readlink -f "$0")")
-# The first of `git worktree list` is the main checkout.
-repo=$(git -C "$here" worktree list --porcelain | sed -n '1s/^worktree //p')
-cd "${repo:?not in a checkout}" || exit 1
-home=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
 # shellcheck source=tools/agent/machine/emulators.sh
 . "$here/machine/emulators.sh"
 # shellcheck source=tools/agent/machine/machine.sh
 . "$here/machine/machine.sh"
+# shellcheck source=tools/agent/machine/served.sh
+. "$here/machine/served.sh"
+repo=$(main_checkout "$here")
+cd "${repo:?not in a checkout}" || exit 1
+home=$MACHINE_HOME
+# The web's port, as servers.sh has it.
+# shellcheck disable=SC1091
+[ ! -f "$home/ports.env" ] || . "$home/ports.env"
+pending=$home/run/serve-later # "<since> <not before>", in seconds
+mkdir -p "$home/run"
+
 # Whether the flow that holds the emulator lock $1 may be using the shared Metro: an app is connected to it,
 # or loaded from it after the lock was taken (each load is a line in its log), or the flow has only begun.
 may_use_metro() {
   [ "$(connections_to 58085)" -gt 0 ] || [ "$home/logs/metro.log" -nt "$1" ] || [ -z "$(find "$1" -mmin +3)" ]
 }
-# Every emulator's lock, on the descriptors 21, 22, …; 1 when one is still held after $wait seconds.
+# Every emulator's lock, on the descriptors 21, 22, …; 1, with $busy, when one is still held after $wait seconds.
 # Each is kept once it is free, so that flows on several emulators end one by one and none starts meanwhile.
-# With $1 = metro only Metro starts again, and an emulator whose flow has another one is passed over.
+# With $1 = metro an emulator whose flow has another one is passed over.
+held=' '
 hold_emulators() {
   local n lock until=$((SECONDS + wait))
+  [ -e "$(emulator_lock 1)" ] || return 0
   for n in $(seq "$(emulator_count)"); do
+    case "$held" in *" $n "*) continue ;; esac
     lock=$(emulator_lock "$n")
     eval "exec $((20 + n))<>\"\$lock\""
     until flock -n $((20 + n)); do
       [ "$1" = metro ] && ! may_use_metro "$lock" && continue 2
-      [ "$SECONDS" -lt "$until" ] || { echo "not pulled: a flow holds an emulator ($(cat "$lock" 2>/dev/null)); pull again when it is done" >&2; return 1; }
+      [ "$SECONDS" -lt "$until" ] || { busy="a flow holds an emulator ($(cat "$lock" 2>/dev/null))"; return 1; }
       sleep 1
     done
+    held="$held$n "
     printf 'pid=%s since=%s worktree=%s command=pull-main.sh\n' "$$" "$(date '+%F %T')" "$repo" >"$lock"
   done
 }
-# Runs a command without those descriptors: what it leaves running would keep the emulators locked.
-without_locks() { (exec 20>&-; for n in $(seq "$(emulator_count)"); do eval "exec $((20 + n))>&-"; done; "$@"); }
-
-# Whether the shared server <metro|web> (dev.sh) runs from this checkout.
-serves() {
-  local pid cwd
-  pid=$(cat "$home/run/$1.pid" 2>/dev/null) && kill -0 "$pid" 2>/dev/null || return 1
-  cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null || lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
-  [ -n "$cwd" ] || return 1
-  case "$cwd/" in "$repo"/*) return 0 ;; *) return 1 ;; esac
-}
-
-# What each step's result is made from, and the note beside it (`clean` of buf.gen.yaml empties src/gen,
-# note included, so a generate that did not finish has none).
-install_from=(pnpm-lock.yaml ':(glob)**/package.json')
-install_note=node_modules/.made-from
-generate_from=(proto buf.yaml buf.lock packages/api/buf.gen.yaml packages/api/scripts)
-generate_note=packages/api/src/gen/.made-from
-# The paths as they are in the checkout now, in one line.
-fingerprint() { git ls-files -z -- "$@" | xargs -0 sha256sum | sha256sum | cut -d' ' -f1; }
-# Whether the result with the note $1 is made from something else than the paths after it.
-is_behind() { local note=$1; shift; [ "$(cat "$note" 2>/dev/null)" != "$(fingerprint "$@")" ]; }
-install_behind() { is_behind "$install_note" "${install_from[@]}"; }
-generate_behind() { is_behind "$generate_note" "${generate_from[@]}"; }
-
-# Says it when the generated API is not of the checkout's version: every call of the app is refused then.
-check_client() {
-  local made now
-  made=$(sed -n 's/^export const API_VERSION = "\(.*\)";$/\1/p' packages/api/src/gen/version.ts 2>/dev/null)
-  now=$(cat proto/VERSION)
-  [ "$made" = "$now" ] && return 0
-  echo "pull-main: FAIL the generated API client of $repo is of version ${made:-none}, proto/VERSION is $now: the shared Metro serves an app the server refuses; run tools/agent/pull-main.sh there, or see why its generate fails" >&2
-  return 1
-}
-
-# What the checkout needs after the pull: install, then generate. 0 when nothing, 1 when a tracked file
-# changed or a step failed.
-refresh() {
-  local dirty_before dirty_after
-  dirty_before=$(git status --porcelain --untracked-files=no)
-  if install_behind; then
-    echo "pull-main: node_modules is behind: pnpm install --frozen-lockfile" >&2
-    pnpm install --frozen-lockfile >&2 || { echo "pull-main: FAIL pnpm install; the next pull tries again" >&2; return 1; }
-    fingerprint "${install_from[@]}" >"$install_note"
-  fi
-  if generate_behind; then
-    echo "pull-main: the generated API is behind: pnpm --filter @tokuly/api run generate" >&2
-    pnpm --filter @tokuly/api run generate >&2 || { echo "pull-main: FAIL generate; the next pull tries again" >&2; return 1; }
-    fingerprint "${generate_from[@]}" >"$generate_note"
-  fi
-  dirty_after=$(git status --porcelain --untracked-files=no)
-  if [ "$dirty_before" != "$dirty_after" ]; then
-    echo "pull-main: install or a generator changed tracked files (a generated file is not ignored?):" >&2
-    git status --porcelain --untracked-files=no >&2
-    return 1
-  fi
-}
-
-# What each shared server has to start again for.
-web_paths=(pnpm-lock.yaml)
-metro_paths=(apps/mobile packages pnpm-lock.yaml pnpm-workspace.yaml proto ':(glob)**/package.json')
-# The commit the shared <server> was started from; $old, the checkout's before this pull, where nobody noted it.
-served() { git rev-parse -q --verify "$(cat "$home/run/$1.of" 2>/dev/null || echo none)^{commit}" || echo "$old"; }
-# Starts the shared servers of this checkout again that are of an older one than HEAD in what they serve, and
-# Metro also after a step that was made up for ($1 is 1).
-restart_servers() {
-  local made_up=$1 server paths status=0
-  for server in metro web; do
-    paths=("${web_paths[@]}"); [ "$server" = metro ] && paths=("${metro_paths[@]}")
-    serves "$server" || continue
-    [ -n "$(git diff --name-only "$(served "$server")" HEAD -- "${paths[@]}")" ] || { [ "$server" = metro ] && [ "$made_up" = 1 ]; } || continue
-    echo "pull-main: the shared $server starts again" >&2
-    without_locks "$repo/tools/agent/machine/dev.sh" "$server" >&2 || { echo "pull-main: FAIL the shared $server did not start" >&2; status=1; }
+no_browser() {
+  local until=$((SECONDS + wait))
+  while test_browser_at "${P_WEB:-53000}"; do
+    [ "$SECONDS" -lt "$until" ] || { busy="a test browser has a page of it open"; return 1; }
+    sleep 1
   done
-  return "$status"
+}
+# Runs a command without those descriptors: what it leaves running would keep the locks.
+without_locks() { (exec 19>&- 20>&-; for n in $(seq "$(emulator_count)"); do eval "exec $((20 + n))>&-"; done; "$@"); }
+
+# What each server serves, and what it has to start again for.
+web_serves=(apps/web packages proto pnpm-lock.yaml pnpm-workspace.yaml ':(glob)**/package.json') web_starts=(pnpm-lock.yaml)
+metro_serves=(apps/mobile packages proto pnpm-lock.yaml pnpm-workspace.yaml ':(glob)**/package.json') metro_starts=("${metro_serves[@]}")
+# Whether something of the paths changed between two commits; one that is not known counts as a change.
+differ() { local from=$1 to=$2; shift 2; ! git diff --quiet "$from" "$to" -- "$@" 2>/dev/null; }
+# Whether the running <web|metro> has its files from its own tree. One that an older dev.sh started does not.
+in_its_tree() {
+  local pid cwd
+  pid=$(recorded_pid "$1") && cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null || lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+  case "${cwd:-}/" in "$(readlink -f "$(served_tree "$1")")"/*) return 0 ;; *) return 1 ;; esac
+}
+# Moves the shared <web|metro> on to the main checkout's commit. 1 when that failed, 2 when it waits, with $busy.
+move_on() {
+  local server=$1 tree at started serves starts
+  tree=$(served_tree "$server"); at=$(git -C "$tree" rev-parse -q --verify HEAD 2>/dev/null)
+  started=$(cat "$home/run/$server.of" 2>/dev/null)
+  if [ "$server" = web ]; then serves=("${web_serves[@]}") starts=("${web_starts[@]}")
+  else serves=("${metro_serves[@]}") starts=("${metro_starts[@]}"); fi
+  if recorded_pid "$server" >/dev/null; then
+    # The first time: made beside the one that runs.
+    [ -n "$at" ] || { serve_commit "$server" "$repo" "$target" || return 1; }
+    if ! in_its_tree "$server" || differ "${started:-none}" "$target" "${starts[@]}" || ! made_ready "$tree"; then
+      [ "$server" = metro ] || no_browser || return 2
+      hold_emulators "$server" || return 2
+      echo "pull-main: the shared $server starts again" >&2
+      without_locks "$repo/tools/agent/machine/dev.sh" "$server" >&2 || { echo "pull-main: FAIL the shared $server did not start" >&2; return 1; }
+      return 0
+    fi
+    [ "$server" = metro ] || ! differ "$at" "$target" "${serves[@]}" || no_browser || return 2
+  elif [ -z "$at" ]; then return 0; fi # no such server on this machine
+  [ "$at" = "$target" ] && made_ready "$tree" || serve_commit "$server" "$repo" "$target"
+}
+# Both, and the note for keepalive.sh of what is left. One at a time; another one that is at it, or that the
+# note says is to try later, takes this pull's commit as well.
+serve_main() {
+  local server left='' since not_before now target busy failed=0 who
+  now=$(date +%s); since=$now not_before=0
+  [ ! -s "$pending" ] || read -r since not_before <"$pending"
+  [ "$later" = 0 ] || [ "$now" -ge "$not_before" ] || return 0
+  exec 19>"$home/run/serve.lock"
+  flock -n 19 || { [ "$later" = 1 ] || echo "$since 0" >"$pending"; return 0; }
+  # Written first, so that a call which is stopped halfway is made up for.
+  echo "$since 0" >"$pending"
+  [ "$later" = 0 ] || [ $((now - since)) -lt 600 ] || wait=120
+  target=$(git rev-parse HEAD)
+  for server in metro web; do
+    move_on "$server"
+    case $? in
+      1) failed=1 ;;
+      2) left="$left $server"
+        if [ "$server" = metro ]; then who="the shared Metro"; else who="the shared web"; fi
+        who="$who still serves $(git -C "$(served_tree "$server")" rev-parse --short=8 HEAD 2>/dev/null): $busy"
+        if flock -n "$home/run/keepalive.lock" true; then who="$who; run this again when that is over (no keepalive.sh runs, which would)"
+        else who="$who; it follows by itself when that is over"; fi
+        [ "$later" = 1 ] || echo "not pulled: $who" >&2 ;;
+    esac
+  done
+  now=$(date +%s)
+  if [ "$failed" = 1 ]; then echo "$since $((now + 300))" >"$pending" # not an install every five seconds
+  elif [ -n "$left" ]; then
+    [ "$wait" -lt 120 ] || [ "$later" = 0 ] || since=$now # the emulators are the flows' again for a while
+    echo "$since 0" >"$pending"
+  elif [ "$(git rev-parse HEAD)" = "$target" ]; then rm -f "$pending"; fi
+  return "$failed"
 }
 
+if [ "$later" = 1 ]; then serve_main; exit; fi
 branch=$(git branch --show-current)
 [ "$branch" = main ] || { echo "pull-main: FAIL the main checkout $repo is on ${branch:-no branch}, not on main: nothing was pulled. Once nobody works in it, run: git -C $repo switch main; then this again" >&2; exit 1; }
 # One at a time: agents merge from several worktrees.
-mkdir -p "$home/run"
 exec 20>"$home/run/pull-main.lock"
-flock -w "$wait" 20 || { echo "not pulled: another pull of $repo still runs" >&2; exit 0; }
-old=$(git rev-parse HEAD)
-# Something an earlier pull left undone.
-made_up=0
-{ install_behind || generate_behind; } && made_up=1
-# What a flow on an emulator would notice: a restart of either.
-if [ -e "$(emulator_lock 1)" ] && { serves web || serves metro; }; then
-  git fetch -q "$@" 2>/dev/null
-  upstream=$(git rev-parse -q --verify '@{u}' 2>/dev/null || git rev-parse -q --verify origin/main 2>/dev/null || true)
-  # Whether the server $1, which runs from here, has to start again for the paths after it.
-  behind() { local server=$1; shift; serves "$server" && [ -n "$(git diff --name-only "$(served "$server")" "${upstream:-HEAD}" -- "$@" 2>/dev/null)" ]; }
-  restarts=
-  [ "$made_up" = 0 ] || restarts=metro
-  behind metro "${metro_paths[@]}" && restarts=metro
-  behind web "${web_paths[@]}" && restarts=both
-  if [ -n "$restarts" ]; then
-    hold_emulators "$restarts" || { check_client; exit 0; }
-  fi
-fi
+flock -w 20 20 || { echo "not pulled: another pull of $repo still runs" >&2; exit 0; }
 status=0
 # A pull that fails leaves the files as they are, and what they need is made all the same.
 git pull -q --ff-only "$@" || status=$?
-refresh || status=1
+make_ready "$repo" || status=1
 wrap_emulator_programs "$repo/tools/agent/machine" >&2 || status=1
 renew_gates "$repo/tools/agent/machine" >&2 || status=1
-restart_servers "$made_up" || status=1
-check_client || status=1
+exec 20>&-
+serve_main || status=1
 exit "$status"

@@ -76,6 +76,6 @@ mv -f "$bin.new" "$bin"
 echo "$sha" > "$run/dev-api.sha.new" && mv -f "$run/dev-api.sha.new" "$run/dev-api.sha"
 
 "$here/dev.sh" api
-# The shared web and Metro serve the main checkout: it follows, or the app is of a version this API refuses.
+# The shared web and Metro serve main: they follow, or the app is of a version this API refuses.
 "$here/../pull-main.sh" || echo "dev-api-build: the main checkout did not follow, see above" >&2
 echo "dev API now runs ${sha:0:8}"

@@ -98,27 +98,32 @@ Copy this section into each delegate's brief.
   Scripts that open a browser (`tools/dev/shot.mjs`, `icons.mjs`) take one of two slots of their own.
 - Besides the shared servers a machine runs one extra Vite (`dev.sh web-here`) and one extra Metro for each emulator it
   may run (`dev.sh metro-here <name> <port>`): the next one waits for another worktree's to stop, and `keepalive.sh` stops one nobody has connected to for half an hour.
-  `pnpm start` in `apps/mobile` refuses here: Metro runs once, on :58085, serving the main checkout.
+  `pnpm start` in `apps/mobile` refuses here: Metro runs once, on :58085, serving main.
 - The map's WebGL renders on the NVIDIA card when a run gets the one GPU lease and the card has room for its browsers (170 MB
   each and 100 more: 610 MB for three workers; the production server, the development API and the emulator keep the rest); otherwise in software, as in CI. The run's first
   line says which (`gpu: …`). Do not add Chrome flags of your own: `TOKULY_E2E_CHROME_FLAGS` adds some for a try.
-- The shared Metro serves the main checkout as it was when Metro started, so that no file change reloads the app in the
-  middle of a Maestro flow. The main checkout is pulled with
-  `tools/agent/pull-main.sh`, from any worktree (`merge-pr.sh`, `dev-api-build.sh` and the watchdog do), which starts Metro again when the pull changes
-  `apps/mobile`, `packages` or the lockfile. It waits for the locks of all emulators for that, except of flows that run against
-  a Metro of their own, and does not pull when a flow still holds one after twenty seconds (`--wait <seconds>` waits longer): it says so in a line
-  `not pulled: …`, which `merge-pr.sh` and the watchdog pass on, and the next pull brings it. Each shared server notes the commit it
-  started from (`run/<server>.of`), and a pull starts again the one that is behind the checkout, also when that pull itself brings
-  nothing. A merge that raised `proto/VERSION` leaves the shared API behind the app and the web: `merge-pr.sh` says so, with the
-  command that builds it. The same script then makes what is
-  behind the files, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile` and
-  `pnpm --filter @tokuly/api run generate` each leave a note of what they were made from, which every pull compares
-  with the checkout, so one that failed or was skipped is made up for at the next pull (and it exits 1, naming them, if
-  that left a tracked file changed). A client that is not of `proto/VERSION` is a line `pull-main: FAIL …`, which
-  `merge-pr.sh` and the watchdog pass on.
-  After a change of the lockfile it also restarts the shared web, which would otherwise
-  hold a package twice (two Reacts: every page is a 500). Do not `git pull` or switch
-  branches in the main checkout by hand: Metro would go on serving the old files. A long walk can run against a Metro of its own on a worktree instead
+- The shared web and the shared Metro each serve a work tree of their own at one commit of main (`wt/shared-web`,
+  `wt/shared-metro`: [`served.sh`](../../../tools/agent/machine/served.sh)), not the main checkout. Metro keeps a bundle it has made, but what it has
+  not made yet it reads from the files as they are then: a part of the app loaded on demand, an image, the first bundle after a
+  start. A pull under a running flow would give it two versions in one app.
+- `tools/agent/pull-main.sh` brings the machine to main, from any worktree (`merge-pr.sh`, `dev-api-build.sh` and the
+  watchdog call it):
+  - **At once**, whoever is at work: the main checkout with its packages and generated API, the gates, the wrapper of adb and maestro.
+  - **Metro** starts again when `apps/mobile`, `packages`, the lockfile or `proto` changed, as soon as no flow holds an emulator; flows that
+    run against a Metro of their own are not waited for. What a running flow would notice of it: the app loses its connection
+    to Metro, and its next start loads the new version.
+  - **The web** takes new files over without a new start, which loads its open pages again: as soon as no test browser
+    has one open. A new lockfile takes a new start, some seconds in which nothing answers; the app reaches the API through the web, so
+    that waits for the flows as well.
+  - The shared API is not pulled: `dev-api-build.sh` starts it again, which cuts every connection. A merge that raised
+    `proto/VERSION` leaves it behind the app and the web: `merge-pr.sh` says so, with the command.
+- What has to wait is a line `not pulled: the shared …`, with the commit still served. Nobody has to remember it: `keepalive.sh` has it
+  done within five seconds of the moment it can be (`logs/serve-later.log`). A flow that starts before that has the old
+  version to its end. When no such moment comes for ten minutes, each emulator that is free is kept for up to two minutes until all are.
+- Packages and the generated API leave a note of what they were made from, which every pull compares with the tree, so one that
+  failed or was skipped is made up for (and the script exits 1, naming them, if that left a tracked file changed). A client that is
+  not of `proto/VERSION` is a line `pull-main: FAIL …`. `merge-pr.sh` and the watchdog pass such lines on.
+- Do not `git pull` or switch branches in the main checkout or in those trees by hand. A long walk can run against a Metro of its own on a worktree instead
   (`dev.sh metro-here <name> <port>`, `adb reverse` of that port, `DEV_CLIENT_URL` pointing at it).
   That one too serves the worktree as it was: run the command again after an edit, or add `--watch` while you write a
   screen (never under a flow: every edit reloads the app).
@@ -317,7 +322,7 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   the realtime, media and LiveKit ports the API hands out.
 - **The app's debug build** is a development client built for the local stack
   (`EXPO_PUBLIC_TOKULY_URL=http://localhost:53000`; Metro puts its own address into the bundle, so the same APK serves another `P_WEB`), left as `$TOKULY_DEV_HOME/android/builds/tokuly-debug-<sha>.apk`; its
-  JavaScript comes from Metro (`dev.sh metro`, :58085, kept up by process-compose, serving the main checkout). Install and open it:
+  JavaScript comes from Metro (`dev.sh metro`, :58085, kept up by process-compose, serving main). Install and open it:
   `tools/agent/android.sh use bash -c 'adb install -r ${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/android/builds/tokuly-debug-*.apk; for p in 53000 58082 9000 7880 8888 8889 58085; do adb reverse tcp:$p tcp:$p; done; adb shell am start -a android.intent.action.VIEW -d "exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085" app.tokuly.mobile'`
   (the first start bundles for a few minutes). Maestro flows run against it with
   `--env SERVER=http://localhost:53000 --env DEV_CLIENT_URL='exp+tokuly://?__expo_url=http%3A%2F%2Flocalhost%3A58085'`.

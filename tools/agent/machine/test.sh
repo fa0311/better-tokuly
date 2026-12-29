@@ -466,37 +466,67 @@ bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$T/turn/metro-here.lock" & mad
 within 5 sh -c "! flock -n '$T/turn/metro-here.lock' true"
 is "behind one that waits" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail -1)" "metro-here: stopped while it waited: metro-mine was NOT started"
 
-# --- pull-main.sh: what it leaves out it says, and the next one brings; merge-pr.sh passes that on
-# A repository of its own with the scripts, a "Metro" that runs from it, and stand-ins that write what was started.
-P=$T/pull; mkdir -p "$P/bin" "$P/main/tools/agent/machine" "$P/main/packages/api/src/gen" "$P/main/proto" "$P/main/node_modules" "$P/main/apps/mobile"
-cp "$here/../pull-main.sh" "$P/main/tools/agent/"; cp "$here"/{emulators,machine}.sh "$P/main/tools/agent/machine/"
-printf '#!/bin/bash\necho "$1" >>"%s/started"\ngit rev-parse HEAD >"%s/run/$1.of"\n' "$P" "$D" >"$P/main/tools/agent/machine/dev.sh"
-printf '#!/bin/bash\ncase "$*" in *generate*) mkdir -p packages/api/src/gen; echo "export const API_VERSION = \\"$(cat proto/VERSION)\\";" >packages/api/src/gen/version.ts ;; esac\n' >"$P/bin/pnpm"
+# --- pull-main.sh: the checkout at once, what the shared servers serve when nobody uses it; merge-pr.sh passes that on
+# A repository of its own with the scripts, a "Metro" and a "web" that run from their trees, and stand-ins that write
+# what was started.
+P=$T/pull; mkdir -p "$P/bin" "$P/main/tools/agent/machine" "$P/main/packages/api/src/gen" "$P/main/proto" "$P/main/apps/mobile" "$P/main/apps/web"
+cp "$here/../pull-main.sh" "$P/main/tools/agent/"; cp "$here"/{emulators,machine,served}.sh "$P/main/tools/agent/machine/"
+cat >"$P/main/tools/agent/machine/dev.sh" <<K
+#!/bin/bash
+here=\$(dirname "\$0"); . "\$here/machine.sh"; . "\$here/served.sh"
+repo=\$(main_checkout "\$here"); serve_commit "\$1" "\$repo" "\$(git -C "\$repo" rev-parse HEAD)" || exit
+echo "\$1" >>"$P/started"; git -C "\$(served_tree "\$1")" rev-parse HEAD >"$D/run/\$1.of"
+K
+printf '#!/bin/bash\ncase "$*" in *generate*) mkdir -p packages/api/src/gen; echo "export const API_VERSION = \\"$(cat proto/VERSION)\\";" >packages/api/src/gen/version.ts ;; *) mkdir -p node_modules ;; esac\n' >"$P/bin/pnpm"
 chmod +x "$P/bin/pnpm" "$P/main/tools/agent/machine/dev.sh"
 as_test() { git -c user.name=t -c user.email=t@tokuly.test -c commit.gpgsign=false "$@"; }
-(cd "$P/main" && echo 1.0 >proto/VERSION && touch pnpm-lock.yaml apps/mobile/a && printf 'node_modules\nsrc/gen\n' >.gitignore &&
+(cd "$P/main" && echo 1.0 >proto/VERSION && touch pnpm-lock.yaml apps/mobile/a apps/web/a && printf 'node_modules\nsrc/gen\n' >.gitignore &&
   git init -q -b main && git add . && as_test commit -qm one && git clone -q --bare . "$P/origin.git" &&
   git remote add origin "$P/origin.git" && git fetch -q && git branch -q -u origin/main && git clone -q "$P/origin.git" "$P/other")
 arrives() { (cd "$P/other" && echo "$2" >"$1" && git add . && as_test commit -qm "$1" && git push -q); }
-pull() { PATH=$P/bin:$PATH TOKULY_EMULATORS=1 bash "$P/main/tools/agent/pull-main.sh" --wait 1 2>&1 >/dev/null; }
+pull() { PATH=$P/bin:$PATH TOKULY_EMULATORS=1 bash "$P/main/tools/agent/pull-main.sh" "$@" 2>&1 >/dev/null; }
 started() { [ ! -e "$P/started" ] || tr '\n' ' ' <"$P/started"; rm -f "$P/started"; }
-pull >/dev/null; started >/dev/null
-(cd "$P/main" && exec sleep 300) & made+=($!); echo $! >"$D/run/metro.pid"; disown
+served() { echo "$(cat "$P/main/apps/$1/a") $(cat "$D/wt/shared-$2/apps/$1/a")"; } # in the checkout, in what is served
+flow_holds() { bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$D/run/emulator.lock" & flow=$!; made+=("$flow"); disown; within 5 sh -c "! flock -n '$D/run/emulator.lock' true"; }
+flow_ends() { kill "$flow"; within 5 flock -n "$D/run/emulator.lock" true; }
+echo P_WEB=53999 >"$D/ports.env" # nobody's: what is open on the real one is not this test's
+is "a machine without the servers gets no trees for them" "$(pull >/dev/null; ls -d "$D"/wt/shared-* 2>/dev/null; started)" ""
+# Two that an older dev.sh started, from the main checkout.
+for server in metro web; do (cd "$P/main" && exec sleep 300) & made+=($!); echo $! >"$D/run/$server.pid"; disown; done
+flow_holds
+is "a server that runs from the main checkout waits for the flow too" "$(pull | grep -c '^not pulled: the shared'; started)" 2
+flow_ends
+is "and starts again from its own tree" "$(pull >/dev/null; started; cd "$D/wt" && ls -d shared-*)" "$(printf 'metro web shared-metro\nshared-web')"
+for server in metro web; do (cd "$D/wt/shared-$server" && exec sleep 300) & made+=($!); echo $! >"$D/run/$server.pid"; disown; done
+is "one that brings nothing starts nothing" "$(pull; started; ls "$D/run/serve-later" 2>/dev/null)" ""
 arrives apps/mobile/a two
-bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$D/run/emulator.lock" & flow=$!; made+=("$flow"); disown
-within 5 sh -c "! flock -n '$D/run/emulator.lock' true"
-is "a pull that a flow holds up says so" "$(pull | cut -d: -f1; echo "$(cat "$P/main/apps/mobile/a") $(started)")" "$(printf 'not pulled\n ')"
+flow_holds
+is "under a flow the checkout moves, what Metro serves does not, and it says so" \
+  "$(pull | cut -d: -f1,2 | sed 's/serves .*//'; echo "$(served mobile metro) $(started)")" "$(printf 'not pulled: the shared Metro still \ntwo  ')"
+arrives apps/web/a three
+is "the web, which only takes new files over, does not wait for it" "$(pull >/dev/null; echo "$(served web web) $(started)")" "three three "
+is "asked again while the flow runs it changes nothing" "$(pull --later; echo "$(served mobile metro) $(started)")" "two  "
 { echo 'set -euo pipefail'; sed -n '/^api_before=/,/^}/p' "$here/../merge-pr.sh"; echo 'arrives; pull_checkout; echo on'; } >"$T/merged.sh"
 export -f arrives as_test; export P
 is "the merge passes that on, and that the shared API is behind" \
   "$(PATH=$P/bin:$PATH TOKULY_EMULATORS=1 here=$P/main/tools/agent bash -c "$(sed 's/^arrives;/arrives proto\/VERSION 2.0;/' "$T/merged.sh")" 2>&1 | sed -E 's/^(not pulled|the API is of version 2.0 now, it was 1.0).*(dev-api-build.sh)?$/\1/')" \
   "$(printf 'not pulled\nthe API is of version 2.0 now, it was 1.0\non')"
-kill "$flow"; within 5 flock -n "$D/run/emulator.lock" true
-is "the next one brings it and starts Metro again" "$(pull | grep -c '^not pulled'; echo "$(cat "$P/main/apps/mobile/a") $(started)")" "$(printf '0\ntwo metro ')"
-is "one that brings nothing starts nothing" "$(pull; started)" ""
-arrives apps/mobile/a three; git -C "$P/main" pull -q
-is "Metro left behind by another pull starts again too" "$(pull >/dev/null; started)" "metro "
-rm "$D"/run/metro.*
+flow_ends
+is "what was left is done once the flow is over, Metro of the new version" \
+  "$(pull --later >/dev/null; echo "$(served mobile metro) $(started)$(cat "$D/wt/shared-metro/packages/api/src/gen/version.ts"; ls "$D/run/serve-later" 2>/dev/null)")" 'two two metro export const API_VERSION = "2.0";'
+arrives pnpm-lock.yaml four; flow_holds
+is "a new lockfile waits with both, since the app reaches the API through the web" "$(pull | grep -c '^not pulled'; started)" 2
+echo "$(($(date +%s) - 700)) 0" >"$D/run/serve-later"
+(PATH=$P/bin:$PATH TOKULY_EMULATORS=1 bash "$P/main/tools/agent/pull-main.sh" --later >/dev/null 2>&1) & made+=($!); disown
+sleep 1; flow_ends
+is "after ten minutes it waits in line for the emulators" "$(within 20 sh -c "[ ! -e '$D/run/serve-later' ]" && started)" "metro web "
+arrives apps/mobile/a five; git -C "$P/main" pull -q
+is "Metro left behind by a pull by hand starts again too" "$(pull >/dev/null; started)" "metro "
+arrives apps/mobile/a six; pull >/dev/null; started >/dev/null; echo 'gone wrong' >"$D/wt/shared-metro/node_modules/.made-from"
+printf '#!/bin/bash\nexit 1\n' >"$P/bin/pnpm"
+is "a step that fails is said, and tried again after five minutes" \
+  "$(pull 2>&1 | grep -c 'FAIL pnpm install'; pull --later | grep -c FAIL)" "$(printf '1\n0')"
+rm "$D"/run/metro.* "$D"/run/web.* "$D/run/serve-later" "$D/ports.env"
 
 # --- own-start.sh: what an agent has started outlives the agent, whose every process is ended as T3 Code does it:
 # whatever was seen below its command line once a second, and what carries the command line's own mark

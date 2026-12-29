@@ -4,7 +4,8 @@
 # app's debug build on :58085, memguard and diskguard (process-compose.yaml), and starts it again when it is gone.
 # Besides, what is no server's work: it writes down what happened when a process went away (the kernel's
 # OOM killer, whose count rose and which large processes vanished with it, or something else, with the
-# load and the memory left), stops a worktree's extra Vite or Metro nobody uses, and clears stale test browsers. It also starts what a
+# load and the memory left), stops a worktree's extra Vite or Metro nobody uses, and clears stale test browsers. It has the shared web and Metro
+# follow main once nobody uses them (pull-main.sh). It also starts what a
 # checkout runs for itself (dev.sh …-here), so that this outlives the agent that asked (own-start.sh).
 # Run it once, from the main checkout (it starts the dev servers from there):
 #   tools/agent/machine/keepalive.sh --start        starts it for good, in place of one that runs; the servers go on as they are
@@ -321,6 +322,11 @@ while :; do
   prev_oom=$now_oom; prev_big=$now_big
 
   servers_running || { say "process-compose is not running"; start_servers; }
+  # What a pull could not hand to the shared web or Metro yet (pull-main.sh): outside, so that a renewal of this
+  # script does not end it halfway. A second one goes away at once.
+  if [ -z "$DRY" ] && [ -e "$RUN/serve-later" ]; then
+    (exec 9>&-; "$DETACHED" "$HERE/../pull-main.sh" --later >>"$LOGS/serve-later.log" 2>&1 </dev/null) &
+  fi
   [ $((tick % 3)) -eq 0 ] || continue
   stop_idle_extras
   [ $((tick % 12)) -ne 0 ] || reap_stale_browsers

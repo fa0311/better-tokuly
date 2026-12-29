@@ -18,6 +18,8 @@ DETACHED=$REPO/tools/dev/detached
 . "$(dirname "$(readlink -f "$0")")/machine.sh"
 # shellcheck source=tools/agent/machine/servers.sh
 . "$(dirname "$(readlink -f "$0")")/servers.sh"
+# shellcheck source=tools/agent/machine/served.sh
+. "$(dirname "$(readlink -f "$0")")/served.sh"
 # shellcheck source=tools/agent/machine/own-start.sh
 . "$(dirname "$(readlink -f "$0")")/own-start.sh"
 # macOS: Homebrew's ffmpeg has no WebP encoder and its ffmpeg-full is not linked. The API takes the first
@@ -251,15 +253,6 @@ take_forwards() { # <name>
     done
   done || true
 }
-# Whether a process is another or comes from it. Not by the group: pnpm gives what it runs one of its own.
-started_by() { # <pid> <pid it may come from>
-  local pid=$1
-  while [ "${pid:-0}" -gt 1 ]; do
-    [ "$pid" != "$2" ] || return 0
-    pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
-  done
-  return 1
-}
 # The processes that listen on a port of this machine.
 listeners() { # <port>
   if command -v ss >/dev/null; then ss -Hltnp "sport = :$1" | grep -o 'pid=[0-9]*' | cut -d= -f2; else lsof -tnP -iTCP:"$1" -sTCP:LISTEN; fi | sort -u || true
@@ -289,7 +282,7 @@ claim() { # <name>
 }
 # Becomes the shared server <name>: process-compose calls this at every start.
 run_shared() {
-  local from
+  local from tree
   unset HTTPS_PROXY # servers.sh, servers_launch
   ulimit -n 65536 2>/dev/null || true
   # One of before is still there when process-compose itself was killed, or when an older dev.sh started it.
@@ -299,20 +292,26 @@ run_shared() {
     infra) P_API=58081 exec "$REPO/tools/dev/infra.sh" up ;;
     memguard | diskguard) for from in $(guard_pids "$1"); do kill_tree "$from"; done; exec "$SERVERS_DIR/$1.sh" ;;
     api | web | metro) stop_one "$1"; record_pid "$1" $$
-      # What it serves: pull-main.sh starts it again when the checkout has moved on from it.
-      git -C "$REPO" rev-parse HEAD >"$RUN/$1.of" ;;
+      tree=$REPO
+      if [ "$1" != api ]; then
+        # As it is: one that ended while a pull waits for a flow comes back with what the flow began with.
+        tree=$(served_tree "$1")
+        [ -e "$tree/.git" ] || serve_commit "$1" "$REPO" "$(git -C "$(main_checkout "$REPO")" rev-parse HEAD)"
+      fi
+      # pull-main.sh starts it again once main has moved on from it.
+      git -C "$tree" rev-parse HEAD >"$RUN/$1.of" ;;
     *) echo "dev.sh run: no shared server $1" >&2; exit 2 ;;
   esac
   # Vite and Expo without pnpm between: the process that is waited for is the one that has the port.
   case "$1" in
     api) api_settings; exec "$TOKULY_DEV_HOME/target/main/debug/tokuly" all ;;
-    web) vite_settings 58081 "$REPO"; exec node_modules/.bin/vite dev --port "$P_WEB" --strictPort --host 127.0.0.1 ;;
+    web) vite_settings 58081 "$tree"; exec node_modules/.bin/vite dev --port "$P_WEB" --strictPort --host 127.0.0.1 ;;
     metro)
       # The app's debug build (an Android dev client, android/builds/tokuly-debug-*.apk) loads its
       # JavaScript from here, over `adb reverse tcp:58085`.
-      metro_settings "$REPO"
+      metro_settings "$tree"
       from=$(wc -c 2>/dev/null <"$LOGS/metro.log" || echo 0)
-      keep_tsconfig "$REPO" "$LOGS/metro.log" "$from" >/dev/null 2>&1 &
+      keep_tsconfig "$tree" "$LOGS/metro.log" "$from" >/dev/null 2>&1 &
       exec node_modules/.bin/expo start --dev-client --port 58085 --host localhost ;;
   esac
 }
@@ -374,8 +373,12 @@ case "${1:-}" in
       psql "$TOKULY_DATABASE_URL" -qc 'DROP DATABASE IF EXISTS tokuly_dev WITH (FORCE)' >/dev/null
     fi
     restart_shared api ;;
-  # Metro serves the checkout as it is now: tools/agent/pull-main.sh starts it again after a pull.
-  web | metro) restart_shared "$1" ;;
+  # They serve main as the main checkout has it now, each from a tree of its own (served.sh);
+  # tools/agent/pull-main.sh calls this when nobody uses the one that runs.
+  web | metro)
+    main=$(main_checkout "$REPO")
+    serve_commit "$1" "$main" "$(git -C "$main" rev-parse HEAD)"
+    restart_shared "$1" ;;
   infra)
     # Started by process-compose, not from this shell: what an agent's shell starts ends with the agent's turn,
     # detached or not, where no systemd gives it a scope of its own (a container).
