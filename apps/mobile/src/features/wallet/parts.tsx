@@ -1,30 +1,23 @@
-import { toDate, toMillis, wallet } from "@tokuly/api";
+import { toDate, toMillis, type wallet } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
-import { formatCoins, limitSummary, parseMemo } from "@tokuly/core/wallet";
-import { router } from "expo-router";
+import { drawn } from "@tokuly/core/icons";
 import {
-  ArrowLeftRight,
-  CircleDollarSign,
-  Gift,
-  Landmark,
-  LayoutGrid,
-  type LucideIcon,
-  Package,
-  Radio,
-  ShieldCheck,
-  ShoppingBag,
-  ShoppingCart,
-  Smile,
-  Undo2,
-  Wrench,
-} from "lucide-react-native";
+  ENTRY_ICON_SHAPES,
+  entryKindKey,
+  entryLook,
+  formatCoins,
+  limitSummary,
+  parseMemo,
+} from "@tokuly/core/wallet";
+import { router } from "expo-router";
+import { createLucideIcon, ShieldCheck } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Fact, Facts } from "#/components/facts";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead, Row, Section } from "#/components/page";
-import { type ColorName, INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { useSpendingLimit } from "./data";
 
 /** A coin amount as the app writes it: the coin, then the number (`signed`: with + or −). */
@@ -33,42 +26,7 @@ export function coinText(amount: bigint, signed = false): string {
   return `🪙 ${sign}${formatCoins(amount < 0n ? -amount : amount)}`;
 }
 
-/** The icon and tint of a movement: by what it was for when known, by its kind otherwise (the web's choice). */
-function entryVisual(entry: wallet.LedgerEntry): { Icon: LucideIcon; tint: ColorName } {
-  const topic = entry.reason.split(".")[0];
-  if (entry.kind === wallet.EntryKind.REFUND) return { Icon: Undo2, tint: "coral" };
-  if (topic === "purchase") return { Icon: ShoppingBag, tint: "lime" };
-  if (topic === "daily_bonus") return { Icon: Gift, tint: "sun" };
-  if (topic === "live") return { Icon: Radio, tint: "pink" };
-  if (topic === "geo") return { Icon: Package, tint: "lime" };
-  if (topic === "stamp") return { Icon: Smile, tint: "sky" };
-  if (topic === "payout") return { Icon: Landmark, tint: "mint" };
-  if (topic === "dev") return { Icon: LayoutGrid, tint: "sky" };
-  if (entry.kind === wallet.EntryKind.ADJUSTMENT) return { Icon: Wrench, tint: "surface-2" };
-  if (entry.kind === wallet.EntryKind.TRANSFER) return { Icon: ArrowLeftRight, tint: "pink" };
-  if (entry.kind === wallet.EntryKind.SPEND) return { Icon: ShoppingCart, tint: "sky" };
-  return { Icon: CircleDollarSign, tint: "sun" };
-}
-
-/** `wallet:` key of the word for an entry's kind; a transfer reads differently for its two sides. */
-export function kindKey(entry: wallet.LedgerEntry): string {
-  switch (entry.kind) {
-    case wallet.EntryKind.GRANT:
-      return "kind.grant";
-    case wallet.EntryKind.SPEND:
-      return "kind.spend";
-    case wallet.EntryKind.TRANSFER:
-      return entry.coinsDelta < 0n ? "kind.sent" : "kind.received";
-    case wallet.EntryKind.REFUND:
-      return "kind.refund";
-    case wallet.EntryKind.PAYOUT:
-      return "kind.payout";
-    case wallet.EntryKind.ADJUSTMENT:
-      return "kind.adjustment";
-    default:
-      return "kind.other";
-  }
-}
+const ENTRY_ICONS = drawn(createLucideIcon, ENTRY_ICON_SHAPES);
 
 /** A signed change; gains sit on a lime pill so they stand out without relying on colour alone. */
 function Delta({ amount, testID }: { amount: bigint; testID?: string }) {
@@ -97,7 +55,8 @@ export function EntryRow({
 }) {
   const { t, i18n } = useTranslation("wallet");
   const { colors } = useTheme();
-  const { Icon, tint } = entryVisual(entry);
+  const { icon, tint } = entryLook(entry);
+  const Icon = ENTRY_ICONS[icon];
   const time =
     when === "age"
       ? compactAge(i18n, toMillis(entry.createdAt))
@@ -113,9 +72,9 @@ export function EntryRow({
       leading={
         <View
           className="h-11 w-11 items-center justify-center rounded-2xl border-2 border-ink"
-          style={{ backgroundColor: colors[tint] }}
+          style={{ backgroundColor: tint === "plain" ? colors["surface-3"] : colors[tint] }}
         >
-          <Icon size={20} color={tint === "surface-2" ? colors.ink : INK_ON_BRIGHT} />
+          <Icon size={20} color={tint === "plain" ? colors.ink : INK_ON_BRIGHT} />
         </View>
       }
       title={
@@ -123,7 +82,7 @@ export function EntryRow({
           numberOfLines={2}
           className={`font-bold ${entry.refunded ? "text-ink-soft line-through" : "text-ink"}`}
         >
-          {entry.description || t(kindKey(entry))}
+          {entry.description || t(entryKindKey(entry))}
         </Text>
       }
       below={
@@ -137,7 +96,7 @@ export function EntryRow({
             />
           ) : (
             <Text numberOfLines={1} className="shrink text-sm text-ink-soft">
-              {t(kindKey(entry))}
+              {t(entryKindKey(entry))}
             </Text>
           )}
           <Text className="text-sm text-ink-soft">· {time}</Text>
@@ -207,7 +166,7 @@ export function EntrySheet({
   return (
     <ActionSheet
       visible
-      title={entry.description || t(kindKey(entry))}
+      title={entry.description || t(entryKindKey(entry))}
       onClose={onClose}
       actions={[
         ...(counterpart?.handle

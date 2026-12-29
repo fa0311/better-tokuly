@@ -5,7 +5,6 @@ import { OfflineInstead } from "#/components/ui/offline-line";
 import { cn } from "#/lib/cn";
 import { useBackToClose } from "#/lib/overlay-history";
 import { useStandsOnBottom } from "#/lib/toast-room";
-import { useAttention } from "#/lib/use-attention";
 import { useTranslation } from "#/lib/use-translation";
 import { useHappenings } from "./happenings-store";
 import { useCoveredInset, useIsWide } from "./sheet";
@@ -53,7 +52,6 @@ export function MapStateBar({
   // Toasts stop above it: it is how the state is left.
   const stands = useStandsOnBottom(ref);
   useBackToClose(state === "replay" || state === "meet", onLeave);
-  useAttention(state === "footprints");
   const Icon = ICONS[state];
   const name = t(MAP_STATES[state].name);
   const leave = t(MAP_STATES[state].leave);

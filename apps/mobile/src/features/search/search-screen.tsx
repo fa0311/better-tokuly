@@ -15,6 +15,7 @@ import {
   type SearchSuggestion,
   type Sort,
 } from "@tokuly/core/search";
+import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import { type Href, router } from "expo-router";
 import { Clock, Globe, Search, TrendingUp } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
@@ -27,7 +28,7 @@ import { LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { Row } from "#/components/row";
 import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
-import { NAV_ICONS, TINT_CLASS } from "#/features/navigation/nav-icon";
+import { NAV_ICONS } from "#/features/navigation/nav-icon";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import {
   type Asked,

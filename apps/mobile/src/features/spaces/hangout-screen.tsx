@@ -4,6 +4,7 @@ import { AFTER } from "@tokuly/core/actions";
 import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { answerHangout, forgetHangout, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
+import { talkerOf } from "@tokuly/core/voice";
 import { router, Stack } from "expo-router";
 import {
   Bell,
@@ -12,8 +13,6 @@ import {
   Ellipsis,
   Flag,
   LogOut,
-  Mic,
-  MicOff,
   Pencil,
   Trash2,
   UserMinus,
@@ -21,13 +20,11 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { ScrollView, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { IconButton } from "#/components/icon-button";
-import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
@@ -37,8 +34,9 @@ import { InviteSheet } from "#/features/invites/sheet";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { AudioButton } from "#/features/voice/audio-button";
+import { VoiceBar, VoiceEntrance } from "#/features/voice/bar";
 import { useVoice, useVoices, voice } from "#/features/voice/session";
+import { VoiceTile } from "#/features/voice/tile";
 import { errorMessage } from "#/lib/errors";
 import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
@@ -306,7 +304,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
   useJoinAsked(hangout.id, !inside && viewer?.state === Member.MEMBER, () => void enter());
 
   return (
-    <SafeAreaView edges={["bottom"]} className="flex-1">
+    <View className="flex-1">
       <ScrollView contentContainerClassName="gap-5 px-4 pt-4 pb-8">
         <View className="items-center gap-2">
           <View
@@ -327,25 +325,15 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
           {here.length === 0 ? (
             <Text className="text-sm text-ink-soft">{t("hangout.nobody")}</Text>
           ) : (
-            <View testID="hangout-inside" className="-mx-2 flex-row flex-wrap">
+            <View testID="hangout-inside" className="-mx-1 flex-row flex-wrap">
               {here.map((member) => {
                 const id = member.user?.id ?? "";
-                const speaking = voices.speaking.has(id);
-                const muted = voices.connected.has(id) && !voices.open.has(id);
                 return (
-                  <View key={id} className="w-1/3 items-center gap-1.5 p-2">
-                    <View
-                      className="rounded-[22px] p-1"
-                      style={{ backgroundColor: speaking ? colors.lime : "transparent" }}
-                    >
-                      <UserFace user={member.user} size="lg" outlined />
-                      {muted && (
-                        <View className="absolute -right-1 -bottom-1 size-6 items-center justify-center rounded-full border-2 border-ink bg-surface">
-                          <MicOff size={13} color={colors["ink-soft"]} />
-                        </View>
-                      )}
-                    </View>
-                    <UserName user={member.user} size="sm" className="font-bold text-ink" />
+                  <View key={id} className="w-1/3 p-1">
+                    <VoiceTile
+                      {...talkerOf(member.user, voices, myId)}
+                      className="aspect-square border-2 border-ink"
+                    />
                   </View>
                 );
               })}
@@ -400,74 +388,26 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
           {t("room.more")}
         </Button>
       </ScrollView>
-      <View className="flex-row items-center gap-2 border-t border-line bg-surface px-4 pt-3 pb-2">
-        {!inside ? (
-          <View className="flex-1 gap-1">
-            <Button
-              testID="hangout-join"
-              size="lg"
-              block
-              loading={entering}
-              disabled={audioOff}
-              onPress={() => void enter()}
-            >
-              {t(open ? "hangout.join" : "hangout.joinFirst")}
-            </Button>
-            <Text className="text-center text-xs text-ink-soft">
-              {audioOff ? t("audioOff") : tm("spaces.hangoutMicHint")}
-            </Text>
-          </View>
-        ) : (
-          <>
-            <Button
-              testID="hangout-leave"
-              variant="ghost"
-              icon={<LogOut size={16} color={colors.ink} />}
-              onPress={() => void voice.leave()}
-            >
-              {t("hangout.leave")}
-            </Button>
-            <View className="flex-1 items-center">
-              {active?.phase === "connected" ? (
-                <AudioButton>
-                  {({ label, disabled, onPress, icon }) => (
-                    <IconButton
-                      testID="room-audio"
-                      label={label}
-                      disabled={disabled}
-                      onPress={onPress}
-                      icon={icon(22, colors.ink)}
-                    />
-                  )}
-                </AudioButton>
-              ) : (
-                <Text className="text-xs font-bold text-ink-soft">
-                  {t(active?.phase === "reconnecting" ? "room.reconnecting" : "room.connecting")}
-                </Text>
-              )}
-            </View>
-            <Pressable
-              testID="hangout-mic"
-              accessibilityRole="button"
-              accessibilityLabel={t(active?.micOn ? "room.mute" : "room.unmute")}
-              accessibilityState={{ selected: Boolean(active?.micOn) }}
-              onPress={() => void voice.toggleMicrophone()}
-              className={`size-14 items-center justify-center rounded-full ${active?.micOn ? "bg-brand" : "bg-surface-2"}`}
-              style={sticker(colors, "sm")}
-            >
-              {active?.micOn ? (
-                <Mic size={24} color={colors["on-brand"]} />
-              ) : (
-                <MicOff size={24} color={colors.ink} />
-              )}
-            </Pressable>
-          </>
-        )}
-      </View>
+      {active ? (
+        <VoiceBar active={active} />
+      ) : (
+        <VoiceEntrance hint={audioOff ? t("audioOff") : tm("spaces.hangoutMicHint")}>
+          <Button
+            testID="hangout-join"
+            size="lg"
+            block
+            loading={entering}
+            disabled={audioOff}
+            onPress={() => void enter()}
+          >
+            {t(open ? "hangout.join" : "hangout.joinFirst")}
+          </Button>
+        </VoiceEntrance>
+      )}
       <ActionSheet visible={sheet === "menu"} actions={menu} onClose={() => setSheet(null)} />
       <InviteSheet
-        view={sheet === "invite" ? "invite" : undefined}
-        onView={(view) => !view && setSheet(null)}
+        at={sheet === "invite" ? "invite" : undefined}
+        onClose={() => setSheet(null)}
         room={{
           name: hangout.name,
           namespace: "spaces",
@@ -492,7 +432,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
         subject={reporting ? { type: common.SubjectType.SPACE, id: hangout.id } : null}
         onClose={() => setReporting(false)}
       />
-    </SafeAreaView>
+    </View>
   );
 }
 

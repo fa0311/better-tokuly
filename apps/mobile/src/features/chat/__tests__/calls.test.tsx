@@ -238,10 +238,33 @@ describe("calls", () => {
     expect(firstRoom().mic).toHaveBeenCalledWith(true);
     expect(screen.getByTestId("call-screen")).toBeOnTheScreen();
 
-    await act(() => fireEvent.press(screen.getByTestId("call-hangup")));
+    await act(() => fireEvent.press(screen.getByTestId("voice-leave")));
     expect(me.calls).toContain("leaveCall:call-1");
     expect(firstRoom().disconnect).toHaveBeenCalled();
     expect(screen.queryByTestId("call-screen")).toBeNull();
+  });
+
+  it("is muted, reopened and left from the small player, as every voice room", async () => {
+    const me = account();
+    signIn(me);
+    const queryClient = await host();
+    await act(() => startCall(queryClient, "c1", false));
+    await act(() => fireEvent.press(screen.getByTestId("call-minimize")));
+    expect(screen.queryByTestId("call-screen")).toBeNull();
+    expect(screen.getByTestId("voice-small-mic")).toBeSelected();
+
+    await act(() => fireEvent.press(screen.getByTestId("voice-small-mic")));
+    expect(firstRoom().mic).toHaveBeenLastCalledWith(false);
+    expect(screen.getByTestId("voice-small-mic")).not.toBeSelected();
+
+    await act(() => fireEvent.press(screen.getByTestId("voice-small-open")));
+    expect(screen.queryByTestId("voice-small")).toBeNull();
+    expect(screen.getByTestId("voice-mic")).not.toBeSelected();
+
+    await act(() => fireEvent.press(screen.getByTestId("call-minimize")));
+    await act(() => fireEvent.press(screen.getByTestId("voice-small-leave")));
+    expect(me.calls).toContain("leaveCall:call-1");
+    expect(screen.queryByTestId("voice-small")).toBeNull();
   });
 
   it("starts a video call on the front camera, in 720p and simulcast layers", async () => {
@@ -259,7 +282,7 @@ describe("calls", () => {
     );
     expect(useVoice.getState().active).toMatchObject({ cameraOn: true });
     expect(useCamera.getState().front).toBe(true);
-    expect(screen.getByTestId("call-flip")).toBeOnTheScreen();
+    expect(screen.getByTestId("voice-flip")).toBeOnTheScreen();
 
     // The first flip goes to the back camera, the next one back to the front.
     await act(() => flipCamera());
@@ -308,7 +331,7 @@ describe("calls", () => {
     await act(() => startCall(queryClient, "c1", false));
     expect(firstRoom().camera).not.toHaveBeenCalled();
     // Nothing to switch while the camera is off, but its place is kept.
-    expect(screen.getByTestId("call-flip")).toBeDisabled();
+    expect(screen.getByTestId("voice-flip")).toBeDisabled();
     await act(() => callEnded("call-1"));
   });
 
@@ -319,14 +342,14 @@ describe("calls", () => {
     const controls = buttonsIn("call-screen");
     expect(controls).toEqual([
       "call-minimize",
-      "call-mic",
-      "call-audio",
-      "call-camera",
-      "call-flip",
-      "call-hangup",
+      "voice-mic",
+      "voice-audio",
+      "voice-camera",
+      "voice-flip",
+      "voice-leave",
     ]);
     await act(() => toggleCamera());
-    expect(screen.getByTestId("call-flip")).toBeEnabled();
+    expect(screen.getByTestId("voice-flip")).toBeEnabled();
     expect(buttonsIn("call-screen")).toEqual(controls);
     await act(() => toggleCamera());
     expect(buttonsIn("call-screen")).toEqual(controls);
@@ -338,16 +361,16 @@ describe("calls", () => {
     signIn(account());
     const queryClient = await host();
     await act(() => startCall(queryClient, "c1", false));
-    await act(() => fireEvent.press(screen.getByTestId("call-share-screen")));
+    await act(() => fireEvent.press(screen.getByTestId("voice-share-screen")));
     expect(firstRoom().share).toHaveBeenCalledTimes(1);
     await act(() => fireEvent.press(screen.getByLabelText("画面共有を止める")));
     expect(screen.getByLabelText("画面を共有")).toBeOnTheScreen();
 
     firstRoom().share.mockRejectedValueOnce(new Error("NotAllowedError"));
-    await act(() => fireEvent.press(screen.getByTestId("call-share-screen")));
+    await act(() => fireEvent.press(screen.getByTestId("voice-share-screen")));
     expect(said).not.toHaveBeenCalled();
     firstRoom().share.mockRejectedValueOnce(new Error("AbortError"));
-    await act(() => fireEvent.press(screen.getByTestId("call-share-screen")));
+    await act(() => fireEvent.press(screen.getByTestId("voice-share-screen")));
     expect(said).toHaveBeenCalledTimes(1);
     os.restore();
     await act(() => callEnded("call-1"));
@@ -361,7 +384,7 @@ describe("calls", () => {
     const { share, stopShare } = firstRoom();
     let yes = (_tracks: { stop: jest.Mock }[]) => {};
     share.mockReturnValueOnce(new Promise((resolve) => (yes = resolve)));
-    await act(() => fireEvent.press(screen.getByTestId("call-share-screen")));
+    await act(() => fireEvent.press(screen.getByTestId("voice-share-screen")));
     await act(() => callEnded("call-1"));
     expect(stopShare).not.toHaveBeenCalled();
     await act(async () => yes([{ stop: stopShare }]));
@@ -401,7 +424,7 @@ describe("calls", () => {
     await act(() => startCall(queryClient, "c1", false));
     expect(mockOpened).toHaveBeenLastCalledWith("earpiece");
     expect(screen.getByLabelText("音の出るところ：耳にあてて聞く")).toBeEnabled();
-    await act(() => fireEvent.press(screen.getByTestId("call-audio")));
+    await act(() => fireEvent.press(screen.getByTestId("voice-audio")));
     expect(mockChoose).toHaveBeenLastCalledWith("speaker");
     expect(screen.getByLabelText("音の出るところ：スピーカー")).toBeOnTheScreen();
     await act(() => callEnded("call-1"));
@@ -416,7 +439,7 @@ describe("calls", () => {
     const queryClient = await host();
     await act(() => startCall(queryClient, "c1", false));
     const controls = buttonsIn("call-screen");
-    await act(() => fireEvent.press(screen.getByTestId("call-audio")));
+    await act(() => fireEvent.press(screen.getByTestId("voice-audio")));
     expect(screen.getByTestId("sheet-audio-bluetooth")).toBeSelected();
     await act(() => fireEvent.press(screen.getByTestId("sheet-audio-earpiece")));
     expect(mockChoose).toHaveBeenLastCalledWith("earpiece");

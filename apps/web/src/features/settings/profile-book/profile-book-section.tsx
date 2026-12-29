@@ -5,6 +5,7 @@ import { PROFILE_CARD_FOR, PROFILE_PART_FOR } from "@tokuly/core/audience";
 import { ownAddress } from "@tokuly/core/hosts";
 import {
   audiencesOf,
+  BLOOD_TYPES,
   cardAudienceRef,
   cardDraftOf,
   cardList,
@@ -12,7 +13,9 @@ import {
   type ExtrasAudiences,
   type ExtrasPatch,
   newCardDraft,
+  PROFILE_STYLES,
   saveProfileExtras,
+  TAG_CATEGORIES,
 } from "@tokuly/core/profile";
 import {
   ABOUT_FIELD_OF_REASON,
@@ -77,20 +80,7 @@ const MAX_OSHI = maxItems(identity.OshiListSchema, "items") ?? Infinity;
 const MAX_TAGS = maxItems(identity.ProfileTagListSchema, "items") ?? Infinity;
 const MAX_LINKS = maxItems(identity.ProfileLinkListSchema, "items") ?? Infinity;
 
-const BLOOD_TYPES = ["UNSPECIFIED", "A", "B", "O", "AB"] as const;
-const STYLES = ["UNSPECIFIED", "POP", "PASTEL", "NEON", "MONO", "NIGHT"] as const;
-const CATEGORIES = [
-  "MUSIC",
-  "GAMES",
-  "FOOD",
-  "ANIME_MANGA",
-  "SPORTS",
-  "MOVIES_TV",
-  "BOOKS",
-  "FASHION",
-  "OTHER",
-] as const;
-type Category = (typeof CATEGORIES)[number];
+type Category = (typeof TAG_CATEGORIES)[number];
 
 const NS = "profileBook";
 
@@ -353,7 +343,7 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
                         label={t("about.style")}
                         value={style}
                         onChange={change}
-                        options={STYLES.map((s) => ({ value: s, label: t(`style.${s}`) }))}
+                        options={PROFILE_STYLES.map((s) => ({ value: s, label: t(`style.${s}`) }))}
                       />
                     )}
                   </field.Control>
@@ -829,7 +819,7 @@ function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
                       label={t("tags.category")}
                       value={value}
                       onChange={change}
-                      options={CATEGORIES.map((c) => ({ value: c, label: t(`category.${c}`) }))}
+                      options={TAG_CATEGORIES.map((c) => ({ value: c, label: t(`category.${c}`) }))}
                     />
                   )}
                 </field.Control>

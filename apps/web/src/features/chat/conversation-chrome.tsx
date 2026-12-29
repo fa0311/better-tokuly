@@ -29,7 +29,7 @@ import { Button } from "#/components/ui/button";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { OfflineInstead } from "#/components/ui/offline-line";
 import { HeaderActions, HeaderButton, PageHeader } from "#/components/ui/page";
-import { useSlotMenu } from "#/features/engagement";
+import { useReason, useSlotMenu } from "#/features/engagement";
 import { ActionButtons } from "#/features/engagement/action-buttons";
 import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
 import { useFriendsById, useFriendsKnown } from "#/features/map/data";
@@ -101,6 +101,7 @@ export function ConversationHeader({
   const read = useFeature("callsEnabled");
   const calls = writable && accepted && !secret && !isAnonymous(conversation) && read.has;
   const callsShown = !read.reading && !conversation.activeCallId;
+  const videoCall = useVideoCall();
   const notYet = calls === "unknown" ? t("call.toast.unknown") : undefined;
 
   const subtitle =
@@ -133,16 +134,7 @@ export function ConversationHeader({
 
   // The server cannot search, pin or list what a secret talk says.
   const menu: MenuAction[] = [
-    // As with one person (`PersonActions`): the bar starts a voice call, the menu begins with the other.
-    ...(group && calls === true && callsShown
-      ? [
-          {
-            label: t("call.startVideo"),
-            icon: <Video />,
-            onSelect: () => void startCall(queryClient, conversation.id, true),
-          },
-        ]
-      : []),
+    ...(group && calls ? [videoCall(notYet)] : []),
     ...groupMenu,
     ...(secret
       ? []
@@ -248,6 +240,29 @@ export function ConversationHeader({
 }
 
 /**
+ * The first entry of a conversation's menu, as the bar beside it starts a voice call. It is there from
+ * the start wherever there may be calls: `refused` says why not yet, and in a call that runs it joins
+ * with the camera on.
+ */
+function useVideoCall(): (refused: string | undefined) => MenuAction {
+  const { t } = useTranslation("chat");
+  const queryClient = useQueryClient();
+  const { conversation } = useConversationContext();
+  const running = useLiveCall(conversation.activeCallId);
+  return (refused) => ({
+    id: "call-video",
+    label: t("call.startVideo"),
+    icon: <Video />,
+    refused,
+    onSelect: () => {
+      if (refused) explain(refused);
+      else if (running) void joinCall(queryClient, { ...running, video: true });
+      else void startCall(queryClient, conversation.id, true);
+    },
+  });
+}
+
+/**
  * The other person of a direct conversation, as everywhere else they are met: what can be done with
  * them in front, the rest in the menu before what is done with the conversation.
  */
@@ -298,22 +313,16 @@ function PersonActions({
     },
   );
   const more = useSlotMenu(offers.more, runs);
-  const canCall = offers.front.some((slot) => slot.id === "call" && !slot.dimmed) && !call;
+  const videoCall = useVideoCall();
+  const reasonOf = useReason(offers.front);
+  const calling = offers.front.find((slot) => slot.id === "call");
   return (
     <>
       <ActionButtons slots={offers.front} runs={runs} hidden={!known || reading} />
       <Menu
         title={title}
         actions={[
-          ...(canCall
-            ? [
-                {
-                  label: t("call.startVideo"),
-                  icon: <Video />,
-                  onSelect: () => void startCall(queryClient, conversation.id, true),
-                },
-              ]
-            : []),
+          ...(calling ? [videoCall(reasonOf(calling))] : []),
           ...(known ? more : []),
           ...entries,
         ]}

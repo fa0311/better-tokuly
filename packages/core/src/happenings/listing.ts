@@ -49,7 +49,19 @@ const PAST_MS = 30 * 24 * 60 * 60_000;
 /** The smallest side of an area, in degrees (under a kilometre): closer than this nothing is read again. */
 const SMALLEST = 2 ** -7;
 
-const wrapped = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
+/** Where the map ends towards the poles (Web Mercator): the server refuses a box that reaches past it. */
+const MAP_EDGE = 85.05112878;
+
+export const wrapped = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
+const onMap = (lat: number) => Math.min(MAP_EDGE, Math.max(-MAP_EDGE, lat));
+
+/** This box as the server takes one: nothing past the poles' edge of the map or the antimeridian. */
+export const groundOf = ({ south, west, north, east }: Area): Area => ({
+  south: onMap(south),
+  west: wrapped(west),
+  north: onMap(north),
+  east: wrapped(east),
+});
 
 /**
  * The piece of the ground to ask for when the map shows `view`: on a grid as
@@ -66,12 +78,7 @@ export function areaOf(view: Area): Area | undefined {
   const up = (degrees: number) => Math.ceil(degrees / step) * step;
   const [west, east] = [down(view.west), up(view.east)];
   if (east - west >= 360) return undefined;
-  return {
-    south: Math.max(-90, down(view.south)),
-    west: wrapped(west),
-    north: Math.min(90, up(view.north)),
-    east: wrapped(east),
-  };
+  return groundOf({ south: down(view.south), west, north: up(view.north), east });
 }
 
 type Happenings = ClientSource<typeof feed.HappeningService>;

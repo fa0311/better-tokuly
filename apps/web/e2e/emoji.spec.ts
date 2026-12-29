@@ -11,6 +11,7 @@ import {
   expect,
   failToLoadDependency,
   rpc,
+  saved,
   signInAs,
   test,
 } from "./support";
@@ -594,7 +595,9 @@ test("an emoji is pinned to the deck, moved to the front by dragging, moved with
   const emoji = await catalogEmoji(request, { label: "pin" });
 
   await page.goto(`/emoji/${emoji.name}`);
-  await page.getByRole("button", { name: "デッキにピンどめ" }).click();
+  await saved(page, "SetDeck", () =>
+    page.getByRole("button", { name: "デッキにピンどめ" }).click(),
+  );
   await expect(page.getByRole("button", { name: "デッキからはずす" })).toBeVisible();
 
   await page.goto("/emoji/my-deck");

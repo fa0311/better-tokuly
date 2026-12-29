@@ -14,6 +14,7 @@ export {
   rememberHangout,
   rememberSpace,
 } from "./cache";
+export { hangoutDoor, type SpaceDoorway, spaceDoor, venuePath } from "./doors";
 export {
   ELSEWHERE_WINDOW_MS,
   EXIT_SAID,
@@ -41,7 +42,9 @@ export {
   minutesOf,
   onStage,
   parseTags,
+  type StageRole,
   sortStage,
+  stageRole,
   withCounts,
   withoutParticipant,
   withParticipant,

@@ -1,5 +1,5 @@
 /*
- * Class names are collected from this directory only. Left to detect sources
+ * Class names are collected from this directory and the file named below only. Left to detect sources
  * by itself, Tailwind also reads the build output that appears between the
  * client and the server build (wherever no .gitignore tells it not to, as in
  * the Docker image build), and the two builds end up with different
@@ -15,6 +15,9 @@
 @import "@fontsource/m-plus-rounded-1c/400.css";
 @import "@fontsource/m-plus-rounded-1c/700.css";
 @import "@fontsource/m-plus-rounded-1c/900.css";
+
+/* The fills that a table of `packages/core` names. */
+@source "../../../packages/core/src/tokens/tints.ts";
 
 /*
  * The device's own typeface with the line metrics of M PLUS Rounded 1c: a line drawn before the

@@ -9,8 +9,9 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
+import { MessageComposer, useComposerField } from "#/components/message";
 import { Sheet } from "#/components/sheet";
-import { TextField } from "#/components/text-field";
+import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { replyInChat } from "#/features/chat/reply";
 import { asAccount } from "#/features/session/as-account";
@@ -37,15 +38,15 @@ export function AnswerSheet({
   const { t } = useTranslation("stories");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const [text, setText] = useState("");
+  const field = useComposerField();
   const [sending, setSending] = useState(false);
   const send = async () => {
-    const said = text.trim();
+    const said = field.text.trim();
     if (!said || !to || sending) return;
     setSending(true);
     try {
       await asAccount(() => replyInChat(queryClient, to.id, words(said)));
-      setText("");
+      field.put("");
       onClose();
       say(ENGAGEMENT_ANSWERS, "stories:viewer.replied");
     } catch (error) {
@@ -56,20 +57,23 @@ export function AnswerSheet({
   return (
     <Sheet visible={visible} onClose={onClose} dismissible={!sending} testID="answer-sheet">
       <View className="gap-3 px-2 pb-2">
-        <TextField
-          testID="answer-text"
-          label={t("viewer.replyPlaceholder", { name: nameOf({ user: to }) })}
-          value={text}
-          maxLength={STORY_REPLY_MAX}
-          multiline
-          autoFocus
-          onChangeText={setText}
-        />
+        <Field label={t("viewer.replyPlaceholder", { name: nameOf({ user: to }) })}>
+          <MessageComposer
+            look="box"
+            rows={3}
+            autoFocus
+            field={field}
+            label={t("viewer.replyPlaceholder", { name: nameOf({ user: to }) })}
+            placeholder=""
+            max={STORY_REPLY_MAX}
+            inputMax={STORY_REPLY_MAX}
+          />
+        </Field>
         <Button
           testID="answer-send"
           block
           icon={<Send size={16} color={colors["on-brand"]} />}
-          disabled={!text.trim()}
+          disabled={!field.text.trim()}
           loading={sending}
           onPress={() => void send()}
         >

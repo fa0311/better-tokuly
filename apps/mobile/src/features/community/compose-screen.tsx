@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, community } from "@tokuly/api";
 import {
+  afterPost,
   communityKeys,
   parseTags,
   pollInput,
@@ -35,6 +36,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asAccount, boardClient, MAX_IMAGES, NS, useChannels, useCommunity } from "./data";
 import { CommunityMissing } from "./parts";
+import { SlowModeLine, useSlowMode, useSlowWait } from "./slow-mode";
 
 /**
  * `/g/<handle>/new`: starting a thread in one of the channels the caller
@@ -87,7 +89,7 @@ export function ComposeThreadScreen({
     onSubmit: async ({ value, formApi }) => {
       if (!chosen) return;
       try {
-        await create.mutateAsync({
+        const answer = await create.mutateAsync({
           channelId: chosen.id,
           title: value.title.trim(),
           body: value.body.trim(),
@@ -96,7 +98,9 @@ export function ComposeThreadScreen({
           poll: value.poll && pollInput(value.poll),
           tags: parseTags(value.tags, THREAD_TAGS_MAX),
         });
+        if (answer && c) useSlowMode.setState(afterPost(c, chosen, Date.now()));
       } catch (error) {
+        if (c) useSlowMode.setState(afterPost(c, chosen, Date.now(), error));
         showRefusal(formApi, error, NEW_THREAD_FIELD_OF_REASON, NS);
       }
     },
@@ -114,6 +118,7 @@ export function ComposeThreadScreen({
   });
   const people = usePeopleSuggestions(body);
   const chosen = open.find((each) => each.id === channelId) ?? open[0];
+  const wait = useSlowWait(chosen?.id);
 
   if (!c) return <CommunityMissing query={found} />;
   if (notRead(channels)) return <NotRead query={channels} namespace={NS} />;
@@ -233,15 +238,21 @@ export function ComposeThreadScreen({
           />
         )}
       </form.AppField>
+      {chosen && <SlowModeLine channel={chosen} wait={wait} />}
       <form.AppForm>
         <form.SubmitButton
           testID="compose-post"
           size="lg"
           block
           // The server wants more than a title: text, pictures, a stamp or a poll.
-          disabled={!(written || photos.photos.length > 0) || photos.busy || Boolean(photos.failed)}
+          disabled={
+            !(written || photos.photos.length > 0) ||
+            photos.busy ||
+            Boolean(photos.failed) ||
+            wait > 0
+          }
         >
-          {t("compose.post")}
+          {wait > 0 ? t("slow.button", { count: wait }) : t("compose.post")}
         </form.SubmitButton>
       </form.AppForm>
     </Page>

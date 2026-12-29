@@ -564,7 +564,18 @@ describe("what is asked for", () => {
 
   it("reaches across the antimeridian, stays on the globe, and is nothing for the whole world", () => {
     expect(areaOf(view(179, 0, 3))).toEqual({ west: 176, south: 0, east: -176, north: 4 });
-    expect(areaOf(view(-182, 80, 15))).toMatchObject({ west: 168, east: -160, north: 90 });
+    expect(areaOf(view(-182, 80, 15))).toMatchObject({
+      west: 168,
+      east: -160,
+      north: 85.05112878,
+    });
+    // Most of the world: up to where the map ends, past which the server refuses.
+    expect(areaOf({ west: 60, south: -45, east: 220, north: 60 })).toEqual({
+      west: 0,
+      south: -85.05112878,
+      east: -104,
+      north: 85.05112878,
+    });
     expect(areaOf({ west: -200, south: -80, east: 200, north: 80 })).toBeUndefined();
     expect(areaOf(view(0, 0, 0))).toBeUndefined();
   });

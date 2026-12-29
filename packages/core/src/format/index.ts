@@ -5,6 +5,7 @@ import type { i18n as I18n } from "i18next";
 export { durationClock, minuteClock } from "./clock";
 export { formatDay, groupByDay, parseDay, shiftDay } from "./days";
 export { type Remaining, remaining } from "./remaining";
+export { formatUntil } from "./until";
 
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
 

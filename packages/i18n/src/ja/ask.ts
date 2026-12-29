@@ -342,7 +342,6 @@ export default {
     ranking: "今週のランキング",
     rankingLead: "あなたとともだちがもらった🔥の数",
     rankingEmpty: "今週はまだだれも🔥をもらってないよ",
-    you: "あなた",
     purchase: {
       title: "ヒントを見る？",
       body: "送り主についてのヒントが1つわかるよ。名前そのものはわからないよ。",

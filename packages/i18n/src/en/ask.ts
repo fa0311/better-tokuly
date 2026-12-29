@@ -346,7 +346,6 @@ export default {
     ranking: "This week's ranking",
     rankingLead: "Flames you and your friends received",
     rankingEmpty: "Nobody got a flame yet this week",
-    you: "You",
     purchase: {
       title: "Get a hint?",
       body: "You'll learn one thing about the sender. Never their name.",

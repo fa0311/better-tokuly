@@ -1,40 +1,16 @@
 import { chat } from "@tokuly/api";
 import { type CallTile, callLine, callTiles, mainTile } from "@tokuly/core/chat";
 import type { Track } from "livekit-client";
-import {
-  Check,
-  Grid2x2,
-  Maximize2,
-  Mic,
-  MicOff,
-  Minimize2,
-  MonitorUp,
-  PhoneOff,
-  RectangleHorizontal,
-  Settings2,
-  SwitchCamera,
-  Video,
-  VideoOff,
-  Volume2,
-} from "lucide-react";
+import { Grid2x2, Minimize2, RectangleHorizontal } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { PermissionHost } from "#/components/permission-host";
-import { Avatar } from "#/components/ui/avatar";
-import { Menu } from "#/components/ui/menu";
 import { Sheet } from "#/components/ui/sheet";
-import {
-  canShareScreen,
-  chooseCamera,
-  DevicesDialog,
-  flipCamera,
-  turnsCameras,
-  unblockAudio,
-  useCamera,
-  voice,
-} from "#/features/voice";
+import { useCamera, voice } from "#/features/voice";
+import { VoiceBar } from "#/features/voice/bar";
+import { SmallPlayer } from "#/features/voice/small-player";
+import { VoiceTile } from "#/features/voice/tile";
 import { cn } from "#/lib/cn";
-import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useConversation } from "../conversations";
@@ -81,75 +57,31 @@ function VideoView({
   );
 }
 
-function TileView({ tile, small, className }: { tile: Tile; small?: boolean; className?: string }) {
-  const { t } = useTranslation("chat");
-  return (
-    <div
-      // The "speaking" mark is an inset outline: the strip of small tiles clips anything drawn outside them.
-      className={cn(
-        "relative grid place-items-center overflow-hidden rounded-3xl bg-white/10",
-        tile.speaking && "outline-4 -outline-offset-4 outline-lime",
-        tile.waiting && "opacity-60",
-        className,
-      )}
-      data-testid="call-tile"
-      data-waiting={tile.waiting || undefined}
-    >
-      {tile.video ? (
-        <VideoView track={tile.video} mirrored={tile.mirrored} contain={tile.screen} />
-      ) : (
-        <span className={cn(tile.waiting && "animate-pulse")}>
-          <Avatar user={tile.user} size={small ? "md" : "xl"} outlined />
-        </span>
-      )}
-      <span className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-xs font-bold text-white">
-        {!tile.micOn && !tile.waiting && !tile.screen && (
-          <MicOff className="size-3.5 shrink-0 text-live" />
-        )}
-        <span className="truncate">
-          {tile.screen
-            ? t("call.screenOf", { name: tile.name })
-            : tile.local
-              ? t("call.you")
-              : tile.name}
-        </span>
-        {tile.waiting && <span className="shrink-0 text-white/70">· {t("call.ringing")}</span>}
-      </span>
-    </div>
-  );
-}
-
-function RoundButton({
-  label,
-  active,
-  danger,
-  onClick,
-  children,
+function TileView({
+  tile,
+  face,
+  className,
 }: {
-  label: string;
-  active?: boolean;
-  danger?: boolean;
-  onClick(): void;
-  children: ReactNode;
+  tile: Tile;
+  face?: "md" | "xl";
+  className?: string;
 }) {
+  const { t } = useTranslation("chat");
+  const { user, local, screen, waiting, video } = tile;
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(
-        "pressable grid size-14 shrink-0 place-items-center rounded-full border-2 border-white/20 text-white [&>svg]:size-6",
-        danger
-          ? "border-transparent bg-danger"
-          : active
-            ? "border-transparent bg-white text-[#17122b]"
-            : "bg-white/15",
-      )}
-    >
-      {children}
-    </button>
+    <VoiceTile
+      user={user}
+      name={screen ? t("call.screenOf", { name: tile.name }) : user ? undefined : tile.name}
+      you={local}
+      speaking={tile.speaking}
+      mic={waiting || screen ? undefined : tile.micOn ? "on" : "off"}
+      waiting={waiting}
+      note={waiting ? t("call.ringing") : undefined}
+      picture={video && <VideoView track={video} mirrored={tile.mirrored} contain={screen} />}
+      face={face}
+      className={className}
+      data-testid="call-tile"
+    />
   );
 }
 
@@ -164,7 +96,7 @@ function useElapsed(sinceMs: number): number {
   return sinceMs ? Math.max(0, (now - sinceMs) / 1000) : 0;
 }
 
-/** The call this browser is in: full screen, or shrunk to a pill while the app is used. */
+/** The call this browser is in: full screen, or the small player while the app is used. */
 export function CallScreen({
   active,
   incoming,
@@ -182,10 +114,8 @@ export function CallScreen({
   const call = useLiveCall(active.id);
   const conversation = useConversation(active.call.conversationId).data;
   const camera = useCamera();
-  const [choosing, setChoosing] = useState(false);
   const [view, setView] = useState<"speaker" | "grid">("speaker");
   const screen = useRef<HTMLDivElement>(null);
-  const pill = useStandsOnBottom<HTMLDivElement>();
   const nameOf = useNameOf();
   const line = callLine({ ...active, ...active.call }, call);
   const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
@@ -208,30 +138,17 @@ export function CallScreen({
 
   if (active.minimized) {
     return (
-      <div
-        ref={pill}
-        className="sticker fixed right-3 bottom-24 z-[60] flex items-center gap-2 rounded-full bg-success py-1.5 pr-1.5 pl-3 text-white md:bottom-6"
-        data-testid="call-pill"
-      >
-        <button
-          type="button"
-          onClick={() => voice.setMinimized(false)}
-          className="flex items-center gap-2 text-sm font-black"
-          aria-label={t("call.expand")}
-        >
-          <Maximize2 className="size-4" />
-          <span className="max-w-28 truncate">{title}</span>
-          <span className="tabular-nums">{status}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => void voice.leave()}
-          aria-label={t("call.leave")}
-          className="grid size-9 place-items-center rounded-full bg-danger"
-        >
-          <PhoneOff className="size-4" />
-        </button>
-      </div>
+      <SmallPlayer
+        active={active}
+        title={title}
+        line={status}
+        lively={tiles.some((tile) => tile.speaking)}
+        opener={(inside, look) => (
+          <button type="button" onClick={() => voice.setMinimized(false)} {...look}>
+            {inside}
+          </button>
+        )}
+      />
     );
   }
 
@@ -242,7 +159,7 @@ export function CallScreen({
 
   return (
     // A full-screen sheet: the focus stays in the call, and closing it (Escape, back, dragging it
-    // down) makes it small again (the call goes on in the pill).
+    // down) makes it small again (the call goes on in the small player).
     <Sheet
       open
       onOpenChange={(open) => !open && voice.setMinimized(true)}
@@ -292,111 +209,30 @@ export function CallScreen({
             )}
           >
             {tiles.map((tile) => (
-              <TileView key={tile.key} tile={tile} />
+              <TileView key={tile.key} tile={tile} face="xl" />
             ))}
           </div>
         ) : (
           <>
-            <TileView tile={main} className="size-full" />
+            <TileView tile={main} face="xl" className="size-full" />
             {strip.length > 0 && (
               <div className="scrollbar-none absolute right-5 bottom-5 flex max-w-[calc(100%-2.5rem)] gap-2 overflow-x-auto">
                 {strip.map((tile) => (
                   <TileView
                     key={tile.key}
                     tile={tile}
-                    small
-                    className="h-36 w-24 shrink-0 rounded-2xl border-2 border-white/30 bg-[#2d274c] md:h-40 md:w-28"
+                    face="md"
+                    className="h-36 w-24 shrink-0 rounded-2xl border-2 border-white/30 md:h-40 md:w-28"
                   />
                 ))}
               </div>
             )}
           </>
         )}
-        {active.audioBlocked && (
-          <button
-            type="button"
-            onClick={() => void unblockAudio()}
-            className="sticker absolute top-5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-sun px-4 py-2 text-sm font-black text-[#17122b]"
-          >
-            <Volume2 className="size-4" />
-            {t("call.enableSound")}
-          </button>
-        )}
       </div>
 
-      <footer className="flex shrink-0 items-center justify-center gap-3 px-4 pt-2 pb-safe">
-        <RoundButton
-          label={active.micOn ? t("call.mute") : t("call.unmute")}
-          active={!active.micOn}
-          onClick={() => void voice.toggleMicrophone()}
-        >
-          {active.micOn ? <Mic /> : <MicOff />}
-        </RoundButton>
-        <RoundButton
-          label={active.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}
-          active={!active.cameraOn}
-          onClick={() => void voice.toggleCamera()}
-        >
-          {active.cameraOn ? <Video /> : <VideoOff />}
-        </RoundButton>
-        <RoundButton label={t("voice:devices.title")} onClick={() => setChoosing(true)}>
-          <Settings2 />
-        </RoundButton>
-        {active.cameraOn && camera.cameras.length > 1 && <CameraSwitch />}
-        {canShareScreen() && (
-          <RoundButton
-            label={active.screenOn ? t("call.stopSharing") : t("call.shareScreen")}
-            active={active.screenOn}
-            onClick={() => void voice.toggleScreen()}
-          >
-            <MonitorUp />
-          </RoundButton>
-        )}
-        <RoundButton label={t("call.leave")} danger onClick={() => void voice.leave()}>
-          <PhoneOff />
-        </RoundButton>
-      </footer>
+      <VoiceBar active={active} layer="z-[70]" />
       {incoming}
-      <DevicesDialog open={choosing} onOpenChange={setChoosing} layer="z-[70]" />
     </Sheet>
-  );
-}
-
-/**
- * Another camera: on a phone a tap turns it around (front, back); on a computer a list of its
- * cameras. Shown only when the device has more than one.
- */
-function CameraSwitch() {
-  const { cameras, cameraId } = useCamera();
-  const { t } = useTranslation("chat");
-  const label = t("call.switchCamera");
-  if (turnsCameras())
-    return (
-      <RoundButton label={label} onClick={() => void flipCamera(voice.connection())}>
-        <SwitchCamera />
-      </RoundButton>
-    );
-  return (
-    <Menu
-      title={label}
-      align="center"
-      // The call is a full-screen layer at z-60: the list of cameras opens above it.
-      layer="z-[70]"
-      trigger={
-        <button
-          type="button"
-          aria-label={label}
-          title={label}
-          className="pressable grid size-14 shrink-0 place-items-center rounded-full border-2 border-white/20 bg-white/15 text-white [&>svg]:size-6"
-        >
-          <SwitchCamera />
-        </button>
-      }
-      actions={cameras.map((camera, index) => ({
-        label: camera.label || t("call.cameraNumber", { number: index + 1 }),
-        icon: camera.deviceId === cameraId ? <Check /> : <span />,
-        onSelect: () => void chooseCamera(voice.connection(), camera.deviceId),
-      }))}
-    />
   );
 }

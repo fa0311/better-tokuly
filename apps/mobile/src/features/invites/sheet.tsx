@@ -38,21 +38,25 @@ export type InviteView = "invite" | "links" | InviteLink;
 /**
  * Inviting to a room, the same for every kind of room and as on the web: its link with the QR code,
  * and friends to ask in. What a room cannot do, or not for this person, is left out; everything else
- * is in the same place. `view`: which part is up; the caller keeps it, `undefined` is closed.
+ * is in the same place. `at`: the part it opens at, `undefined` is closed; from there on the sheet
+ * itself keeps which part is up, so every caller has all of them.
  */
 export function InviteSheet({
   room,
-  view,
-  onView,
+  at,
+  onClose,
 }: {
   room: InviteRoom;
-  view: InviteView | undefined;
-  onView(view: InviteView | undefined): void;
+  at: InviteView | undefined;
+  onClose(): void;
 }) {
-  // What it opened with is what its back button leads to at last.
-  const [first, setFirst] = useState<InviteView>();
-  if (view === undefined && first !== undefined) setFirst(undefined);
-  if (view !== undefined && first === undefined) setFirst(view);
+  // What it opened at is what its back button leads to at last.
+  const [first, setFirst] = useState(at);
+  const [view, setView] = useState(at);
+  if (at !== first) {
+    setFirst(at);
+    setView(at);
+  }
   const [picked, setPicked] = useState<common.UserSummary[]>([]);
   const [shared, setShared] = useState<{ url: string; link?: InviteLink }>();
   const subject = shared?.link && room.subjectOf?.(shared.link);
@@ -67,7 +71,7 @@ export function InviteSheet({
   const back =
     view === undefined || view === first
       ? undefined
-      : () => onView(typeof view === "object" && first === "invite" ? "links" : first);
+      : () => setView(typeof view === "object" && first === "invite" ? "links" : first);
   const { links } = room;
   return (
     <>
@@ -76,7 +80,7 @@ export function InviteSheet({
         visible={view !== undefined && !asThing.isOpen && !asAddress.isOpen}
         onClose={() => {
           setPicked([]);
-          onView(undefined);
+          onClose();
         }}
         testID="invite-sheet"
       >
@@ -88,13 +92,13 @@ export function InviteSheet({
               links={links}
               link={view}
               onShare={(link) => share(link.url, link)}
-              onRenewed={onView}
+              onRenewed={setView}
               onEnded={() =>
-                onView(first === "invite" ? "links" : first === view ? undefined : first)
+                first === view ? onClose() : setView(first === "invite" ? "links" : first)
               }
             />
           ) : view === "links" && links ? (
-            <LinksPanel room={room} links={links} onOpen={onView} />
+            <LinksPanel room={room} links={links} onOpen={setView} />
           ) : (
             <>
               {room.fixedLink && (
@@ -105,7 +109,7 @@ export function InviteSheet({
                 />
               )}
               {links && (
-                <TheLink room={room} links={links} onShare={share} onAll={() => onView("links")} />
+                <TheLink room={room} links={links} onShare={share} onAll={() => setView("links")} />
               )}
               {room.friends && <Friends room={room} picked={picked} onPicked={setPicked} />}
             </>

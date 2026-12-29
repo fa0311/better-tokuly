@@ -27,12 +27,12 @@ export function useCommunityRoom(c: community.Community) {
 export function InvitesSection({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
   const room = useCommunityRoom(c);
-  const [view, setView] = useState<InviteView>();
+  const [at, setAt] = useState<InviteView>();
   return (
     <>
       <Notice>{t("invite.hint")}</Notice>
-      <LinksPanel room={room} links={room.links} onOpen={setView} />
-      <InviteSheet room={room} view={view} onView={setView} />
+      <LinksPanel room={room} links={room.links} onOpen={setAt} />
+      <InviteSheet room={room} at={at} onClose={() => setAt(undefined)} />
     </>
   );
 }

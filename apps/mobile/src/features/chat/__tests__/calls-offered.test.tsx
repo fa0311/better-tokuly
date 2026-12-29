@@ -7,9 +7,16 @@ import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
+import { startCall } from "../calls/session";
+import { useVideoCall } from "../calls/video-call";
 import { useFeature } from "../data";
+import { useGroupActions } from "../group-actions";
 import { MessageBubble } from "../message-bubble";
 
+jest.mock("../calls/session", () => ({
+  ...jest.requireActual<object>("../calls/session"),
+  startCall: jest.fn(),
+}));
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 
 function CallButton() {
@@ -93,4 +100,50 @@ it("a call that is over keeps the way to call again while nobody knows whether t
   await rerender(card(chat.CallState.ENDED));
   await act(() => queryClient.refetchQueries());
   await waitFor(() => expect(screen.queryByTestId("call-again")).toBeNull());
+});
+
+const GROUP = create(chat.ConversationSchema, {
+  id: "g1",
+  kind: chat.ConversationKind.GROUP,
+  memberCount: 3,
+  viewer: { requestState: chat.RequestState.ACCEPTED },
+});
+
+/** The first entry of the group's menu. */
+function VideoCall() {
+  const { call } = useGroupActions(GROUP);
+  const entry = useVideoCall(GROUP);
+  if (!call) return null;
+  const { label, refused, onPress } = entry(call);
+  return (
+    <Text testID="video" accessibilityHint={refused} onPress={onPress}>
+      {label}
+    </Text>
+  );
+}
+
+it("a conversation's menu has the video call from the start, dimmed until the server has answered", async () => {
+  let answer = () => Promise.reject<object>(new Error("no connection"));
+  jest.mocked(api).mockReturnValue({
+    service: () => ({ getCapabilities: () => answer() }),
+  } as never);
+  const queryClient = testQueryClient({ defaultOptions: { queries: { retry: false } } });
+  await render(
+    <QueryClientProvider client={queryClient}>
+      <VideoCall />
+    </QueryClientProvider>,
+  );
+  const why = i18n.t("chat:call.toast.unknown");
+  await waitFor(() => expect(screen.getByTestId("video").props.accessibilityHint).toBe(why));
+  await act(async () => fireEvent.press(screen.getByTestId("video")));
+  expect(said).toHaveBeenLastCalledWith(why);
+  expect(startCall).not.toHaveBeenCalled();
+
+  answer = async () => ({
+    capabilities: create(chat.CapabilitiesSchema, { callsEnabled: true }),
+  });
+  await act(() => queryClient.refetchQueries());
+  await waitFor(() => expect(screen.getByTestId("video").props.accessibilityHint).toBeUndefined());
+  await act(async () => fireEvent.press(screen.getByTestId("video")));
+  expect(startCall).toHaveBeenCalledWith(queryClient, "g1", true);
 });

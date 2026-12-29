@@ -138,7 +138,7 @@ describe("SpaceScreen", () => {
     expect(screen.getByText("4人が中にいるよ。入るとだれが聴いてるか見えるよ")).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId("space-join"));
-    await screen.findByTestId("space-leave");
+    await screen.findByTestId("voice-leave");
     expect(me.calls).toEqual(["joinSpace"]);
     expect(mockRooms[0]?.connect).toHaveBeenCalledWith("ws://livekit", "token");
 
@@ -151,7 +151,7 @@ describe("SpaceScreen", () => {
     signIn(first, "me");
     await open();
     await fireEvent.press(await screen.findByTestId("space-join"));
-    await screen.findByTestId("space-leave");
+    await screen.findByTestId("voice-leave");
     const leaving = currentAccount();
     if (!leaving) throw new Error("signed out");
 

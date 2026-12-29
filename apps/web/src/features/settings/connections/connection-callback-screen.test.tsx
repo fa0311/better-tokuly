@@ -24,7 +24,9 @@ vi.mock("#/lib/use-translation", () => ({
   }),
 }));
 vi.mock("#/stores/session", () => ({ useMe: () => ({ user: { id: "other" } }) }));
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<object>()),
+
   Link: ({ to, search, children }: { to: string; search?: object; children: ReactNode }) => (
     <a href={to} data-search={JSON.stringify(search)}>
       {children}

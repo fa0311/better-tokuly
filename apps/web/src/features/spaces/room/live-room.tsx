@@ -10,16 +10,12 @@ import {
   ExternalLink,
   Hand,
   Headphones,
-  LogOut,
   Mic,
-  MicOff,
   MoreHorizontal,
   Pencil,
   Pin,
   Power,
-  Settings2,
   UserPlus,
-  Volume2,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -34,10 +30,10 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { OfflineLine } from "#/components/ui/offline-line";
 import { HeaderButton, PageHeader } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
-import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
 import { useSubjectMenu } from "#/features/engagement";
-import { DevicesDialog, unblockAudio, useVoice, useVoices, voice } from "#/features/voice";
+import { useVoice, useVoices, voice } from "#/features/voice";
+import { VoiceBar, VoiceButton, VoiceEntrance } from "#/features/voice/bar";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useJoinAsked } from "#/lib/join-asked";
@@ -55,7 +51,7 @@ import { BansDialog, InvitesDialog, PinDialog } from "./room-dialogs";
 
 const Role = spaces.SpaceRole;
 
-type Sheet = "pin" | "invites" | "bans" | "devices" | "edit" | "end" | "leave" | null;
+type Sheet = "pin" | "invites" | "bans" | "edit" | "end" | "leave" | null;
 
 /**
  * A room that is on: the stage, the audience, and what the viewer can do in
@@ -186,9 +182,6 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
     ...(moderator
       ? [{ label: t("menu.bans"), icon: <Ban />, onSelect: () => setSheet("bans") }]
       : []),
-    ...(inside
-      ? [{ label: t("menu.devices"), icon: <Settings2 />, onSelect: () => setSheet("devices") }]
-      : []),
     ...(staged && !iAmHost
       ? [{ label: t("menu.stepDown"), icon: <ChevronDown />, onSelect: stepDown }]
       : []),
@@ -260,26 +253,6 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
               <TagList tags={space.tags} className="mt-2" />
             </div>
 
-            {active?.phase === "reconnecting" && (
-              <p
-                role="status"
-                className="flex items-center gap-2 rounded-2xl bg-sun px-4 py-3 text-sm font-bold text-[#17122b]"
-                data-testid="room-reconnecting"
-              >
-                <Spinner className="size-4" />
-                {t("room.reconnecting")}
-              </p>
-            )}
-            {active?.audioBlocked && (
-              <button
-                type="button"
-                onClick={() => void unblockAudio()}
-                className="pressable sticker flex items-center gap-3 rounded-2xl bg-lime px-4 py-3 text-left text-sm font-black text-[#17122b]"
-              >
-                <Volume2 className="size-5 shrink-0" />
-                {t("room.audioBlocked")}
-              </button>
-            )}
             {inside && viewer?.stageInvited && !onStage(myRole) && (
               <div
                 className="sticker flex animate-pop-in flex-wrap items-center gap-3 rounded-card bg-brand-soft p-4"
@@ -309,7 +282,7 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
                 </span>
               </h2>
               <ul
-                className="grid grid-cols-3 gap-1 sm:grid-cols-4 xl:grid-cols-5"
+                className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5"
                 data-testid="stage"
               >
                 {space.stage.map((entry) => (
@@ -423,81 +396,38 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
 
       <ReactionLayer spaceId={spaceId} />
 
-      <footer className="glass z-20 border-t-2 border-line">
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 pt-3 pb-safe">
-          {inside ? (
-            <>
-              <ReactionBar spaceId={spaceId} />
-              <div className="flex items-center gap-2">
-                {staged ? (
-                  <button
-                    type="button"
-                    aria-pressed={active.micOn}
-                    aria-label={t(active.micOn ? "room.mute" : "room.unmute")}
-                    disabled={active.phase !== "connected"}
-                    onClick={() => void voice.toggleMicrophone()}
-                    className={cn(
-                      "pressable sticker inline-flex h-12 items-center gap-2 rounded-full px-5 font-black disabled:opacity-50",
-                      active.micOn ? "bg-lime text-[#17122b]" : "bg-surface text-ink",
-                    )}
-                    data-testid="mic-toggle"
-                  >
-                    {active.micOn ? <Mic className="size-5" /> : <MicOff className="size-5" />}
-                    {t(active.micOn ? "room.micOn" : "room.micOff")}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    aria-pressed={Boolean(viewer?.handRaised)}
-                    disabled={act.isPending}
-                    onClick={() => setHand(!viewer?.handRaised)}
-                    className={cn(
-                      "pressable sticker inline-flex h-12 items-center gap-2 rounded-full px-5 font-black disabled:opacity-50",
-                      viewer?.handRaised ? "bg-sun text-[#17122b]" : "bg-surface text-ink",
-                    )}
-                    data-testid="hand-toggle"
-                  >
-                    <Hand className="size-5" />
-                    {t(viewer?.handRaised ? "room.handDown" : "room.handUp")}
-                  </button>
-                )}
-                {active.phase === "connecting" && (
-                  <span className="flex items-center gap-2 text-sm font-bold text-ink-soft">
-                    <Spinner className="size-4" />
-                    {t("room.connecting")}
-                  </span>
-                )}
-                <span className="flex-1" />
-                <Button
-                  variant="secondary"
-                  icon={<LogOut className="size-4" />}
-                  loading={leaving}
-                  onClick={() => (iAmHost ? setSheet("leave") : void leave())}
-                  data-testid="leave-room"
-                >
-                  {t("common:people.leave")}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <Button
-                size="lg"
-                block
-                icon={<Headphones className="size-5" />}
-                loading={entering}
-                onClick={() => void enter()}
-                data-testid="join-room"
+      {active ? (
+        <VoiceBar
+          active={active}
+          above={<ReactionBar spaceId={spaceId} />}
+          instead={
+            staged ? undefined : (
+              <VoiceButton
+                label={t(viewer?.handRaised ? "room.handDown" : "room.handUp")}
+                aria-pressed={Boolean(viewer?.handRaised)}
+                disabled={act.isPending}
+                onClick={() => setHand(!viewer?.handRaised)}
+                className={cn(viewer?.handRaised && "border-transparent bg-sun text-[#17122b]")}
+                data-testid="hand-toggle"
               >
-                {t(
-                  viewer?.inside ? "room.rejoin" : onStage(myRole) ? "room.joinStage" : "room.join",
-                )}
-              </Button>
-              <p className="text-center text-xs font-bold text-ink-faint">{t("room.joinHint")}</p>
-            </>
-          )}
-        </div>
-      </footer>
+                <Hand />
+              </VoiceButton>
+            )
+          }
+          leaving={leaving}
+          onLeave={() => (iAmHost ? setSheet("leave") : void leave())}
+        />
+      ) : (
+        <VoiceEntrance
+          icon={<Headphones className="size-5" />}
+          loading={entering}
+          onClick={() => void enter()}
+          hint={t("room.joinHint")}
+          data-testid="join-room"
+        >
+          {t(viewer?.inside ? "room.rejoin" : onStage(myRole) ? "room.joinStage" : "room.join")}
+        </VoiceEntrance>
+      )}
 
       <PersonSheet
         space={space}
@@ -521,7 +451,6 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
         open={sheet === "bans"}
         onOpenChange={(open) => !open && setSheet(null)}
       />
-      <DevicesDialog open={sheet === "devices"} onOpenChange={(open) => !open && setSheet(null)} />
       <SpaceForm
         open={sheet === "edit"}
         onOpenChange={(open) => !open && setSheet(null)}

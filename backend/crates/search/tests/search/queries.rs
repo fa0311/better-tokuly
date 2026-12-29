@@ -134,7 +134,8 @@ async fn answers_emoji_communities_threads_and_rooms_have_tabs_of_their_own() {
     emoji.extra =
         serde_json::json!({ "name": format!("{word}_party"), "category": null, "animated": false, "sensitive": false });
     let mut community = doc("community", Some(owner.id), &format!("{word} 写真部"));
-    community.extra = serde_json::json!({ "handle": format!("{word}club"), "category": 3, "visibility": 1, "member_count": 12, "school_name": null });
+    community.extra =
+        serde_json::json!({ "handle": format!("{word}club"), "category": 3, "visibility": 1, "school_name": null });
     // A thread of an anonymous channel names no owner.
     let mut thread = doc("thread", None, &format!("{word} 文化祭どうする？"));
     thread.extra = serde_json::json!({ "community_handle": format!("{word}club"), "anonymous": true });

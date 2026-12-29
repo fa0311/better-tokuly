@@ -68,13 +68,14 @@ own history; every RPC of `SearchAdminService` needs the `admin` role.
   left out by an engine filter: it saves candidates, and decides nothing.
 - A `playlist` shows a video of anyone's: its `image_url` is never taken from the
   document but asked of its domain for each page (`SubjectResolver::pictures_now`).
-- **A number that is another for each reader is the caller's.** The index has one
-  document for everybody, so these are not in it and are asked for a page at once
-  (`SubjectResolver::numbers_now`), by the function the thing's own page uses:
+- **A number that is another for each reader, or that moves by itself, is asked live.**
+  The index has one document for everybody, written when the thing is, so these are not in
+  it and are asked for a page at once (`SubjectResolver::numbers_now`), as the thing's own
+  page has them: `subscriber_count` of a `channel`, `member_count` of a `community`,
   `extra.item_count` of a `playlist`, `reply_count` of a `thread`, `comment_count` of an
   `answer`, `stamp_count` of a `stamp_pack` (its maker has those in review too), and
   `note_count` and `short_count` of a `hashtag`. A new one is a line in
-  `READERS_NUMBERS` (`query.rs`). `subscriber_count` and `member_count` are the same for all.
+  `LIVE_NUMBERS` (`query.rs`).
 - **Channel content does not name its owner**: hits of `channel`, `video`,
   `short`, `live`, of a `playlist` whose `extra.channel_id` is set and of a
   `clip` with `extra.channel_clip = true` carry no `owner` (except for the

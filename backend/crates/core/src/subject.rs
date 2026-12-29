@@ -293,10 +293,10 @@ pub trait SubjectResolver: Send + Sync + 'static {
     }
 
     /// The numbers `viewer` (`None`: a visitor) reads on each of `ids` right
-    /// now where they are another for each reader: how many replies, comments or
-    /// items there are for them, by the same function as on the subject's own
-    /// page. A copy of the subject, which is everybody's, has none of them, and
-    /// whoever shows it asks for a page at once. One that is gone has no entry.
+    /// now where a copy of the subject cannot hold them: they are another for
+    /// each reader (replies, comments, items), or they move without the copy
+    /// being written (members, subscribers). They are those of the subject's own
+    /// page. A copy has none of them, and whoever shows it asks for a page at once. One that is gone has no entry.
     async fn numbers_now(&self, _ids: &[Uuid], _viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
         Ok(HashMap::new())
     }

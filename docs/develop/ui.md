@@ -317,7 +317,8 @@ profile and their conversation alike, and never asks again who is meant.
   them and their row in a list ask one hook, `useFriendActions` of `features/friends/actions` in either app: it gives
   the slots, what each does with this person filled in, and the dialogs or sheets they open. A surface with a
   menu of its own keeps sharing, ghost mode and reporting in it. The bar of a conversation, with
-  one person or a group, starts a voice call at once; a video call is the first entry of its menu.
+  one person or a group, starts a voice call at once; a video call is the first entry of its menu, dimmed with the
+  reason while nobody knows whether there are calls.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
   page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan
@@ -772,15 +773,18 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 ## Writing and reading messages
 
 - **Writing a message is the same act in every room.** Talks, communities, comments, the chat of a stream and of a
-  watch party write in one composer per client, `MessageComposer` (`components/message` in both apps). A room has no
-  field or send button of its own.
+  watch party, and the answer to a story or a moment are written in one composer per client, `MessageComposer`
+  (`components/message` in both apps). A room has no field or send button of its own.
 - **The room says what may be sent there; the composer offers exactly that.** What the room does not take is not
   passed, and so is not there: not greyed out, and nothing else moves into its place.
 - **Each thing is always in the same place**: 「＋」, a stamp, the words with an emoji in them, coins, then send, or the
   microphone while nothing is written. In 「＋」 stands everything that is chosen and then attached, in the order of
   `ADDS` in `@tokuly/core/message`; a room that takes one such thing shows that thing instead of a menu of one.
-- **`line` or `box`**: at the foot of a room the composer is one row and Enter sends (with a keyboard; Shift+Enter
+- **`line`, `box` or `over`**: at the foot of a room the composer is one row and Enter sends (with a keyboard; Shift+Enter
   breaks the line); in a page the field stands over its buttons, Enter breaks the line and Ctrl+Enter sends.
+  Over a picture (a story) it is the one row again, white and without a ground, and what plays waits while somebody
+  writes.
+- How often one may write is a line over the field, and the wait stands where the send button is (`wait`).
 - What a message answers, or that it is an edit, stands over the field with its cross; Escape does the same. Editing
   is done in the same composer, with what an edit cannot change left out.
 - `@`, `#` and `:` are completed by one list (`useComposerField`; the rule is `typingAt` in `@tokuly/core/message`).
@@ -1068,6 +1072,16 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   asked once, from one call to another too: the question names what they leave and, for a host, what becomes of the
   room. Yes leaves the one and enters the other; no changes nothing, and a call rings on while the question is open. A
   feature asks through `voice.mayLeaveFor`, before it asks for a permission or tells the server.
+- **One bar at the foot of every voice screen**, `VoiceBar` of `features/voice` in either app, in one order: the
+  microphone, the sound, then the camera, the shared screen and the change of camera where the room has them, then
+  what is the room's own (reactions, its menu), and leaving at the right end. A listener of a room has the raised hand
+  in the microphone's place. While somebody is outside, the way in (`VoiceEntrance`) stands where the bar will be. How
+  the connection is, and sound the browser holds back, are said over the bar.
+- **Who talks is a `VoiceTile`** in every room: the face or the picture, an outline while they are heard, the name with
+  a muted microphone, the role as a mark. What only one kind of room has is around the tiles: a room's stage and
+  listeners, a hangout's members, a call's ringing and time.
+- **One small player**, `SmallPlayer`, while somebody is elsewhere in the app: the way back, the microphone and
+  leaving, the same for a call, a hangout and a room. It is not shown on the room's own screen.
 - **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the
   web's `DevicesDialog`, which has the microphones too.
 - **After a call that was taken from a room, a toast offers the way back** into it, in one tap.

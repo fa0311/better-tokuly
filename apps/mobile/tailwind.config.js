@@ -32,7 +32,12 @@ const COLORS = [
 
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ["./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
+  content: [
+    "./app/**/*.{ts,tsx}",
+    "./src/**/*.{ts,tsx}",
+    // The fills that a table of `packages/core` names.
+    "../../packages/core/src/tokens/tints.ts",
+  ],
   presets: [require("nativewind/preset")],
   theme: {
     extend: {

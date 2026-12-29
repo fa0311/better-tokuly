@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { type SectionParent, SUB_PAGES, subPagesOf } from "@tokuly/core/navigation";
 import { befriend, createAccount, expect, failToLoadPage, PASSWORD, rpc, test } from "./support";
 
 /**
@@ -255,7 +256,6 @@ test("a page cannot be pushed sideways", async ({ page, me: _me }) => {
     await page.goto(path);
     const header = page.locator("main [data-page-header]");
     await expect(header).toBeVisible();
-    await expect(page.locator('main [aria-current="page"]').first()).toBeInViewport();
     expect((await header.boundingBox())?.x, `the bar of ${path}`).toBe(0);
     const scrolled = await page
       .locator("[data-scroll-restoration-id]")
@@ -265,6 +265,23 @@ test("a page cannot be pushed sideways", async ({ page, me: _me }) => {
         return scroller.scrollLeft;
       });
     expect(scrolled, `the page of ${path}`).toBe(0);
+  }
+});
+
+test("a section's row marks the open page alone, and shows it", async ({ page, me: _me }) => {
+  test.setTimeout(150_000);
+  if (isPhone(page)) await page.setViewportSize({ width: 320, height: 640 });
+  for (const [parent, pages = []] of Object.entries(SUB_PAGES)) {
+    // One's own log (`/activity`) is a kind of ふりかえり and opens there, under that section's row.
+    const shown = subPagesOf(parent as SectionParent, {}).filter(({ id }) => id !== "activity");
+    // The last of a section stands farthest along its row; the first one's address begins the others'.
+    const last = shown.at(-1);
+    if (pages.length < 2 || !last) continue;
+    await page.goto(last.path);
+    const marked = page.getByTestId(`section-switcher-${parent}`).locator('[aria-current="page"]');
+    await expect(marked, last.path).toHaveCount(1);
+    await expect(marked, last.path).toHaveAttribute("href", last.path);
+    await expect(marked, last.path).toBeInViewport({ ratio: 1 });
   }
 });
 
