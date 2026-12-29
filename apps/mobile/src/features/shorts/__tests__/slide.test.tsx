@@ -83,6 +83,8 @@ describe("ShortSlide", () => {
         </QueryClientProvider>
       </SafeAreaProvider>,
     );
+    // Behind the bar at the top and the words at the bottom.
+    expect(view.getAllByTestId("scrim")).toHaveLength(2);
     await fireEvent.press(view.getByTestId("short-channel"));
     expect(router.push).toHaveBeenCalledWith({
       pathname: "/c/[handle]",

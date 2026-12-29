@@ -509,7 +509,7 @@ export function StoryViewer({
 
         <div
           className={cn(
-            "pointer-events-none relative z-10 bg-gradient-to-b from-black/65 to-transparent px-3 pt-safe pb-8 transition-opacity",
+            "pointer-events-none relative z-10 scrim-top px-3 pt-safe pb-8 transition-opacity",
             holding && "opacity-0",
           )}
         >
@@ -620,7 +620,7 @@ export function StoryViewer({
 
         <div
           className={cn(
-            "pointer-events-none relative z-10 bg-gradient-to-t from-black/75 to-transparent px-4 pt-10 pb-safe transition-opacity",
+            "pointer-events-none relative z-10 scrim-bottom px-4 pt-10 pb-safe transition-opacity",
             holding && "opacity-0",
           )}
         >

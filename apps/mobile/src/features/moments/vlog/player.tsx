@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { useNameOf } from "#/components/identity";
+import { Scrim } from "#/components/scrim";
 import { SystemBars } from "#/components/system-bars";
 import { vlogSource } from "./data";
 
@@ -68,9 +69,10 @@ export function VlogPlayer({
         />
         {/* Drawn by hand: over the film, whose colours are its own. */}
         <View
-          className="absolute inset-x-0 flex-row items-center gap-3 px-4"
-          style={{ top: insets.top + 8 }}
+          className="absolute inset-x-0 top-0 flex-row items-center gap-3 px-4 pb-8"
+          style={{ paddingTop: insets.top + 8 }}
         >
+          <Scrim from="top" />
           <View className="min-w-0 flex-1">
             <Text className="text-sm font-black text-white">
               {current ? vlogTime(current, i18n.language) : ""}

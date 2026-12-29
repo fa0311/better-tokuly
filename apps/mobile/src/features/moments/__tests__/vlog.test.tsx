@@ -236,6 +236,7 @@ describe("the 2-second vlog", () => {
     await act(() => queryClient.invalidateQueries());
     expect(await screen.findByTestId("vlog-m0")).toBeOnTheScreen();
     expect(screen.getByTestId("vlog-day-player")).toBeOnTheScreen();
+    expect(screen.getByTestId("scrim")).toBeOnTheScreen();
     expect(mockPlayer.replaceAsync).not.toHaveBeenCalled();
     expect(mockMadeWith).toHaveBeenLastCalledWith(expect.stringContaining("/media/m1.mp4"));
   });

@@ -284,6 +284,22 @@
     --fade-right: 1.75rem;
   }
 }
+/*
+ * Darkens a photo or a video behind white words at its edge, so that they are read over a white one too: on what
+ * holds the words, with 2rem of padding after them, over which it fades (`pb-8`, `pt-8`). As dark behind the last
+ * word as behind the first, a little more at the edge. The app's `Scrim`.
+ */
+@utility scrim-top {
+  background-image: linear-gradient(to top, transparent, rgb(0 0 0 / 0.55) 2rem, rgb(0 0 0 / 0.7));
+}
+@utility scrim-bottom {
+  background-image: linear-gradient(
+    to bottom,
+    transparent,
+    rgb(0 0 0 / 0.55) 2rem,
+    rgb(0 0 0 / 0.7)
+  );
+}
 @utility scrollbar-none {
   scrollbar-width: none;
   &::-webkit-scrollbar {

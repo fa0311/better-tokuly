@@ -28,12 +28,15 @@ export function ShortsFeed({
   options,
   startId,
   pinned,
+  underHeader = false,
 }: {
   context: FeedContext;
   /** The order the list was in, where it has several. */
   options?: ListOptions;
   startId?: string;
   pinned?: shorts.Short;
+  /** It begins under a header, and not at the top of the window under the system's bar. */
+  underHeader?: boolean;
 }) {
   const list = useShortList(context, options);
   const pages = (list.data?.pages ?? []).map((page, index) => ({
@@ -65,6 +68,7 @@ export function ShortsFeed({
       context={context}
       start={Math.max(0, start)}
       canLoadMore={list.hasNextPage}
+      underHeader={underHeader}
       onEnd={() => {
         if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
       }}
@@ -77,12 +81,14 @@ function Pager({
   context,
   start,
   canLoadMore,
+  underHeader,
   onEnd,
 }: {
   slides: FeedSlide[];
   context: FeedContext;
   start: number;
   canLoadMore: boolean;
+  underHeader: boolean;
   onEnd(): void;
 }) {
   const [height, setHeight] = useState(0);
@@ -155,6 +161,7 @@ function Pager({
                 index={index}
                 height={height}
                 source={source}
+                underHeader={underHeader}
                 load={load === "playing" && !watching ? "preloading" : load}
               />
             );

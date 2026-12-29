@@ -25,7 +25,7 @@ export function ShortsTabScreen() {
   return (
     <DarkStage bars="none">
       <TabPages values={TABS} value={tab} onChange={setTab}>
-        {(page) => <ShortsFeed context={{ kind: page }} />}
+        {(page) => <ShortsFeed context={{ kind: page }} underHeader />}
       </TabPages>
       <View pointerEvents="box-none" className="absolute inset-x-0 top-0">
         <View pointerEvents="box-none" className="flex-row items-center justify-between px-3 pt-1">
