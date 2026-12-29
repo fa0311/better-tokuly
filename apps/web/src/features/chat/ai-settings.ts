@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
+import type { TFunction } from "i18next";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
-import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { assistClient, chatKeys } from "./api";
 import { errorMessage } from "./errors";
@@ -29,9 +29,9 @@ export const AI_PROVIDERS = [
   chat.AiProvider.OPENAI_COMPATIBLE,
 ] as const;
 
-/** "Anthropic (Claude)", "OpenAI"… */
-export function providerName(provider: chat.AiProvider): string {
-  return i18n.t(`chat:aiAdmin.providers.${chat.AiProvider[provider]}`);
+/** "Anthropic (Claude)", "OpenAI"…, by the `t` of what shows it (`lib/use-translation.ts` says why). */
+export function providerName(provider: chat.AiProvider, t: TFunction<"chat">): string {
+  return t(`aiAdmin.providers.${chat.AiProvider[provider]}`);
 }
 
 export function useAssistSettings() {

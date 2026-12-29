@@ -62,7 +62,7 @@ export function AiAdminScreen() {
                   name:
                     data.effectiveDefault === chat.AiProvider.UNSPECIFIED
                       ? t("aiAdmin.none")
-                      : providerName(data.effectiveDefault),
+                      : providerName(data.effectiveDefault, t),
                 })}
                 value={
                   data.defaultProvider === chat.AiProvider.UNSPECIFIED
@@ -80,7 +80,7 @@ export function AiAdminScreen() {
                   { value: "FIRST", label: t("aiAdmin.defaultFirst") },
                   ...AI_PROVIDERS.map((provider) => ({
                     value: chat.AiProvider[provider] as DefaultName,
-                    label: providerName(provider),
+                    label: providerName(provider, t),
                   })),
                 ]}
               />
@@ -142,7 +142,7 @@ function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
   });
   const enabled = useStore(form.store, (state) => state.values.enabled);
   useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
-  const name = providerName(config.provider);
+  const name = providerName(config.provider, t);
 
   return (
     <form.AppForm>

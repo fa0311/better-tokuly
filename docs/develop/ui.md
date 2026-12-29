@@ -512,6 +512,8 @@ written in a screen.
   untouched asks nothing, however it was filled in to begin with.
 - **A page of several forms asks once**: `UnsavedForms` around them, `useUnsavedForm` in each (the profile with its
   プロフ帳, the AI keys).
+- **One press gets one question.** A form in something open over the page (a group's name in its panel, a dialog) is asked
+  about by that, before the page is left, and by nothing else; the guard knows where it lies and only says what is unsaved.
 - **What is saved at once asks nothing**: switches, choices, and a list a word or a person is added to by its own button.
 - **A page whose thing was deleted or left goes without a question** (`leave` of the guard).
 

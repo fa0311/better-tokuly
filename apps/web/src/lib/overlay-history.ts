@@ -271,6 +271,12 @@ export function followOverlays(next: AnyRouter): void {
 /** Whether an overlay in here goes with the page; not in what the signed-in frame holds over every page. */
 export const OfPage = createContext(true);
 
+/**
+ * Whether what is drawn here lies in something open over the page that asks, as it closes, about what is unsent in
+ * it (`element` of `useBackToClose`). Then nothing else asks about the same work: `components/leave-guard.tsx`.
+ */
+export const InOverlay = createContext(false);
+
 /** How an overlay closes, besides by its own controls. */
 interface Closing {
   dismissible?: boolean;

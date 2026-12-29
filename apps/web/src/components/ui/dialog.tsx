@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { type ComponentProps, type ReactNode, useRef } from "react";
 import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
-import { useBackToClose } from "#/lib/overlay-history";
+import { InOverlay, useBackToClose } from "#/lib/overlay-history";
 import { useTranslation } from "#/lib/use-translation";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "./sheet";
 
@@ -159,7 +159,9 @@ function CentredDialog({
               </BaseDialog.Close>
             )}
           </header>
-          <div className={body}>{children}</div>
+          <div className={body}>
+            <InOverlay value>{children}</InOverlay>
+          </div>
           {footer && <footer className={footerClass}>{footer}</footer>}
           {/* Its corners are the card's; what it shows above itself is not cut. */}
           {foot && (
@@ -239,7 +241,7 @@ export function Modal({
             className,
           )}
         >
-          {children}
+          <InOverlay value>{children}</InOverlay>
         </BaseDialog.Popup>
       </BaseDialog.Portal>
     </BaseDialog.Root>

@@ -2,7 +2,7 @@ import { Popover as BasePopover } from "@base-ui/react/popover";
 import { type ReactElement, type ReactNode, type RefObject, useRef } from "react";
 import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
-import { useBackToClose } from "#/lib/overlay-history";
+import { InOverlay, useBackToClose } from "#/lib/overlay-history";
 import { Sheet } from "./sheet";
 
 export interface PopoverProps {
@@ -132,7 +132,7 @@ function AnchoredPanel({
               className,
             )}
           >
-            {children}
+            <InOverlay value>{children}</InOverlay>
           </BasePopover.Popup>
         </BasePopover.Positioner>
       </BasePopover.Portal>

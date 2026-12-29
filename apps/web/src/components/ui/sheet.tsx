@@ -11,7 +11,7 @@ import {
 } from "react";
 import { cn } from "#/lib/cn";
 import { useCoversScreen } from "#/lib/covers-screen";
-import { useBackToClose } from "#/lib/overlay-history";
+import { InOverlay, useBackToClose } from "#/lib/overlay-history";
 import { setRef, useStandsOnBottom } from "#/lib/toast-room";
 
 type Popup = ComponentProps<typeof Drawer.Popup>;
@@ -196,7 +196,7 @@ export function Sheet({
               />
             )}
             {title !== undefined && <Drawer.Title className="sr-only">{title}</Drawer.Title>}
-            {children}
+            <InOverlay value>{children}</InOverlay>
           </Drawer.Popup>
         </Drawer.Viewport>
       </Drawer.Portal>
