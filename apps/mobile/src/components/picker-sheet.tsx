@@ -1,33 +1,18 @@
-import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, Text, View } from "react-native";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { type ReactNode, useState } from "react";
+import { Pressable, Text, View } from "react-native";
 import { Sheet } from "./sheet";
 
-/**
- * A date or a time on the platform's own picker, in `zone`: on iOS a sheet
- * around the spinner and a confirm button, on Android the system dialog. `onSelect` hears only what
- * was confirmed: a picker closed any other way changes nothing.
- * `wheels` asks Android for wheels as well (the dialog is a month's grid otherwise), for a day
- * years away such as a birthday. `testID` names its parts (`<testID>-date-picker`, `<testID>-picker-confirm`…).
- */
-export function PickerSheet({
-  visible,
-  title,
-  value,
-  zone,
-  mode,
-  minimumDate,
-  maximumDate,
-  confirmLabel,
-  testID,
-  minuteInterval = 5,
-  wheels = false,
-  onSelect,
-  onClose,
-}: {
+export interface PickerSheetProps {
   visible: boolean;
+  /** Names its parts (`<testID>-date-picker`, `<testID>-picker-confirm`…). */
   testID: string;
+  /** The step of the wheels; Android's clock takes any minute. */
   minuteInterval?: 1 | 5;
+  /**
+   * Asks Android for wheels as well (it shows a month's grid otherwise), for a day years away such
+   * as a birthday.
+   */
   wheels?: boolean;
   title: string;
   value: Date;
@@ -38,121 +23,20 @@ export function PickerSheet({
   confirmLabel: string;
   onSelect(date: Date): void;
   onClose(): void;
-}) {
-  if (Platform.OS === "android") {
-    return (
-      <AndroidPicker
-        visible={visible}
-        testID={testID}
-        minuteInterval={minuteInterval}
-        wheels={wheels}
-        value={value}
-        zone={zone}
-        mode={mode}
-        minimumDate={minimumDate}
-        maximumDate={maximumDate}
-        onSelect={onSelect}
-        onClose={onClose}
-      />
-    );
-  }
-
-  if (!visible) return null;
-  return (
-    <IOSPickerSheet
-      testID={testID}
-      minuteInterval={minuteInterval}
-      title={title}
-      value={value}
-      zone={zone}
-      mode={mode}
-      minimumDate={minimumDate}
-      maximumDate={maximumDate}
-      confirmLabel={confirmLabel}
-      onSelect={onSelect}
-      onClose={onClose}
-    />
-  );
 }
 
-function AndroidPicker({
-  visible,
-  testID,
-  minuteInterval,
-  wheels,
-  value,
-  zone,
-  mode,
-  minimumDate,
-  maximumDate,
-  onSelect,
-  onClose,
-}: {
-  visible: boolean;
-  testID: string;
-  minuteInterval: 1 | 5;
-  wheels: boolean;
-  value: Date;
-  zone: string;
-  mode: "date" | "time";
-  minimumDate?: Date;
-  maximumDate?: Date;
-  onSelect(date: Date): void;
-  onClose(): void;
-}) {
-  const opened = useRef(false);
-
-  useEffect(() => {
-    if (!visible) {
-      opened.current = false;
-      return;
-    }
-    if (opened.current) return;
-
-    opened.current = true;
-    // The dialog gives the focus back to the field that had it, and the keyboard would come up with it.
-    Keyboard.dismiss();
-    DateTimePickerAndroid.open({
-      value,
-      mode,
-      timeZoneName: zone,
-      minuteInterval,
-      ...(wheels ? { display: "spinner" as const } : {}),
-      ...(mode === "date" ? { minimumDate, maximumDate, testID: `${testID}-date-picker` } : {}),
-      onValueChange: (_event, selectedDate) => {
-        onSelect(selectedDate);
-        onClose();
-      },
-      onDismiss: onClose,
-      onError: onClose,
-    });
-  }, [
-    visible,
-    testID,
-    minuteInterval,
-    wheels,
-    value,
-    zone,
-    mode,
-    minimumDate,
-    maximumDate,
-    onSelect,
-    onClose,
-  ]);
-
-  useEffect(
-    () => () => {
-      if (opened.current) void DateTimePickerAndroid.dismiss(mode);
-    },
-    [mode],
-  );
-
-  return null;
+/**
+ * A date or a time on the platform's own picker, in `zone`: a sheet around iOS's wheels and a
+ * confirm button here, a dialog on Android (`picker-sheet.android.tsx`). `onSelect` hears only
+ * what was confirmed: a picker closed any other way changes nothing.
+ */
+export function PickerSheet({ visible, ...picker }: PickerSheetProps) {
+  return visible ? <WheelsSheet {...picker} /> : null;
 }
 
-function IOSPickerSheet({
+function WheelsSheet({
   testID,
-  minuteInterval,
+  minuteInterval = 5,
   title,
   value,
   zone,
@@ -162,19 +46,7 @@ function IOSPickerSheet({
   confirmLabel,
   onSelect,
   onClose,
-}: {
-  testID: string;
-  minuteInterval: 1 | 5;
-  title: string;
-  value: Date;
-  zone: string;
-  mode: "date" | "time";
-  minimumDate?: Date;
-  maximumDate?: Date;
-  confirmLabel: string;
-  onSelect(date: Date): void;
-  onClose(): void;
-}) {
+}: Omit<PickerSheetProps, "visible">) {
   // Where the wheels stand, until it is confirmed.
   const [turned, setTurned] = useState(value);
   return (

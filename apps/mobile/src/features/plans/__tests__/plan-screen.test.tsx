@@ -1,8 +1,8 @@
-import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, create, fromDate, geo, plans } from "@tokuly/api";
 import { addDays, combine, planStartRange, todayYmd } from "@tokuly/core/plans";
+import { lightFormat } from "date-fns";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import type { ReactNode } from "react";
@@ -30,6 +30,10 @@ jest.mock("expo-router", () => ({
 jest.mock("@react-native-community/datetimepicker", () => {
   return require("../../../components/datetimepicker.mock");
 });
+jest.mock("@expo/ui/jetpack-compose", () => require("../../../components/compose-picker.mock"));
+jest.mock("../../../components/picker-sheet", () =>
+  require("../../../components/picker-sheet.mock"),
+);
 // The map is the device's.
 jest.mock("@maplibre/maplibre-react-native", () => {
   const { View } = require("react-native");
@@ -389,11 +393,10 @@ describe("PlanNewScreen", () => {
     });
   });
 
-  it("opens Android's native date dialog with the same account-calendar bounds", async () => {
+  it("opens Android's date dialog with the same account-calendar bounds", async () => {
     const zone = "Asia/Tokyo";
     const today = todayYmd(zone);
     const { min } = planStartRange(today);
-    jest.mocked(DateTimePickerAndroid.open).mockClear();
     const keyboardAway = jest.spyOn(Keyboard, "dismiss");
 
     await withPlatform("android", async () => {
@@ -401,17 +404,11 @@ describe("PlanNewScreen", () => {
       await show(<PlanNewScreen start={{ inviteeIds: [], ofCommunity: false }} />);
       await act(() => fireEvent.press(screen.getByTestId("plan-when-date")));
       await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));
-      await waitFor(() => expect(DateTimePickerAndroid.open).toHaveBeenCalledTimes(1));
+      const dialog = await screen.findByTestId("compose-date-dialog");
       // Or the dialog gives the focus back to the field, and the keyboard covers the form.
       expect(keyboardAway).toHaveBeenCalled();
-
-      const options = jest.mocked(DateTimePickerAndroid.open).mock.calls[0]?.[0];
-      expect(options).toMatchObject({
-        mode: "date",
-        timeZoneName: zone,
-        minimumDate: combine(min, "00:00", zone),
-        testID: "plan-date-picker",
-      });
+      expect(lightFormat(dialog.props.selectableDates.start, "yyyy-MM-dd")).toBe(min);
+      expect(dialog.props.selectableDates.end).toBeUndefined();
     });
   });
 
@@ -437,33 +434,27 @@ describe("PlanNewScreen", () => {
     const zone = "Asia/Tokyo";
     const day = addDays(todayYmd(zone), 1);
     const { sent } = signIn();
-    jest.mocked(DateTimePickerAndroid.open).mockClear();
 
     await withPlatform("android", async () => {
       await show(<PlanNewScreen start={{ inviteeIds: [], ofCommunity: false }} />);
       await act(() => fireEvent.changeText(screen.getByTestId("plan-form-title"), "あしたの予定"));
       await act(() => fireEvent.press(screen.getByTestId("plan-when-time")));
       await act(() => fireEvent.press(screen.getByTestId("plan-form-date")));
-      await waitFor(() => expect(DateTimePickerAndroid.open).toHaveBeenCalledTimes(1));
-
-      const dateOptions = jest.mocked(DateTimePickerAndroid.open).mock.calls[0]?.[0];
-      const pickedDay = combine(day, "12:00", zone);
-      if (!dateOptions || !pickedDay) throw new Error("The Android day picker did not open");
-      await act(() => dateOptions.onValueChange?.({} as never, pickedDay));
+      const days = await screen.findByTestId("compose-date-dialog");
+      await act(() => days.props.onDateSelected(new Date(`${day}T00:00:00Z`)));
+      expect(screen.queryByTestId("compose-date-dialog")).toBeNull();
 
       await act(() => fireEvent.press(screen.getByTestId("plan-form-time")));
-      await waitFor(() => expect(DateTimePickerAndroid.open).toHaveBeenCalledTimes(2));
-      const dismissedTime = jest.mocked(DateTimePickerAndroid.open).mock.calls[1]?.[0];
-      expect(dismissedTime).toMatchObject({ mode: "time", timeZoneName: zone, minuteInterval: 5 });
-      await act(() => dismissedTime?.onDismiss?.());
+      const dismissed = await screen.findByTestId("compose-time-dialog");
+      await act(() => dismissed.props.onDismissRequest());
+      expect(screen.queryByTestId("compose-time-dialog")).toBeNull();
 
       await act(() => fireEvent.press(screen.getByTestId("plan-form-time")));
-      await waitFor(() => expect(DateTimePickerAndroid.open).toHaveBeenCalledTimes(3));
-      const timeOptions = jest.mocked(DateTimePickerAndroid.open).mock.calls[2]?.[0];
+      const times = await screen.findByTestId("compose-time-dialog");
       const pickedTime = combine(day, "19:30", zone);
-      if (!timeOptions || !pickedTime) throw new Error("The Android time picker did not reopen");
-      expect(timeOptions).toMatchObject({ mode: "time", timeZoneName: zone, minuteInterval: 5 });
-      await act(() => timeOptions.onValueChange?.({} as never, pickedTime));
+      if (!pickedTime) throw new Error("No such time");
+      // The dialog's clock is the device's, whatever its day.
+      await act(() => times.props.onDateSelected(new Date(2001, 0, 2, 19, 30)));
       await act(() => fireEvent.press(screen.getByTestId("plan-create")));
 
       await waitFor(() => expect(sent).toHaveLength(1));

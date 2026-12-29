@@ -1250,6 +1250,11 @@ screen of its own, but no row of the app names the web as the place where a thin
 is the short list of [`product.md`](../product.md#web-only). A page that gains something gains it in both apps in the
 same change.
 
+**A day and a time are chosen on the platform's picker, in the theme's colours** (`PickerSheet`). On Android these are
+Material 3's calendar and clock through `@expo/ui`, given the tokens as Material's colour roles
+(`components/picker-sheet.android.tsx`), so an account's own accent and theme reach them. A birthday, years away, keeps
+the platform's wheels.
+
 **The system's bars of the app are in the theme of the app**, also when the theme changes while it is open. Both are
 said once, in `app/_layout.tsx`: `StatusBar` (`expo-status-bar`) and `NavigationBar` (`expo-navigation-bar`: the bar with
 the three buttons, which Android draws on a ground of its own). A sheet and a full-screen modal, windows of their own on
