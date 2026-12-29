@@ -5,9 +5,10 @@ import {
   type ClaimProblem,
   claimProblem,
   PRECISE_ENOUGH_METERS,
+  shakeListener,
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { nameAsGiven } from "#/components/identity";
 import { errorMessage, reasonText } from "#/lib/errors";
@@ -78,9 +79,6 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
   }
 }
 
-/** Acceleration (m/s², gravity included) beyond which a movement counts as a shake. */
-const SHAKE_THRESHOLD = 26;
-
 /**
  * Shaking the phone while the map is open is a bump, like in the original.
  * Only where the browser hands out motion events without asking (Android);
@@ -88,22 +86,13 @@ const SHAKE_THRESHOLD = 26;
  */
 export function useShakeToBump(): void {
   const myId = useMe()?.user?.id;
-  const last = useRef(0);
   useEffect(() => {
     if (typeof DeviceMotionEvent === "undefined" || "requestPermission" in DeviceMotionEvent)
       return;
-    const onMotion = (event: DeviceMotionEvent) => {
-      const a = event.accelerationIncludingGravity;
-      if (!a) return;
-      const magnitude = Math.hypot(a.x ?? 0, a.y ?? 0, a.z ?? 0);
-      if (
-        magnitude < SHAKE_THRESHOLD ||
-        Date.now() - last.current < 6000 ||
-        document.visibilityState !== "visible"
-      )
-        return;
-      last.current = Date.now();
-      void tryBump(myId, magnitude / 9.81);
+    const hear = shakeListener((intensity) => void tryBump(myId, intensity));
+    const onMotion = ({ accelerationIncludingGravity: a }: DeviceMotionEvent) => {
+      if (a && document.visibilityState === "visible")
+        hear({ x: a.x ?? 0, y: a.y ?? 0, z: a.z ?? 0 });
     };
     window.addEventListener("devicemotion", onMotion);
     return () => window.removeEventListener("devicemotion", onMotion);
