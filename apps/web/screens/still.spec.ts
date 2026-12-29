@@ -8,7 +8,7 @@ import { signInAs } from "../e2e/support";
 import { type Entry, isScreen, renewalOf, type Screen, WEB_SCREENS } from "./catalogue";
 import { address, settle } from "./open";
 import type { RouteFile } from "./routes";
-import { asAccount, renewals } from "./world";
+import { asAccount, renewals, worldFile } from "./world";
 
 /**
  * Nothing moves once it is shown (docs/develop/ui.md): every screen of the catalogue is opened in the
@@ -21,7 +21,8 @@ import { asAccount, renewals } from "./world";
 const BOUND = 0.002;
 
 const dir = runDir();
-const seeded = readJson<World>(join(dir, "world.json"));
+// Which worker this is; none while the tests are only listed.
+const seeded = readJson<World>(worldFile(dir, Number(process.env.TEST_PARALLEL_INDEX ?? 0)));
 const routes = new Map(readJson<RouteFile[]>(join(dir, "routes.json")).map((r) => [r.file, r]));
 const only = (process.env.TOKULY_SCREENS_ONLY ?? "").split(",").filter(Boolean);
 

@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join as pathJoin } from "node:path";
 import type { APIRequestContext } from "@playwright/test";
 import { expect } from "@playwright/test";
 import type { Person, World } from "../../../tools/screens/world";
@@ -36,6 +37,15 @@ import { makeShort, makeTestVideo, makeVideo, makeVideoChannel } from "../e2e/vi
 
 /** Shibuya crossing, where the browsers' geolocation puts the device. */
 const HOME = { lat: 35.6595, lng: 139.7005 };
+
+/**
+ * The world a worker of Playwright opens its screens in. A page follows what happens in its world, so
+ * where it matters that nothing moves (`--still`) each worker has one: what another makes again for its
+ * screen (`renewals`) would be a new message in a list that is being watched. The first one's is the
+ * run's: the pictures of the web and the app are all of it.
+ */
+export const worldFile = (dir: string, worker = 0) =>
+  pathJoin(dir, worker ? `world-${worker}.json` : "world.json");
 
 const person = (account: Account): Person => ({
   userId: account.userId,
