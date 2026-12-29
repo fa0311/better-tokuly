@@ -51,7 +51,7 @@ import {
   useFriends,
   useFriendsById,
   useGhostSettings,
-  useNow,
+  useServerNow,
 } from "./data";
 import { buzz, knock, tryBump } from "./nudges";
 import { BatteryBadge } from "./pins";
@@ -82,7 +82,7 @@ export function FriendSheet({ userId }: { userId: string }) {
   const own = useLocations((state) => state.own);
   // Unread is quiet: only a distance hangs on it, and what they see of me says it below.
   const { data: ghost } = useGhostSettings();
-  const now = useNow(10_000);
+  const now = useServerNow(10_000);
   const whereabouts = usePlaceText();
   const { stack, back, close, push } = useMapUi();
   const [mode, setMode] = useState(geo.TravelMode.WALK);
@@ -485,7 +485,7 @@ function BumpHistory({ userId }: { userId: string }) {
 /** How one friend sees me, and the three ways to choose from. */
 export function GhostForFriend({ userId }: { userId: string }) {
   const ghost = useGhostSettings();
-  const now = useNow(10_000);
+  const now = useServerNow(10_000);
   if (notRead(ghost))
     return (
       <NotRead compact query={ghost} namespace="map" loading={<Skeleton className="h-20" />} />

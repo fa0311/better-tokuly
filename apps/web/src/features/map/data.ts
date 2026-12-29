@@ -46,7 +46,7 @@ export {
   safetyClient,
   tripClient,
 } from "./clients";
-export { useNow } from "./clock";
+export { useServerNow } from "./clock";
 
 // The map's keys live in `@tokuly/core/map`; the folder reads them from here.
 export { mapKeys };

@@ -36,7 +36,6 @@ export {
   type StateTone,
   safeCheckoutUrl,
   shopProvider,
-  typedDigits,
 } from "./checkout";
 export {
   ENTRY_ICON_SHAPES,

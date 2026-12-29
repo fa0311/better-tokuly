@@ -16,10 +16,10 @@ import { SwitchRow } from "#/components/ui/switch";
 import { openDirectChat } from "#/features/chat";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { planTimeZone } from "../dates";
 import { type PlanDraft, setPlanDraft } from "../draft";
-import { useNow } from "../parts";
 import { useAnswerFree, useFreeAlerts } from "./answer";
 
 /**

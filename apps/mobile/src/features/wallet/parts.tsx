@@ -200,7 +200,7 @@ export function EntrySheet({
           </View>
         )}
         <Facts>
-          {entryFacts(entry, { t, exists: (key) => i18n.exists(key) }).map((fact) => (
+          {entryFacts(entry, { t, language: i18n.language }).map((fact) => (
             <Fact key={fact.label} label={fact.label} selectable>
               {fact.kind === "coins"
                 ? coinText(fact.coins, fact.signed)
@@ -224,15 +224,25 @@ export function LimitRow() {
   if (query.isLoadingError) return <NotRead query={query} namespace="wallet" compact />;
   if (!limit) return null;
   const line = limitSummary(limit, i18n.language);
+  const reached = line.key === "limit.reached";
   return (
     <Section>
-      <Row
-        testID="wallet-limit"
-        leading={<ShieldCheck size={20} color={colors.ink} />}
-        title={t(line.key, line.values)}
-        note={t("limit.change")}
-        onPress={() => router.push("/wallet/limit")}
-      />
+      <View className={reached ? "bg-sun" : ""}>
+        <Row
+          testID="wallet-limit"
+          leading={<ShieldCheck size={20} color={reached ? INK_ON_BRIGHT : colors.ink} />}
+          title={
+            <Text
+              className="text-base font-bold text-ink"
+              style={reached && { color: INK_ON_BRIGHT }}
+            >
+              {t(line.key, line.values)}
+            </Text>
+          }
+          note={<Text style={reached && { color: INK_ON_BRIGHT }}>{t("limit.change")}</Text>}
+          onPress={() => router.push("/wallet/limit")}
+        />
+      </View>
     </Section>
   );
 }

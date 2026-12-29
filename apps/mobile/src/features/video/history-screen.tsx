@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { toDate, video } from "@tokuly/api";
 import { dayHeading, groupByDay } from "@tokuly/core/format";
+import { HISTORY_PAUSED } from "@tokuly/core/video";
 import { History } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Switch, View } from "react-native";
@@ -75,9 +76,9 @@ export function HistoryScreen() {
             <NotRead query={history} />
           ) : paused ? (
             <EmptyState
-              emoji="⏸️"
-              title={t("history.emptyPaused")}
-              body={t("history.emptyPausedBody")}
+              emoji={HISTORY_PAUSED.emoji}
+              title={t(HISTORY_PAUSED.title)}
+              body={t(HISTORY_PAUSED.body)}
             />
           ) : (
             <Nothing of="watchHistory" />

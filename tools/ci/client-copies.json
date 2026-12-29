@@ -200,7 +200,6 @@
         "useUploadState",
         "useWatchedAsset"
       ],
-      "notifications": ["useNow"],
       "plans": ["PlansBackground", "useMyPart", "usePlanTrips"],
       "quest": ["useBadgeName", "useLocalized"],
       "search": ["useInApp"],

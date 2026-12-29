@@ -40,7 +40,7 @@ describe("entryKindKey", () => {
 });
 
 describe("everything about a movement", () => {
-  const words = { t: (key: string) => key, exists: (key: string) => key === "wallet:memo.sku" };
+  const words = { t: (key: string) => key, language: "en" };
   const gift = create(wallet.LedgerEntrySchema, {
     id: "e1",
     kind: EntryKind.TRANSFER,
@@ -48,7 +48,7 @@ describe("everything about a movement", () => {
     earningsDelta: 85n,
     fee: 15n,
     createdAt: { seconds: 1n },
-    memoJson: '{"sku":"rose","colour":"red","purchase_id":"p1","app_id":"a1"}',
+    memoJson: '{"title":"Rose","colour":"red","purchase_id":"p1","app_id":"a1"}',
   });
 
   it("tells the fee to who received, as what it took", () => {
@@ -57,8 +57,7 @@ describe("everything about a movement", () => {
       { label: "entry.amount", coins: 100n, signed: false },
       { label: "entry.fee", coins: -15n, signed: true },
       { label: "entry.when", kind: "time" },
-      { label: "memo.sku", text: "rose" },
-      { label: "colour", text: "red" },
+      { label: "memo.title", text: "Rose" },
       { label: "entry.id", kind: "id", text: "e1" },
     ]);
     const paid = { ...gift, coinsDelta: -100n, earningsDelta: 0n };
@@ -73,6 +72,60 @@ describe("everything about a movement", () => {
         { label: "entry.refundOf", kind: "id", text: "e0" },
       ]),
     );
+  });
+
+  const noted = (memo: object, coinsDelta = 1060n, language = "ja") =>
+    entryFacts(create(wallet.LedgerEntrySchema, { coinsDelta, memoJson: JSON.stringify(memo) }), {
+      ...words,
+      language,
+    })
+      .slice(1, -1)
+      .map((fact) => [
+        fact.label,
+        fact.kind === "coins" ? fact.coins : "text" in fact && fact.text,
+      ]);
+
+  it("says a purchase in the shop's words: the coins of its package, its bonus, how it was paid", () => {
+    const purchase = { sku: "coins_1000", bonus_coins: 60, provider: "development" };
+    expect(noted(purchase)).toEqual([
+      ["memo.package", 1000n],
+      ["memo.bonus", 60n],
+      ["memo.provider", "provider.development"],
+    ]);
+    // Taken back; and without a bonus nothing is said of one.
+    expect(noted({ ...purchase, bonus_coins: 0, provider: "stripe" }, -1000n)).toEqual([
+      ["memo.package", 1000n],
+      ["memo.provider", "Stripe"],
+    ]);
+  });
+
+  it("writes days and numbers in the language shown", () => {
+    expect(noted({ date: "2026-12-29", streak: 1234 })).toEqual([
+      ["memo.streak", "1,234"],
+      ["memo.date", "2026年12月29日"],
+    ]);
+    expect(noted({ day: "2026-12-29" }, 5n, "en")).toEqual([["memo.date", "Dec 29, 2026"]]);
+  });
+
+  it("says what a settlement was made of", () => {
+    const settlement = {
+      content_type: "video",
+      impressions: 12_345,
+      rpm_coins: 30,
+      carry_before: 250,
+      carry_after: 0,
+    };
+    expect(noted(settlement)).toEqual([
+      ["memo.from", "memo.source.video"],
+      ["memo.impressions", "12,345"],
+      ["memo.perThousand", "30"],
+      ["memo.carriedIn", "0.25"],
+      ["memo.carriedOut", "0"],
+    ]);
+  });
+
+  it("leaves out what only the server reads", () => {
+    expect(noted({ mission: "note_3", paid_by: "u1", nested: { a: 1 } })).toEqual([]);
   });
 
   it("leads to what its memo names", () => {

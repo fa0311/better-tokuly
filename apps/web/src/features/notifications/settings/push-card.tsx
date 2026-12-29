@@ -11,10 +11,11 @@ import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { browserFamily } from "#/lib/permissions";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { needsHomeScreenInstall } from "../push";
 import { type PushStatus, usePush } from "../use-push";
-import { formatWhen, useNow } from "../when";
+import { formatWhen } from "../when";
 
 const CHANNEL_NAMES: Record<number, string> = {
   [notify.PushChannelKind.WEB_PUSH]: "Web Push",

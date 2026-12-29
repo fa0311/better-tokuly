@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorReason, identity } from "@tokuly/api";
+import { typedCode } from "@tokuly/core/format";
 import {
   currentPasswordRule,
   TOTP_FIELD_OF_REASON,
@@ -19,9 +20,6 @@ import { type Account, currentAccount } from "#/features/session/account";
 import { useMe } from "#/features/session/store";
 import { useHiddenFromCapture } from "#/platform/capture";
 import { adoptTotp } from "./data";
-
-/** Keeps a code field to what a code can be: digits, optionally spaced. */
-const digitsOnly = (value: string) => value.replace(/[^\d\s]/g, "").slice(0, 7);
 
 /**
  * Turning two-step verification on. On a phone there is nothing to scan: the
@@ -153,7 +151,7 @@ export function TotpSetupScreen() {
               {(field) => (
                 <field.TextField
                   namespace="settings"
-                  input={digitsOnly}
+                  input={typedCode}
                   testID="totp-code"
                   label={t("settings:security.totp.step2")}
                   keyboardType="number-pad"

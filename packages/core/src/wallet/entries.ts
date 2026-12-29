@@ -11,8 +11,10 @@ import ShoppingBag from "lucide/dist/esm/icons/shopping-bag.mjs";
 import ShoppingCart from "lucide/dist/esm/icons/shopping-cart.mjs";
 import Undo2 from "lucide/dist/esm/icons/undo-2.mjs";
 import Wrench from "lucide/dist/esm/icons/wrench.mjs";
+import { formatDate, formatNumber, parseDay } from "../format";
 import type { IconShape } from "../icons";
 import type { Tint } from "../tokens/tints";
+import { providerName } from "./checkout";
 import { parseMemo } from "./format";
 
 /** How a movement of coins looks and what it is called in the history. */
@@ -106,6 +108,8 @@ export const LEDGER_FILTERS = Object.keys(LEDGER_ACCOUNTS) as LedgerFilter[];
 /** How many of the latest movements the front page of the wallet shows. */
 export const RECENT_ENTRIES = 6;
 
+type Words = (key: string) => string;
+
 /** One line of a movement's details, and how it is written. */
 export type EntryFact = { label: string } & (
   | { kind: "coins"; coins: bigint; signed: boolean }
@@ -115,15 +119,55 @@ export type EntryFact = { label: string } & (
   | { kind: "id"; text: string }
 );
 
-/** Memo fields holding an ID are for links (`entryLinks`), not for reading. */
-const isReference = (key: string) => key === "id" || key.endsWith("_id");
+/** What earned it, as `memo.from` names it (`content_type` of a settlement). */
+const SOURCES = ["note", "video", "short", "live"];
+
+/**
+ * What a domain noted about a movement (`memo_json`), in words and in the order it is read. A field that is not
+ * here is not for reading: the IDs are for links (`entryLinks`), and a name of the server's says nothing.
+ */
+function memoFacts(entry: wallet.LedgerEntry, t: Words, language: string): EntryFact[] {
+  const memo = parseMemo(entry.memoJson);
+  const facts: EntryFact[] = [];
+  const say = (key: string, text: string | undefined) => {
+    if (text) facts.push({ label: t(`memo.${key}`), kind: "text", text });
+  };
+  const number = (text: string | undefined, share = 1) =>
+    text && formatNumber(language, Number(text) / share, { decimals: 3 });
+  const coins = (key: string, amount: bigint) => {
+    if (amount > 0n)
+      facts.push({ label: t(`memo.${key}`), kind: "coins", coins: amount, signed: false });
+  };
+  if (memo.sku) {
+    // A package is called by its coins, as in the shop.
+    const bonus = BigInt(memo.bonus_coins ?? 0);
+    coins("package", (entry.coinsDelta < 0n ? -entry.coinsDelta : entry.coinsDelta) - bonus);
+    coins("bonus", bonus);
+  }
+  say("provider", memo.provider && providerName(memo.provider, t));
+  say("streak", number(memo.streak));
+  const day = parseDay(memo.date ?? memo.day ?? "");
+  say("date", day ? formatDate(language, day, "dateWords") : undefined);
+  say("level", number(memo.level));
+  say("hint", number(memo.hint));
+  say("packName", memo.pack_name);
+  say("appName", memo.app_name);
+  say("title", memo.title);
+  if (memo.content_type && SOURCES.includes(memo.content_type))
+    say("from", t(`memo.source.${memo.content_type}`));
+  say("impressions", number(memo.impressions));
+  say("perThousand", number(memo.rpm_coins));
+  // Thousandths of a coin that were not enough for one.
+  say("carriedIn", number(memo.carry_before, 1000));
+  say("carriedOut", number(memo.carry_after, 1000));
+  return facts;
+}
 
 /** Everything about one movement but the person it was with, in the order it is read. */
 export function entryFacts(
   entry: wallet.LedgerEntry,
-  i18n: { t: (key: string) => string; exists: (key: string) => boolean },
+  { t, language }: { t: Words; language: string },
 ): EntryFact[] {
-  const { t } = i18n;
   const facts: EntryFact[] = [];
   const coins = (label: string, amount: bigint, signed = false) =>
     facts.push({ label: t(label), kind: "coins", coins: amount, signed });
@@ -137,13 +181,7 @@ export function entryFacts(
   if (entry.createdAt) facts.push({ label: t("entry.when"), kind: "time", at: entry.createdAt });
   if (entry.refunded)
     facts.push({ label: t("entry.state"), kind: "text", text: t("ledger.refunded") });
-  for (const [key, text] of Object.entries(parseMemo(entry.memoJson)))
-    if (!isReference(key))
-      facts.push({
-        label: i18n.exists(`wallet:memo.${key}`) ? t(`memo.${key}`) : key,
-        kind: "text",
-        text,
-      });
+  facts.push(...memoFacts(entry, t, language));
   facts.push({ label: t("entry.id"), kind: "id", text: entry.id });
   if (entry.refundOfEntryId)
     facts.push({ label: t("entry.refundOf"), kind: "id", text: entry.refundOfEntryId });

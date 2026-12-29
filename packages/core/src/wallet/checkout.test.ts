@@ -15,7 +15,6 @@ import {
   purchaseTimeLeft,
   safeCheckoutUrl,
   shopProvider,
-  typedDigits,
 } from "./checkout";
 import { walletKeys } from "./keys";
 
@@ -150,12 +149,5 @@ describe("the shop", () => {
 
   it("piles more coins on a bigger package", () => {
     expect([100n, 500n, 1_000n, 3_000n, 10_000n].map(coinPile)).toEqual([1, 2, 3, 4, 5]);
-  });
-});
-
-describe("typedDigits", () => {
-  it("keeps the digits of what was typed, full-width ones too", () => {
-    expect(typedDigits("１,２００円")).toBe("1200");
-    expect(typedDigits("abc")).toBe("");
   });
 });

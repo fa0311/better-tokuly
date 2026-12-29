@@ -13,7 +13,7 @@ import { errorMessage } from "#/lib/errors";
 import { compactAge, compactDuration, kmh, pinAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
-import { locationClient, useNow } from "./data";
+import { locationClient, useServerNow } from "./data";
 import { MapPin, MapView, useMap } from "./map-view";
 
 /** Keeps the shared pin in view as it moves. */
@@ -35,7 +35,7 @@ export function ShareScreen({ token }: { token: string }) {
   const signedIn = useSessionStatus() === "signedIn";
   const { t, i18n } = useTranslation("map");
   const queryClient = useQueryClient();
-  const now = useNow(10_000);
+  const now = useServerNow(10_000);
   const queryKey = ["geo", "liveShare", token];
   const share = useQuery({
     queryKey,

@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { school } from "@tokuly/api";
+import { typedDigits } from "@tokuly/core/format";
 import { addDays, refreshSchool } from "@tokuly/core/school";
 import {
   averageRule,
@@ -271,7 +272,7 @@ function ExamSubjectForm({ exam, item }: { exam: school.Exam; item?: school.Exam
             label={t("exams.subjectPeriod")}
             keyboardType="number-pad"
             maxLength={2}
-            input={(text) => text.replace(/\D/g, "")}
+            input={typedDigits}
           />
         )}
       </form.AppField>

@@ -12,6 +12,7 @@ import {
   countdownParts,
   exactCoins,
   giftAttempt,
+  giftCoins,
   giftRefused,
   maskSecret,
   maskUrl,
@@ -19,7 +20,6 @@ import {
   mentionOf,
   mergePoll,
   newIdempotencyKey,
-  parseCoins,
   pollShares,
   pollVisible,
   removeChatMessage,
@@ -66,11 +66,12 @@ describe("gift tiers", () => {
   });
 
   it("reads typed amounts", () => {
-    expect(parseCoins("1,000")).toBe(1000n);
-    expect(parseCoins(" 50 ")).toBe(50n);
-    expect(parseCoins("0")).toBeNull();
-    expect(parseCoins("12.5")).toBeNull();
-    expect(parseCoins("abc")).toBeNull();
+    const range = { minCoins: 10n, maxCoins: 1000n };
+    expect(giftCoins("1,000", range)).toBe(1000n);
+    expect(giftCoins(" 50 ", range)).toBe(50n);
+    expect(giftCoins("５０", range)).toBe(50n);
+    for (const refused of ["", "0", "9", "1001", "12.5", "abc"])
+      expect(giftCoins(refused, range), refused).toBeNull();
   });
 
   it("keeps the key only for a repeat of exactly the same gift", () => {

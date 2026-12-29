@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { wallet } from "@tokuly/api";
+import { typedDigits } from "@tokuly/core/format";
 import {
   formatYen,
   limitAnswered,
@@ -8,7 +9,6 @@ import {
   limitTone,
   mayClearLimit,
   resetDay,
-  typedDigits,
   usedShare,
   walletQueries,
 } from "@tokuly/core/wallet";

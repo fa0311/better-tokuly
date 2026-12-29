@@ -12,12 +12,12 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useFreeBoard } from "../api";
 import { planTimeZone } from "../dates";
 import type { PlanDraft } from "../draft";
-import { useNow } from "../parts";
 import { useAnswerFree } from "./answer";
 import { FreeFriendSheet } from "./friend-sheet";
 

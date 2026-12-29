@@ -15,11 +15,11 @@ import { toast } from "sonner";
 import { MessageComposer, useComposerField } from "#/components/message";
 import { recordEmojiUse, shortcodesIn } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { askToSignUp } from "#/stores/guest-prompt";
 import { useGuest } from "#/stores/session";
 import { chatClient } from "../api";
-import { useNow } from "../parts";
 import { addOwnMessage } from "../room";
 
 export interface ComposerHandle {
@@ -50,7 +50,7 @@ export function ChatComposer({
   /** When the last message went out, for slow mode. */
   const [sentAt, setSentAt] = useState<number | null>(null);
   const inFlight = useRef(false);
-  const now = useNow();
+  const now = useNow(1000);
   const streamId = stream.summary?.id ?? "";
   const viewer = stream.viewer;
   const exempt = Boolean(viewer?.isModerator);

@@ -15,9 +15,10 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { notifyKeys, preferencesClient } from "../api";
-import { formatWhen, useNow } from "../when";
+import { formatWhen } from "../when";
 
 function useMutedUsers() {
   return useInfiniteQuery({

@@ -31,7 +31,7 @@ import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
-import { dropClient, useNow } from "../data";
+import { dropClient, useServerNow } from "../data";
 import { reportFreshFix, useSharingState } from "../own-location";
 import { MapSheet, SheetSection } from "../sheet";
 import { useMapUi } from "../ui-store";
@@ -46,7 +46,7 @@ export function DropSheet({ id }: { id: string }) {
   const { t } = useTranslation("map");
   const nameOf = useNameOf();
   const { stack, back, close } = useMapUi();
-  const now = useNow(60_000);
+  const now = useServerNow(60_000);
   const read = useQuery(dropQuery(dropClient, id));
   const gone = isNotFound(read.error) || read.data === null;
   useEffect(() => {
@@ -217,7 +217,7 @@ function Opened({ drop, content }: { drop: geo.Drop; content: geo.DropContent })
 /** Who opened it: everybody to its author, to an opener those of their friends who did. */
 function Openers({ drop }: { drop: geo.Drop }) {
   const { t } = useTranslation("map");
-  const now = useNow(60_000);
+  const now = useServerNow(60_000);
   const read = useInfiniteQuery(dropOpeningsQuery(dropClient, drop.id));
   const openings = read.data?.pages.flatMap((page) => page.openings) ?? [];
   let list: ReactNode;

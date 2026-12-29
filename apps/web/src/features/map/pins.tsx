@@ -26,7 +26,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { cn } from "#/lib/cn";
 import { compactAge, compactDuration, kmh, pinAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
-import { useNow } from "./data";
+import { useServerNow } from "./data";
 import { type MapGeoJson, MapPin, useMap, useMapLayer } from "./map-view";
 
 export const PLACE_ICONS = {
@@ -160,7 +160,7 @@ export function FriendMarker({
   offset,
   onSelect,
 }: FriendMarkerProps) {
-  const now = useNow(10_000);
+  const now = useServerNow(10_000);
   const caption = usePinCaption(location, now);
   if (!location.position) return null;
   const state = pinState(location, now);

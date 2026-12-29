@@ -20,7 +20,7 @@ import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { useActiveSos, useFriendsById, useNow } from "../data";
+import { useActiveSos, useFriendsById, useServerNow } from "../data";
 import { useMotion } from "../effects";
 import { useHappenings, useShown } from "../happenings-store";
 import { useMap } from "../map-view";
@@ -225,7 +225,7 @@ function LayerSync() {
   const pins = useLocations((state) => state.friends);
   const friends = useFriendsById();
   // Things run out and pins grow old by themselves.
-  const tick = useNow(10_000);
+  const tick = useServerNow(10_000);
   useLayoutEffect(() => {
     useHappenings.setState(({ layer }) => ({
       layer: nextLayer(layer, {

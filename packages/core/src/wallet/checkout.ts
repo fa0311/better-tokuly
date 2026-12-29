@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { toMillis, wallet } from "@tokuly/api";
+import { halfWidth } from "../format/typed";
 import { formatMoney, timeLeft, type WalletLine } from "./format";
 import { walletKeys } from "./keys";
 
@@ -7,12 +8,6 @@ import { walletKeys } from "./keys";
 export function payoutMoney(coins: bigint, minorPer100Coins: bigint): bigint {
   return (coins * minorPer100Coins) / 100n;
 }
-
-const halfWidth = (text: string) =>
-  text.replace(/[０-９]/g, (digit) => String.fromCharCode(digit.charCodeAt(0) - 0xfee0));
-
-/** What a field for a whole number keeps of what was typed: its digits, full-width ones too. */
-export const typedDigits = (text: string): string => halfWidth(text).replace(/\D/g, "");
 
 /**
  * Reads a coin amount typed by a person: digits, optionally full-width (the

@@ -1,5 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import type { wallet } from "@tokuly/api";
+import { typedDigits } from "@tokuly/core/format";
 import {
   formatYen,
   limitPresets,
@@ -7,7 +8,6 @@ import {
   limitTone,
   mayClearLimit,
   resetDay,
-  typedDigits,
   usedShare,
 } from "@tokuly/core/wallet";
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";

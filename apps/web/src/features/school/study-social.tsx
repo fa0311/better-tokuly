@@ -24,10 +24,11 @@ import { Section } from "#/components/ui/row";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { settingsClient, studyClient, toastError } from "./api";
 import { Heatmap } from "./heatmap";
-import { RowsSkeleton, SubjectPill, useNow } from "./parts";
+import { RowsSkeleton, SubjectPill } from "./parts";
 import { isBreak, serverNow } from "./timer";
 
 /** Sends "がんばれ！" to a friend who is studying. */

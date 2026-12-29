@@ -8,6 +8,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { cn } from "#/lib/cn";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useFreeStatus } from "../api";
@@ -15,7 +16,6 @@ import { planTimeZone, todayYmd } from "../dates";
 import { DayLines } from "../days/day-lines";
 import { useAnswerFree } from "../free/answer";
 import { FreeFriendSheet } from "../free/friend-sheet";
-import { useNow } from "../parts";
 
 interface ProfilePlansProps {
   /** `Profile.cards` of the profile on show; cards of other domains are ignored. */

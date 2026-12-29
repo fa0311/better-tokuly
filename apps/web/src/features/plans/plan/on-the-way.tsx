@@ -8,7 +8,7 @@ import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Chip } from "#/components/ui/card";
 import { tripClient } from "#/features/map/clients";
-import { useNow } from "#/features/map/clock";
+import { useServerNow } from "#/features/map/clock";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -23,7 +23,7 @@ export function usePlanTrips(plan: plans.Plan): geo.Trip[] {
 export function OnTheWay({ trip, face }: { trip: geo.Trip; face?: boolean }) {
   const { t } = useTranslation("map");
   const nameOf = useNameOf();
-  const now = useNow(20_000);
+  const now = useServerNow(20_000);
   const myId = useMe()?.user?.id;
   const userId = trip.user?.id ?? "";
   const { key, ...options } = planTripWord(trip, now);

@@ -35,11 +35,11 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { uploadAndProcess } from "#/lib/upload";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { momentClient, useToday } from "./api";
 import { openRig, type Rig, stopRig } from "./camera";
-import { useNow } from "./use-now";
 
 interface Shot {
   blob: Blob;

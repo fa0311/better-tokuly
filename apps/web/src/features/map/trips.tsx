@@ -31,7 +31,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { tripClient, useActiveTrips, useNow, words } from "./data";
+import { tripClient, useActiveTrips, useServerNow, words } from "./data";
 import { fitMapToPoints, RouteLine, useMap } from "./map-view";
 import { DestinationMarker } from "./pins";
 import { SheetSection } from "./sheet";
@@ -212,7 +212,7 @@ export function TripStatus() {
   const { t } = useTranslation("map");
   const { data: trips } = useActiveTrips();
   const myId = useMe()?.user?.id;
-  const now = useNow(20_000);
+  const now = useServerNow(20_000);
   const eta = useEta();
   const open = useMapUi((state) => state.open);
   return tripsOf(trips, myId).concerning.map((trip) => {
@@ -243,7 +243,7 @@ export function TripsPart() {
   const read = useActiveTrips();
   const trips = read.data;
   const myId = useMe()?.user?.id;
-  const now = useNow(20_000);
+  const now = useServerNow(20_000);
   const eta = useEta();
   const [starting, setStarting] = useState(false);
   const [ending, setEnding] = useState<geo.Trip | null>(null);

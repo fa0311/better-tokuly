@@ -21,11 +21,12 @@ import { openDirectChat } from "#/features/chat";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { timetableClient, useTerms } from "./api";
 import { DayView } from "./day-view";
 import { TimetableGrid } from "./grid";
-import { RowsSkeleton, SchoolPage, SubjectPill, useNow } from "./parts";
+import { RowsSkeleton, SchoolPage, SubjectPill } from "./parts";
 import { CopyDialog } from "./term-dialogs";
 
 export type FriendsTab = "timetables" | "free";

@@ -27,7 +27,7 @@ import { compactAge } from "#/lib/format";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useFlyToUser } from "./camera";
-import { safetyClient, useActiveSos, useNow, usePlaceAlerts, words } from "./data";
+import { safetyClient, useActiveSos, usePlaceAlerts, useServerNow, words } from "./data";
 import { MapSheet, SheetSection } from "./sheet";
 import { startSosCountdown } from "./sos-countdown";
 import { STATUS_CARD } from "./status-chip";
@@ -229,7 +229,7 @@ export function SosStatus() {
   const resolve = useResolveSos();
   const flyToUser = useFlyToUser();
   const open = useMapUi((state) => state.open);
-  const now = useNow(30_000);
+  const now = useServerNow(30_000);
   if (!data) return null;
   return (
     <>

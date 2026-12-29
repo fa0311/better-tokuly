@@ -5,11 +5,12 @@ import { Link } from "@tanstack/react-router";
 import { live } from "@tokuly/api";
 import {
   exactCoins,
+  GIFT_RANGE,
   type GiftAttempt,
   giftAttempt,
+  giftCoins,
   giftRefused,
   newIdempotencyKey,
-  parseCoins,
   repeatsGift,
   sameGift,
   tierFor,
@@ -99,18 +100,12 @@ export function GiftDialog({
   }, [open, userId, streamId, form]);
 
   const tiers = tiersQuery.data?.tiers ?? [];
-  const minCoins = tiersQuery.data?.minCoins ?? 10n;
-  const maxCoins = tiersQuery.data?.maxCoins ?? 100_000n;
-  /** The coins a text says, when they can be sent. */
-  const amountOf = (text: string) => {
-    const coins = parseCoins(text);
-    return coins !== null && coins >= minCoins && coins <= maxCoins ? coins : null;
-  };
+  const range = tiersQuery.data ?? GIFT_RANGE;
   const amountRange = t("gift.amountRange", {
-    min: exactCoins(minCoins, i18n.language),
-    max: exactCoins(maxCoins, i18n.language),
+    min: exactCoins(range.minCoins, i18n.language),
+    max: exactCoins(range.maxCoins, i18n.language),
   });
-  const coins = amountOf(amountText);
+  const coins = giftCoins(amountText, range);
   const inRange = coins !== null;
   const tier = inRange ? tierFor(tiers, coins) : undefined;
   const maxLength = tier?.maxMessageLength ?? 0;
@@ -273,7 +268,8 @@ export function GiftDialog({
               <form.AppField
                 name="amount"
                 validators={{
-                  onChange: ({ value }) => (amountOf(value) === null ? amountRange : undefined),
+                  onChange: ({ value }) =>
+                    giftCoins(value, range) === null ? amountRange : undefined,
                 }}
               >
                 {(field) => (

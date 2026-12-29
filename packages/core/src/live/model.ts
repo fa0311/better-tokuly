@@ -2,6 +2,7 @@ import { Code, errorReason, isApiError, live, toMillis } from "@tokuly/api";
 import * as v from "valibot";
 import { formatNumber } from "../format";
 import type { Newest } from "../identity/held";
+import { parseCoins } from "../wallet/checkout";
 import { formatCoins } from "../wallet/format.js";
 
 /**
@@ -44,12 +45,13 @@ export function tierByLevel(tiers: live.GiftTier[], level: number): live.GiftTie
   return tiers.find((tier) => tier.level === level);
 }
 
-/** Reads what someone typed as a coin amount; `null` when it is not a whole positive number. */
-export function parseCoins(text: string): bigint | null {
-  const digits = text.replace(/[,\s，]/g, "");
-  if (!/^\d{1,9}$/.test(digits)) return null;
-  const amount = BigInt(digits);
-  return amount > 0n ? amount : null;
+/** What a gift may be until the server has said it. */
+export const GIFT_RANGE = { minCoins: 10n, maxCoins: 100_000n };
+
+/** The coins a gift gives by what was typed; `null` when that is no amount, or not one the server takes. */
+export function giftCoins(text: string, { minCoins, maxCoins }: typeof GIFT_RANGE): bigint | null {
+  const coins = parseCoins(text);
+  return coins !== undefined && coins >= minCoins && coins <= maxCoins ? coins : null;
 }
 
 /** A live gift amount; BigInt balances stay exact while numbers retain locale formatting. */

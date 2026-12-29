@@ -24,7 +24,7 @@ import { accountToday, useAccountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { useNow } from "../clock";
+import { useServerNow } from "../clock";
 import { useFriendsById } from "../data";
 import { DayPlayer, PlayerButton } from "../day-player";
 import { useMotion } from "../effects";
@@ -207,7 +207,7 @@ function ReplayBar({
   const { t, i18n } = useTranslation("map");
   const map = useMap();
   // By the clock the day is cut with (`openedAt`): one that has not begun there cannot be played.
-  const today = accountToday(useNow(MINUTE));
+  const today = accountToday(useServerNow(MINUTE));
   const state = useReplay();
   const note = replayNote({ state, day: listed, failed, own });
   const day = formatDate(i18n.language, span.from, "dayWeekday", zone);

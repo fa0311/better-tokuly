@@ -1,5 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { type common, media } from "@tokuly/api";
+import { typedDigits } from "@tokuly/core/format";
 import {
   addDays,
   CURRENCIES,
@@ -415,7 +416,7 @@ export const PlanFields = withForm({
                   placeholder={t("plans:plan.form.capacityPlaceholder")}
                   keyboardType="number-pad"
                   maxLength={String(CAPACITY_MAX).length}
-                  input={(typed) => typed.replace(/\D/g, "")}
+                  input={typedDigits}
                 />
               )}
             </form.AppField>

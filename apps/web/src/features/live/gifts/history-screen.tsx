@@ -61,8 +61,12 @@ function GiftRow({
           ) : (
             title
           )}
-          {gift.createdAt && ` · ${formatMoment(toMillis(gift.createdAt), i18n.language)}`}
         </p>
+        {gift.createdAt && (
+          <p className="text-xs font-bold text-ink-faint" data-testid="gift-time">
+            {formatMoment(toMillis(gift.createdAt), i18n.language)}
+          </p>
+        )}
       </UserByline>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <span

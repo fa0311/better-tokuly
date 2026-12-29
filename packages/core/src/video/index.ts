@@ -50,6 +50,7 @@ export {
   parseTimeParam,
   videoIdFromInput,
 } from "./format";
+export { HISTORY_PAUSED } from "./history";
 export { VIDEO_REREAD_KEYS, videoKeys } from "./keys";
 export { CATEGORIES, categoryKey } from "./labels";
 export {
