@@ -312,6 +312,19 @@ export function VideoModal({
   );
 }
 
+/**
+ * Where a film stands full screen: clear of the navigation bar, under which the player's own controls would lie.
+ * What waits in its place stands in the same `room`, so the picture does not move as the film starts.
+ */
+export function useFilmRoom() {
+  const { bottom, left, right } = useScreenInsets();
+  const { height } = useWindowDimensions();
+  return {
+    style: { paddingBottom: bottom, paddingLeft: left, paddingRight: right },
+    room: { width: useLayout().width - left - right, height: height - bottom },
+  };
+}
+
 /** A video (or a recording) playing full screen with the native controls. */
 export function PlayerModal({
   source,
@@ -339,9 +352,10 @@ export function PlayerModal({
     created.play();
   });
   useRenditionLimit(player, video);
+  const { style } = useFilmRoom();
   return (
     <FullScreenModal visible animation="fade" onClose={onClose}>
-      <View className="flex-1 bg-black">
+      <View testID="film" className="flex-1 bg-black" style={style}>
         <SystemBars on="dark" />
         <VideoView player={player} style={{ flex: 1 }} nativeControls contentFit="contain" />
         <ViewerControls shown={shown} said={said} note={note} onClose={onClose} />

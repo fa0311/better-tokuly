@@ -49,6 +49,14 @@ const PHOTO: MediaItem = {
   width: 300,
   height: 400,
 };
+const VIDEO: MediaItem = {
+  kind: "video",
+  file: part("film", "video/mp4"),
+  preview: part("small", "image/jpeg"),
+  width: 300,
+  height: 400,
+  duration: 3,
+};
 const VOICE: MediaItem = { kind: "audio", file: part("voice", "audio/mp4"), duration: 3 };
 const PLAN: MediaItem = { kind: "file", file: part("plan", "text/plain", "plan.txt") };
 
@@ -85,7 +93,7 @@ async function show(item: MediaItem) {
     <SafeAreaProvider
       initialMetrics={{
         frame: { x: 0, y: 0, width: 390, height: 844 },
-        insets: { top: 0, left: 0, right: 0, bottom: 0 },
+        insets: { top: 0, left: 0, right: 0, bottom: 48 },
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
@@ -105,7 +113,10 @@ async function show(item: MediaItem) {
                 fileName: item.file.filename,
                 sizeBytes: BigInt(item.file.size),
                 image: item.kind === "image" ? { width: 300, height: 400 } : undefined,
-                video: item.kind === "audio" ? { durationSeconds: 3 } : undefined,
+                video:
+                  item.kind === "audio" || item.kind === "video"
+                    ? { durationSeconds: 3, width: 300, height: 400 }
+                    : undefined,
               },
             ],
           })}
@@ -152,6 +163,16 @@ test("a photo has its room from the start and keeps it, shown or not", async () 
   expect(retryFile).toHaveBeenCalledTimes(1);
   await view.unmount();
   expect(hideFile).toHaveBeenCalledWith(ref("small"));
+});
+
+test("a video stands clear of the navigation bar, where its preview waited", async () => {
+  await show(VIDEO);
+  await fireEvent.press(screen.getByTestId("message-video"));
+  const clear = { paddingBottom: 48 };
+  expect(screen.getByTestId("film-waits")).toHaveStyle(clear);
+  await now("film", { state: "shown", address: "file:///cache/film.mp4" });
+  expect(screen.queryByTestId("film-waits")).toBeNull();
+  expect(screen.getByTestId("film")).toHaveStyle(clear);
 });
 
 test("a voice message is opened by the tap that plays it", async () => {

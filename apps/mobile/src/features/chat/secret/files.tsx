@@ -11,16 +11,15 @@ import {
 import * as Sharing from "expo-sharing";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { fitContainer } from "react-native-zoom-toolkit";
 import { FullScreenModal } from "#/components/full-screen-modal";
 import { SystemBars } from "#/components/system-bars";
 import { toast } from "#/components/toast";
 import { keepFailure } from "#/features/media/keep";
 import { type MediaSaid, ViewerControls } from "#/features/media/viewer-actions";
-import { PhotoViewer, VideoModal, ViewerPhoto } from "#/features/notes/media";
+import { PhotoViewer, useFilmRoom, VideoModal, ViewerPhoto } from "#/features/notes/media";
 import { currentAccount } from "#/features/session/account";
-import { useLayout } from "#/lib/layout";
 import { FileRow, type TileProps, VisualTile, VoicePlayer } from "../attachment-parts";
 import { secretTalks, useSecret } from "./talk";
 
@@ -189,8 +188,7 @@ function SecretVideo({
   const item = useSecret((state) => itemOf(state, sealed, attachment.assetId));
   const poster = useSecretFile(sealed, item?.preview?.url);
   const file = useSecretFile(sealed, attachment.assetId);
-  const { height } = useWindowDimensions();
-  const window = { width: useLayout().width, height };
+  const { style, room } = useFilmRoom();
   const { video } = attachment;
   if (file.address && video)
     return (
@@ -204,9 +202,13 @@ function SecretVideo({
   const ratio = video?.width && video.height ? video.width / video.height : 16 / 9;
   return (
     <FullScreenModal visible animation="fade" onClose={onClose}>
-      <View className="flex-1 items-center justify-center bg-black">
+      <View
+        testID="film-waits"
+        className="flex-1 items-center justify-center bg-black"
+        style={style}
+      >
         <SystemBars on="dark" />
-        <View style={fitContainer(ratio, window)}>
+        <View style={fitContainer(ratio, room)}>
           {poster.address !== "" && (
             <ViewerPhoto
               attachment={create(media.AttachmentSchema, {
