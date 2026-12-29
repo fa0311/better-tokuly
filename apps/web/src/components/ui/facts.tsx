@@ -19,25 +19,34 @@ export function Facts({
   );
 }
 
-/** A label and its value, a line of `Facts`. `stack`: the value under it, for one that is long. */
+/**
+ * A label and its value, a line of `Facts`. `stack`: the value under it, for one that is long. `held`: a
+ * value of one line that is still being read, whose line is as tall before as after.
+ */
 export function Fact({
   label,
   icon,
   children,
   stack,
+  held,
   className,
+  "data-testid": testId,
 }: {
   label: ReactNode;
   icon?: ReactNode;
   children: ReactNode;
   stack?: boolean;
+  held?: boolean;
   className?: string;
+  /** Of the value. */
+  "data-testid"?: string;
 }) {
   return (
     <div
       className={cn(
         "py-2",
-        stack ? "flex flex-col gap-0.5" : "flex items-baseline justify-between gap-4",
+        stack ? "flex flex-col gap-0.5" : "flex justify-between gap-4",
+        !stack && (held ? "items-center" : "items-baseline"),
         className,
       )}
     >
@@ -45,7 +54,14 @@ export function Fact({
         {icon}
         {label}
       </dt>
-      <dd className={cn("min-w-0 font-bold break-words", !stack && "text-end *:justify-end")}>
+      <dd
+        data-testid={testId}
+        className={cn(
+          "min-w-0 font-bold break-words",
+          !stack && "text-end *:justify-end",
+          held && "flex h-6.5 items-center",
+        )}
+      >
         {children}
       </dd>
     </div>

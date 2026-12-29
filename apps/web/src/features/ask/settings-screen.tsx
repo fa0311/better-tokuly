@@ -18,6 +18,7 @@ import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { compactAge } from "#/lib/format";
@@ -311,21 +312,20 @@ function SenderBlocks() {
       ) : (
         <ul className="flex flex-col gap-1 rounded-card bg-surface p-2" data-testid="sender-blocks">
           {blocks.map((block) => (
-            <li key={block.id} className="flex items-center gap-3 rounded-2xl px-3 py-2">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold">{block.preview}</span>
-                <span className="block text-xs font-bold text-ink-faint">
-                  {SOURCES[block.source] ?? ""} ・ {compactAge(toMillis(block.createdAt))}
-                </span>
-              </span>
-              <Button
-                size="sm"
-                variant="secondary"
-                loading={unblock.isPending && unblock.variables === block.id}
-                onClick={() => unblock.mutate(block.id)}
+            <li key={block.id}>
+              <Row
+                title={block.preview}
+                note={`${SOURCES[block.source] ?? ""} ・ ${compactAge(toMillis(block.createdAt))}`}
               >
-                {t("settings.unblock")}
-              </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={unblock.isPending && unblock.variables === block.id}
+                  onClick={() => unblock.mutate(block.id)}
+                >
+                  {t("settings.unblock")}
+                </Button>
+              </Row>
             </li>
           ))}
           <LoadMore query={query} />

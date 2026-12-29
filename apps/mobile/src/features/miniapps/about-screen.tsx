@@ -8,6 +8,7 @@ import { Flag, Send, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip, Panel } from "#/components/card";
 import { ConfirmDialog } from "#/components/confirm";
@@ -73,9 +74,7 @@ function About({
       <View className="flex-row items-center gap-4">
         <AppIcon icon={miniApp.icon} name={name} size={80} />
         <View className="min-w-0 flex-1">
-          <Text accessibilityRole="header" className="text-2xl font-black text-ink">
-            {name}
-          </Text>
+          <Heading level={1}>{name}</Heading>
           {miniApp.adultsOnly && <AdultsOnly />}
           {miniApp.description ? (
             <Text className="text-sm leading-5 text-ink-soft">{miniApp.description}</Text>
@@ -110,9 +109,7 @@ function About({
         </View>
       </View>
       <Panel className="gap-3 p-4">
-        <Text accessibilityRole="header" className="font-black text-ink">
-          {t("about.grants")}
-        </Text>
+        <Heading level={3}>{t("about.grants")}</Heading>
         <Text className="text-sm leading-5 text-ink-soft">
           {miniApp.scopes.length === 0 ? t("about.noGrants") : t("about.grantsLead")}
         </Text>
@@ -134,9 +131,7 @@ function About({
         })}
       </Panel>
       <Panel className="gap-3 p-4">
-        <Text accessibilityRole="header" className="font-black text-ink">
-          {t("about.developer")}
-        </Text>
+        <Heading level={3}>{t("about.developer")}</Heading>
         <UserRow user={miniApp.developer} />
         <Text className="text-sm text-ink-soft">
           {t("about.site")}: {shownAddress(miniApp.origin)}

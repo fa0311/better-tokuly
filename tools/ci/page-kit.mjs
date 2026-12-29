@@ -41,19 +41,13 @@ const WAITING = [
   "features/chat/",
   "features/community/",
   "features/creator-studio/",
-  "features/deck/",
   "features/emoji/",
-  "features/friends/",
   "features/history/",
   "features/invites/",
   "features/live/",
-  "features/miniapps/",
-  "features/notifications/",
   "features/plans/",
-  "features/profile/",
   "features/quest/",
   "features/spaces/",
-  "features/stamps/",
 ];
 /** The kit itself. */
 const KIT = /src\/components\/(ui\/)?(row|block|facts|notice|progress-bar|shelf)\.tsx$/;

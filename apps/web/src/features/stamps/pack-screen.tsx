@@ -14,6 +14,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { CoinIcon } from "#/components/ui/coins";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { CommentThread } from "#/features/comments";
@@ -132,18 +133,10 @@ export function PackScreen({ packId }: { packId: string }) {
               ))}
             </p>
           )}
-          <dl className="grid grid-cols-2 gap-2 border-t-2 border-line pt-3 text-center">
-            <div>
-              <dd className="text-lg font-black tabular-nums">
-                {formatCount(summary.installCount)}
-              </dd>
-              <dt className="text-xs font-bold text-ink-faint">{t("pack.installs")}</dt>
-            </div>
-            <div>
-              <dd className="text-lg font-black tabular-nums">{formatCount(summary.sendCount)}</dd>
-              <dt className="text-xs font-bold text-ink-faint">{t("pack.sends")}</dt>
-            </div>
-          </dl>
+          <StatTiles>
+            <StatTile label={t("pack.installs")} value={formatCount(summary.installCount)} />
+            <StatTile label={t("pack.sends")} value={formatCount(summary.sendCount)} />
+          </StatTiles>
           {published && (
             <p className="text-center text-xs text-ink-faint">
               {t("pack.publishedOn", { date: formatDate(i18n.language, published, "dateNumeric") })}

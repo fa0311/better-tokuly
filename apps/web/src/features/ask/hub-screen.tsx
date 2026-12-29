@@ -5,6 +5,7 @@ import { askKeys } from "@tokuly/core/ask";
 import { Flame, Inbox, MessagesSquare, Send, Settings, Share2, Sparkles, Vote } from "lucide-react";
 import { type ComponentType, useState } from "react";
 import { CountBadge } from "#/components/ui/badge";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -61,7 +62,9 @@ export function HubScreen() {
       <div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <section className="sticker rounded-card bg-surface p-4" data-testid="my-box">
           <div className="flex items-center gap-2 px-1">
-            <h2 className="min-w-0 flex-1 truncate font-black">{t("hub.myBox")}</h2>
+            <Heading level={3} oneLine className="flex-1">
+              {t("hub.myBox")}
+            </Heading>
             {settings.data && (
               <span
                 className={cn(

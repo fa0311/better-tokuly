@@ -10,10 +10,12 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts } from "#/components/ui/facts";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -148,31 +150,26 @@ function ReviewCard({ review, list }: { review: dev.MiniAppReview; list: ReviewL
         </div>
         {before && <Chip>{t("review.update")}</Chip>}
       </div>
-      <dl className="grid gap-3 text-sm">
-        <div>
-          <dt className="text-xs font-bold text-ink-faint">{t("review.launchUrl")}</dt>
-          <dd className="font-mono text-xs break-all">{shownAddress(manifest.launchUrl)}</dd>
+      <Facts className="text-sm">
+        <Fact stack label={t("review.launchUrl")}>
+          <span className="block font-mono text-xs break-all">
+            {shownAddress(manifest.launchUrl)}
+          </span>
           {before && before.launchUrl !== manifest.launchUrl && (
-            <dd className="font-mono text-xs break-all text-ink-faint line-through">
+            <span className="block font-mono text-xs break-all text-ink-faint line-through">
               {shownAddress(before.launchUrl)}
-            </dd>
+            </span>
           )}
-        </div>
+        </Fact>
         {manifest.description && (
-          <div>
-            <dt className="text-xs font-bold text-ink-faint">{t("review.description")}</dt>
-            <dd className="text-ink-soft">
-              <EmojiText text={manifest.description} />
-            </dd>
-          </div>
+          <Fact stack label={t("review.description")}>
+            <EmojiText text={manifest.description} />
+          </Fact>
         )}
-        <div>
-          <dt className="mb-1 text-xs font-bold text-ink-faint">{t("review.scopes")}</dt>
-          <dd>
-            <Permissions scopes={manifest.scopes} before={before?.scopes} />
-          </dd>
-        </div>
-      </dl>
+        <Fact stack label={t("review.scopes")}>
+          <Permissions scopes={manifest.scopes} before={before?.scopes} />
+        </Fact>
+      </Facts>
       {list !== "taken-down" && <AdultsOnlyRow review={review} manifest={manifest} own={own} />}
       {review.decisions.length > 0 && <Decisions decisions={review.decisions} />}
       {own ? (
@@ -254,7 +251,9 @@ function Decisions({ decisions }: { decisions: dev.MiniAppDecision[] }) {
   const { t } = useTranslation(NS);
   return (
     <section className="text-sm">
-      <h3 className="mb-1 text-xs font-bold text-ink-faint">{t("review.decisions")}</h3>
+      <Heading level={4} className="mb-1">
+        {t("review.decisions")}
+      </Heading>
       <ul className="flex flex-col gap-1.5" data-testid="review-decisions">
         {decisions.map((decision) => (
           <li key={`${decision.decidedAt?.seconds}:${decision.decidedAt?.nanos}`}>

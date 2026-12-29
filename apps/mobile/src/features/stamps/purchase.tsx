@@ -6,8 +6,9 @@ import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { ConfirmDialog } from "#/components/confirm";
+import { Fact, Facts } from "#/components/facts";
 import { NotRead } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -89,22 +90,22 @@ export function PurchaseSheet({
         } else void buy();
       }}
     >
-      <View className="gap-2.5 rounded-2xl bg-surface-2 p-4">
-        <Line label={t("purchase.price")} value={coinText(price)} testID="purchase-price" />
-        {!failed && (
-          <>
-            <Line
-              label={t("purchase.balance")}
-              value={coins === undefined ? "…" : coinText(coins)}
-              testID="purchase-balance"
-            />
-            <Line
-              label={t("purchase.after")}
-              value={coins === undefined ? "…" : short > 0n ? "－" : coinText(coins - price)}
-              testID="purchase-after"
-            />
-          </>
-        )}
+      <View className="rounded-2xl bg-surface-2 px-4 py-2">
+        <Facts>
+          <Fact label={t("purchase.price")} testID="purchase-price">
+            {coinText(price)}
+          </Fact>
+          {!failed && (
+            <>
+              <Fact label={t("purchase.balance")} testID="purchase-balance">
+                {coins === undefined ? "…" : coinText(coins)}
+              </Fact>
+              <Fact label={t("purchase.after")} testID="purchase-after">
+                {coins === undefined ? "…" : short > 0n ? "－" : coinText(coins - price)}
+              </Fact>
+            </>
+          )}
+        </Facts>
       </View>
       {failed && <NotRead compact query={balance} />}
       <FormError testID="purchase-wrong">
@@ -115,16 +116,5 @@ export function PurchaseSheet({
             : undefined}
       </FormError>
     </ConfirmDialog>
-  );
-}
-
-function Line({ label, value, testID }: { label: string; value: string; testID: string }) {
-  return (
-    <View className="flex-row items-center justify-between">
-      <Text className="font-bold text-ink-soft">{label}</Text>
-      <Text testID={testID} className="font-bold text-ink">
-        {value}
-      </Text>
-    </View>
   );
 }

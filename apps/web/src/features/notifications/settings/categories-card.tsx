@@ -1,5 +1,6 @@
 import type { notify } from "@tokuly/api";
 import { BellRing, Inbox, Lock } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { Card } from "#/components/ui/card";
 import { useTranslation } from "#/lib/use-translation";
 import { CategoryIcon } from "../category";
@@ -14,7 +15,7 @@ export function CategoriesCard({ preferences }: { preferences: notify.Preference
   return (
     <Card className="px-3 sm:px-5">
       <div className="px-2 sm:px-0">
-        <h2 className="text-lg font-black leading-snug">{t("categories.title")}</h2>
+        <Heading>{t("categories.title")}</Heading>
         <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("categories.lead")}</p>
       </div>
 

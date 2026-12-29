@@ -1,8 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { type ask, toMillis } from "@tokuly/api";
-import { ChevronRight } from "lucide-react";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -42,20 +41,21 @@ export function PromptCard({
 }) {
   const { t } = useTranslation("ask");
   return (
-    <Link
-      to="/ask/prompts/$promptId"
-      params={{ promptId: prompt.id }}
-      className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-4"
+    <Row
+      card
+      link={{ to: "/ask/prompts/$promptId", params: { promptId: prompt.id } }}
       data-testid="prompt-card"
-    >
-      <span
-        aria-hidden
-        className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-2xl"
-      >
-        {prompt.emoji || "💭"}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block leading-snug font-black break-words">{prompt.text}</span>
+      leading={
+        <span
+          aria-hidden
+          className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-2xl"
+        >
+          {prompt.emoji || "💭"}
+        </span>
+      }
+      title={prompt.text}
+      whole
+      below={
         <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-soft">
           {!mine && prompt.owner && (
             <span className="inline-flex min-w-0 items-center gap-1">
@@ -90,8 +90,7 @@ export function PromptCard({
             )
           )}
         </span>
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-    </Link>
+      }
+    />
   );
 }

@@ -266,15 +266,10 @@ function TimeZone({ accountZone }: { accountZone: string }) {
   });
   const differs = Boolean(deviceZone) && deviceZone !== accountZone;
   return (
-    <View className="flex-row items-center gap-3 px-4 py-3">
-      <View className="flex-1">
-        <Text className="text-sm font-bold text-ink">{t("quiet.zone", { zone: accountZone })}</Text>
-        {differs && (
-          <Text className="text-xs text-ink-soft">
-            {t("quiet.zoneDiffers", { zone: deviceZone })}
-          </Text>
-        )}
-      </View>
+    <Row
+      title={t("quiet.zone", { zone: accountZone })}
+      note={differs && t("quiet.zoneDiffers", { zone: deviceZone })}
+    >
       {differs && (
         <Button
           size="sm"
@@ -285,7 +280,7 @@ function TimeZone({ accountZone }: { accountZone: string }) {
           {t("quiet.zoneAdopt")}
         </Button>
       )}
-    </View>
+    </Row>
   );
 }
 
@@ -306,17 +301,16 @@ function CategoriesSection({ preferences }: { preferences: notify.Preferences })
         </Text>
       </View>
       {preferences.categories.map((category) => (
-        <View
+        <Row
           key={category.category}
-          className="flex-row items-center gap-2 border-b border-line px-4 py-3"
-        >
-          <View className="flex-1">
-            <Text className="font-bold text-ink">{category.label}</Text>
-            <Text className="text-xs text-ink-soft">{category.description}</Text>
-            {category.inboxLocked && (
+          title={category.label}
+          note={category.description}
+          below={
+            category.inboxLocked && (
               <Text className="text-xs font-bold text-ink-faint">{t("categories.locked")}</Text>
-            )}
-          </View>
+            )
+          }
+        >
           <View className="w-14 items-center">
             <Switch
               testID={`category-${category.category}-inbox`}
@@ -338,7 +332,7 @@ function CategoriesSection({ preferences }: { preferences: notify.Preferences })
               onValueChange={(push) => void actions.setCategory(category.category, { push })}
             />
           </View>
-        </View>
+        </Row>
       ))}
     </Section>
   );

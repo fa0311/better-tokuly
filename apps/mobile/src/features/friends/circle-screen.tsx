@@ -14,11 +14,10 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, LoadFailed, NotRead, notRead, Page, Spinner } from "#/components/page";
+import { EmptyState, LoadFailed, NotRead, notRead, Page, Row, Spinner } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -135,16 +134,16 @@ export function CircleScreen({ circleId }: { circleId: string }) {
         <Spinner />
       ) : (
         <>
-          <Card className="flex-row items-center gap-3 p-4">
-            <CircleBadge circle={current} large />
-            <View className="min-w-0 flex-1">
-              <Text numberOfLines={1} className="text-lg font-black text-ink">
-                {circleName(current)}
-              </Text>
+          <Row
+            card
+            leading={<CircleBadge circle={current} large />}
+            title={circleName(current)}
+            note={
               <Text testID="circle-member-count" className="text-sm text-ink-soft">
                 {t("members", { count: current.memberCount })}
               </Text>
-            </View>
+            }
+          >
             <Button
               testID="circle-add"
               size="sm"
@@ -153,7 +152,7 @@ export function CircleScreen({ circleId }: { circleId: string }) {
             >
               {t("add")}
             </Button>
-          </Card>
+          </Row>
           <View className="flex-row items-center gap-2 px-1">
             <BellOff size={16} color={colors["ink-soft"]} />
             <Text className="flex-1 text-sm font-bold text-ink-soft">{t("silent")}</Text>

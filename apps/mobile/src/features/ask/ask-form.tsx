@@ -8,6 +8,7 @@ import { Send } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useNameOf } from "#/components/identity";
@@ -56,7 +57,7 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
     return (
       <View testID="ask-sent" className="items-center gap-2 py-4">
         <Text className="text-5xl leading-[60px]">💌</Text>
-        <Text className="text-lg font-black text-ink">{t("askForm.sent")}</Text>
+        <Heading centered>{t("askForm.sent")}</Heading>
         <Text className="text-center text-sm text-ink-soft">{t("askForm.sentBody")}</Text>
         <View className="mt-2 flex-row flex-wrap justify-center gap-2">
           <Button testID="ask-another" variant="secondary" size="sm" onPress={() => setSent(false)}>

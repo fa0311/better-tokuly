@@ -9,6 +9,7 @@ import {
 } from "@tokuly/core/miniapps";
 import { rereadCoins } from "@tokuly/core/wallet";
 import { useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
@@ -109,7 +110,7 @@ function Request({ id }: { id: string }) {
       frame={({ title, lead, body, buttons }) => (
         <div className="flex flex-col gap-4">
           <div>
-            <h2 className="text-lg font-black">{title}</h2>
+            <Heading>{title}</Heading>
             <p className="text-sm text-ink-soft">{lead}</p>
           </div>
           {body}

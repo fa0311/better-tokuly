@@ -6,7 +6,6 @@ export default {
     unread: "未読",
     grouped: "ほか{{count}}件",
     urgent: "緊急",
-    menu: "メニュー",
     markRead: "既読にする",
     delete: "削除",
   },

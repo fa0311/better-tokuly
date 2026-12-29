@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
+import { StatTile, StatTiles } from "#/components/facts";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
 import { useNow } from "#/lib/clock";
@@ -132,48 +133,25 @@ function LevelCard() {
           })}
         </Text>
       </View>
-      <View className="flex-row border-t-2 border-ink">
-        <Stat label={t("home.today")} value={t("xp.amount", { xp: progress.xpToday })} />
-        <Stat
-          divided
-          label={t("home.badges")}
-          value={formatNumber(i18n.language, progress.badgeCount)}
-        />
-        <Stat
-          divided
-          label={t("home.activeDays")}
-          value={t("home.days", { count: progress.activeDays })}
-        />
-        <Stat
-          divided
-          testID="quest-coins"
-          label={t("mobile:quest.coins")}
-          value={coins.data === undefined ? "…" : `🪙 ${formatCoins(coins.data)}`}
-        />
+      <View className="border-t-2 border-ink p-4">
+        <StatTiles>
+          <StatTile label={t("home.today")} value={t("xp.amount", { xp: progress.xpToday })} />
+          <StatTile
+            label={t("home.badges")}
+            value={formatNumber(i18n.language, progress.badgeCount)}
+          />
+          <StatTile
+            label={t("home.activeDays")}
+            value={t("home.days", { count: progress.activeDays })}
+          />
+          <StatTile
+            testID="quest-coins"
+            label={t("mobile:quest.coins")}
+            value={coins.data === undefined ? "…" : `🪙 ${formatCoins(coins.data)}`}
+          />
+        </StatTiles>
       </View>
     </Card>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  divided,
-  testID,
-}: {
-  label: string;
-  value: string;
-  /** A line on its left, between it and the one before. */
-  divided?: boolean;
-  testID?: string;
-}) {
-  return (
-    <View className={`flex-1 items-center px-2 py-3 ${divided ? "border-l-2 border-line" : ""}`}>
-      <Text testID={testID} className="text-lg font-black text-ink">
-        {value}
-      </Text>
-      <Text className="text-xs font-bold text-ink-faint">{label}</Text>
-    </View>
   );
 }
 

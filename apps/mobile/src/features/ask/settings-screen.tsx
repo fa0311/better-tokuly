@@ -25,7 +25,7 @@ import { Button } from "#/components/button";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, notRead, Page, Section } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { boxAs, stillActive, useSenderBlocks, useSettings } from "./data";
@@ -341,18 +341,11 @@ function SenderBlocks() {
       ) : (
         <View testID="ask-sender-blocks">
           {blocks.map((block) => (
-            <View
+            <Row
               key={block.id}
-              className="min-h-14 flex-row items-center gap-3 border-b border-line px-4 py-2"
+              title={block.preview}
+              note={`${SOURCES[block.source] ?? ""} ・ ${compactAge(i18n, toMillis(block.createdAt))}`}
             >
-              <View className="min-w-0 flex-1">
-                <Text numberOfLines={1} className="font-bold text-ink">
-                  {block.preview}
-                </Text>
-                <Text className="text-xs font-bold text-ink-faint">
-                  {`${SOURCES[block.source] ?? ""} ・ ${compactAge(i18n, toMillis(block.createdAt))}`}
-                </Text>
-              </View>
               <Button
                 testID={`ask-unblock-${block.id}`}
                 size="sm"
@@ -362,7 +355,7 @@ function SenderBlocks() {
               >
                 {t("settings.unblock")}
               </Button>
-            </View>
+            </Row>
           ))}
           <LoadMore query={query} button />
         </View>

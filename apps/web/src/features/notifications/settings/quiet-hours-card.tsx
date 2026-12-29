@@ -5,6 +5,7 @@ import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { Globe, Moon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { TextField } from "#/components/ui/field";
@@ -75,12 +76,14 @@ export function QuietHoursCard({ preferences }: { preferences: notify.Preference
         >
           <Moon className="size-6" />
         </span>
-        <h2 className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-lg font-black leading-snug">
-          {t("quiet.title")}
-          {preferences.quietNow && (
-            <Chip className="bg-brand-soft text-brand-strong">{t("quiet.now")}</Chip>
-          )}
-        </h2>
+        <Heading className="flex-1">
+          <span className="flex flex-wrap items-center gap-2">
+            {t("quiet.title")}
+            {preferences.quietNow && (
+              <Chip className="bg-brand-soft text-brand-strong">{t("quiet.now")}</Chip>
+            )}
+          </span>
+        </Heading>
         <Toggle
           label={t("quiet.title")}
           checked={quiet.enabled}

@@ -125,7 +125,7 @@
       "engagement": ["CollectionDialog", "ShareAction", "TextLinkCard"],
       "federation": ["MoveAway", "MoveHere"],
       "footprints": ["FootprintsBackground", "FootprintsLink", "FootprintStats"],
-      "friends": ["FollowStats", "FollowSuggestions", "Reasons"],
+      "friends": ["CircleScreen", "FollowStats", "FollowSuggestions", "Reasons"],
       "invites": ["LinkUses", "RoomInviteScreen"],
       "lib": ["tell"],
       "live": [

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { CountBadge } from "#/components/ui/badge";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadMore } from "#/components/ui/load-more";
@@ -251,9 +252,9 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
       <PushPrompt placeholder={<EntriesSkeleton />} />
       {sections.map((section) => (
         <section key={section.bucket} aria-label={t(`sections.${section.bucket}`)} className="mb-4">
-          <h2 className="px-2 pb-1.5 text-sm font-black text-ink-soft">
+          <Heading level={4} className="px-2 pb-1.5">
             {t(`sections.${section.bucket}`)}
-          </h2>
+          </Heading>
           <ul className="flex flex-col gap-2">
             {section.entries.map((entry) => (
               <NotificationRow

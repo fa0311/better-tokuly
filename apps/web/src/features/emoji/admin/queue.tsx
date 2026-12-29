@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { UserHandle, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
+import { Fact, Facts } from "#/components/ui/facts";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -170,28 +171,15 @@ function ReviewCard({ detail }: { detail: emojiApi.EmojiDetail }) {
           {t("form.previewAfter")}
         </p>
       </ThemePreview>
-      <dl className="mt-3 flex flex-col gap-1.5 text-sm">
-        <div className="flex gap-2">
-          <dt className="w-20 shrink-0 text-xs font-black text-ink-faint">{t("detail.author")}</dt>
-          <dd className="min-w-0 flex-1 truncate">
-            <UserLine user={detail.author} />
-          </dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-20 shrink-0 text-xs font-black text-ink-faint">
-            {t("fields.aliasesShort")}
-          </dt>
-          <dd className="min-w-0 flex-1 break-words">{entry.aliases.join(" · ") || "—"}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="w-20 shrink-0 text-xs font-black text-ink-faint">
-            {t("fields.licenseShort")}
-          </dt>
-          <dd className="min-w-0 flex-1 whitespace-pre-wrap break-words">
-            {detail.license || "—"}
-          </dd>
-        </div>
-      </dl>
+      <Facts className="mt-3">
+        <Fact label={t("detail.author")}>
+          <UserLine user={detail.author} />
+        </Fact>
+        <Fact label={t("fields.aliasesShort")}>{entry.aliases.join(" · ") || "—"}</Fact>
+        <Fact label={t("fields.licenseShort")}>
+          <span className="whitespace-pre-wrap">{detail.license || "—"}</span>
+        </Fact>
+      </Facts>
       {detail.history.length > 1 && (
         <div className="mt-3 rounded-xl bg-surface-2 px-3 py-2">
           <History records={detail.history} />
