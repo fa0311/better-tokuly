@@ -23,7 +23,10 @@ export function StreamPoll({
 }) {
   const queryClient = useQueryClient();
   const pollId = poll.id;
-  const store = (answer: { poll?: live.Poll } | undefined) => storePoll(queryClient, answer?.poll);
+  const store = (answer: { poll?: live.Poll } | undefined): boolean => {
+    storePoll(queryClient, answer?.poll);
+    return answer !== undefined;
+  };
   return (
     <PollCard
       poll={pollOfStream(poll, canVote)}

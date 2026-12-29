@@ -45,10 +45,11 @@ export function AnswerSheet({
     if (!said || !to || sending) return;
     setSending(true);
     try {
-      await asAccount(() => replyInChat(queryClient, to.id, words(said)));
-      field.put("");
-      onClose();
-      say(ENGAGEMENT_ANSWERS, "stories:viewer.replied");
+      if (await asAccount(() => replyInChat(queryClient, to.id, words(said)))) {
+        field.put("");
+        onClose();
+        say(ENGAGEMENT_ANSWERS, "stories:viewer.replied");
+      }
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
     }

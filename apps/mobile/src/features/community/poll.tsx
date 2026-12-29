@@ -22,9 +22,10 @@ export function ThreadPoll({
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const threadId = thread.id;
-  const store = (answer: { poll?: community.Poll } | undefined) => {
+  const store = (answer: { poll?: community.Poll } | undefined): boolean => {
     const next = answer?.poll;
     if (next) patchThread(queryClient, threadId, (each) => ({ ...each, poll: next }));
+    return answer !== undefined;
   };
   const close = async () => {
     // The question can outlive the account that was asked.
@@ -44,7 +45,7 @@ export function ThreadPoll({
         canVote
           ? async (choices) => {
               const optionIds = choices.flatMap((index) => poll.options[index]?.id ?? []);
-              store(await asAccount(() => boardClient().votePoll({ threadId, optionIds })));
+              return store(await asAccount(() => boardClient().votePoll({ threadId, optionIds })));
             }
           : undefined
       }
