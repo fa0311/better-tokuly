@@ -285,6 +285,16 @@ is "a flow that failed says what the machine stopped meanwhile, and only that" \
   "$(flow | sed -n 's/^[0-9: -]* \(short: \)*stopping //p' | tr '\n' ';')" "emulator-5556: nobody held its lock;extra web server metro-mine, node pid 2;"
 rm "$D/logs/emulator-idle.log" "$D/logs/memguard.log"
 
+# --- android.sh: the watcher of an idle emulator takes its lock with it when it is killed
+perl -e 'sleep 300' -- -port 5554 x & made+=($!); echo $! >"$D/run/emulator.pid"; disown
+"$here/../android.sh" stop-when-idle 1 & watcher=$!; made+=("$watcher"); disown
+watched() { ! flock -s -n "$D/run/emulator.pid.watch" true; }
+asleep() { pgrep -P "$watcher" -x sleep >/dev/null 2>&1 || ps -o ppid=,args= -A | grep -q "^ *$watcher sleep"; }
+is "the watcher of an emulator holds its lock" "$(within 5 watched && within 5 asleep && echo yes)" yes
+kill -9 "$watcher"
+is "killed, it leaves the lock to the next one at once" "$(within 1 flock -s -n "$D/run/emulator.pid.watch" true && echo yes)" yes
+rm "$D/run/emulator.pid"
+
 # --- android.sh: stopped with a signal it ends all of its command, a script called by the script too
 { echo 'set -euo pipefail'; sed -n '/^end() {/,/^}/p; /^run() {/,/^}/p' "$here/../android.sh"; echo 'run "$@"'; } >"$T/run.sh"
 printf '#!/bin/bash\necho $$ >"%s/inner"\nfor _ in 1 2 3; do sleep 20; done\n' "$T" >"$T/inner.sh"

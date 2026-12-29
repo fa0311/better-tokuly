@@ -285,7 +285,8 @@ stop_when_idle() {
   exec 6<>"$PID.watch"; flock -n 6 || return 0
   exec 9<>"$LOCK"
   while running; do
-    sleep "$look"
+    # Without the locks: killed in the middle, the watcher takes its own with it, and the next `use` starts another.
+    sleep "$look" 6>&- 9>&-
     # A hold that came and went between two looks left its line.
     now=$(cat "$LOCK"; stat -c %Y "$LOCK" 2>/dev/null || stat -f %m "$LOCK")
     if [ "$now" != "$seen" ]; then seen=$now idle=0; continue; fi
