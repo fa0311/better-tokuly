@@ -167,8 +167,9 @@ scripts fetch it in one pinned version (`servers.sh`). `keepalive.sh` starts pro
 - `logs/process-compose.log` says what started and ended and with which code; each server's own log is beside it (`tokuly.log` is
   the API's). `logs/keepalive.log` says when a process vanished, with the load, the memory left and whether the kernel's OOM killer
   ran (which large processes vanished with it).
-- After pulling a change to `keepalive.sh`, run `keepalive.sh --start` again: it takes over from the old one and leaves the servers
-  alone. A change to `process-compose.yaml` or `servers.sh` takes `dev.sh stop` first, one to a guard `keepalive.sh --stop`.
+- A change to `keepalive.sh`, a guard or `machine.sh` counts once it is pulled: each looks at its own files and starts
+  again in its place, and says so in its log. The gates' copies outside the checkout are renewed by `pull-main.sh`. A
+  change to `process-compose.yaml` takes `dev.sh stop` and `keepalive.sh --start`.
 
 What runs for everyone is started through `tools/dev/detached`: out of the starting agent's session and, with
 systemd, out of its scope, which is stopped whole when the agent ends.
@@ -244,7 +245,7 @@ worktree runs the `pnpm install … generate` line once of its own: without the 
 
 The numbers are this box's; a Mac's are in [`mac.md`](mac.md#limits-on-a-mac). What the scripts read of a machine, and the
 numbers that depend on it, are in `machine/machine.sh`; `machine/test.sh` tests the guards and the gates, and `--dry-run`
-makes a guard say what it would do. `setup-build.sh` again after a change to a gate or to `machine.sh`: they are copied.
+makes a guard say what it would do. The gates run from copies, which `setup-build.sh` puts in place and `pull-main.sh` renews.
 
 | Limit | Guard |
 |---|---|

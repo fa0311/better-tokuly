@@ -105,6 +105,15 @@ function yieldToServices(): void {
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+/** Waits, on a Mac, until the browsers of a run fit beside the emulators and builds that run (`wait_for_room`). */
+function roomForBrowsers(): Promise<unknown> {
+  const machine = join(import.meta.dirname, "../../../tools/agent/machine/machine.sh");
+  const asked = spawn("bash", ["-c", '. "$0" && wait_for_room browser-tests', machine], {
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  return new Promise((done) => asked.once("close", done).once("error", done));
+}
+
 /**
  * One of `slots` machine-wide slots of a pool: waits for one, or with `wait: false` returns
  * `undefined` when all are taken. `release` frees it.
@@ -123,6 +132,7 @@ async function takeSlot(
       const file = join(dir, String(slot));
       const holder = await tryLock(file);
       if (!holder) continue;
+      if (pool === "playwright") await roomForBrowsers();
       writeFileSync(
         `${file}.holder`,
         `pid=${process.pid} since=${new Date().toISOString()} worktree=${process.cwd()} command=${what}\n`,

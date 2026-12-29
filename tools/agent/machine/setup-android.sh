@@ -105,8 +105,9 @@ echo "ready: $(dirname "$0")/../android.sh use <command…>"
 
 # Local Android builds share the cores with every agent's Rust build: one ABI (the emulator's) and
 # a few Gradle workers (machine.sh). Unbounded, one release build ran 36 clang++ at once and the machine hung.
+# Its daemon, and Kotlin's with it, ends ten minutes after the last build: the two keep 7 GB, by default for three hours.
 mkdir -p "$G/init.d"
-for kv in "reactNativeArchitectures=$abi" "org.gradle.workers.max=$(gate_number gradle)" "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m"; do
+for kv in "reactNativeArchitectures=$abi" "org.gradle.workers.max=$(gate_number gradle)" "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m" "org.gradle.daemon.idletimeout=600000"; do
   grep -q "^${kv%%=*}=" "$G/gradle.properties" 2>/dev/null || echo "$kv" >> "$G/gradle.properties"
 done
 # Two Android builds at once (36 clang++ through ninja, whatever Gradle's worker cap) took the load

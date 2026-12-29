@@ -13,8 +13,8 @@
 # Where a systemd runs the user's processes that is a user service, `tokuly-keepalive`, which also comes up
 # with the machine (`journalctl` has nothing: the log is the file); on macOS after `--at-login` a launchd
 # agent (~/Library/LaunchAgents), elsewhere a detached process. It always writes logs/keepalive.log.
-# `--start` again after pulling a change to this script: it takes over. After a change to a guard, `--stop`
-# first; after one to process-compose.yaml or its version, `dev.sh stop` first, which ends the shared servers.
+# A change to this script, to a guard or to what they read counts by itself: each looks at its own files and starts
+# again. After one to process-compose.yaml or its version, `dev.sh stop` and `--start`, which end the shared servers.
 # The servers are those of the checkout this script is in, or of the one TOKULY_REPO names (dev.sh).
 # The Android emulators stop by themselves when nobody uses them (tools/agent/android.sh).
 # Stale Playwright browsers (their parent gone, ten minutes old) and Chrome's orphaned crash handlers are
@@ -29,6 +29,7 @@ export TOKULY_DEV_HOME
 . "$HERE/machine.sh"
 # shellcheck source=tools/agent/machine/servers.sh
 . "$HERE/servers.sh"
+watch_own_files "$HERE/keepalive.sh" "$HERE/machine.sh" "$HERE/servers.sh"
 RUN="$TOKULY_DEV_HOME/run"; LOGS="$TOKULY_DEV_HOME/logs"
 DETACHED="$HERE/../../dev/detached"; DEV="$HERE/dev.sh"
 INTERVAL=${TOKULY_KEEPALIVE_INTERVAL:-5}
@@ -162,13 +163,14 @@ context() { printf 'load %s, memory left %s MB, oom_kill %s' "$(load_now)" "$(me
 # A service's process vanishing is seen within a fifth of a second and everything running then is
 # written to logs/deaths/<time>-<service>.txt: whoever sent the signal is often still there, in the
 # command line of the agent's shell that ran it. A process one of the tools stopped (logs/kills.log
-# names its PID) is not a death.
+# names its PID) is not a death. A checkout's own server has a line in its own log as well: one that is killed writes
+# nothing itself, and whoever finds it gone looks there.
 watched_pids() { # name pid, one per line
   local p n pid
   pid=$(postmaster_pid); [ -n "$pid" ] && echo "postgres $pid"
   for p in "$RUN"/*.pid; do
     n=${p##*/}; n=${n%.pid}
-    case "$n" in mediamtx-* | api-* | web-* | metro-* | rustc-* | emulator* | keepalive*) continue ;; esac
+    case "$n" in web-build | rustc-* | emulator* | keepalive*) continue ;; esac
     pid=$(cat "$p" 2>/dev/null) && [ -n "$pid" ] && echo "$n $pid"
   done
 }
@@ -193,6 +195,9 @@ deathwatch() {
       { echo "$name pid $pid vanished at $(date '+%F %T.%N')"; echo "load $(load_now)"; echo "--- memory"; memory_report
         echo "--- processes (pid ppid session or group, age, state, command)"; process_report | cut -c1-400; } >"$file" 2>&1
       say "$name (pid $pid) vanished: everything running then is in $file"
+      case "$name" in web-* | api-* | metro-* | mediamtx-*)
+        echo "$(date '+%F %T') this server (pid $pid) ended, and none of the machine's tools stopped it: it ended by itself, or somebody's signal did it. What ran then: $file" >>"$LOGS/$name.log" ;;
+      esac
     done
   done
 }
@@ -255,10 +260,13 @@ say "$NAME started (pid $$) from $HERE: looks every ${INTERVAL}s ($(context))"
 prev_oom=$(oom_kills); prev_big=$(big_processes)
 deathwatch 9>&- &
 trap 'kill $(jobs -p) 2>/dev/null' EXIT
+# The next one has a watch of its own, and takes the lock again.
+before_renewal() { kill $(jobs -p) 2>/dev/null; wait; }
 start_servers
 tick=0
 while :; do
   sleep "$INTERVAL"
+  renew "$@"
   tick=$((tick + 1))
 
   # Every look: did the OOM killer run, and which large processes vanished?

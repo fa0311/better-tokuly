@@ -71,12 +71,13 @@ pair_mediamtx() { # name port
 # One production web build at a time on the machine: each takes about a gigabyte and every core for
 # a minute, and overlapping ones slowed every agent's tests. Waits for the one running; who holds
 # it is in run/web-build.holder.
-build_gate() { # command...
-  local status=0
+build_gate() { # log, command...
+  local status=0 log=$1; shift
   exec 8>"$RUN/web-build.lock"
   flock -n 8 || { echo "web build: waiting for $(cat "$RUN/web-build.holder" 2>/dev/null)" >&2; flock 8; }
+  wait_for_room web-build
   echo "pid=$$ since=$(date '+%F %T') worktree=$(pwd)" >"$RUN/web-build.holder"
-  "$@" 8>&- || status=$?
+  "$@" >"$log" 2>&1 8>&- || status=$?
   exec 8>&-
   return $status
 }
@@ -106,6 +107,7 @@ extra_server_gate() { # kind (web | metro), name: waits, then holds the lock whi
     [ -n "$said" ] || echo "$kind-here: $limit extra $kind allowed here, and running: ${others[*]}; waiting for one to stop ($kind-here-stop <name>)" >&2
     said=1; sleep 10 7>&- & wait "$!"
   done
+  wait_for_room "$([ "$kind" = metro ] && echo metro || echo vite)"
   trap - TERM INT HUP
 }
 # What Metro for the checkout $1 runs with, from its directory: it talks to the shared web server on :$P_WEB
@@ -193,14 +195,15 @@ record_pid() {
 # through `pnpm exec` is a child or grandchild, and not every pnpm passes the signal on. Returns when
 # the group is gone, so that the next server finds the port free.
 stop_one() {
-  local pid started group
+  local pid started group asked
   [ -f "$RUN/$1.pid" ] || return 0
   pid=$(cat "$RUN/$1.pid"); started=$(cat "$RUN/$1.start" 2>/dev/null || true)
   if kill -0 "$pid" 2>/dev/null; then
     if [ -n "$started" ] && [ "$(started_at "$pid")" != "$started" ]; then
       echo "$(date '+%F %T') dev.sh stop $1: pid $pid is $(ps -o args= -p "$pid" | cut -c1-100), not what was started: left alone" >>"$LOGS/kills.log"
     else
-      echo "$(date '+%F %T') dev.sh stop $1: pid $pid ($(ps -o args= -p "$pid" | cut -c1-100)), asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" >>"$LOGS/kills.log"
+      asked="asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))"
+      echo "$(date '+%F %T') dev.sh stop $1: pid $pid ($(ps -o args= -p "$pid" | cut -c1-100)), $asked" >>"$LOGS/kills.log"
       group=$pid
       [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$pid" ] && group=-$pid
       kill -- "$group" 2>/dev/null || true
@@ -209,6 +212,8 @@ stop_one() {
         echo "$(date '+%F %T') dev.sh stop $1: pid $pid did not end in 15 seconds: killed" >>"$LOGS/kills.log"
         kill -KILL -- "$group" 2>/dev/null || true
       fi
+      # A checkout's server has it in its own log too, where whoever finds it gone looks: after its own last words.
+      case "$1" in *-*) echo "$(date '+%F %T') dev.sh stopped this server (pid $pid), $asked" >>"$LOGS/$1.log" ;; esac
     fi
   fi
   rm -f "$RUN/$1.pid" "$RUN/$1.start"
@@ -444,7 +449,7 @@ case "${1:-}" in
     name=${2:?name}; port=${3:?port}; api=${4:-58081}; client_matches; own_api_known "$api"; claim "$name"
     stop_one "web-$name"
     vite_settings "$api" "$(git rev-parse --show-toplevel)"
-    build_gate pnpm build >"$LOGS/web-$name-build.log" 2>&1 || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
+    build_gate "$LOGS/web-$name-build.log" pnpm build || { echo "build failed: $LOGS/web-$name-build.log"; exit 1; }
     PORT=$port HOST=127.0.0.1 "$DETACHED" node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
     record_pid "web-$name" ;;
   web-here-stop) stop_here "web-${2:?name}" ;;

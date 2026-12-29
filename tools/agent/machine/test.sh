@@ -15,6 +15,7 @@ made=()
 clean_up() { local pid; for pid in ${made[@]+"${made[@]}"}; do kill_tree "$pid"; done; rm -rf "$T"; }
 trap clean_up EXIT
 . "$here/machine.sh"
+. "$here/emulators.sh"
 failed=0
 is() { # what, got, wanted
   if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1: got '$2', wanted '$3'"; failed=1; fi
@@ -95,7 +96,36 @@ guard 5 >"$T/guard.log"
 is "the guard names the server it stops" "$(grep -c "stopping extra web server web-mine, " "$T/guard.log")" 1
 is "a checkout's web server that is stopped has it in its own log" \
   "$(kill -0 "$web" 2>/dev/null || echo gone), $(grep -c Listening "$D/logs/web-mine.log"), $(grep -c "memguard stopped this server" "$D/logs/web-mine.log")" "gone, 1, 1"
+is "and the list of all that was stopped" "$(grep -c "memguard: extra web server web-mine, .* pid $web " "$D/logs/kills.log")" 1
 rm "$D"/run/web-mine.*
+# The recorded process of the second is a shell, and what it holds is its child's (pnpm and Vite).
+serve() { "${@:2}" & made+=($!); echo $! >"$D/run/$1.pid"; LC_ALL=C ps -o lstart= -p $! | tr -s ' ' >"$D/run/$1.start"; disown; }
+serve web-a sleep 300; small=$(cat "$D/run/web-a.pid")
+serve web-b bash -c "'$T/idle' 60 & wait"; big=$(cat "$D/run/web-b.pid"); sleep 1
+printf '%s\n' "$small" "$big" "$(pgrep -P "$big")" >"$T/visible"
+guard 5 >"$T/guard.log"
+is "of two the one that holds more goes first, with what it started" \
+  "$(grep -c "stopping extra web server web-b, bash (0.1 GB with what it started) pid $big" "$T/guard.log"), $(kill -0 "$small" && echo the other runs)" "1, the other runs"
+rm "$D"/run/web-[ab].*
+
+# --- a guard whose script changed
+mkdir "$T/renews"; cp "$here/machine.sh" "$T/renews/"
+cat >"$T/renews/guard.sh" <<S
+. "$T/renews/machine.sh"
+watch_own_files "$T/renews/guard.sh" "$T/renews/machine.sh"
+before_renewal() { echo ends what it has running; }
+echo "first \$\$ \$*"
+while sleep 0.3; do renew "\$@"; done
+S
+bash "$T/renews/guard.sh" one "two three" >"$T/renews/log" & made+=($!); guard=$!; disown
+within 5 grep -q first "$T/renews/log"
+echo 'while true; do' >"$T/renews/new"; mv "$T/renews/guard.sh" "$T/renews/old"; mv "$T/renews/new" "$T/renews/guard.sh"; sleep 2
+is "what is not a script yet is not started" "$(wc -l <"$T/renews/log" | tr -d ' '), $(kill -0 "$guard" && echo runs)" "1, runs"
+sed 's/echo "first/echo "second/' "$T/renews/old" >"$T/renews/new"; mv "$T/renews/new" "$T/renews/guard.sh"
+within 8 grep -q second "$T/renews/log"
+is "a guard whose script changed starts again, the same process with the same arguments" \
+  "$(sed 1d "$T/renews/log" | sed 's/^....-..-.. ..:..:.. //' | tr '\n' ';')" \
+  "guard.sh or what it reads has changed: it starts again (pid $guard);ends what it has running;second $guard one two three;"
 
 # --- macOS: how long a warning lasts, and how fast swap grows
 if [ ! -d /proc/self ]; then
@@ -133,6 +163,7 @@ me=$(mktemp "$COUNT/in.XXXXXX"); ls "$COUNT"/in.* 2>/dev/null | wc -l >>"$COUNT/
 S
 chmod +x "$D/libexec/sccache"; cp "$here/tsc-gate" "$D/libexec/"
 most() { sort -n "$1/seen" | tail -1 | tr -d ' '; }
+export TOKULY_ROOM_MB= # what else runs on the machine is not waited for
 export RUSTC_GATE_START_MB=0 TSC_GATE_START_MB=1 TSC_GATE_SETTLE=0
 mkdir -p "$T/count/rustc" "$T/count/tsc" "$T/checkout/tools/agent/machine"; touch "$T/checkout/tools/agent/machine/machine.sh"
 n=$(($(gate_number rustc) + 5)); jobs=()
@@ -157,6 +188,57 @@ is "every test run ran" "$(wc -l <"$T/count/tests/seen" | tr -d ' ')" "$n"
 is "at most $(gate_number tsc) of jest and vitest at once" "$([ "$(most "$T/count/tests")" -le "$(gate_number tsc)" ] && echo yes)" yes
 is "a check inside a check does not wait for a second slot" "$(cd "$T/checkout" && PATH=$T/bin:$PATH COUNT=$T/count/tsc TSC_GATE_SLOTS=1 timeout 10 "$D/libexec/tsc-gate" -c "tsc && $D/libexec/tsc-gate -c jest" 2>&1; echo $?)" 0
 is "another script runs as under sh, with its exit code" "$(cd "$T/checkout" && "$D/libexec/tsc-gate" -c 'echo "$0-tscache"; exit 7'; echo $?)" "$(sh -c 'echo "$0-tscache"'; echo 7)"
+
+# --- what fits beside what runs (macOS)
+if [ ! -d /proc/self ]; then
+  unset TOKULY_ROOM_MB
+  # shellcheck disable=SC2317 # called by what is tested
+  room() ( # what runs, kind…: what `room_for` says of each kind, on a Mac of 36 GB
+    machine_gb() { echo 36; }
+    running=$1; shift; jobs_running() { tr ' ' '\n' <<<"$running"; }
+    for kind; do room_for "$kind" && echo "$kind fits" || echo "$ROOM_SAYS"; done
+  )
+  three="emulator emulator emulator"
+  is "three emulators with a Metro each, the shared servers and a web build fit" "$(room "$three metro metro metro vite" web-build)" "web-build fits"
+  is "three emulators and the app's tests fit; with a web build they do not, and it says so" \
+    "$(room "$three metro" app-tests; room "$three metro app-tests" web-build)" "app-tests fits
+a web build (2.3 GB) does not fit beside a run of the app's tests (6.3 GB), 3 emulators (18.5 GB), a Metro (1.2 GB): together more than the 28.0 GB there are for us"
+  is "alone everything fits" "$(room "" android-build emulator)" "android-build fits
+emulator fits"
+  # The jobs by what they are called with, and only ours.
+  mkdir -p "$D/x/vite/bin" "$D/x/jest/bin" "$T/elsewhere/vite/bin" "$D/run/playwright-slots"
+  for file in "$D/x/vite/bin/vite.js" "$D/x/jest/bin/jest.js" "$T/elsewhere/vite/bin/vite.js"; do echo 'setTimeout(() => 0, 3e5)' >"$file"; done
+  visible=()
+  for one in "$D/x/vite/bin/vite.js build" "$D/x/vite/bin/vite.js dev --port 1" "$D/x/jest/bin/jest.js src" "$T/elsewhere/vite/bin/vite.js build"; do
+    # shellcheck disable=SC2086 # a command line
+    pid=$(cd "$T/elsewhere" && { node $one >/dev/null 2>&1 & echo $!; }); made+=("$pid"); visible+=("$pid")
+  done
+  echo "pid=${visible[0]} since=now" >"$D/run/playwright-slots/1.holder"; echo "pid=999999 since=now" >"$D/run/playwright-slots/2.holder"
+  sleep 1
+  real_list() { printf '%s\n' "${visible[@]}" >"$T/visible"; (ps() { case " $* " in *" -p "*) command ps "$@" ;; *) command ps "$@" | awk 'NR==FNR {ok[$1]=1; next} $1 in ok' "$T/visible" - ;; esac; }; jobs_running | sort | tr '\n' ' '); }
+  is "what runs is known by its command, a stranger's build left out" "$(real_list)" "app-tests browser-tests vite web-build "
+  rm "$D"/run/playwright-slots/*.holder
+  # One waits until there is room, saying so once, and leaves word that room is wanted.
+  waits() { # what runs for two seconds, kind
+    local until=$((SECONDS + 2)) running=$1
+    (jobs_running() { [ "$SECONDS" -ge "$until" ] || tr ' ' '\n' <<<"$running"; }
+     machine_gb() { echo 36; }
+     (sleep 1; room_wanted && echo wanted) &
+     TOKULY_ROOM_LOOK=0.3 TOKULY_ROOM_SETTLE=0 wait_for_room "$2" 2>&1; wait; room_wanted || echo "no longer")
+  }
+  is "a start that does not fit waits, says for what, and starts when it does" "$(waits "$three app-tests" android-build | sed 's/beside.*waiting/…/')" "room: an Android build (7.8 GB) does not fit …
+wanted
+room: there is room now, starting
+no longer"
+fi
+
+export TOKULY_ROOM_MB=
+
+# --- the gates' copies
+mkdir -p "$T/gates" "$HOME/.cargo/bin"; for one in machine.sh tsc-gate rustc-gate one-android-build.gradle; do cp "$here/$one" "$T/gates/"; done
+echo old >"$D/libexec/tsc-gate"; echo "plain sccache" >"$HOME/.cargo/bin/sccache"
+is "a pull renews the gates that are there, and no other program" \
+  "$(renew_gates "$T/gates" | wc -l | tr -d ' '), $(cmp "$here/tsc-gate" "$D/libexec/tsc-gate" && echo current), $(cat "$HOME/.cargo/bin/sccache"), $([ -e "$HOME/.gradle" ] || echo no gradle)" "1, current, plain sccache, no gradle"
 
 # --- diskguard: earlier builds, never the two newest or a fresh one
 crate=$D/target/mine/debug/build/tokuly-chat
@@ -293,7 +375,18 @@ asleep() { pgrep -P "$watcher" -x sleep >/dev/null 2>&1 || ps -o ppid=,args= -A 
 is "the watcher of an emulator holds its lock" "$(within 5 watched && within 5 asleep && echo yes)" yes
 kill -9 "$watcher"
 is "killed, it leaves the lock to the next one at once" "$(within 1 flock -s -n "$D/run/emulator.pid.watch" true && echo yes)" yes
-rm "$D/run/emulator.pid"
+# Never the machine's adb: port 5554 is a real emulator's too.
+mkdir -p "$D/android/platform-tools"; [ ! -e "$D/android/platform-tools/adb" ] || mv "$D/android/platform-tools/adb" "$T/adb.before"
+printf '#!/bin/sh\nexit 1\n' >"$D/android/platform-tools/adb"; chmod +x "$D/android/platform-tools/adb"
+TOKULY_EMULATOR_LOOK=1 "$here/../android.sh" stop-when-idle 1 >"$T/idle.log" & made+=($!); disown
+sleep 3
+is "nobody waits for memory: an emulator that was just let go stays" "$(emulator_running 1 && echo runs)" runs
+touch "$D/run/room.wanted"
+gone() { ! emulator_running 1; }
+is "somebody does: it makes way at the next look, and it says so" \
+  "$(within 8 gone && echo gone) $(grep -c "nobody held its lock for 0 minutes, and a job waits for its memory" "$T/idle.log")" "gone 1"
+rm -f "$D/run/emulator.pid" "$D/run/room.wanted" "$D/android/platform-tools/adb"
+[ ! -e "$T/adb.before" ] || mv "$T/adb.before" "$D/android/platform-tools/adb"
 
 # --- android.sh: stopped with a signal it ends all of its command, a script called by the script too
 { echo 'set -euo pipefail'; sed -n '/^end() {/,/^}/p; /^run() {/,/^}/p' "$here/../android.sh"; echo 'run "$@"'; } >"$T/run.sh"
@@ -306,7 +399,7 @@ is "a stopped run ends the script its script called" "$code $(kill -0 "$(cat "$T
 is "a command's exit code and input go through" "$(echo in | bash "$T/run.sh" bash -c 'cat; exit 7'; echo $?)" "$(printf 'in\n7')"
 
 # --- dev.sh metro-here: stopped while it waits for its turn, its last line says that nothing was started
-{ echo 'set -euo pipefail; RUN=$1; emulator_count() { echo 1; }'
+{ echo 'set -euo pipefail; RUN=$1; emulator_count() { echo 1; }; wait_for_room() { :; }'
   sed -n '/^extra_server_gate() {/,/^}/p' "$here/dev.sh"; echo 'extra_server_gate metro mine; echo its turn'; } >"$T/turn.sh"
 mkdir -p "$T/turn"
 is "with nobody before it, it goes on" "$(bash "$T/turn.sh" "$T/turn" 2>&1)" "its turn"

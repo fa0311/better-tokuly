@@ -58,6 +58,8 @@ if [ -n "${TSC_GATE_ADMITTED:-}" ]; then
     exec 99>&-
   fi
   [ -w /proc/$$/oom_score_adj ] && echo 900 > /proc/$$/oom_score_adj
+  # macOS: free memory says nothing there, and one run of the app's tests takes as much as an emulator.
+  case " ${2:-} " in *[!A-Za-z0-9_./-]jest[!A-Za-z0-9_./-]*) wait_for_room app-tests ;; esac
   exec sh "$@"
 fi
 
