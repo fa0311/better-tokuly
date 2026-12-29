@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { chat, common } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
+import { startedFrom } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { talkerOf } from "@tokuly/core/voice";
 import { Bell, BellOff, Flag, MoreHorizontal } from "lucide-react-native";
@@ -10,6 +11,7 @@ import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { HeldBack, useHeld } from "#/components/held";
 import { IconButton } from "#/components/icon-button";
 import { Notice } from "#/components/notice";
 import { NotRead, notRead, Row } from "#/components/page";
@@ -19,8 +21,9 @@ import type { ActionRuns } from "#/features/engagement/action-tiles";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
-import { useGroupCalls, useSpacesConfig, useVoiceRoom } from "#/features/spaces/data";
+import { useGroupCalls, useSpacesConfig, useTogether, useVoiceRoom } from "#/features/spaces/data";
 import { enterHangout } from "#/features/spaces/session";
+import { TogetherCard } from "#/features/spaces/together";
 import { VoiceBar, VoiceEntrance } from "#/features/voice/bar";
 import { useVoice, useVoices, voice } from "#/features/voice/session";
 import { VoiceTile } from "#/features/voice/tile";
@@ -31,7 +34,8 @@ import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 
 /**
  * The rooms of a group, as on the web: its voice room (たまり場) with who is inside right now, and what
- * is started from it with everyone (`starts`: a watch party, a study room). The way in is `GroupRoomFoot`.
+ * is started from it with everyone (`starts`: a watch party, a study room), with those that run now. The way
+ * into the voice room is `GroupRoomFoot`.
  */
 export function GroupRooms({
   conversation,
@@ -47,6 +51,8 @@ export function GroupRooms({
   const { colors } = useTheme();
   const myId = useMe()?.user?.id;
   const room = useVoiceRoom(conversation.id);
+  const together = useTogether();
+  useHeld(together);
   const voices = useVoices("hangout", conversation.id);
   const inside = room.data?.inside.flatMap(({ user }) => user ?? []) ?? [];
   const open = inside.length > 0;
@@ -93,20 +99,27 @@ export function GroupRooms({
           </Card>
         )
       )}
-      {starts.map(({ id, label, icon }) => {
-        const Icon = ACTION_ICONS[icon];
-        const run = runs[id];
-        return (
-          <Row
-            key={id}
-            card
-            testID={`group-starts-${id}`}
-            leading={<Icon size={20} color={colors.ink} />}
-            title={tr(label)}
-            onPress={typeof run === "function" ? run : undefined}
-          />
-        );
-      })}
+      {notRead(together)
+        ? !together.isLoading && <NotRead compact query={together} namespace="spaces" />
+        : startedFrom(together.data ?? [], conversation.id).map((entry) => (
+            <TogetherCard key={entry.place.id} entry={entry} />
+          ))}
+      <HeldBack className="gap-2">
+        {starts.map(({ id, label, icon }) => {
+          const Icon = ACTION_ICONS[icon];
+          const run = runs[id];
+          return (
+            <Row
+              key={id}
+              card
+              testID={`group-starts-${id}`}
+              leading={<Icon size={20} color={colors.ink} />}
+              title={tr(label)}
+              onPress={typeof run === "function" ? run : undefined}
+            />
+          );
+        })}
+      </HeldBack>
     </View>
   );
 }

@@ -38,6 +38,9 @@ pub struct Together {
     pub title: String,
     /// The emoji it stands under, if it has one.
     pub emoji: String,
+    /// The group it is of: whose voice room or call it is, or that a study room or a party was started from. The list
+    /// tells it only to whoever is in that group.
+    pub group: Option<Uuid>,
     /// Where it opens.
     pub path: PagePath,
     /// Who is inside and since when, as far as the person is told there.

@@ -331,10 +331,11 @@ impl School {
             if request.member_cap == 0 { self.cfg.room_default_member_cap } else { check_cap(request.member_cap)? };
         let subject = subjects::require_opt(core, user_id, &request.subject_id).await?;
         let mut invitees = self.check_invitees(user_id, &request.invite_user_ids).await?;
-        if !request.group_id.is_empty() {
+        let group_id = (!request.group_id.is_empty()).then(|| parse_id(&request.group_id)).transpose()?;
+        if let Some(group_id) = group_id {
             auth.ensure_scope("chat:read")?;
             // Asked by being in the group, friends or not.
-            let group = tokuly_chat::everyone_else_in(core, parse_id(&request.group_id)?, user_id).await?;
+            let group = tokuly_chat::everyone_else_in(core, group_id, user_id).await?;
             invitees.extend(group.into_iter().filter(|id| !invitees.contains(id)).collect::<Vec<_>>());
         }
         core.cache.rate_limit(limits::SCHOOL_ROOM_CREATE, user_id, 10, StdDuration::from_secs(3600)).await?;
@@ -371,8 +372,8 @@ impl School {
         };
         let (work, short_break, long_break, rounds) = plan.columns();
         let room: RoomRow = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO school_rooms AS r (host_id, title, audience, member_cap, mode, work_seconds, break_seconds, long_break_seconds, rounds, member_count)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1) RETURNING {COLUMNS}"
+            "INSERT INTO school_rooms AS r (host_id, title, audience, member_cap, mode, work_seconds, break_seconds, long_break_seconds, rounds, group_id, member_count)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 1) RETURNING {COLUMNS}"
         )))
         .bind(user_id)
         .bind(&title)
@@ -383,6 +384,7 @@ impl School {
         .bind(short_break)
         .bind(long_break)
         .bind(rounds)
+        .bind(group_id)
         .fetch_one(&mut *tx)
         .await
         .map_err(|error| match &error {
