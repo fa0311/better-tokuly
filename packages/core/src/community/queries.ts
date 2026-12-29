@@ -1,4 +1,5 @@
 import type { community } from "@tokuly/api";
+import { READ_AS_OPENED } from "../invites";
 import { type ClientSource, journal } from "../query";
 import { type DirectoryOptions, communityKeys as keys, type ThreadListOptions } from "./keys";
 
@@ -124,6 +125,7 @@ export const communityQueries = {
   invitePreview: (client: Communities, code: string) => ({
     queryKey: keys.invitePreview(code),
     queryFn: () => client().previewInvite({ inviteCode: code }),
+    ...READ_AS_OPENED,
   }),
 
   // ───────────── Discovery ─────────────
