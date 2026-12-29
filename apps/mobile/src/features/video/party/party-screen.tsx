@@ -3,7 +3,7 @@ import { errorReason, isNotFound, type video } from "@tokuly/api";
 import { partyRoomKey, videoKeys } from "@tokuly/core/video";
 import { router, Stack } from "expo-router";
 import { Play } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
@@ -18,6 +18,7 @@ import { Thumbnail } from "../video-card";
 import { MemberFace } from "./chat";
 import { partyClient, usePartyPreview } from "./data";
 import { PartyRoomView } from "./room";
+import { rememberIn, wasIn } from "./was-in";
 
 /**
  * `/party/<code>`, where a party's link and its invitations lead, as on the
@@ -73,6 +74,10 @@ export function PartyScreen({ code }: { code: string }) {
   };
 
   const current = session ?? existing.data ?? undefined;
+  const seated = current?.self !== undefined;
+  useEffect(() => {
+    if (seated) rememberIn(code);
+  }, [seated, code]);
   useJoinAsked(partyId, open && !existing.isPending && !current, () => void join());
   if (current?.party && current.self)
     return (
@@ -102,7 +107,7 @@ export function PartyScreen({ code }: { code: string }) {
     return (
       <View className="flex-1 justify-center bg-bg" testID="party-gone">
         {title}
-        <PartyEnded videoId={preview.data.ended.video?.shortId} />
+        <PartyEnded videoId={preview.data.ended.video?.shortId} wasIn={wasIn(code)} />
       </View>
     );
   const { party, host } = preview.data;
@@ -132,15 +137,15 @@ export function PartyScreen({ code }: { code: string }) {
   );
 }
 
-/** A party that is over. */
-function PartyEnded({ videoId }: { videoId?: string }) {
+/** A party that is over: to whoever was in it, and to whoever only holds its link. */
+function PartyEnded({ videoId, wasIn }: { videoId?: string; wasIn: boolean }) {
   const { t } = useTranslation("video");
   const { colors } = useTheme();
   return (
     <EmptyState
       emoji="👋"
       title={t("party.ended.title")}
-      body={t("party.ended.generic")}
+      body={t(wasIn ? "party.ended.generic" : "party.ended.byLink")}
       action={
         videoId ? (
           <Button

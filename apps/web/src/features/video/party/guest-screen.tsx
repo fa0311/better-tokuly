@@ -15,6 +15,7 @@ import { useSessionStatus } from "#/stores/session";
 import { partyClient, videoKeys } from "../api";
 import { PartyRoomView } from "./party-room";
 import { PartyEnded, usePartyInvitation, usePartyPreview } from "./party-screen";
+import { rememberIn, wasIn } from "./was-in";
 
 const NAME_KEY = "tokuly.party.guestName";
 const tokenKey = (code: string) => `tokuly.party.guest.${code}`;
@@ -57,6 +58,7 @@ export function PartyGuestScreen({ code }: { code: string }) {
       }
       // A seat taken again starts from what the server says now, not from the room that was left.
       if (session.party) queryClient.removeQueries({ queryKey: partyRoomKey(session.party.id) });
+      rememberIn(code);
       setLeft(false);
       setSeat({ session, token });
     },
@@ -121,7 +123,7 @@ export function PartyGuestScreen({ code }: { code: string }) {
   if (preview.data?.ended)
     return (
       <main className="grid min-h-dvh place-items-center bg-bg p-4">
-        <PartyEnded videoId={preview.data.ended.video?.shortId} />
+        <PartyEnded videoId={preview.data.ended.video?.shortId} wasIn={wasIn(code)} />
       </main>
     );
   // The seat of this tab is being taken again: what is under it is not shown for a moment.
