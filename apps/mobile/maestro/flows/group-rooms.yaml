@@ -160,9 +160,8 @@ env:
 - openLink: "tokuly://chat/${output.group}/info"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
-    visible: { id: "together-study" }
+    visible: "Exams"
     timeout: 40000
-- assertVisible: "Exams"
 - assertVisible: "(今はだれもいないよ|Nobody is inside right now)"
 - waitForAnimationToEnd
 - takeScreenshot: group-rooms-16-left
@@ -172,9 +171,8 @@ env:
 - openLink: "tokuly://chat/${output.group}/info"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
-    visible: { id: "together-study" }
+    visible: "e2e night study"
     timeout: 40000
-- assertVisible: "e2e night study"
 - waitForAnimationToEnd
 - takeScreenshot: group-rooms-14-running
 - runFlow:
