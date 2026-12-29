@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
+import { FitText } from "#/components/fit-text";
 import { FillsDown, useHeld } from "#/components/held";
 import { NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -92,14 +93,15 @@ function BalanceCard() {
       {balance ? (
         // One height, whatever is known: the page under the card stays where it is.
         <View className="min-h-14 justify-center">
-          <Text
+          <FitText
             testID="wallet-coins"
-            numberOfLines={1}
-            adjustsFontSizeToFit
+            size={48}
+            smallest={24}
+            lines={2}
             className="text-5xl font-black text-on-brand"
           >
             {coinText(balance.coins)}
-          </Text>
+          </FitText>
         </View>
       ) : read.isLoadingError ? (
         <NotRead query={read} namespace="wallet" compact />

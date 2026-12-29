@@ -1,6 +1,6 @@
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, common, create, engagement, notes } from "@tokuly/api";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
@@ -25,7 +25,12 @@ const preview = (id: string, title: string) =>
   });
 
 /** Saved notes, one collection and one reaction; what was sent. */
-function serve({ switchFirst = false, refused = false, down = { collections: false } } = {}) {
+function serve({
+  switchFirst = false,
+  refused = false,
+  down = { collections: false },
+  readNotes = async () => {},
+} = {}) {
   let switched = false;
   const sent: string[] = [];
   let saved = [preview("n1", "朝のノート"), preview("n2", "夜のノート")];
@@ -71,14 +76,17 @@ function serve({ switchFirst = false, refused = false, down = { collections: fal
         return { bookmarked: false, bookmarkCount: 0n };
       },
       // A saved note is drawn whole, with what can be done with it.
-      batchGetNotes: async ({ noteIds }: { noteIds: string[] }) => ({
-        notes: noteIds.map((id) =>
-          create(notes.NoteSchema, {
-            id,
-            text: id === "n1" ? "朝のノート、全文" : "夜のノート、全文",
-          }),
-        ),
-      }),
+      batchGetNotes: async ({ noteIds }: { noteIds: string[] }) => {
+        await readNotes();
+        return {
+          notes: noteIds.map((id) =>
+            create(notes.NoteSchema, {
+              id,
+              text: id === "n1" ? "朝のノート、全文" : "夜のノート、全文",
+            }),
+          ),
+        };
+      },
       listMyReactions: async () => ({
         subjects: [
           create(engagement.ReactedSubjectSchema, {
@@ -129,6 +137,24 @@ describe("bookmarks", () => {
     expect(said).toHaveBeenCalledWith("保存をやめたよ");
     await fireEvent.press(screen.getByTestId("bookmarks-collection"));
     expect(await screen.findByText("あとで読む 1")).toBeOnTheScreen();
+  });
+
+  it("shows no row before its note is there, so nothing under it moves", async () => {
+    let arrive = () => {};
+    const readNotes = jest.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          arrive = resolve;
+        }),
+    );
+    serve({ readNotes });
+    await show();
+    await waitFor(() => expect(readNotes).toHaveBeenCalled());
+    expect(screen.queryByTestId("bookmark-n1")).toBeNull();
+    expect(screen.queryByTestId("bookmark-remove-n1")).toBeNull();
+    await act(async () => arrive());
+    expect(await screen.findByText("朝のノート、全文")).toBeOnTheScreen();
+    expect(screen.getByTestId("bookmark-remove-n1")).toBeOnTheScreen();
   });
 
   it("reads the collections again where they could not be read", async () => {

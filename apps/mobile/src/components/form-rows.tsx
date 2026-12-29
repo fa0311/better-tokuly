@@ -103,7 +103,8 @@ export function SelectField<T extends string>(given: {
             accessibilityRole={error ? "alert" : undefined}
             className={`pt-1 text-sm font-black ${error ? "text-danger" : "text-brand"}`}
           >
-            {error ?? current?.label ?? ""}
+            {/* A blank, not nothing: Android draws an empty line a pixel lower than one with words. */}
+            {error ?? current?.label ?? "\u00a0"}
           </SteadyText>
         </View>
         <ChevronDown size={18} color={colors["ink-faint"]} />

@@ -229,6 +229,10 @@
       "plugins": ["./apps/mobile/lint/no-window-width.grit"]
     },
     {
+      "includes": ["apps/mobile/src/**", "apps/mobile/app/**"],
+      "plugins": ["./apps/mobile/lint/no-bare-fit.grit"]
+    },
+    {
       "includes": [
         "apps/mobile/src/**",
         "apps/mobile/app/**",

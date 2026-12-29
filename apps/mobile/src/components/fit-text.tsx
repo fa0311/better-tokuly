@@ -1,0 +1,91 @@
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type HostInstance, Text, type TextProps, View } from "react-native";
+import { toast } from "#/components/toast";
+
+/** The size a text is written in that is `words` wide at `size` and has `room`, never under `smallest`. */
+export function fittingSize(words: number, room: number, size: number, smallest: number): number {
+  if (words <= room + 0.5) return size;
+  // Letters are not exactly as much narrower as they are smaller: a little less, so that the last one fits.
+  const fits = Math.floor(((size * room) / words) * 0.99 * 2) / 2;
+  return Math.max(fits, smallest);
+}
+
+/**
+ * A text on one line that is written smaller where its room is too narrow, and never under
+ * `smallest`: one too long for that too takes up to `lines` lines, then ends in "…".
+ *
+ * The app's one way to fit a text to its room. React Native's `adjustsFontSizeToFit` knows no smallest
+ * size on Android, and cuts without "…" (`lint/no-bare-fit.grit`).
+ */
+export function FitText({
+  children,
+  size,
+  smallest,
+  lines = 1,
+  sayWhole = false,
+  className,
+  style,
+  maxFontSizeMultiplier,
+  ...props
+}: Omit<TextProps, "children" | "numberOfLines" | "onLongPress"> & {
+  children: string;
+  /** Its size where it fits: the one its `className` gives it, if that names one. */
+  size: number;
+  smallest: number;
+  /** How many lines it may take at its smallest. */
+  lines?: number;
+  /** A long press says it whole, where it may have been cut. */
+  sayWhole?: boolean;
+}): ReactNode {
+  const inRoom = useRef<HostInstance>(null);
+  const inFull = useRef<HostInstance>(null);
+  const [words, setWords] = useState(0);
+  const [room, setRoom] = useState(Number.POSITIVE_INFINITY);
+  // Before it is drawn, so that it is never seen in two sizes; `onLayout` tells of what changes later.
+  useLayoutEffect(() => {
+    inRoom.current?.measure((_x, _y, width) => setRoom(width));
+    inFull.current?.measure((_x, _y, width) => setWords(width));
+  }, [children, size]);
+  const fontSize = fittingSize(words, room, size, smallest);
+  const least = fontSize === smallest && smallest < size;
+  const measured = {
+    numberOfLines: 1,
+    maxFontSizeMultiplier,
+    className,
+    style: [style, { fontSize: size }],
+  };
+  return (
+    <View className="max-w-full">
+      {/* Never seen: the text at its full size, as wide as its place lets it be, and with all the width it wants. */}
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+        className="h-0 overflow-hidden"
+      >
+        <View ref={inRoom} onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width)}>
+          <Text {...measured}>{children}</Text>
+        </View>
+        <View className="absolute w-[4000px] flex-row">
+          <Text
+            {...measured}
+            ref={inFull}
+            onLayout={({ nativeEvent }) => setWords(nativeEvent.layout.width)}
+          >
+            {children}
+          </Text>
+        </View>
+      </View>
+      <Text
+        {...props}
+        numberOfLines={least ? lines : 1}
+        maxFontSizeMultiplier={maxFontSizeMultiplier}
+        onLongPress={least && sayWhole ? () => void toast(children) : undefined}
+        className={className}
+        style={[style, { fontSize }, least && lines > 1 && { lineHeight: fontSize * 1.25 }]}
+      >
+        {children}
+      </Text>
+    </View>
+  );
+}

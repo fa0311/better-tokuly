@@ -13,6 +13,7 @@ import {
 } from "@tokuly/core/school";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { FitText } from "#/components/fit-text";
 import { Skeleton } from "#/components/page";
 import { useTheme } from "#/lib/theme";
 import { NS, useAccountNow } from "./data";
@@ -58,9 +59,9 @@ export function WeekGrid({
       {periods.map((period) => (
         <View key={period.number} className="h-16 flex-row gap-1">
           <View className="w-12 items-center justify-center">
-            <Text numberOfLines={1} adjustsFontSizeToFit className="font-black text-ink">
-              {period.label || period.number}
-            </Text>
+            <FitText size={14} smallest={10} lines={3} className="text-center font-black text-ink">
+              {period.label || String(period.number)}
+            </FitText>
             <Text numberOfLines={1} className="text-[9px] text-ink-faint">
               {formatMinute(i18n.language, period.startMinute)}
             </Text>

@@ -22,6 +22,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { Fact, Facts } from "#/components/facts";
+import { FitText } from "#/components/fit-text";
 import { HeldBack, HeldScope, useHeld } from "#/components/held";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -178,9 +179,9 @@ function PackageCard({
           {t(badge.key)}
         </Text>
       )}
-      <Text className="text-3xl" accessibilityElementsHidden numberOfLines={1} adjustsFontSizeToFit>
+      <FitText className="text-3xl" accessibilityElementsHidden size={30} smallest={18}>
         {"🪙".repeat(coinPile(pkg.coins))}
-      </Text>
+      </FitText>
       <Text className="text-2xl font-black text-ink">{formatCoins(pkg.coins)}</Text>
       {pkg.bonusCoins > 0n ? (
         <Chip tone="lime">{t("shop.bonus", { coins: formatCoins(pkg.bonusCoins) })}</Chip>

@@ -15,6 +15,7 @@ import { CalendarDays } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Card, Chip } from "#/components/card";
+import { FitText } from "#/components/fit-text";
 import { NotRead, notRead } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountNow, useClassNow } from "./data";
@@ -229,9 +230,14 @@ export function DayClasses({
             style={live ? sticker(colors, "sm") : undefined}
           >
             <View className="w-16 items-center">
-              <Text numberOfLines={1} adjustsFontSizeToFit className="font-black text-ink">
+              <FitText
+                size={14}
+                smallest={11}
+                lines={3}
+                className="text-center font-black text-ink"
+              >
                 {period.label || t("day.period", { period: period.number })}
-              </Text>
+              </FitText>
               <Text className="text-[11px] font-bold text-ink-faint">
                 {formatMinute(i18n.language, period.startMinute)}
               </Text>

@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { FitText } from "#/components/fit-text";
 import { useNameOf } from "#/components/identity";
 import { Skeleton } from "#/components/page";
 import { usePermission } from "#/components/permission";
@@ -56,14 +57,15 @@ function Digits({ digits }: { digits: string }) {
       {groups.map((group, index) => (
         // A place in the number is what a group is: two may be equal.
         <View key={index} className="w-1/4 items-center py-1">
-          <Text
-            numberOfLines={1}
-            adjustsFontSizeToFit
+          <FitText
+            size={18}
+            smallest={14}
+            lines={2}
             className="text-lg font-bold text-ink"
             style={{ fontVariant: ["tabular-nums"] }}
           >
             {group}
-          </Text>
+          </FitText>
         </View>
       ))}
     </View>
