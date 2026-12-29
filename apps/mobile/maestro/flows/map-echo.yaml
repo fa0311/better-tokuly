@@ -1,50 +1,47 @@
 appId: app.tokuly.mobile
 name: What a friend posted where the viewer stands comes up on the map for a moment, and opens its card
+tags:
+  - stand-in
 env:
   PASSWORD: tokuly-e2e-pass
 ---
 # Needs a post that is days old, which only the host can make (its header says how):
 #   TOKULY_E2E_DATABASE_URL=… node apps/mobile/maestro/past.mjs 58097
 #   maestro test maestro/flows/map-echo.yaml --env SERVER=… --env PAST=http://localhost:58097
-# Elsewhere (CI's stack) nothing is old enough to echo, and the flow ends here.
 - runScript: ../scripts/map-echo.js
+- runFlow: ../subflows/launch.yaml
+- setLocation:
+    latitude: ${output.lat}
+    longitude: ${output.lng}
+- tapOn: { id: "welcome-sign-in" }
 - runFlow:
-    when:
-      true: ${output.run == 'yes'}
-    commands:
-      - runFlow: ../subflows/launch.yaml
-      - setLocation:
-          latitude: ${output.lat}
-          longitude: ${output.lng}
-      - tapOn: { id: "welcome-sign-in" }
-      - runFlow:
-          file: ../subflows/sign-in.yaml
-          env:
-            ACCOUNT: ${output.me}
-            PASSWORD: ${PASSWORD}
-      # Nothing echoes for somebody who does not share their position.
-      - extendedWaitUntil:
-          visible: { id: "sharing-status-needsConsent" }
-          timeout: 30000
-      - assertNotVisible: { id: "happening-echo" }
-      - tapOn: { id: "sharing-status-needsConsent" }
-      - tapOn: { id: "sharing-turn-on" }
-      - extendedWaitUntil:
-          visible: { id: "sharing-sharing" }
-          timeout: 60000
-      # Nor while a sheet is open. Then the spot has to be in view.
-      - assertNotVisible: { id: "happening-echo" }
-      - tapOn: { id: "map-sheet-close" }
-      - tapOn: { id: "map-recenter" }
-      - extendedWaitUntil:
-          visible: { id: "happening-echo" }
-          timeout: 45000
-      - takeScreenshot: map-echo-01-echo
-      - tapOn: { id: "happening-echo" }
-      - extendedWaitUntil:
-          visible: { id: "map-sheet" }
-          timeout: 15000
-      - assertVisible: ${output.text}
-      - assertNotVisible: { id: "happening-echo" }
-      - waitForAnimationToEnd
-      - takeScreenshot: map-echo-02-card
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+# Nothing echoes for somebody who does not share their position.
+- extendedWaitUntil:
+    visible: { id: "sharing-status-needsConsent" }
+    timeout: 30000
+- assertNotVisible: { id: "happening-echo" }
+- tapOn: { id: "sharing-status-needsConsent" }
+- tapOn: { id: "sharing-turn-on" }
+- extendedWaitUntil:
+    visible: { id: "sharing-sharing" }
+    timeout: 60000
+# Nor while a sheet is open. Then the spot has to be in view.
+- assertNotVisible: { id: "happening-echo" }
+- tapOn: { id: "map-sheet-close" }
+- tapOn: { id: "map-recenter" }
+- extendedWaitUntil:
+    visible: { id: "happening-echo" }
+    timeout: 45000
+- takeScreenshot: map-echo-01-echo
+- tapOn: { id: "happening-echo" }
+- extendedWaitUntil:
+    visible: { id: "map-sheet" }
+    timeout: 15000
+- assertVisible: ${output.text}
+- assertNotVisible: { id: "happening-echo" }
+- waitForAnimationToEnd
+- takeScreenshot: map-echo-02-card

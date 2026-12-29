@@ -20,6 +20,7 @@ import {
   stageView,
   startOnceArrived,
   streamForm,
+  studioCameraQuestion,
   TITLE_LENGTH,
 } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
@@ -727,9 +728,8 @@ function Picture({
         kind="camera"
         state={broadcast.access === "missing" ? "unsupported" : broadcast.access}
         onAllowed={broadcast.allow}
-        reason={t("publish.cameraWhy")}
+        {...studioCameraQuestion(t, canCaptureScreen())}
         extra={media("camera.explain.microphone")}
-        fallback={t(canCaptureScreen() ? "stage.cameraFallback" : "stage.cameraFallbackPhone")}
         className="p-0 [&_p]:text-white"
       />,
     );

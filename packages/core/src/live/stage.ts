@@ -18,6 +18,16 @@ const { StreamStatus } = live;
 /** Where the picture comes from: this device, or software that sends it with the stream's key. */
 export type StageSource = "camera" | "screen" | "encoder";
 
+/** What is said before a studio's camera is asked for: what for, and how to go live without it. */
+export const studioCameraQuestion = (
+  t: (key: string) => string,
+  /** Whether this device can show its screen on the stream; a phone cannot. */
+  sharesScreen: boolean,
+) => ({
+  reason: t("live:publish.cameraWhy"),
+  fallback: t(sharesScreen ? "live:stage.cameraFallback" : "live:stage.cameraFallbackPhone"),
+});
+
 /** The connection that sends this device's picture. */
 export type SendPhase = "idle" | "connecting" | "sending";
 

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { chromeArgs } from "./machine-gate";
 import { keepAsIs } from "./media";
-import { browserOf, openTalk, say, skipWithoutSecretTalks } from "./secret";
+import { browserOf, openTalk, requireSecretTalks, say } from "./secret";
 import {
   type Account,
   adminAccount,
@@ -16,7 +16,7 @@ import {
 } from "./support";
 
 // Secret talks between two real browsers, each with its own keys. They are off by default: the
-// server under test needs TOKULY_CHAT_E2EE_ENABLED=true, else these tests are skipped.
+// server under test needs TOKULY_CHAT_E2EE_ENABLED=true, as CI's and `dev.sh`'s have.
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 test.describe.configure({ timeout: 120_000 });
@@ -31,7 +31,7 @@ test.use({
 
 const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
 
-test.beforeEach(({ request, me }) => skipWithoutSecretTalks(request, me));
+test.beforeEach(({ request, me }) => requireSecretTalks(request, me));
 
 /** A secret talk both accepted, between `me` and a new friend. */
 async function secretTalk(request: APIRequestContext, me: Account) {

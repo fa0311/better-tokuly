@@ -108,10 +108,8 @@ function fifteenYearsAgo() {
 
 // `me` and two friends: `yui`, who sent the card of the sample 割り勘 app into our chat, and
 // `kid`, who is 15 (picked like everybody else). The mini app is
-// approved, and we have a plan (焼肉) for it to write a bill into; nothing is granted to it yet. Where the API refuses a loopback launch URL (CI's
-// stack, like the browser tests there) or no sample runs, the flow is skipped.
+// approved, and we have a plan (焼肉) for it to write a bill into; nothing is granted to it yet.
 function arrange() {
-  if (typeof MINIAPP === "undefined") return false;
   const me = signUp("me");
   const yui = signUp("yui");
   const kid = signUp("kid", fifteenYearsAgo());
@@ -144,7 +142,10 @@ function arrange() {
       developer.token,
     ).review;
   } catch (error) {
-    if (/LAUNCH_URL_INVALID/.test(String(error))) return false;
+    if (/LAUNCH_URL_INVALID/.test(String(error)))
+      throw new Error(
+        "This server refuses a mini app on this machine: start it with TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true.",
+      );
     throw error;
   }
   call("tokuly.dev.v1.MiniAppService/SubmitMiniApp", { appId: app.id }, developer.token);
@@ -173,15 +174,12 @@ function arrange() {
   output.yui = yui.handle;
   output.yuiName = `yui ${yui.handle.slice(-4)}`;
   output.kid = kid.handle;
-  return true;
 }
-if (typeof MINIAPP !== "undefined") {
-  requireLoopback("SERVER", typeof SERVER === "undefined" ? undefined : SERVER);
-  requireLoopback("MINIAPP", MINIAPP);
-  requireLoopback("MAILPIT", MAIL);
-}
-const arranged = arrange();
-output.run = arranged ? "yes" : "no";
-if (typeof REQUIRE_RUN !== "undefined" && REQUIRE_RUN === "yes" && !arranged) {
-  throw new Error("This Maestro flow requires MiniApp setup, but the local API rejected it.");
-}
+if (typeof MINIAPP === "undefined")
+  throw new Error(
+    "Give MINIAPP, the address of the mini app on the host (the flow's header says how).",
+  );
+requireLoopback("SERVER", typeof SERVER === "undefined" ? undefined : SERVER);
+requireLoopback("MINIAPP", MINIAPP);
+requireLoopback("MAILPIT", MAIL);
+arrange();

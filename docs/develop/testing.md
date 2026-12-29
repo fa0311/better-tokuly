@@ -188,8 +188,12 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
 - Flows screenshot each main screen into the run's `--test-output-dir`
   (`apps/mobile/maestro/screenshots` with `pnpm e2e`, the `mobile-screenshots` artifact in CI).
 - Nothing is screened where flows run, so nothing waits to be checked. `flows/checked.yaml` sees "being
-  checked" with `maestro/checked.mjs` between the app and the server (its header says how), and passes
-  without doing anything elsewhere.
+  checked" with `maestro/checked.mjs` between the app and the server (its header says how).
+- **A flow that cannot test what it is for fails, with a line that says why**; it does not skip itself and pass.
+  A setting of the server a flow needs is on in every server flows run against: `e2e.yml`'s `.env`,
+  `tools/ci/native-stack.sh` and `dev.sh`'s `api` and `api-here`. A flow that needs a server of its own on the host
+  (`checked`, `map-echo`, `miniapps`, `news` and the like) has the tag `stand-in`: a run of them all leaves it out
+  (`maestro/config.yaml`, `maestro-shards.py`), and it is run by name with what its header says.
 - What a flow cannot do is covered by component tests: the emulator has no camera (pictures are
   put in its library; the camera screen has a component test), and a flow's script cannot upload
   a video (playback is a component test of the watch screen).
