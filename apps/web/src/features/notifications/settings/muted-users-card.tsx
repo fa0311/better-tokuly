@@ -7,6 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
 import { PeoplePickerDialog } from "#/components/people-picker";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -62,7 +63,7 @@ export function MutedUsersCard() {
     <Card className="px-3 sm:px-5">
       <div className="flex items-start gap-3 px-2 sm:px-0">
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-black leading-snug">{t("muted.title")}</h2>
+          <Heading>{t("muted.title")}</Heading>
           <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("muted.lead")}</p>
         </div>
         <Button

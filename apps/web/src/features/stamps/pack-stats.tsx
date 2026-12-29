@@ -8,6 +8,7 @@ import { type ReactNode, useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { ReadoutSlider } from "#/components/ui/readout-slider";
@@ -58,17 +59,17 @@ export function PackStats({
         query.isPlaceholderData && "opacity-60",
       )}
     >
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Total label={t("stats.installs")} value={formatCount(data.installCount)} />
-        <Total label={t("stats.sends")} value={formatCount(data.sendCount)} />
+      <StatTiles>
+        <StatTile label={t("stats.installs")} value={formatCount(data.installCount)} />
+        <StatTile label={t("stats.sends")} value={formatCount(data.sendCount)} />
         {metrics.includes("sales") && (
           <>
-            <Total label={t("stats.sales")} value={formatCount(data.saleCount)} />
-            <Total label={t("stats.earnings")} value={<Coins amount={data.earnings} />} />
+            <StatTile label={t("stats.sales")} value={formatCount(data.saleCount)} />
+            <StatTile label={t("stats.earnings")} value={<Coins amount={data.earnings} />} />
           </>
         )}
-        <Total label={t("stats.likes")} value={formatCount(data.likeCount)} />
-      </dl>
+        <StatTile label={t("stats.likes")} value={formatCount(data.likeCount)} />
+      </StatTiles>
 
       <div className="flex flex-wrap items-center gap-2">
         <SpanPicker spans={SPANS_OF_DAYS} value={span} onChange={setSpan} />
@@ -136,15 +137,6 @@ export function PackStats({
           )}
         </section>
       </div>
-    </div>
-  );
-}
-
-function Total({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="rounded-2xl bg-surface-2 px-3 py-2.5">
-      <dt className="text-xs font-bold text-ink-soft">{label}</dt>
-      <dd className="text-xl font-black">{value}</dd>
     </div>
   );
 }

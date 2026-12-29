@@ -4,8 +4,9 @@ import { miniAppPageHref, miniAppQueries } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { Heading } from "#/components/block";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
@@ -64,9 +65,9 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
           }
           renderItem={({ item }) =>
             "heading" in item ? (
-              <Text accessibilityRole="header" className="px-2 pt-4 pb-1 font-black text-ink">
-                {item.heading}
-              </Text>
+              <View className="px-2 pt-4 pb-1">
+                <Heading level={3}>{item.heading}</Heading>
+              </View>
             ) : "failed" in item ? (
               <NotRead compact query={mine} />
             ) : (

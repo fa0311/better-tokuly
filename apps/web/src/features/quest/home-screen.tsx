@@ -4,6 +4,7 @@ import { formatNumber } from "@tokuly/core/format";
 import { fraction, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
 import { Heading } from "#/components/ui/block";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -116,32 +117,19 @@ function LevelCard() {
           {t("home.levelBarValue", { into, needed })}
         </p>
       </div>
-      <dl className="grid grid-cols-3 divide-x-2 divide-line border-t-2 border-ink text-center">
-        <Stat label={t("home.today")} value={t("xp.amount", { xp: progress.xpToday })} />
-        <Stat
+      <StatTiles className="border-t-2 border-ink p-4">
+        <StatTile label={t("home.today")} value={t("xp.amount", { xp: progress.xpToday })} />
+        <StatTile
           label={t("home.badges")}
           value={formatNumber(i18n.language, progress.badgeCount)}
-          to="/quest/badges"
+          link={{ to: "/quest/badges" }}
         />
-        <Stat label={t("home.activeDays")} value={t("home.days", { count: progress.activeDays })} />
-      </dl>
+        <StatTile
+          label={t("home.activeDays")}
+          value={t("home.days", { count: progress.activeDays })}
+        />
+      </StatTiles>
     </section>
-  );
-}
-
-function Stat({ label, value, to }: { label: string; value: string; to?: "/quest/badges" }) {
-  const body = (
-    <>
-      <dd className="text-lg font-black tabular-nums">{value}</dd>
-      <dt className="text-xs font-bold text-ink-faint">{label}</dt>
-    </>
-  );
-  return to ? (
-    <Link to={to} className="flex flex-col-reverse px-2 py-3 transition-colors hover:bg-surface-2">
-      {body}
-    </Link>
-  ) : (
-    <div className="flex flex-col-reverse px-2 py-3">{body}</div>
   );
 }
 

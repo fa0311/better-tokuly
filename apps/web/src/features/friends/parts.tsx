@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Heading } from "#/components/ui/block";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -28,7 +29,11 @@ export function Tag({ children, className }: { children: ReactNode; className?: 
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="px-3 pb-1 text-sm font-black text-ink-soft">{children}</h2>;
+  return (
+    <Heading level={4} className="px-3 pb-1">
+      {children}
+    </Heading>
+  );
 }
 
 /** Why someone can be in a circle: ともだち and/or フォロワー. */

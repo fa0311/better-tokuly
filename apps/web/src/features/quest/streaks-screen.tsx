@@ -18,6 +18,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Fact, Facts } from "#/components/ui/facts";
 import { FormError } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -187,20 +188,14 @@ export function StreaksScreen() {
         confirmDisabled={confirm !== "ready"}
         onConfirm={() => restoring && restore.mutate(restoring)}
       >
-        <dl className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-4 text-sm font-bold">
-          <div className="flex items-center justify-between">
-            <dt>{t("streaks.restoreConfirm.cost")}</dt>
-            <dd data-testid="restore-cost">
-              <Coins amount={restoring?.cost ?? cost} />
-            </dd>
-          </div>
-          <div className="flex items-center justify-between">
-            <dt>{t("streaks.restoreConfirm.balance")}</dt>
-            <dd className="flex h-6 items-center">
-              {balance.coins === undefined ? "…" : <Coins amount={balance.coins} />}
-            </dd>
-          </div>
-        </dl>
+        <Facts className="rounded-2xl bg-surface-2 px-4 py-2">
+          <Fact label={t("streaks.restoreConfirm.cost")} data-testid="restore-cost">
+            <Coins amount={restoring?.cost ?? cost} />
+          </Fact>
+          <Fact label={t("streaks.restoreConfirm.balance")}>
+            {balance.coins === undefined ? "…" : <Coins amount={balance.coins} />}
+          </Fact>
+        </Facts>
         <div className="mt-3">
           <FormError
             error={

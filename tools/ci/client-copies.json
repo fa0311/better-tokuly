@@ -125,7 +125,7 @@
       "engagement": ["CollectionDialog", "ShareAction", "TextLinkCard"],
       "federation": ["MoveAway", "MoveHere"],
       "footprints": ["FootprintsBackground", "FootprintsLink", "FootprintStats"],
-      "friends": ["FollowStats", "FollowSuggestions", "Reasons"],
+      "friends": ["CircleScreen", "FollowStats", "FollowSuggestions", "Reasons"],
       "invites": ["LinkUses", "RoomInviteScreen"],
       "lib": ["tell"],
       "live": [
@@ -160,9 +160,16 @@
       ],
       "miniapps": ["PaymentSheet"],
       "moments": ["GroupVlogs", "MomentActions", "MomentsRecap"],
-      "news": ["Group", "PublishedAt"],
-      "notes": ["MyLists", "NamedPeople", "PagedLists", "ProfileLists", "RecapHighlights"],
-      "places": ["PlaceActions", "PlaceEngagement"],
+      "news": ["Group", "PublishedAt", "ScoreRow"],
+      "notes": [
+        "ListCard",
+        "MyLists",
+        "NamedPeople",
+        "PagedLists",
+        "ProfileLists",
+        "RecapHighlights"
+      ],
+      "places": ["PlaceActions", "PlaceEngagement", "PlaceRow"],
       "plans": ["Actions", "Days", "InCommunity", "PlanActions", "RsvpCard", "usePlanRuns"],
       "polls": ["PollCard"],
       "quest": ["Board", "Family", "FriendStreak", "LostRow", "QuestLink", "XpScreen"],

@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { notify } from "@tokuly/api";
+import { SAID_AS_NEWS, SAID_WITH_EFFECTS } from "@tokuly/core/map";
 import { describe, expect, it } from "vitest";
 import { saysItself } from "#/lib/announced";
 import { shouldAnnounce } from "./background";
@@ -29,5 +30,18 @@ describe("a toast for a new notification", () => {
     expect(shouldAnnounce(received("social.friends_bumped"), "/map", true)).toBe(true);
     off();
     expect(shouldAnnounce(received("social.knock"), "/notes", true)).toBe(true);
+  });
+
+  it("is silent for everything the open map says, and for nothing else of the map", () => {
+    const off = saysItself([...SAID_WITH_EFFECTS, ...SAID_AS_NEWS]);
+    const announced = (kind: string) => shouldAnnounce(received(kind), "/map", true);
+    const said = ["social.map_reaction", "social.knock", "social.buzz", "live.gift"];
+    const news = ["geo.trip_arrived", "geo.place_alert", "geo.sos", "geo.sos_resolved"];
+    expect([...said, ...news].filter(announced)).toEqual([]);
+    // The map plays these without a word, or knows nothing of them.
+    const left = ["social.friends_bumped", "geo.trip_started", "geo.drop", "geo.checkin_tagged"];
+    expect(left.filter(announced)).toEqual(left);
+    off();
+    expect([...said, ...news].every(announced)).toBe(true);
   });
 });

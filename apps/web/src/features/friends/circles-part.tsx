@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { social } from "@tokuly/api";
 import { circleBg, circlesQuery } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
-import { ArrowDown, ArrowUp, ChevronRight, Star, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Row } from "#/components/ui/row";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -119,21 +119,14 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
       ) : (
         <div className="flex flex-col gap-6">
           {closeFriends && (
-            <Link
-              to="/circles/$circleId"
-              params={{ circleId: closeFriends.id }}
+            <Row
+              card
+              link={{ to: "/circles/$circleId", params: { circleId: closeFriends.id } }}
               data-testid="circle-row"
-              className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
-            >
-              <CircleBadge circle={closeFriends} />
-              <span className="min-w-0 flex-1">
-                <span className="block font-black">{t("closeFriends")}</span>
-                <span className="block text-sm text-ink-soft">
-                  {t("members", { count: closeFriends.memberCount })}
-                </span>
-              </span>
-              <ChevronRight className="size-5 text-ink-faint" aria-hidden />
-            </Link>
+              leading={<CircleBadge circle={closeFriends} />}
+              title={t("closeFriends")}
+              note={t("members", { count: closeFriends.memberCount })}
+            />
           )}
           <section>
             <SectionTitle>{t("custom")}</SectionTitle>
@@ -142,53 +135,46 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
             ) : (
               <ul className="flex flex-col gap-2">
                 {custom.map((circle, index) => (
-                  <li
-                    key={circle.id}
-                    data-testid="circle-row"
-                    className="sticker-sm flex items-center gap-2 rounded-2xl bg-surface p-2 pl-3"
-                  >
-                    <Link
-                      to="/circles/$circleId"
-                      params={{ circleId: circle.id }}
-                      className="flex min-w-0 flex-1 items-center gap-3"
+                  <li key={circle.id}>
+                    <Row
+                      card
+                      link={{ to: "/circles/$circleId", params: { circleId: circle.id } }}
+                      data-testid="circle-row"
+                      leading={<CircleBadge circle={circle} />}
+                      title={nameOf(circle)}
+                      note={t("members", { count: circle.memberCount })}
+                      leads={false}
                     >
-                      <CircleBadge circle={circle} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-black">{nameOf(circle)}</span>
-                        <span className="block text-sm text-ink-soft">
-                          {t("members", { count: circle.memberCount })}
-                        </span>
-                      </span>
-                    </Link>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("moveUp", { name: circle.name })}
-                      disabled={index === 0 || reorder.isPending}
-                      onClick={() => move(index, -1)}
-                    >
-                      <ArrowUp className="size-4" />
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("moveDown", { name: circle.name })}
-                      disabled={index === custom.length - 1 || reorder.isPending}
-                      onClick={() => move(index, 1)}
-                    >
-                      <ArrowDown className="size-4" />
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("delete", { name: circle.name })}
-                      onClick={() => {
-                        setDeleting(circle);
-                        setConfirmOpen(true);
-                      }}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("moveUp", { name: circle.name })}
+                        disabled={index === 0 || reorder.isPending}
+                        onClick={() => move(index, -1)}
+                      >
+                        <ArrowUp className="size-4" />
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("moveDown", { name: circle.name })}
+                        disabled={index === custom.length - 1 || reorder.isPending}
+                        onClick={() => move(index, 1)}
+                      >
+                        <ArrowDown className="size-4" />
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("delete", { name: circle.name })}
+                        onClick={() => {
+                          setDeleting(circle);
+                          setConfirmOpen(true);
+                        }}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </Row>
                   </li>
                 ))}
               </ul>

@@ -78,10 +78,8 @@ function admin() {
   throw new Error("the admin account never got its role");
 }
 
-// A source of three articles of its own, fetched by the API in the background; `null`
-// where it cannot be.
+// A source of three articles of its own, fetched by the API in the background.
 function arrange(me) {
-  if (typeof FEED === "undefined") return null;
   const token = admin();
   const id = Date.now().toString(36) + Math.floor(Math.random() * 1000);
   let source;
@@ -92,7 +90,10 @@ function arrange(me) {
       token,
     ).source;
   } catch (error) {
-    if (/FEED_URL_NOT_ALLOWED/.test(String(error))) return null;
+    if (/FEED_URL_NOT_ALLOWED/.test(String(error)))
+      throw new Error(
+        "This server refuses a feed on this machine: start it with TOKULY_NEWS_ALLOW_LOOPBACK=true.",
+      );
     throw error;
   }
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -108,13 +109,14 @@ function arrange(me) {
   throw new Error("the feed's articles never arrived");
 }
 
+if (typeof FEED === "undefined")
+  throw new Error(
+    "Give FEED, the address of maestro/news-feed.mjs on the host (the flow's header says how).",
+  );
 const me = signUp("me");
 const feed = arrange(me);
 output.me = me.handle;
-output.run = feed ? "yes" : "no";
-if (feed) {
-  output.source = feed.source.id;
-  output.tag = feed.tag;
-  // Newest first: the one the flow reads.
-  output.article = feed.articles[0].id;
-}
+output.source = feed.source.id;
+output.tag = feed.tag;
+// Newest first: the one the flow reads.
+output.article = feed.articles[0].id;

@@ -4,9 +4,10 @@ import { type FoundPlace, placeQueries } from "@tokuly/core/places";
 import { MapPinned } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { Button } from "#/components/button";
 import { FilterChip } from "#/components/choice-chips";
+import { Notice } from "#/components/notice";
 import { NotRead, Spinner } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { GazetteerCredit } from "#/features/history/parts";
@@ -101,23 +102,25 @@ export function HerePlaceField({ place }: { place: ReturnType<typeof useHerePlac
         ) : device.searching ? (
           <Spinner />
         ) : (
-          <View className="flex-row items-center gap-3 rounded-2xl bg-danger/10 px-4 py-2">
-            <Text
-              accessibilityRole="alert"
-              className="min-w-0 flex-1 text-sm font-bold text-danger"
-            >
-              {t("mobile:places.noRecentPosition")}
-            </Text>
-            <Button
-              testID="here-retry-position"
-              size="sm"
-              variant="secondary"
-              loading={device.asking}
-              onPress={device.retry}
-            >
-              {t("common:actions.retry")}
-            </Button>
-          </View>
+          <Notice
+            alert
+            tone="danger"
+            action={
+              <View className="flex-row">
+                <Button
+                  testID="here-retry-position"
+                  size="sm"
+                  variant="secondary"
+                  loading={device.asking}
+                  onPress={device.retry}
+                >
+                  {t("common:actions.retry")}
+                </Button>
+              </View>
+            }
+          >
+            {t("mobile:places.noRecentPosition")}
+          </Notice>
         )}
       </View>
       <View className="items-start">

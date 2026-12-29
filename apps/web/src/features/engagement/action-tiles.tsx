@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
 import type { ActionId, Offers, Slot } from "@tokuly/core/actions";
 import { Ellipsis } from "lucide-react";
 import type { ComponentPropsWithRef, ReactNode } from "react";
@@ -250,7 +250,7 @@ function TileLabel({ children }: { children: string }) {
 }
 
 /** A model's path for `Link`, which takes the query apart from the address. */
-export function linkTo(path: string) {
+export function linkTo(path: string): LinkProps {
   const [to = "", query = ""] = path.split("?");
-  return { to, search: Object.fromEntries(new URLSearchParams(query)) };
+  return { to: to as LinkProps["to"], search: Object.fromEntries(new URLSearchParams(query)) };
 }

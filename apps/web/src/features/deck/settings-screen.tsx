@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Heading } from "#/components/ui/block";
 import { Page } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { useTranslation } from "#/lib/use-translation";
@@ -32,7 +33,9 @@ export function DeckSettingsScreen() {
           {t("settingsPage.open")}
         </Link>
       )}
-      <h2 className="mt-8 mb-2 px-1 text-sm font-black text-ink-soft">{t("shortcuts.title")}</h2>
+      <Heading level={4} className="mt-8 mb-2 px-1">
+        {t("shortcuts.title")}
+      </Heading>
       <div className="rounded-card bg-surface p-3">
         <ShortcutList />
       </div>

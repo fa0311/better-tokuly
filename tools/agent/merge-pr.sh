@@ -132,13 +132,15 @@ if [ -n "$(git -C "$top" diff --name-only "origin/main...$head" -- proto)" ]; th
   merged=$(git -C "$top" merge-tree --write-tree origin/main "$head")
   (cd "$top" && tools/ci/api-version.py origin/main "$merged") || { echo "nothing was changed" >&2; exit 1; }
 fi
+# Brings this checkout up to date, saying only what is wrong with it.
+pull_checkout() { "$(dirname "$(readlink -f "$0")")/pull-main.sh" 2>&1 >/dev/null | grep '^pull-main: FAIL' >&2 || true; }
 named=()
 [ "$method" = squash ] && named=(-f commit_title="$title (#$pr)")
 gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method="$method" -f sha="$head" "${named[@]}" --jq .message
 # A fork's branch lives in the fork: a branch of the same name here is someone else's, with its own
 # stacked PRs. Nothing more to do for it.
 if [ "$fork" = true ]; then
-  "$(dirname "$(readlink -f "$0")")/pull-main.sh" 2>/dev/null || true
+  pull_checkout
   echo "merged #$pr ($head), from a fork: its branch is the fork's to delete"
   exit 0
 fi
@@ -148,5 +150,5 @@ for child in $(gh pr list --repo "$repo" --base "$branch" --json number --jq '.[
   gh api -X PATCH "repos/$repo/pulls/$child" -f base=main --jq '"#\(.number) now targets \(.base.ref)"'
 done
 gh api -X DELETE "repos/$repo/git/refs/heads/$branch" >/dev/null 2>&1 || true
-"$(dirname "$(readlink -f "$0")")/pull-main.sh" 2>/dev/null || true
+pull_checkout
 echo "merged #$pr ($head) and deleted $branch"

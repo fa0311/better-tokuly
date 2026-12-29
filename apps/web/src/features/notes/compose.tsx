@@ -12,6 +12,7 @@ import { UserHandle, UserName, useNewest } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { Notice } from "#/components/ui/notice";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useAddMedia, videoLimitOf } from "#/features/media";
 import { StampImage, StampPicker } from "#/features/stamps";
@@ -255,20 +256,25 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
             />
           )}
           {restored && (
-            <p className="mb-3 flex items-center gap-2 rounded-xl bg-brand-soft px-3 py-2 text-sm font-bold">
-              <span className="min-w-0 flex-1">{t("compose.draftRestored")}</span>
-              <button
-                type="button"
-                className="shrink-0 rounded-full px-2 py-0.5 text-brand hover:underline"
-                onClick={() => {
-                  setText(context.text ?? "");
-                  setRestored(false);
-                  discardDraft(user.id, key);
-                }}
-              >
-                {t("compose.discardDraft")}
-              </button>
-            </p>
+            <Notice
+              tone="good"
+              className="mb-3"
+              action={
+                <button
+                  type="button"
+                  className="shrink-0 rounded-full px-2 py-0.5 text-brand hover:underline"
+                  onClick={() => {
+                    setText(context.text ?? "");
+                    setRestored(false);
+                    discardDraft(user.id, key);
+                  }}
+                >
+                  {t("compose.discardDraft")}
+                </button>
+              }
+            >
+              {t("compose.draftRestored")}
+            </Notice>
           )}
 
           <NoteWords

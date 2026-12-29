@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Menu } from "#/components/ui/menu";
 import { EmptyState } from "#/components/ui/page";
@@ -201,7 +202,9 @@ export function ColumnFrame({
           >
             <Icon className="size-4" />
           </span>
-          <h2 className="min-w-0 flex-1 truncate font-black">{title}</h2>
+          <Heading level={3} oneLine className="flex-1">
+            {title}
+          </Heading>
           <Menu
             title={title}
             trigger={

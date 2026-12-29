@@ -5,6 +5,7 @@ import { ownAddress } from "@tokuly/core/hosts";
 import { Copy } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Skeleton } from "#/components/ui/page";
@@ -53,7 +54,7 @@ export function InviteCard() {
   if (error && !data)
     return (
       <Card className="flex flex-col items-center gap-3 text-center">
-        <h2 className="text-xl font-black">{t("friends:invite.title")}</h2>
+        <Heading>{t("friends:invite.title")}</Heading>
         <p className="text-sm text-ink-soft">{errorMessage(error)}</p>
         <Button variant="secondary" loading={isRefetching} onClick={() => void refetch()}>
           {t("common:actions.retry")}
@@ -63,7 +64,7 @@ export function InviteCard() {
 
   return (
     <Card className="flex flex-col items-center gap-4 text-center">
-      <h2 className="text-xl font-black">{t("friends:invite.title")}</h2>
+      <Heading>{t("friends:invite.title")}</Heading>
       <p className="max-w-xs text-sm text-ink-soft">{t("friends:invite.lead")}</p>
       <div className="sticker grid size-60 place-items-center rounded-3xl bg-white p-3">
         {qr ? (

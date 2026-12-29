@@ -9,6 +9,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { reasonOf, SentFields, showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
@@ -195,8 +196,9 @@ export function DeleteHistoryScreen({ date }: { date?: string }) {
         ⚠️ {t("delete.warning")}
       </Text>
       {everything && sure ? (
+        // Drawn by hand: the last question, with its two answers.
         <View testID="history-delete-sure" className="gap-3 rounded-card bg-danger/10 p-4">
-          <Text className="text-lg font-black text-danger">{t("delete.sureTitle")}</Text>
+          <Heading>{t("delete.sureTitle")}</Heading>
           <Text className="font-bold text-ink">{t("delete.sureBody")}</Text>
           <Button
             testID="history-delete-sure-confirm"

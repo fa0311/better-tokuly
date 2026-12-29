@@ -7,6 +7,7 @@ import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
@@ -58,14 +59,19 @@ export function SharingStatus() {
         </Button>
       )}
       {stopFailed && !on && state !== "sessionEnded" && (
-        <div className="mt-2 rounded-xl bg-danger/15 p-2.5" role="alert" data-testid="stop-failed">
-          <p className="text-xs leading-relaxed font-bold text-danger">
-            {t("sharing.stopFailed.title")} {t("sharing.stopFailed.body")}
-          </p>
-          <Button className="mt-2" size="sm" variant="danger" onClick={() => void confirmStop()}>
-            {t("sharing.tellAgain")}
-          </Button>
-        </div>
+        <Notice
+          role="alert"
+          tone="danger"
+          className="mt-2"
+          data-testid="stop-failed"
+          action={
+            <Button size="sm" variant="danger" onClick={() => void confirmStop()}>
+              {t("sharing.tellAgain")}
+            </Button>
+          }
+        >
+          {t("sharing.stopFailed.title")} {t("sharing.stopFailed.body")}
+        </Notice>
       )}
       {(state === "stopped" ||
         state === "needsConsent" ||

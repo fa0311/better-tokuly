@@ -46,10 +46,12 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { AudienceField } from "#/components/audience-field";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { FilterChip } from "#/components/choice-chips";
 import { KeyboardFormWithBar } from "#/components/keyboard";
 import { useLeaveGuard } from "#/components/leave-guard";
+import { Notice } from "#/components/notice";
 import { Spinner } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { type Part, Reveal } from "#/components/reveal";
@@ -414,29 +416,29 @@ export function HereScreen({ context }: { context: HereContext }) {
         }
       >
         {restored && (
-          <View
+          <Notice
             testID="here-restored"
-            className="flex-row items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
+            tone="good"
+            action={
+              <Pressable
+                testID="here-restored-discard"
+                accessibilityRole="button"
+                onPress={() => {
+                  words.clear();
+                  options.forget();
+                  setRestored(false);
+                  keepUnsent(UNSENT, "");
+                }}
+                className="min-h-11 justify-center self-start"
+              >
+                <Text className="text-sm font-bold text-brand">
+                  {t("notes:compose.discardDraft")}
+                </Text>
+              </Pressable>
+            }
           >
-            <Text className="min-w-0 flex-1 text-sm font-bold text-ink">
-              {t("notes:compose.draftRestored")}
-            </Text>
-            <Pressable
-              testID="here-restored-discard"
-              accessibilityRole="button"
-              onPress={() => {
-                words.clear();
-                options.forget();
-                setRestored(false);
-                keepUnsent(UNSENT, "");
-              }}
-              className="min-h-11 justify-center px-2"
-            >
-              <Text className="text-sm font-bold text-brand">
-                {t("notes:compose.discardDraft")}
-              </Text>
-            </Pressable>
-          </View>
+            {t("notes:compose.draftRestored")}
+          </Notice>
         )}
 
         <HerePlaceField place={place} />
@@ -708,9 +710,7 @@ function Kind({
       className="gap-3 rounded-card border-2 border-line p-4"
     >
       <View className="gap-1">
-        <Text accessibilityRole="header" className="text-base font-black text-ink">
-          {t(`here.kinds.${kind}`)}
-        </Text>
+        <Heading level={3}>{t(`here.kinds.${kind}`)}</Heading>
         {made ? (
           <View testID={`here-${kind}-made`} className="flex-row items-center gap-2">
             <Check color={colors.success} size={16} strokeWidth={3} />

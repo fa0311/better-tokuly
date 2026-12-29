@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { Row } from "#/components/page";
 import { useAccountTimeZone, useAccountToday } from "#/features/history/data";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -134,39 +135,36 @@ export function HangoutCard({ hangout }: { hangout: spaces.GroupRoom }) {
   const { inside } = hangout;
   const open = inside.length > 0;
   return (
-    <Pressable
+    <Row
+      card
       testID="hangout-card"
-      accessibilityRole="button"
       accessibilityLabel={hangout.name}
       onPress={() => router.push({ pathname: "/chat/[id]/info", params: { id: hangout.groupId } })}
-      className="flex-row items-center gap-3 rounded-card bg-surface p-4"
-      style={sticker(colors)}
-    >
-      <View
-        className={`size-14 items-center justify-center rounded-2xl ${open ? "bg-lime" : "bg-surface-2"}`}
-      >
-        <Text className="text-3xl">{hangout.emoji || "🛋️"}</Text>
-      </View>
-      <View className="flex-1 gap-1">
-        <View className="flex-row items-center gap-1.5">
-          <Text numberOfLines={1} className="shrink text-base font-black text-ink">
-            {hangout.name}
-          </Text>
-          {hangout.muted && (
-            <BellOff
-              size={15}
-              color={colors["ink-soft"]}
-              accessibilityLabel={t("hangout.mutedLabel")}
-            />
-          )}
+      leading={
+        <View
+          className={`size-14 items-center justify-center rounded-2xl ${open ? "bg-lime" : "bg-surface-2"}`}
+        >
+          <Text className="text-3xl">{hangout.emoji || "🛋️"}</Text>
         </View>
+      }
+      title={hangout.name}
+      badges={
+        hangout.muted && (
+          <BellOff
+            size={15}
+            color={colors["ink-soft"]}
+            accessibilityLabel={t("hangout.mutedLabel")}
+          />
+        )
+      }
+      below={
         <Text className={`text-xs font-bold ${open ? "text-success" : "text-ink-soft"}`}>
           {open
             ? t("hangouts.inside", { count: inside.length })
             : t("hangouts.nobody", { count: hangout.memberCount })}
         </Text>
-      </View>
-      {inside.length > 0 && <Faces users={inside.map(({ user }) => user)} max={3} />}
-    </Pressable>
+      }
+      trailing={inside.length > 0 && <Faces users={inside.map((member) => member.user)} max={3} />}
+    />
   );
 }

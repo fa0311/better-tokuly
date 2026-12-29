@@ -9,28 +9,39 @@ import {
   effectVibration,
   effectWords,
   type Flying,
+  fliesAsPicture,
   giftFlying,
   type MapEffect,
   RECAP_AFTER_MS,
   RECAP_APART_MS,
   reactionFlying,
   reactionRecap,
+  SAID_WITH_EFFECTS,
   type Shake,
   stepsFlying,
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
+import { stampPicture } from "@tokuly/core/map/stamp-picture";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useVibrate } from "#/features/settings/preferences";
+import { storeClient } from "#/features/stamps/api";
 import { saysItself } from "#/lib/announced";
+import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { interactionClient } from "./data";
-import { motionFactor, onEffect, useMotion } from "./effects";
+import { motionFactor, onEffect, onNews, useMotion } from "./effects";
 import { useHappenings } from "./happenings-store";
 import { useMap } from "./map-view";
+
+/** Resolves once the browser has it, so that it is never seen half there. */
+async function loadPicture(src: string): Promise<string> {
+  await Object.assign(new Image(), { src }).decode();
+  return src;
+}
 
 /** By then every glyph of a flight has landed. */
 const FLIGHT_MS = 5_000;
@@ -42,10 +53,10 @@ interface Banner {
   user?: common.UserSummary;
   text: ReactNode;
   kind: string;
+  icon?: string;
+  /** Somebody needs help: it is read out at once. */
+  urgent?: boolean;
 }
-
-/** What the pills say as it happens (`effectWords`), by the kinds of its notifications. */
-const SAID_HERE = ["social.knock", "social.buzz", "social.map_reaction"];
 
 /**
  * Plays what happens on the map for a moment: reactions flying between pins,
@@ -67,10 +78,12 @@ export function EffectsLayer() {
   const played = useRef(new Set<string>());
 
   const say = (kind: string, { line, values, user }: Words) => {
+    show({ kind, user, text: t(line, values) }, answerOf(MAP_ANSWERS, line).staysMs);
+  };
+  const show = (banner: Omit<Banner, "id">, staysMs = 4000) => {
     const id = nextId.current++;
-    const ms = answerOf(MAP_ANSWERS, line).staysMs ?? 4000;
-    setBanners((list) => [...list.slice(-3), { id, kind, user, text: t(line, values) }]);
-    setTimeout(() => setBanners((list) => list.filter((entry) => entry.id !== id)), ms);
+    setBanners((list) => [...list.slice(-3), { id, ...banner }]);
+    setTimeout(() => setBanners((list) => list.filter((entry) => entry.id !== id)), staysMs);
   };
 
   /** Where a person is on screen right now; `null` when they are not on the map. */
@@ -97,22 +110,24 @@ export function EffectsLayer() {
     what: Flying | undefined,
     from: { x: number; y: number },
     to: { x: number; y: number },
+    picture?: Promise<string | undefined>,
   ): (() => void) => {
     const layer = overlay.current;
     if (!layer || !what) return () => undefined;
     const flying: Animation[] = [];
-    const image = what.stamp?.imageUrl;
     for (const [i, glyph] of what.glyphs.entries()) {
-      const particle =
-        image && i % 3 === 0
-          ? Object.assign(document.createElement("img"), { src: image, alt: "" })
-          : document.createElement("span");
-      if (!(particle instanceof HTMLImageElement)) particle.textContent = glyph;
-      const size =
-        (particle instanceof HTMLImageElement ? what.stampSize : what.size) +
-        (Math.random() - 0.5) * 10;
-      particle.style.cssText = `position:absolute;left:0;top:0;font-size:${size}px;width:${particle instanceof HTMLImageElement ? `${size}px` : "auto"};line-height:1;will-change:transform,opacity;pointer-events:none`;
+      const particle = document.createElement("span");
+      particle.textContent = glyph;
+      const vary = (Math.random() - 0.5) * 10;
+      particle.style.cssText = `position:absolute;left:0;top:0;font-size:${what.size + vary}px;line-height:1;will-change:transform,opacity;pointer-events:none`;
       layer.append(particle);
+      if (fliesAsPicture(i))
+        void picture?.then((src) => {
+          if (!src) return;
+          const image = Object.assign(document.createElement("img"), { src, alt: "" });
+          image.style.cssText = `width:${what.pictureSize + vary}px;max-width:none`;
+          particle.replaceChildren(image);
+        });
       const midX = (from.x + to.x) / 2 + (Math.random() - 0.5) * what.apart;
       const midY = Math.min(from.y, to.y) - 60 - Math.random() * what.apart * (2 / 3);
       const endX = to.x + ((Math.random() - 0.5) * what.apart) / 3;
@@ -215,7 +230,8 @@ export function EffectsLayer() {
     // Someone who is not on the map throws from (or is thrown at) the top edge.
     const theirs = screenPoint(other) ?? { x: box.width / 2, y: -20 };
     const [from, to] = direction === "incoming" ? [theirs, mine] : [mine, theirs];
-    fly(reactionFlying(reaction, motionFactor()), from, to);
+    const what = reactionFlying(reaction, motionFactor());
+    fly(what, from, to, what && stampPicture(queryClient, storeClient, reaction, loadPicture));
   };
 
   useEffect(
@@ -225,7 +241,7 @@ export function EffectsLayer() {
         if (id && played.current.has(id)) return;
         if (id) played.current.add(id);
         const words = effectWords(effect, (user) => nameOf({ user }));
-        if (words) say(effect.kind === "flight" ? effect.what : effect.kind, words);
+        if (words) say(effect.kind, words);
         const pattern = effectVibration(effect);
         if (pattern) vibrate(pattern);
         const swings = effectShake(effect, motionFactor());
@@ -278,7 +294,14 @@ export function EffectsLayer() {
     [],
   );
 
-  useEffect(() => saysItself(SAID_HERE), []);
+  useEffect(() => saysItself(SAID_WITH_EFFECTS), []);
+  useEffect(
+    () =>
+      onNews(({ text, icon, tone, staysMs }) =>
+        show({ kind: "news", text, icon, urgent: tone === "failed" }, staysMs),
+      ),
+    [],
+  );
 
   // Calm, or motion switched off: what is in the air is gone at once.
   const motion = useMotion();
@@ -326,12 +349,19 @@ export function EffectsLayer() {
         {banners.map((banner) => (
           <p
             key={banner.id}
-            role="status"
+            role={banner.urgent ? "alert" : "status"}
             data-testid={`effect-${banner.kind}`}
-            className="glass sticker flex max-w-full animate-pop-in items-center gap-2 rounded-full py-1.5 pr-4 pl-1.5 text-sm font-black"
+            className={cn(
+              "sticker flex max-w-full animate-pop-in items-center gap-2 rounded-3xl py-1.5 pr-4 text-sm font-black",
+              banner.urgent ? "bg-danger text-white" : "glass",
+              banner.user ? "pl-1.5" : "pl-4",
+            )}
           >
             {banner.user && <Avatar user={banner.user} size="sm" />}
-            <span className="min-w-0 truncate">{banner.text}</span>
+            {banner.icon && <span aria-hidden>{banner.icon}</span>}
+            <span className={cn("min-w-0", banner.kind !== "news" && "truncate")}>
+              {banner.text}
+            </span>
           </p>
         ))}
       </div>

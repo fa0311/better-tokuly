@@ -2,15 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { foundPath } from "@tokuly/core/map";
 import { type FoundPlace, foundPlaces, placeFinderQuery, placesAtRest } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
-import { type Href, router } from "expo-router";
-import { ArrowLeft, Check, ChevronRight, LocateFixed, MapPinned } from "lucide-react-native";
+import type { Href } from "expo-router";
+import { ArrowLeft, Check, LocateFixed, MapPinned } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace } from "#/components/identity";
-import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
@@ -146,9 +147,9 @@ export function PlaceFinder({
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View className="gap-1">
-      <Text accessibilityRole="header" className="px-2 text-sm font-black text-ink-soft">
-        {title}
-      </Text>
+      <View className="px-2">
+        <Heading level={4}>{title}</Heading>
+      </View>
       {children}
     </View>
   );
@@ -174,25 +175,20 @@ function FoundRow({
     distanceMeters === undefined ? "" : formatDistance(distanceMeters),
   ].filter(Boolean);
   return (
-    <View className="flex-row items-center">
-      <Pressable
-        testID={testID}
-        accessibilityRole={onPick ? "button" : "link"}
-        onPress={() => (onPick ? onPick(place) : router.push(foundPath(place) as Href))}
-        className="min-h-14 min-w-0 flex-1 flex-row items-center gap-3 rounded-2xl px-2 py-2 active:bg-surface-2"
-      >
+    <Row
+      testID={testID}
+      link={onPick ? undefined : (foundPath(place) as Href)}
+      onPress={onPick && (() => onPick(place))}
+      leads={!onPick}
+      leading={
         <View className="size-10 items-center justify-center rounded-xl bg-surface-2">
           <Text className="text-xl">{place.emoji}</Text>
         </View>
-        <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className="font-bold text-ink">
-            {place.name}
-          </Text>
-          <Text numberOfLines={1} className="text-xs text-ink-soft">
-            {facts.join(" · ") || " "}
-          </Text>
-        </View>
-        {friendsVisited.length > 0 && (
+      }
+      title={place.name}
+      note={facts.join(" · ") || " "}
+      trailing={
+        friendsVisited.length > 0 && (
           <View
             className="flex-row"
             accessibilityLabel={t("search.friendsVisited", { count: friendsVisited.length })}
@@ -201,9 +197,9 @@ function FoundRow({
               <UserFace link={false} key={friend.id} user={friend} size="xs" />
             ))}
           </View>
-        )}
-        {!onPick && <ChevronRight size={20} color={colors["ink-faint"]} />}
-      </Pressable>
+        )
+      }
+    >
       {onPick && (
         <Pressable
           testID={`${testID}-map`}
@@ -215,7 +211,7 @@ function FoundRow({
           <MapPinned size={20} color={colors["ink-soft"]} />
         </Pressable>
       )}
-    </View>
+    </Row>
   );
 }
 
@@ -272,9 +268,7 @@ export function PickPlaceSheet({
     <Sheet visible={visible} onClose={onClose} testID="pick-place">
       {visible && (
         <View className="gap-3 px-3 pt-1 pb-2">
-          <Text accessibilityRole="header" className="text-lg font-black text-ink">
-            {t("pick.title")}
-          </Text>
+          <Heading>{t("pick.title")}</Heading>
           <PlaceFinder
             forOthers={forOthers}
             onPick={(place) => {

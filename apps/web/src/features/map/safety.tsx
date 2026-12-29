@@ -18,7 +18,8 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { Skeleton } from "#/components/ui/page";
+import { Notice } from "#/components/ui/notice";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useVibrate } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -27,7 +28,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useFlyToUser } from "./camera";
 import { safetyClient, useActiveSos, useNow, usePlaceAlerts, words } from "./data";
-import { MapSheet, SheetEmpty, SheetSection } from "./sheet";
+import { MapSheet, SheetSection } from "./sheet";
 import { startSosCountdown } from "./sos-countdown";
 import { STATUS_CARD } from "./status-chip";
 import { useMapUi } from "./ui-store";
@@ -287,21 +288,22 @@ function SosControl() {
   const { data: sos } = useActiveSos();
   const resolve = useResolveSos();
   return sos?.mine ? (
-    <div className="rounded-2xl border-2 border-danger bg-danger/10 p-3">
-      <p className="text-sm font-black text-danger">{t("sos.active")}</p>
-      <p className="mt-0.5 text-xs font-bold text-ink-soft">
-        {t("sos.activeBody", { count: sos.mine.notifiedUserIds.length })}
-      </p>
-      <Button
-        className="mt-2"
-        block
-        variant="secondary"
-        loading={resolve.isPending}
-        onClick={() => sos.mine && resolve.mutate(sos.mine.id)}
-      >
-        {t("sos.resolve")}
-      </Button>
-    </div>
+    <Notice
+      tone="danger"
+      title={t("sos.active")}
+      action={
+        <Button
+          block
+          variant="secondary"
+          loading={resolve.isPending}
+          onClick={() => sos.mine && resolve.mutate(sos.mine.id)}
+        >
+          {t("sos.resolve")}
+        </Button>
+      }
+    >
+      {t("sos.activeBody", { count: sos.mine.notifiedUserIds.length })}
+    </Notice>
   ) : (
     <SosTrigger />
   );
@@ -355,7 +357,12 @@ export function SafetyPart() {
             ))}
           </ul>
         ) : (
-          <SheetEmpty emoji="🔔" title={t("safety.emptyTitle")} body={t("safety.emptyBody")} />
+          <EmptyState
+            compact
+            emoji="🔔"
+            title={t("safety.emptyTitle")}
+            body={t("safety.emptyBody")}
+          />
         )}
       </SheetSection>
 

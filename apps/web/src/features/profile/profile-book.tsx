@@ -1,9 +1,11 @@
 import { identity } from "@tokuly/api";
 import { hasProfileBook, profileLinkUrl } from "@tokuly/core/profile";
 import { BadgeCheck, ExternalLink, Music } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { Card, Chip } from "#/components/ui/card";
 import { EmojiText } from "#/features/emoji";
 import { TextLinkCard } from "#/features/engagement";
+import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSectionProps } from "#/seams/profile";
@@ -52,9 +54,9 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
       aria-label={t("title")}
       data-style={identity.ProfileThemeStyle[extras.theme?.style ?? 0]}
     >
-      <h2 className="px-1 text-lg font-black" style={accent ? { color: accent } : undefined}>
-        📒 {t("title")}
-      </h2>
+      <Heading className="px-1">
+        <span style={accent ? { color: accent } : undefined}>📒 {t("title")}</span>
+      </Heading>
       {facts.length > 0 && (
         <Card
           className="grid grid-cols-2 gap-3 sm:grid-cols-4"
@@ -78,7 +80,9 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
       )}
       {extras.oshi.length > 0 && (
         <div>
-          <h3 className="px-1 text-sm font-black text-ink-soft">{t("oshi.title")}</h3>
+          <Heading level={4} className="px-1">
+            {t("oshi.title")}
+          </Heading>
           <ul className="mt-2 flex flex-wrap gap-3">
             {extras.oshi.map((oshi) => {
               const href = profileLinkUrl(oshi.url);
@@ -154,29 +158,11 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
         </ul>
       )}
       {extras.pinnedSong?.title && (
-        <a
+        <SongCard
+          lead={t("song.title")}
           href={profileLinkUrl(extras.pinnedSong.trackUrl)}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="sticker flex items-center gap-3 rounded-card bg-surface p-3"
-        >
-          {extras.pinnedSong.artworkUrl ? (
-            <img
-              src={extras.pinnedSong.artworkUrl}
-              alt=""
-              className="size-14 rounded-xl object-cover"
-            />
-          ) : (
-            <span className="grid size-14 place-items-center rounded-xl bg-mint text-[#17122b]">
-              <Music className="size-6" />
-            </span>
-          )}
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-black text-success">{t("song.title")}</span>
-            <span className="block truncate font-black">{extras.pinnedSong.title}</span>
-            <span className="block truncate text-sm text-ink-soft">{extras.pinnedSong.artist}</span>
-          </span>
-        </a>
+          song={extras.pinnedSong}
+        />
       )}
       {extras.qaCards.length > 0 && (
         <ul className="grid gap-3 sm:grid-cols-2" aria-label={t("cards.title")}>
@@ -197,5 +183,41 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
         </ul>
       )}
     </section>
+  );
+}
+
+/** A song: its picture, title and artist, under what it is to the person. It opens where the song is played. */
+export function SongCard({
+  song,
+  lead,
+  href,
+  className,
+}: {
+  song: { title: string; artist: string; artworkUrl: string };
+  lead: string;
+  href: string | undefined;
+  className?: string;
+}) {
+  return (
+    // Drawn by hand: a song's card, what it is to the person over its name.
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer noopener"
+      className={cn("sticker flex items-center gap-3 rounded-card bg-surface p-3", className)}
+    >
+      {song.artworkUrl ? (
+        <img src={song.artworkUrl} alt="" className="size-14 rounded-xl object-cover" />
+      ) : (
+        <span className="grid size-14 place-items-center rounded-xl bg-mint text-[#17122b]">
+          <Music className="size-6" />
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs font-black text-success">{lead}</span>
+        <span className="block truncate font-black">{song.title}</span>
+        <span className="block truncate text-sm text-ink-soft">{song.artist}</span>
+      </span>
+    </a>
   );
 }

@@ -21,7 +21,7 @@ import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { PlaceFinder } from "#/features/places/find-place";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -34,7 +34,7 @@ import { useMe } from "#/stores/session";
 import { tripClient, useActiveTrips, useNow, words } from "./data";
 import { fitMapToPoints, RouteLine, useMap } from "./map-view";
 import { DestinationMarker } from "./pins";
-import { SheetEmpty, SheetSection } from "./sheet";
+import { SheetSection } from "./sheet";
 import { StatusChip } from "./status-chip";
 import { useMapUi } from "./ui-store";
 import { useEta } from "./use-eta";
@@ -346,7 +346,12 @@ export function TripsPart() {
             {others.length ? (
               <ul className="space-y-2">{others.map(card)}</ul>
             ) : (
-              <SheetEmpty emoji="🧭" title={t("trips.emptyTitle")} body={t("trips.emptyBody")} />
+              <EmptyState
+                compact
+                emoji="🧭"
+                title={t("trips.emptyTitle")}
+                body={t("trips.emptyBody")}
+              />
             )}
           </SheetSection>
         </>

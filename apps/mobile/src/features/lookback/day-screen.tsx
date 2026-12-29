@@ -9,6 +9,7 @@ import { ChevronLeft, ChevronRight, Map as MapIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore } from "#/components/load-more";
@@ -214,9 +215,7 @@ function Part({
   if (!unread && !show) return null;
   return (
     <View testID={`day-${of}-part`} className="gap-2">
-      <Text accessibilityRole="header" className="px-1 text-lg font-black text-ink">
-        {t(`kind.${of}`)}
-      </Text>
+      <Heading>{t(`kind.${of}`)}</Heading>
       {unread ? <NotRead query={read} compact /> : children}
     </View>
   );

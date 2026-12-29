@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { NotRead, notRead } from "#/components/page";
@@ -42,7 +43,7 @@ export function PromptsScreen() {
         <Text className="px-1 text-sm text-ink-soft">{t("prompts.lead")}</Text>
 
         <View className="gap-3">
-          <Text className="px-1 text-lg font-black text-ink">{t("prompts.friends")}</Text>
+          <Heading>{t("prompts.friends")}</Heading>
           {notRead(friends) ? (
             <NotRead query={friends} compact />
           ) : friendPrompts.length === 0 ? (
@@ -59,7 +60,7 @@ export function PromptsScreen() {
           )}
         </View>
         <View className="gap-3">
-          <Text className="px-1 text-lg font-black text-ink">{t("prompts.mine")}</Text>
+          <Heading>{t("prompts.mine")}</Heading>
           {notRead(mine) ? (
             <NotRead query={mine} compact />
           ) : myPrompts.length === 0 ? (

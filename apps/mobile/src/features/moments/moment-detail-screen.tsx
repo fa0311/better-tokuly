@@ -8,6 +8,7 @@ import { MapPin } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, Gone, LoadFailed, NotRead, notRead, Page, Spinner } from "#/components/page";
@@ -92,15 +93,14 @@ export function MomentDetailScreen() {
 
   return (
     <Page testID="moment-detail">
+      {/* Drawn by hand: who took it, large, over the moment itself. */}
       <View className="flex-row items-center gap-3 rounded-card bg-surface p-4">
         <UserFace user={moment.author} size="lg" />
         <View className="min-w-0 flex-1 gap-1">
           {moment.author ? (
             <UserName user={moment.author} size="lg" />
           ) : (
-            <Text numberOfLines={1} className="text-lg font-black text-ink">
-              {t("friends.someone")}
-            </Text>
+            <Heading oneLine>{t("friends.someone")}</Heading>
           )}
           {posted && <Text className="text-xs text-ink-soft">{posted}</Text>}
           <Text className="text-xs font-bold text-brand">

@@ -94,6 +94,7 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
       }
     >
       <div className="flex flex-col gap-4">
+        {/* Drawn by hand: the question that is being answered, in its own bubble. */}
         <div className="rounded-2xl bg-brand-soft px-4 py-3">
           <Sender anonymous={question.anonymous} user={question.asker} />
           <p className="mt-1 leading-snug font-black break-words whitespace-pre-wrap">

@@ -12,11 +12,13 @@ import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts } from "#/components/ui/facts";
 import { FormError } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Page, Skeleton } from "#/components/ui/page";
 import { RankingList } from "#/components/ui/ranking";
 import { Nothing } from "#/features/create/nothing";
@@ -228,12 +230,10 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
       {flame.hints.length > 0 && (
         <ul className="mt-3 flex flex-col gap-1.5" data-testid="flame-hints">
           {flame.hints.map((hint) => (
-            <li
-              key={hint.kind}
-              className="flex items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2 text-sm font-bold"
-            >
-              <Lightbulb className="size-4 shrink-0 text-brand" />
-              {localized(hint.text, i18n.language)}
+            <li key={hint.kind}>
+              <Notice tone="good" icon={<Lightbulb className="text-brand" />}>
+                {localized(hint.text, i18n.language)}
+              </Notice>
             </li>
           ))}
         </ul>
@@ -343,43 +343,31 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
         </>
       }
     >
-      <dl className="flex flex-col gap-2 rounded-2xl bg-surface-2 p-4 text-sm font-bold">
-        <div className="flex items-center justify-between" data-testid="hint-price">
-          <dt>💡 {t("flames.purchase.price")}</dt>
-          <dd>
-            <Coins amount={price} />
-          </dd>
-        </div>
+      <Facts className="rounded-2xl bg-surface-2 px-4 py-2">
+        <Fact label={`💡 ${t("flames.purchase.price")}`} data-testid="hint-price">
+          <Coins amount={price} />
+        </Fact>
         {!balanceFailed && (
           <>
-            <div className="flex items-center justify-between" data-testid="hint-balance">
-              <dt>{t("flames.purchase.balance")}</dt>
-              <dd className="flex h-6 items-center">
-                {balance.coins === undefined ? (
-                  <Skeleton className="h-5 w-14 rounded-full" />
-                ) : (
-                  <Coins amount={balance.coins} />
-                )}
-              </dd>
-            </div>
-            <div
-              className="flex items-center justify-between border-t-2 border-line pt-2"
-              data-testid="hint-after"
-            >
-              <dt>{t("flames.purchase.after")}</dt>
-              <dd className="flex h-6 items-center">
-                {balance.coins === undefined ? (
-                  <Skeleton className="h-5 w-14 rounded-full" />
-                ) : short ? (
-                  "－"
-                ) : (
-                  <Coins amount={balance.coins - price} />
-                )}
-              </dd>
-            </div>
+            <Fact label={t("flames.purchase.balance")} data-testid="hint-balance" held>
+              {balance.coins === undefined ? (
+                <Skeleton className="h-6 w-14 rounded-full" />
+              ) : (
+                <Coins amount={balance.coins} />
+              )}
+            </Fact>
+            <Fact label={t("flames.purchase.after")} data-testid="hint-after" held>
+              {balance.coins === undefined ? (
+                <Skeleton className="h-6 w-14 rounded-full" />
+              ) : short ? (
+                "－"
+              ) : (
+                <Coins amount={balance.coins - price} />
+              )}
+            </Fact>
           </>
         )}
-      </dl>
+      </Facts>
       {balanceFailed && <NotRead compact query={balance.read} />}
       <div className="mt-3">
         <FormError data-testid="hint-short" error={wrong} />

@@ -726,7 +726,8 @@ an icon, a description or a third choice.
   and `ChoiceChips` say where they stand. Other controls that stand there are put in `StandsOnTop` of `components/stands-on-top.tsx` (the map's;
   `beside` for a column of them down the right side, which the toasts keep to the left of). What scrolls can be
   scrolled out from under a toast. Several lie
-  behind each other: in the app they spread when pulled down, on the web when a mouse rests on them.
+  behind each other: in the app they spread when pulled down, on the web when a mouse rests on them. One that
+  waits behind is no taller than the one in front, so it never sticks out over the header.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of

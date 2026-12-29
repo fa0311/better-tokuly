@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
 import { UserRow } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button, buttonLook } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -108,9 +109,9 @@ function About({
       <div className="flex items-center gap-4">
         <AppIcon icon={miniApp.icon} name={name} className="size-20 rounded-3xl text-3xl" />
         <div className="min-w-0">
-          <h2 className="text-2xl font-black break-words">
+          <Heading level={1}>
             <EmojiText text={name} />
-          </h2>
+          </Heading>
           {miniApp.adultsOnly && <AdultsOnly className="my-1" />}
           {miniApp.description && (
             <p className="text-sm break-words text-ink-soft">
@@ -138,7 +139,7 @@ function About({
         </Button>
       </div>
       <Card className="flex flex-col gap-3 p-4">
-        <h3 className="font-black">{t("about.grants")}</h3>
+        <Heading level={3}>{t("about.grants")}</Heading>
         {miniApp.scopes.length === 0 ? (
           <p className="text-sm text-ink-soft">{t("about.noGrants")}</p>
         ) : (
@@ -168,7 +169,7 @@ function About({
         )}
       </Card>
       <Card className="flex flex-col gap-3 p-4">
-        <h3 className="font-black">{t("about.developer")}</h3>
+        <Heading level={3}>{t("about.developer")}</Heading>
         <UserRow user={miniApp.developer} />
         <p className="text-sm text-ink-soft">
           {t("about.site")}:{" "}

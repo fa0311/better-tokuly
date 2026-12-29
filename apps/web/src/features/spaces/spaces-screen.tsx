@@ -5,6 +5,7 @@ import type { SpacePage } from "@tokuly/core/spaces";
 import { startOf } from "@tokuly/core/spaces/kinds";
 import { CalendarPlus } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
@@ -231,7 +232,7 @@ function Section({
 }) {
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-black">{title}</h2>
+      <Heading>{title}</Heading>
       {filters}
       {children}
     </section>

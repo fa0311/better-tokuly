@@ -106,10 +106,12 @@ Copy this section into each delegate's brief.
   middle of a Maestro flow. The main checkout is pulled with
   `tools/agent/pull-main.sh` (`merge-pr.sh` and the watchdog do), which starts Metro again when the pull changes
   `apps/mobile`, `packages` or the lockfile. It waits for the locks of all emulators for that, and does not pull when a
-  flow still holds one after twenty seconds (`--wait <seconds>` waits longer). In the main checkout the same script then runs what the
-  pull needs, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile`
-  after a change of the lockfile or a `package.json`, `pnpm --filter @tokuly/api run generate` after a change
-  of `proto/` or the buf files (and it exits 1, naming them, if that left a tracked file changed).
+  flow still holds one after twenty seconds (`--wait <seconds>` waits longer). In the main checkout the same script then makes what is
+  behind the files, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile` and
+  `pnpm --filter @tokuly/api run generate` each leave a note of what they were made from, which every pull compares
+  with the checkout, so one that failed or was skipped is made up for at the next pull (and it exits 1, naming them, if
+  that left a tracked file changed). A client that is not of `proto/VERSION` is a line `pull-main: FAIL …`, which
+  `merge-pr.sh` and the watchdog pass on.
   After a change of the lockfile it also restarts the shared web, which would otherwise
   hold a package twice (two Reacts: every page is a 500). Do not `git pull` or switch
   branches in the main checkout by hand: Metro would go on serving the old files. A long walk can run against a Metro of its own on a worktree instead

@@ -6,7 +6,6 @@ export default {
     unread: "Unread",
     grouped: "+{{count}} more",
     urgent: "Urgent",
-    menu: "Menu",
     markRead: "Mark as read",
     delete: "Delete",
   },

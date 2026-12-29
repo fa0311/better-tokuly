@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { UploadVeil } from "#/components/being-checked";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Segmented as PillChoice } from "#/components/ui/choice-chips";
 import { TextLinkCard } from "#/features/engagement";
 import { useAddMedia } from "#/features/media";
@@ -327,7 +328,9 @@ export function SectionTitle({
 }) {
   return (
     <div className={cn("mt-7 mb-3 flex items-center gap-2 px-1", className)}>
-      <h2 className="min-w-0 flex-1 truncate text-lg font-black">{children}</h2>
+      <Heading oneLine className="flex-1">
+        {children}
+      </Heading>
       {action}
     </div>
   );

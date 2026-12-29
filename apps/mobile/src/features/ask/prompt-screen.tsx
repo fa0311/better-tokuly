@@ -22,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
@@ -411,7 +412,7 @@ function FriendView({
             </Text>
           )
         )}
-        <Text className="px-1 text-lg font-black text-ink">{t("prompts.page.publishedTitle")}</Text>
+        <Heading>{t("prompts.page.publishedTitle")}</Heading>
         {notRead(published) ? (
           <NotRead query={published} loading={<Spinner />} />
         ) : responses.length === 0 ? (

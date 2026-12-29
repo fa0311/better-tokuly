@@ -25,6 +25,7 @@ import {
   startOnceArrived,
   storeStream,
   streamForm,
+  studioCameraQuestion,
   TITLE_LENGTH,
 } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
@@ -692,14 +693,15 @@ export function Stage({
     }
     if (missing) {
       const kind = missing === camera ? "camera" : "microphone";
+      const question = studioCameraQuestion(t, false);
       return (
         missing.state !== "checking" && (
           <ScrollView contentContainerClassName="grow justify-center">
             <PermissionNote
               kind={kind}
               state={missing.state === "granted" ? "checking" : missing.state}
-              reason={kind === "camera" ? t("publish.cameraWhy") : undefined}
-              fallback={t("stage.cameraFallbackPhone")}
+              reason={kind === "camera" ? question.reason : undefined}
+              fallback={question.fallback}
               onAllowed={missing.refresh}
             />
           </ScrollView>

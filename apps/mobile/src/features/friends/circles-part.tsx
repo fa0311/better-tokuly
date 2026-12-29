@@ -3,19 +3,19 @@ import { social } from "@tokuly/api";
 import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { router } from "expo-router";
-import { ChevronRight, Trash2 } from "lucide-react-native";
+import { Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { NotRead, notRead, Spinner } from "#/components/page";
+import { NotRead, notRead, Row, Spinner } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { asAccount } from "#/features/session/as-account";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { useTheme } from "#/lib/theme";
+import { sticker, useTheme } from "#/lib/theme";
 import { CircleEditor } from "./circle-editor";
 import { CircleBadge, useCircleName, useCircles } from "./circles";
 
@@ -95,21 +95,14 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
       ) : (
         <>
           {closeFriends && (
-            <Pressable
+            <Row
+              card
               testID="circle-close-friends"
-              accessibilityRole="button"
               onPress={() => openCircle(closeFriends)}
-              className="flex-row items-center gap-3 rounded-card bg-surface p-3 active:bg-surface-2"
-            >
-              <CircleBadge circle={closeFriends} />
-              <View className="min-w-0 flex-1">
-                <Text className="font-black text-ink">{t("closeFriends")}</Text>
-                <Text className="text-sm text-ink-soft">
-                  {t("members", { count: closeFriends.memberCount })}
-                </Text>
-              </View>
-              <ChevronRight size={20} color={colors["ink-faint"]} />
-            </Pressable>
+              leading={<CircleBadge circle={closeFriends} />}
+              title={t("closeFriends")}
+              note={t("members", { count: closeFriends.memberCount })}
+            />
           )}
           <Text className="px-1 pt-2 text-xs font-black text-ink-soft">{t("custom")}</Text>
           {custom.length === 0 ? (
@@ -127,31 +120,26 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
               {(circle) => (
                 <View
                   testID={`circle-row-${circle.id}`}
-                  className="flex-row items-center gap-2 rounded-2xl bg-surface p-2"
+                  className="flex-row items-center rounded-card bg-surface pl-2"
+                  style={sticker(colors, "sm")}
                 >
                   <SortableGrip label={t("move", { name: circle.name })} />
-                  <Pressable
-                    testID={`circle-open-${circle.id}`}
-                    accessibilityRole="button"
-                    onPress={() => openCircle(circle)}
-                    className="min-w-0 flex-1 flex-row items-center gap-3"
-                  >
-                    <CircleBadge circle={circle} />
-                    <View className="min-w-0 flex-1">
-                      <Text numberOfLines={1} className="font-black text-ink">
-                        {nameOf(circle)}
-                      </Text>
-                      <Text className="text-sm text-ink-soft">
-                        {t("members", { count: circle.memberCount })}
-                      </Text>
-                    </View>
-                  </Pressable>
-                  <IconButton
-                    testID={`circle-delete-${circle.id}`}
-                    label={t("delete", { name: circle.name })}
-                    icon={<Trash2 size={18} color={colors.danger} />}
-                    onPress={() => askDelete(circle)}
-                  />
+                  <View className="min-w-0 flex-1">
+                    <Row
+                      testID={`circle-open-${circle.id}`}
+                      onPress={() => openCircle(circle)}
+                      leading={<CircleBadge circle={circle} />}
+                      title={nameOf(circle)}
+                      note={t("members", { count: circle.memberCount })}
+                    >
+                      <IconButton
+                        testID={`circle-delete-${circle.id}`}
+                        label={t("delete", { name: circle.name })}
+                        icon={<Trash2 size={18} color={colors.danger} />}
+                        onPress={() => askDelete(circle)}
+                      />
+                    </Row>
+                  </View>
                 </View>
               )}
             </Sortable>

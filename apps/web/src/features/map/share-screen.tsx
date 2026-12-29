@@ -198,6 +198,7 @@ export function ShareScreen({ token }: { token: string }) {
       </MapView>
 
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center p-4 pt-safe">
+        {/* Drawn by hand: whose place this page shows, on glass over the map. */}
         <div
           className="glass sticker pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-3xl p-3"
           data-testid="share-card"

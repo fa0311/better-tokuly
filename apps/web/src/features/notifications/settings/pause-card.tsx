@@ -1,6 +1,7 @@
 import { type notify, toMillis } from "@tokuly/api";
 import { formatUntil } from "@tokuly/core/format";
 import { CirclePause, Play } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
@@ -39,10 +40,12 @@ export function PauseCard({ preferences }: { preferences: notify.Preferences }) 
           <CirclePause className="size-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="flex flex-wrap items-center gap-2 text-lg font-black leading-snug">
-            {t("pause.title")}
-            {paused && <Chip className="bg-sun text-[#17122b]">{t("pause.active")}</Chip>}
-          </h2>
+          <Heading>
+            <span className="flex flex-wrap items-center gap-2">
+              {t("pause.title")}
+              {paused && <Chip className="bg-sun text-[#17122b]">{t("pause.active")}</Chip>}
+            </span>
+          </Heading>
           <p className="mt-1 text-sm leading-relaxed text-ink-soft" aria-live="polite">
             {paused
               ? until

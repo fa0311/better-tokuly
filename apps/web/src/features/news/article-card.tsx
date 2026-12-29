@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { feed } from "@tokuly/api";
+import { Heading } from "#/components/ui/block";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { ArticlePicture, FeedbackButtons, PublishedAt, RandomPickChip, SourceIcon } from "./parts";
 
@@ -34,12 +36,7 @@ export function ArticleCard({
           <span aria-hidden>·</span>
           <PublishedAt at={article.publishedAt} className="shrink-0" />
         </p>
-        <h3
-          className={cn(
-            "line-clamp-3 leading-snug font-black break-words",
-            article.clicked && "text-ink-soft",
-          )}
-        >
+        <Heading level={3} className={cn("line-clamp-3", article.clicked && "text-ink-soft")}>
           {/* The link covers the card; controls above it stay clickable. */}
           <Link
             to="/news/$articleId"
@@ -48,7 +45,7 @@ export function ArticleCard({
           >
             {article.title}
           </Link>
-        </h3>
+        </Heading>
         {article.summary && (
           <p className="line-clamp-2 hidden text-sm leading-snug break-words text-ink-soft md:[display:-webkit-box]">
             {article.summary}
@@ -85,5 +82,32 @@ export function ArticleSkeleton() {
         <div className="h-4 w-3/4 animate-pulse rounded-full bg-surface-3" />
       </div>
     </div>
+  );
+}
+
+/** An article as a row: its title, where it is from, its picture. */
+export function ArticleRow({ article }: { article: feed.NewsArticle }) {
+  return (
+    <Row
+      card
+      leads={false}
+      link={{ to: "/news/$articleId", params: { articleId: article.id } }}
+      title={<span className={cn(article.clicked && "text-ink-soft")}>{article.title}</span>}
+      twoLines
+      below={
+        <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-soft">
+          <SourceIcon source={article.source} />
+          <span className="truncate font-bold">{article.source?.name}</span>
+          <span aria-hidden>·</span>
+          <PublishedAt at={article.publishedAt} className="shrink-0" />
+        </span>
+      }
+      trailing={
+        <ArticlePicture
+          url={article.imageUrl}
+          className="size-16 shrink-0 rounded-xl bg-surface-3 object-cover"
+        />
+      }
+    />
   );
 }

@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { TrendingUp } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { HeldBack, HeldScope, useHeld } from "#/components/held";
 import { ListSkeleton } from "#/components/page";
 import { useTheme } from "#/lib/theme";
@@ -68,9 +69,7 @@ function TrendsAndNotes(props: Pick<TimelineProps, "empty" | "testID" | "ref">) 
           {trending.data && trending.data.length > 0 && (
             <View className="flex-row items-center gap-2 px-4 pt-1 pb-2">
               <TrendingUp size={16} color={colors.coral} />
-              <Text accessibilityRole="header" className="text-sm font-black text-coral">
-                {t("trending.notes")}
-              </Text>
+              <Heading level={4}>{t("trending.notes")}</Heading>
             </View>
           )}
         </View>

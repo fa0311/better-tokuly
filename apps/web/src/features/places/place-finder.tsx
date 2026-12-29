@@ -1,5 +1,4 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { foundPath } from "@tokuly/core/map";
 import {
   type FoundPlace,
@@ -9,14 +8,16 @@ import {
   placeQueries,
   placesAtRest,
 } from "@tokuly/core/places";
-import { ArrowLeft, Check, ChevronRight, LocateFixed, MapPinned } from "lucide-react";
+import { ArrowLeft, Check, LocateFixed, MapPinned } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { Nothing } from "#/features/create/nothing";
 import { linkTo } from "#/features/engagement";
@@ -169,13 +170,13 @@ export function PlaceFinder({
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-1" aria-label={title}>
-      <h3 className="px-3 text-sm font-black text-ink-soft">{title}</h3>
+      <Heading level={4} className="px-3">
+        {title}
+      </Heading>
       {children}
     </section>
   );
 }
-
-const ROW = "flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-3 py-2 text-left";
 
 function FoundRow({
   place,
@@ -193,55 +194,49 @@ function FoundRow({
     place.address,
     distanceMeters === undefined ? "" : formatDistance(distanceMeters),
   ].filter(Boolean);
-  const face = (
-    <>
-      <span
-        className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-xl"
-        aria-hidden
-      >
-        {place.emoji}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold">{place.name}</span>
-        <span className="block min-h-[1lh] truncate text-xs text-ink-soft">
-          {facts.join(" · ")}
-        </span>
-      </span>
-      {friendsVisited.length > 0 && (
-        <span
-          className="flex shrink-0 -space-x-2"
-          title={t("search.friendsVisited", { count: friendsVisited.length })}
-        >
-          {friendsVisited.slice(0, 3).map((friend) => (
-            <Avatar key={friend.id} user={friend} size="xs" />
-          ))}
-        </span>
-      )}
-    </>
-  );
-  if (!onPick)
-    return (
-      <li>
-        <Link {...linkTo(foundPath(place))} className={`${ROW} hover:bg-surface-2`}>
-          {face}
-          <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-        </Link>
-      </li>
-    );
   return (
-    <li className="flex items-center rounded-2xl hover:bg-surface-2">
-      <button type="button" onClick={() => onPick(place)} className={ROW}>
-        {face}
-      </button>
-      <button
-        type="button"
-        aria-label={`${place.name} · ${t("map:actions.showOnMap")}`}
-        title={t("map:actions.showOnMap")}
-        onClick={onShow}
-        className="grid size-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3"
+    <li>
+      <Row
+        {...(onPick
+          ? { onClick: () => onPick(place) }
+          : { link: linkTo(foundPath(place)), leads: true })}
+        leading={
+          <span
+            className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-xl"
+            aria-hidden
+          >
+            {place.emoji}
+          </span>
+        }
+        title={place.name}
+        below={
+          <span className="min-h-[1lh] truncate text-xs text-ink-soft">{facts.join(" · ")}</span>
+        }
+        trailing={
+          friendsVisited.length > 0 && (
+            <span
+              className="flex shrink-0 -space-x-2"
+              title={t("search.friendsVisited", { count: friendsVisited.length })}
+            >
+              {friendsVisited.slice(0, 3).map((friend) => (
+                <Avatar key={friend.id} user={friend} size="xs" />
+              ))}
+            </span>
+          )
+        }
       >
-        <MapPinned className="size-5" />
-      </button>
+        {onPick && (
+          <button
+            type="button"
+            aria-label={`${place.name} · ${t("map:actions.showOnMap")}`}
+            title={t("map:actions.showOnMap")}
+            onClick={onShow}
+            className="grid size-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3"
+          >
+            <MapPinned className="size-5" />
+          </button>
+        )}
+      </Row>
     </li>
   );
 }

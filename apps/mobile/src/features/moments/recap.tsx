@@ -7,6 +7,7 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { StatTile, StatTiles } from "#/components/facts";
 import { NotRead, Skeleton } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/features/history/data";
@@ -39,21 +40,21 @@ export function MomentsRecap({ period }: { period: RecapPeriod }) {
 
   return (
     <View testID="recap-moments" className="gap-3">
-      <View className="flex-row gap-2">
-        <Stat testID="recap-posted" label={t("recap.posted")} value={posted} />
-        <Stat
+      <StatTiles>
+        <StatTile testID="recap-posted" label={t("recap.posted")} value={String(posted ?? "—")} />
+        <StatTile
           testID="recap-on-time"
           label={t("recap.onTime")}
-          value={sum((one) => one.onTimeCount)}
+          value={String(sum((one) => one.onTimeCount) ?? "—")}
         />
         {!month && (
-          <Stat
+          <StatTile
             testID="recap-active-months"
             label={t("recap.activeMonths")}
-            value={sum((one) => Number(one.postedCount > 0))}
+            value={String(sum((one) => Number(one.postedCount > 0)) ?? "—")}
           />
         )}
-      </View>
+      </StatTiles>
       {months.some((one) => one.isLoadingError) ? (
         <NotRead query={months} namespace="moments" />
       ) : (
@@ -76,19 +77,6 @@ export function MomentsRecap({ period }: { period: RecapPeriod }) {
           </View>
         </>
       )}
-    </View>
-  );
-}
-
-function Stat({ label, value, testID }: { label: string; value?: number; testID: string }) {
-  return (
-    <View className="min-w-0 flex-1 items-center gap-1 rounded-card bg-surface p-3">
-      <Text testID={testID} className="text-xl font-black text-ink">
-        {value ?? "—"}
-      </Text>
-      <Text numberOfLines={1} className="text-center text-xs font-bold text-ink-soft">
-        {label}
-      </Text>
     </View>
   );
 }

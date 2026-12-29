@@ -5,6 +5,7 @@ import { BadgeCheck, ExternalLink, Music } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card, Chip } from "#/components/card";
 import { openLink } from "#/features/announcements/markdown";
 import { useEmojiText } from "#/features/emoji/emoji-text";
@@ -45,7 +46,13 @@ function Outward({
 }
 
 /** A song: its picture, title and artist. */
-export function SongLine({ song, lead }: { song: identity.PinnedSong; lead?: string }) {
+export function SongLine({
+  song,
+  lead,
+}: {
+  song: Pick<identity.PinnedSong, "title" | "artist" | "artworkUrl">;
+  lead?: string;
+}) {
   return (
     <View className="flex-row items-center gap-3">
       {song.artworkUrl ? (
@@ -97,6 +104,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
   }
   return (
     <View testID="profile-book-view" className="gap-4">
+      {/* Drawn by hand: the book's heading, in the person's own colour. */}
       <Text
         accessibilityRole="header"
         className="px-1 text-lg font-black text-ink"
@@ -125,9 +133,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
       )}
       {extras.oshi.length > 0 && (
         <View className="gap-2">
-          <Text accessibilityRole="header" className="px-1 text-sm font-black text-ink-soft">
-            {t("oshi.title")}
-          </Text>
+          <Heading level={4}>{t("oshi.title")}</Heading>
           <View className="flex-row flex-wrap gap-3">
             {extras.oshi.map((oshi) => (
               <Outward

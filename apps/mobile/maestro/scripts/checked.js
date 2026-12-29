@@ -23,24 +23,24 @@ function signUp(prefix) {
   return { handle, token: response.accessToken, id: response.me.user.id };
 }
 
-// `me` has a channel without videos and a stamp pack without stamps. Nothing is made where the
-// stand-in is not running.
-output.run = typeof CHECKED === "undefined" ? "no" : "yes";
-if (output.run === "yes") {
-  const me = signUp("me");
-  const tail = me.handle.slice(-4);
-  call(
-    "tokuly.video.v1.ChannelService/CreateChannel",
-    { handle: `ch_${me.handle}`.slice(0, 24), name: `ゆるvlog ${tail}` },
-    me.token,
+// `me` has a channel without videos and a stamp pack without stamps.
+if (typeof CHECKED === "undefined")
+  throw new Error(
+    "Give CHECKED, the address of maestro/checked.mjs on the host (the flow's header says how).",
   );
-  const { pack } = call(
-    "tokuly.stamp.v1.StampStudioService/CreatePack",
-    { name: `ねこ ${tail}` },
-    me.token,
-  );
-  output.me = me.handle;
-  output.meId = me.id;
-  output.packId = pack.summary.id;
-  output.title = `文化祭の準備 ${tail}`;
-}
+const me = signUp("me");
+const tail = me.handle.slice(-4);
+call(
+  "tokuly.video.v1.ChannelService/CreateChannel",
+  { handle: `ch_${me.handle}`.slice(0, 24), name: `ゆるvlog ${tail}` },
+  me.token,
+);
+const { pack } = call(
+  "tokuly.stamp.v1.StampStudioService/CreatePack",
+  { name: `ねこ ${tail}` },
+  me.token,
+);
+output.me = me.handle;
+output.meId = me.id;
+output.packId = pack.summary.id;
+output.title = `文化祭の準備 ${tail}`;

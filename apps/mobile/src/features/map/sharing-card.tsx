@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Notice } from "#/components/notice";
 import { openPermissionSettings } from "#/platform/permissions";
 import {
   askAlways,
@@ -49,13 +50,17 @@ export function SharingCard() {
   return (
     <View className="gap-3" testID={`sharing-${state}`}>
       {stopOwed && (
-        <View className="gap-2 rounded-control bg-danger/10 p-3">
-          <Text className="text-sm font-black text-danger">{tm("sharing.stopFailed.title")}</Text>
-          <Text className="text-xs text-ink-soft">{tm("sharing.stopFailed.body")}</Text>
-          <Button size="sm" variant="secondary" onPress={confirmStop}>
-            {tm("sharing.tellAgain")}
-          </Button>
-        </View>
+        <Notice
+          tone="danger"
+          title={tm("sharing.stopFailed.title")}
+          action={
+            <Button size="sm" variant="secondary" onPress={confirmStop}>
+              {tm("sharing.tellAgain")}
+            </Button>
+          }
+        >
+          {tm("sharing.stopFailed.body")}
+        </Notice>
       )}
       {state === "needsConsent" && (
         <>
@@ -100,11 +105,7 @@ export function SharingCard() {
               body={access?.background ? t("sharing.background") : tm("sharing.sharing.body")}
             />
           )}
-          {access?.approximate && (
-            <Text className="rounded-control bg-sun/30 px-3 py-2 text-xs font-bold text-ink">
-              {t("sharing.approximate")}
-            </Text>
-          )}
+          {access?.approximate && <Notice tone="warn">{t("sharing.approximate")}</Notice>}
           {!access?.background && (
             <View className="gap-1">
               <Button testID="sharing-always" variant="lime" block onPress={askAlways}>

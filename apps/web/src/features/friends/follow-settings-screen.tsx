@@ -5,6 +5,7 @@ import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { ChevronRight, Lock } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -125,7 +126,7 @@ function Group({
 }) {
   return (
     <section className="mt-7 first:mt-0">
-      <h2 className="px-1 text-lg font-black">{title}</h2>
+      <Heading className="px-1">{title}</Heading>
       {lead && <p className="mt-0.5 px-1 text-sm leading-relaxed text-ink-soft">{lead}</p>}
       <div className="sticker mt-3 rounded-card bg-surface p-2">{children}</div>
     </section>

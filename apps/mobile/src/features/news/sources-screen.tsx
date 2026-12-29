@@ -1,9 +1,8 @@
-import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ChevronRight, ExternalLink } from "lucide-react-native";
+import { ExternalLink } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { EmptyState, NotRead, notRead } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { NS, useNewsSources } from "./data";
@@ -28,43 +27,35 @@ export function SourcesScreen() {
       ) : list.length === 0 ? (
         <EmptyState emoji="📡" title={t("sources.empty")} body={t("sources.emptyBody")} />
       ) : (
-        list.map((source) => (
-          <View
-            key={source.id}
-            className="flex-row items-center gap-1 rounded-2xl border-2 border-line bg-surface pr-2"
-          >
-            <Pressable
+        <Section>
+          {list.map((source) => (
+            <Row
+              key={source.id}
               testID={`news-source-${source.id}`}
-              accessibilityRole="link"
-              onPress={() => router.push(newsHref({ source: source.id }) as never)}
-              className="min-w-0 flex-1 flex-row items-center gap-3 p-3"
+              link={newsHref({ source: source.id }) as never}
+              leading={
+                <View className="size-11 items-center justify-center rounded-[14px] bg-surface-2">
+                  <SourceIcon source={source} size={24} />
+                </View>
+              }
+              title={source.name}
+              note={`${source.language ? `${source.language.toUpperCase()}  ` : ""}${source.siteUrl
+                .replace(/^https?:\/\/(www\.)?/, "")
+                .replace(/\/$/, "")}`}
             >
-              <View className="size-11 items-center justify-center rounded-[14px] bg-surface-2">
-                <SourceIcon source={source} size={24} />
-              </View>
-              <View className="min-w-0 flex-1">
-                <Text numberOfLines={1} className="font-black text-ink">
-                  {source.name}
-                </Text>
-                <Text numberOfLines={1} className="text-xs text-ink-soft">
-                  {source.language ? `${source.language.toUpperCase()}  ` : ""}
-                  {source.siteUrl.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
-                </Text>
-              </View>
-              <ChevronRight size={20} color={colors["ink-faint"]} />
-            </Pressable>
-            {/^https?:\/\//.test(source.siteUrl) && (
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel={t("sources.openSite", { name: source.name })}
-                onPress={() => void WebBrowser.openBrowserAsync(source.siteUrl)}
-                className="size-9 items-center justify-center rounded-full"
-              >
-                <ExternalLink size={16} color={colors["ink-soft"]} />
-              </Pressable>
-            )}
-          </View>
-        ))
+              {/^https?:\/\//.test(source.siteUrl) && (
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel={t("sources.openSite", { name: source.name })}
+                  onPress={() => void WebBrowser.openBrowserAsync(source.siteUrl)}
+                  className="size-9 items-center justify-center rounded-full"
+                >
+                  <ExternalLink size={16} color={colors["ink-soft"]} />
+                </Pressable>
+              )}
+            </Row>
+          ))}
+        </Section>
       )}
     </ScrollView>
   );

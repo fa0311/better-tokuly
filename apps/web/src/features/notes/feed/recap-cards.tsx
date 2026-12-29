@@ -11,6 +11,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -115,7 +116,9 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
           <p className="text-sm font-black opacity-80">
             {recap.startDate.replaceAll("-", "/")} – {recap.endDate.replaceAll("-", "/")}
           </p>
-          <h2 className="mt-1 text-[1.6rem] font-black leading-tight">{recap.title}</h2>
+          <Heading level={3} className="mt-1">
+            {recap.title}
+          </Heading>
           <BigNumber
             value={recap.activityCount}
             active={active}
@@ -155,7 +158,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
       tint: "bg-surface",
       render: () => (
         <>
-          <h3 className="text-xl font-black">{t("recap.kinds")}</h3>
+          <Heading>{t("recap.kinds")}</Heading>
           <ul className="mt-3 flex w-full flex-col gap-2.5">
             {recap.kinds.slice(0, 6).map((kind) => (
               <li key={kind.kind}>
@@ -184,7 +187,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
       tint: "bg-sky",
       render: (active) => (
         <>
-          <h3 className="text-xl font-black">{t("recap.friends")}</h3>
+          <Heading>{t("recap.friends")}</Heading>
           {recap.mostBumpedFriend?.user && (
             <div className="mt-3 flex items-center gap-3 rounded-2xl border-2 border-ink bg-white/70 p-3 text-left">
               <Avatar user={recap.mostBumpedFriend.user} size="lg" outlined />
@@ -306,7 +309,7 @@ function Heat({ recap }: { recap: feed.Recap }) {
 
   return (
     <>
-      <h3 className="text-xl font-black">{t("recap.calendar")}</h3>
+      <Heading>{t("recap.calendar")}</Heading>
       <div
         className={cn(
           "mt-3 grid w-full gap-1",
@@ -404,7 +407,9 @@ function ShareSlide({ recap }: { recap: feed.Recap }) {
       <span className="animate-float text-6xl" aria-hidden>
         🎉
       </span>
-      <h3 className="mt-2 text-2xl font-black leading-snug">{t("recap.shareTitle")}</h3>
+      <Heading level={1} className="mt-2">
+        {t("recap.shareTitle")}
+      </Heading>
       <p className="mt-1 text-sm font-bold opacity-80">{t("recap.shareBody")}</p>
       <div className="mt-4 flex w-full flex-col gap-2">
         <Button

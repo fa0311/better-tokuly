@@ -83,6 +83,7 @@ export function RecapScreen({ p, chapter: asked }: RecapSearch) {
           >
             <ChevronLeft className="size-5" />
           </Step>
+          {/* Drawn by hand: the period between its two arrows, said when it changes. */}
           <h2
             className="min-w-0 flex-1 text-center text-lg font-black"
             aria-live="polite"

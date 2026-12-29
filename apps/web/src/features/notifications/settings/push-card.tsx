@@ -1,12 +1,14 @@
 import { common, notify, toMillis } from "@tokuly/api";
 import { BellOff, BellRing, Monitor, Send, Smartphone, X } from "lucide-react";
 import { useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { browserFamily } from "#/lib/permissions";
 import { useTranslation } from "#/lib/use-translation";
@@ -44,18 +46,20 @@ export function PushCard() {
           {on ? <BellRing className="size-6" /> : <BellOff className="size-6" />}
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="flex flex-wrap items-center gap-2 text-lg font-black leading-snug">
-            {t("push.title")}
-            {push.status === "loading" ? (
-              <Chip aria-hidden className="invisible">
-                {t(`push.status.${push.blocked ? "denied" : "off"}`)}
-              </Chip>
-            ) : (
-              <Chip className={cn(on && "bg-lime text-[#17122b]")}>
-                {t(`push.status.${push.status}`)}
-              </Chip>
-            )}
-          </h2>
+          <Heading>
+            <span className="flex flex-wrap items-center gap-2">
+              {t("push.title")}
+              {push.status === "loading" ? (
+                <Chip aria-hidden className="invisible">
+                  {t(`push.status.${push.blocked ? "denied" : "off"}`)}
+                </Chip>
+              ) : (
+                <Chip className={cn(on && "bg-lime text-[#17122b]")}>
+                  {t(`push.status.${push.status}`)}
+                </Chip>
+              )}
+            </span>
+          </Heading>
           {failed ? null : push.status === "loading" ? (
             // The words of the state this is about to become, so the card keeps its height.
             <Skeleton className="mt-1 text-sm leading-relaxed">{offLead}</Skeleton>
@@ -105,9 +109,9 @@ export function PushCard() {
       {!(failed && push.devices.isLoadingError) && (
         <div className="mt-5 border-t-2 border-line pt-4">
           <div className="flex items-center gap-2">
-            <h3 className="min-w-0 flex-1 text-sm font-black text-ink-soft">
+            <Heading level={4} className="flex-1">
               {t("devices.title")}
-            </h3>
+            </Heading>
             <Button
               variant="secondary"
               size="sm"
@@ -136,49 +140,49 @@ export function PushCard() {
                     : Monitor;
                 const delivered = toMillis(device.lastDeliveredAt);
                 return (
-                  <li key={device.id} className="flex items-center gap-3 py-2">
-                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-soft">
-                      <Icon className="size-5" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-2 font-bold">
-                        <span className="min-w-0 truncate">
-                          {device.deviceName || t("devices.unnamed")}
+                  <li key={device.id}>
+                    <Row
+                      className="px-0"
+                      leading={
+                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-ink-soft">
+                          <Icon className="size-5" />
                         </span>
-                        {device.current && (
+                      }
+                      title={device.deviceName || t("devices.unnamed")}
+                      badges={
+                        device.current && (
                           <Chip className="shrink-0 bg-brand-soft text-brand-strong">
                             {t("devices.current")}
                           </Chip>
-                        )}
-                      </p>
-                      <p className="truncate text-xs text-ink-faint">
-                        {[
-                          CHANNEL_NAMES[device.channel],
-                          t("devices.added", {
-                            when: formatWhen(toMillis(device.createdAt), now),
-                          }),
-                          delivered
-                            ? t("devices.delivered", {
-                                when: formatWhen(delivered, now),
-                              })
-                            : t("devices.neverDelivered"),
-                        ]
-                          .filter(Boolean)
-                          .join(" ・ ")}
-                      </p>
-                    </div>
-                    {/* This browser is switched off above, which also drops its subscription. */}
-                    {!device.current && (
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="shrink-0 text-ink-soft"
-                        aria-label={t("devices.remove", { name: device.deviceName })}
-                        onClick={() => setRemoving(device)}
-                      >
-                        <X className="size-4" />
-                      </Button>
-                    )}
+                        )
+                      }
+                      note={[
+                        CHANNEL_NAMES[device.channel],
+                        t("devices.added", {
+                          when: formatWhen(toMillis(device.createdAt), now),
+                        }),
+                        delivered
+                          ? t("devices.delivered", {
+                              when: formatWhen(delivered, now),
+                            })
+                          : t("devices.neverDelivered"),
+                      ]
+                        .filter(Boolean)
+                        .join(" ・ ")}
+                    >
+                      {/* This browser is switched off above, which also drops its subscription. */}
+                      {!device.current && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="shrink-0 text-ink-soft"
+                          aria-label={t("devices.remove", { name: device.deviceName })}
+                          onClick={() => setRemoving(device)}
+                        >
+                          <X className="size-4" />
+                        </Button>
+                      )}
+                    </Row>
                   </li>
                 );
               })}

@@ -5,10 +5,12 @@ import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
+import { Notice } from "#/components/notice";
 import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -204,9 +206,9 @@ function Discover({
       }
     >
       {audioOff && (
-        <Text className="mb-5 rounded-card bg-sun/40 px-4 py-3 text-sm font-bold text-ink">
-          {t("audioOff")}
-        </Text>
+        <View className="mb-5">
+          <Notice tone="warn">{t("audioOff")}</Notice>
+        </View>
       )}
       <TogetherList kind={kind} onKind={onKind} />
       <Shelf
@@ -335,7 +337,7 @@ function Hangouts() {
     >
       {invitations.length > 0 && (
         <View className="flex-row items-center gap-2 pt-3">
-          <Text className="text-lg font-black text-ink">{t("hangouts.invitations")}</Text>
+          <Heading inLine="shrinks">{t("hangouts.invitations")}</Heading>
           <CountBadge count={invitations.length} />
         </View>
       )}

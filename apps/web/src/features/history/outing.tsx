@@ -15,6 +15,7 @@ import { serverNow } from "@tokuly/core/server/clock";
 import { useMemo, useState } from "react";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { GazetteerCredit, toLatLng } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useAccountTimeZone } from "#/lib/account-time";
@@ -148,9 +149,9 @@ export function OutingStory({ outing }: { outing: Outing }) {
           className="sticker rounded-card bg-lime p-4 text-[#17122b]"
           aria-label={t("day.friendsMet")}
         >
-          <h2 className="font-black">
+          <Heading level={3}>
             {t("day.friendsMetCount", { count: day.data!.friendsMet.length })}
-          </h2>
+          </Heading>
           <ul className="mt-2 flex flex-wrap gap-3">
             {day.data!.friendsMet.map((friend) => (
               <li key={friend.id}>
@@ -167,7 +168,7 @@ export function OutingStory({ outing }: { outing: Outing }) {
       )}
 
       <section aria-label={t("day.timeline")}>
-        <h2 className="text-lg font-black">{t("day.timeline")}</h2>
+        <Heading>{t("day.timeline")}</Heading>
         {visits.length === 0 ? (
           <p className="mt-2 text-sm text-ink-soft">{t("day.noVisits")}</p>
         ) : (

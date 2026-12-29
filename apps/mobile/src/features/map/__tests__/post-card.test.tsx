@@ -122,7 +122,7 @@ describe("a post on the map", () => {
     expect(mapSubject({ post: "note:n1" })).not.toBeNull();
     noteOf("aoi");
     await show();
-    expect(await screen.findByTestId("post-card")).toHaveTextContent(/aoi.*ラーメン/);
+    expect(await screen.findByTestId("post-card")).toHaveTextContent(/ラーメン.*aoi/);
     expect(mockEaseTo).toHaveBeenCalledWith(
       expect.objectContaining({ center: [HERE.lng, HERE.lat] }),
     );

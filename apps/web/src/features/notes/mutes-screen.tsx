@@ -11,6 +11,7 @@ import {
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -74,7 +75,7 @@ export function MutesScreen() {
   return (
     <Page title={t("mutes.title")} back="/settings">
       <section className="rounded-card bg-surface p-4">
-        <h2 className="font-black">{t("mutes.words")}</h2>
+        <Heading level={3}>{t("mutes.words")}</Heading>
         <p className="text-sm text-ink-soft">{t("mutes.wordsHint")}</p>
         <form.AppForm>
           <form.Form className="mt-3 flex flex-col">
@@ -133,7 +134,7 @@ export function MutesScreen() {
       </section>
       {hidden.length > 0 && (
         <section className="mt-4 rounded-card bg-surface p-4">
-          <h2 className="font-black">{t("mutes.renotes")}</h2>
+          <Heading level={3}>{t("mutes.renotes")}</Heading>
           <p className="text-sm text-ink-soft">{t("mutes.renotesHint")}</p>
           <ul className="mt-3 flex flex-col gap-2">
             {hidden.map((user) => (

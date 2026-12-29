@@ -1,9 +1,8 @@
 import { type notify, toMillis } from "@tokuly/api";
-import { MailCheck, MoreHorizontal, Trash2 } from "lucide-react";
-import type { MouseEvent, ReactNode } from "react";
-import { Button } from "#/components/ui/button";
+import { MailCheck, Trash2 } from "lucide-react";
+import type { MouseEvent } from "react";
 import { Chip } from "#/components/ui/card";
-import { Menu } from "#/components/ui/menu";
+import { Row } from "#/components/ui/row";
 import { SwipeableRow } from "#/components/ui/swipeable-row";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -31,57 +30,6 @@ export function NotificationRow({
   const target = resolveTargetPath(entry.path);
   const more = entry.groupCount - 1;
 
-  const body: ReactNode = (
-    <>
-      <NotificationFace entry={entry} />
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          {!entry.read && (
-            <span className="size-2.5 shrink-0 rounded-full bg-pink">
-              <span className="sr-only">{t("row.unread")}</span>
-            </span>
-          )}
-          <span className={cn("min-w-0 truncate", entry.read ? "font-bold" : "font-black")}>
-            <EntryText entry={entry} text={entry.title} />
-          </span>
-        </span>
-        {entry.body && (
-          <span
-            className={cn(
-              "mt-0.5 line-clamp-2 text-sm leading-snug",
-              entry.read ? "text-ink-soft" : "text-ink",
-            )}
-          >
-            <EntryText entry={entry} text={entry.body} />
-          </span>
-        )}
-        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-faint">
-          <time dateTime={new Date(toMillis(entry.occurredAt)).toISOString()}>
-            {formatWhen(toMillis(entry.occurredAt), now)}
-          </time>
-          {more > 0 && (
-            <Chip className="h-5 bg-surface px-2 text-[11px]">
-              {t("row.grouped", { count: more })}
-            </Chip>
-          )}
-          {entry.urgent && (
-            <Chip className="h-5 bg-coral px-2 text-[11px] text-white">{t("row.urgent")}</Chip>
-          )}
-        </span>
-      </span>
-      {entry.imageUrl && (
-        <img
-          src={entry.imageUrl}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="size-14 shrink-0 rounded-xl border-2 border-line object-cover"
-        />
-      )}
-    </>
-  );
-  const action = "flex min-w-0 flex-1 items-start gap-3 rounded-xl p-1.5 text-left";
-
   // A real link where the entry leads into the app, so it can also be opened in a new tab.
   const openInPlace = (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) {
@@ -104,42 +52,66 @@ export function NotificationRow({
           onPress: onDelete,
         }}
       >
-        <div
+        <Row
+          href={target?.type === "internal" ? target.href : undefined}
+          onClick={target?.type === "internal" ? openInPlace : onOpen}
+          leads={false}
           className={cn(
-            "relative flex items-start gap-1 rounded-2xl p-1.5",
             entry.read ? "bg-surface" : "bg-brand-soft",
             entry.urgent && !entry.read && "ring-2 ring-coral ring-inset",
           )}
-        >
-          {target?.type === "internal" ? (
-            <a href={target.href} onClick={openInPlace} className={action} draggable={false}>
-              {body}
-            </a>
-          ) : (
-            <button type="button" onClick={onOpen} className={action}>
-              {body}
-            </button>
-          )}
-          <Menu
-            title={t("row.menu")}
-            trigger={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="mt-1 shrink-0 text-ink-soft"
-                aria-label={t("row.menu")}
-              >
-                <MoreHorizontal className="size-5" />
-              </Button>
-            }
-            actions={[
-              ...(entry.read
-                ? []
-                : [{ label: t("row.markRead"), icon: <MailCheck />, onSelect: onRead }]),
-              { label: t("row.delete"), icon: <Trash2 />, danger: true, onSelect: onDelete },
-            ]}
-          />
-        </div>
+          leading={<NotificationFace entry={entry} />}
+          name={entry.title}
+          title={
+            <span className={cn(!entry.read && "font-black")}>
+              {!entry.read && (
+                <span className="me-1.5 inline-block size-2.5 rounded-full bg-pink">
+                  <span className="sr-only">{t("row.unread")}</span>
+                </span>
+              )}
+              <EntryText entry={entry} text={entry.title} />
+            </span>
+          }
+          note={
+            entry.body && (
+              <span className={cn("leading-snug", !entry.read && "text-ink")}>
+                <EntryText entry={entry} text={entry.body} />
+              </span>
+            )
+          }
+          below={
+            <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-faint">
+              <time dateTime={new Date(toMillis(entry.occurredAt)).toISOString()}>
+                {formatWhen(toMillis(entry.occurredAt), now)}
+              </time>
+              {more > 0 && (
+                <Chip className="h-5 bg-surface px-2 text-[11px]">
+                  {t("row.grouped", { count: more })}
+                </Chip>
+              )}
+              {entry.urgent && (
+                <Chip className="h-5 bg-coral px-2 text-[11px] text-white">{t("row.urgent")}</Chip>
+              )}
+            </span>
+          }
+          trailing={
+            entry.imageUrl && (
+              <img
+                src={entry.imageUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="size-14 shrink-0 rounded-xl border-2 border-line object-cover"
+              />
+            )
+          }
+          menu={[
+            ...(entry.read
+              ? []
+              : [{ label: t("row.markRead"), icon: <MailCheck />, onSelect: onRead }]),
+            { label: t("row.delete"), icon: <Trash2 />, danger: true, onSelect: onDelete },
+          ]}
+        />
       </SwipeableRow>
     </li>
   );
