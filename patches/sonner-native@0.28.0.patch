@@ -388,7 +388,7 @@ index 8150319a65222f3866646a1b44ea2aacf668f9eb..db406e00c702ade01529acd1f29508a9
            exiting: exiting,
            children: [backgroundComponent, /*#__PURE__*/_jsx(ToastContent, {
 diff --git a/lib/module/toaster.js b/lib/module/toaster.js
-index d7bfa66ecff3c396eddcc216e391f9bebb3c8769..d23b86f1908004c70ee065aee22ab01210fca058 100644
+index d7bfa66ecff3c396eddcc216e391f9bebb3c8769..fbd36f8847cc55783648890f3b3435a629a9d8fc 100644
 --- a/lib/module/toaster.js
 +++ b/lib/module/toaster.js
 @@ -5,7 +5,7 @@ import { Platform } from 'react-native';
@@ -400,15 +400,16 @@ index d7bfa66ecff3c396eddcc216e391f9bebb3c8769..d23b86f1908004c70ee065aee22ab012
  import { Positioner } from "./positioner.js";
  import { Toast } from "./toast.js";
  import { channelOf, DEFAULT_CHANNEL, getChannelExpanded, getChannelOverlay, toastStore } from "./toast-store.js";
-@@ -114,6 +114,7 @@ const ToasterUI = ({
+@@ -114,6 +114,8 @@ const ToasterUI = ({
    autoWiggleOnUpdate,
    richColors,
    enableStacking = toastDefaultValues.enableStacking,
++  onEnd,
 +  screen,
    animation,
    ToastWrapper,
    positionerStyle,
-@@ -217,6 +218,30 @@ const ToasterUI = ({
+@@ -217,6 +219,32 @@ const ToasterUI = ({
      }
      return data;
    }, [positionsCache, toasts, position, enableStacking]);
@@ -426,6 +427,8 @@ index d7bfa66ecff3c396eddcc216e391f9bebb3c8769..d23b86f1908004c70ee065aee22ab012
 +      gap ?? toastDefaultValues.gap
 +    );
 +  }
++  const end = nextPlace ?? 0;
++  React.useEffect(() => onEnd?.(end), [onEnd, end]);
 +
 +  // Pulled open on one screen, it is closed on the next.
 +  React.useEffect(
@@ -439,7 +442,7 @@ index d7bfa66ecff3c396eddcc216e391f9bebb3c8769..d23b86f1908004c70ee065aee22ab012
    return /*#__PURE__*/_jsx(ToastContext.Provider, {
      value: value,
      children: /*#__PURE__*/_jsx(DynamicToastContext.Provider, {
-@@ -244,7 +269,8 @@ const ToasterUI = ({
+@@ -244,7 +272,8 @@ const ToasterUI = ({
                index: index,
                ref: toastStore.getToastRef(toastToRender.id),
                numberOfToasts: toastsForPosition.length,
@@ -575,13 +578,15 @@ index f28393e162ff42c1674682daa96c42315f769572..956fc1ea5da83e45256a0646865d9de1
  //# sourceMappingURL=use-toast-swipe.js.map
 \ No newline at end of file
 diff --git a/lib/typescript/src/types.d.ts b/lib/typescript/src/types.d.ts
-index 5a97daf39ac3d0539c858da77d93b2bdbb989e7a..d18655daa9e1a72dc9f57fd368a401bd011701b6 100644
+index 5a97daf39ac3d0539c858da77d93b2bdbb989e7a..758afe0ae0830f4019946d6624c98efe86598d5c 100644
 --- a/lib/typescript/src/types.d.ts
 +++ b/lib/typescript/src/types.d.ts
-@@ -155,6 +155,8 @@ export type ToasterProps = Omit<StyleProps, 'style'> & {
+@@ -155,6 +155,10 @@ export type ToasterProps = Omit<StyleProps, 'style'> & {
      swipeDirections?: SwipeDirection[];
      pauseWhenPageIsHidden?: boolean;
      enableStacking?: boolean;
++    /** Hears how far down the toasts reach that stand one under the other (0: none, or they are stacked). */
++    onEnd?: (end: number) => void;
 +    /** What the toasts are over: a stack that was pulled open closes when it changes. */
 +    screen?: string;
      animation?: ToastAnimation;
@@ -1027,7 +1032,7 @@ index db33b7c98a2013882cc93a0ad55096252bfa65fa..15e45bfe58be79ee5e133601f6754705
                entering={entering}
                exiting={exiting}
 diff --git a/src/toaster.tsx b/src/toaster.tsx
-index 082a93755edccec41d968c30660e5ceb51930834..fbd723e7f4814c1eabd32c5d4a28bc090da87021 100644
+index 082a93755edccec41d968c30660e5ceb51930834..1525ff8a900c21f4e83a058938b001e561d61d32 100644
 --- a/src/toaster.tsx
 +++ b/src/toaster.tsx
 @@ -3,7 +3,7 @@ import { Platform } from 'react-native';
@@ -1039,15 +1044,16 @@ index 082a93755edccec41d968c30660e5ceb51930834..fbd723e7f4814c1eabd32c5d4a28bc09
  import { Positioner } from './positioner';
  import { Toast } from './toast';
  import {
-@@ -167,6 +167,7 @@ const ToasterUI: React.FC<
+@@ -167,6 +167,8 @@ const ToasterUI: React.FC<
    autoWiggleOnUpdate,
    richColors,
    enableStacking = toastDefaultValues.enableStacking,
++  onEnd,
 +  screen,
    animation,
    ToastWrapper,
    positionerStyle,
-@@ -351,6 +352,30 @@ const ToasterUI: React.FC<
+@@ -351,6 +353,32 @@ const ToasterUI: React.FC<
      return data;
    }, [positionsCache, toasts, position, enableStacking]);
  
@@ -1065,6 +1071,8 @@ index 082a93755edccec41d968c30660e5ceb51930834..fbd723e7f4814c1eabd32c5d4a28bc09
 +      gap ?? toastDefaultValues.gap
 +    );
 +  }
++  const end = nextPlace ?? 0;
++  React.useEffect(() => onEnd?.(end), [onEnd, end]);
 +
 +  // Pulled open on one screen, it is closed on the next.
 +  React.useEffect(
@@ -1078,7 +1086,7 @@ index 082a93755edccec41d968c30660e5ceb51930834..fbd723e7f4814c1eabd32c5d4a28bc09
    return (
      <ToastContext.Provider value={value}>
        <DynamicToastContext.Provider value={dynamicValue}>
-@@ -384,6 +409,7 @@ const ToasterUI: React.FC<
+@@ -384,6 +412,7 @@ const ToasterUI: React.FC<
                        ref={toastStore.getToastRef(toastToRender.id)}
                        numberOfToasts={toastsForPosition.length}
                        orderedToastIds={orderedToastIds}
@@ -1087,7 +1095,7 @@ index 082a93755edccec41d968c30660e5ceb51930834..fbd723e7f4814c1eabd32c5d4a28bc09
                    );
  
 diff --git a/src/types.ts b/src/types.ts
-index 7b14e83f3ff79af4c85e2e1d57c1c839a498ad8d..8d5048fce4c35de1dc59d1ea616c015710480ec0 100644
+index 7b14e83f3ff79af4c85e2e1d57c1c839a498ad8d..69395e9c324332388c92602cf1bb4ba6375bf345 100644
 --- a/src/types.ts
 +++ b/src/types.ts
 @@ -77,6 +77,8 @@ export type ToastProps = StyleProps & {
@@ -1107,10 +1115,12 @@ index 7b14e83f3ff79af4c85e2e1d57c1c839a498ad8d..8d5048fce4c35de1dc59d1ea616c0157
  > & {
    id?: string | number;
  };
-@@ -205,6 +208,8 @@ export type ToasterProps = Omit<StyleProps, 'style'> & {
+@@ -205,6 +208,10 @@ export type ToasterProps = Omit<StyleProps, 'style'> & {
    swipeDirections?: SwipeDirection[];
    pauseWhenPageIsHidden?: boolean;
    enableStacking?: boolean;
++  /** Hears how far down the toasts reach that stand one under the other (0: none, or they are stacked). */
++  onEnd?: (end: number) => void;
 +  /** What the toasts are over: a stack that was pulled open closes when it changes. */
 +  screen?: string;
    animation?: ToastAnimation;

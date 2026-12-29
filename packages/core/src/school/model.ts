@@ -2,7 +2,7 @@ import { errorReason, school, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { formatMinute } from "../format/dates";
 import { dayWithTime } from "../format/day-time";
-import { rangeMark } from "../format/range";
+import { openStart, rangeMark } from "../format/range";
 import { zonedMoment } from "../format/zoned";
 import { dayLabel } from "./dates";
 
@@ -65,9 +65,13 @@ export function untilText(i18n: I18n, ms: number): string {
     : i18n.t("school:now.hoursLeft", { count: Math.floor(minutes / 60), minutes: minutes % 60 });
 }
 
+/** The time a scheduled class starts at, where its end is not said: "9:50〜", "9:50 AM". */
+export const classStart = (language: string, item: school.ScheduledClass): string =>
+  openStart(language, formatMinute(language, item.startMinute));
+
 /** When a scheduled class starts: "2限 9:50〜" today, "5/12(火) 2限 9:50〜" on another day. */
 export function classWhen(i18n: I18n, item: school.ScheduledClass, today: string): string {
-  const period = `${i18n.t("school:day.period", { period: item.period })} ${formatMinute(i18n.language, item.startMinute)}${rangeMark(i18n.language)}`;
+  const period = `${i18n.t("school:day.period", { period: item.period })} ${classStart(i18n.language, item)}`;
   return item.date === today
     ? period
     : dayWithTime(i18n.language, dayLabel(item.date, i18n.language), period);

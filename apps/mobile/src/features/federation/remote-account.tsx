@@ -151,11 +151,13 @@ export function RemoteAccountRow({
   );
 }
 
-const RemoteName = ({ account }: { account: RowAccount }) => (
+const RemoteName = ({ account, whole }: { account: RowAccount; whole?: boolean }) => (
   <UserName
     user={asUser(account)}
     drawName={(text, size) => remoteEmojiText(text, account.emojis, size)}
     link={false}
+    // 0 is as many as it takes.
+    numberOfLines={whole ? 0 : 1}
   />
 );
 
@@ -356,7 +358,7 @@ export function RemoteAccountView({
       <View className="flex-row items-center gap-3">
         <UserFace link={false} user={asUser(account)} size="lg" />
         <View className="min-w-0 flex-1">
-          <RemoteName account={account} />
+          <RemoteName account={account} whole />
           {/* Whole, on as many lines as it takes: its end says which server. */}
           <Text className="text-sm text-ink-soft">🌐 {address}</Text>
         </View>

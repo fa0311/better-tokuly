@@ -20,6 +20,7 @@ export default {
     },
   },
   now: {
+    until: "until {{time}}",
     title: "Right now",
     current: "In class",
     next: "Next class",

@@ -385,7 +385,7 @@ export function RemoteAccountCard({
   }
 
   const name = (
-    <span className="block truncate font-black">
+    <span className="block font-black wrap-anywhere">
       <RemoteEmojiText
         // biome-ignore lint/plugin: a remote account is no Tokuly person; its name comes with its server's emoji.
         text={account.displayName || shownAccount(account.address)}

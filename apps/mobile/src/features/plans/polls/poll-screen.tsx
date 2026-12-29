@@ -6,7 +6,7 @@ import { router, Stack } from "expo-router";
 import { Crown, MoreHorizontal, PartyPopper, UserMinus } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Share, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
@@ -17,9 +17,9 @@ import { UserFace, UserRow, useNameOf } from "#/components/identity";
 import { notRead, Page, Section } from "#/components/page";
 import { PeoplePickerSheet } from "#/components/people-picker";
 import { TextLinkCard } from "#/features/engagement/link-card";
+import { useShareLink } from "#/features/engagement/share-sheet";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
-import { webLink } from "#/lib/config";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asPollViewer, showPlanError } from "../actions";
@@ -137,13 +137,11 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
       danger: true,
       onConfirm: run,
     });
-  const share = () => {
-    const url = webLink(webPage);
-    void Share.share({ url, message: `${poll.title}\n${url}` });
-  };
+  // To a chat, as on the web, and to other apps.
+  const share = useShareLink(webPage, poll.title);
   const status = poll.status;
   const actions: SheetAction[] = [
-    { key: "share", label: t("mobile:plans.sharePoll"), onPress: share },
+    { key: "share", label: t("mobile:plans.sharePoll"), onPress: share.open },
     ...(poll.mine && status === plans.PollStatus.OPEN
       ? [
           { key: "invite", label: t("plans:poll.menu.invite"), onPress: () => setSheet("invite") },
@@ -359,6 +357,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
         actions={actions}
         onClose={() => setMenu(false)}
       />
+      {share.sheet}
     </Page>
   );
 }

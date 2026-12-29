@@ -18,7 +18,7 @@ export { dayWithTime } from "./day-time";
 export { formatDay, groupByDay, parseDay, shiftDay } from "./days";
 export { formatMoment } from "./moment";
 export { compactNumber, formatNumber } from "./numbers";
-export { rangeMark } from "./range";
+export { openStart, rangeMark } from "./range";
 export { type Remaining, remaining, remainingText } from "./remaining";
 export { halfWidth, typedCode, typedDigits } from "./typed";
 export { formatUntil } from "./until";

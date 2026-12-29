@@ -1,6 +1,6 @@
 import { type common, fromDate, type MessageInitShape, plans, toDate } from "@tokuly/api";
 import { dayWithTime } from "../format/day-time";
-import { rangeMark } from "../format/range";
+import { openStart, rangeMark } from "../format/range";
 import { combine, formatDay, formatTime, todayYmd, ymd } from "./dates";
 
 /**
@@ -61,9 +61,12 @@ export function slotLabel(
   const start = slot.start.case === "startAt" ? toDate(slot.start.value) : undefined;
   if (!start) return { day: "" };
   const end = toDate(slot.endAt);
+  const from = formatTime(start, language, zone);
   return {
     day: formatDay(ymd(start, zone), language, today),
-    time: `${formatTime(start, language, zone)}${rangeMark(language)}${end ? formatTime(end, language, zone) : ""}`,
+    time: end
+      ? `${from}${rangeMark(language)}${formatTime(end, language, zone)}`
+      : openStart(language, from),
   };
 }
 

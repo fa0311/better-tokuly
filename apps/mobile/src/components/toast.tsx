@@ -102,8 +102,16 @@ export const useUrgentEnd = () => useUrgent(({ ends }) => Math.max(0, ...Object.
 export const useWindowOver = () => useWindows(({ open }) => open.length > 0);
 export const windowOver = () => useWindows.getState().open.length > 0;
 
-/** Down to where a toast reaches on the screen in front. */
-export const useToastEnd = () => Math.max(useTopEnd(), useUrgentEnd()) + UNDER + A_TOAST;
+/** How far down the toasts reach that stand one under the other, from where they hang (0: none shows). */
+const useStanding = create<{ end: number }>(() => ({ end: 0 }));
+const tellEnd = (end: number) => useStanding.setState({ end });
+
+/** Down to where the toasts reach on the screen in front once one more has come: three show at most. */
+export const useToastEnd = () =>
+  Math.max(useTopEnd(), useUrgentEnd()) +
+  UNDER +
+  useStanding(({ end }) => Math.min(end, 2 * A_TOAST)) +
+  A_TOAST;
 
 /**
  * Where toasts are drawn: once, in the root layout. They hang under what stands at the top of the
@@ -214,6 +222,7 @@ function Toasts({
         swipeToDismissDirection="up"
         visibleToasts={3}
         enableStacking={!spread}
+        onEnd={tellEnd}
         screen={screen}
         gap={8}
         duration={STAYS_MS}
