@@ -3,6 +3,7 @@ import { createRouter as createTanStackRouter } from "@tanstack/react-router";
 import { getGlobalStartContext } from "@tanstack/react-start";
 import { keepAnswered } from "@tokuly/core/chat/personas";
 import { holdNamed } from "@tokuly/core/identity/held";
+import { rereadWhenBack } from "@tokuly/core/query";
 import { RouteError } from "#/components/route-error";
 import { notePageNavigation, pageScrollerToReset } from "#/components/ui/scroller";
 import { api } from "#/lib/api";
@@ -19,6 +20,7 @@ export function getRouter() {
       holdNamed(queryClient, schema, answer);
       keepAnswered(queryClient, answer);
     });
+    rereadWhenBack(queryClient, api().reach);
   }
   const router = createTanStackRouter({
     routeTree,

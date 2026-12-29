@@ -9,8 +9,9 @@ import * as v from "valibot";
 import { create } from "zustand";
 import { Button } from "#/components/button";
 import { FullScreenModal } from "#/components/full-screen-modal";
+import { LoadFailed } from "#/components/page";
 import { ServerScreen } from "#/features/session/server-screen";
-import { versionGate } from "#/lib/api";
+import { api, versionGate } from "#/lib/api";
 import { useOnAppActive } from "#/lib/app-state";
 import { SERVER_URL } from "#/lib/config";
 import { apkInstaller } from "#/platform/apk-install";
@@ -165,6 +166,27 @@ export function AppUpdate() {
   if ((own || url) && next && dismissed !== next)
     return <NewVersion latest={next} url={url} own={own} />;
   return null;
+}
+
+/**
+ * In place of the app while the server does not answer who is signed in and the phone remembers
+ * nobody (`unanswered`): it is asked again by itself, and at once by the button.
+ */
+export function NoAnswer({ error }: { error: unknown }) {
+  return (
+    <OverEverything>
+      {(otherServer) => (
+        <View className="flex-1 justify-center gap-3 bg-bg px-4">
+          <LoadFailed
+            testID="start-unanswered"
+            error={error}
+            retry={() => void api().session.refresh()}
+          />
+          {otherServer}
+        </View>
+      )}
+    </OverEverything>
+  );
 }
 
 function useVersionMismatch() {

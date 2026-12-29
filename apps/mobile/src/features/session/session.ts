@@ -38,8 +38,8 @@ import {
 let unbind: (() => void) | null = null;
 
 /**
- * The app started as the account it remembers, and the server has not said yet whose session it is.
- * What is kept of other accounts is not swept on that memory alone: secret talks do not come back.
+ * The app started as the account it remembers, or without knowing of one, and the server has not said
+ * yet whose session it is. What is kept of other accounts is not swept on that memory alone: secret talks do not come back.
  */
 let remembered = false;
 
@@ -71,8 +71,9 @@ function bindStore(nextGeneration = false): void {
 /**
  * On app start: resumes the active account from the refresh token in secure
  * storage, unless this is a new install (its keychain may hold a previous
- * one's accounts: they are ended on the server, best effort, and forgotten). Never leaves the session unknown, which would keep the
- * splash screen up for good: when the device's storage fails, the app starts
+ * one's accounts: they are ended on the server, best effort, and forgotten). A server that does not
+ * answer leaves the session unknown where the device remembers nobody, and says so (`unanswered`:
+ * the root layout shows it): when the device's storage fails, the app starts
  * signed out. With no server chosen yet, nobody is signed in (the app asks for one).
  */
 export async function startSession(): Promise<void> {
@@ -96,7 +97,7 @@ export async function startSession(): Promise<void> {
     remembered = false;
     if (await activeTokenStore.get()) {
       const answered = await api().session.restore(await rememberedAccount());
-      remembered = !answered && api().session.state.status === "signedIn";
+      remembered = !answered && api().session.state.status !== "signedOut";
     } else api().session.assumeSignedOut();
     if (!remembered) void sweepAccounts();
     void settleDeparted();

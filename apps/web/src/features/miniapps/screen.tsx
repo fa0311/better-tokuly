@@ -39,7 +39,7 @@ import { errorMessage } from "#/lib/errors";
 import { callOnLeave } from "#/lib/leaving-call";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe, useSessionStatus } from "#/stores/session";
+import { useMe, useSessionRead, useSessionStatus } from "#/stores/session";
 import {
   conversationName,
   type dev,
@@ -84,12 +84,16 @@ type Waiting =
 export function MiniAppScreen({ appId, search }: { appId: string; search: MiniAppSearch }) {
   const { t } = useTranslation(NS);
   const status = useSessionStatus();
+  const session = useSessionRead();
   const query = useMiniApp(status === "signedIn" ? appId : "", Boolean(search.draft));
 
   if (status === "unknown" || (status === "signedIn" && query.isPending))
     return (
       <div className="grid h-dvh place-items-center bg-bg">
-        <LogoMark className="size-20 animate-float" />
+        <NotRead
+          query={status === "unknown" ? session : query}
+          loading={<LogoMark className="size-20 animate-float" />}
+        />
       </div>
     );
   if (status === "signedOut")

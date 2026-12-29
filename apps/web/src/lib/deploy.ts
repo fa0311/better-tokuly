@@ -69,6 +69,16 @@ export function watchForRedeploy(versionGate: VersionGate): () => void {
   };
 }
 
+/**
+ * Whether the server hands out this build's code now, for a piece of it that did not arrive. A build
+ * that is gone (404) has the page move on, as above.
+ */
+export async function serves(): Promise<boolean> {
+  const answer = await head(entryUrl() ?? window.location.href);
+  if (answer?.status === 404) void reloadIfRedeployed();
+  return answer?.ok ?? false;
+}
+
 /** The call that was refused may have been what the person sent: by then its text is back in the field. */
 const SETTLES_MS = 500;
 
@@ -146,7 +156,7 @@ function entryUrl(): string | undefined {
  * Asks the server itself: a `HEAD` is never answered by the service worker
  * (the service worker, `sw/sw.ts`, handles GET only), and `no-store` skips the HTTP cache.
  */
-async function gone(url: string): Promise<boolean> {
-  const response = await fetch(url, { method: "HEAD", cache: "no-store" }).catch(() => undefined);
-  return response?.status === 404;
-}
+const head = (url: string): Promise<Response | undefined> =>
+  fetch(url, { method: "HEAD", cache: "no-store" }).catch(() => undefined);
+
+const gone = async (url: string) => (await head(url))?.status === 404;
