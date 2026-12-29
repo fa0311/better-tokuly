@@ -25,7 +25,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { Fact, Facts } from "#/components/facts";
+import { Fact, Facts, StatTile, StatTiles } from "#/components/facts";
 import { LoadMore } from "#/components/load-more";
 import { Notice } from "#/components/notice";
 import { NotRead, notRead } from "#/components/page";
@@ -84,30 +84,13 @@ export function FlamesScreen() {
         {summaryRead.isLoadingError ? (
           <NotRead query={summaryRead} compact />
         ) : (
-          <Card testID="flame-summary" tone="sun" className="gap-3 p-4">
-            <View className="flex-row">
-              {[
-                [t("flames.total"), `🔥${summary?.total ?? 0}`],
-                [t("flames.thisWeek"), String(summary?.thisWeek ?? 0)],
-              ].map(([label, value]) => (
-                <View key={label} className="flex-1 items-center">
-                  <Text
-                    className="text-xs font-black"
-                    style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}
-                  >
-                    {label}
-                  </Text>
-                  <Text className="text-4xl font-black" style={{ color: INK_ON_BRIGHT }}>
-                    {value}
-                  </Text>
-                </View>
-              ))}
-            </View>
+          <View testID="flame-summary" className="gap-3">
+            <StatTiles>
+              <StatTile label={t("flames.total")} value={`🔥${summary?.total ?? 0}`} />
+              <StatTile label={t("flames.thisWeek")} value={String(summary?.thisWeek ?? 0)} />
+            </StatTiles>
             {summary && summary.topQuestions.length > 0 && (
-              <View
-                className="gap-1.5 border-t-2 pt-3"
-                style={{ borderColor: "rgba(23,18,43,0.2)" }}
-              >
+              <Card tone="sun" className="gap-1.5 p-4">
                 <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT, opacity: 0.7 }}>
                   {t("flames.top")}
                 </Text>
@@ -129,9 +112,9 @@ export function FlamesScreen() {
                     </Text>
                   </View>
                 ))}
-              </View>
+              </Card>
             )}
-          </Card>
+          </View>
         )}
 
         <View className="gap-2">
