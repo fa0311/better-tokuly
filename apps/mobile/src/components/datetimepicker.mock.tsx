@@ -23,8 +23,3 @@ export default function DateTimePickerMock(props: PickerProps) {
   } as ComponentProps<typeof View>;
   return <View {...viewProps} />;
 }
-
-export const DateTimePickerAndroid = {
-  open: jest.fn(),
-  dismiss: jest.fn().mockResolvedValue(true),
-};

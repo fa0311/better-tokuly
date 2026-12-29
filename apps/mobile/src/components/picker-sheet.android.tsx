@@ -1,15 +1,16 @@
 import { DatePickerDialog, Host, type HostProps, TimePickerDialog } from "@expo/ui/jetpack-compose";
-import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { zonedMoment, zonedTime } from "@tokuly/core/format";
+import { zonedDate, zonedMoment, zonedTime } from "@tokuly/core/format";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard } from "react-native";
 import { type ColorName, type Colors, useTheme } from "#/lib/theme";
+import { type DayWheels, dayWheels } from "#/platform/day-wheels";
 import type { PickerSheetProps } from "./picker-sheet";
 
 /**
  * Android's pickers, in the colours everything else is drawn in: Material 3's calendar and clock
- * (Compose), and the platform's wheels where a day is years away, which Material 3 has none of.
+ * (Compose), and the platform's wheels where a day is years away (`modules/tokuly-day-wheels`), which
+ * Material 3 has none of.
  * `picker-sheet.tsx` says what each prop is.
  */
 export function PickerSheet({ visible, wheels, ...picker }: PickerSheetProps) {
@@ -18,7 +19,10 @@ export function PickerSheet({ visible, wheels, ...picker }: PickerSheetProps) {
     if (visible) Keyboard.dismiss();
   }, [visible]);
   if (!visible) return null;
-  return wheels ? <WheelsDialog {...picker} /> : <MaterialDialog {...picker} />;
+  // A build from before the wheels has the calendar, which goes through the years as well.
+  if (wheels && picker.mode === "date" && dayWheels)
+    return <WheelsDialog {...picker} wheels={dayWheels} />;
+  return <MaterialDialog {...picker} />;
 }
 
 type Picker = Omit<PickerSheetProps, "visible" | "wheels">;
@@ -113,43 +117,47 @@ function MaterialDialog({
   );
 }
 
+/** A day by the wheels: opened once, with what it was given then; it answers whoever is here when it closes. */
 function WheelsDialog({
-  testID,
-  minuteInterval = 5,
   value,
   zone,
-  mode,
   minimumDate,
   maximumDate,
   onSelect,
   onClose,
-}: Picker) {
+  wheels,
+}: Picker & { wheels: DayWheels }) {
   const { t } = useTranslation("common");
-  const { colors } = useTheme();
-  // Opened once with what it was given then; it answers whoever is here when it is confirmed.
+  const { colors, dark } = useTheme();
   const told = useRef({ onSelect, onClose });
   told.current = { onSelect, onClose };
-  const open = useRef(() =>
-    DateTimePickerAndroid.open({
-      display: "spinner",
-      value,
-      mode,
-      timeZoneName: zone,
-      minuteInterval,
-      ...(mode === "date" ? { minimumDate, maximumDate, testID: `${testID}-date-picker` } : {}),
-      positiveButton: { label: t("actions.ok"), textColor: colors.brand },
-      negativeButton: { label: t("actions.cancel"), textColor: colors.brand },
-      onValueChange: (_event, picked) => {
-        told.current.onSelect(picked);
-        told.current.onClose();
-      },
-      onDismiss: () => told.current.onClose(),
-      onError: () => told.current.onClose(),
-    }),
-  );
+  const ask = useRef(async () => {
+    const { date, minute } = zonedTime(value.getTime(), zone);
+    const day = await wheels.ask({
+      day: date,
+      earliest: minimumDate && zonedDate(minimumDate.getTime(), zone),
+      latest: maximumDate && zonedDate(maximumDate.getTime(), zone),
+      confirm: t("actions.ok"),
+      cancel: t("actions.cancel"),
+      dark,
+      surface: colors.surface,
+      ink: colors.ink,
+      brand: colors.brand,
+    });
+    return day === null ? null : new Date(zonedMoment(day, minute, zone));
+  });
   useEffect(() => {
-    open.current();
-    return () => void DateTimePickerAndroid.dismiss(mode);
-  }, [mode]);
+    let here = true;
+    const answered = (day: Date | null) => {
+      if (!here) return;
+      if (day) told.current.onSelect(day);
+      told.current.onClose();
+    };
+    ask.current().then(answered, () => answered(null));
+    return () => {
+      here = false;
+      void wheels.dismiss();
+    };
+  }, [wheels]);
   return null;
 }

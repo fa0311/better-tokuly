@@ -1,0 +1,13 @@
+<resources>
+  <style name="TokulyDayWheelsPicker" parent="android:Widget.Material.DatePicker">
+    <item name="android:datePickerMode">spinner</item>
+  </style>
+
+  <!-- Which one is said by the app: its theme is the account's, not always the device's. -->
+  <style name="TokulyDayWheelsLight" parent="android:Theme.Material.Light.Dialog.Alert">
+    <item name="android:datePickerStyle">@style/TokulyDayWheelsPicker</item>
+  </style>
+  <style name="TokulyDayWheelsDark" parent="android:Theme.Material.Dialog.Alert">
+    <item name="android:datePickerStyle">@style/TokulyDayWheelsPicker</item>
+  </style>
+</resources>
