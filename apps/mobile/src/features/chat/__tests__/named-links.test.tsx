@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, common, create, engagement } from "@tokuly/api";
 import type { ReactElement } from "react";
 import { api } from "#/lib/api";
@@ -19,14 +19,15 @@ jest.mock("#/lib/config", () => ({
 const NOTE = "https://tokuly.test/notes/n1";
 const PAGE = "https://tokuly.test/settings";
 
-/** The server; `hold` keeps what a link names from arriving. */
-function serve({ hold = false } = {}) {
+/** The server; `hold` keeps what a link names from arriving, `fail` has it not read. */
+function serve({ hold = false, fail = false } = {}) {
   const asked = jest.fn();
   jest.mocked(api).mockReturnValue({
     service: () => ({
       resolveLinks: async ({ urls }: { urls: string[] }) => {
         asked(urls);
         if (hold) await new Promise(() => {});
+        if (fail) throw new Error("unreachable");
         return {
           targets: urls.map((url) => ({
             url,
@@ -78,13 +79,13 @@ const row = (text: string, kind = chat.ConversationKind.DIRECT) =>
   );
 
 const onMenu = jest.fn(() => ({ id: "m", actions: [] }));
-const bubble = (message: chat.Message) =>
+const bubble = (message: chat.Message, { last = true } = {}) =>
   show(
     <MessageBubble
       message={message}
       myId="me"
       first
-      last
+      last={last}
       group={false}
       menu={onMenu}
       onReact={() => {}}
@@ -97,6 +98,24 @@ test("the chat list names what a link leads to, never its address", async () => 
   await row(`みて ${NOTE}`);
   expect(screen.queryByText(/tokuly\.test/)).toBeNull();
   expect(await screen.findByText("みて 📝 ノート: はじめてのノート")).toBeOnTheScreen();
+});
+
+test("a link that could not be read is a link in the list, not an address", async () => {
+  const asked = serve({ fail: true });
+  await row(`みて ${NOTE}`);
+  await waitFor(() => expect(asked).toHaveBeenCalled());
+  expect(await screen.findByText("みて 🔗 リンク")).toBeOnTheScreen();
+  expect(screen.queryByText(/tokuly\.test/)).toBeNull();
+});
+
+test("a pinned message has its pin, also between two of the same person", async () => {
+  serve();
+  const pinned = { ...messageOf("集合は5時"), pinned: true };
+  const view = await bubble(pinned);
+  expect(screen.getByLabelText("ピン留め中")).toBeOnTheScreen();
+  await view.unmount();
+  await bubble(pinned, { last: false });
+  expect(screen.getByLabelText("ピン留め中")).toBeOnTheScreen();
 });
 
 test("a secret talk asks nothing about a link", async () => {

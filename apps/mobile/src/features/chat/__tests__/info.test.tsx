@@ -19,6 +19,7 @@ jest.mock("#/features/session/store", () => ({
 }));
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn(), navigate: jest.fn() },
+  useIsFocused: () => true,
 }));
 
 const user = (id: string, name: string) => ({ id, handle: id, displayName: name });
@@ -77,6 +78,7 @@ function server(
     getCapabilities: async () => ({ capabilities: create(chat.CapabilitiesSchema) }),
     getAssistSettings: async () => ({ settings: create(chat.AssistSettingsSchema) }),
     getUnreadCounts: async () => ({}),
+    listTogether: async () => ({ places: [] }),
     listMembers: async () => {
       if (options.members instanceof Error) throw options.members;
       return { members: options.members ?? MEMBERS, page: { nextCursor: "" } };

@@ -71,6 +71,18 @@ export function togetherEntries(places: readonly spaces.TogetherPlace[]): Togeth
   });
 }
 
+/**
+ * What was started from a group and runs now: its watch parties and study rooms, out of every place
+ * somebody is in. Its voice room and its call are places of it too, and shown by themselves.
+ */
+export const startedFrom = (
+  places: readonly spaces.TogetherPlace[],
+  groupId: string,
+): TogetherEntry[] =>
+  togetherEntries(places.filter((place) => place.groupId === groupId)).filter(
+    ({ kind }) => kind === "party" || kind === "study",
+  );
+
 /** One kind that has places now, for its chip: how many, and everybody in them, once each. */
 export interface TogetherChip {
   id: TogetherKindId;

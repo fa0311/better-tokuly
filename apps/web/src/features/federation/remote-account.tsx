@@ -6,12 +6,13 @@ import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import type { TFunction } from "i18next";
 import { ArrowRight, Bot, ExternalLink, EyeOff, Globe, UserMinus } from "lucide-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { UserLink } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Fact, Facts } from "#/components/ui/facts";
 import { ReportDialog } from "#/features/engagement";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -425,21 +426,16 @@ export function RemoteAccountCard({
         </p>
       )}
       {account.fields.length > 0 && (
-        <dl
-          data-testid="remote-fields"
-          className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 rounded-2xl bg-surface-2 px-3 py-2.5 text-sm"
-        >
+        <Facts data-testid="remote-fields" className="rounded-2xl bg-surface-2 px-3 text-sm">
           {account.fields.map((field, index) => (
-            <Fragment key={`${field.name}-${index}`}>
-              <dt className="font-bold text-ink-soft">
-                <RemoteEmojiText text={field.name} emojis={account.emojis} />
-              </dt>
-              <dd className="min-w-0 break-words">
-                <RemoteEmojiText text={field.value} emojis={account.emojis} />
-              </dd>
-            </Fragment>
+            <Fact
+              key={`${field.name}-${index}`}
+              label={<RemoteEmojiText text={field.name} emojis={account.emojis} />}
+            >
+              <RemoteEmojiText text={field.value} emojis={account.emojis} />
+            </Fact>
           ))}
-        </dl>
+        </Facts>
       )}
       <MovedLine account={account} />
       {closedThere && (

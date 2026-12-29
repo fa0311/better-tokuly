@@ -154,3 +154,28 @@ test("a place shows its name and opens on the map, with a way to a maps app", as
   await fireEvent.press(screen.getByTestId("chat-place-directions"));
   expect(open).toHaveBeenCalledWith(expect.stringContaining("35.1,139.2"));
 });
+
+test("a press on a voice message's waveform moves there, before it plays and while it does", async () => {
+  mockPlayer.playing = false;
+  mockPlayer.currentTime = 0;
+  await show({
+    attachments: [
+      {
+        assetId: "s1",
+        kind: media.AssetKind.AUDIO,
+        url: "/media/s1.m4a",
+        video: { durationSeconds: 12 },
+      },
+    ],
+  });
+  const wave = screen.getByTestId("voice-seek");
+  await fireEvent(wave, "layout", { nativeEvent: { layout: { width: 200 } } });
+  await fireEvent.press(wave, { nativeEvent: { locationX: 100 } });
+  expect(screen.getByText("0:06")).toBeOnTheScreen();
+  await fireEvent.press(screen.getByTestId("voice-toggle"));
+  expect(mockPlayer.currentTime).toBe(6);
+  await fireEvent.press(wave, { nativeEvent: { locationX: 150 } });
+  expect(mockPlayer.currentTime).toBe(9);
+  await fireEvent(wave, "accessibilityAction", { nativeEvent: { actionName: "increment" } });
+  expect(mockPlayer.currentTime).toBe(11);
+});

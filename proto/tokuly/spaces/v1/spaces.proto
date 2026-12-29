@@ -919,6 +919,11 @@ message TogetherPlace {
   int32 count = 7;
   // The caller is inside.
   bool joined = 8;
+  // The group (tokuly.chat.v1.Conversation of kind GROUP) whose voice room or
+  // call it is, or that the study room or party was started from. Empty when it
+  // is of none, and when the caller is not in that group; a token needs
+  // `chat:read` to be told.
+  string group_id = 9;
 }
 
 message ListTogetherResponse {

@@ -44,13 +44,14 @@ export function linkTargetLoader(
 export type LinkCardState = "upcoming" | "onAir" | "ended";
 
 /**
- * The card of a link: `plain` when it names no thing (drawn as any link),
+ * The card of a link: `plain` when it names no thing (drawn as any link; `unread`: what it names
+ * could not be read, so nobody knows),
  * `unavailable` when the viewer may not see the thing or it is gone (the
  * server says no more than that, and neither does the card), else what to
  * show.
  */
 export type LinkCard =
-  | { status: "plain" }
+  | { status: "plain"; unread?: true }
   | { status: "unavailable"; kind: SubjectTypeKey }
   | {
       status: "available";
@@ -72,6 +73,16 @@ const STATES: Partial<Record<engagement.SubjectState, LinkCardState>> = {
   [engagement.SubjectState.ON_AIR]: "onAir",
   [engagement.SubjectState.ENDED]: "ended",
 };
+
+/** The card from the app's read of a link; `undefined` while it is on its way. */
+export function linkCardOf(read: {
+  data: engagement.LinkTarget | null | undefined;
+  isPending: boolean;
+  isLoadingError: boolean;
+}): LinkCard | undefined {
+  if (read.isLoadingError) return { status: "plain", unread: true };
+  return read.isPending ? undefined : toLinkCard(read.data);
+}
 
 export function toLinkCard(target: engagement.LinkTarget | null | undefined): LinkCard {
   const preview = target?.subject;

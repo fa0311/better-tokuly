@@ -10,14 +10,16 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Fact, Facts } from "#/components/ui/facts";
 import { FormError } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, keys, nextCursorOf, PAGE_SIZE, paymentClient } from "./api";
-import { Fact, Notice, When } from "./parts";
+import { When } from "./parts";
 
 /**
  * What people paid this application, newest first, and the way to give one back. A payer is only the
@@ -79,7 +81,7 @@ export function AppPayments({ appId }: { appId: string }) {
                 <Chip>{t("payments.state.paid")}</Chip>
               )}
             </div>
-            <dl>
+            <Facts>
               <Fact label={t("payments.when")}>
                 <When at={payment.paidAt} />
               </Fact>
@@ -99,7 +101,7 @@ export function AppPayments({ appId }: { appId: string }) {
               <Fact label={t("payments.payer")}>
                 <span className="font-mono break-all">{payment.appUserId}</span>
               </Fact>
-            </dl>
+            </Facts>
             {payment.state === dev.AppPaymentState.PAID && (
               <Button
                 size="sm"

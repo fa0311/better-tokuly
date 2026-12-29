@@ -104,7 +104,7 @@ export function InfoPanel({
   const accepted = viewer?.requestState === chat.RequestState.ACCEPTED;
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="fills-down flex flex-col gap-5">
       {group ? (
         <GroupIdentity />
       ) : (

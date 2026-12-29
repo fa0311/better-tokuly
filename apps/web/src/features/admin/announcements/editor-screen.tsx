@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Fact, Facts } from "#/components/ui/facts";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -34,7 +35,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { announcementAdminClient } from "../api";
 import { formatDateTime, fromLocalInput } from "../format";
-import { ConsolePage, Fact, Section } from "../ui/console-page";
+import { ConsolePage, Section } from "../ui/console-page";
 import { FilterInput, FilterSelect } from "../ui/filters";
 import { UserCell } from "../ui/user";
 import { AnnouncementStatusChip } from "./list-screen";
@@ -498,7 +499,7 @@ function PublishPanel({
       title={t("announcements.publish.title")}
       aside={<AnnouncementStatusChip status={announcement.status} />}
     >
-      <dl className="divide-y divide-line">
+      <Facts className="px-4 py-1">
         {announcement.publishedAt && (
           <Fact
             label={t(
@@ -523,7 +524,7 @@ function PublishPanel({
         <Fact label={t("announcements.columns.updated")}>
           {formatDateTime(announcement.updatedAt)}
         </Fact>
-      </dl>
+      </Facts>
 
       {!isPublished && (
         <form.AppForm>

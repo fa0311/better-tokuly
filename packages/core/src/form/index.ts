@@ -172,3 +172,37 @@ export function refusedField<Name extends string>(
 export function reasonOf(rule: v.GenericSchema, value: unknown): string | undefined {
   return v.safeParse(rule, value).issues?.[0]?.message;
 }
+
+/**
+ * How an app says what the server refused: `refuseFields` puts it under its field and gives the words for the
+ * whole form when it belongs under no field that is on screen; `showRefusal` says those words with `say`.
+ * `fieldOf` names the field of each reason, `namespace` is where its words are looked up first.
+ */
+export function refusals(
+  words: {
+    detailText(error: unknown): string | undefined;
+    errorMessage(error: unknown, options: { namespace?: string }): string;
+  },
+  say: (text: string) => void,
+) {
+  function refuseFields<Name extends string>(
+    form: RefusableForm<Name>,
+    error: unknown,
+    fieldOf: Partial<Record<string, Name>>,
+    namespace?: string,
+  ): string | undefined {
+    return refusedField(form, error, fieldOf, words.detailText(error))
+      ? undefined
+      : words.errorMessage(error, { namespace });
+  }
+  function showRefusal<Name extends string>(
+    form: RefusableForm<Name>,
+    error: unknown,
+    fieldOf: Partial<Record<string, Name>>,
+    namespace?: string,
+  ): void {
+    const text = refuseFields(form, error, fieldOf, namespace);
+    if (text) say(text);
+  }
+  return { refuseFields, showRefusal };
+}

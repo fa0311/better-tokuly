@@ -63,6 +63,7 @@ export {
   type FriendInRoom,
   friendsInRooms,
   placesWithout,
+  startedFrom,
   TOGETHER_EVERY_MS,
   TOGETHER_KINDS,
   type TogetherEntry,

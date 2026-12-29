@@ -2,15 +2,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   changedLinkTarget,
   type LinkCard,
+  linkCardOf,
   linkCardTopic,
   linkTargetKeys,
   linkTargetLoader,
   namedLink,
   textInLine,
-  toLinkCard,
 } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
-import { notRead, reread } from "@tokuly/core/query";
+import { reread } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
@@ -31,12 +31,6 @@ export function useLinkTarget(url: string | undefined) {
     // What no event tells (an event starting by the clock) is right the next time the card is shown.
     staleTime: 60_000,
   });
-}
-
-/** The card of a read link, as the viewer may see it; `undefined` while it is on its way. */
-export function linkCardOf(query: ReturnType<typeof useLinkTarget>): LinkCard | undefined {
-  if (query.isPending) return undefined;
-  return notRead(query) ? { status: "plain" } : toLinkCard(query.data);
 }
 
 /**

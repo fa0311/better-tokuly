@@ -204,11 +204,12 @@ impl WatchPartyService for Video {
             let video = videos::find_watchable(core, &viewer, &req.video_id).await?;
             ensure_playable(&video)?;
             // Asked by being in the group, friends or not.
-            let group = match req.group_id.trim() {
-                "" => Vec::new(),
+            let (group_id, group) = match req.group_id.trim() {
+                "" => (None, Vec::new()),
                 group => {
                     auth.ensure_scope("chat:read")?;
-                    tokuly_chat::everyone_else_in(core, parse_id(group)?, user_id).await?
+                    let id = parse_id(group)?;
+                    (Some(id), tokuly_chat::everyone_else_in(core, id, user_id).await?)
                 }
             };
             let playlist_id = match req.playlist_id.trim() {
@@ -244,14 +245,15 @@ impl WatchPartyService for Video {
             let mut created = false;
             for _ in 0..5 {
                 let inserted = sqlx::query(
-                    "INSERT INTO watch_parties (id, code, video_id, playlist_id, allow_guests, position_seconds, created_by)
-                     VALUES ($1, $2, $3, $4, $5, $6, $7)
+                    "INSERT INTO watch_parties (id, code, video_id, playlist_id, group_id, allow_guests, position_seconds, created_by)
+                     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                      ON CONFLICT (code) DO NOTHING",
                 )
                 .bind(party_id)
                 .bind(tokuly_core::ids::random_base62(10))
                 .bind(video.id)
                 .bind(playlist_id)
+                .bind(group_id)
                 .bind(allow_guests)
                 .bind(req.position_seconds)
                 .bind(user_id)

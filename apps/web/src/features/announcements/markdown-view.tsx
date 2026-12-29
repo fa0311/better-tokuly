@@ -29,12 +29,15 @@ const linkClasses =
   "font-bold text-brand underline decoration-2 underline-offset-2 hover:text-brand-strong";
 
 function MinorHeading({ children }: { children?: ReactNode }) {
+  // Drawn by hand: a heading of the text somebody wrote, at its place in that text.
   return <h4 className="mt-5 mb-1.5 font-black">{children}</h4>;
 }
 
 const components: Components = {
   // The page title is the h1; headings of a body start one level below it.
+  // Drawn by hand: a heading of the text somebody wrote, at its place in that text.
   h1: ({ children }) => <h2 className="mt-7 mb-2 text-xl leading-snug font-black">{children}</h2>,
+  // Drawn by hand: a heading of the text somebody wrote, at its place in that text.
   h2: ({ children }) => <h3 className="mt-6 mb-2 text-lg leading-snug font-black">{children}</h3>,
   h3: MinorHeading,
   h4: MinorHeading,

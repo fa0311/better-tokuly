@@ -1,28 +1,8 @@
 import { compactAge } from "@tokuly/core/format";
+import { drawn } from "@tokuly/core/icons";
 import { followedMenu, inMenuOrder, isGrave, type LineActionKey } from "@tokuly/core/message";
-import {
-  Ban,
-  Copy,
-  CornerUpLeft,
-  CornerUpRight,
-  Eye,
-  EyeOff,
-  Flag,
-  History,
-  Languages,
-  Lock,
-  type LucideIcon,
-  Megaphone,
-  MoreHorizontal,
-  Pencil,
-  Pin,
-  PinOff,
-  Share2,
-  SmilePlus,
-  Timer,
-  Trash2,
-  Unlock,
-} from "lucide-react-native";
+import { LINE_ICON_SHAPES } from "@tokuly/core/message/icons";
+import { createLucideIcon, MoreHorizontal } from "lucide-react-native";
 import {
   type ComponentProps,
   createContext,
@@ -61,30 +41,7 @@ export interface LineMenuContent {
   quick?(close: () => void): ReactNode;
 }
 
-const ICONS: Record<LineActionKey, LucideIcon> = {
-  reply: CornerUpLeft,
-  copy: Copy,
-  translate: Languages,
-  hideTranslation: Languages,
-  edit: Pencil,
-  history: History,
-  forward: CornerUpRight,
-  pin: Pin,
-  unpin: PinOff,
-  lock: Lock,
-  unlock: Unlock,
-  announce: Megaphone,
-  unannounce: Megaphone,
-  readBy: Eye,
-  reactions: SmilePlus,
-  share: Share2,
-  reveal: Eye,
-  hide: EyeOff,
-  report: Flag,
-  block: Ban,
-  restrict: Timer,
-  delete: Trash2,
-};
+const ICONS = drawn(createLucideIcon, LINE_ICON_SHAPES);
 
 /** Copying what a message says; nothing where it says nothing. */
 export const copyLine = (text: string): LineAction[] =>

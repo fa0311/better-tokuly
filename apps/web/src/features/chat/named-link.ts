@@ -1,10 +1,10 @@
 import type { chat } from "@tokuly/api";
 import { isSecret } from "@tokuly/core/chat";
-import { type NamedLink, namedLink } from "@tokuly/core/link-cards";
+import { linkCardOf, type NamedLink, namedLink } from "@tokuly/core/link-cards";
 import { firstOwnLink } from "@tokuly/core/links";
 import { readMiniAppLink } from "@tokuly/core/miniapps";
 import { useNameOf } from "#/components/identity";
-import { linkCardOf, useLinkTarget } from "#/features/engagement/link-target";
+import { useLinkTarget } from "#/features/engagement/link-target";
 import { useMiniApp } from "#/features/miniapps";
 import i18n from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";

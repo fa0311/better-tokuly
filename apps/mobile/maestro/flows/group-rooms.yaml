@@ -155,6 +155,28 @@ env:
       - waitForAnimationToEnd
       - takeScreenshot: group-rooms-13-party-room
 
+# What runs from the group stands on its page, whoever of it started it, and is entered from there.
+- runScript: ../scripts/group-rooms-started.js
+- openLink: "tokuly://chat/${output.group}/info"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "together-study" }
+    timeout: 40000
+- assertVisible: "e2e night study"
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-14-running
+- runFlow:
+    when:
+      true: ${output.partyRuns}
+    commands:
+      - scrollUntilVisible:
+          element: { id: "together-join-party" }
+      - takeScreenshot: group-rooms-15-running-party
+      - tapOn: { id: "together-join-party" }
+      - extendedWaitUntil:
+          visible: { id: "party-room" }
+          timeout: 20000
+
 # Closing it says that the messages go too.
 - openLink: "tokuly://chat/${output.group}/info"
 - runFlow: ../subflows/confirm-open-link.yaml

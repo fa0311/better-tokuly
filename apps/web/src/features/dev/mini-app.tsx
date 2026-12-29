@@ -8,8 +8,10 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Fact, Facts } from "#/components/ui/facts";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { ShareToChat } from "#/features/chat";
@@ -18,7 +20,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, localized, miniAppClient } from "./api";
 import { ImageField } from "./image-field";
-import { Fact, Notice, Section, When } from "./parts";
+import { Section, When } from "./parts";
 import {
   launchUrlRule,
   MINI_APP_DESCRIPTION_MAX,
@@ -206,7 +208,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
       )}
       {live && (
         <div className="rounded-2xl border-2 border-line p-3">
-          <dl>
+          <Facts>
             <Fact label={t("miniApp.live")}>
               <span className="break-all font-mono text-xs">{shownAddress(live.launchUrl)}</span>
             </Fact>
@@ -215,7 +217,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
                 <When at={review.approvedAt} />
               </Fact>
             )}
-          </dl>
+          </Facts>
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" icon={<Send className="size-4" />} onClick={() => setSharing(true)}>
               {t("miniApp.share")}

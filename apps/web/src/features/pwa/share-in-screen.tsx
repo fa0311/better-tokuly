@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { MessageCircle, PenLine, Sparkles } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -70,7 +71,9 @@ export function ShareInScreen({ text }: { text?: string }) {
         )}
       </Card>
 
-      <h2 className="mt-6 mb-2 px-1 font-black">{t("shareIn.where")}</h2>
+      <Heading level={3} className="mt-6 mb-2 px-1">
+        {t("shareIn.where")}
+      </Heading>
       <ul className="flex flex-col gap-2">
         <Choice
           icon={<MessageCircle className="size-5" />}
