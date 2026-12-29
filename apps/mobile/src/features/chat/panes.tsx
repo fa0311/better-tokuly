@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { HeaderTitle } from "#/components/offline-note";
+import { HeaderTitle } from "#/components/header-title";
 import { EmptyState } from "#/components/page";
 import { BackBeside, ScreenHeader } from "#/components/screen-header";
 import { Room, usePanes } from "#/lib/layout";

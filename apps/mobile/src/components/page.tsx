@@ -158,21 +158,26 @@ export function LoadFailed({
     return <Gone error={error} namespace={namespace} compact={compact} />;
   if (compact)
     return (
-      <View testID={testID} className="items-center gap-3 rounded-2xl bg-surface-2 px-4 py-5">
-        <Text accessibilityRole="alert" className="text-center text-sm font-bold text-ink-soft">
-          {message}
-        </Text>
-        {body && <Text className="text-center text-xs text-ink-soft">{body}</Text>}
-        <View>
-          <Button
-            size="sm"
-            variant="secondary"
-            testID={testID ? `${testID}-retry` : undefined}
-            onPress={retry}
-          >
-            {t("common:actions.retry")}
-          </Button>
+      // A row, as the web's: no taller than the row of a list or the field whose place it takes.
+      <View
+        testID={testID}
+        className="min-h-14 flex-row flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-surface-2 px-4 py-2"
+      >
+        {/* In a narrow place the other try stands under the words. */}
+        <View className="shrink grow basis-44">
+          <Text accessibilityRole="alert" className="text-sm font-bold text-ink-soft">
+            {message}
+          </Text>
+          {body && <Text className="text-xs text-ink-soft">{body}</Text>}
         </View>
+        <Button
+          size="sm"
+          variant="secondary"
+          testID={testID ? `${testID}-retry` : undefined}
+          onPress={retry}
+        >
+          {t("common:actions.retry")}
+        </Button>
       </View>
     );
   return (
@@ -245,18 +250,21 @@ export function Gone({
  * In place of the content while `notRead(query)`: `loading` (a spinner, or the screen's own
  * skeleton) while it is on its way, `Gone` when it is not there for this person (in the server's own reason, if it told one), `LoadFailed` with
  * its other try when the read failed. A read that has come without the thing in it says `Gone` too.
+ * A `compact` one has other parts under it, so what comes in place of its `loading` keeps the room
+ * that had, as on the web, and nothing under it moves.
  * Every screen draws its reads through it, so that none can say
  * "nothing here" of what it could not read (`tools/ci/failed-reads.mjs`).
  */
 export function NotRead({
   query,
-  loading = <Spinner />,
+  loading,
   gone,
   compact,
   ...failed
 }: {
   /** Several, where the content needs them all: another try asks for those that failed. */
   query: FirstRead | readonly FirstRead[];
+  /** `null` where nothing is to show until it has come. */
   loading?: ReactNode;
   /** Where to go when it is gone (`Gone`'s `action`). */
   gone?: ReactNode;
@@ -266,28 +274,51 @@ export function NotRead({
     case "failed": {
       const missing = reads.filter((read) => read.isLoadingError);
       return (
-        <LoadFailed
-          error={missing[0]?.error}
-          retry={() => {
-            for (const read of missing) void read.refetch();
-          }}
-          compact={compact}
-          {...failed}
-        />
+        <InRoomOf loading={compact && loading}>
+          <LoadFailed
+            error={missing[0]?.error}
+            retry={() => {
+              for (const read of missing) void read.refetch();
+            }}
+            compact={compact}
+            {...failed}
+          />
+        </InRoomOf>
       );
     }
     case "loading":
-      return loading;
+      return loading === undefined ? <Spinner /> : loading;
     default:
       return (
-        <Gone
-          error={reads.find((read) => notThere(read.error))?.error}
-          namespace={failed.namespace}
-          action={gone}
-          compact={compact}
-        />
+        <InRoomOf loading={compact && loading}>
+          <Gone
+            error={reads.find((read) => notThere(read.error))?.error}
+            namespace={failed.namespace}
+            action={gone}
+            compact={compact}
+          />
+        </InRoomOf>
       );
   }
+}
+
+/** `children` in the place of `loading`, as large as that was at least: it stays under them, unseen. */
+function InRoomOf({ loading, children }: { loading: ReactNode; children: ReactNode }) {
+  if (!loading) return children;
+  return (
+    // Side by side, the second over the first: the row is as high as the higher one.
+    <View className="flex-row items-start">
+      <View
+        className="w-full shrink-0 opacity-0"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+      >
+        {loading}
+      </View>
+      <View className="-ml-[100%] w-full shrink-0">{children}</View>
+    </View>
+  );
 }
 
 export function Spinner() {
