@@ -596,7 +596,7 @@ export async function failToLoadStrings(
  * name nothing else has.
  * Returns what lets it through again.
  */
-export async function failToLoadDependency(page: Page, file: string): Promise<() => Promise<void>> {
+export async function failToLoadDependency(page: Page, file: string): Promise<LetThrough> {
   const base =
     file
       .split("/")
@@ -622,13 +622,20 @@ export async function failToLoadPart(
   return blockCode(page, file, (path) => path === source || chunk.test(path));
 }
 
+/**
+ * Lets the blocked code through, once the app has asked for it. From then on the app may have it at
+ * any moment, since it asks again by itself: what is shown without the code is looked at before,
+ * after `failed`, which waits for the first try to fail.
+ */
+type LetThrough = (() => Promise<void>) & { failed(): Promise<void> };
+
 /** Fails every script `blocked` names (`learn` reads the others first), until let through. */
 async function blockCode(
   page: Page,
   file: string,
   blocked: (path: string) => boolean,
   learn?: (body: string) => void,
-): Promise<() => Promise<void>> {
+): Promise<LetThrough> {
   let failed = 0;
   let released = false;
   const handler = async (route: Route) => {
@@ -648,10 +655,38 @@ async function blockCode(
   await page.context().route(/\.(js|ts|tsx)(\?|$)/, handler);
   // Let through by switching the block off, not by removing the handler: a chunk it is reading
   // for `learn` right then would be answered twice ("Route is already handled", #1016).
-  return async () => {
-    await expect.poll(() => failed, { message: `the app asks for ${file}` }).toBeGreaterThan(0);
+  const asked = () =>
+    expect.poll(() => failed, { message: `the app asks for ${file}` }).toBeGreaterThan(0);
+  const letThrough = async () => {
+    await asked();
     released = true;
   };
+  return Object.assign(letThrough, { failed: asked });
+}
+
+/**
+ * Leaves code that did not arrive to the button that tries again. By itself the app asks first
+ * whether the server is there (a `HEAD`, `serves` in `lib/deploy.ts`), within a second and then more
+ * rarely: it finds it away, so it cannot be quicker than the press a test is about.
+ */
+export async function onlyTriedByHand(page: Page): Promise<void> {
+  await page.route("**/*", (route) =>
+    route.request().method() === "HEAD" ? route.abort("internetdisconnected") : route.fallback(),
+  );
+}
+
+/**
+ * Waits until the app's code runs `part` of a page the server drew. Before, a link in it is an
+ * ordinary one: following it asks the server for the next page, instead of the app drawing it.
+ * React says so by the properties it leaves on each element it takes over.
+ */
+export async function takenOver(part: Locator): Promise<void> {
+  await expect
+    .poll(
+      () => part.evaluate((el) => Object.keys(el).some((key) => key.startsWith("__reactProps$"))),
+      { message: "the app's code runs this part of the page" },
+    )
+    .toBe(true);
 }
 
 /**

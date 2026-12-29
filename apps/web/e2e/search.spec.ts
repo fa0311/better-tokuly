@@ -8,6 +8,7 @@ import {
   expect,
   failToLoad,
   failToLoadPart,
+  onlyTriedByHand,
   pressInToast,
   rpc,
   signInAs,
@@ -601,6 +602,7 @@ test.describe("quick search", () => {
     await expect(page.getByTestId("me-hub")).toBeVisible();
     // The palette's code fails to arrive, as when the connection drops right as it is opened.
     const letThrough = await failToLoadPart(page, "search", "quick-search.tsx");
+    await onlyTriedByHand(page);
 
     await page.keyboard.press("ControlOrMeta+k");
     const toast = page.locator("[data-sonner-toast]", {

@@ -242,8 +242,12 @@ test("the picker's Unicode emoji that cannot load come once the device is back o
   await expect(picker).toBeVisible();
   await picker.getByRole("searchbox").fill("すし");
 
-  await letThrough();
+  // Looked at while the table cannot come: the picker asks for it again by itself.
+  await letThrough.failed();
+  await expect(picker.getByText("よみこみ中…")).toBeVisible();
   await expect(picker.getByRole("button", { name: /^🍣/ })).toHaveCount(0);
+
+  await letThrough();
   await backOnline(page);
   await expect(picker.getByRole("button", { name: /^🍣/ })).toBeVisible();
 });

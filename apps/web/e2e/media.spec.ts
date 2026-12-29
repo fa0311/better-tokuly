@@ -140,6 +140,11 @@ test("a chat video is recorded with the camera, trimmed and sent", async ({
   for (let step = 0; step < 5; step++) await start.press("ArrowRight");
   await expect(editor.getByText(/0:00\.5 〜/)).toBeVisible();
   await editor.getByRole("button", { name: "これでOK" }).click();
+  // Copied in a moment, or encoded anew where the next key frame is too far off, as in a recording made
+  // on a busy machine: then it takes as long as it takes, and the page says how far it is.
+  const progress = async () => (await editor.getByText(/切りとり中…/).allTextContents())[0];
+  for (let last = await progress(); last !== undefined; last = await progress())
+    await expect.poll(progress, { message: "the cut goes on" }).not.toBe(last);
   await expect(page.getByTestId("attachment-chip")).toHaveCount(1);
 
   await page.getByRole("button", { name: "送信", exact: true }).click();
