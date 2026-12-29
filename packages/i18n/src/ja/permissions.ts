@@ -50,8 +50,8 @@ export default {
     },
     savePhotos: {
       name: "写真への保存",
-      title: "端末に保存してもいい？",
-      body: "えらんだ写真や動画を、端末のアルバムに入れるのに使うよ。ほかの写真は見ないよ！",
+      title: "デバイスに保存してもいい？",
+      body: "えらんだ写真や動画を、デバイスのアルバムに入れるのに使うよ。ほかの写真は見ないよ！",
       fallback: "「ほかのアプリに送る」からも残せるよ。",
     },
     motion: {
@@ -70,7 +70,7 @@ export default {
   denied: {
     title: "{{name}}がオフになってるよ",
     app: "設定アプリでこのアプリの{{name}}をオンにすると使えるよ。",
-    unsupported: "この端末やブラウザでは{{name}}を使えないみたい。",
+    unsupported: "このデバイスやブラウザでは{{name}}を使えないみたい。",
   },
   /** How to allow it again in each browser (the web). */
   browser: {
@@ -86,7 +86,7 @@ export default {
       "設定アプリでこのブラウザをひらき、{{name}}をオンにしてね。そのあとページを読みこみなおしてね。",
     safariMac:
       "メニューの「Safari」→「設定」→「Webサイト」→「{{name}}」で、このサイトを「許可」にしてね。",
-    installed: "端末の設定 →「アプリ」からTokulyをえらび、「権限」で{{name}}を許可してね。",
+    installed: "デバイスの設定 →「アプリ」からTokulyをえらび、「権限」で{{name}}を許可してね。",
     other: "ブラウザのサイトの設定で、このサイトの{{name}}を許可してね。",
   },
 };

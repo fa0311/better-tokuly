@@ -36,8 +36,8 @@ beforeEach(() => jest.clearAllMocks());
 test("a received photo is saved to the gallery once that is allowed", async () => {
   const onBusy = jest.fn();
   await show(received, onBusy);
-  await fireEvent.press(screen.getByLabelText("端末に保存"));
-  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("端末に保存したよ！", {}));
+  await fireEvent.press(screen.getByLabelText("デバイスに保存"));
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith("デバイスに保存したよ！", {}));
   expect(askPermission).toHaveBeenCalledWith("savePhotos");
   expect(fetchFile).toHaveBeenCalledWith(
     photo.url,
@@ -74,7 +74,7 @@ test("the file itself goes to the share sheet, without asking for the gallery", 
 });
 
 test.each([
-  [new NoSpaceError(), "端末の空きがたりないみたい。空きをつくってから、もう一度ためしてね"],
+  [new NoSpaceError(), "デバイスの空きがたりないみたい。空きをつくってから、もう一度ためしてね"],
   [new TransferError(404), "もう見られなくなったから、保存も送るのもできないよ"],
   [new NetworkError(), expect.stringMatching(/./)],
   [new Error("?"), "うまくいかなかったよ。もう一度ためしてね"],

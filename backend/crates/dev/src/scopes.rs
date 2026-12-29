@@ -118,7 +118,7 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "プロフィール・プロフ帳・ステータス・プライバシー設定を変更する（パスワード・メールアドレス・外部サービス連携・この端末のアカウントは変更できないよ）",
+            "プロフィール・プロフ帳・ステータス・プライバシー設定を変更する（パスワード・メールアドレス・外部サービス連携・このデバイスのアカウントは変更できないよ）",
             "Change your profile, profile book, status and privacy settings (never your password, email address, linked services or the accounts on your device)",
         ),
     },

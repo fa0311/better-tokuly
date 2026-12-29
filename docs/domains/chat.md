@@ -524,7 +524,7 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   - *Applications* add nobody (`SESSION_REQUIRED`): whoever is added reads what is said from then on.
   - *Not there*: invite links (whoever holds one would be in), Tokuly Bot, which would send what is said to an AI, and
     a picture, which the server would read. Calls are not offered either: they are not end-to-end encrypted.
-  - *Its screens* are the ordinary group's, less those. It is made from "new chat", of friends only; 端末 lists the
+  - *Its screens* are the ordinary group's, less those. It is made from "new chat", of friends only; デバイス lists the
     devices by person. The device that takes somebody in or out changes the keys at once, the others only if it did not.
 - **A group's name is read by its members' devices only** (`packages/secret-talk/src/name.ts`). It is an extension of the
   MLS group's `GroupContext` (RFC 9420, section 13; type `0xF7A1`, of those for private use), changed by a
@@ -566,13 +566,13 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   check is not added; a commit that brings in such a leaf is not followed, and the group starts over without it.
   Neither is a commit that leads to other devices than it told the server (`CommitRequest.device_ids`), by which
   the server lets messages through.
-- **Who reads a talk is on the screen.** 端末 in the bar over the talk lists the devices the group is encrypted to,
+- **Who reads a talk is on the screen.** デバイス in the bar over the talk lists the devices the group is encrypted to,
   from the group's own state and not from the server's list: one's own by the name of their session, each with a
   button that signs it out (`RevokeSession`; a device only taken off the list would register again), the other
   person's by their number and since when, never what they are. A device that joins or leaves is a line in the timeline
   on every device that was in the talk, kept there.
 - **Two phones can compare a safety number**, which finds a server that lies about keys: it is the same on both exactly
-  when both see the same devices of the two people, with the same keys. The app has it under the list of 端末, as 60 digits to read
+  when both see the same devices of the two people, with the same keys. The app has it under the list of デバイス, as 60 digits to read
   to each other and as a QR code to scan (`packages/secret-talk/src/safety.ts`).
   - It is a SHA-512 fingerprint of every leaf of the two in the group's own tree (whose device it is, its signature key), the
     talk's ID and the format's version, never of the server's list. So it stays through refreshed keys and a group that

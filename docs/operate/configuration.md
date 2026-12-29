@@ -257,7 +257,7 @@ A sentence for the privacy policy about the [errors the web and the app report](
 > the kind of page, and the kind of device and system. Your name, your account, what you wrote and where you are is not
 > part of it. You can turn this off under Settings, Privacy.
 
-> ウェブやアプリでエラーが起きると、エラーの内容、プログラムのどこで起きたか、バージョン、画面の種類、端末とOSの種類を、このサーバーに送ります。
+> ウェブやアプリでエラーが起きると、エラーの内容、プログラムのどこで起きたか、バージョン、画面の種類、デバイスとOSの種類を、このサーバーに送ります。
 > 名前、アカウント、書いた内容、位置情報は含みません。設定の「プライバシー」でオフにできます。
 
 With an error tracker somebody else runs, add who that is.

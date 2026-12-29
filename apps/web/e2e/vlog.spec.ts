@@ -250,7 +250,7 @@ test("without a camera the page says so and offers the library", async ({ page, 
   await page.goto("/vlog/new");
   const camera = page.getByTestId("general-camera");
   await expect(camera.getByRole("button", { name: "ライブラリから選ぶ" })).toBeVisible();
-  await expect(camera.getByRole("button", { name: "端末のカメラで撮る" })).toBeVisible();
+  await expect(camera.getByRole("button", { name: "デバイスのカメラで撮る" })).toBeVisible();
   await expect(camera.getByRole("button", { name: "録画する" })).toHaveCount(0);
 });
 

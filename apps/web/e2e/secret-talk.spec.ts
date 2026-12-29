@@ -186,15 +186,15 @@ test("a device that joins a talk is said and listed, and its owner signs it out"
   await expect(theirs.getByText("ふたりだけ")).toBeVisible();
 
   // Somebody else signs in as the friend and opens the talk, while the friend looks at the list.
-  await theirs.getByRole("button", { name: "端末", exact: true }).click();
+  await theirs.getByRole("button", { name: "デバイス", exact: true }).click();
   await expect(theirs.getByRole("dialog").getByTestId("secret-device")).toHaveCount(2);
   const stranger = await browserOf(browser, friend);
   await openTalk(stranger, conversationId);
-  await expect(page.getByText("Aoiの端末が増えたよ")).toBeVisible();
-  await expect(theirs.getByText("あなたの端末が増えたよ")).toBeVisible();
+  await expect(page.getByText("Aoiのデバイスが増えたよ")).toBeVisible();
+  await expect(theirs.getByText("あなたのデバイスが増えたよ")).toBeVisible();
 
   // The other side sees that there are two, not what they are.
-  await page.getByRole("button", { name: "端末", exact: true }).click();
+  await page.getByRole("button", { name: "デバイス", exact: true }).click();
   const seen = page.getByRole("dialog");
   await expect(seen.getByTestId("secret-device")).toHaveCount(3);
   await expect(seen.getByRole("button", { name: "ログアウト" })).toHaveCount(0);
@@ -204,11 +204,11 @@ test("a device that joins a talk is said and listed, and its owner signs it out"
   await expect(theirs.getByRole("dialog").getByTestId("secret-device")).toHaveCount(2);
   await expect(seen.getByTestId("secret-device")).toHaveCount(2);
   await page.keyboard.press("Escape");
-  await expect(page.getByText("Aoiの端末が外れたよ")).toBeVisible();
+  await expect(page.getByText("Aoiのデバイスが外れたよ")).toBeVisible();
 
   // The line stays after a reload.
   await openTalk(page, conversationId);
-  await expect(page.getByText("Aoiの端末が増えたよ")).toBeVisible();
+  await expect(page.getByText("Aoiのデバイスが増えたよ")).toBeVisible();
   await theirs.context().close();
   await stranger.context().close();
 });
@@ -314,7 +314,7 @@ test("weeks of new keys pass unseen, and a device that was away reads everything
   for (const device of there)
     await expect(device.getByText("ただいま", { exact: true })).toBeVisible();
   // Nobody saw any of it: no device came or went after all four were in.
-  await expect(away.getByText(/端末が(増えた|外れた)よ/)).toHaveCount(0);
+  await expect(away.getByText(/デバイスが(増えた|外れた)よ/)).toHaveCount(0);
   for (const device of [mine, theirs, away]) await device.context().close();
 });
 

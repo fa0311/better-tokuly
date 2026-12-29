@@ -301,7 +301,7 @@ test("the app form says what is wrong before sending, a native app's scheme only
     .fill("com.example.odekake:/callback");
   await expect(invalid).toBeVisible();
   await dialog.getByRole("combobox", { name: "アプリの種類" }).click();
-  await page.getByRole("option", { name: /端末で動くアプリ/ }).click();
+  await page.getByRole("option", { name: /デバイスで動くアプリ/ }).click();
   await expect(invalid).toBeHidden();
 });
 

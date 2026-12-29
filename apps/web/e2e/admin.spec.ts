@@ -328,7 +328,7 @@ test.describe("users", () => {
     await expect(page.getByRole("button", { name: "認証バッジを外す" })).toBeVisible();
 
     // The account signed up once, so one device is signed in.
-    await page.getByRole("button", { name: "全端末からログアウトさせる" }).click();
+    await page.getByRole("button", { name: "全デバイスからログアウトさせる" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "ログアウトさせる" }).click();
     await expect(page.getByText(/\d+台をログアウトさせたよ/)).toBeVisible();
     await expect(

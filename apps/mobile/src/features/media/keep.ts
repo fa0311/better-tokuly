@@ -23,7 +23,7 @@ const fetched = (file: MediaFile, bytes: number) =>
   // What the gallery and the other app show as its name.
   fetchFile(mediaUrl(file.url) ?? "", `Tokuly-${Date.now()}.${file.extension}`, bytes);
 
-/** 「端末に保存」: asked for at this moment, and nothing is fetched before the answer. */
+/** 「デバイスに保存」: asked for at this moment, and nothing is fetched before the answer. */
 export async function keep(file: MediaFile, bytes: number): Promise<void> {
   if (!(await askPermission("savePhotos"))) return;
   const uri = await fetched(file, bytes);

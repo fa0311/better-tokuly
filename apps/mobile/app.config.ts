@@ -305,12 +305,12 @@ export default ({ config }: ConfigContext): ExpoConfig =>
             "トークでボイスメッセージを送るとき、ルームやたまり場で話すとき、記憶やショートの動画に音を入れるときに使うよ！/ Lets you send voice messages, talk in rooms and hangouts, and record sound with the videos of your stories and shorts.",
         },
       ],
-      // 「端末に保存」 only ever adds to the gallery: nothing here asks to read it.
+      // 「デバイスに保存」 only ever adds to the gallery: nothing here asks to read it.
       [
         "expo-media-library",
         {
           savePhotosPermission:
-            "トークやノートの写真と動画を、端末に保存するために使います。/ Lets you save photos and videos from chats and notes to your device.",
+            "トークやノートの写真と動画を、デバイスに保存するために使います。/ Lets you save photos and videos from chats and notes to your device.",
           granularPermissions: [],
         },
       ],

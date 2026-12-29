@@ -95,9 +95,9 @@ export default {
   UPLOAD_INCOMPLETE: "アップロードが途中で止まったよ。もう一度ためしてね",
   // accounts
   ACCOUNT_ALREADY_ACTIVE: "このアカウントはもう使用中だよ",
-  ACCOUNT_NOT_ON_DEVICE: "このアカウントはこの端末からログアウトしているよ。もう一度ログインしてね",
+  ACCOUNT_NOT_ON_DEVICE: "このアカウントはこのデバイスからログアウトしているよ。もう一度ログインしてね",
   SWITCH_REQUIRED: "アカウントを切り替えてね",
-  TOO_MANY_ACCOUNTS: "この端末にはこれ以上アカウントを追加できないよ",
+  TOO_MANY_ACCOUNTS: "このデバイスにはこれ以上アカウントを追加できないよ",
   // admin
   ACTION_INVALID: "この対応は選べないよ",
   ACTION_NOT_APPLICABLE: "この対象には使えない対応だよ",
@@ -748,7 +748,7 @@ export default {
   SECRET_TALK_DISABLED: "このサーバーではシークレットトークが使えないよ",
   NOT_A_SECRET_TALK: "シークレットトークでしかできないよ",
   NOT_IN_SECRET_TALK: "シークレットトークではこれは使えないよ",
-  GROUP_CHANGED: "シークレットトークの端末が変わったみたい。もう一度ためしてね",
+  GROUP_CHANGED: "シークレットトークのデバイスが変わったみたい。もう一度ためしてね",
   STALE_EPOCH: "シークレットトークの暗号が更新されたよ。もう一度ためしてね",
   TOO_MANY_DEVICES: "シークレットトークを使えるデバイスがいっぱいだよ。どこかでログアウトしてね",
   TOO_MANY_KEY_PACKAGES: "このデバイスの鍵がいっぱいだよ",

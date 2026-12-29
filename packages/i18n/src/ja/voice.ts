@@ -62,6 +62,6 @@ export default {
     microphone: "マイク",
     speaker: "スピーカー",
     noMicrophone: "マイクが見つからないよ。つないでから開きなおしてね",
-    systemSpeaker: "このブラウザでは、音は端末で決めたスピーカーから出るよ。",
+    systemSpeaker: "このブラウザでは、音はデバイスで決めたスピーカーから出るよ。",
   },
 };

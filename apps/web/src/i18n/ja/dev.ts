@@ -85,13 +85,13 @@ export default {
     clientTypes: {
       1: { label: "サーバーで動くアプリ", hint: "クライアントシークレットを安全に保管できる" },
       2: {
-        label: "端末で動くアプリ",
+        label: "デバイスで動くアプリ",
         hint: "スマホアプリ・SPA・CLIなど。シークレットなし、PKCEのみ",
       },
     },
     redirectUris: "リダイレクトURI",
     redirectUrisHint:
-      "1行に1つ、10個まで。https、ループバックの http、または端末アプリ用の独自スキーム",
+      "1行に1つ、10個まで。https、ループバックの http、またはデバイスアプリ用の独自スキーム",
     homepageUrl: "ホームページ",
     privacyPolicyUrl: "プライバシーポリシー",
     deviceFlow: "デバイスフローを使う",
