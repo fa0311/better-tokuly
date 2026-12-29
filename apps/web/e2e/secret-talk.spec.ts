@@ -127,6 +127,36 @@ test("an unsent message leaves the other browser, also when it was away meanwhil
   await theirs.context().close();
 });
 
+test("drafts an older version wrote down are told apart: only the ordinary talk's is stored again", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { friend, conversationId: secret } = await secretTalk(request, me);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    `${CONVERSATIONS}/OpenDirect`,
+    { userId: friend.userId },
+    me,
+  );
+  await page.goto("/chat");
+  await page.evaluate(
+    ([user, secret, ordinary]) => {
+      localStorage.setItem(`tokuly.chat.draft.${user}.${secret}`, "ひみつのとちゅう");
+      localStorage.setItem(`tokuly.chat.draft.${user}.${ordinary}`, "ふつうのとちゅう");
+    },
+    [me.userId, secret, conversation.id],
+  );
+  // This browser never opened a secret talk of the account: only the server knows which one is.
+  await page.reload();
+  const stored = () => page.evaluate(() => JSON.stringify({ ...localStorage }));
+  await expect.poll(stored).not.toContain("tokuly.chat.draft.");
+  await expect.poll(stored).toContain("ふつうのとちゅう");
+  expect(await stored()).not.toContain("ひみつのとちゅう");
+  await page.goto(`/chat/${conversation.id}`);
+  await expect(page.getByTestId("composer").getByRole("textbox")).toHaveValue("ふつうのとちゅう");
+});
+
 test("a message shows once it is decrypted, and says that it is there when that takes long", async ({
   page,
   browser,

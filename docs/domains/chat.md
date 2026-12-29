@@ -707,7 +707,11 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   account's keys, group states and what its messages said live in IndexedDB (`tokuly-secret-<user id>`), deleted on
   sign-out. What was typed there and not sent is in the page's memory only. Up to 0.3.0-rc.11 the web wrote it to
   `localStorage` as any talk's (`tokuly.chat.draft.<user id>.<conversation id>`): the first start of a later version
-  takes that away for every account of the browser (`apps/web/src/lib/drafts-before.ts`).
+  takes that away for every account of the browser before the page is used (`apps/web/src/lib/drafts-before.ts`). An
+  ordinary talk's words are put back among the drafts once the account's own database here or the server
+  (`GetConversation`) has said of each talk whether it is secret. Of an account that is signed out, or where the server
+  does not say, an account without such a database is taken to have written in ordinary talks only; any other's words
+  stay in memory until the talk is opened.
   A device reads the messages in order, applying the commits between them, and keeps what each said (MLS
   spends a key on reading; a device cannot read its own messages, so it keeps what it sent). Beside a commit the
   server keeps who made it and the devices the group then holds: a device without state waits for a

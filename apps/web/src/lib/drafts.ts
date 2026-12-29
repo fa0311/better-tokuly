@@ -1,4 +1,4 @@
-import { DRAFTS_MAX, draftKey, staysInMemory, writtenBefore } from "@tokuly/core/drafts";
+import { DRAFTS_MAX, staysInMemory, writtenBefore } from "@tokuly/core/drafts";
 import { readStorage, recordOf } from "@tokuly/core/stored";
 import * as v from "valibot";
 
@@ -26,6 +26,11 @@ const storageKey = (userId: string) => `tokuly.drafts.${userId}`;
 
 /** Drafts of secret talks, by account and key: they go with the page. */
 const inMemory = new Map<string, string>();
+/**
+ * Words an older version wrote down for a talk without saying whether it is a secret one (`./drafts-before`),
+ * by account and conversation, until that is known: from the server, or from the talk being opened.
+ */
+const undecided = new Map<string, string>();
 const memoryKey = (userId: string, key: string) => `${userId} ${key}`;
 
 export function readAll(userId: string): Record<string, Draft> {
@@ -52,28 +57,29 @@ export function loadDraft(userId: string | undefined, key: string): string {
   if (staysInMemory(key)) {
     // `./drafts-before` found no sign of a secret talk here, and this is one: its old words leave now.
     const { [writtenBefore(key)]: old, ...others } = readAll(userId);
-    if (old) {
-      writeAll(userId, others);
-      inMemory.set(memoryKey(userId, key), old.text);
-    }
+    if (old) writeAll(userId, others);
+    const words = old?.text ?? takeUndecided(userId, writtenBefore(key));
+    if (words) inMemory.set(memoryKey(userId, key), words);
     return inMemory.get(memoryKey(userId, key)) ?? "";
   }
   const kept = readAll(userId)[key]?.text;
   if (kept !== undefined) return kept;
-  const held = memoryKey(userId, draftKey.talk(key, true));
-  const undecided = inMemory.get(held);
-  if (undecided === undefined) return "";
-  inMemory.delete(held);
-  saveDraft(userId, key, undecided);
-  return undecided;
+  const words = takeUndecided(userId, key) ?? "";
+  if (words) saveDraft(userId, key, words);
+  return words;
 }
 
-/**
- * Holds what may be a secret talk's words (`./drafts-before`) as such a talk's are, until the talk is opened:
- * whoever opens it knows its kind, and an ordinary one's are stored again.
- */
+/** Holds the words of a talk whose kind is not known, in memory as a secret one's are. */
 export const holdUndecided = (userId: string, conversationId: string, text: string) =>
-  inMemory.set(memoryKey(userId, draftKey.talk(conversationId, true)), text);
+  undecided.set(memoryKey(userId, conversationId), text);
+
+/** The words held for a talk whose kind is known now, if nobody took them yet. */
+export function takeUndecided(userId: string, conversationId: string): string | undefined {
+  const key = memoryKey(userId, conversationId);
+  const text = undecided.get(key);
+  undecided.delete(key);
+  return text;
+}
 
 /** What was set beside the words kept under `key`. */
 export const loadDraftSet = (userId: string, key: string): unknown => readAll(userId)[key]?.set;
@@ -100,4 +106,7 @@ export function saveDraft(
 }
 
 /** Forgets the drafts in memory: the account left. Its stored ones go with the rest of its storage. */
-export const forgetDraftsInMemory = () => inMemory.clear();
+export function forgetDraftsInMemory(): void {
+  inMemory.clear();
+  undecided.clear();
+}
