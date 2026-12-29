@@ -189,24 +189,40 @@ fi
 case "$serial" in *,*) echo "${self##*/}: one device at a time, not $serial: each emulator has a lock of its own" >&2; exit 1 ;; esac
 [ "$chosen" != emulator ] || number=${held:-1}
 [ -n "$number" ] || exec "$real" "$@" # a phone, a simulator, a browser
+lock=$(lock_of "$number")
+# A flow drives its emulator until its own process ends, whatever becomes of who started it. So this shell
+# stays beside it and keeps the lock's descriptor (on macOS the JVM drops the ones it inherits), a signal
+# that stops this shell stops the flow, and `<lock>.flow` names the process and its start:
+# `android.sh use` ends what is left there when its command is over.
+flow() { # <maestro's arguments>
+  local pid status=0
+  answers
+  "$real" "$@" <&0 &
+  pid=$!
+  # shellcheck disable=SC2064 # the PID as it is now
+  trap "kill $pid 2>/dev/null || true" TERM INT HUP ALRM
+  echo "$pid $(LC_ALL=C ps -o lstart= -p "$pid")" >"$lock.flow"
+  wait "$pid" || status=$?
+  # A signal ends the wait, not the flow: that takes a moment more.
+  while kill -0 "$pid" 2>/dev/null; do status=0; wait "$pid" || status=$?; done
+  rm -f "$lock.flow"
+  exit "$status"
+}
 if [ -n "$held" ]; then
   if [ "$number" != "$held" ]; then
     echo "${self##*/}: this command holds emulator-$((5552 + 2 * held)), not $serial, which another agent may be using: leave the serial out (ANDROID_SERIAL is set)" >&2
     exit 1
   fi
-  [ "${self##*/}" != maestro ] || answers
-  exec "$real" "$@"
+  [ "${self##*/}" = maestro ] || exec "$real" "$@"
+  flow "$@"
 fi
-lock=$(lock_of "$number")
 # Opened without truncating: a waiter must not wipe the holder's line.
 exec 9<>"$lock"
 flock -n 9 || { echo "emulator-$((5552 + 2 * number)) in use by another agent (android.sh use); waiting…" >&2; flock 9; }
 export TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=$number
 printf 'pid=%s since=%s worktree=%s command=%s\n' "$$" "$(date '+%F %T')" \
   "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "${self##*/} $*" >"$lock"
-# Maestro holds the lock itself, for exactly as long as its JVM runs: a `timeout` or Ctrl+C that
-# stops it frees the lock, never earlier (a JVM hands no descriptor to what it starts).
-if [ "${self##*/}" = maestro ]; then answers; exec "$real" "$@"; fi
+[ "${self##*/}" = maestro ] && flow "$@"
 # adb runs without it, the lock staying with this shell: an adb server it starts (which outlives
 # the call) does not keep the emulator locked.
 status=0
