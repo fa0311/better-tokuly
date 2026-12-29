@@ -50,15 +50,6 @@ describe("what a friend does on the viewer's map", () => {
     expect([thrown(1), thrown(5)]).toEqual([9, 25]);
   });
 
-  it("throws a stamp's picture only where the reaction brings one", () => {
-    const kind = social.MapReactionKind.STAMP;
-    const stampOf = (stamp: object) =>
-      reactionFlying(create(social.MapReactionSchema, { kind, intensity: 1, stamp }), 1)?.stamp?.id;
-    expect(stampOf({ id: "s", imageUrl: "/s.webp" })).toBe("s");
-    // As it is received: the id alone.
-    expect(stampOf({ id: "s" })).toBeUndefined();
-  });
-
   it("says a bump with its place where there is one, and is one bump however often it is told", () => {
     const bump = (placeName: string) =>
       told({

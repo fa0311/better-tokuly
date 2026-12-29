@@ -76,6 +76,7 @@
     "./message": "./src/message/index.ts",
     "./message/icons": "./src/message/icons.ts",
     "./map": "./src/map/index.ts",
+    "./map/stamp-picture": "./src/map/stamp-picture.ts",
     "./media": "./src/media/index.ts",
     "./meet": "./src/meet/index.ts",
     "./media/playback": "./src/media/playback.ts",

@@ -30,6 +30,14 @@ export function alertPlaceName(alert: geo.PlaceAlert, { t }: MapWords): string {
   return "key" in place ? t(place.key) : place.name;
 }
 
+/** The notifications that come with what `geoEventTold` says: whoever says that, says them. */
+export const SAID_AS_NEWS = [
+  "geo.trip_arrived",
+  "geo.place_alert",
+  "geo.sos",
+  "geo.sos_resolved",
+] as const;
+
 /**
  * A pushed `GeoEvent`: brings what the map has read in line with it, and gives
  * what it is worth saying, if anything. Pins are each app's store.

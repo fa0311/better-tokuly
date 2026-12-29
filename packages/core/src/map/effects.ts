@@ -22,12 +22,27 @@ export type MapEffect =
       what: "gift" | "bump";
       from: string | null;
       to: string | null;
-      /** A gift of the viewer's: no notification says it to them. */
+      /** A gift of the viewer's, which is said; a bump of two others is its notification's to say. */
       gift?: { way: "sent" | "received"; with: common.UserSummary };
     }
   /** The viewer walked where they had not been; a whole region is a feast. */
   | { kind: "newGround"; region: boolean }
   | { kind: "celebrate"; at?: { lat: number; lng: number } };
+
+/**
+ * The notification that comes with an effect whose words the map says (`effectWords`): while the map
+ * is open, nothing else says it. `undefined`: it has none, or the map plays it without a word.
+ */
+const NOTIFIED_AS: Record<MapEffect["kind"], string | undefined> = {
+  reaction: "social.map_reaction",
+  knock: "social.knock",
+  buzz: "social.buzz",
+  bump: "social.bump",
+  flight: "live.gift",
+  newGround: undefined,
+  celebrate: undefined,
+};
+export const SAID_WITH_EFFECTS = Object.values(NOTIFIED_AS).filter((kind) => kind !== undefined);
 
 /** What a pushed event of a friend's doing shows on the viewer's map, if anything. */
 export function socialEffect(
@@ -176,31 +191,24 @@ const howLong = (ms: number, factor: number) => ms * Math.max(0.6, factor);
 export interface Flying {
   /** One for each that flies, in the order they start. */
   glyphs: readonly string[];
-  /** Every third is its picture; none where only the id is known (a received reaction carries no more). */
-  stamp?: common.StampRef;
   /** How far they part on the way; at the end they are together within a third of it. */
   apart: number;
   size: number;
-  stampSize: number;
+  /** Of a thrown stamp's picture (`stampPicture`), which every third becomes once it is there. */
+  pictureSize: number;
   /** One starts this long after the one before. */
   everyMs: number;
   /** How long each is on its way. */
   lastsMs: number;
 }
 
-function flying(
-  glyphs: readonly string[],
-  force: number,
-  factor: number,
-  stamp?: common.StampRef,
-): Flying | undefined {
+function flying(glyphs: readonly string[], force: number, factor: number): Flying | undefined {
   if (factor === 0) return;
   return {
     glyphs: repeated(glyphs, howMany(5 + force * 4, factor)),
-    stamp,
     apart: 3 * (40 + force * 14),
     size: 31 + force * 4,
-    stampSize: 61 + force * 4,
+    pictureSize: 61 + force * 4,
     everyMs: 55,
     lastsMs: howLong(1550, factor),
   };
@@ -209,10 +217,11 @@ function flying(
 const repeated = (glyphs: readonly string[], count: number) =>
   Array.from({ length: count }, (_, index) => glyphs[index % glyphs.length] ?? "");
 
-export const reactionFlying = (reaction: social.MapReaction, factor: number) => {
-  const { glyphs, stamp } = reactionLook(reaction);
-  return flying(glyphs, reactionForce(reaction), factor, stamp?.imageUrl ? stamp : undefined);
-};
+export const reactionFlying = (reaction: social.MapReaction, factor: number) =>
+  flying(reactionLook(reaction).glyphs, reactionForce(reaction), factor);
+
+/** Whether the one at this place in the row flies as the picture, where there is one. */
+export const fliesAsPicture = (index: number) => index % 3 === 0;
 
 export const giftFlying = (factor: number) => flying(["🎁", "🪙", "✨"], 3, factor);
 /** Of two friends who met; it goes both ways. */

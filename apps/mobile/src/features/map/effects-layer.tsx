@@ -1,15 +1,19 @@
+import { useQueryClient } from "@tanstack/react-query";
 import {
   bumpFlying,
   type Confetti,
   confetti,
   effectShake,
   type Flying,
+  fliesAsPicture,
   giftFlying,
   type MapEffect,
   reactionFlying,
   type Shake,
   stepsFlying,
 } from "@tokuly/core/map";
+import { stampPicture } from "@tokuly/core/map/stamp-picture";
+import { Image } from "expo-image";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import Animated, {
@@ -22,7 +26,8 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { useMe } from "#/features/session/store";
 import { useHaptics } from "#/features/settings/preferences";
-import { StampImage } from "#/features/stamps/stamp-image";
+import { storeClient } from "#/features/stamps/data";
+import { mediaUrl } from "#/lib/config";
 import { useMotion } from "./effects";
 import { FACE_POINTS, type MapView, projector } from "./happenings/geometry";
 import { useHappenings } from "./happenings/store";
@@ -32,6 +37,13 @@ import { useLocations } from "./locations-store";
 
 /** What one frame moves the clock on by, at most. */
 const FRAME_AT_MOST_MS = 50;
+/** Resolves once the phone has it, so that it is never seen as an empty place. */
+async function loadPicture(url: string): Promise<string> {
+  const from = mediaUrl(url) ?? url;
+  if (!(await Image.prefetch(from))) throw new Error("the picture did not load");
+  return from;
+}
+
 const flies = Easing.inOut(Easing.cubic);
 const bursts = Easing.bezierFn(0.22, 1, 0.36, 1);
 
@@ -44,7 +56,7 @@ type InTheAir = {
   /** Whose pins it goes between: with one of them hidden it is gone. */
   people: readonly string[];
 } & (
-  | { kind: "flying"; what: Flying; from: Point; to: Point }
+  | { kind: "flying"; what: Flying; from: Point; to: Point; picture?: string }
   | { kind: "confetti"; what: Confetti; at: Point }
 );
 type Thrown<Kind> = Kind extends unknown ? Omit<Kind, "id" | "people"> : never;
@@ -66,6 +78,7 @@ export function EffectsLayer({
   /** Shakes the whole map; `undefined`: it stands still at once. */
   onShake(shake: Shake | undefined): void;
 }) {
+  const queryClient = useQueryClient();
   const viewerId = useMe()?.user?.id ?? "";
   const watched = useWatched();
   const motion = useMotion();
@@ -105,8 +118,14 @@ export function EffectsLayer({
     // One's own pin has no name under its face.
     return { x, y: y - (id === viewerId ? FACE_POINTS : pinHeight) + FACE_POINTS / 2 };
   };
-  const launch = (one: Thrown<InTheAir>, people: readonly string[] = []) =>
-    setAir((all) => [...all, { ...one, id: nextId.current++, people }]);
+  const launch = (one: Thrown<InTheAir>, people: readonly string[] = []) => {
+    const id = nextId.current++;
+    setAir((all) => [...all, { ...one, id, people }]);
+    return id;
+  };
+  /** The picture joins what is on its way. */
+  const withPicture = (id: number, picture: string) =>
+    setAir((all) => all.map((one) => (one.id === id ? { ...one, picture } : one)));
   const fly = (what: Flying | undefined, from: Point, to: Point, people?: readonly string[]) =>
     what && launch({ kind: "flying", what, from, to }, people);
   const burst = (at: Point) => {
@@ -121,11 +140,14 @@ export function EffectsLayer({
       case "reaction": {
         const { reaction, direction } = effect;
         const what = reactionFlying(reaction, motion);
-        if (direction === "outgoing") fly(what, faceOf(viewerId), faceOf(reaction.toUserId));
-        else {
-          fly(what, faceOf(reaction.from?.id), faceOf(viewerId));
-          if (what) vibrate("medium");
-        }
+        if (!what) break;
+        const [from, to] =
+          direction === "outgoing" ? [viewerId, reaction.toUserId] : [reaction.from?.id, viewerId];
+        const id = launch({ kind: "flying", what, from: faceOf(from), to: faceOf(to) });
+        if (direction === "incoming") vibrate("medium");
+        void stampPicture(queryClient, storeClient, reaction, loadPicture).then(
+          (picture) => picture && withPicture(id, picture),
+        );
         break;
       }
       case "bump":
@@ -196,23 +218,32 @@ function Flight({
   what,
   from,
   to,
+  picture,
   onEnd,
 }: {
   what: Flying;
   from: Point;
   to: Point;
+  picture?: string;
   onEnd: () => void;
 }) {
   const clock = useClock(what.lastsMs + (what.glyphs.length - 1) * what.everyMs, onEnd);
   return what.glyphs.map((glyph, index) => (
-    <Particle key={index} what={what} glyph={glyph} {...{ index, from, to, clock }} />
+    <Particle
+      key={index}
+      what={what}
+      glyph={glyph}
+      picture={fliesAsPicture(index) ? picture : undefined}
+      {...{ index, from, to, clock }}
+    />
   ));
 }
 
 /** One glyph on its way: up in an arc, down onto its end, and gone. */
 function Particle({
-  what: { stamp, apart, size, stampSize, everyMs, lastsMs },
+  what: { apart, size, pictureSize, everyMs, lastsMs },
   glyph,
+  picture,
   index,
   from,
   to,
@@ -220,13 +251,13 @@ function Particle({
 }: {
   what: Flying;
   glyph: string;
+  picture?: string;
   index: number;
   from: Point;
   to: Point;
   clock: SharedValue<number>;
 }) {
-  const picture = index % 3 === 0 ? stamp : undefined;
-  const box = picture ? stampSize : size * 1.5;
+  const box = picture ? pictureSize : size * 1.5;
   // Each takes its own way: apart in the middle, close together at the end.
   const aside = (index % 5) / 4 - 0.5;
   const middle = {
@@ -254,7 +285,7 @@ function Particle({
       style={[{ width: box, height: box }, style]}
     >
       {picture ? (
-        <StampImage stamp={picture} size={stampSize} />
+        <Image source={picture} contentFit="contain" style={{ width: box, height: box }} />
       ) : (
         <Glyph size={size}>{glyph}</Glyph>
       )}
