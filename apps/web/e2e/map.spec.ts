@@ -718,6 +718,33 @@ test("a map reaction from a friend plays on the map", async ({ page, me, request
   }).toPass({ timeout: 30_000 });
 });
 
+test("a knock is said once: by the open map, and by a toast on another page", async ({
+  page,
+  me,
+  request,
+}) => {
+  const aoi = await friendAt(request, me, "Aoi", 0.001, 0.001);
+  const knock = () =>
+    rpc(request, "tokuly.social.v1.InteractionService/Knock", { userId: me.userId, count: 2 }, aoi);
+  const told = page.locator("[data-sonner-toast]", { hasText: "Aoi" });
+  await openMap(page);
+  // The realtime connection may still be coming up: send until one arrives live.
+  await expect(async () => {
+    await knock();
+    await expect(page.getByTestId("effect-knock").first()).toContainText("Aoi", { timeout: 4000 });
+  }).toPass({ timeout: 30_000 });
+  // The notification of it comes a moment after: give a toast the time to be there.
+  await page.waitForTimeout(3000);
+  await expect(told).toHaveCount(0);
+
+  await page.goto("/notes");
+  await expect(async () => {
+    await knock();
+    await expect(told.first()).toBeVisible({ timeout: 4000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(page.getByTestId("effect-knock")).toHaveCount(0);
+});
+
 test("reactions received while away replay as a recap when the map opens", async ({
   page,
   me,

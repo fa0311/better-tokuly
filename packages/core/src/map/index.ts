@@ -56,6 +56,7 @@ export {
   bumpFlying,
   type Confetti,
   confetti,
+  effectHub,
   effectId,
   effectShake,
   effectVibration,
