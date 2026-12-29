@@ -239,8 +239,9 @@ boot() { # <avd>
   # Both outlive the agent that starts them (the adb server holds everyone's `adb reverse`). The server is
   # run as itself: a client that has to start one first asks a port nobody listens on, and where WSL
   # shares the loopback with Windows ("mirrored" networking) that is not refused but hangs for minutes.
+  # ADB_MDNS=0: it would listen on every address for phones that are debugged over Wi-Fi.
   if ! adb_server; then
-    outlives adb "${LOG%/*}/adb.log" adb nodaemon server >/dev/null
+    ADB_MDNS=${ADB_MDNS:-0} outlives adb "${LOG%/*}/adb.log" adb nodaemon server >"$D/run/adb.pid"
     for _ in $(seq 50); do adb_server && break; sleep 0.2; done
   fi
   # An emulator this script did not start (someone's own) is not ours to use. adb takes a moment to
@@ -250,6 +251,9 @@ boot() { # <avd>
     [ $((i += 1)) -le 10 ] || { echo "an emulator this script did not start already runs as $ANDROID_SERIAL: stop it first" >&2; exit 1; }
     sleep 1
   done
+  # It listens on this machine's loopback by itself: the console and adb's port (-port), gRPC, the radio's. The UDP
+  # ports it has open on every address now and then are the guest's own questions on their way out (names, QUIC): its
+  # network has no setting for their address, and none of them is a service.
   outlives "$(emulator_name "$N")" "$LOG" emulator -avd "$1" -port "$(emulator_port "$N")" -no-window -no-audio \
     -no-boot-anim -gpu "$gpu" -camera-front emulated -camera-back emulated -no-snapshot-save >"$PID"
   watch_idle
