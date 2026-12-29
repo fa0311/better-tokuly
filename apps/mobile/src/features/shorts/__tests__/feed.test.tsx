@@ -1,8 +1,10 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, shorts } from "@tokuly/api";
 import { Dimensions, FlatList, StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { openTab } from "#/features/navigation/tabs-under";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { ShortsFeed } from "../feed";
@@ -14,6 +16,7 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   useFocusEffect: () => {},
 }));
+jest.mock("#/features/navigation/tabs-under", () => ({ openTab: jest.fn() }));
 jest.mock("expo-video", () => {
   const { View } = require("react-native");
   return {
@@ -143,4 +146,21 @@ test("unfolding keeps the short on screen, whole in the middle of the wider wind
   expect(scrolled).toHaveBeenLastCalledWith({ offset: 2 * 640, animated: false });
   await act(async () => Dimensions.set({ window: phone }));
   scrolled.mockRestore();
+});
+
+test("a short that is gone leads to the recommendations", async () => {
+  jest.mocked(api).mockReturnValue({
+    service: () => ({
+      getShort: async () => {
+        throw new ConnectError("no", Code.NotFound);
+      },
+    }),
+  } as never);
+  await render(
+    <QueryClientProvider client={testQueryClient()}>
+      <SharedShortScreen id="gone" />
+    </QueryClientProvider>,
+  );
+  await fireEvent.press(await screen.findByText("おすすめを見る"));
+  expect(openTab).toHaveBeenCalledWith("shorts");
 });

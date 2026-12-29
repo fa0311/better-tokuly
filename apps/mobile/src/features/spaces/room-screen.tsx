@@ -46,21 +46,23 @@ const Filter = spaces.ParticipantFilter;
 
 /** `/spaces/<id>`: a room, whatever its state, followed live while it is open. */
 export function SpaceScreen({ spaceId }: { spaceId: string }) {
+  const { t } = useTranslation("spaces");
   const query = useSpace(spaceId);
   useSpaceTopic(spaceId);
   const exit = useVoice((state) =>
     state.exit?.kind === "space" && state.exit.id === spaceId ? state.exit : null,
   );
   const space = query.data;
+  const toList = <Button onPress={() => router.replace("/spaces")}>{t("exit.toList")}</Button>;
   return (
     <View className="flex-1 bg-bg" testID="space-screen">
       <Stack.Screen options={{ title: space?.title ?? "" }} />
       {exit ? (
         <ExitNotice exit={exit} />
       ) : notRead(query) ? (
-        <NotRead query={query} />
+        <NotRead query={query} gone={toList} namespace="spaces" />
       ) : !space ? (
-        <Gone />
+        <Gone action={toList} />
       ) : space.state === spaces.SpaceState.LIVE ? (
         <LiveRoom space={space} />
       ) : space.state === spaces.SpaceState.SCHEDULED ? (
