@@ -1,8 +1,15 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { create, type MessageInitShape, media } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
-import { AssetFailedError } from "../errors";
-import { processed, shownUpload, uploadBytes, waitForAsset } from "./upload";
+import { AssetFailedError, NetworkError, TransferError } from "../errors";
+import {
+  continueUpload,
+  type HeldUpload,
+  processed,
+  shownUpload,
+  uploadBytes,
+  waitForAsset,
+} from "./upload";
 
 /** Bytes as a string stands for them: its length is the size. */
 class Text {
@@ -84,6 +91,83 @@ describe("uploads", () => {
       uploadBytes(client, request, new Text("ab"), () => Promise.reject(new Error("offline"))),
     ).rejects.toThrow("offline");
     expect(calls).toEqual(["create", "abort"]);
+  });
+});
+
+describe("an upload that is gone on with", () => {
+  /** A store that keeps the parts it got, and a service that says which. */
+  function store(refuse: (url: string) => Error | undefined) {
+    const { calls, client } = service({ partSizeBytes: 3n, partCount: 3 });
+    const parts = new Map<number, string>();
+    const service_ = {
+      ...(client() as object),
+      getUploadParts: async ({ partNumbers }: { partNumbers: number[] }) => ({
+        completedPartNumbers: partNumbers.length === 0 ? [...parts.keys()] : [],
+        parts: partNumbers.map((part) => ({ partNumber: part, putUrl: `part-${part}` })),
+      }),
+    };
+    const sent: string[] = [];
+    const put = async (url: string, body: Text) => {
+      sent.push(url);
+      const error = refuse(url);
+      if (error) throw error;
+      parts.set(Number(url.slice(5)), body.text);
+    };
+    let held: HeldUpload = {};
+    const progress: number[] = [];
+    const go = (parallel?: number) =>
+      continueUpload(() => service_ as never, request, new Text("abcdefgh"), put, held, {
+        save: (now) => {
+          held = now;
+        },
+        onProgress: (fraction) => progress.push(fraction),
+        parallel,
+      });
+    return { calls, sent, parts, progress, go, held: () => held };
+  }
+
+  it("sends only the parts that did not arrive, and is not given up in between", async () => {
+    let down = true;
+    const { calls, sent, parts, progress, go, held } = store((url) =>
+      down && url === "part-2" ? new NetworkError("gone") : undefined,
+    );
+    await expect(go(1)).rejects.toThrow("gone");
+    expect(sent.splice(0)).toEqual(["part-1", "part-2"]);
+    expect(held()).toMatchObject({ uploadId: "u1", partSize: 3, partCount: 3 });
+
+    down = false;
+    progress.length = 0;
+    await go(1);
+    expect(sent).toEqual(["part-2", "part-3"]);
+    expect([...parts.values()].sort()).toEqual(["abc", "def", "gh"]);
+    expect(progress[0]).toBeCloseTo(3 / 8);
+    expect(progress.at(-1)).toBe(1);
+    expect(calls).toEqual(["create", "complete"]);
+  });
+
+  it("takes what was on its way beside the part that failed", async () => {
+    let down = true;
+    const { sent, parts, go } = store((url) =>
+      down && url === "part-1" ? new NetworkError("gone") : undefined,
+    );
+    await expect(go(2)).rejects.toThrow("gone");
+    expect(parts.has(2)).toBe(true);
+    const missing = [1, 2, 3].filter((part) => !parts.has(part)).map((part) => `part-${part}`);
+    down = false;
+    sent.length = 0;
+    await go(2);
+    expect(sent.sort()).toEqual(missing);
+  });
+
+  it("starts over once when the store no longer takes it", async () => {
+    let refused = false;
+    const { calls, go } = store(() => {
+      if (refused) return undefined;
+      refused = true;
+      return new TransferError(403);
+    });
+    await go(1);
+    expect(calls).toEqual(["create", "create", "complete"]);
   });
 });
 

@@ -19,7 +19,10 @@ export {
 } from "./playback";
 export { remoteFileQuery, remoteFileShown, remoteFileState } from "./remote-file";
 export {
+  abandonUpload,
   type Bytes,
+  continueUpload,
+  type HeldUpload,
   isPlayable,
   type PutBytes,
   processed,

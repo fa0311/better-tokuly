@@ -11,6 +11,7 @@
 import { decrypt, encodings, encrypt } from "@apeleghq/rfc8188";
 import { base64Decode, base64Encode } from "@bufbuild/protobuf/wire";
 import { RECORD_BYTES, sealedSize } from "@tokuly/core/chat/sealed";
+import type { HeldUpload } from "@tokuly/core/media";
 import { SEALED_TYPE } from "./client";
 import type { ExternalPart, MediaItem, MediaKind, PiecedPart, WholePart } from "./payload";
 import { Refusal } from "./refusal";
@@ -255,6 +256,8 @@ export interface SealedUpload<Stored extends StoredBytes = StoredBytes> {
   bytes: Stored;
   /** Set where it is uploaded; no screen draws it. */
   assetId?: string;
+  /** How far its upload came: the next try goes on from there (`continueUpload`). */
+  held?: HeldUpload;
 }
 
 /** A file encrypted on this device, to be uploaded and named by a message (`itemOf`). */

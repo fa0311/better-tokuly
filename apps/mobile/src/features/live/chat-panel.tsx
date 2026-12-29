@@ -171,33 +171,35 @@ export function LiveChat({
         <View className="flex-1">
           <NotRead query={chat} />
         </View>
-      ) : lines.length === 0 ? (
-        <View className="flex-1 justify-center">
-          <EmptyState
-            emoji="💬"
-            title={t(writable ? "chat.emptyTitle" : "chat.emptyEndedTitle")}
-            body={writable ? t("chat.emptyBody") : undefined}
-          />
-        </View>
       ) : (
-        <LineMenus>
-          <FlatList
-            testID="live-chat-lines"
-            inverted
-            data={lines}
-            keyExtractor={(message) => message.id}
-            keyboardShouldPersistTaps="handled"
-            contentContainerClassName="py-2"
-            renderItem={({ item }) => (
-              <ChatLine
-                message={item}
-                tiers={tiers}
-                selfHandle={selfHandle}
-                onMention={onMention}
-                menu={() => menuOf(item)}
+        <LineMenus holds={(id) => lines.some((line) => line.id === id)}>
+          {lines.length === 0 ? (
+            <View className="flex-1 justify-center">
+              <EmptyState
+                emoji="💬"
+                title={t(writable ? "chat.emptyTitle" : "chat.emptyEndedTitle")}
+                body={writable ? t("chat.emptyBody") : undefined}
               />
-            )}
-          />
+            </View>
+          ) : (
+            <FlatList
+              testID="live-chat-lines"
+              inverted
+              data={lines}
+              keyExtractor={(message) => message.id}
+              keyboardShouldPersistTaps="handled"
+              contentContainerClassName="py-2"
+              renderItem={({ item }) => (
+                <ChatLine
+                  message={item}
+                  tiers={tiers}
+                  selfHandle={selfHandle}
+                  onMention={onMention}
+                  menu={() => menuOf(item)}
+                />
+              )}
+            />
+          )}
         </LineMenus>
       )}
       {writable && (

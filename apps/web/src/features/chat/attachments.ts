@@ -5,6 +5,7 @@ import {
   classifyAttachment as classify,
   needsConversion,
 } from "@tokuly/core/chat";
+import type { HeldUpload } from "@tokuly/core/media";
 import type { SealedFile } from "@tokuly/secret-talk/client";
 import { JPEG_QUALITY } from "#/lib/picture";
 
@@ -31,6 +32,8 @@ export interface OutgoingFile {
   waveform?: Uint8Array;
   /** Set once the bytes are on the server. */
   assetId?: string;
+  /** How far its upload came: a retry goes on from there. */
+  held?: HeldUpload;
   /** In a secret talk instead: the file as it is on the server, encrypted. */
   sealed?: SealedFile<Blob>;
 }

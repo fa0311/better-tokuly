@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { common, engagement } from "@tokuly/api";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import { nextCursor } from "@tokuly/core/query";
@@ -41,8 +41,9 @@ export const commentKeys = {
   subject: (subject: Subject) => ["engagement", "comments", subject.type, subject.id] as const,
   thread: (subject: Subject, order: CommentOrder) =>
     [...commentKeys.subject(subject), "thread", order] as const,
+  allReplies: (subject: Subject) => [...commentKeys.subject(subject), "replies"] as const,
   replies: (subject: Subject, commentId: string) =>
-    [...commentKeys.subject(subject), "replies", commentId] as const,
+    [...commentKeys.allReplies(subject), commentId] as const,
   /** Every comment an address led to. */
   linkedAll: ["engagement", "comments", "linked"] as const,
   linked: (commentId: string) => [...commentKeys.linkedAll, commentId] as const,
@@ -82,6 +83,20 @@ export function useReplies(subject: Subject, commentId: string, enabled: boolean
     getNextPageParam: nextCursor,
     enabled,
   });
+}
+
+/** Whether a reply is among those read under the comments that are open on the screen. */
+export function useHoldsReply(subject: Subject): (id: string) => boolean {
+  const queryClient = useQueryClient();
+  return (id) =>
+    queryClient
+      .getQueriesData<InfiniteData<engagement.ListRepliesResponse>>({
+        queryKey: commentKeys.allReplies(subject),
+        type: "active",
+      })
+      .some(([, read]) =>
+        read?.pages.some((page) => page.replies.some((reply) => reply.id === id)),
+      );
 }
 
 /** Shows a refusal, unless the account changed meanwhile (whoever took over sees nothing of it). */

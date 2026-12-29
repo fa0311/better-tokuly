@@ -8,13 +8,14 @@ import {
   type OutboxItems,
   type Queued,
 } from "@tokuly/core/chat";
+import type { HeldUpload } from "@tokuly/core/media";
 import type { SealedFile } from "@tokuly/secret-talk/client";
 import { useEffect } from "react";
 import { create as createStore } from "zustand";
 import { loadNow } from "#/lib/load-module";
 import { holdPage } from "#/lib/page-held";
 import { realtime } from "#/lib/realtime";
-import { uploadAndProcess, uploadFile } from "#/lib/upload";
+import { AssetFailedError, abandonUpload, uploadAndProcess, uploadFile } from "#/lib/upload";
 import { conversationClient, messageClient, povClient } from "./api";
 import { type OutgoingFile, PURPOSE, releaseFiles } from "./attachments";
 import { fetchConversation } from "./conversations";
@@ -56,6 +57,8 @@ async function upload(item: Outgoing, { keep, report }: Delivery<OutgoingFile>):
       const options = {
         purpose: PURPOSE[file.kind],
         onProgress: (fraction: number) => report(index, fraction),
+        held: file.held,
+        save: (held: HeldUpload) => keep(index, { held }),
       };
       // A recording is a nameless blob; the upload wants a file name.
       const named =
@@ -63,10 +66,12 @@ async function upload(item: Outgoing, { keep, report }: Delivery<OutgoingFile>):
           ? file.file
           : new File([file.file], file.name, { type: file.file.type });
       // A video may be sent while it is still being transcoded; everything else must be ready.
-      const asset =
-        file.kind === "video"
-          ? await uploadFile(named, options)
-          : await uploadAndProcess(named, options);
+      const send = file.kind === "video" ? uploadFile : uploadAndProcess;
+      const asset = await send(named, options).catch((error: unknown) => {
+        // The server could not use what it got: a retry sends it anew.
+        if (error instanceof AssetFailedError) keep(index, { held: undefined });
+        throw error;
+      });
       keep(index, { assetId: asset.id });
       return asset.id;
     }),
@@ -76,9 +81,9 @@ async function upload(item: Outgoing, { keep, report }: Delivery<OutgoingFile>):
 /**
  * The files of a secret talk's message, one after the other: each is cleaned, encrypted and uploaded,
  * so the server never has what opens it. A retry goes on from what is there: an encrypted file is not
- * encrypted again, and what was uploaded is not uploaded again.
+ * encrypted again, and its upload continues where it broke off.
  */
-async function uploadSealed(
+async function uploadFiles(
   queryClient: QueryClient,
   talk: typeof import("./secret/talk"),
   item: Outgoing,
@@ -102,16 +107,11 @@ async function uploadSealed(
         capabilitiesOf(capabilities).maxSecretFileBytes,
       ));
     keep(index, { sealed });
-    for (const upload of talk.uploadsOf(sealed)) {
-      if (upload.assetId) continue;
-      const asset = await uploadAndProcess(upload.bytes, {
-        purpose: media.AssetPurpose.CHAT_SECRET,
-        // The preview goes first and is small: the bar is the file's.
-        onProgress: (fraction) => upload === sealed.file && report(index, fraction),
-      });
-      upload.assetId = asset.id;
-    }
-    report(index, 1);
+    await talk.uploadSealed(
+      sealed,
+      (bytes, how) => uploadAndProcess(bytes, { purpose: media.AssetPurpose.CHAT_SECRET, ...how }),
+      (fraction) => report(index, fraction),
+    );
     done.push(sealed);
   }
   return done;
@@ -131,7 +131,7 @@ const outbox = new Outbox<OutgoingFile, Outgoing>({
     const talk = await loadNow(() => import("./secret/talk"));
     const myId = talk.currentUserId();
     if (!myId) throw new Error("signed out");
-    const files = await uploadSealed(queryClient, talk, item, myId, delivery);
+    const files = await uploadFiles(queryClient, talk, item, myId, delivery);
     if (!delivery.wanted()) return undefined;
     const payload = talk.payloadOf(item, files);
     return talk.secretTalks.send(conversation, myId, item.clientId, payload, files);
@@ -143,6 +143,9 @@ const outbox = new Outbox<OutgoingFile, Outgoing>({
   online: () => onlineManager.isOnline(),
   errorText: errorMessage,
   left: ({ files }, sent) => {
+    if (!sent)
+      for (const { held, sealed } of files)
+        for (const each of [held, sealed?.preview?.held, sealed?.file.held]) abandonUpload(each);
     // The stored message's pictures replace the local previews; give them a moment to load first.
     if (sent) setTimeout(() => releaseFiles(files), 30_000);
     else releaseFiles(files);

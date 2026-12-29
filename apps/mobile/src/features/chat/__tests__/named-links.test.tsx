@@ -78,7 +78,7 @@ const row = (text: string, kind = chat.ConversationKind.DIRECT) =>
     />,
   );
 
-const onMenu = jest.fn(() => ({ actions: [] }));
+const onMenu = jest.fn(() => ({ id: "m", actions: [] }));
 const bubble = (message: chat.Message, { last = true } = {}) =>
   show(
     <MessageBubble

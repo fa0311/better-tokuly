@@ -1,6 +1,5 @@
 import type { StoredBytes } from "@tokuly/secret-talk/files";
 import { File, FileMode } from "expo-file-system";
-import type { UploadState } from "#/features/media/upload";
 import { remove } from "./shown-files";
 
 /** Read at once: a crossing from the disk to JavaScript takes about as long for a byte. */
@@ -9,8 +8,6 @@ const PIECE_BYTES = 1024 * 1024;
 /** A file on the disk. One in `place` is this phone's for a while, until `discard`. */
 export class DiskFile implements StoredBytes {
   readonly size: number;
-  /** How far its upload came: a retry goes on from there. */
-  upload?: UploadState;
 
   constructor(
     readonly uri: string,

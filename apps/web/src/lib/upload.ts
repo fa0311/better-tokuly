@@ -14,6 +14,12 @@ export interface UploadOptions {
   /** 0..1 as bytes reach the object store. */
   onProgress?(fraction: number): void;
   signal?: AbortSignal;
+  /**
+   * How far an earlier try came, and where the next one finds this one's: set for a file somebody goes on
+   * with. Any other that ends half-way is taken off the server.
+   */
+  held?: uploads.HeldUpload;
+  save?(held: uploads.HeldUpload): void;
 }
 
 function put(
@@ -49,19 +55,23 @@ export async function uploadFile(
   file: Blob & { name?: string },
   options: UploadOptions,
 ): Promise<media.Asset> {
-  return uploads.uploadBytes(
-    mediaClient,
-    {
-      purpose: options.purpose,
-      fileName: file.name ?? "upload",
-      contentType: file.type || "application/octet-stream",
-      look: options.look,
-    },
-    file,
-    (url, body, headers, onProgress) => put(url, body, headers, onProgress, options.signal),
-    options,
-  );
+  const request = {
+    purpose: options.purpose,
+    fileName: file.name ?? "upload",
+    contentType: file.type || "application/octet-stream",
+    look: options.look,
+  };
+  const send: uploads.PutBytes<Blob> = (url, body, headers, onProgress) =>
+    put(url, body, headers, onProgress, options.signal);
+  const { save, held = {} } = options;
+  return save
+    ? uploads.continueUpload<Blob>(mediaClient, request, file, send, held, { ...options, save })
+    : uploads.uploadBytes<Blob>(mediaClient, request, file, send, options);
 }
+
+/** Takes a file off the server whose upload ended half-way and is not gone on with. */
+export const abandonUpload = (held: uploads.HeldUpload | undefined): void =>
+  uploads.abandonUpload(mediaClient, held);
 
 /**
  * Resolves once the asset finished processing (READY) and rejects if it

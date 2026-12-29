@@ -16,7 +16,13 @@ import {
 } from "@tokuly/core/chat";
 import { AssetFailedError } from "@tokuly/core/errors";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
-import { payloadOf, SEALED_TYPE, type SealedFile, uploadsOf } from "@tokuly/secret-talk/client";
+import {
+  payloadOf,
+  SEALED_TYPE,
+  type SealedFile,
+  uploadSealed,
+  uploadsOf,
+} from "@tokuly/secret-talk/client";
 import { randomUUID } from "expo-crypto";
 import { useEffect } from "react";
 import { AppState } from "react-native";
@@ -130,7 +136,7 @@ async function upload(item: Outgoing, { keep, report }: Delivery<OutgoingFile>):
  * so the server never has what opens it. A retry goes on from what is there: an encrypted file is not
  * encrypted again, and its upload continues where it broke off. `done` gets each once it is encrypted.
  */
-async function uploadSealed(
+async function uploadFiles(
   queryClient: QueryClient,
   item: Outgoing,
   { keep, report, wanted }: Delivery<OutgoingFile>,
@@ -160,31 +166,19 @@ async function uploadSealed(
       keep(index, { sealed });
     }
     done.push(sealed);
-    for (const upload of uploadsOf(sealed)) {
-      if (upload.assetId) continue;
-      const { bytes } = upload;
-      const start = { uri: bytes.uri, name: "file", contentType: SEALED_TYPE, size: bytes.size };
-      const asset = await uploadFile(
-        item.account,
-        media.AssetPurpose.CHAT_SECRET,
-        bytes.upload ?? start,
-        {
-          until: "ready",
-          save: (state) => {
-            bytes.upload = state;
-          },
-          // The preview goes first and is small: the bar is the file's.
-          onProgress: (fraction) => upload === sealed.file && report(index, fraction),
-          signal: new AbortController().signal,
-        },
-      ).catch((error: unknown) => {
-        // The server could not use what it got: a retry sends it anew.
-        if (error instanceof AssetFailedError) bytes.upload = undefined;
-        throw error;
-      });
-      upload.assetId = asset.id;
-    }
-    report(index, 1);
+    await uploadSealed(
+      sealed,
+      ({ uri, size }, { held, save, onProgress }) => {
+        const file = { uri, name: "file", contentType: SEALED_TYPE, size };
+        return uploadFile(
+          item.account,
+          media.AssetPurpose.CHAT_SECRET,
+          { ...file, ...held },
+          { until: "ready", save, onProgress, signal: new AbortController().signal },
+        );
+      },
+      (fraction) => report(index, fraction),
+    );
   }
 }
 
@@ -208,7 +202,7 @@ const outbox = new Outbox<OutgoingFile, Outgoing>({
   sendSealed: async (queryClient, item, conversation, delivery) => {
     const files: SealedFile<DiskFile>[] = [];
     try {
-      await uploadSealed(queryClient, item, delivery, files);
+      await uploadFiles(queryClient, item, delivery, files);
       if (!delivery.wanted()) return undefined;
       const payload = payloadOf(item, files);
       return await secretTalks.send(
