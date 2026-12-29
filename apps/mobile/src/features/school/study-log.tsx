@@ -32,6 +32,7 @@ import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { Notice } from "#/components/notice";
 import { NotRead, notRead } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
+import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
 import { Row, Section } from "#/components/row";
 import { Sheet } from "#/components/sheet";
@@ -317,16 +318,14 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
               {t("common:actions.save")}
             </form.SubmitButton>
           </form.AppForm>
-          <Button
+          <RemoveButton
             testID="session-delete"
-            variant="ghost"
-            block
             loading={remove.isPending}
             disabled={submitting}
             onPress={confirmRemove}
           >
             {t("common:actions.delete")}
-          </Button>
+          </RemoveButton>
         </>
       }
     >

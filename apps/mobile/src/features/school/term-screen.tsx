@@ -39,6 +39,7 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, notRead, Page, Section } from "#/components/page";
+import { RemoveButton } from "#/components/remove-button";
 import { Field, FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -386,16 +387,14 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
         </form.SubmitButton>
       </form.AppForm>
       {term && (
-        <Button
+        <RemoveButton
           testID="term-delete"
-          block
-          variant="ghost"
           loading={remove.isPending}
           disabled={submitting}
           onPress={confirmRemove}
         >
           {t("mobile:school.deleteTerm")}
-        </Button>
+        </RemoveButton>
       )}
     </Page>
   );

@@ -15,9 +15,9 @@ import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
 import { FieldRow, TextField } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
+import { FormDialog } from "#/components/ui/form-dialog";
 import { accountClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
@@ -110,140 +110,129 @@ function StatusDialog({
     },
   });
   const { emoji, text, duration } = useStore(form.store, (state) => state.values);
-  const busy = useStore(form.store, (state) => state.isSubmitting) || clear.isPending;
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title={t("settings:profile.status.dialogTitle")}
-    >
-      <form.AppForm>
-        <form.Form className="flex flex-col gap-5">
-          <FieldRow className="flex gap-2">
-            <form.AppField name="emoji">
-              {(field) => (
-                <TextField
-                  className="w-16 shrink-0 [&_input]:px-0 [&_input]:text-center [&_input]:text-2xl"
-                  aria-label={t("settings:profile.status.emoji")}
-                  placeholder="🙂"
-                  value={emoji}
-                  // Mid-conversion text of a Japanese keyboard is left alone until it is committed.
-                  onChange={(event) =>
-                    field.handleChange(
-                      (event.nativeEvent as InputEvent).isComposing
-                        ? event.target.value
-                        : lastTwoEmoji(event.target.value),
-                    )
-                  }
-                  onCompositionEnd={(event) =>
-                    field.handleChange(lastTwoEmoji(event.currentTarget.value))
-                  }
-                  autoComplete="off"
-                />
-              )}
-            </form.AppField>
-            <form.AppField
-              name="text"
-              validators={{
-                onChange: ({ value }) =>
-                  reasonOf(statusTextRule, value) &&
-                  t("settings:profile.status.tooLong", { max: STATUS_TEXT_MAX }),
-              }}
-            >
-              {(field) => (
-                <field.TextField
-                  live
-                  className="min-w-0 flex-1"
-                  aria-label={t("settings:profile.status.text")}
-                  placeholder={t("settings:profile.status.placeholder")}
-                  autoComplete="off"
-                  autoFocus
-                />
-              )}
-            </form.AppField>
-          </FieldRow>
+    <form.AppForm>
+      <FormDialog
+        open
+        onOpenChange={(open) => !open && onClose()}
+        title={t("settings:profile.status.dialogTitle")}
+        submitLabel={t("settings:profile.status.save")}
+        submitProps={{ disabled: clear.isPending || !(emoji || text.trim()) }}
+        aside={
+          status && {
+            label: t("settings:profile.status.clear"),
+            removes: true,
+            loading: clear.isPending,
+            onClick: () => clear.mutate(),
+          }
+        }
+        formClassName="flex flex-col gap-5"
+      >
+        <FieldRow className="flex gap-2">
+          <form.AppField name="emoji">
+            {(field) => (
+              <TextField
+                className="w-16 shrink-0 [&_input]:px-0 [&_input]:text-center [&_input]:text-2xl"
+                aria-label={t("settings:profile.status.emoji")}
+                placeholder="🙂"
+                value={emoji}
+                // Mid-conversion text of a Japanese keyboard is left alone until it is committed.
+                onChange={(event) =>
+                  field.handleChange(
+                    (event.nativeEvent as InputEvent).isComposing
+                      ? event.target.value
+                      : lastTwoEmoji(event.target.value),
+                  )
+                }
+                onCompositionEnd={(event) =>
+                  field.handleChange(lastTwoEmoji(event.currentTarget.value))
+                }
+                autoComplete="off"
+              />
+            )}
+          </form.AppField>
+          <form.AppField
+            name="text"
+            validators={{
+              onChange: ({ value }) =>
+                reasonOf(statusTextRule, value) &&
+                t("settings:profile.status.tooLong", { max: STATUS_TEXT_MAX }),
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                live
+                className="min-w-0 flex-1"
+                aria-label={t("settings:profile.status.text")}
+                placeholder={t("settings:profile.status.placeholder")}
+                autoComplete="off"
+                autoFocus
+              />
+            )}
+          </form.AppField>
+        </FieldRow>
 
-          <div>
-            <p className="px-1 pb-2 text-sm font-bold text-ink-soft">
-              {t("settings:profile.status.quick")}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {STATUS_PRESETS.map((preset) => {
-                const label = t(`settings:profile.status.presets.${preset.key}`);
-                const active = emoji === preset.emoji && text === label;
-                return (
-                  <button
-                    key={preset.key}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      form.setFieldValue("emoji", preset.emoji);
-                      form.setFieldValue("text", label);
-                    }}
-                    className={cn(
-                      "pressable inline-flex h-9 items-center gap-1.5 rounded-full border-2 px-3 text-sm font-bold",
-                      active
-                        ? "border-ink bg-lime text-[#17122b]"
-                        : "border-line bg-surface hover:border-ink-faint",
-                    )}
-                  >
-                    <span>{preset.emoji}</span>
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <fieldset>
-            <legend className="px-1 pb-2 text-sm font-bold text-ink-soft">
-              {t("settings:profile.status.duration")}
-            </legend>
-            <div className="flex flex-wrap gap-2">
-              {STATUS_DURATIONS.map((id) => (
-                <label
-                  key={id}
+        <div>
+          <p className="px-1 pb-2 text-sm font-bold text-ink-soft">
+            {t("settings:profile.status.quick")}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {STATUS_PRESETS.map((preset) => {
+              const label = t(`settings:profile.status.presets.${preset.key}`);
+              const active = emoji === preset.emoji && text === label;
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    form.setFieldValue("emoji", preset.emoji);
+                    form.setFieldValue("text", label);
+                  }}
                   className={cn(
-                    "inline-flex h-9 cursor-pointer items-center rounded-full border-2 px-3.5 text-sm font-bold has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand",
-                    duration === id
-                      ? "border-ink bg-brand text-on-brand"
+                    "pressable inline-flex h-9 items-center gap-1.5 rounded-full border-2 px-3 text-sm font-bold",
+                    active
+                      ? "border-ink bg-lime text-[#17122b]"
                       : "border-line bg-surface hover:border-ink-faint",
                   )}
                 >
-                  <input
-                    type="radio"
-                    name="status-duration"
-                    className="sr-only"
-                    checked={duration === id}
-                    onChange={() => form.setFieldValue("duration", id)}
-                  />
-                  {t(`settings:profile.status.durations.${id}`)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-
-          <div className="flex justify-end gap-2">
-            {status && (
-              <Button
-                variant="ghost"
-                className="mr-auto text-danger"
-                disabled={busy}
-                onClick={() => clear.mutate()}
-              >
-                {t("settings:profile.status.clear")}
-              </Button>
-            )}
-            <Button variant="ghost" onClick={onClose} disabled={busy}>
-              {t("common:actions.cancel")}
-            </Button>
-            <form.SubmitButton disabled={clear.isPending || !(emoji || text.trim())}>
-              {t("settings:profile.status.save")}
-            </form.SubmitButton>
+                  <span>{preset.emoji}</span>
+                  {label}
+                </button>
+              );
+            })}
           </div>
-        </form.Form>
-      </form.AppForm>
-    </Dialog>
+        </div>
+
+        <fieldset>
+          <legend className="px-1 pb-2 text-sm font-bold text-ink-soft">
+            {t("settings:profile.status.duration")}
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {STATUS_DURATIONS.map((id) => (
+              <label
+                key={id}
+                className={cn(
+                  "inline-flex h-9 cursor-pointer items-center rounded-full border-2 px-3.5 text-sm font-bold has-[:focus-visible]:outline-[3px] has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand",
+                  duration === id
+                    ? "border-ink bg-brand text-on-brand"
+                    : "border-line bg-surface hover:border-ink-faint",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="status-duration"
+                  className="sr-only"
+                  checked={duration === id}
+                  onChange={() => form.setFieldValue("duration", id)}
+                />
+                {t(`settings:profile.status.durations.${id}`)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </FormDialog>
+    </form.AppForm>
   );
 }

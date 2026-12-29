@@ -16,7 +16,6 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
@@ -24,6 +23,7 @@ import { SwitchRow } from "#/components/form-rows";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { Page, Section } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
+import { RemoveButton } from "#/components/remove-button";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -224,11 +224,8 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
         </form.SubmitButton>
       </form.AppForm>
       {assignment && (
-        <Button
+        <RemoveButton
           testID="assignment-delete"
-          block
-          variant="ghost"
-          tint="danger"
           loading={remove.isPending}
           disabled={submitting}
           onPress={() =>
@@ -242,7 +239,7 @@ export function AssignmentForm({ assignment }: { assignment?: school.Assignment 
           }
         >
           {t("common:actions.delete")}
-        </Button>
+        </RemoveButton>
       )}
     </Page>
   );

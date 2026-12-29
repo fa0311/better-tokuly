@@ -15,11 +15,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Heading } from "#/components/block";
-import { Button } from "#/components/button";
 import { ColorSwatches } from "#/components/color-swatches";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { NotRead, notRead } from "#/components/page";
+import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FieldRow } from "#/components/text-field";
@@ -138,10 +138,8 @@ function SubjectForm({
             </form.SubmitButton>
           </form.AppForm>
           {subject && (
-            <Button
+            <RemoveButton
               testID="subject-delete"
-              block
-              variant="ghost"
               loading={remove.isPending}
               disabled={submitting}
               onPress={() =>
@@ -155,7 +153,7 @@ function SubjectForm({
               }
             >
               {t("common:actions.delete")}
-            </Button>
+            </RemoveButton>
           )}
         </>
       }

@@ -11,9 +11,9 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
-import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -142,16 +142,14 @@ function EntryForm({
               {t("mobile:school.saveClass")}
             </form.SubmitButton>
           </form.AppForm>
-          <Button
+          <RemoveButton
             testID="entry-remove"
-            block
-            variant="ghost"
             loading={remove.isPending}
             disabled={submitting || remove.isPending}
             onPress={() => remove.mutate()}
           >
             {t("timetable.removeClass")}
-          </Button>
+          </RemoveButton>
         </>
       }
     >

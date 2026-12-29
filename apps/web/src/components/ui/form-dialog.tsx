@@ -1,9 +1,20 @@
 import { useStore } from "@tanstack/react-form";
+import { Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useId } from "react";
 import { useTranslation } from "#/lib/use-translation";
 import { Button, type ButtonProps } from "./button";
+import { StackedAnswers } from "./confirm";
 import { Dialog, type DialogProps } from "./dialog";
 import { Form, SubmitButton, useFormContext } from "./form";
+
+/** What ends a form besides sending it. */
+interface AnotherEnd {
+  label: string;
+  onClick(): void;
+  loading?: boolean;
+  /** It takes away what is edited, and is drawn as every other button that does. */
+  removes?: boolean;
+}
 
 /**
  * A form in a dialog: its fields (`children`), and under them, always in view, the way out and the
@@ -37,8 +48,8 @@ export function FormDialog({
   cancelLabel?: string | false;
   /** Styles the submit button as destructive. */
   danger?: boolean;
-  /** Another way to end it (deleting what is edited), away from the two buttons. */
-  aside?: ReactNode;
+  /** Another way to end it (deleting what is edited): the answers stand one under the other then. */
+  aside?: AnotherEnd | false | null;
   /** What each opening starts from instead of the form's `defaultValues`, where some of it is a draft (`useDraft`). */
   startsFrom?(): object;
   formClassName?: string;
@@ -54,24 +65,44 @@ export function FormDialog({
   useEffect(() => {
     if (open) begin();
   }, [open, form]);
+  const block = Boolean(aside);
+  const leave = cancelLabel !== false && (
+    <Button variant="ghost" block={block} onClick={() => onOpenChange(false)} disabled={sending}>
+      {cancelLabel ?? t("actions.cancel")}
+    </Button>
+  );
+  const send = instead || (
+    <SubmitButton {...submitProps} form={id} block={block} variant={danger ? "danger" : "primary"}>
+      {submitLabel}
+    </SubmitButton>
+  );
   return (
     <Dialog
       {...dialog}
       dismissible={!sending}
       footer={
-        <>
-          {aside && <div className="mr-auto">{aside}</div>}
-          {cancelLabel !== false && (
-            <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={sending}>
-              {cancelLabel ?? t("actions.cancel")}
+        aside ? (
+          <StackedAnswers>
+            {send}
+            <Button
+              variant="ghost"
+              block
+              className={aside.removes ? "text-danger" : undefined}
+              icon={aside.removes && <Trash2 className="size-4" />}
+              onClick={aside.onClick}
+              loading={aside.loading}
+              disabled={sending}
+            >
+              {aside.label}
             </Button>
-          )}
-          {instead || (
-            <SubmitButton {...submitProps} form={id} variant={danger ? "danger" : "primary"}>
-              {submitLabel}
-            </SubmitButton>
-          )}
-        </>
+            {leave}
+          </StackedAnswers>
+        ) : (
+          <>
+            {leave}
+            {send}
+          </>
+        )
       }
     >
       <Form id={id} className={formClassName}>

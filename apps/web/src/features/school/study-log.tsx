@@ -17,7 +17,7 @@ import {
   schoolMemoRule,
   sessionTimesProblem,
 } from "@tokuly/core/school/rules";
-import { PenLine, Trash2 } from "lucide-react";
+import { PenLine } from "lucide-react";
 import { useState } from "react";
 import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -271,16 +271,11 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
           description={`${t(`log.source.${sourceKey(session.source)}`)} · ${studyTime(session.studiedSeconds, i18n.language)}`}
           submitLabel={t("common:actions.save")}
           cancelLabel={false}
-          aside={
-            <Button
-              variant="ghost"
-              className="text-danger"
-              icon={<Trash2 className="size-4" />}
-              onClick={() => setDeleting(true)}
-            >
-              {t("common:actions.delete")}
-            </Button>
-          }
+          aside={{
+            label: t("common:actions.delete"),
+            removes: true,
+            onClick: () => setDeleting(true),
+          }}
         >
           <form.AppField name="subjectId">
             {(field) => (

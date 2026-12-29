@@ -33,7 +33,6 @@ import {
   Shapes,
   Share2,
   SquarePen,
-  Trash2,
   Users,
 } from "lucide-react";
 import { useState } from "react";
@@ -668,17 +667,12 @@ function EntryDialog({
         })}
         submitLabel={t("common:actions.save")}
         cancelLabel={false}
-        aside={
-          <Button
-            variant="ghost"
-            className="text-danger"
-            icon={<Trash2 className="size-4" />}
-            loading={remove.isPending}
-            onClick={() => remove.mutate()}
-          >
-            {t("timetable.removeClass")}
-          </Button>
-        }
+        aside={{
+          label: t("timetable.removeClass"),
+          removes: true,
+          loading: remove.isPending,
+          onClick: () => remove.mutate(),
+        }}
       >
         {choices.length > 1 && (
           <Segmented

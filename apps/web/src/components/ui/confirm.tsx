@@ -4,10 +4,11 @@ import { Button } from "./button";
 import { Dialog } from "./dialog";
 
 /**
- * The foot of a dialog with three answers, each a `block` button: a line each, in every language and
- * width, never two on one and one under it. What acts comes first, the way out last.
+ * The foot of a dialog with more answers than one that acts and the way out, each a `block` button: a
+ * line each, in every language and width, never two on one and one under it. What acts comes first,
+ * the way out last.
  */
-export function ThreeAnswers({ children }: { children: ReactNode }) {
+export function StackedAnswers({ children }: { children: ReactNode }) {
   return <div className="flex w-full flex-col gap-2">{children}</div>;
 }
 
@@ -83,13 +84,13 @@ export function ConfirmDialog({
       layer={layer}
       footer={
         instead ? (
-          <ThreeAnswers>
+          <StackedAnswers>
             {go}
             <Button variant="secondary" block onClick={instead.onClick} disabled={loading}>
               {instead.label}
             </Button>
             {leave}
-          </ThreeAnswers>
+          </StackedAnswers>
         ) : (
           <>
             {leave}

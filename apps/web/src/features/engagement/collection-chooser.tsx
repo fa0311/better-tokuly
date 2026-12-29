@@ -16,6 +16,7 @@ import {
 import { BookmarkX, Check, FolderPlus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
+import { StackedAnswers } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -99,19 +100,22 @@ export function CollectionChooser({ subject, onClose }: { subject: Subject; onCl
       title={t("bookmarks.chooserTitle")}
       description={t("bookmarks.chooserLead")}
       footer={
-        <>
+        <StackedAnswers>
+          <Button block onClick={onClose}>
+            {t("bookmarks.done")}
+          </Button>
           {state?.bookmarked && (
             <Button
               variant="ghost"
-              className="mr-auto text-danger"
+              block
+              className="text-danger"
               icon={<BookmarkX className="size-4" />}
               onClick={stopSaving}
             >
               {t("bookmarks.remove")}
             </Button>
           )}
-          <Button onClick={onClose}>{t("bookmarks.done")}</Button>
-        </>
+        </StackedAnswers>
       }
     >
       {notRead(collections) ? (

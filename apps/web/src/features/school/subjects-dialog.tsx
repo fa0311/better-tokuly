@@ -15,7 +15,7 @@ import { ArchiveRestore, Check, Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
-import { ConfirmDialog, ThreeAnswers } from "#/components/ui/confirm";
+import { ConfirmDialog, StackedAnswers } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -128,7 +128,7 @@ export function SubjectsDialog({
         title={draft ? (draft.id ? t("subjects.edit") : t("subjects.add")) : t("subjects.title")}
         footer={
           draft?.id ? (
-            <ThreeAnswers>
+            <StackedAnswers>
               <form.SubmitButton form={formId} block>
                 {t("common:actions.save")}
               </form.SubmitButton>
@@ -144,7 +144,7 @@ export function SubjectsDialog({
               <Button variant="ghost" block onClick={() => setDraft(undefined)}>
                 {t("common:actions.back")}
               </Button>
-            </ThreeAnswers>
+            </StackedAnswers>
           ) : draft ? (
             <>
               <Button variant="ghost" onClick={() => setDraft(undefined)}>
