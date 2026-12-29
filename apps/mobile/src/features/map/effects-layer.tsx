@@ -23,8 +23,10 @@ import Animated, {
   Easing,
   type SharedValue,
   useAnimatedStyle,
+  useDerivedValue,
   useFrameCallback,
   useSharedValue,
+  withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { useToastEnd } from "#/components/toast";
@@ -48,6 +50,9 @@ async function loadPicture(url: string): Promise<string> {
   return from;
 }
 
+/** How long what is in the air takes to make way for a toast: as long as one takes to come. */
+const MAKES_WAY_MS = 250;
+
 const flies = Easing.inOut(Easing.cubic);
 const bursts = Easing.bezierFn(0.22, 1, 0.36, 1);
 
@@ -55,12 +60,17 @@ interface Point {
   x: number;
   y: number;
 }
+/** An end of a flight. */
+interface End extends Point {
+  /** Nobody's pin: it is wherever there is room under the toasts. */
+  free?: true;
+}
 type InTheAir = {
   id: number;
   /** Whose pins it goes between: with one of them hidden it is gone. */
   people: readonly string[];
 } & (
-  | { kind: "flying"; what: Flying; from: Point; to: Point; clear: number; picture?: string }
+  | { kind: "flying"; what: Flying; from: End; to: End; picture?: string }
   | { kind: "confetti"; what: Confetti; at: Point }
 );
 type Thrown<Kind> = Kind extends unknown ? Omit<Kind, "id" | "people"> : never;
@@ -117,12 +127,13 @@ export function EffectsLayer({
    * The face of a person's pin. Someone who is not on the map throws from its top, under the toasts, and is
    * thrown at there; oneself in the middle, or under the toasts where they reach further.
    */
-  const faceOf = (id: string | null | undefined, what?: Flying): Point => {
+  const faceOf = (id: string | null | undefined, what?: Flying): End => {
     const { own, friends } = useLocations.getState();
     const position = id === viewerId ? own : id ? friends[id]?.position : undefined;
     if (!position) {
       const edge = what ? flightEdge(what, clear) : 0;
-      return { x: middle.x, y: id === viewerId || !what ? Math.max(middle.y, edge) : edge };
+      const y = id === viewerId || !what ? Math.max(middle.y, edge) : edge;
+      return { x: middle.x, y, free: true };
     }
     const { x, y } = project(position);
     // One's own pin has no name under its face.
@@ -136,8 +147,8 @@ export function EffectsLayer({
   /** The picture joins what is on its way. */
   const withPicture = (id: number, picture: string) =>
     setAir((all) => all.map((one) => (one.id === id ? { ...one, picture } : one)));
-  const fly = (what: Flying | undefined, from: Point, to: Point, people?: readonly string[]) =>
-    what && launch({ kind: "flying", what, from, to, clear }, people);
+  const fly = (what: Flying | undefined, from: End, to: End, people?: readonly string[]) =>
+    what && launch({ kind: "flying", what, from, to }, people);
   const burst = (at: Point) => {
     const what = confetti(motion);
     if (what) launch({ kind: "confetti", what, at });
@@ -153,13 +164,7 @@ export function EffectsLayer({
         if (!what) break;
         const [from, to] =
           direction === "outgoing" ? [viewerId, reaction.toUserId] : [reaction.from?.id, viewerId];
-        const id = launch({
-          kind: "flying",
-          what,
-          from: faceOf(from, what),
-          to: faceOf(to, what),
-          clear,
-        });
+        const id = launch({ kind: "flying", what, from: faceOf(from, what), to: faceOf(to, what) });
         if (direction === "incoming") vibrate("medium");
         void stampPicture(queryClient, storeClient, reaction, loadPicture).then(
           (picture) => picture && withPicture(id, picture),
@@ -205,7 +210,7 @@ export function EffectsLayer({
     >
       {seen.map((one) =>
         one.kind === "flying" ? (
-          <Flight key={one.id} {...one} onEnd={() => land(one.id)} />
+          <Flight key={one.id} {...one} clear={clear} onEnd={() => land(one.id)} />
         ) : (
           <Burst key={one.id} {...one} onEnd={() => land(one.id)} />
         ),
@@ -240,12 +245,18 @@ function Flight({
   onEnd,
 }: {
   what: Flying;
-  from: Point;
-  to: Point;
+  from: End;
+  to: End;
+  /** Down to where the toasts reach now: what comes while it is in the air it makes way for. */
   clear: number;
   picture?: string;
   onEnd: () => void;
 }) {
+  // One that goes gives no room back: what flies does not turn round for it.
+  const [reached, setReached] = useState(clear);
+  if (clear > reached) setReached(clear);
+  const edge = flightEdge(what, reached);
+  const under = (end: End): Point => (end.free ? { x: end.x, y: Math.max(end.y, edge) } : end);
   const clock = useClock(what.lastsMs + (what.glyphs.length - 1) * what.everyMs, onEnd);
   return what.glyphs.map((glyph, index) => (
     <Particle
@@ -253,7 +264,10 @@ function Flight({
       what={what}
       glyph={glyph}
       picture={fliesAsPicture(index) ? picture : undefined}
-      {...{ index, from, to, clear, clock }}
+      {...{ index, clock }}
+      from={under(from)}
+      to={under(to)}
+      clear={reached}
     />
   ));
 }
@@ -291,10 +305,15 @@ function Particle({
     x: to.x + (aside * apart) / 3,
     y: flightLanding(what, to, (((index % 4) / 3 - 0.5) * apart) / 3, clear),
   };
+  const heights = useDerivedValue(
+    () => withTiming([from.y, middle.y, end.y], { duration: MAKES_WAY_MS }),
+    [from.y, middle.y, end.y],
+  );
   const style = useAnimatedStyle(() => {
+    const [start = from.y, top = middle.y, landing = end.y] = heights.value;
     const t = flies(Math.min(1, Math.max(0, (clock.value - index * everyMs) / lastsMs)));
     const x = (1 - t) ** 2 * from.x + 2 * (1 - t) * t * middle.x + t * t * end.x;
-    const y = (1 - t) ** 2 * from.y + 2 * (1 - t) * t * middle.y + t * t * end.y;
+    const y = (1 - t) ** 2 * start + 2 * (1 - t) * t * top + t * t * landing;
     return {
       opacity: t === 0 ? 0 : Math.min(1, t * 8, (1 - t) * 6),
       transform: [
@@ -307,6 +326,7 @@ function Particle({
   });
   return (
     <Animated.View
+      testID="flying"
       className="absolute items-center justify-center"
       style={[{ width: box, height: box }, style]}
     >

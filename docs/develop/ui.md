@@ -833,8 +833,9 @@ third choice.
   waits behind is no taller than the one in front, so it never sticks out over the header.
 - **A toast is in front of whatever flies over a page** (a thrown stamp, confetti, falling glyphs), whichever of the two
   came first: it has words to be read and perhaps a button, and is gone in seconds, while what flies only decorates and
-  is said in words as well. What starts to fly keeps clear of the toasts that are up, so it goes behind one only
-  where the person it is thrown at stands there, or when more of them come while it is in the air.
+  is said in words as well. What flies keeps clear of the toasts, so it goes behind one only where the person
+  it is thrown at stands there. Where they hang at the top (the app) it also makes way for those that come while it is
+  in the air; on the web they come at the bottom, and two at once leave most of a flight to be seen.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
