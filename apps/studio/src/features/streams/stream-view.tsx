@@ -156,52 +156,50 @@ function Controls({ stream }: { stream: live.Stream }) {
     onError: (error) => toast.error(errorMessage(error)),
   });
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-3">
+      {/* Room for two lines whatever it says, so that nothing below it moves. */}
       <p
         className={cn(
-          "flex h-11 items-center gap-2 rounded-full px-4 text-sm font-bold",
+          "flex min-h-14 items-center gap-2 rounded-card px-4 py-2 text-sm leading-5 font-bold",
           connected ? "bg-lime text-[#17122b]" : "bg-surface-2 text-ink-soft",
         )}
+        role="status"
         data-testid="encoder-state"
         data-connected={connected}
       >
-        {connected ? <Wifi className="size-4" /> : <WifiOff className="size-4" />}
-        {connected
-          ? t("live:control.encoderConnected", {
-              protocol: (stream.studio?.encoderProtocol || "").toUpperCase(),
-            })
-          : t("live:control.encoderWaiting")}
+        {connected ? <Wifi className="size-4 shrink-0" /> : <WifiOff className="size-4 shrink-0" />}
+        {refused
+          ? t("live:stage.note.encoderSecond")
+          : connected
+            ? t("live:control.encoderConnected", {
+                protocol: (stream.studio?.encoderProtocol || "").toUpperCase(),
+              })
+            : t("live:control.encoderWaiting")}
       </p>
-      {/* The room between the state and the buttons, whether anything is said in it or not. */}
-      <p
-        className="line-clamp-2 min-w-0 flex-1 text-sm leading-5 text-ink-soft"
-        role="status"
-        data-testid="encoder-refused"
-      >
-        {refused && t("live:stage.note.encoderSecond")}
-      </p>
-      {!onAir && connected && !stream.studio?.autoStart && (
+      <div className="flex flex-wrap justify-end gap-2">
+        {!onAir && connected && !stream.studio?.autoStart && (
+          <Button
+            variant="live"
+            icon={<Play className="fill-current" />}
+            loading={start.isPending}
+            onClick={() => start.mutate()}
+          >
+            {t("stream.goLive")}
+          </Button>
+        )}
+        {onAir && (
+          <Button variant="secondary" icon={<Swords />} onClick={() => setRaiding(true)}>
+            {t("live:raid.action")}
+          </Button>
+        )}
         <Button
-          variant="live"
-          icon={<Play className="fill-current" />}
-          loading={start.isPending}
-          onClick={() => start.mutate()}
+          variant={onAir ? "danger" : "secondary"}
+          icon={onAir ? <Square className="fill-current" /> : undefined}
+          onClick={() => setEnding(true)}
         >
-          {t("stream.goLive")}
+          {onAir ? t("stream.end") : t("stream.cancel")}
         </Button>
-      )}
-      {onAir && (
-        <Button variant="secondary" icon={<Swords />} onClick={() => setRaiding(true)}>
-          {t("live:raid.action")}
-        </Button>
-      )}
-      <Button
-        variant={onAir ? "danger" : "secondary"}
-        icon={onAir ? <Square className="fill-current" /> : undefined}
-        onClick={() => setEnding(true)}
-      >
-        {onAir ? t("stream.end") : t("stream.cancel")}
-      </Button>
+      </div>
       <ConfirmDialog
         open={ending}
         onClose={() => setEnding(false)}
