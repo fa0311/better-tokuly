@@ -1,0 +1,8 @@
+// A text that is written smaller to fit its room is `FitText` of `#/components/fit-text`, which names the
+// smallest size it may have. React Native's own way knows none on Android (`minimumFontScale` is for iOS
+// only): a long text beside a wide button became too small to read.
+language js
+
+`adjustsFontSizeToFit` as $fit where {
+  register_diagnostic(span=$fit, message="Write it with `FitText` of `#/components/fit-text`, which names its smallest size: this one shrinks without end on Android.", severity="error")
+}

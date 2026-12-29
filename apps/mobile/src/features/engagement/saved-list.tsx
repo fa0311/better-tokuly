@@ -12,7 +12,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
-import { NoteSubjectCard } from "#/features/notes/subject-card";
+import { NoteSubjectCard, useNotesOnTheirWay } from "#/features/notes/subject-card";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { useBookmark, useBookmarks } from "./bookmarks";
@@ -24,6 +24,12 @@ export const shortDate = (value: Date, language: string) => formatDate(language,
 /** The subject of a preview, when the server named one. */
 export const subjectOf = (preview: engagement.SubjectPreview | undefined): Subject | undefined =>
   preview?.subject && { type: preview.subject.type, id: preview.subject.id };
+
+/** The note a preview is of, where it is one and still there. */
+const noteIdOf = (preview: engagement.SubjectPreview | undefined): string | undefined =>
+  preview?.available && preview.subject?.type === common.SubjectType.NOTE
+    ? preview.subject.id
+    : undefined;
 
 /**
  * What a collection holds (`""` = everything saved), of every kind or of one, as the web's: the
@@ -51,7 +57,12 @@ export function SavedList({
   const { t } = useTranslation("engagement");
   const [filing, setFiling] = useState<Subject>();
   const query = useBookmarks(collectionId, kind, !gone);
-  const bookmarks = gone ? [] : (query.data?.pages.flatMap((page) => page.bookmarks) ?? []);
+  const saved = gone ? [] : (query.data?.pages.flatMap((page) => page.bookmarks) ?? []);
+  const onTheirWay = useNotesOnTheirWay(
+    saved.map(({ subject }) => noteIdOf(subject)).filter((id) => id !== undefined),
+  );
+  const first = saved.findIndex(({ subject }) => onTheirWay.has(noteIdOf(subject) ?? ""));
+  const bookmarks = first < 0 ? saved : saved.slice(0, first);
   return (
     <>
       <FlashList
@@ -85,6 +96,8 @@ export function SavedList({
           gone ??
           (notRead(query) ? (
             <NotRead query={query} namespace="engagement" loading={<ListSkeleton rows={4} />} />
+          ) : saved.length > 0 ? (
+            <ListSkeleton rows={4} />
           ) : kind ? (
             <EmptyState emoji="🔖" title={t("bookmarks.emptyKind")} />
           ) : collectionId ? (
@@ -123,10 +136,11 @@ function Row({
   const subject = subjectOf(bookmark.subject);
   // A bookmark always names its subject; one that does not has nothing to show or to take out.
   if (!bookmark.subject || !subject) return null;
+  const noteId = noteIdOf(bookmark.subject);
   return (
     <View testID={`bookmark-${subject.id}`} className="gap-1.5">
-      {bookmark.subject.available && subject.type === common.SubjectType.NOTE ? (
-        <NoteSubjectCard preview={bookmark.subject} noteId={subject.id} />
+      {noteId ? (
+        <NoteSubjectCard preview={bookmark.subject} noteId={noteId} />
       ) : (
         <SubjectCard preview={bookmark.subject} />
       )}

@@ -1,6 +1,15 @@
 import { type Href, router } from "expo-router";
-import { Children, isValidElement, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import {
+  Children,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { type HostInstance, Pressable, Text, View } from "react-native";
+import { FitText } from "#/components/fit-text";
 
 /** Labels with their values, one under the other. */
 export function Facts({ children, testID }: { children: ReactNode; testID?: string }) {
@@ -95,7 +104,7 @@ export function StatTile({
 }: {
   label: string;
   /** A number, or a mark in its place. */
-  value: ReactNode;
+  value: string | number | ReactElement;
   detail?: string;
   /** The screen with what it counts. */
   link?: Href;
@@ -112,14 +121,15 @@ export function StatTile({
       {isValidElement(value) ? (
         value
       ) : (
-        <Text
+        <FitText
           testID={testID}
-          numberOfLines={1}
-          adjustsFontSizeToFit
+          size={20}
+          smallest={14}
+          lines={2}
           className="text-xl font-black text-ink"
         >
-          {value}
-        </Text>
+          {String(value)}
+        </FitText>
       )}
       <Text className="text-xs font-bold text-ink-soft">{label}</Text>
       {detail && <Text className="text-xs font-bold text-ink-faint">{detail}</Text>}
