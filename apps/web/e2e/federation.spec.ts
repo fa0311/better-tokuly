@@ -480,34 +480,32 @@ test("an account its own server suspended says so, can be left, and is whole aga
   await needsFederation(request, me);
   await rpc(request, `${FEDERATION}/UpdateFederationSettings`, { enabled: true }, me);
   const fediverse = await startFediverse(API_URL ?? "", new URL(baseURL ?? "").host);
+  // On a phone, an address that takes the whole line by itself.
+  const bob = "bob_who_has_an_address_longer_than_a_line";
   const tell = async (suspended: boolean) => {
-    fediverse.suspend("bob", suspended);
-    const update = activity(fediverse, "bob", "Update", fediverse.document("bob"));
-    expect(await fediverse.post("bob", update)).toBe(202);
+    fediverse.suspend(bob, suspended);
+    const update = activity(fediverse, bob, "Update", fediverse.document(bob));
+    expect(await fediverse.post(bob, update)).toBe(202);
   };
   const rows = page.getByTestId("remote-account");
-  const row = rows.filter({ hasText: "bob" });
-  /** The row without its line of words, which is as long as the address: the rest is the same for everybody. */
-  const around = () =>
-    row.evaluate(
-      (it) => it.getBoundingClientRect().height - (it.querySelector("p")?.offsetHeight ?? 0),
-    );
+  const row = rows.filter({ hasText: bob });
+  const height = async () => (await row.boundingBox())?.height;
   const why = "このアカウントは、元のサーバーで停止されているよ";
   try {
     await signInAs(page, me);
-    for (const name of ["alice", "bob"]) {
+    for (const name of ["alice", bob]) {
       const actorUrl = fediverse.actor(name);
       await rpc(request, `${FEDERATION}/FollowRemoteAccount`, { actorUrl }, me);
     }
     await page.goto("/settings/federation");
     await expect(rows).toHaveCount(2);
-    const before = await around();
+    const before = await height();
 
     await tell(true);
     await page.reload();
     await expect(row).toContainText("元のサーバーで停止中");
-    await expect(row).toContainText(`@bob@${fediverse.host}`);
-    expect(await around()).toBe(before);
+    await expect(row).toContainText(`@${bob}@${fediverse.host}`);
+    expect(await height()).toBe(before);
     await row.getByRole("link").click();
     await expect(page.getByTestId("remote-closed")).toHaveText(why);
     await expect(rows).not.toContainText("こんにちは");
