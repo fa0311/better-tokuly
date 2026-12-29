@@ -33,8 +33,8 @@ export function useGroupInvites(conversation: chat.Conversation) {
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
   const me = useMe()?.user?.id;
-  const [view, setView] = useState<InviteView>();
-  const listed = useMembers(conversation.id, view === "invite" && !isAnonymous(conversation));
+  const [at, setAt] = useState<InviteView>();
+  const listed = useMembers(conversation.id, at === "invite" && !isAnonymous(conversation));
   const links = canInvite(conversation) ? groupLinks(inviteClient, conversation) : undefined;
   const room: InviteRoom = {
     name: conversation.name,
@@ -62,7 +62,10 @@ export function useGroupInvites(conversation: chat.Conversation) {
         },
     settings: manages(conversation.viewer?.role) && <WhoComesIn conversation={conversation} />,
   };
-  return { open: setView, sheet: <InviteSheet room={room} view={view} onView={setView} /> };
+  return {
+    open: setAt,
+    sheet: <InviteSheet room={room} at={at} onClose={() => setAt(undefined)} />,
+  };
 }
 
 /** Who may make links, and whether whoever comes by one waits to be let in. */

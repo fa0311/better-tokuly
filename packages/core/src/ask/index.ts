@@ -27,7 +27,14 @@ export {
   roughWidth,
   type ShareCard,
 } from "./card";
-export { flameQueries, hintOnOffer, hintShortfall, knownFlame, rememberFlame } from "./flames";
+export {
+  flameQueries,
+  flameWeek,
+  hintOnOffer,
+  hintShortfall,
+  knownFlame,
+  rememberFlame,
+} from "./flames";
 export { askKeys } from "./keys";
 export {
   ANSWER_MAX,

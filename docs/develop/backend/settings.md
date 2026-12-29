@@ -67,6 +67,13 @@ variable to `RENAMED` in `backend/crates/server/src/settings.rs`: the old key in
 variable are read as the new setting (the new names win when both are set), with a warning at start and in
 `config show`. Say it in [`docs/operate/configuration.md`](../../operate/configuration.md).
 
+## Removing a setting
+
+The files and variables of the release before still set it, and the console's export writes it out. Add its section,
+key and variable to `RETIRED` in the same file: it is ignored with a warning at start and in `config show`, and the
+server starts. A row the console left is ignored the same way.
+`a_file_of_an_earlier_release_still_starts` reads every setting of an earlier release and fails without it.
+
 ## The example file
 
 After adding or changing a setting, regenerate it from the repository root

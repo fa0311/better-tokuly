@@ -4,6 +4,7 @@ export {
   type AudienceName,
   audienceName,
   audiencesOf,
+  BLOOD_TYPES,
   type CardDraft,
   cardAudienceRef,
   cardAudienceValue,
@@ -14,7 +15,9 @@ export {
   type ExtrasField,
   hasProfileBook,
   newCardDraft,
+  PROFILE_STYLES,
   profileLinkUrl,
+  TAG_CATEGORIES,
 } from "./extras";
 export { profileKeys } from "./keys";
 export { personQuery, profileQuery, relationshipOf } from "./queries";

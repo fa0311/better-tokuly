@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { useRouterState } from "@tanstack/react-router";
 import {
   currentSubPage,
   parentLabel,
@@ -7,6 +7,7 @@ import {
   subPagesOf,
 } from "@tokuly/core/navigation";
 import { useRef } from "react";
+import { CurrentLink } from "#/components/ui/current-link";
 import { useOpenInRail, useRailEdges } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { namespacesOf } from "#/lib/i18n";
@@ -74,10 +75,10 @@ export function SectionSwitcher({
         {pages.map((page) => {
           const active = page.id === current?.id;
           return (
-            <Link
+            <CurrentLink
               key={page.id}
               to={page.path}
-              aria-current={active ? "page" : undefined}
+              current={active}
               className={cn(
                 "relative flex h-11 shrink-0 items-center px-2.5 text-sm font-bold whitespace-nowrap transition-colors outline-none",
                 "rounded-xl focus-visible:ring-[3px] focus-visible:ring-brand/40 focus-visible:ring-inset",
@@ -92,7 +93,7 @@ export function SectionSwitcher({
               )}
             >
               {t(page.label)}
-            </Link>
+            </CurrentLink>
           );
         })}
       </div>

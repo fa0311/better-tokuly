@@ -1,6 +1,7 @@
 import type { IconName, Tint } from "@tokuly/core/navigation";
+import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import { View } from "react-native";
-import { NAV_ICONS, TINT_CLASS } from "#/features/navigation/nav-icon";
+import { NAV_ICONS } from "#/features/navigation/nav-icon";
 
 /** The icon of a group or a page of the settings, on its tint, as on the web. */
 export function SettingIcon({ icon, tint }: { icon: IconName; tint: Tint }) {

@@ -64,7 +64,8 @@ vi.mock("./highlights", () => ({
   HighlightPicker: () => null,
   useDeleteHighlight: () => vi.fn(),
 }));
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
 }));
 vi.mock("#/lib/toast-room", () => ({ useStandsOnBottom: () => null }));
@@ -172,4 +173,45 @@ it("plays a moment: a locked one says how to unlock it and does not count, an op
   expect(page.textContent).toContain("放課後");
   expect(page.querySelector("a")?.getAttribute("href")).toBe("/moments/$momentId");
   expect(momentViewed).toHaveBeenCalledWith({ momentId: "m" });
+});
+
+it("does not count the time the page stood still as time a photo was watched", async () => {
+  // Motion is on: a photo or a card runs on the clock.
+  vi.mocked(window.matchMedia).mockReturnValue({ matches: false } as never);
+  const frames: FrameRequestCallback[] = [];
+  const onFrame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((frame) => {
+    frames.push(frame);
+    return frames.length;
+  });
+  let now = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const after = (milliseconds: number) =>
+    act(async () => {
+      now += milliseconds;
+      for (const frame of frames.splice(0)) frame(now);
+    });
+  const reel = {
+    user: create(common.UserSummarySchema, { id: "friend" }),
+    posts: storyPosts([
+      create(notes.StorySchema, {
+        id: "c",
+        items: [{ content: { case: "thingUrl", value: "https://tokuly.test/notes/1" } }],
+      }),
+    ]),
+  };
+  openStoryViewer([reel]);
+  await act(async () =>
+    createRoot(document.createElement("div")).render(
+      <QueryClientProvider client={new QueryClient()}>
+        <StoryViewer reels={[reel]} startReel={0} />
+      </QueryClientProvider>,
+    ),
+  );
+  await after(16);
+  await after(20_000);
+  expect(useStoryViewer.getState().reels).not.toBeNull();
+  for (let watched = 0; watched < 5000; watched += 50) await after(50);
+  expect(useStoryViewer.getState().reels).toBeNull();
+  onFrame.mockRestore();
+  clock.mockRestore();
 });

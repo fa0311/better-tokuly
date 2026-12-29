@@ -84,6 +84,9 @@ jobs:
       # What one client can do on the server the other can, or the list says why not.
       - run: node --test tools/ci/client-calls-test.mjs
       - run: tools/ci/client-calls.mjs
+      # What both clients need is written once, in packages/core, or the list says why not.
+      - run: node --test tools/ci/client-copies-test.mjs
+      - run: tools/ci/client-copies.mjs
 
   # The strings of both languages have the same keys, and somebody reads each: the last reader may go in
   # a change of any client, so this runs whatever was touched.

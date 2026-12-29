@@ -3,6 +3,7 @@ import { type ask, errorReason, wallet } from "@tokuly/api";
 import {
   askKeys,
   flameQueries,
+  flameWeek,
   hintOnOffer,
   hintShortfall,
   knownFlame,
@@ -11,6 +12,7 @@ import {
 } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { unreadBecause } from "@tokuly/core/query";
+import { rankingDates } from "@tokuly/core/ranking";
 import { formatCoins, walletQueries } from "@tokuly/core/wallet";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
@@ -22,9 +24,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
-import { UserFace, UserName } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
+import { RankingList } from "#/components/ranking";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { Nothing } from "#/features/create/nothing";
@@ -53,6 +55,7 @@ export function FlamesScreen() {
   const summaryRead = useQuery(flameQueries.summary(complimentClient));
   const summary = summaryRead.data;
   const top = useQuery(flameQueries.top(complimentClient));
+  const week = top.data && flameWeek(top.data);
   const list = flames.data?.pages.flatMap((page) => page.flames) ?? [];
 
   const unseen = summary?.unseen ?? 0;
@@ -131,40 +134,27 @@ export function FlamesScreen() {
         <View className="gap-2">
           <Text className="px-1 text-lg font-black text-ink">{t("flames.ranking")}</Text>
           <Text className="px-1 text-xs text-ink-soft">{t("flames.rankingLead")}</Text>
-          {notRead(top) ? (
-            <NotRead query={top} compact />
-          ) : top.data.entries.length === 0 ? (
-            <Text className="rounded-card bg-surface px-4 py-6 text-center text-sm font-bold text-ink-soft">
-              {`🏆 ${t("flames.rankingEmpty")}`}
-            </Text>
-          ) : (
-            <View testID="flame-ranking" className="gap-1 rounded-card bg-surface p-2">
-              {top.data.entries.map((entry) => {
-                const isMe = entry.user?.id === me?.user?.id;
-                return (
-                  <View
-                    key={entry.user?.id}
-                    className={`flex-row items-center gap-3 rounded-2xl px-3 py-2 ${isMe ? "bg-brand-soft" : ""}`}
-                  >
-                    <Text className="w-7 text-center font-black text-ink">
-                      {entry.rank <= 3 ? ["🥇", "🥈", "🥉"][entry.rank - 1] : String(entry.rank)}
-                    </Text>
-                    <UserFace user={entry.user} size="sm" />
-                    <View className="min-w-0 flex-1">
-                      {isMe ? (
-                        <Text numberOfLines={1} className="font-bold text-ink">
-                          {t("flames.you")}
-                        </Text>
-                      ) : (
-                        <UserName user={entry.user} className="font-bold text-ink" />
-                      )}
-                    </View>
-                    <Text className="font-black text-ink">{`🔥${entry.count}`}</Text>
-                  </View>
-                );
-              })}
-            </View>
-          )}
+          <RankingList
+            label={t("flames.ranking")}
+            read={top}
+            namespace="ask"
+            entries={top.data?.entries.map(({ user, rank, count }) => ({
+              user,
+              rank,
+              me: user?.id === me?.user?.id,
+              value: `🔥${count}`,
+            }))}
+            dates={
+              week && {
+                text: t("common:ranking.dates", rankingDates(week.from, week.to, i18n.language)),
+              }
+            }
+            empty={
+              <Text className="px-4 py-6 text-center text-sm font-bold text-ink-soft">
+                {`🏆 ${t("flames.rankingEmpty")}`}
+              </Text>
+            }
+          />
         </View>
 
         <View className="gap-3">

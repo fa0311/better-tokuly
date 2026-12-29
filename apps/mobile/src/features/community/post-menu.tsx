@@ -30,7 +30,7 @@ import { MoreHorizontal } from "lucide-react-native";
 import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { refuseFields, useAppForm } from "#/components/form";
+import { refuseFields, submitForm, useAppForm } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import {
   copyLine,
@@ -497,6 +497,7 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
             <MessageComposer
               look="box"
               rows={3}
+              autoFocus
               field={body}
               label={t("reply.editLabel")}
               sendLabel={t("save")}
@@ -505,7 +506,7 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
               suggestions={people}
               canSend={sendable}
               sending={save.isPending}
-              onSend={() => void form.handleSubmit()}
+              onSend={() => void submitForm(form)}
             />
             <field.Errors namespace={NS} />
           </View>

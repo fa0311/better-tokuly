@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { type common, identity, maxItems } from "@tokuly/api";
-import { audiencesOf } from "@tokuly/core/profile";
+import { audiencesOf, TAG_CATEGORIES } from "@tokuly/core/profile";
 import { TAG_NAME_MAX, tagNameRule } from "@tokuly/core/profile/rules";
 import { X } from "lucide-react-native";
 import { useState } from "react";
@@ -15,18 +15,7 @@ import { useTheme } from "#/lib/theme";
 import { AudienceRow, NS, type PartProps, SaveBar, usePart } from "./shared";
 
 const MAX_TAGS = maxItems(identity.ProfileTagListSchema, "items") ?? Infinity;
-const CATEGORIES = [
-  "MUSIC",
-  "GAMES",
-  "FOOD",
-  "ANIME_MANGA",
-  "SPORTS",
-  "MOVIES_TV",
-  "BOOKS",
-  "FASHION",
-  "OTHER",
-] as const;
-type Category = (typeof CATEGORIES)[number];
+type Category = (typeof TAG_CATEGORIES)[number];
 
 const valuesOf = (extras: identity.ProfileExtras) => ({
   audience: audiencesOf(extras).tags,
@@ -107,7 +96,7 @@ export function TagsPart({ extras }: PartProps) {
           testID="book-tag-category"
           label={t("tags.category")}
           value={category}
-          options={CATEGORIES.map((value) => ({ value, label: t(`category.${value}`) }))}
+          options={TAG_CATEGORIES.map((value) => ({ value, label: t(`category.${value}`) }))}
           onChange={setCategory}
         />
         <View className="gap-3 border-b border-line p-4">

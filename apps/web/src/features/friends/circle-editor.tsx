@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
+import { CIRCLE_COLORS, circleBg } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import {
   CIRCLE_FIELD_OF_REASON,
@@ -16,7 +17,7 @@ import { EmojiPicker } from "#/features/emoji";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { CIRCLE_COLORS, circleClient, circleKeys, isCloseFriends } from "./follow-data";
+import { circleClient, circleKeys, isCloseFriends } from "./follow-data";
 
 /**
  * Making a circle, or changing one: a name, one emoji and a colour.
@@ -85,7 +86,7 @@ export function CircleEditor({
                     aria-label={t("editor.emoji")}
                     className={cn(
                       "pressable sticker grid size-12 place-items-center rounded-2xl text-2xl",
-                      CIRCLE_COLORS.find((entry) => entry.color === color)?.bg,
+                      circleBg(color),
                     )}
                   >
                     {emoji || <SmilePlus className="size-6 text-[#17122b]" />}
@@ -130,7 +131,7 @@ export function CircleEditor({
                 onClick={() => form.setFieldValue("color", entry.color)}
                 className={cn(
                   "pressable sticker-sm grid size-10 place-items-center rounded-full text-[#17122b]",
-                  entry.bg,
+                  circleBg(entry.color),
                   color === entry.color && "ring-4 ring-ink/30",
                 )}
               >

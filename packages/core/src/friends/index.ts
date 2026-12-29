@@ -6,7 +6,7 @@
  * and who a people picker offers.
  */
 
-export { circleChoice, customCirclesQuery } from "./circles";
+export { CIRCLE_COLORS, circleBg, circleChoice, customCirclesQuery } from "./circles";
 export {
   CONTACT_CALLS,
   CONTACTS_PER_CALL,

@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Nothing } from "./nothing";
 import { useCreate } from "./store";
 
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<object>()),
+
   Link: ({ to, search, children }: { to: string; search?: object; children: React.ReactNode }) => (
     <a href={`${to}${search ? `?${new URLSearchParams(search as never)}` : ""}`}>{children}</a>
   ),

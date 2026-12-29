@@ -161,6 +161,9 @@
  * feature that hears it; the budget stays.
  * Main had grown to 1157.0 kB on the heaviest route (`/me`), its whole budget; the voice session that
  * holds the camera, the shared screen and the calls (#3168) adds 0.6 kB. The budget is 1162 kB.
+ * The tables both apps draw from are in `packages/core` (#3205). The root holds the modules it held
+ * before (the same list in both builds' source maps); the bundler puts its frame, header and scrolling in
+ * files of their own now, which pack less well: 291.3 kB (288.5 before). Its budget is 295 kB.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
