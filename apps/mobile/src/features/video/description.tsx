@@ -5,7 +5,7 @@ import {
   chapterAt,
   descriptionParts,
   formatClock,
-  formatCount,
+  writtenViews,
 } from "@tokuly/core/video";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -99,7 +99,7 @@ export function Description({
         <Text className="text-sm font-black text-ink">
           {t("card.views", {
             count: Number(summary?.viewCount ?? 0n),
-            formatted: formatCount(i18n.language, summary?.viewCount ?? 0n),
+            formatted: writtenViews(i18n.language, summary?.viewCount ?? 0n, "description"),
           })}
           {published ? `  ${formatDate(i18n.language, published, "dateLong")}` : ""}
         </Text>

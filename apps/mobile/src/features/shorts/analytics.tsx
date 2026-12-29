@@ -10,7 +10,7 @@ import {
   shortQueries,
 } from "@tokuly/core/shorts";
 import { reportDay, type SpanOfAYear } from "@tokuly/core/span";
-import { formatWatchTime } from "@tokuly/core/video";
+import { formatWatchTime, writtenViews } from "@tokuly/core/video";
 import { numbersHref } from "@tokuly/core/video/numbers";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -183,7 +183,7 @@ function ReportView({
                   <Text numberOfLines={1} className="text-xs text-ink-soft">
                     {t("video:card.views", {
                       count: Number(views),
-                      formatted: formatNumber(i18n.language, Number(views)),
+                      formatted: writtenViews(i18n.language, views, "analytics"),
                     })}
                   </Text>
                 </View>

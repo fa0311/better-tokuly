@@ -3,7 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { video } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { beingChecked } from "@tokuly/core/media";
-import { FILTER_STATUS, type StudioFilter as Filter } from "@tokuly/core/video";
+import { FILTER_STATUS, type StudioFilter as Filter, writtenViews } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
   BarChart3,
@@ -147,7 +147,7 @@ function Shortcut({
 
 /** Every video of a channel, whatever its state, newest first. */
 function VideoList({ channelId }: { channelId: string }) {
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [filter, setFilter] = useState<Filter>("all");
@@ -334,7 +334,7 @@ function VideoList({ channelId }: { channelId: string }) {
                     <span>
                       {t("card.views", {
                         count: Number(summary.viewCount),
-                        formatted: formatCount(summary.viewCount),
+                        formatted: writtenViews(i18n.language, summary.viewCount, "line"),
                       })}
                     </span>
                     <span>

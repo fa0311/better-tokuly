@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { common, toMillis, video } from "@tokuly/api";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { formatDate } from "@tokuly/core/format";
-import { imageUrl } from "@tokuly/core/video";
+import { imageUrl, writtenViews } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import type { TFunction } from "i18next";
 import { Clock3, ListPlus, MoreVertical, Radio } from "lucide-react";
@@ -21,7 +21,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useOwnPicture } from "#/lib/withheld";
 import { playlistClient, useMyChannels, videoKeys } from "./api";
-import { formatAge, formatClock, formatCount } from "./format";
+import { formatAge, formatClock } from "./format";
 import { announceTrafficSource } from "./playback-session";
 import { openSaveDialog } from "./save-target";
 
@@ -149,7 +149,7 @@ export function videoMeta(summary: video.VideoSummary, t: TFunction<"video">): s
   if (summary.status === VideoStatus.DRAFT) return t("card.draft");
   const views = t("card.views", {
     count: Number(summary.viewCount),
-    formatted: formatCount(summary.viewCount),
+    formatted: writtenViews(i18n.language, summary.viewCount, "line"),
   });
   return summary.publishedAt ? `${views}・${formatAge(toMillis(summary.publishedAt))}` : views;
 }

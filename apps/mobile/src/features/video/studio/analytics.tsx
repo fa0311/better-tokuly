@@ -8,6 +8,7 @@ import {
   formatWatchTime,
   trafficSourceKey,
   videoKeys,
+  writtenViews,
 } from "@tokuly/core/video";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
@@ -205,10 +206,7 @@ export function ChannelAnalytics({ channelId, span }: { channelId: string; span:
                       {summary.title}
                     </Text>
                     <Text numberOfLines={1} className="text-xs text-ink-soft">
-                      {`${t("card.views", {
-                        count: Number(views),
-                        formatted: formatNumber(i18n.language, Number(views)),
-                      })}・${formatWatchTime(i18n, watchTimeSeconds)}`}
+                      {`${t("card.views", { count: Number(views), formatted: writtenViews(i18n.language, views, "analytics") })}・${formatWatchTime(i18n, watchTimeSeconds)}`}
                     </Text>
                   </View>
                 </Pressable>
@@ -309,7 +307,7 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
       };
     });
   const count = (value: number) =>
-    t("card.views", { count: value, formatted: formatNumber(i18n.language, value) });
+    t("card.views", { count: value, formatted: writtenViews(i18n.language, value, "analytics") });
   const parts = [
     {
       key: "hours",

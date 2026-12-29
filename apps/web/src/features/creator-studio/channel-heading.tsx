@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { video } from "@tokuly/api";
+import { writtenViews } from "@tokuly/core/video";
 import { Eye, Pencil, Star } from "lucide-react";
 import { UserFace, UserLink, UserName, useHandleOf, useHeldChannel } from "#/components/identity";
 import { formatCount } from "#/features/video";
@@ -14,7 +15,7 @@ export function ChannelHeading({
   compact?: boolean;
 }) {
   const handleOf = useHandleOf();
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
   const summary = useHeldChannel(channel.summary);
   if (!summary) return null;
   return (
@@ -48,7 +49,7 @@ export function ChannelHeading({
           <span>
             {t("card.views", {
               count: Number(channel.viewCount),
-              formatted: formatCount(channel.viewCount),
+              formatted: writtenViews(i18n.language, channel.viewCount, "line"),
             })}
           </span>
         </p>

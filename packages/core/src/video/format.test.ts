@@ -7,7 +7,17 @@ import {
   parseClock,
   parseTimeParam,
   videoIdFromInput,
+  writtenViews,
 } from "./format";
+
+describe("writtenViews", () => {
+  it("counts every view in the description and in analytics, and is short in a line", () => {
+    expect(writtenViews("en", 1_234_567n, "description")).toBe("1,234,567");
+    expect(writtenViews("ja", 1_234_567n, "analytics")).toBe("1,234,567");
+    expect(writtenViews("en", 1_234_567n, "line")).toBe("1.2M");
+    expect(writtenViews("ja", 1_234_567n, "line")).toBe("123.5万");
+  });
+});
 
 describe("video formatting", () => {
   it("writes positions as clocks", () => {

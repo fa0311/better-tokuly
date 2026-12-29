@@ -49,6 +49,7 @@ export {
   parseClock,
   parseTimeParam,
   videoIdFromInput,
+  writtenViews,
 } from "./format";
 export { HISTORY_PAUSED } from "./history";
 export { VIDEO_REREAD_KEYS, videoKeys } from "./keys";

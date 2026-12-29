@@ -1,6 +1,6 @@
 import { toMillis, video } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
-import { formatAge, formatClock, formatCount } from "@tokuly/core/video";
+import { formatAge, formatClock, writtenViews } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -56,7 +56,7 @@ export function videoMeta(summary: video.VideoSummary, nameOf?: NameOf): string 
   parts.push(
     i18n.t("video:card.views", {
       count: Number(summary.viewCount),
-      formatted: formatCount(i18n.language, summary.viewCount),
+      formatted: writtenViews(i18n.language, summary.viewCount, "line"),
     }),
   );
   if (summary.publishedAt) parts.push(formatAge(i18n, toMillis(summary.publishedAt)));

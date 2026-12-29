@@ -78,7 +78,7 @@ export function SpendingLimitBanner({ className }: { className?: string }) {
         </span>
       }
       title={t(line.key, line.values)}
-      twoLines
+      whole
       below={<span className="text-xs font-bold text-brand-strong">{t("limit.change")}</span>}
     />
   );

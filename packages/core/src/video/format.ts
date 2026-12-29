@@ -1,5 +1,5 @@
 import type { i18n as I18n } from "i18next";
-import { compactNumber, durationClock, relativeTime } from "../format";
+import { compactNumber, durationClock, formatNumber, relativeTime } from "../format";
 
 /** A position or length as a clock: `0:07`, `12:34`, `1:02:03`. */
 export function formatClock(seconds: number): string {
@@ -41,6 +41,18 @@ export function parseTimeParam(value: string | undefined): number | null {
 /** A count for cards: `1,234` stays exact, bigger numbers go compact (`1.2万` / `12K`). */
 export function formatCount(language: string, value: number | bigint): string {
   return compactNumber(language, value);
+}
+
+/** Where the times a video was watched are written in full: its own description, and what its creator studies. */
+const EVERY_VIEW = { description: true, analytics: true, line: false };
+
+/** The times a video was watched, for `card.views`: "1,234,567" where every view counts, "1.2M" in a line of facts. */
+export function writtenViews(
+  language: string,
+  views: number | bigint,
+  where: keyof typeof EVERY_VIEW,
+): string {
+  return (EVERY_VIEW[where] ? formatNumber : formatCount)(language, views);
 }
 
 /** How long ago something was published, coarsely: `3時間前`, `2週間前`, `1年前`. */
