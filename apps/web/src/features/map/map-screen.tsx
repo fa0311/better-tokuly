@@ -353,8 +353,8 @@ function Camera({ centerOnFirstFix }: { centerOnFirstFix: boolean }) {
     const under = Math.min(bottom, room);
     const padding = { top: Math.min(top, room - under), bottom: under, left, right: 0 };
     const own = useLocations.getState().own;
-    const covered = padding.top + padding.bottom + padding.left;
-    const target = takeAim(covered > coveredBefore.current);
+    const covered = padding.bottom + padding.left;
+    const target = takeAim(covered - coveredBefore.current);
     coveredBefore.current = covered;
     if (target && "points" in target) {
       steering.current = false;

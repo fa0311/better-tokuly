@@ -22,8 +22,8 @@ export function useGroupActions(conversation: chat.Conversation): {
   tiles: Offers;
   /** For the header's menu: a call has buttons of its own in the bar. */
   menu: Slot[];
-  /** One may be started here now. */
-  canCall: boolean;
+  /** Calling here, dimmed while it cannot be done yet; none where there are no calls. */
+  call: Slot | undefined;
   runs: ActionRuns;
   sheet: ReactNode;
 } {
@@ -53,7 +53,7 @@ export function useGroupActions(conversation: chat.Conversation): {
   const header = offersOn("chatHeader");
   return {
     tiles: offersOn("page"),
-    canCall: header.front.some(({ id, dimmed }) => id === "call" && !dimmed),
+    call: header.front.find(({ id }) => id === "call"),
     menu: [...header.front, ...header.more].filter(({ id }) => id !== "call"),
     runs: {
       call: [

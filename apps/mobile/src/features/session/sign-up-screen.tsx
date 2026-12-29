@@ -6,8 +6,10 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm } from "#/components/form";
+import { Notice } from "#/components/notice";
 import { Page } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { startFirstRun } from "#/features/settings/first-run";
@@ -94,15 +96,11 @@ export function SignUpScreen({
 
   return (
     <Page testID="sign-up-screen">
-      <Text className="text-2xl font-black text-ink">{t("signUp.title")}</Text>
+      <Heading level={1}>{t("signUp.title")}</Heading>
       {registration === identity.Registration.CLOSED && (
-        <Text
-          testID="sign-up-closed"
-          accessibilityRole="alert"
-          className="rounded-control bg-brand-soft px-4 py-3 text-sm font-bold text-ink"
-        >
+        <Notice tone="good" alert testID="sign-up-closed">
           {t("signUp.closed")}
-        </Text>
+        </Notice>
       )}
       <form.AppForm>
         {invited && (

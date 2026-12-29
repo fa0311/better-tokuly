@@ -272,6 +272,7 @@ function TokenRow({
   const invalid = typed !== null && typedColor(typed) === undefined;
 
   return (
+    // Drawn by hand: a colour with the two fields that set it.
     <li className="flex items-center gap-3 rounded-2xl px-2 py-2" data-token={name}>
       <input
         type="color"

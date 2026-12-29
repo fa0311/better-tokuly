@@ -17,6 +17,15 @@ export function isModerator(role: spaces.SpaceRole): boolean {
   return role >= Role.COHOST;
 }
 
+/** What somebody is in a room, as the clients name it. */
+export type StageRole = "host" | "cohost" | "speaker" | "listener";
+
+export function stageRole(role: spaces.SpaceRole): StageRole {
+  if (role === Role.HOST) return "host";
+  if (role === Role.COHOST) return "cohost";
+  return role === Role.SPEAKER ? "speaker" : "listener";
+}
+
 /** Tags as people type them ("#部活, ゲーム  雑談") → what the API takes. */
 export function parseTags(input: string): string[] {
   const tags = input

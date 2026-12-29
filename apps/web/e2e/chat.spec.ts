@@ -1644,15 +1644,27 @@ test("the call buttons keep their place, and say why, while nobody knows whether
   await page.route(capabilities, (route) => route.abort());
   await signInAs(page, me);
   const places: unknown[] = [];
+  // The video call is the first entry of the talk's menu from the start: it dims, it does not come later.
+  const videoFirst = async (reason: RegExp | null) => {
+    await page.getByRole("button", { name: "トークのメニュー" }).click();
+    const first = page.getByRole("menuitem").first();
+    await expect(first).toContainText("ビデオ通話");
+    if (reason) await expect(first).toHaveAttribute("aria-description", reason);
+    else await expect(first).not.toHaveAttribute("aria-description");
+    await page.keyboard.press("Escape");
+  };
   for (const [id, call] of [
     [direct, page.getByTestId("action-call")],
     [group.id, page.getByRole("button", { name: "音声通話", exact: true })],
   ] as const) {
     await page.goto(`/chat/${id}`);
     await expect(call).toHaveAttribute("aria-disabled", "true");
+    // It keeps its room unseen until the friends are read, and a forced press would not wait for that.
+    await expect(call).toBeVisible();
     await call.click({ force: true });
     await expect(page.getByText("通話できるかまだ確認できてないよ").first()).toBeVisible();
     places.push(await call.boundingBox());
+    await videoFirst(/^通話できるかまだ確認できてないよ/);
   }
   await page.unroute(capabilities);
   for (const [id, call] of [
@@ -1663,6 +1675,7 @@ test("the call buttons keep their place, and say why, while nobody knows whether
     await expect(call).toBeVisible();
     await expect(call).not.toHaveAttribute("aria-disabled");
     expect(await call.boundingBox()).toEqual(places.shift());
+    await videoFirst(null);
   }
 });
 
@@ -1811,9 +1824,19 @@ test("an answered call connects both sides and ends for both when one hangs up",
   await page.getByRole("button", { name: "マイクをオフ" }).click();
   await expect(page.getByRole("button", { name: "マイクをオン" })).toBeVisible();
   await page.getByRole("button", { name: "小さくする" }).click();
-  await expect(page.getByTestId("call-pill")).toBeVisible();
-  await expect(page.getByTestId("mini-player")).toHaveCount(0);
-  await page.getByRole("button", { name: "通話画面にもどる" }).click();
+
+  // Small, it is the one player of every voice room: the microphone is on it too, and the call's
+  // screen shows what was chosen there.
+  const small = page.getByTestId("small-player");
+  await expect(small).toHaveCount(1);
+  await expect(small).toHaveAttribute("data-kind", "call");
+  await small.getByRole("button", { name: "マイクをオン" }).click();
+  await expect(small.getByRole("button", { name: "マイクをオフ" })).toBeVisible();
+  await small.getByRole("button", { name: "マイクをオフ" }).click();
+  await expect(small.getByRole("button", { name: "マイクをオン" })).toBeVisible();
+  await small.getByRole("button", { name: "通話画面にもどる" }).click();
+  await expect(small).toHaveCount(0);
+  await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "false");
 
   await page.getByRole("button", { name: "通話を終了" }).click();
   await expect(page.getByTestId("call-screen")).toHaveCount(0);

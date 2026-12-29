@@ -86,6 +86,8 @@ import { ViewersDialog } from "./viewers";
 
 /** How long a photo or a card stays before the next one. */
 const PHOTO_MS = 5000;
+/** A longer gap between two frames was a page that stood still: nobody was watching through it. */
+const LONGEST_FRAME_MS = 100;
 
 const SUBJECTS = {
   story: common.SubjectType.STORY,
@@ -300,7 +302,7 @@ export function StoryViewer({
         // With motion off nothing moves on by itself: a tap does.
         progress = 1;
       } else {
-        if (!live.current.paused) elapsed += delta;
+        if (!live.current.paused) elapsed += Math.min(delta, LONGEST_FRAME_MS);
         progress = elapsed / PHOTO_MS;
         if (progress >= 1) {
           live.current.next();

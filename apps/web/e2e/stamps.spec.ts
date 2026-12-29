@@ -13,7 +13,16 @@ import {
   unique,
   withdraw,
 } from "./stamp-packs";
-import { type Account, adminAccount, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  adminAccount,
+  createAccount,
+  expect,
+  rpc,
+  saved,
+  signInAs,
+  test,
+} from "./support";
 
 // These tests upload pictures and wait for the server to process them, several times each.
 test.describe.configure({ timeout: 90_000 });
@@ -318,7 +327,9 @@ test.describe("store", () => {
     await open(page, `/stamps/${pack.shortId}`);
     await page.getByRole("button", { name: `${pack.name}2` }).click();
     const preview = page.getByRole("dialog", { name: `${pack.name}2` });
-    await preview.getByRole("button", { name: "お気に入りに追加" }).click();
+    await saved(page, "FavoriteStamp", () =>
+      preview.getByRole("button", { name: "お気に入りに追加" }).click(),
+    );
     await expect(preview.getByRole("button", { name: "お気に入りからはずす" })).toBeVisible();
     await page.keyboard.press("Escape");
     // The tile wears the heart.

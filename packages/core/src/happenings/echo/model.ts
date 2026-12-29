@@ -6,7 +6,7 @@ import { distanceMeters } from "../../format";
 import { formatDay, parseDay, shiftDay } from "../../format/days";
 import { zonedDate } from "../../format/zoned";
 import { dayRange } from "../../history/dates";
-import type { Area, Listing } from "../listing";
+import { type Area, groundOf, type Listing, wrapped } from "../listing";
 import { type Happening, type Point, STAYS_MS } from "../model";
 import { listedHappenings } from "../sources";
 import type { Ago } from "./place";
@@ -51,15 +51,13 @@ export function echoArea(cell: string): Area {
   const [south, north] = [Math.min(...lats) - up, Math.max(...lats) + up];
   const across =
     up / Math.max(0.01, Math.cos((Math.max(Math.abs(south), Math.abs(north)) * Math.PI) / 180));
-  return {
-    south: Math.max(-90, south),
-    west: wrapped(Math.min(...lngs) - across),
-    north: Math.min(90, north),
-    east: wrapped(Math.max(...lngs) + across),
-  };
+  return groundOf({
+    south,
+    west: Math.min(...lngs) - across,
+    north,
+    east: Math.max(...lngs) + across,
+  });
 }
-
-const wrapped = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
 
 /** One piece of the past to ask for; `name` is the same all day. */
 export interface EchoSpan {

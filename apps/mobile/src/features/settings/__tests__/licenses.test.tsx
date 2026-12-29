@@ -1,3 +1,5 @@
+// The list's own stand-in for a screen: without one it draws all of its nine hundred rows.
+import "@shopify/flash-list/jestSetup";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import notices from "#/generated/licenses.json";

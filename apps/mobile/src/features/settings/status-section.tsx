@@ -16,6 +16,7 @@ import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { reasonOf, showRefusal, useAppForm } from "#/components/form";
@@ -121,7 +122,7 @@ function StatusSheet({
     <Sheet visible onClose={onClose} dismissible={!busy} testID="status-sheet">
       <form.AppForm>
         <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
-          <Text className="text-lg font-black text-ink">{t("profile.status.dialogTitle")}</Text>
+          <Heading>{t("profile.status.dialogTitle")}</Heading>
           <FieldRow className="flex-row gap-2">
             <form.AppField name="emoji">
               {(field) => (

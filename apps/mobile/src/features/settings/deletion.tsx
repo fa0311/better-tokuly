@@ -7,6 +7,7 @@ import { CalendarClock } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { Section } from "#/components/page";
@@ -134,10 +135,7 @@ function DeletionSheet({ me, onClose }: { me: identity.Me; onClose(): void }) {
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="deletion-sheet">
       <FormScrollView contentContainerClassName="gap-4 px-4 pt-2 pb-6">
         <View className="gap-1">
-          <Text accessibilityRole="header" className="text-lg font-black text-ink">
-            {t("data.deletion.dialogTitle")}
-          </Text>
-          <Text className="text-sm text-ink-soft">{t("data.deletion.dialogLead")}</Text>
+          <Heading lead={t("data.deletion.dialogLead")}>{t("data.deletion.dialogTitle")}</Heading>
         </View>
         <View className="gap-1 rounded-2xl bg-surface-2 p-4">
           {(["grace", "everything", "handle", "elsewhere"] as const).map((point) => (

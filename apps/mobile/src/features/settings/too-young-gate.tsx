@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { Page } from "#/components/page";
@@ -53,7 +54,9 @@ function TooYoung({ me }: { me: identity.Me }) {
     return (
       <SafeAreaView edges={["top"]} className="flex-1 bg-bg">
         <Page testID="too-young-birthdate">
-          <Text className="pt-4 text-2xl font-black text-ink">{t("birthdate.change.title")}</Text>
+          <View className="pt-4">
+            <Heading level={1}>{t("birthdate.change.title")}</Heading>
+          </View>
           <BirthdateChange />
           <Button
             testID="too-young-back"
@@ -74,12 +77,9 @@ function TooYoung({ me }: { me: identity.Me }) {
         <Text className="pt-4 text-center text-6xl" accessibilityElementsHidden>
           🎂
         </Text>
-        <Text className="text-2xl font-black text-ink">
+        <Heading level={1} lead={t("tooYoung.lead", { age: me.minAge })}>
           {t("tooYoung.title", { age: me.minAge })}
-        </Text>
-        <Text className="text-sm leading-relaxed text-ink-soft">
-          {t("tooYoung.lead", { age: me.minAge })}
-        </Text>
+        </Heading>
         <Button
           testID="too-young-correct"
           variant="secondary"
@@ -140,7 +140,7 @@ function Deletion({ me }: { me: identity.Me }) {
   }
   return (
     <View className="gap-3 rounded-3xl bg-surface-2 p-4">
-      <Text className="text-lg font-black text-ink">{t("data.deletion.dialogTitle")}</Text>
+      <Heading>{t("data.deletion.dialogTitle")}</Heading>
       {(["grace", "everything", "handle", "elsewhere"] as const).map((point) => (
         <Text key={point} className="text-sm leading-relaxed text-ink">
           ・{t(`data.deletion.points.${point}`)}

@@ -54,7 +54,7 @@ env:
     timeout: 15000
 - tapOn: { id: "space-join" }
 - extendedWaitUntil:
-    visible: { id: "space-leave" }
+    visible: { id: "voice-leave" }
     timeout: 20000
 - assertNotVisible: { id: "confirm" }
 - assertNotVisible: { id: "com.android.permissioncontroller:id/permission_deny_button" }
@@ -70,14 +70,14 @@ env:
 # Away from the room the sound goes on; the bar on the list leads back. Then out.
 - runFlow: ../subflows/back.yaml
 - extendedWaitUntil:
-    visible: { id: "spaces-inside-bar" }
+    visible: { id: "voice-small-open" }
     timeout: 10000
-- tapOn: { id: "spaces-inside-bar" }
-- tapOn: { id: "space-leave" }
+- tapOn: { id: "voice-small-open" }
+- tapOn: { id: "voice-leave" }
 - extendedWaitUntil:
     visible: { id: "spaces-browse" }
     timeout: 10000
-- assertNotVisible: { id: "spaces-inside-bar" }
+- assertNotVisible: { id: "voice-small-open" }
 
 # たまり場: the friend's invitation, accepted; inside, everyone talks.
 - tapOn: { id: "spaces-tab-hangouts" }
@@ -88,15 +88,21 @@ env:
 - extendedWaitUntil:
     visible: { id: "hangout-card" }
     timeout: 10000
-- tapOn: ${output.hangout}
+# A toast may lie on the list's first row for a moment: pressed again once it is gone.
+- repeat:
+    while:
+      notVisible: { id: "hangout-join" }
+    times: 5
+    commands:
+      - tapOn: { text: "${output.hangout}", optional: true }
 - tapOn: { id: "hangout-join" }
 - extendedWaitUntil:
-    visible: { id: "hangout-leave" }
+    visible: { id: "voice-leave" }
     timeout: 20000
 - assertNotVisible: { id: "confirm" }
 - assertNotVisible: { id: "com.android.permissioncontroller:id/permission_deny_button" }
 - extendedWaitUntil:
-    visible: { id: "hangout-mic", selected: true }
+    visible: { id: "voice-mic", selected: true }
     timeout: 10000
 - takeScreenshot: 25-hangout
 
@@ -104,20 +110,20 @@ env:
 - runFlow: ../subflows/back.yaml
 - runFlow: ../subflows/back.yaml
 - extendedWaitUntil:
-    visible: { id: "spaces-inside-bar-mic", selected: true }
+    visible: { id: "voice-small-mic", selected: true }
     timeout: 10000
 - takeScreenshot: 26-mini-player
-- tapOn: { id: "spaces-inside-bar-mic" }
+- tapOn: { id: "voice-small-mic" }
 - extendedWaitUntil:
-    visible: { id: "spaces-inside-bar-mic", selected: false }
+    visible: { id: "voice-small-mic", selected: false }
     timeout: 10000
-- tapOn: { id: "spaces-inside-bar" }
-- assertVisible: { id: "hangout-mic", selected: false }
-- tapOn: { id: "hangout-mic" }
+- tapOn: { id: "voice-small-open" }
+- assertVisible: { id: "voice-mic", selected: false }
+- tapOn: { id: "voice-mic" }
 - extendedWaitUntil:
-    visible: { id: "hangout-mic", selected: true }
+    visible: { id: "voice-mic", selected: true }
     timeout: 10000
-- tapOn: { id: "hangout-leave" }
+- tapOn: { id: "voice-leave" }
 - extendedWaitUntil:
     visible: { id: "hangout-join" }
     timeout: 10000

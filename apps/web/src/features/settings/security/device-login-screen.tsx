@@ -3,11 +3,13 @@ import { common, errorReason, identity, toMillis } from "@tokuly/api";
 import { deviceCodeRule } from "@tokuly/core/session/rules";
 import { Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
 import { useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FormError, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
@@ -55,8 +57,9 @@ function CodeForm({ onSubmit }: { onSubmit(code: string): void }) {
   return (
     <Card>
       <div className="text-5xl">📲</div>
-      <h2 className="mt-3 text-xl font-black">{t("security.device.enterTitle")}</h2>
-      <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("security.device.enterLead")}</p>
+      <Heading className="mt-3" lead={t("security.device.enterLead")}>
+        {t("security.device.enterTitle")}
+      </Heading>
       <form.AppForm>
         <form.Form className="mt-5 flex flex-col gap-4">
           <form.AppField name="code" validators={{ onChange: deviceCodeRule }}>
@@ -169,22 +172,20 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
 
   return (
     <Card>
-      <h2 className="text-xl font-black">{t("security.device.question")}</h2>
-      <p className="mt-1 text-sm leading-relaxed text-ink-soft">
-        {t("security.device.questionLead")}
-      </p>
+      <Heading lead={t("security.device.questionLead")}>{t("security.device.question")}</Heading>
 
-      <div className="mt-5 flex items-center gap-3 rounded-2xl bg-surface-2 p-4">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
-          <DeviceIcon className="size-6" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-black" data-testid="device-name">
-            {client?.deviceName || t("security.unknownDevice")}
-          </p>
-          {details && <p className="truncate text-sm text-ink-soft">{details}</p>}
-        </div>
-      </div>
+      <Row
+        className="mt-5 bg-surface-2"
+        leading={
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
+            <DeviceIcon className="size-6" />
+          </span>
+        }
+        title={
+          <span data-testid="device-name">{client?.deviceName || t("security.unknownDevice")}</span>
+        }
+        note={details}
+      />
 
       <p className="mt-5 text-center text-sm font-bold text-ink-soft">
         {t("security.device.codeOnDevice")}

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { Notice } from "#/components/ui/notice";
 import { accountClient, authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -56,12 +57,9 @@ export function EmailCard({ me }: { me: identity.Me }) {
         </p>
       )}
       {pendingEmail && pendingEmail !== me.email && (
-        <p
-          role="status"
-          className="mt-3 rounded-2xl bg-brand-soft px-4 py-3 text-sm font-bold leading-relaxed"
-        >
+        <Notice tone="good" role="status" className="mt-3">
           {t("account.email.changePending", { email: ownAccount(pendingEmail) })}
-        </p>
+        </Notice>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
         {!me.emailVerified && (

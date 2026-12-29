@@ -94,6 +94,7 @@ function ConnectedApp({ row, app }: { row: dev.AuthorizedApp; app: dev.PublicApp
       </Text>
       <Disclosure testID="connected-app-scopes" label={t("what", { count: row.scopes.length })}>
         {row.scopes.map((scope) => (
+          // Drawn by hand: what an app may do, with the marks of the permission under it.
           <View
             key={scope.scope}
             className={`gap-1.5 rounded-2xl px-3.5 py-2.5 ${
