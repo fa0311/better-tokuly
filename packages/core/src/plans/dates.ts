@@ -1,5 +1,6 @@
 import { formatterLocale } from "@tokuly/i18n/language";
 import { differenceInCalendarDays } from "date-fns";
+import { formatDate } from "../format/dates";
 import { parseDay, shiftDay } from "../format/days";
 import { zonedClock, zonedMoment, zonedTime } from "../format/zoned";
 
@@ -64,9 +65,5 @@ export function formatDay(day: string, language: string, today: string): string 
 
 /** "18:30" / "6:30 PM": the time of an instant on the zone's clock. */
 export function formatTime(date: Date, language: string, zone: string): string {
-  return new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-    hour: "numeric",
-    minute: "2-digit",
-    timeZone: zone,
-  }).format(date);
+  return formatDate(language, date, "time", zone);
 }

@@ -16,6 +16,7 @@ import {
   PASSWORD,
   rpc,
   signInAs,
+  takenOver,
   test,
 } from "./support";
 
@@ -694,7 +695,9 @@ test("the sign-in screen offers a passkey only when the server has passkeys", as
   // asked: on the way from another page.
   await serveWithoutPasskeys(page);
   await page.goto("/");
-  await page.getByRole("link", { name: "ログイン" }).first().click();
+  const signIn = page.getByRole("link", { name: "ログイン" }).first();
+  await takenOver(signIn);
+  await signIn.click();
   await expect(page.getByRole("button", { name: "ログイン", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "パスキーでログイン" })).toHaveCount(0);
 });

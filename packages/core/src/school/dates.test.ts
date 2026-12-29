@@ -2,7 +2,6 @@ import { school } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
   addDays,
-  clock,
   clockInput,
   daysBetween,
   isYmd,
@@ -45,10 +44,8 @@ describe("calendar dates", () => {
 });
 
 describe("times of day", () => {
-  it("shows minutes after midnight as a clock", () => {
-    expect(clock(530)).toBe("8:50");
+  it("gives minutes after midnight as a time input takes them", () => {
     expect(clockInput(530)).toBe("08:50");
-    expect(clock(0)).toBe("0:00");
   });
 
   it("reads a time input back, and rejects what is not a time", () => {

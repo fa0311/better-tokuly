@@ -2,12 +2,12 @@ import { UTCDate } from "@date-fns/utc";
 import { lightFormat } from "date-fns";
 
 /**
- * Minutes after midnight as a clock: "18:05" (`HH:mm`, a time input's
- * value), or "9:30" (`H:mm`). A wall-clock time with no day and no zone, so
- * it is formatted on a UTC date that no daylight-saving change can move.
+ * Minutes after midnight as a time input's value: "18:05". A wall-clock time with no day and no
+ * zone, so it is formatted on a UTC date that no daylight-saving change can move. What people read is
+ * `formatMinute`.
  */
-export function minuteClock(minute: number, pattern: "HH:mm" | "H:mm" = "HH:mm"): string {
-  return lightFormat(new UTCDate(minute * 60_000), pattern);
+export function minuteClock(minute: number): string {
+  return lightFormat(new UTCDate(minute * 60_000), "HH:mm");
 }
 
 /**

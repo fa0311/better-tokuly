@@ -2,6 +2,7 @@ import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
 import type { common } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { answers } from "../answers";
+import { formatDate } from "../format";
 
 export { READ_AS_OPENED } from "./landing";
 export {
@@ -199,9 +200,4 @@ export function inviteTermsText(i18n: I18n, link: InviteLink): string {
 
 /** A day and time of an invite, as short as it is clear. */
 export const inviteTime = (i18n: I18n, ms: number): string =>
-  new Date(ms).toLocaleString(i18n.language, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  formatDate(i18n.language, ms, "dayTime");

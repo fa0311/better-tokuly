@@ -1,5 +1,5 @@
-import { rangeMark } from "@tokuly/core/format";
-import { clock, friendNow } from "@tokuly/core/school";
+import { formatMinute, rangeMark } from "@tokuly/core/format";
+import { friendNow } from "@tokuly/core/school";
 import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { FlatList, Text, View } from "react-native";
@@ -88,8 +88,8 @@ function FriendTimetables() {
                     <SubjectPill subject={shown.item.subject} />
                     <Text className="text-xs font-bold text-ink-soft">
                       {shown.kind === "current"
-                        ? `${rangeMark(i18n.language)}${clock(shown.item.endMinute)}`
-                        : `${clock(shown.item.startMinute)}${rangeMark(i18n.language)}`}
+                        ? `${rangeMark(i18n.language)}${formatMinute(i18n.language, shown.item.endMinute)}`
+                        : `${formatMinute(i18n.language, shown.item.startMinute)}${rangeMark(i18n.language)}`}
                     </Text>
                   </>
                 )}

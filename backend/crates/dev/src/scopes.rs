@@ -109,7 +109,7 @@ const SCOPES: &[Scope] = &[
         bots: Bots::Yes,
         words: (
             "プロフィール（プロフ帳を含む）・メールアドレス・設定を見る、ユーザーを検索する。ともだちとの距離を含むプロフィール詳細には位置情報の許可も必要だよ",
-            "See your profile (プロフ帳 included), email address and settings; look up and search users. Full profiles, which show how far away a friend is, also take the location permission",
+            "See your profile (profile book included), email address and settings; look up and search users. Full profiles, which show how far away a friend is, also take the location permission",
         ),
     },
     Scope {
@@ -119,7 +119,7 @@ const SCOPES: &[Scope] = &[
         bots: Bots::Yes,
         words: (
             "プロフィール・プロフ帳・ステータス・プライバシー設定を変更する（パスワード・メールアドレス・外部サービス連携・この端末のアカウントは変更できないよ）",
-            "Change your profile, プロフ帳, status and privacy settings (never your password, email address, linked services or the accounts on your device)",
+            "Change your profile, profile book, status and privacy settings (never your password, email address, linked services or the accounts on your device)",
         ),
     },
     Scope {

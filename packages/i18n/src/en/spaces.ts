@@ -7,7 +7,7 @@ export default {
   tabs: { discover: "Discover", hangouts: "Hangouts", mine: "Mine" },
   state: { ended: "Ended", cancelled: "Called off" },
   language: { all: "All", none: "Not set", ja: "日本語", en: "English" },
-  when: { today: "Today {{time}}", tomorrow: "Tomorrow {{time}}" },
+  when: { today: "Today, {{time}}", tomorrow: "Tomorrow, {{time}}" },
   reminder: { off: "Remind me", on: "Reminder set" },
   share: { title: "Room: {{title}}" },
   card: {

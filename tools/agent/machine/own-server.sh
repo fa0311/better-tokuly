@@ -72,6 +72,14 @@ own_media_bucket() { # <port>
   name=${f##*/}; own_places "${name%.server}"; echo "tokuly-media-$OWN_BUCKET"
 }
 
+# Refuses a web server for an API that is not there: which bucket its media is in is known once `api-here` has
+# started it, and until then the shared one would be taken, whose pictures are other ones (404).
+own_api_known() { # <port>
+  grep -qsx "port=$1" "$RUN"/*.server || "$REPO/tools/dev/port-open" "$1" || {
+    echo "dev.sh: there is no API at port $1, so where its media lies is not known: start it first (api-here <name> $1 <web port>)" >&2; exit 1
+  }
+}
+
 # Who uses the places of a name, once its own servers are stopped: another name that is written the same
 # there (`slot-3`, `slot_3`), or a server without a pid file. Prints nothing when nobody does.
 own_in_use() { # <name>

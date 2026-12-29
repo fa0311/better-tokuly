@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { toDate } from "@tokuly/api";
-import { formatDate } from "@tokuly/core/format";
+import { formatDate, rangeMark } from "@tokuly/core/format";
 import { historyQueries, parseDay } from "@tokuly/core/history";
 import { useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
@@ -73,7 +73,9 @@ export function NightsList() {
                       note={
                         <span className="tabular-nums">
                           {formatDate(i18n.language, date, "dayWeekday")}{" "}
-                          {clock(toDate(night.from))}–{clock(toDate(night.to))}
+                          {clock(toDate(night.from))}
+                          {rangeMark(i18n.language)}
+                          {clock(toDate(night.to))}
                         </span>
                       }
                       trailing={

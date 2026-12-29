@@ -9,7 +9,8 @@
 #                               another emulator. One that somebody else used before comes with the shared
 #                               servers' ports forwarded and no others, and with the newest shared debug build
 #                               of the app. A build this checkout installed itself stays for its next `use` of
-#                               the same emulator, until a newer shared one is made.
+#                               the same emulator, until a newer shared one is made. Stopped with a signal it
+#                               stops the command; a flow the command left running ends before the next `use`.
 #   android.sh small <command…> the same on a small phone (AVD `tokuly-small`: 320x640 mdpi, the
 #                               smallest screen the app is laid out for), in the place of an emulator that
 #                               is stopped, or else of one that makes way and comes back after. The app and
@@ -84,9 +85,43 @@ sign() {
   export TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=$N
   printf 'pid=%s since=%s worktree=%s command=%s\n' "$$" "$(date '+%F %T')" "$ME" "android.sh $*" >"$LOCK"
   trap let_go EXIT
+  end_flow # of a holder that was killed before it could
 }
 # The hold ends: whoever reads the lock finds nobody in it.
-let_go() { cp "$LOCK" "$LOCK.last" && : >"$LOCK"; }
+let_go() { end_flow; cp "$LOCK" "$LOCK.last" && : >"$LOCK"; }
+# Ends the flow that still drives the emulator, by the PID machine/emulator-lock wrote down (with its start,
+# since a PID is used again): whoever started it can be gone, stopped in the middle.
+end_flow() {
+  local pid begun
+  read -r pid begun 2>/dev/null <"$LOCK.flow" || return 0
+  if [ "$(LC_ALL=C ps -o lstart= -p "$pid" | xargs)" = "$(echo "$begun" | xargs)" ]; then
+    echo "$ANDROID_SERIAL: ending the flow that was left running (pid $pid)" >&2
+    end "$pid"
+  fi
+  rm -f "$LOCK.flow"
+}
+# Stops one process and waits until it is gone, ten seconds before it is killed.
+end() { # <pid>
+  local i
+  kill "$1" 2>/dev/null || return 0
+  for i in $(seq 100); do
+    kill -0 "$1" 2>/dev/null || return 0
+    [ "$i" != 99 ] || kill -KILL "$1" 2>/dev/null || true
+    sleep 0.1
+  done
+}
+# Runs the command of `use` in the place it was called from. A signal to this script ends the command first
+# (a shell that waits for a command in the foreground would leave it running), then the hold.
+run() {
+  local pid status=0
+  "$@" <&0 &
+  pid=$!
+  # shellcheck disable=SC2064 # the PID as it is now
+  trap "end $pid; exit 143" TERM INT HUP
+  wait "$pid" || status=$?
+  trap - TERM INT HUP
+  return "$status"
+}
 # Holds the emulator everything is about.
 hold() {
   held && return
@@ -203,6 +238,12 @@ booted() {
     sleep 3
   done
   echo "$ANDROID_SERIAL did not finish starting in five minutes; see $LOG" >&2; return 1
+}
+# A running emulator is lost to adb for some seconds while another one starts, and every adb command fails at
+# once then: a command starts when it answers again (`maestro` waits the same way: machine/emulator-lock).
+answers() {
+  perl -e 'alarm shift; exec @ARGV or exit 127' 20 adb wait-for-device && return
+  echo "$ANDROID_SERIAL runs, but has not answered adb for 20 seconds; see $LOG" >&2; exit 1
 }
 halt() {
   if running; then
@@ -339,10 +380,10 @@ case "${1:-status}" in
   use)
     shift; [ $# -gt 0 ] || { echo "usage: android.sh use <command…>" >&2; exit 2; }
     hold_any ready use "$@"
-    if running; then watch_idle; else boot "$AVD"; fi
+    if running; then watch_idle; answers; else boot "$AVD"; fi
     clean_media
     prepare
-    "$@" ;;
+    run "$@" ;;
   small|fold)
     avd=tokuly-$1; shift; [ $# -gt 0 ] || { echo "usage: android.sh small|fold <command…>" >&2; exit 2; }
     # A virtual device runs once: its next user waits before taking an emulator's place.
@@ -355,7 +396,7 @@ case "${1:-status}" in
     PREVIOUS= # of the emulator that made way: who used this phone last is not known
     clean_media
     prepare
-    "$@" 7>&- ;;
+    run "$@" 7>&- ;;
   shot)
     file=${2:?file.png}
     # A bare name goes to the checkout's own folder, never where another agent has the same one.
