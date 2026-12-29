@@ -33,4 +33,13 @@ describe("the row of today over the map", () => {
     await screen.rerender(<DayRow />);
     expect(screen.queryByTestId("map-day-row")).toBeNull();
   });
+
+  it("keeps its room once it was there", async () => {
+    mockDay.mockReturnValue({ reels: [reel("aoi", true)], isPending: false });
+    await render(<DayRow />);
+    mockDay.mockReturnValue({ reels: [], isPending: false });
+    await screen.rerender(<DayRow />);
+    expect(screen.getByTestId("map-day-row")).toBeTruthy();
+    expect(screen.queryByTestId("map-day-reel-aoi")).toBeNull();
+  });
 });

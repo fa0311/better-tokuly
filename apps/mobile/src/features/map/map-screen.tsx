@@ -982,6 +982,7 @@ export function MapScreen() {
           onLayout={({ nativeEvent: { layout } }) => setTitleTop(layout.y)}
         >
           <MapTitle center={opened ? mapView.center : null} zoom={mapView.zoom} />
+          <DayRow />
           <StatusLine
             now={now}
             ghost={ghostChip}
@@ -990,8 +991,6 @@ export function MapScreen() {
             onPart={openMe}
             onTop={setLineTop}
           />
-          {/* Below the line, whose place is fixed: faces that come or go move neither it nor a card's pin. */}
-          {!overPin && <DayRow />}
           {readAloud && !overPin && (
             <StatusPill
               testID="happenings-list"

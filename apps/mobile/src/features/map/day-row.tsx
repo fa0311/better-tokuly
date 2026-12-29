@@ -1,5 +1,6 @@
 import type { DayReel } from "@tokuly/core/stories";
 import { router } from "expo-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
@@ -14,7 +15,10 @@ export function DayRow() {
   const { t } = useTranslation("map");
   // Unread is quiet: over the map the row only adds who posted; ノート has the same row and says it there.
   const { reels, isPending } = useDayRow();
-  if (isPending || reels.length === 0) return null;
+  const [shown, setShown] = useState(false);
+  if (reels.length > 0 && !isPending && !shown) setShown(true);
+  // Once there the row keeps its room, also when the last of it leaves: nothing below it moves.
+  if (!shown) return null;
   return (
     <ScrollView
       horizontal
@@ -22,7 +26,7 @@ export function DayRow() {
       accessibilityLabel={t("stories.today")}
       showsHorizontalScrollIndicator={false}
       // As wide as its faces: beside them the map takes the tap.
-      className="max-w-full grow-0 self-start"
+      className="min-h-20 max-w-full grow-0 self-start"
       contentContainerClassName="gap-2.5 py-1"
     >
       {reels.map((reel) => (
