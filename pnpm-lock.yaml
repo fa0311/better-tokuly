@@ -356,7 +356,7 @@ patchedDependencies:
   react-native-keyboard-controller@1.25.1: 7ff9b32bd0ec311b431f380177175a02e2e3d2ceaed261885297138386915ad9
   react-native-screens@4.30.1: bfd84edbf44b78bd0d6b511c9bd73b1f56c0c9feddb4264d3a0260cc1c47e74e
   react-native-webview@14.0.1: 3aecabf78cf00286dc9fd4fe2ed7c8e8d4e1b9935cbc3646424fe282127b7718
-  sonner-native@0.28.0: 311cbc14987296d7c050013530bc3097c1310ea0149bf481bb8aa3d7d59137f0
+  sonner-native@0.28.0: c1379868d3044a417931540ce48a02b2c4be5921d8282c477c02c747c0d70ae8
   sonner@2.0.8: eb0b317a4a7fa5ed89a382c868693ac181c1f94c3ad6a19bc0b974a29f89f239
 
 importers:
@@ -743,7 +743,7 @@ importers:
         version: 5.3.0(ab4e1f60469f9a565363141aa6c8a681)
       sonner-native:
         specifier: 0.28.0
-        version: 0.28.0(patch_hash=311cbc14987296d7c050013530bc3097c1310ea0149bf481bb8aa3d7d59137f0)(3859c20d83311fdbc71c681ba747ca8d)
+        version: 0.28.0(patch_hash=c1379868d3044a417931540ce48a02b2c4be5921d8282c477c02c747c0d70ae8)(3859c20d83311fdbc71c681ba747ca8d)
       tailwindcss:
         specifier: 3.4.19
         version: 3.4.19
@@ -18780,7 +18780,7 @@ snapshots:
 
   smob@1.6.2: {}
 
-  sonner-native@0.28.0(patch_hash=311cbc14987296d7c050013530bc3097c1310ea0149bf481bb8aa3d7d59137f0)(3859c20d83311fdbc71c681ba747ca8d):
+  sonner-native@0.28.0(patch_hash=c1379868d3044a417931540ce48a02b2c4be5921d8282c477c02c747c0d70ae8)(3859c20d83311fdbc71c681ba747ca8d):
     dependencies:
       react: 19.3.0
       react-native: 0.88.2(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)

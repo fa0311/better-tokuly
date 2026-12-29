@@ -113,12 +113,17 @@ export function EffectsLayer({
   const project = projector(view, size.width, size.height);
   const middle = { x: size.width / 2, y: size.height / 2 };
   const clear = useToastEnd();
-  /** The face of a person's pin. Someone who is not on the map throws from its top, under the toasts, and is thrown at there. */
+  /**
+   * The face of a person's pin. Someone who is not on the map throws from its top, under the toasts, and is
+   * thrown at there; oneself in the middle, or under the toasts where they reach further.
+   */
   const faceOf = (id: string | null | undefined, what?: Flying): Point => {
     const { own, friends } = useLocations.getState();
     const position = id === viewerId ? own : id ? friends[id]?.position : undefined;
-    if (!position)
-      return id === viewerId || !what ? middle : { x: size.width / 2, y: flightEdge(what, clear) };
+    if (!position) {
+      const edge = what ? flightEdge(what, clear) : 0;
+      return { x: middle.x, y: id === viewerId || !what ? Math.max(middle.y, edge) : edge };
+    }
     const { x, y } = project(position);
     // One's own pin has no name under its face.
     return { x, y: y - (id === viewerId ? FACE_POINTS : pinHeight) + FACE_POINTS / 2 };
