@@ -59,8 +59,8 @@ export function TextInput({
 }
 
 /**
- * Written in a sheet whose choices count once a button is pressed: while `changed`, the sheet asks
- * before it closes over them, as over typed words.
+ * Written in a sheet or a `FullScreenModal` whose choices count once a button is pressed, or in which
+ * something is made: while `changed`, it asks before it closes over them, as over typed words.
  */
 export function UnsentChoices({ changed }: { changed: boolean }) {
   const sheet = useContext(SheetTexts);

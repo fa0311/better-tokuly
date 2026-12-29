@@ -714,8 +714,9 @@ sheets, a question of `confirm()`): the page asked for shows. `followLink`, `ope
 (`features/navigation/tabs-under.ts`) tell every `Sheet` (`lib/followed-link.ts`); a sheet does nothing for it. A
 form with unsaved work that a link would close asks over whatever page is in front, its own or not: through
 `confirm()`, or a sheet of its own in `LeaveQuestion` (`components/leave-guard.tsx`). A
-`FullScreenModal` closes the same way over the page a link leads to, and asks over words typed in it; with a screen that
-is left it goes, and is back with it, by itself. `stays` is for the one no link closes (the update). A
+`FullScreenModal` asks the same, closed by the back button, by the X of its bar (`ModalClose`) or by a link to the page
+under it; `UnsentChoices` tells it, or a sheet, of what was made or chosen rather than typed. A cancel button closes it
+unasked, as a sheet's does. With a screen that is left it goes, and is back with it, by itself. `stays` is for the one no link closes (the update). A
 system alert is not used: it looks like no other overlay of the app and cannot hold an icon, a description or a
 third choice.
 

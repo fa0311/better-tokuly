@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
+import { UnsentChoices } from "#/components/sheet-text";
 import { DarkStage } from "#/components/stage";
 import { JPEG_QUALITY } from "#/features/media/prepare";
 import { CutoutEditor } from "./cutout-editor";
@@ -100,9 +101,12 @@ export function PictureEditor({
 
   const shown = untouched ? picture : preview?.key === key ? preview.media : null;
 
+  /** Taken out of its background by hand: closing the editor over it asks first. */
+  const made = <UnsentChoices changed={picture !== original} />;
   if (cutting)
     return (
       <DarkStage testID="media-cutout">
+        {made}
         <SafeAreaView className="flex-1">
           <CutoutEditor
             picture={cutting}
@@ -125,6 +129,7 @@ export function PictureEditor({
   return (
     // A black stage: its buttons take the dark theme, whatever the account's.
     <DarkStage testID="media-editor">
+      {made}
       <SafeAreaView className="flex-1">
         <View className="flex-row items-center justify-between px-4 py-2">
           <Button variant="ghost" testID="media-editor-cancel" onPress={onCancel}>

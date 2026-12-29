@@ -55,22 +55,19 @@ export function useStampMaker<Answer>(options: StampMakerOptions<Answer>): {
   const [picture, setPicture] = useState<LocalMedia | null>(null);
   const source = useAddMedia({ rules: SOURCE, onAdd: ([picked]) => setPicture(picked) });
   const close = () => setPicture(null);
-  // While it goes up, the back button keeps the screen: its answer is still to come.
-  const busy = useRef(false);
+  const [busy, setBusy] = useState(false);
   return {
     open: source.open,
     node: (
       <>
         {source.node}
-        <FullScreenModal visible={picture !== null} onClose={() => !busy.current && close()}>
+        <FullScreenModal visible={picture !== null} dismissible={!busy} onClose={close}>
           {picture && (
             <Maker
               key={picture.uri}
               {...options}
               picture={picture}
-              onBusy={(now) => {
-                busy.current = now;
-              }}
+              onBusy={setBusy}
               onAnother={() => {
                 close();
                 source.open();

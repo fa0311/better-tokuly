@@ -3,7 +3,7 @@ import { act, fireEvent, renderRouter, screen } from "expo-router/testing-librar
 import { useEffect, useState } from "react";
 import { Text } from "react-native";
 import { answerConfirm, pendingConfirms } from "#/components/confirm";
-import { FullScreenModal } from "#/components/full-screen-modal";
+import { FullScreenModal, ModalClose } from "#/components/full-screen-modal";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { coversTabBar, SCREENS } from "#/seams/screens";
@@ -345,6 +345,7 @@ describe("a link followed with a full-screen modal open", () => {
         <>
           <Text>{`the page of ${id}`}</Text>
           <FullScreenModal visible={open} stays={stays} onClose={() => setOpen(false)}>
+            <ModalClose testID="viewer-close" />
             <Text>the viewer</Text>
             <Caption />
           </FullScreenModal>
@@ -389,6 +390,28 @@ describe("a link followed with a full-screen modal open", () => {
     expect(caption().props.value).toBe("a long caption");
     await follow("tokuly://chat/c1/info");
     await act(async () => answerConfirm(true));
+    expect(viewing()).toBe(false);
+  });
+
+  it("asks the same when the person closes it, by the back button or its X", async () => {
+    await render();
+    const back = () => fireEvent(screen.getByText("the viewer", HIDDEN_TOO), "requestClose");
+    await fireEvent.changeText(caption(), "a long caption");
+    await back();
+    await back();
+    expect(pendingConfirms()).toHaveLength(1);
+    await act(async () => answerConfirm(false));
+    expect(caption().props.value).toBe("a long caption");
+    await fireEvent.press(screen.getByTestId("viewer-close", HIDDEN_TOO));
+    expect(pendingConfirms()).toHaveLength(1);
+    await act(async () => answerConfirm(true));
+    expect(viewing()).toBe(false);
+  });
+
+  it("closes without a question where nothing was typed", async () => {
+    await render();
+    await fireEvent.press(screen.getByTestId("viewer-close", HIDDEN_TOO));
+    expect(pendingConfirms()).toHaveLength(0);
     expect(viewing()).toBe(false);
   });
 
