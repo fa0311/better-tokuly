@@ -1,0 +1,20 @@
+# TLS for the servers a test runs on this machine (tools/ci/outside/compose.yaml), with a CA that lives in this
+# container (Caddy's own, `tls internal`).
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+	servers {
+		# No HTTP/3: its port is open to nobody.
+		protocols h1 h2
+	}
+}
+
+https://*.outside.tokuly-e2e.example.com:8444 {
+	tls internal
+	@port header_regexp port Host ^p(\d+)\.
+	reverse_proxy @port 127.0.0.1:{re.port.1} {
+		# By the address it listens on: some servers (Vite's) answer to no other.
+		header_up Host 127.0.0.1:{re.port.1}
+	}
+}

@@ -1,0 +1,11 @@
+# The names of tools/ci/outside/compose.yaml: every one of them is this machine. Others are asked of Docker.
+. {
+	template IN AAAA outside.tokuly-e2e.example.com {
+		answer "{{ .Name }} 60 IN AAAA 4000:17::1"
+	}
+	template IN ANY outside.tokuly-e2e.example.com {
+		rcode NOERROR
+	}
+	forward . /etc/resolv.conf
+	errors
+}

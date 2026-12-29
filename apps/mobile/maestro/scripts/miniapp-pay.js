@@ -1,7 +1,8 @@
 // Arranges state through the API (Connect RPC with JSON), the way the web's browser tests
 // do. SERVER, MINIAPP, and MAILPIT must be local loopback services. SERVER and MINIAPP
 // come from the command line; MAILPIT defaults to local port 58025. PASSWORD comes from
-// the flow. The device reaches the sample MiniApp through `adb reverse tcp:5180 tcp:5180`.
+// the flow. The device reaches the sample MiniApp through `adb reverse tcp:5180 tcp:5180`, or
+// from outside where OUTSIDE is given (tools/ci/stand-in-flows.sh).
 function call(method, body, token) {
   const headers = { "content-type": "application/json" };
   if (token) headers.authorization = `Bearer ${token}`;
@@ -55,6 +56,9 @@ function requireLoopback(name, value) {
     );
   }
 }
+/** `address`, of this machine, as the server and the app have it: OUTSIDE is the domain of tools/ci/outside. */
+const asSeen = (address) =>
+  typeof OUTSIDE === "undefined" ? address : `https://p${/:(\d+)$/.exec(address)[1]}.${OUTSIDE}`;
 function admin() {
   const signIn = () =>
     call("tokuly.identity.v1.AuthService/SignIn", { identifier: ADMIN, password: ADMIN_PASSWORD });
@@ -116,7 +120,7 @@ function arrange() {
   try {
     review = call(
       "tokuly.dev.v1.MiniAppService/SetMiniAppManifest",
-      { appId: app.id, name: "割り勘", launchUrl: `${MINIAPP}/`, scopes: ["wallet:write"] },
+      { appId: app.id, name: "割り勘", launchUrl: `${asSeen(MINIAPP)}/`, scopes: ["wallet:write"] },
       developer.token,
     ).review;
   } catch (error) {

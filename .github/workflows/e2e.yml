@@ -1,9 +1,11 @@
 # The end-to-end tests: the web app and the studio's front end in a browser
 # (Playwright, apps/web/e2e and apps/studio/e2e) and the phone app on an Android emulator (Maestro, apps/mobile/maestro),
-# each against the real Compose stack.
+# each against the real Compose stack. What needs a server of the test's own beside the stack (`@stand-in`, the
+# flows tagged `stand-in`: a news feed, a mini app's page, a webhook's receiver, a server of the fediverse) has a
+# job of its own in both, whose stack finds such servers as it finds the internet's (tools/ci/outside).
 #
-#   changes ─▶ images ───────────┬─▶ playwright (one job per shard, one for the studio) ─▶ playwright-report
-#          └─▶ android-app ──────┴─▶ maestro (one job per shard) ────▶ maestro-report
+#   changes ─▶ images ───────────┬─▶ playwright (one job per shard, for the studio, for stand-ins) ─▶ playwright-report
+#          └─▶ android-app ──────┴─▶ maestro (one job per shard, one for stand-ins) ────▶ maestro-report
 #
 # The images under test are built once per commit, by the images job, and every
 # test job runs its own stack from them on its own runner. The web image is
@@ -71,10 +73,10 @@ jobs:
           maestro=$(tools/ci/maestro-shards.py count "$MAESTRO_MINUTES")
           {
             echo "count=$PLAYWRIGHT_SHARDS"
-            # And one job more for the studio, whose tests are few.
-            echo "list=[$(seq -s , 1 "$PLAYWRIGHT_SHARDS"),\"studio\"]"
+            # And one job more for the studio, whose tests are few, and one for what needs stand-ins.
+            echo "list=[$(seq -s , 1 "$PLAYWRIGHT_SHARDS"),\"studio\",\"stand-in\"]"
             echo "maestro-count=$maestro"
-            echo "maestro-list=[$(seq -s , 1 "$maestro")]"
+            echo "maestro-list=[$(seq -s , 1 "$maestro"),\"stand-in\"]"
           } >> "$GITHUB_OUTPUT"
 
   images:
@@ -215,7 +217,7 @@ jobs:
           compression-level: 1
 
   playwright:
-    name: Playwright ${{ matrix.shard == 'studio' && 'studio' || format('{0}/{1}', matrix.shard, needs.changes.outputs.shard-count) }}
+    name: Playwright ${{ contains(fromJSON('["studio","stand-in"]'), matrix.shard) && matrix.shard || format('{0}/{1}', matrix.shard, needs.changes.outputs.shard-count) }}
     needs: [changes, images]
     if: needs.changes.outputs.playwright == 'true'
     runs-on: ubuntu-latest
@@ -227,6 +229,8 @@ jobs:
     env:
       TOKULY_IMAGES: local/tokuly
       TOKULY_VERSION: ci
+      # The address in the job "stand-in".
+      SERVER: http://xn--y8j6b9ett.xn--w8j2f.localhost:8080
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -260,11 +264,21 @@ jobs:
         run: |
           echo 'TOKULY_CORS_ORIGINS=http://localhost:1420' >> .env
           echo 'TOKULY_RT_ALLOWED_ORIGINS=http://localhost:1420' >> .env
+      # Under a name written in Japanese and a port of its own, as japanese-name.spec.ts asks, and with what
+      # an operator turns on to federate. No setting lets a stand-in in: it stands outside.
+      - name: Name the server, and put this machine's servers outside
+        if: matrix.shard == 'stand-in'
+        run: |
+          sed -i "s|^TOKULY_PUBLIC_URL=.*|TOKULY_PUBLIC_URL=$SERVER|; s/^TOKULY_HTTP_PORT=.*/TOKULY_HTTP_PORT=8080/" .env
+          echo 'TOKULY_FEDERATION_ENABLED=true' >> .env
+          echo 'COMPOSE_FILE=compose.yaml:tools/ci/outside/compose.yaml' >> .env
+          sudo ip6tables -t nat -A PREROUTING -d 4000:17::1 -p tcp --dport 443 -j REDIRECT --to-ports 8444
       - name: Start the stack
         run: tools/ci/stack-up.sh
       # The API runs in a container: a stand-in server a test starts on this machine (the
       # local AI of chat-ai.spec.ts) is reached at the gateway of the API's network, not loopback.
       - name: Find this machine's address as the API sees it
+        if: matrix.shard != 'stand-in'
         run: |
           gateway="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$(docker compose ps -q api)")"
           echo "TOKULY_E2E_HOST_FROM_API=$gateway" >> "$GITHUB_ENV"
@@ -280,7 +294,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
 
       - name: Browser tests
-        if: matrix.shard != 'studio'
+        if: matrix.shard != 'studio' && matrix.shard != 'stand-in'
         env:
           TOKULY_WEB_URL: http://localhost
           TOKULY_MAILPIT_URL: http://localhost:8025
@@ -292,9 +306,18 @@ jobs:
         env:
           VITE_TOKULY_URL: http://localhost
         run: pnpm --filter @tokuly/studio e2e --workers=2 --reporter=github,list
+      # Not in the merged report either: another server.
+      - name: Browser tests with stand-ins
+        if: matrix.shard == 'stand-in'
+        env:
+          TOKULY_WEB_URL: ${{ env.SERVER }}
+          TOKULY_E2E_API_URL: ${{ env.SERVER }}
+          TOKULY_MAILPIT_URL: http://localhost:8025
+          TOKULY_E2E_OUTSIDE: outside.tokuly-e2e.example.com
+        run: pnpm --filter @tokuly/web e2e:stand-in --workers=2 --reporter=github,list
 
       - name: Keep this shard's results for the report
-        if: ${{ !cancelled() && matrix.shard != 'studio' }}
+        if: ${{ !cancelled() && matrix.shard != 'studio' && matrix.shard != 'stand-in' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: blob-report-${{ matrix.shard }}
@@ -402,7 +425,7 @@ jobs:
   # The flows are split across emulator jobs by how long each took on CI
   # (tools/ci/maestro-durations.txt): every shard runs the same steps on its own share.
   maestro:
-    name: Maestro ${{ matrix.shard }}/${{ needs.changes.outputs.maestro-shard-count }}
+    name: Maestro ${{ matrix.shard == 'stand-in' && matrix.shard || format('{0}/{1}', matrix.shard, needs.changes.outputs.maestro-shard-count) }}
     needs: [changes, images, android-app]
     if: needs.changes.outputs.maestro == 'true'
     runs-on: ubuntu-latest
@@ -449,6 +472,13 @@ jobs:
           echo 'TOKULY_CHAT_E2EE_ENABLED=true' >> .env
           # Uploads are not screened here: no download of a model stands between a test and its picture.
           echo 'TOKULY_MEDIA_SCREENING_DEVICE=off' >> .env
+      # As in the browser tests: no setting lets a stand-in in, it stands outside.
+      - name: Put this machine's servers outside
+        if: matrix.shard == 'stand-in'
+        run: |
+          echo 'TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test' >> .env
+          echo 'COMPOSE_FILE=compose.yaml:tools/ci/outside/compose.yaml' >> .env
+          sudo ip6tables -t nat -A PREROUTING -d 4000:17::1 -p tcp --dport 443 -j REDIRECT --to-ports 8444
       - name: Start the stack
         run: tools/ci/stack-up.sh
       - name: Make what the flows need and cannot make
@@ -464,9 +494,14 @@ jobs:
           curl -fsSL "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
+      # The stand-ins of apps/mobile/maestro, which are TypeScript in part.
+      - if: matrix.shard == 'stand-in'
+        uses: $/.github/actions/setup-js
+
       # The suite's config names this shard's flows instead of all of them; subflows, scripts
       # and fixtures stay where the flows find them.
       - name: Choose this shard's flows
+        if: matrix.shard != 'stand-in'
         run: |
           flows="$(tools/ci/maestro-shards.py plan "$SHARDS" "$SHARD" | sed 's/^/  - /')"
           FLOWS="$flows" perl -0pi -e 's|^  - flows/\*\.yaml\n|$ENV{FLOWS}\n|m or die' apps/mobile/maestro/config.yaml
@@ -501,7 +536,7 @@ jobs:
             # Maestro's driver listens on the device, on a port Maestro picks among the machine's free
             # ones: one the device was using already ended the shard before its first flow. 7001 lies below
             # the ports a device gives out (https://github.com/mobile-dev-inc/maestro/issues/3684).
-            maestro test --driver-host-port 7001 apps/mobile/maestro --env SERVER="$SERVER" --test-output-dir "$RUNNER_TEMP/mobile-screenshots" --format junit --output "$RUNNER_TEMP/maestro.xml" --debug-output "$RUNNER_TEMP/maestro"; status=$?; adb logcat -d -v threadtime > "$RUNNER_TEMP/maestro-logcat.txt"; [ $status -eq 0 ] || { adb exec-out screencap -p > "$RUNNER_TEMP/maestro-screen.png"; exit 1; }
+            if [ "$SHARD" = stand-in ]; then tools/ci/stand-in-flows.sh "$SERVER" "$RUNNER_TEMP"; else maestro test --driver-host-port 7001 apps/mobile/maestro --env SERVER="$SERVER" --test-output-dir "$RUNNER_TEMP/mobile-screenshots" --format junit --output "$RUNNER_TEMP/maestro.xml" --debug-output "$RUNNER_TEMP/maestro"; fi; status=$?; adb logcat -d -v threadtime > "$RUNNER_TEMP/maestro-logcat.txt"; [ $status -eq 0 ] || { adb exec-out screencap -p > "$RUNNER_TEMP/maestro-screen.png"; exit 1; }
 
       - name: Keep the Maestro output
         if: always()
@@ -543,7 +578,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # One folder per shard: maestro-<n>/maestro.xml.
+      # One folder per shard: maestro-<n>/maestro.xml (two of them for the stand-ins: tools/ci/stand-in-flows.sh).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: maestro-*
@@ -556,7 +591,8 @@ jobs:
           SHARDS: ${{ needs.changes.outputs.maestro-shard-count }}
         run: |
           results=()
-          for n in $(seq "$SHARDS"); do results+=("$RUNNER_TEMP/shards/maestro-$n/maestro.xml"); done
+          for n in $(seq "$SHARDS") stand-in; do results+=("$RUNNER_TEMP/shards/maestro-$n/maestro.xml"); done
+          results+=("$RUNNER_TEMP/shards/maestro-stand-in/maestro-checked.xml")
           tools/ci/maestro-shards.py report "${results[@]}" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

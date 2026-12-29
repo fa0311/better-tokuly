@@ -2,6 +2,7 @@ import { type SampleServer, serveSample } from "../../miniapp-sample/serve";
 import {
   allowsLoopback,
   approvedMiniApp,
+  asSeen,
   directWith,
   frameOf,
   frameTakesInput,
@@ -111,10 +112,12 @@ document.getElementById("leave").onclick = () => { location.href = "http://127.0
 test.describe("mini apps", () => {
   let sample: SampleServer;
   test.beforeEach(async ({ baseURL }) => {
-    sample = await serveSample({
-      hostOrigins: [new URL(baseURL ?? "").origin],
-      pages: { "/hostile.html": HOSTILE, "/plain.html": PLAIN },
-    });
+    sample = asSeen(
+      await serveSample({
+        hostOrigins: [new URL(baseURL ?? "").origin],
+        pages: { "/hostile.html": HOSTILE, "/plain.html": PLAIN },
+      }),
+    );
   });
   test.afterEach(async () => {
     await sample.close();

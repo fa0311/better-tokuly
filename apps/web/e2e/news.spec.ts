@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
+import { outsideOrigin } from "./outside";
 import {
   type Account,
   adminAccount,
@@ -41,8 +42,8 @@ const escapeXml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /**
- * `test` with a feed server on 127.0.0.1 for the duration of a test. The API
- * only fetches loopback addresses in development (`TOKULY_NEWS_ALLOW_LOOPBACK`):
+ * `test` with a feed server on this machine for the duration of a test. The API
+ * only fetches loopback addresses in development (`TOKULY_NEWS_ALLOW_LOOPBACK`; else `outside.ts`):
  * tests that need articles call `requireLoopbackFeeds` and are `@stand-in`.
  */
 const test = signedIn.extend<{ feed: Feed }>({
@@ -56,7 +57,7 @@ const test = signedIn.extend<{ feed: Feed }>({
       `${id} テスト勉強のコツ`,
     ];
     const server = createServer((incoming, response) => {
-      const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+      const origin = outsideOrigin(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
       if (incoming.url?.startsWith("/probe")) {
         response.writeHead(200, { "content-type": "application/rss+xml; charset=utf-8" });
         response.end(
@@ -83,7 +84,7 @@ const test = signedIn.extend<{ feed: Feed }>({
       );
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const origin = outsideOrigin(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
     await use({
       url: `${origin}/feed-${id}.xml`,
       probeUrl: `${origin}/probe-${id}.xml`,

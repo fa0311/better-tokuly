@@ -1,0 +1,65 @@
+# The outside world of a stack under test: servers a test runs on this machine (a news feed, a mini app's
+# page, a webhook's receiver, a server of the fediverse) are reached as the internet's are, by a name, over
+# HTTPS and through the egress guard, with the settings of a release and no exception made. Beside compose.yaml:
+#
+#   COMPOSE_FILE=compose.yaml:tools/ci/outside/compose.yaml     (.github/workflows/e2e.yml, the job "stand-in")
+#
+# `https://p<port>.outside.tokuly-e2e.example.com` is what listens on 127.0.0.1:<port> of this machine. `names` answers
+# for the names, `outside` ends the TLS with a CA of its own and hands on. The guard refuses private addresses, so
+# the names have one out of 4000::/3, which IANA has given to nobody and which leads nowhere but here (as in
+# tools/dev/fediverse/compose.yaml). It is this machine's in the network below; `outside` listens on 8444, since
+# others may have 443 here, so one rule leads there:
+#
+#   sudo ip6tables -t nat -A PREROUTING -d 4000:17::1 -p tcp --dport 443 -j REDIRECT --to-ports 8444
+#
+# The browser and the emulator have the names from the tests' side (apps/web/e2e/outside.ts,
+# tools/dev/localhost-names.mjs).
+
+x-outside: &outside
+  networks: [default, outside]
+  dns: [172.31.251.53]
+  volumes:
+    - outside-ca:/outside-ca:ro
+  # The CA of these names and no other: what is really outside is not to be reached by a test.
+  environment:
+    SSL_CERT_FILE: /outside-ca/root.crt
+  depends_on:
+    names: { condition: service_started }
+    outside: { condition: service_healthy }
+
+services:
+  api: *outside
+  worker: *outside
+  media: *outside
+
+  names:
+    image: coredns/coredns:1.15.0
+    volumes:
+      - ./tools/ci/outside/Corefile:/Corefile:ro
+    networks:
+      outside:
+        ipv4_address: 172.31.251.53
+
+  outside:
+    image: caddy:2.11.9-alpine
+    network_mode: host
+    volumes:
+      - ./tools/ci/outside/Caddyfile:/etc/caddy/Caddyfile:ro
+      - outside-ca:/ca
+    # Healthy once the others can read the CA's certificate (Caddy keeps its own copy to itself).
+    healthcheck:
+      test: ["CMD", "install", "-m", "644", "/data/caddy/pki/authorities/local/root.crt", "/ca/root.crt"]
+      interval: 2s
+      retries: 30
+
+networks:
+  outside:
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 172.31.251.0/24
+        - subnet: 4000:17::/64
+          gateway: 4000:17::1
+
+volumes:
+  outside-ca:
