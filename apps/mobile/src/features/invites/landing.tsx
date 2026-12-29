@@ -9,6 +9,8 @@ import { Button } from "#/components/button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Page } from "#/components/page";
 import { useEmojiText } from "#/features/emoji/emoji-text";
+import { openTab } from "#/features/navigation/tabs-under";
+import { SIGNED_IN_HOME, usePendingLink } from "#/features/session/routing";
 import { useSessionStore } from "#/features/session/store";
 import { errorMessage } from "#/lib/errors";
 import { sticker, useTheme } from "#/lib/theme";
@@ -47,6 +49,15 @@ export interface Invitation {
 }
 
 /**
+ * Away from an invitation that leads nowhere. Signed out it is a link that waits for the sign-in:
+ * it waits no longer, and its page (`app/(auth)/invitation`) gives way to the first one.
+ */
+function goHome() {
+  if (useSessionStore.getState().state.status === "signedIn") openTab(SIGNED_IN_HOME);
+  else usePendingLink.getState().clear();
+}
+
+/**
  * What an invite link opens, whatever the room and as on the web: what it is, who invites, and one
  * button. Signed in it joins; signed out it leads through signing up (or in) and back here
  * (`#/features/session/routing`, where the link waits).
@@ -65,9 +76,14 @@ export function InviteLanding<Preview>({
 }) {
   const { t } = useTranslation("invites");
   const refusal = errorReason(query.error);
+  const home = (
+    <Button testID="invitation-home" variant="secondary" onPress={goHome}>
+      {t("landing.home")}
+    </Button>
+  );
   if (refusal && refusals.includes(refusal))
     return (
-      <View className="flex-1 justify-center bg-bg" testID="invitation-invalid">
+      <Page testID="invitation-invalid">
         <EmptyState
           emoji="💔"
           title={
@@ -76,14 +92,15 @@ export function InviteLanding<Preview>({
               : errorMessage(query.error, { namespace })
           }
           body={t("landing.invalidBody")}
+          action={home}
         />
-      </View>
+      </Page>
     );
   if (notRead(query) || !invitation)
     return (
-      <View className="flex-1 justify-center bg-bg">
-        <NotRead query={query} namespace={namespace} />
-      </View>
+      <Page>
+        <NotRead query={query} namespace={namespace} gone={home} />
+      </Page>
     );
   return (
     <Page testID="invitation-screen">
