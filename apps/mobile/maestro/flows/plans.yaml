@@ -68,10 +68,7 @@ env:
 - tapOn: { id: "polls-new" }
 - tapOn: { id: "poll-form-title" }
 - inputText: "e2e poll"
-- runFlow:
-    when: { platform: Android }
-    commands:
-      - hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - tapOn: { id: "${'poll-day-picker-' + output.today}" }
 - assertVisible: { id: "${'poll-form-day-' + output.today}" }
 - runFlow:
@@ -184,10 +181,7 @@ env:
     when: { platform: iOS }
     commands:
       - tapOn: { id: "plan-form-title-label" }
-- runFlow:
-    when: { platform: Android }
-    commands:
-      - hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - tapOn: { id: "plan-when-date" }
 - tapOn: { id: "plan-form-date" }
 - runFlow:
@@ -200,10 +194,7 @@ env:
       - tapOn: "OK"
 - tapOn: { id: "plan-form-place" }
 - inputText: "Shinjuku"
-- runFlow:
-    when: { platform: Android }
-    commands:
-      - hideKeyboard
+- runFlow: ../subflows/done-writing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: plan-friend-open }

@@ -1,0 +1,18 @@
+appId: app.tokuly.mobile
+name: Put the keyboard away, if it is up
+---
+# The only place of `hideKeyboard` (tools/ci/flow-keyboard.sh). On Android it is a press of Back: with the keyboard
+# up that puts it away, and with none it leaves the page. So it is pressed only while a key is on
+# screen, by the same sign as Maestro's own (Gboard's views, the keyboard of the emulators' images).
+# On iOS it drags the screen, which leaves no page; most flows there go on with `done-typing.yaml`
+# or `done-writing.yaml`.
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+      visible: { id: "com.google.android.inputmethod.latin:id/.*" }
+    commands:
+      - hideKeyboard

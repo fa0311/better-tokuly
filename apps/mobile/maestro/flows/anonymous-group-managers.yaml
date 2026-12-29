@@ -29,7 +29,7 @@ env:
 - extendedWaitUntil:
     visible: { id: "message-as-group" }
     timeout: 15000
-- hideKeyboard
+- runFlow: ../subflows/keyboard-away.yaml
 - takeScreenshot: managers-2-posted
 
 # How the group is run, and who may post in it.
@@ -99,5 +99,5 @@ env:
     timeout: 15000
 - inputText: "two"
 - assertVisible: { id: "slow-mode-wait" }
-- hideKeyboard
+- runFlow: ../subflows/keyboard-away.yaml
 - takeScreenshot: managers-8-slow

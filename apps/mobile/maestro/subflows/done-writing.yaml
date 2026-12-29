@@ -5,5 +5,4 @@ name: Go on after typing in a field of several lines
 # starts a new line there, and what comes next is above the keyboard or scrolled to.
 - runFlow:
     when: { platform: Android }
-    commands:
-      - hideKeyboard
+    file: keyboard-away.yaml
