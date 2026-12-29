@@ -1,8 +1,8 @@
-import { QueryClient, QueryObserver } from "@tanstack/query-core";
+import { focusManager, QueryClient, QueryObserver } from "@tanstack/query-core";
 import { Code, ConnectError, create, live } from "@tokuly/api";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TopicFrame } from "../query";
-import { LiveChats } from "./cache";
+import { LiveChats, liveQueries } from "./cache";
 import { liveKeys } from "./keys";
 import { followStream, reportWatching } from "./room";
 
@@ -81,6 +81,41 @@ it("applies what is pushed of the stream, tells the screen, and reads again afte
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   stop();
   expect(its.followed()).toBe(false);
+});
+
+it("reads the stream again as the page comes to the front, where no connection can be made", async () => {
+  const getStream = vi.fn(async () => ({ stream: stream(1n, live.StreamStatus.ENDED) }));
+  const away = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000 } } });
+  away.mount();
+  const leave = new QueryObserver(
+    away,
+    liveQueries.stream(() => ({ getStream }) as never, "short"),
+  ).subscribe(() => {});
+  const its = connection();
+  const stop = followStream({
+    queryClient: away,
+    connection: its,
+    chats: new LiveChats(() => ({}) as never),
+    stream: stream(1n, live.StreamStatus.ENDED),
+  });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(getStream).toHaveBeenCalledTimes(1);
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(getStream).toHaveBeenCalledTimes(2);
+  // Again a moment later, though what is there was just read.
+  focusManager.setFocused(false);
+  focusManager.setFocused(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(getStream).toHaveBeenCalledTimes(3);
+  // The connection is made after all.
+  its.comesBack();
+  await vi.waitFor(() => expect(getStream).toHaveBeenCalledTimes(4));
+  stop();
+  leave();
+  away.unmount();
+  focusManager.setFocused(undefined);
 });
 
 it("reports as often as the server asks, and no more once stopped", async () => {

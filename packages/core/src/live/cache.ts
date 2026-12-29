@@ -64,6 +64,9 @@ export const liveQueries = {
       }
     },
     persister: journal,
+    // Where no realtime connection can be made, nothing says that it changed: whoever comes back to
+    // the page reads it again, however lately it was read. (`followStream` reads after a gap.)
+    refetchOnWindowFocus: "always" as const,
   }),
 
   /** Friends' streams (friends-only ones included): on air first, then the scheduled ones. */

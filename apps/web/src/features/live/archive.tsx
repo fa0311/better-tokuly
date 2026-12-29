@@ -99,7 +99,7 @@ export function ChatReplay({
 /**
  * What an ended stream shows where the player was: its archive once that
  * plays, or how far it is; and under it the ways on from the archive, whose
- * room is kept while it is being prepared, so that nothing moves when it is there.
+ * room is there from the end on, so that nothing moves when it comes or fails.
  */
 export function ArchiveStage({
   stream,
@@ -113,7 +113,7 @@ export function ArchiveStage({
   const video = archive.data;
   // Gone, or closed to them, since the stream was read.
   const state = video === null ? "none" : archiveState(stream);
-  const comes = state === "preparing" || state === "ready";
+  const ready = state === "ready";
   return (
     <div data-testid={video?.playback && "archive-player"}>
       {video?.playback ? (
@@ -129,10 +129,10 @@ export function ArchiveStage({
         <div className="grid aspect-video w-full place-items-center bg-[#17122b] p-6 text-center text-white md:rounded-2xl">
           <div className="flex max-w-sm flex-col items-center gap-2">
             <p className="text-4xl" aria-hidden>
-              {comes ? "📼" : "👋"}
+              {ready || state === "preparing" ? "📼" : "👋"}
             </p>
             <p className="text-xl font-black">{t("ended.title")}</p>
-            {state !== "ready" && (
+            {!ready && (
               <p
                 className="flex items-center gap-1.5 text-sm font-bold text-white/80"
                 data-testid={`archive-${state}`}
@@ -145,12 +145,12 @@ export function ArchiveStage({
           </div>
         </div>
       )}
-      {comes && (
+      {state !== "none" && (
         <div
-          inert={state === "preparing"}
+          inert={!ready}
           className={cn(
             "flex flex-wrap items-center gap-2 px-3 pt-2 md:px-0",
-            state === "preparing" && "invisible",
+            !ready && "invisible",
           )}
         >
           <Link
