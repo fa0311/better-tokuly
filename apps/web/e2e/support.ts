@@ -311,6 +311,49 @@ export async function befriend(request: APIRequestContext, a: Account, b: Accoun
 }
 
 /**
+ * A たまり場 of `owner`: a group that asks people in, whose links are for friends and whose owner can
+ * close it. `asked` are asked; those of them in `joined` are in it.
+ */
+export async function createHangout(
+  request: APIRequestContext,
+  owner: Account,
+  {
+    name,
+    emoji = "🛋️",
+    asked = [],
+    joined = asked,
+  }: {
+    name: string;
+    emoji?: string;
+    asked?: Account[];
+    joined?: Account[];
+  },
+): Promise<string> {
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    {
+      name,
+      emoji,
+      memberIds: asked.map((person) => person.userId),
+      membersCanInvite: true,
+      asksFirst: true,
+      linksForFriends: true,
+      ownerCanClose: true,
+    },
+    owner,
+  );
+  for (const person of joined)
+    await rpc(
+      request,
+      "tokuly.chat.v1.GroupInviteService/RespondToGroupInvitation",
+      { conversationId: conversation.id, accept: true },
+      person,
+    );
+  return conversation.id;
+}
+
+/**
  * The API calls of `page` the server refused for want of an account, from now on, as
  * `<service>/<method>`. A guest's page asks only for what a guest may read, so this stays
  * empty until the guest presses something that takes an account.
@@ -358,6 +401,16 @@ export async function signInOnce(page: Page, account: Account) {
   expect(response.ok()).toBeTruthy();
   await page.goto("/login");
   await page.evaluate(() => window.localStorage.setItem("tokuly.signedIn", "1"));
+}
+
+/**
+ * Does `change` and waits until the server has answered `method`: a screen shows a change at once,
+ * and loading another page before it is saved would cut it off.
+ */
+export async function saved(page: Page, method: string, change: () => Promise<void>) {
+  const answer = page.waitForResponse((response) => response.url().endsWith(`/${method}`));
+  await change();
+  expect((await answer).ok()).toBe(true);
 }
 
 /** What slides, rises or fades in `part` has come to its end, itself too: it stands where it stays. */

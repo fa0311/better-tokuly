@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import { type Offers, offers, type Slot, type Surface } from "@tokuly/core/actions";
-import { canWrite, isAnonymous, isGroup, isSecret, memberLimitOf } from "@tokuly/core/chat";
+import { canWrite, groupSaid, isAnonymous, isGroup } from "@tokuly/core/chat";
 import { Phone, Video } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,8 +22,8 @@ export function useGroupActions(conversation: chat.Conversation): {
   tiles: Offers;
   /** For the header's menu: a call has buttons of its own in the bar. */
   menu: Slot[];
-  /** One may be started here now. */
-  canCall: boolean;
+  /** Calling here, dimmed while it cannot be done yet; none where there are no calls. */
+  call: Slot | undefined;
   runs: ActionRuns;
   sheet: ReactNode;
 } {
@@ -41,19 +41,18 @@ export function useGroupActions(conversation: chat.Conversation): {
       ? offers(
           "group",
           { conversationId: conversation.id },
-          {
+          groupSaid(conversation, {
             open: canWrite(conversation) && accepted,
-            // Calls are not end-to-end encrypted.
-            calls: !isSecret(conversation) && calls,
-            full: conversation.memberCount >= memberLimitOf(conversation, capabilities),
-          },
+            calls,
+            capabilities,
+          }),
           { surface, client: "app" },
         )
       : NOTHING;
   const header = offersOn("chatHeader");
   return {
     tiles: offersOn("page"),
-    canCall: header.front.some(({ id, dimmed }) => id === "call" && !dimmed),
+    call: header.front.find(({ id }) => id === "call"),
     menu: [...header.front, ...header.more].filter(({ id }) => id !== "call"),
     runs: {
       call: [

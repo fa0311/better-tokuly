@@ -95,7 +95,8 @@ pub(crate) mod answer {
 
 pub(crate) const CONV: &str = "c.id, c.kind, c.user_lo, c.user_hi, c.name, c.icon, c.icon_asset_id, \
      c.member_count, c.last_seq, c.last_message_id, c.last_activity_at, c.read_only, c.join_approval, c.members_can_invite, \
-     c.disappear_after_seconds, c.disappear_set_by, c.only_managers_post, c.members_hidden, c.slow_mode_seconds, c.created_at";
+     c.disappear_after_seconds, c.disappear_set_by, c.only_managers_post, c.members_hidden, c.slow_mode_seconds, c.emoji, \
+     c.asks_first, c.links_for_friends, c.owner_can_close, c.created_at";
 
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct ConversationRow {
@@ -125,6 +126,14 @@ pub(crate) struct ConversationRow {
     pub members_hidden: bool,
     /// Anonymous groups: how long a member waits between two messages; 0 = not at all.
     pub slow_mode_seconds: i32,
+    /// This and the settings below: neither anonymous nor secret groups. Shown where the group has no icon; may be empty.
+    pub emoji: String,
+    /// Nobody is brought in without being asked ([`crate::asked`]).
+    pub asks_first: bool,
+    /// A link lets in friends of its maker and whoever was asked by name.
+    pub links_for_friends: bool,
+    /// The owner may close the group for everybody.
+    pub owner_can_close: bool,
     pub created_at: Time,
 }
 
@@ -144,6 +153,11 @@ impl ConversationRow {
     /// Whether lines in the conversation tell who came, went or got a role.
     pub fn tells_of_members(&self) -> bool {
         !self.members_hidden
+    }
+
+    /// Whether `member` may bring people in where the group says who may: by a link, and by name where it asks first.
+    pub fn lets_invite(&self, member: &MemberRow) -> bool {
+        member.manages() || self.members_can_invite
     }
 
     pub fn is_direct(&self) -> bool {

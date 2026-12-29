@@ -32,7 +32,7 @@ export function LoadFailed({
   if (notThere(error)) return <Gone error={error} namespace={namespace} compact={compact} />;
   const State = compact ? SmallState : EmptyState;
   return (
-    <div role="alert" data-testid={testId}>
+    <div role="alert" data-testid={testId} className={compact ? "h-full" : undefined}>
       <AdultsRating on={refused} />
       <State
         emoji={refused ? "🔞" : "😵‍💫"}
@@ -72,7 +72,7 @@ export function Gone({
   const told = saysWhyNot(error);
   const State = compact ? SmallState : EmptyState;
   return (
-    <div data-testid={testId}>
+    <div data-testid={testId} className={compact ? "h-full" : undefined}>
       <State
         emoji={told ? "🔒" : "🫥"}
         title={told ? errorMessage(error, namespace ? { namespace } : undefined) : t("state.gone")}
@@ -83,7 +83,10 @@ export function Gone({
   );
 }
 
-/** `EmptyState` for a place that has no room for its picture. */
+/**
+ * `EmptyState` for a place that has no room for its picture: a row, no taller than the skeleton of
+ * one row of a list, which it takes the place of; a larger place it fills.
+ */
 function SmallState({
   title,
   body,
@@ -95,10 +98,15 @@ function SmallState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center gap-1 rounded-2xl bg-surface-2 px-4 py-5 text-center">
-      <p className="text-sm font-bold text-ink-soft">{title}</p>
-      {body && <p className="text-xs leading-relaxed text-ink-soft">{body}</p>}
-      {action && <div className="mt-2">{action}</div>}
+    <div className="h-full rounded-2xl bg-surface-2">
+      {/* At its top, so that it is in sight however large the place is. */}
+      <div className="flex min-h-14 items-center gap-3 px-4 py-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm leading-snug font-bold text-ink-soft">{title}</p>
+          {body && <p className="text-xs leading-snug text-ink-soft">{body}</p>}
+        </div>
+        {action && <div className="shrink-0">{action}</div>}
+      </div>
     </div>
   );
 }

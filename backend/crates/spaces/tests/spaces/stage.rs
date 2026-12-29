@@ -120,13 +120,13 @@ async fn a_person_is_in_one_room_at_a_time() {
     assert_eq!(ctx.get(&wanderer, &first.id).await.listener_count, 1, "entering the second room left the first");
     assert_eq!(ctx.get(&wanderer, &second.id).await.listener_count, 2);
 
-    // A hangout counts as a room too.
+    // The room of a group counts too.
     ctx.befriend(&wanderer, &first_host).await;
-    let hangout = ctx.hangout(&wanderer, "いつメン", &[&first_host]).await;
-    ctx.join_hangout(&wanderer, &hangout.id).await;
+    let group = ctx.group(&wanderer, "いつメン", &[&first_host]).await;
+    ctx.join_group_room(&wanderer, &group.group_id).await;
     assert_eq!(ctx.get(&wanderer, &second.id).await.listener_count, 1);
     ctx.join(&wanderer, &first.id).await;
-    assert_eq!(ctx.get_hangout(&wanderer, &hangout.id).await.inside_count, 0);
+    assert!(ctx.group_room(&wanderer, &group.group_id).await.inside.is_empty());
 }
 
 #[tokio::test]

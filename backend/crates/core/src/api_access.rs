@@ -304,6 +304,7 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("RemoveMember", Write, SignedIn),
         ("SetMemberRole", Write, SignedIn),
         ("LeaveConversation", Write, SignedIn),
+        ("CloseGroup", Write, SignedIn),
         ("UpdatePersona", Write, SignedIn),
         ("GetPersonas", Read, SignedIn),
         ("SilenceMember", Write, SignedIn),
@@ -392,6 +393,10 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("RespondToGroupJoinRequest", Write, SignedIn),
         ("ListRemovedMembers", Read, SignedIn),
         ("AllowRemovedMember", Write, SignedIn),
+        ("ListGroupInvitations", Read, SignedIn),
+        ("RespondToGroupInvitation", Write, SignedIn),
+        ("ListInvitedToGroup", Read, SignedIn),
+        ("WithdrawGroupInvitation", Write, SignedIn),
     ]),
     // The scope of the domain that keeps the room: the handler asks for that one once it knows the room.
     ("tokuly.invites.v1.RoomInviteService", &[
@@ -1729,20 +1734,13 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListPromptRegions", Session, Staff),
         ("SendPromptNow", Session, StaffChange),
     ]),
-    ("tokuly.spaces.v1.HangoutService", &[
-        ("CreateHangout", Write, SignedIn),
-        ("UpdateHangout", Write, SignedIn),
-        ("DeleteHangout", Write, SignedIn),
-        ("GetHangout", Read, SignedIn),
-        ("ListHangouts", Read, SignedIn),
-        ("InviteToHangout", Write, SignedIn),
-        ("RespondToHangoutInvite", Write, SignedIn),
-        ("RemoveHangoutMember", Write, SignedIn),
-        ("QuitHangout", Write, SignedIn),
-        ("TransferHangout", Write, SignedIn),
-        ("SetHangoutMuted", Write, SignedIn),
-        ("JoinHangout", With(&["spaces:join"]), SignedIn),
-        ("LeaveHangout", Either(&["spaces:write", "spaces:join"]), SignedIn),
+    // Each says which groups the person is in, and how they are called: that is their chats.
+    ("tokuly.spaces.v1.GroupRoomService", &[
+        ("GetGroupRoom", With(&["spaces:read", "chat:read"]), SignedIn),
+        ("ListGroupRooms", With(&["spaces:read", "chat:read"]), SignedIn),
+        ("JoinGroupRoom", With(&["spaces:join", "chat:read"]), SignedIn),
+        ("LeaveGroupRoom", Either(&["spaces:write", "spaces:join"]), SignedIn),
+        ("SetGroupRoomMuted", With(&["spaces:write", "chat:read"]), SignedIn),
     ]),
     ("tokuly.shorts.v1.ShortService", &[
         ("CreateShort", Write, SignedIn),
@@ -1852,11 +1850,13 @@ mod tests {
             "/tokuly.spaces.v1.SpaceService/StartSpace",
             "/tokuly.spaces.v1.SpaceService/JoinSpace",
             "/tokuly.spaces.v1.SpaceService/RespondToStageInvite",
-            "/tokuly.spaces.v1.HangoutService/JoinHangout",
         ] {
             assert_eq!(scopes(path), ["spaces:join"], "{path}");
         }
-        for path in ["/tokuly.spaces.v1.SpaceService/LeaveSpace", "/tokuly.spaces.v1.HangoutService/LeaveHangout"] {
+        // The voice room of a group is one of the person's chats.
+        assert_eq!(scopes("/tokuly.spaces.v1.GroupRoomService/JoinGroupRoom"), ["spaces:join", "chat:read"]);
+        assert_eq!(scopes("/tokuly.spaces.v1.GroupRoomService/ListGroupRooms"), ["spaces:read", "chat:read"]);
+        for path in ["/tokuly.spaces.v1.SpaceService/LeaveSpace", "/tokuly.spaces.v1.GroupRoomService/LeaveGroupRoom"] {
             let either = Access::AnyScope(vec!["spaces:write".into(), "spaces:join".into()]);
             assert_eq!(access_for(path), Some(either), "{path}");
         }
@@ -1991,7 +1991,7 @@ mod tests {
                 "spaces.v1.SpaceService",
                 "CreateSpace StartSpace JoinSpace LeaveSpace RespondToStageInvite",
             ),
-            ("spaces:join", "spaces.v1.HangoutService", "JoinHangout LeaveHangout"),
+            ("spaces:join", "spaces.v1.GroupRoomService", "JoinGroupRoom LeaveGroupRoom"),
         ];
         let mut expected: Vec<(String, String)> = expected
             .iter()

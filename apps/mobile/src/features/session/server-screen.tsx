@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
+import { Heading } from "#/components/block";
 import { submitForm, useAppForm } from "#/components/form";
 import { Page } from "#/components/page";
 import { FormError } from "#/components/text-field";
@@ -50,8 +51,9 @@ export function ServerScreen({
 
   return (
     <Page testID="server-screen">
-      <Text className="text-2xl font-black text-ink">{t("server.title")}</Text>
-      <Text className="text-sm text-ink-soft">{t("server.lead")}</Text>
+      <Heading level={1} lead={t("server.lead")}>
+        {t("server.title")}
+      </Heading>
       <form.AppField
         name="address"
         validators={{

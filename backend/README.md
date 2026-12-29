@@ -35,7 +35,7 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 | stamp | 0500 | identity, media, wallet |
 | chat | 0600 | social, stamp, media, polls, invites |
 | notes | 0700 | social, stamp, media, emoji |
-| video | 0800 | social, media |
+| video | 0800 | social, media, chat |
 | live | 0900 | social, media, stamp, wallet, video |
 | shorts | 1000 | social, media, video |
 | engagement | 1100 | identity, social, media, stamp, emoji |
@@ -48,8 +48,8 @@ Domains and their migration numbers. The binary serves all of them (`crates/serv
 | ask | 1800 | social, media, stamp, wallet |
 | quest | 1900 | social, wallet |
 | plans | 2000 | social, media |
-| school | 2100 | social, invites |
-| spaces | 2200 | social, invites |
+| school | 2100 | social, chat, invites |
+| spaces | 2200 | social, chat, invites |
 | community | 2300 | social, media, stamp, plans, invites |
 | dev | 2400 | identity, wallet |
 | moments | 2500 | social, media, stamp, chat |

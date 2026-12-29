@@ -164,6 +164,9 @@
  * The tables both apps draw from are in `packages/core` (#3205). The root holds the modules it held
  * before (the same list in both builds' source maps); the bundler puts its frame, header and scrolling in
  * files of their own now, which pack less well: 291.3 kB (288.5 before). Its budget is 295 kB.
+ * A hangout is a group with its voice room (#3201): who is asked into a group and what becomes of its room is pushed to
+ * every signed-in page, 1.1 kB on 224.4 kB. What only a hangout's page needs loads with it. The budget is 229 kB,
+ * about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

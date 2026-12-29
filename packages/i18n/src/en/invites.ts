@@ -67,11 +67,8 @@ export default {
     home: "Go to Tokuly",
   },
   room: {
-    hangout: "Hangout",
     space: "Audio room",
     studyRoom: "Study room",
-    members_one: "{{count}} member",
-    members_other: "{{count}} members",
     inside_one: "{{count}} person inside",
     inside_other: "{{count}} people inside",
     open: "Open",

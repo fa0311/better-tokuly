@@ -33,7 +33,6 @@ import {
   Search,
   Timer,
   Trash2,
-  Video,
 } from "lucide-react-native";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -74,6 +73,7 @@ import { AnonymousMark } from "./anonymous";
 import { TranslationBlock, useTranslate } from "./assist";
 import { BotOffBanner } from "./bot";
 import { joinCall, startCall, useActiveCallId } from "./calls/session";
+import { useVideoCall } from "./calls/video-call";
 import { useChatAdds } from "./chat-adds";
 import { Composer } from "./composer";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
@@ -183,19 +183,9 @@ function Header({
       ? peer
       : undefined;
   const groupActions = useGroupActions(conversation);
-  const queryClient = useQueryClient();
+  const videoCall = useVideoCall(conversation);
   const entries: SheetAction[] = [
-    // As with one person (`PersonActions`): the bar starts a voice call, the menu begins with the other.
-    ...(groupActions.canCall && !conversation.activeCallId
-      ? [
-          {
-            key: "call-video",
-            label: t("call.startVideo"),
-            icon: <Video size={20} color={colors.ink} />,
-            onPress: () => void startCall(queryClient, conversation.id, true),
-          },
-        ]
-      : []),
+    ...(groupActions.call ? [videoCall(groupActions.call)] : []),
     ...useSlotActions(groupActions.menu, groupActions.runs),
     {
       key: "info",
@@ -372,7 +362,6 @@ function PersonActions({
   entries: SheetAction[];
 }) {
   const { t } = useTranslation("chat");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const running = useLive((state) =>
     conversation.activeCallId ? state.calls[conversation.activeCallId] : undefined,
@@ -407,7 +396,8 @@ function PersonActions({
     },
   );
   const more = useSlotActions(offers.more, runs);
-  const canCall = offers.front.some(({ id, dimmed }) => id === "call" && !dimmed) && !running;
+  const videoCall = useVideoCall(conversation);
+  const calling = offers.front.find(({ id }) => id === "call");
   return (
     <>
       <ActionButtons
@@ -418,20 +408,7 @@ function PersonActions({
       />
       <ConversationMenu
         title={title}
-        entries={[
-          ...(canCall
-            ? [
-                {
-                  key: "call-video",
-                  label: t("call.startVideo"),
-                  icon: <Video size={20} color={colors.ink} />,
-                  onPress: () => void startCall(queryClient, conversation.id, true),
-                },
-              ]
-            : []),
-          ...(known ? more : []),
-          ...entries,
-        ]}
+        entries={[...(calling ? [videoCall(calling)] : []), ...(known ? more : []), ...entries]}
       />
       {sheets}
     </>

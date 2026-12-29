@@ -1,7 +1,7 @@
 syntax = "proto3";
 
 // Invites to a group chat: a link and its QR code that let people in who are
-// nobody's friend there. In a file of its own, so that only the pages that
+// nobody's friend there, and asking somebody by name. In a file of its own, so that only the pages that
 // use it load its description.
 package tokuly.chat.v1;
 
@@ -41,7 +41,8 @@ service GroupInviteService {
   // ended already), RATE_LIMITED, ASSET_BEING_CHECKED (as CreateGroupInvite).
   rpc ResetGroupInvite(ResetGroupInviteRequest) returns (ResetGroupInviteResponse);
   // Who joined by an invite, latest first; also of one that ended. Owner and
-  // admins only.
+  // admins only; where links are for friends (`Conversation.links_for_friends`)
+  // also whoever made it.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED, INVITE_INVALID,
   // NOT_IN_ANONYMOUS_GROUP (whoever sent a link to one person would learn who
   // they are).
@@ -52,7 +53,9 @@ service GroupInviteService {
   // Errors: INVITE_INVALID (the code is unknown, expired, used up or revoked;
   // also when the caller is in a block with one of the group's managers or the
   // invite's creator, or a member's `group_joins_from` keeps them out; an
-  // anonymous group refuses nobody for either),
+  // anonymous group refuses nobody for either; where links are for friends,
+  // to everybody who is no friend of the invite's creator and was not asked by
+  // name, and to whoever was removed),
   // TOO_MANY_MEMBERS (the group is full),
   // TOO_MANY_JOIN_REQUESTS (too many people wait for its managers' approval),
   // REMOVED_FROM_GROUP (a manager removed the caller), RATE_LIMITED.
@@ -87,6 +90,23 @@ service GroupInviteService {
   // Owner and admins only; doing it twice is the same as once.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED.
   rpc AllowRemovedMember(AllowRemovedMemberRequest) returns (AllowRemovedMemberResponse);
+
+  // The groups the caller was asked into by name (ConversationService.AddMembers
+  // in a group that asks first) and has not answered, latest first.
+  rpc ListGroupInvitations(ListGroupInvitationsRequest) returns (ListGroupInvitationsResponse);
+  // Accepts or declines. Whoever accepts is a member and sees the history from
+  // then on.
+  // Errors: NO_INVITATION (none, answered or taken back),
+  // TOO_MANY_MEMBERS (the group is full by now), RATE_LIMITED.
+  rpc RespondToGroupInvitation(RespondToGroupInvitationRequest) returns (RespondToGroupInvitationResponse);
+  // Who is asked into a group and has not answered, latest first. For its
+  // members.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP.
+  rpc ListInvitedToGroup(ListInvitedToGroupRequest) returns (ListInvitedToGroupResponse);
+  // Takes an invitation back: whoever made it, the owner and admins.
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED,
+  // NO_INVITATION.
+  rpc WithdrawGroupInvitation(WithdrawGroupInvitationRequest) returns (WithdrawGroupInvitationResponse);
 }
 
 // An invite to a group: whoever holds its link or QR code may join.
@@ -212,6 +232,8 @@ message PreviewGroupInviteRequest {
 }
 
 message PreviewGroupInviteResponse {
+  // Empty, as everything else but `inviter`, without an account where links are
+  // for friends: whom the group would keep out is not known yet.
   string name = 1;
   tokuly.common.v1.Image icon = 2;
   int32 member_count = 3;
@@ -224,6 +246,8 @@ message PreviewGroupInviteResponse {
   bool anonymous = 7;
   // Who made the invite. Unset in an anonymous group, where nobody is told.
   tokuly.common.v1.UserSummary inviter = 8;
+  // `Conversation.emoji`.
+  string emoji = 9;
 }
 
 message JoinGroupByInviteRequest {
@@ -337,3 +361,54 @@ message AllowRemovedMemberRequest {
 }
 
 message AllowRemovedMemberResponse {}
+
+message ListGroupInvitationsRequest {}
+
+message ListGroupInvitationsResponse {
+  repeated GroupInvitation invitations = 1;
+}
+
+message RespondToGroupInvitationRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  bool accept = 2;
+}
+
+message RespondToGroupInvitationResponse {
+  // Set when the invitation was accepted.
+  Conversation conversation = 1;
+}
+
+// Somebody with an open invitation to a group.
+message InvitedToGroup {
+  tokuly.common.v1.UserSummary user = 1;
+  // Unset when that account is gone.
+  tokuly.common.v1.UserSummary invited_by = 2;
+  google.protobuf.Timestamp invited_at = 3;
+}
+
+message ListInvitedToGroupRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message ListInvitedToGroupResponse {
+  repeated InvitedToGroup invited = 1;
+}
+
+message WithdrawGroupInvitationRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+  string user_id = 2 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message WithdrawGroupInvitationResponse {}

@@ -1,8 +1,10 @@
 import { type chat, common, type groupInvites, toMillis } from "@tokuly/api";
+import type { Said, Told } from "../actions";
 import type { InviteLink, RoomLinks } from "../invites";
-import type { ClientSource } from "../query";
+import { type ClientSource, journal } from "../query";
+import { type Capabilities, memberLimitOf } from "./capabilities";
 import { chatKeys } from "./keys";
-import { isNamedGroup, manages } from "./model";
+import { isNamedGroup, isSecret, manages } from "./model";
 import { isAnonymous } from "./shown";
 
 /** Invites to a group chat: a link and its QR code that let whoever holds them join. */
@@ -32,6 +34,28 @@ export function canInvite(conversation: chat.Conversation): boolean {
     isNamedGroup(conversation) &&
     (manages(conversation.viewer?.role) || conversation.membersCanInvite)
   );
+}
+
+/**
+ * Whether the viewer may bring friends in by name: any member, who are in at once; in a group that
+ * asks first whoever may invite, and the friend answers. In an anonymous group nobody can.
+ */
+export function canAdd(conversation: chat.Conversation): boolean {
+  return !isAnonymous(conversation) && (!conversation.asksFirst || canInvite(conversation));
+}
+
+/** What a group's offers go by (`group` of `../actions`). `open`: the viewer is in it and may write there. */
+export function groupSaid(
+  conversation: chat.Conversation,
+  { open, calls, capabilities }: { open: boolean; calls: Told; capabilities: Capabilities },
+): Said["group"] {
+  return {
+    open,
+    // Calls are not end-to-end encrypted.
+    calls: !isSecret(conversation) && calls,
+    adds: canAdd(conversation),
+    full: conversation.memberCount >= memberLimitOf(conversation, capabilities),
+  };
 }
 
 const nextCursorOf = (page: { page?: { nextCursor: string } | undefined }) =>
@@ -70,9 +94,10 @@ export function groupLinks(client: Invites, conversation: chat.Conversation): Ro
     end: ({ id }) => client().revokeGroupInvite({ conversationId, inviteId: id }),
     renew: async ({ id }) =>
       shown((await client().resetGroupInvite({ conversationId, inviteId: id })).invite),
-    // Who came by which link would tell a manager who a persona is.
+    // Who came by which link would tell a manager who a persona is. Where links are for friends,
+    // whoever made one sees whom it brought.
     uses:
-      manages(conversation.viewer?.role) && !anonymous
+      (manages(conversation.viewer?.role) || conversation.linksForFriends) && !anonymous
         ? {
             key: ({ id }) => chatKeys.inviteUses(id),
             list: async ({ id }, cursor) => {
@@ -95,9 +120,27 @@ export function groupLinks(client: Invites, conversation: chat.Conversation): Ro
   };
 }
 
-/** The reads of who comes by a group's links; all but `preview` are for the owner and admins. */
+/** The reads of who is asked into a group and who comes by its links. */
 export const groupInviteQueries = {
-  /** Who waits to be let in, oldest first. */
+  /**
+   * The groups the viewer was asked into by name and has not answered, latest first. Pushes reach it
+   * through `applyChatEvent`.
+   */
+  invitations: (client: Invites) => ({
+    queryKey: chatKeys.invitations,
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await client().listGroupInvitations({}, { signal })).invitations,
+    persister: journal,
+  }),
+
+  /** Who is asked into a group and has not answered, latest first; for its members. */
+  invited: (client: Invites, conversationId: string) => ({
+    queryKey: chatKeys.invited(conversationId),
+    queryFn: async ({ signal }: { signal: AbortSignal }) =>
+      (await client().listInvitedToGroup({ conversationId }, { signal })).invited,
+  }),
+
+  /** Who waits to be let in, oldest first; for the owner and admins. */
   requests: (client: Invites, conversationId: string) => ({
     queryKey: chatKeys.joinRequests(conversationId),
     queryFn: async () => (await client().listGroupJoinRequests({ conversationId })).requests,
@@ -112,9 +155,10 @@ export const groupInviteQueries = {
     getNextPageParam: nextCursorOf,
   }),
 
-  /** The group behind a code, before joining. */
+  /** The group behind a code, before joining. Asked each time the link is opened: joining changes it, and so does its end. */
   preview: (client: Invites, code: string) => ({
     queryKey: chatKeys.invitePreview(code),
     queryFn: () => client().previewGroupInvite({ code }),
+    staleTime: 0,
   }),
 };

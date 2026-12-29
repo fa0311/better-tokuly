@@ -51,6 +51,23 @@ export {
   PRECISE_ENOUGH_METERS,
 } from "./bump";
 export { type GhostClient, liftSharingDefault } from "./consent";
+export {
+  bumpEffect,
+  bumpFlying,
+  type Confetti,
+  confetti,
+  effectId,
+  effectShake,
+  effectVibration,
+  effectWords,
+  type Flying,
+  giftFlying,
+  type MapEffect,
+  reactionFlying,
+  type Shake,
+  socialEffect,
+  stepsFlying,
+} from "./effects";
 export { ACTIVITY_EMOJI, type FriendFact, friendFacts, LOW_BATTERY } from "./friend-facts";
 export { friendPinTold, mapFriendsQuery, readFriends } from "./friends";
 export { gatheringEnded, gatheringsQuery, gatheringTold } from "./gatherings";
@@ -119,7 +136,7 @@ export {
   postedPlaceStartsOff,
   postingFixQuery,
 } from "./posted-place";
-export { reactionForce, reactionLook, reactionRecap } from "./reactions";
+export { RECAP_AFTER_MS, RECAP_APART_MS, reactionRecap } from "./reactions";
 export {
   awaitsAnswer,
   type Delivery,

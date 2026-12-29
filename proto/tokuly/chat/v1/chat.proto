@@ -73,11 +73,15 @@ service ConversationService {
   rpc OpenDirect(OpenDirectRequest) returns (OpenDirectResponse);
   // Creates a group with the caller as owner. Every initial member must be a
   // friend of the caller. An anonymous group starts with the caller alone:
-  // everyone else joins by an invite.
+  // everyone else joins by an invite. A group that asks first
+  // (`Conversation.asks_first`) starts with the caller too, and `member_ids`
+  // are asked.
   // Errors: GROUP_NAME_INVALID (empty, longer than 50 characters or containing
-  // control characters), NO_MEMBERS, TOO_MANY_MEMBERS, NOT_FRIENDS,
+  // control characters), NO_MEMBERS (not in a group that asks first),
+  // TOO_MANY_MEMBERS, NOT_FRIENDS, EMOJI_INVALID,
   // ASSET_NOT_FOUND / ASSET_WRONG_PURPOSE / ASSET_NOT_READY / ASSET_NOT_IMAGE
-  // (the icon), NOT_IN_ANONYMOUS_GROUP (`member_ids` in one), RATE_LIMITED.
+  // (the icon), NOT_IN_ANONYMOUS_GROUP (`member_ids` or a setting those do not
+  // have), RATE_LIMITED.
   rpc CreateGroup(CreateGroupRequest) returns (CreateGroupResponse);
   // One conversation with the extras a chat screen needs when it opens: read
   // cursors, who has it open right now, the open POV request and the live call.
@@ -87,11 +91,12 @@ service ConversationService {
   // Direct conversations without any message are not listed.
   rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
 
-  // Renames a group, changes its icon, who may make invites and whether
-  // joiners by invite wait for a manager's approval. Owner and admins only.
+  // Renames a group, changes its icon or emoji, who may make invites and
+  // whether joiners by invite wait for a manager's approval. Owner and admins
+  // only; `asks_first`, `links_for_friends` and `owner_can_close` the owner only.
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED,
-  // GROUP_NAME_INVALID, ASSET_* (the icon), NOT_ANONYMOUS_GROUP (a setting
-  // only those have), NOT_IN_ANONYMOUS_GROUP (`members_can_invite`).
+  // GROUP_NAME_INVALID, EMOJI_INVALID, ASSET_* (the icon), NOT_ANONYMOUS_GROUP
+  // (a setting only those have), NOT_IN_ANONYMOUS_GROUP (one those do not have).
   rpc UpdateGroup(UpdateGroupRequest) returns (UpdateGroupResponse);
   // Turns disappearing messages on, to another time, or off
   // (`Conversation.disappear_after_seconds`). Either person of a direct
@@ -113,11 +118,17 @@ service ConversationService {
   rpc ListMembers(ListMembersRequest) returns (ListMembersResponse);
   // Adds friends of the caller to a group. Any member may add their own
   // friends, and Tokuly Bot (AssistService.OpenBotConversation); users who
-  // are already members are skipped. New members see the history from the
+  // are already members are skipped. In a group that asks first
+  // (`Conversation.asks_first`) whoever may invite to it asks them instead: they
+  // have an invitation (GroupInviteService.ListGroupInvitations) and are in once
+  // they accept. Someone a manager removed can be asked again by anyone who may
+  // invite, and someone who is asked over and over is told only the first few
+  // times a day. New members see the history from the
   // moment they join. In a secret talk it takes a session, as everything of
   // SecretTalkService does: whoever is added reads what is said from then on.
-  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NO_MEMBERS, NOT_FRIENDS,
-  // TOO_MANY_MEMBERS, REMOVED_BY_MANAGER (a manager removed one of them; only
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED (the caller may not
+  // invite to a group that asks first), NO_MEMBERS, NOT_FRIENDS,
+  // TOO_MANY_MEMBERS (people with an open invitation counted), REMOVED_BY_MANAGER (a manager removed one of them; only
   // the owner and admins add them back), NOT_IN_ANONYMOUS_GROUP (people join those themselves), NOT_IN_SECRET_TALK
   // (Tokuly Bot), SESSION_REQUIRED (an API token, in a secret talk); for Tokuly
   // Bot AI_DISABLED, BOT_TURNED_OFF (the caller's switch) and BOT_BLOCKED.
@@ -145,6 +156,11 @@ service ConversationService {
   // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP (direct conversations are
   // hidden, not left).
   rpc LeaveConversation(LeaveConversationRequest) returns (LeaveConversationResponse);
+  // Closes a group for everybody, for good: its messages, everyone's, its
+  // links and its open invitations go with it. The owner only, where the group
+  // says so (`Conversation.owner_can_close`).
+  // Errors: CONVERSATION_NOT_FOUND, NOT_A_GROUP, NOT_ALLOWED.
+  rpc CloseGroup(CloseGroupRequest) returns (CloseGroupResponse);
   // Changes who the caller is in an anonymous group: the name, the emoji, the
   // colour. It stays the same persona, on what was said before too.
   // Errors: CONVERSATION_NOT_FOUND, NOT_ANONYMOUS_GROUP, PERSONA_NAME_INVALID
@@ -312,6 +328,19 @@ message Conversation {
   // Anonymous group only: seconds a member who is neither owner nor admin
   // waits between two messages (slow mode); 0 = none.
   int32 slow_mode_seconds = 20;
+  // Group only, and not an anonymous or secret one, as the three settings
+  // below: one emoji shown where the group has no icon. May be empty.
+  string emoji = 21;
+  // Nobody is brought in without being asked: whoever may invite (the owner and
+  // admins, and every member with `members_can_invite`) asks, and the person
+  // accepts or declines. Otherwise every member adds their friends at once.
+  bool asks_first = 22;
+  // An invite lets in friends of whoever made it, and whoever was asked by
+  // name. To everybody else the group is not there, and without an account the
+  // invite's page shows who invites and nothing of the group.
+  bool links_for_friends = 23;
+  // The owner may close the group for everybody (CloseGroup).
+  bool owner_can_close = 24;
 }
 
 // What only the viewing member knows about a conversation.
@@ -477,6 +506,13 @@ message CreateGroupRequest {
   string icon_asset_id = 3;
   // An anonymous group (CONVERSATION_KIND_ANONYMOUS_GROUP). It stays one.
   bool anonymous = 4;
+  // `Conversation.emoji` and its settings. A hangout (たまり場) is a group made
+  // with `asks_first`, `links_for_friends` and `owner_can_close`.
+  string emoji = 5;
+  bool members_can_invite = 6;
+  bool asks_first = 7;
+  bool links_for_friends = 8;
+  bool owner_can_close = 9;
 }
 
 message CreateGroupResponse {
@@ -558,6 +594,12 @@ message UpdateGroupRequest {
     },
     (tokuly.common.v1.reason) = "SLOW_MODE_INVALID"
   ];
+  // `Conversation.emoji`; the empty string removes it.
+  optional string emoji = 9;
+  // The owner's to change. Turning it off adds nobody: who was asked still answers.
+  optional bool asks_first = 10;
+  optional bool links_for_friends = 11;
+  optional bool owner_can_close = 12;
 }
 
 message UpdateGroupResponse {
@@ -611,8 +653,11 @@ message AddMembersRequest {
 
 message AddMembersResponse {
   Conversation conversation = 1;
-  // The members that were actually added.
+  // The members that were actually added. In a group that asks first nobody,
+  // Tokuly Bot aside.
   repeated Member added = 2;
+  // How many people have an invitation they did not have before.
+  int32 invited_count = 3;
 }
 
 message RemoveMemberRequest {
@@ -666,6 +711,15 @@ message LeaveConversationRequest {
 }
 
 message LeaveConversationResponse {}
+
+message CloseGroupRequest {
+  string conversation_id = 1 [
+    (buf.validate.field).string.uuid = true,
+    (tokuly.common.v1.reason) = "INVALID_ID"
+  ];
+}
+
+message CloseGroupResponse {}
 
 message UpdatePersonaRequest {
   string conversation_id = 1 [
@@ -1182,6 +1236,8 @@ enum SystemEventType {
   SYSTEM_EVENT_TYPE_BOT_INSTRUCTIONS_CHANGED = 15;
   // `actor` approved the request of `targets` to join by an invite.
   SYSTEM_EVENT_TYPE_JOIN_APPROVED = 16;
+  // `actor` accepted an invitation by name (`Conversation.asks_first`).
+  SYSTEM_EVENT_TYPE_INVITATION_ACCEPTED = 17;
 }
 
 // Content of a system message. Clients build the sentence from the type.
@@ -3250,7 +3306,41 @@ message ChatEvent {
     AnswerGrew answer_grew = 13;
     PersonaChanged persona_changed = 14;
     PollChanged poll_changed = 15;
+    GroupInvitationChanged group_invitation = 16;
+    InvitedToGroupChanged invited_to_group = 17;
   }
+}
+
+// The caller was asked into a group and has not answered: who they would be
+// with, and nothing of what is said there. Who else is asked, and who brought
+// whom in, is the members' to know.
+message GroupInvitation {
+  // The group, and its voice room (tokuly.spaces.v1.GroupRoomService).
+  string conversation_id = 1;
+  string name = 2;
+  tokuly.common.v1.Image icon = 3;
+  string emoji = 4;
+  int32 member_count = 5;
+  tokuly.common.v1.UserSummary owner = 6;
+  // The owner first, then the longest standing ones; at most 100.
+  repeated tokuly.common.v1.UserSummary members = 7;
+  // Who asked them. Unset when that account is gone.
+  tokuly.common.v1.UserSummary invited_by = 8;
+  google.protobuf.Timestamp invited_at = 9;
+}
+
+// The recipient was asked into a group, or is not asked any more: they
+// answered, the invitation was taken back, or the group is gone.
+message GroupInvitationChanged {
+  string conversation_id = 1;
+  // Set while they are asked.
+  GroupInvitation invitation = 2;
+}
+
+// Who is asked into a group changed. Sent to its members, who read it with
+// GroupInviteService.ListInvitedToGroup.
+message InvitedToGroupChanged {
+  string conversation_id = 1;
 }
 
 // Somebody voted in the poll of a message, changed their vote or took it
@@ -3391,6 +3481,8 @@ enum ConversationRemovalReason {
   CONVERSATION_REMOVAL_REASON_HIDDEN = 3;
   // The recipient declined the message request.
   CONVERSATION_REMOVAL_REASON_DECLINED = 4;
+  // The owner closed the group for everybody.
+  CONVERSATION_REMOVAL_REASON_CLOSED = 5;
 }
 
 // An answer of Tokuly Bot has more words. `text` is all of it so far, so one

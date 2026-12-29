@@ -1,9 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { common, create, spaces } from "@tokuly/api";
+import { chat, common, create } from "@tokuly/api";
+import type { Hangout } from "@tokuly/core/spaces";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
+import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { HangoutForm, NewHangoutFields } from "../hangout-form";
 
@@ -14,16 +16,15 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }
 
 it("makes a hangout with its name, who is invited and who may invite, then opens it", async () => {
   const sent: unknown[] = [];
-  const made = create(spaces.HangoutSchema, { id: "h1", name: "いつメン", emoji: "🛋️" });
-  const client = {
-    service: () => ({
-      createHangout: async (request: object) => {
-        sent.push(request);
-        return { hangout: made };
-      },
-    }),
+  const made = create(chat.ConversationSchema, { id: "h1", name: "いつメン", emoji: "🛋️" });
+  const service = {
+    createGroup: async (request: object) => {
+      sent.push(request);
+      return { conversation: made };
+    },
   };
-  jest.mocked(currentAccount).mockReturnValue({ sessionId: "s1", api: client } as never);
+  jest.mocked(api).mockReturnValue({ service: () => service } as never);
+  jest.mocked(currentAccount).mockReturnValue({ sessionId: "s1", api: api() } as never);
   jest.mocked(isActive).mockReturnValue(true);
   const onClose = jest.fn();
   await render(
@@ -44,7 +45,7 @@ it("makes a hangout with its name, who is invited and who may invite, then opens
 
   // Without a name nothing is sent, and the field says so.
   await fireEvent.press(screen.getByTestId("hangout-form-create"));
-  expect(await screen.findByText("なまえは1〜40文字で入れてね")).toBeOnTheScreen();
+  expect(await screen.findByText("グループ名は1〜50文字で入力してね")).toBeOnTheScreen();
   expect(sent).toEqual([]);
   await fireEvent.changeText(screen.getByTestId("hangout-form-name"), "  いつメン ");
   await fireEvent(screen.getByTestId("hangout-form-members-can-invite"), "valueChange", false);
@@ -52,33 +53,30 @@ it("makes a hangout with its name, who is invited and who may invite, then opens
 
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/spaces/hangouts/h1"));
   expect(sent).toEqual([
-    expect.objectContaining({
+    {
       name: "いつメン",
       emoji: "🛋️",
       membersCanInvite: false,
-      inviteeIds: ["u2"],
-    }),
+      memberIds: ["u2"],
+      asksFirst: true,
+      linksForFriends: true,
+      ownerCanClose: true,
+    },
   ]);
   expect(onClose).toHaveBeenCalled();
 });
 
 it("saves a hangout's settings as its owner", async () => {
   const sent: unknown[] = [];
-  const hangout = create(spaces.HangoutSchema, {
-    id: "h1",
-    name: "いつメン",
-    emoji: "🎮",
-    membersCanInvite: true,
-  });
-  const client = {
-    service: () => ({
-      updateHangout: async (request: object) => {
-        sent.push(request);
-        return { hangout: { ...hangout, name: "部活" } };
-      },
-    }),
+  const hangout = { id: "h1", name: "いつメン", emoji: "🎮", membersCanInvite: true } as Hangout;
+  const service = {
+    updateGroup: async (request: object) => {
+      sent.push(request);
+      return { conversation: create(chat.ConversationSchema, { id: "h1", name: "部活" }) };
+    },
   };
-  jest.mocked(currentAccount).mockReturnValue({ sessionId: "s1", api: client } as never);
+  jest.mocked(api).mockReturnValue({ service: () => service } as never);
+  jest.mocked(currentAccount).mockReturnValue({ sessionId: "s1", api: api() } as never);
   jest.mocked(isActive).mockReturnValue(true);
   jest.mocked(router.push).mockClear();
   const onClose = jest.fn();
@@ -101,7 +99,7 @@ it("saves a hangout's settings as its owner", async () => {
 
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(sent).toEqual([
-    expect.objectContaining({ hangoutId: "h1", name: "部活", emoji: "🎮", membersCanInvite: true }),
+    { conversationId: "h1", name: "部活", emoji: "🎮", membersCanInvite: true },
   ]);
   expect(router.push).not.toHaveBeenCalled();
 });

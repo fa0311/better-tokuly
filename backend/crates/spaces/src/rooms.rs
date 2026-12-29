@@ -62,10 +62,9 @@ fn entering_elsewhere() -> AppError {
 }
 
 /// Serializes, for the rest of the transaction, everything that puts
-/// `user_id` inside a room or hangout: a person is in one place at a time,
+/// `user_id` inside a room, a group's or another: a person is in one place at a time,
 /// and two requests entering two rooms at once must not both pass the
-/// check ([`ensure_nowhere_else`]). Taken before the lock of the room or
-/// hangout itself.
+/// check ([`ensure_nowhere_else`]). Taken before the lock of the room itself.
 pub(crate) async fn lock_presence(tx: &mut Tx<'_>, user_id: Uuid) -> AppResult<()> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("spaces:inside:{}", user_id.simple()))
@@ -80,18 +79,18 @@ pub(crate) async fn lock_presence(tx: &mut Tx<'_>, user_id: Uuid) -> AppResult<(
 /// [`Spaces::entering`] then takes them out of the other place and tries
 /// again.
 pub(crate) async fn ensure_nowhere_else(tx: &mut Tx<'_>, user_id: Uuid, venue: Venue) -> AppResult<()> {
-    let (space_id, hangout_id) = match venue {
+    let (space_id, group_id) = match venue {
         Venue::Space(id) => (Some(id), None),
-        Venue::Hangout(id) => (None, Some(id)),
+        Venue::Group(id) => (None, Some(id)),
     };
     let elsewhere: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM space_participants
                         WHERE user_id = $1 AND left_at IS NULL AND space_id IS DISTINCT FROM $2)
-             OR EXISTS (SELECT 1 FROM hangout_presence WHERE user_id = $1 AND hangout_id IS DISTINCT FROM $3)",
+             OR EXISTS (SELECT 1 FROM group_room_presence WHERE user_id = $1 AND group_id IS DISTINCT FROM $3)",
     )
     .bind(user_id)
     .bind(space_id)
-    .bind(hangout_id)
+    .bind(group_id)
     .fetch_one(&mut **tx)
     .await?;
     if elsewhere { Err(entering_elsewhere()) } else { Ok(()) }

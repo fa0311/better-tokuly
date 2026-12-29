@@ -1,3 +1,5 @@
+import type { common } from "@tokuly/api";
+
 /** Who can be heard right now, by user ID. */
 export interface Voices {
   /** Talking at this moment. */
@@ -41,4 +43,20 @@ export function voicesOf(
     if (heard && participant.isMicrophoneEnabled) speaking.add(participant.identity);
   }
   return { speaking, open, connected };
+}
+
+/** Somebody's microphone, where the connection tells: outside the room, and of who only listens, nothing is known. */
+export const micOf = (
+  { connected, open }: Pick<Voices, "connected" | "open">,
+  id: string,
+): "on" | "off" | undefined => (open.has(id) ? "on" : connected.has(id) ? "off" : undefined);
+
+/** What is shown of somebody who talks, whatever the room. */
+export function talkerOf(
+  user: common.UserSummary | undefined,
+  voices: Voices,
+  myId: string | undefined,
+): { user: common.UserSummary | undefined; you: boolean; speaking: boolean; mic?: "on" | "off" } {
+  const id = user?.id ?? "";
+  return { user, you: id === myId, speaking: voices.speaking.has(id), mic: micOf(voices, id) };
 }

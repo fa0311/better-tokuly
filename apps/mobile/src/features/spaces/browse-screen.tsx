@@ -1,13 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
-import {
-  answerHangout,
-  forgetHangout,
-  isTogetherKind,
-  spacesKeys,
-  startOf,
-  type TogetherKindId,
-} from "@tokuly/core/spaces";
+import { isTogetherKind, spacesKeys, startOf, type TogetherKindId } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,8 +20,9 @@ import { PullRefreshControl } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import {
-  hangoutClient,
-  useHangouts,
+  useGroupRooms,
+  useHangoutCalls,
+  useInvitations,
   useLiveSpaces,
   useMySpaces,
   usePopularTags,
@@ -117,7 +111,7 @@ export function BrowseSpacesScreen({
   const [tab, setTab] = useState<Tab>(TABS.find((known) => known === asked) ?? "discover");
   const [kind, setKind] = useState(isTogetherKind(linkedKind) ? linkedKind : undefined);
   const audioOff = useSpacesConfig().data?.audioEnabled === false;
-  const invitations = useHangouts().data?.invitations.length ?? 0;
+  const invitations = useInvitations().data?.length ?? 0;
   return (
     <View className="flex-1 bg-bg" testID="spaces-browse">
       {tab === "discover" ? (
@@ -330,37 +324,30 @@ function Hangouts() {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const { colors } = useTheme();
-  const queryClient = useQueryClient();
-  const board = useHangouts();
+  const calls = useHangoutCalls();
+  const rooms = useGroupRooms();
+  const asked = useInvitations();
   const [answering, setAnswering] = useState("");
-  const respond = async (hangout: spaces.Hangout, accept: boolean) => {
-    setAnswering(hangout.id);
+  const respond = async (groupId: string, accept: boolean) => {
+    setAnswering(groupId);
     try {
-      const answered = await asAccount(() =>
-        answerHangout(
-          queryClient,
-          hangout.id,
-          hangoutClient().respondToHangoutInvite({ hangoutId: hangout.id, accept }),
-        ),
-      );
-      if (!answered) return;
-      if (accept) {
-        say(SPACES_ANSWERS, "toast.hangoutJoined");
-      } else forgetHangout(queryClient, hangout.id);
-      void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
+      const answered = await asAccount(() => calls.answer(groupId, accept).then(() => true));
+      if (answered && accept) say(SPACES_ANSWERS, "toast.hangoutJoined");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));
     } finally {
       setAnswering("");
     }
   };
-  const invitations = board.data?.invitations ?? [];
-  const hangouts = board.data?.hangouts ?? [];
+  const invitations = asked.data ?? [];
+  const hangouts = rooms.data?.pages.flatMap((page) => page.rooms) ?? [];
   return (
     <ScrollView
       testID="spaces-hangouts"
       contentContainerClassName="gap-3 px-4 pt-2 pb-12"
-      refreshControl={<PullRefreshControl refresh={() => board.refetch()} />}
+      refreshControl={
+        <PullRefreshControl refresh={() => Promise.all([rooms.refetch(), asked.refetch()])} />
+      }
     >
       {invitations.length > 0 && (
         <View className="flex-row items-center gap-2 pt-3">
@@ -368,36 +355,36 @@ function Hangouts() {
           <CountBadge count={invitations.length} />
         </View>
       )}
-      {invitations.map((hangout) => (
+      {invitations.map((asking) => (
         <View
-          key={hangout.id}
+          key={asking.conversationId}
           testID="hangout-invitation"
           className="gap-3 rounded-card bg-surface p-4"
           style={sticker(colors)}
         >
           <Text className="text-base font-black text-ink">
-            {`${hangout.emoji} ${hangout.name}`.trim()}
+            {`${asking.emoji} ${asking.name}`.trim()}
           </Text>
           <Text className="text-xs font-bold text-ink-soft">
             {t("hangouts.invitedBy", {
-              name: nameOf({ user: hangout.owner }),
-              count: hangout.memberCount,
+              name: nameOf({ user: asking.owner }),
+              count: asking.memberCount,
             })}
           </Text>
           <View className="flex-row gap-2">
             <Button
               testID="hangout-accept"
               size="sm"
-              loading={answering === hangout.id}
-              onPress={() => void respond(hangout, true)}
+              loading={answering === asking.conversationId}
+              onPress={() => void respond(asking.conversationId, true)}
             >
               {t("hangouts.accept")}
             </Button>
             <Button
               size="sm"
               variant="ghost"
-              disabled={answering === hangout.id}
-              onPress={() => void respond(hangout, false)}
+              disabled={answering === asking.conversationId}
+              onPress={() => void respond(asking.conversationId, false)}
             >
               {t("hangouts.decline")}
             </Button>
@@ -406,10 +393,11 @@ function Hangouts() {
       ))}
       {hangouts.length > 0 && invitations.length > 0 && <View className="h-3" />}
       {hangouts.map((hangout) => (
-        <HangoutCard key={hangout.id} hangout={hangout} />
+        <HangoutCard key={hangout.groupId} hangout={hangout} />
       ))}
-      {notRead(board) ? (
-        <NotRead query={board} />
+      <LoadMore button query={rooms} />
+      {notRead(rooms) || notRead(asked) ? (
+        <NotRead query={[rooms, asked]} />
       ) : hangouts.length + invitations.length === 0 ? (
         <Nothing of="hangouts" />
       ) : null}

@@ -1,7 +1,17 @@
 import fs from "node:fs";
 import type { APIRequestContext, Browser, Page, TestInfo } from "@playwright/test";
 import { createCommunity, createThread, firstChannelId, join } from "./communities";
-import { type Account, befriend, createAccount, expect, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  befriend,
+  createAccount,
+  createHangout,
+  expect,
+  rpc,
+  saved,
+  signInAs,
+  test,
+} from "./support";
 import { makeTestVideo, makeVideo, makeVideoChannel, type Video } from "./videos";
 
 // Who is together right now: one list in ルーム and one row over the conversations, whatever the kind
@@ -21,7 +31,6 @@ test.use({
 test.setTimeout(180_000);
 
 const SPACES = "tokuly.spaces.v1.SpaceService";
-const HANGOUTS = "tokuly.spaces.v1.HangoutService";
 const STUDY = "tokuly.school.v1.StudyRoomService";
 const PARTIES = "tokuly.video.v1.WatchPartyService";
 
@@ -70,18 +79,7 @@ async function videoOf(request: APIRequestContext, owner: Account, title: string
 
 /** `friend` in a study room and a party and with a hangout, and a friend in a room; `me` may enter all. */
 async function everywhere(request: APIRequestContext, friend: Account, me: Account) {
-  const { hangout } = await rpc<{ hangout: { id: string } }>(
-    request,
-    `${HANGOUTS}/CreateHangout`,
-    { name: "いつメン", emoji: "🛋️", inviteeIds: [me.userId] },
-    friend,
-  );
-  await rpc(
-    request,
-    `${HANGOUTS}/RespondToHangoutInvite`,
-    { hangoutId: hangout.id, accept: true },
-    me,
-  );
+  const hangoutId = await createHangout(request, friend, { name: "いつメン", asked: [me] });
   await rpc(
     request,
     `${STUDY}/CreateStudyRoom`,
@@ -111,7 +109,7 @@ async function everywhere(request: APIRequestContext, friend: Account, me: Accou
     { title: "夜のラジオ", audience: "SPACE_AUDIENCE_FRIENDS" },
     host,
   );
-  return { spaceId: space.id, hangoutId: hangout.id };
+  return { spaceId: space.id, hangoutId };
 }
 
 const KINDS = {
@@ -135,7 +133,7 @@ test("every kind of place a friend is in is one list, over the conversations too
   // Inside a hangout is who hears it.
   const theirs = await browserOf(browser, testInfo, friend, `/spaces/hangouts/${hangoutId}`);
   await theirs.getByTestId("join-hangout").click();
-  await expect(theirs.getByTestId("leave-hangout")).toBeVisible({ timeout: 20_000 });
+  await expect(theirs.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
 
   await page.goto("/chat");
   for (const kind of Object.keys(KINDS)) {
@@ -162,11 +160,11 @@ test("every kind of place a friend is in is one list, over the conversations too
   await expect(page.getByTestId("party-room")).toBeVisible();
   await page.goBack();
   await card(page, "room").getByTestId("together-join").click();
-  await expect(page.getByTestId("leave-room")).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId("leave-room").click();
+  await expect(page.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("voice-leave").click();
   await page.goto("/spaces");
   await card(page, "hangout").getByTestId("together-join").click();
-  await expect(page.getByTestId("leave-hangout")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
   await theirs.context().close();
 });
 
@@ -244,7 +242,9 @@ test("a followed thread with news is over the conversations until it is read", a
   const channelId = await firstChannelId(request, community, owner);
   const thread = await createThread(request, channelId, owner, "文化祭の出し物");
   await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
-  await page.getByRole("button", { name: "フォローする" }).click();
+  await saved(page, "SetThreadFollow", () =>
+    page.getByRole("button", { name: "フォローする" }).click(),
+  );
   await page.goto("/chat");
   await expect(page.getByTestId("free-row")).toBeVisible();
   await expect(page.getByTestId("now-threads")).toHaveCount(0);
@@ -290,7 +290,7 @@ test("one form starts any kind, and keeps what was written while another is look
   await expect(form.getByLabel("なにを話す？")).toHaveValue("放課後トーク");
   await form.getByRole("button", { name: "ルームを開く！" }).click();
   await expect(page.getByTestId("live-room")).toBeVisible();
-  await page.getByTestId("leave-room").click({ timeout: 20_000 });
+  await page.getByTestId("voice-leave").click({ timeout: 20_000 });
 
   await open();
   await choose("hangout");

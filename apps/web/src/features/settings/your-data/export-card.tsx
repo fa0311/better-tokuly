@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -61,45 +62,38 @@ export function ExportCard({ me }: { me: identity.Me }) {
           }
         />
       ) : current ? (
-        <div
+        <Notice
           role="status"
-          className="flex items-start gap-3 rounded-2xl bg-brand-soft p-4"
           data-testid="export-state"
-        >
-          {current.state === FAILED ? (
-            <TriangleAlert className="mt-0.5 size-6 shrink-0 text-danger" />
-          ) : (
-            <PackageOpen className="mt-0.5 size-6 shrink-0 text-brand" />
-          )}
-          <div className="min-w-0">
-            <p className="font-black">
-              {current.state === READY
-                ? t("data.export.ready")
-                : current.state === FAILED
-                  ? t("data.export.failed")
-                  : t("data.export.requested", { date: when(toDate(current.requestedAt)) })}
-            </p>
-            <p className="mt-1 text-sm leading-relaxed text-ink-soft">
-              {current.state === READY
-                ? t("data.export.readyBody", { date: when(toDate(current.expiresAt)) })
-                : current.state === FAILED
-                  ? t("data.export.failedBody")
-                  : me.email
-                    ? t("data.export.requestedBody", { email: ownAccount(me.email) })
-                    : t("data.export.requestedNoEmail")}
-            </p>
-            {current.state === READY && (
+          tone={current.state === FAILED ? "danger" : "good"}
+          icon={current.state === FAILED ? <TriangleAlert /> : <PackageOpen />}
+          title={
+            current.state === READY
+              ? t("data.export.ready")
+              : current.state === FAILED
+                ? t("data.export.failed")
+                : t("data.export.requested", { date: when(toDate(current.requestedAt)) })
+          }
+          action={
+            current.state === READY && (
               <Button
                 size="sm"
-                className="mt-3"
                 icon={<Download className="size-4" />}
                 onClick={() => window.open(current.downloadUrl, "_blank", "noopener")}
               >
                 {t("data.export.download", { size: fileSize(current.sizeBytes, i18n.language) })}
               </Button>
-            )}
-          </div>
-        </div>
+            )
+          }
+        >
+          {current.state === READY
+            ? t("data.export.readyBody", { date: when(toDate(current.expiresAt)) })
+            : current.state === FAILED
+              ? t("data.export.failedBody")
+              : me.email
+                ? t("data.export.requestedBody", { email: ownAccount(me.email) })
+                : t("data.export.requestedNoEmail")}
+        </Notice>
       ) : (
         <p className="text-sm leading-relaxed text-ink-soft">
           {me.email

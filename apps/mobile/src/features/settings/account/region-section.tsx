@@ -12,6 +12,7 @@ import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { Section } from "#/components/page";
@@ -142,7 +143,9 @@ function TimeZoneSheet({
   return (
     <Sheet visible={visible} onClose={onClose} testID="account-time-zone-sheet">
       <View className="gap-3 px-2 pt-2">
-        <Text className="px-2 text-lg font-black text-ink">{t("account.region.pickTimeZone")}</Text>
+        <View className="px-2">
+          <Heading>{t("account.region.pickTimeZone")}</Heading>
+        </View>
         <SearchField
           testID="account-time-zone-search"
           value={query}

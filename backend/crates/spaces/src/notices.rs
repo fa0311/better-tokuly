@@ -7,16 +7,18 @@ use tokuly_core::{
 };
 use tokuly_proto::common::{SubjectType, UserSummary};
 
-use crate::model::{HangoutRow, SpaceRow, hangout_path, space_path};
+use tokuly_chat::GroupName;
+
+use crate::model::{SpaceRow, group_room_path, space_path};
 
 /// Friends of the host: their friends room went live.
 pub const KIND_STARTED: &str = "spaces.started";
 /// A room someone asked to be reminded of went live; and, to the host,
 /// the planned time of their room has come.
 pub const KIND_REMINDER: &str = "spaces.reminder";
-/// Invited to a room or to a hangout.
+/// Invited to a room.
 pub const KIND_INVITED: &str = "spaces.invited";
-/// A friend is the first one inside a shared hangout.
+/// A friend is the first one inside the voice room of a shared group.
 pub const KIND_HANGOUT_JOINED: &str = "spaces.hangout_joined";
 
 /// `SearchDoc::kind` of public rooms.
@@ -33,9 +35,9 @@ pub(crate) fn name_of(user: &UserSummary) -> String {
     }
 }
 
-/// A hangout as notifications name it: emoji and name.
-fn hangout_label(hangout: &HangoutRow) -> String {
-    if hangout.emoji.is_empty() { hangout.name.clone() } else { format!("{} {}", hangout.emoji, hangout.name) }
+/// A group as notifications name it: emoji and name.
+fn group_label(group: &GroupName) -> String {
+    if group.emoji.is_empty() { group.name.clone() } else { format!("{} {}", group.emoji, group.name) }
 }
 
 fn about_space(request: NotificationRequest, space: &SpaceRow) -> NotificationRequest {
@@ -110,46 +112,26 @@ pub(crate) fn room_invitation(
     about_space(request, space)
 }
 
-/// To someone invited to a hangout.
-pub(crate) fn hangout_invitation(
-    recipient: Uuid,
-    inviter: &UserSummary,
-    inviter_id: Uuid,
-    hangout: &HangoutRow,
-) -> NotificationRequest {
-    let name = name_of(inviter);
-    let label = hangout_label(hangout);
-    NotificationRequest::new(
-        recipient,
-        KIND_INVITED,
-        Localized::new(format!("{name}さんがたまり場に招待したよ！"), format!("{name} invited you to a hangout")),
-        Localized::new(format!("「{label}」に参加しよう！"), format!("Join “{label}”")),
-        hangout_path(hangout.id),
-    )
-    .actor(inviter_id)
-    .collapse(format!("spaces:hangout-invited:{}", hangout.id))
-    .data(serde_json::json!({ "hangout_id": hangout.id, "name": hangout.name }))
-}
-
-/// To a member who is a friend of the first person inside a hangout.
-pub(crate) fn hangout_joined(
+/// To a member who is a friend of the first person inside a group's room.
+pub(crate) fn group_room_joined(
     recipient: Uuid,
     who: &UserSummary,
     who_id: Uuid,
-    hangout: &HangoutRow,
+    group_id: Uuid,
+    group: &GroupName,
 ) -> NotificationRequest {
     let name = name_of(who);
-    let label = hangout_label(hangout);
+    let label = group_label(group);
     NotificationRequest::new(
         recipient,
         KIND_HANGOUT_JOINED,
         Localized::new(format!("{name}さんがたまり場にいるよ！"), format!("{name} is in the hangout")),
         Localized::new(format!("「{label}」で話そう！"), format!("Come talk in “{label}”")),
-        hangout_path(hangout.id),
+        group_room_path(group_id),
     )
     .actor(who_id)
-    .collapse(format!("spaces:hangout:{}", hangout.id))
-    .data(serde_json::json!({ "hangout_id": hangout.id, "name": hangout.name }))
+    .collapse(format!("spaces:hangout:{group_id}"))
+    .data(serde_json::json!({ "group_id": group_id, "name": group.name }))
 }
 
 /// The entry a public room leaves in its host's activity when it starts.
@@ -267,29 +249,20 @@ mod tests {
     }
 
     #[test]
-    fn hangout_notifications_show_emoji_and_name() {
-        let hangout = HangoutRow {
-            id: new_id(),
-            owner_id: new_id(),
-            name: "いつメン".into(),
-            emoji: "🛋️".into(),
-            members_can_invite: true,
-            member_count: 3,
-            inside_count: 1,
-            last_active_at: None,
-            last_announced_at: None,
-            created_at: now(),
-        };
-        let who = new_id();
-        let joined = hangout_joined(new_id(), &user("はなこ"), who, &hangout);
+    fn notifications_of_a_groups_room_show_its_emoji_and_name() {
+        let group =
+            GroupName {
+                name: "いつメン".into(), icon: None, emoji: "🛋️".into(), member_count: 3, owner_id: new_id()
+            };
+        let (id, who) = (new_id(), new_id());
+        let joined = group_room_joined(new_id(), &user("はなこ"), who, id, &group);
         assert_eq!(joined.kind, "spaces.hangout_joined");
         assert_eq!(joined.title.ja, "はなこさんがたまり場にいるよ！");
         assert_eq!(joined.body.ja, "「🛋️ いつメン」で話そう！");
-        assert_eq!(joined.collapse_key.as_deref(), Some(format!("spaces:hangout:{}", hangout.id).as_str()));
-        assert_eq!(joined.path, format!("/spaces/hangouts/{}", hangout.id));
-        let invited = hangout_invitation(new_id(), &user("はなこ"), who, &hangout);
-        assert_eq!(invited.kind, "spaces.invited");
-        assert_eq!(invited.data["hangout_id"], hangout.id.to_string());
+        assert_eq!(joined.collapse_key.as_deref(), Some(format!("spaces:hangout:{id}").as_str()));
+        assert_eq!(joined.path, format!("/spaces/hangouts/{id}"));
+        let plain = GroupName { emoji: String::new(), ..group };
+        assert_eq!(group_room_joined(new_id(), &user("はなこ"), who, id, &plain).body.ja, "「いつメン」で話そう！");
     }
 
     #[test]

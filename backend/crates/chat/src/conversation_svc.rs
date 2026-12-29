@@ -7,7 +7,7 @@ use tokuly_proto::{chat::*, common::PageRequestView, media::AssetPurpose};
 
 use crate::{
     Chat, content,
-    conversations::{NewGroup, Settings},
+    conversations::{NewGroup, Settings, Start},
     reactions::MAX_PINNED_MESSAGES,
     state::PreferenceChange,
 };
@@ -86,7 +86,18 @@ impl ConversationService for Chat {
                 .create_group(
                     user_id,
                     &members,
-                    NewGroup::Named { name: &req.name, icon_asset_id: &req.icon_asset_id, anonymous: req.anonymous },
+                    NewGroup::Named {
+                        name: &req.name,
+                        icon_asset_id: &req.icon_asset_id,
+                        anonymous: req.anonymous,
+                        start: Start {
+                            emoji: &req.emoji,
+                            members_can_invite: req.members_can_invite,
+                            asks_first: req.asks_first,
+                            links_for_friends: req.links_for_friends,
+                            owner_can_close: req.owner_can_close,
+                        },
+                    },
                 )
                 .await?;
             let conversation = self.conversation_for(&access).await?;
@@ -153,12 +164,16 @@ impl ConversationService for Chat {
                     parse_id(&req.conversation_id)?,
                     req.name.as_deref(),
                     req.icon_asset_id.as_deref(),
+                    req.emoji.as_deref(),
                     Settings {
                         approval: req.join_approval,
                         members_can_invite: req.members_can_invite,
                         only_managers_post: req.only_managers_post,
                         members_hidden: req.members_hidden,
                         slow_mode_seconds: req.slow_mode_seconds,
+                        asks_first: req.asks_first,
+                        links_for_friends: req.links_for_friends,
+                        owner_can_close: req.owner_can_close,
                     },
                 )
                 .await?;
@@ -208,11 +223,12 @@ impl ConversationService for Chat {
         handle(async {
             let auth = ctx.auth()?;
             let req = request.to_owned_message();
-            let (access, added) =
+            let (access, added, invited_count) =
                 self.add_members(auth, parse_id(&req.conversation_id)?, &parse_ids(&req.user_ids)?).await?;
             ok(AddMembersResponse {
                 conversation: self.conversation_for(&access).await?.into(),
                 added,
+                invited_count,
                 ..Default::default()
             })
         })
@@ -283,6 +299,18 @@ impl ConversationService for Chat {
         handle(async {
             Chat::leave_conversation(self, ctx.user_id()?, parse_id(request.conversation_id)?).await?;
             ok(LeaveConversationResponse::default())
+        })
+        .await
+    }
+
+    async fn close_group(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, CloseGroupRequest>,
+    ) -> ServiceResult<CloseGroupResponse> {
+        handle(async {
+            Chat::close_group(self, ctx.user_id()?, parse_id(request.conversation_id)?).await?;
+            ok(CloseGroupResponse::default())
         })
         .await
     }

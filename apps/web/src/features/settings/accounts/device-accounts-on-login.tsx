@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { deviceAccountsQuery } from "@tokuly/core/session";
 import { useState } from "react";
 import { UserRow } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { FormError } from "#/components/ui/form";
 import { authClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -31,7 +32,9 @@ export function DeviceAccountsOnLogin({ to }: { to?: string }) {
 
   return (
     <section className="mt-6" aria-label={t("onDevice")}>
-      <h2 className="px-1 text-sm font-black text-ink-soft">{t("onDevice")}</h2>
+      <Heading level={4} className="px-1">
+        {t("onDevice")}
+      </Heading>
       <ul className="mt-2 flex flex-col gap-2">
         {accounts.map((account) => (
           <li key={account.sessionId}>

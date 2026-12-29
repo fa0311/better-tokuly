@@ -189,7 +189,7 @@ const SUBJECTS: &[(S, &str)] = &[
     (S::SUBJECT_TYPE_CUSTOM_EMOJI, "emoji"),
     (S::SUBJECT_TYPE_COMMUNITY, "community"),
     (S::SUBJECT_TYPE_COMMUNITY_THREAD, "thread"),
-    // Rooms; a hangout is the same subject type and has no document.
+    // Rooms; a group's is the same subject type and has no document.
     (S::SUBJECT_TYPE_SPACE, "space"),
 ];
 

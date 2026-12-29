@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
-import { UserFace, UserHandle, UserName, useNameOf } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -75,15 +75,7 @@ function BlockedUserRow({ user }: { user: common.UserSummary }) {
   };
 
   return (
-    <View
-      testID={`blocked-user-${user.handle}`}
-      className="flex-row items-center gap-3 border-b border-line bg-surface px-4 py-3"
-    >
-      <UserFace link={false} user={user} size="md" />
-      <View className="min-w-0 flex-1">
-        <UserName link={false} user={user} />
-        <UserHandle user={user} className="font-bold text-ink-soft" />
-      </View>
+    <UserRow testID={`blocked-user-${user.handle}`} user={user} link={false}>
       <Button
         testID={`unblock-${user.handle}`}
         size="sm"
@@ -93,6 +85,6 @@ function BlockedUserRow({ user }: { user: common.UserSummary }) {
       >
         {t("privacy.blocked.unblock")}
       </Button>
-    </View>
+    </UserRow>
   );
 }

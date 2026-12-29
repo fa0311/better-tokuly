@@ -1,7 +1,7 @@
 import type { feed } from "@tokuly/api";
 import { distanceMeters } from "../format";
 import type { ClientSource } from "../query";
-import { type Area, happeningQueries, type Listing } from "./listing";
+import { type Area, groundOf, happeningQueries, type Listing } from "./listing";
 import type { Point } from "./model";
 import { listedHappenings, type Standing } from "./sources";
 
@@ -30,13 +30,12 @@ export function areaAround(spot: Spot): Area {
   const up = reachOf(spot) / METERS_PER_DEGREE;
   // Towards a pole the degrees narrow; at one they mean nothing, and the box stays a box.
   const across = up / Math.max(0.01, Math.cos((spot.lat * Math.PI) / 180));
-  const wrapped = (lng: number) => ((((lng + 180) % 360) + 360) % 360) - 180;
-  return {
-    south: Math.max(-90, spot.lat - up),
-    west: wrapped(spot.lng - across),
-    north: Math.min(90, spot.lat + up),
-    east: wrapped(spot.lng + across),
-  };
+  return groundOf({
+    south: spot.lat - up,
+    west: spot.lng - across,
+    north: spot.lat + up,
+    east: spot.lng + across,
+  });
 }
 
 export const happenedQuery = (client: ClientSource<typeof feed.HappeningService>, spot: Spot) =>

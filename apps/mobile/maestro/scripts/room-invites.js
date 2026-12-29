@@ -72,10 +72,18 @@ output.friend = friend.handle;
 output.group = groupOf(me, "放課後メンバー");
 output.community = `e2e_m${suffix}`;
 output.hangout = call(
-  "tokuly.spaces.v1.HangoutService/CreateHangout",
-  { name: "いつメン", emoji: "🛋️", membersCanInvite: true },
+  "tokuly.chat.v1.ConversationService/CreateGroup",
+  {
+    name: "いつメン",
+    emoji: "🛋️",
+    memberIds: [],
+    membersCanInvite: true,
+    asksFirst: true,
+    linksForFriends: true,
+    ownerCanClose: true,
+  },
   me.token,
-).hangout.id;
+).conversation.id;
 output.room = call(
   "tokuly.school.v1.StudyRoomService/CreateStudyRoom",
   { title: "テスト前", audience: "ROOM_AUDIENCE_INVITED" },

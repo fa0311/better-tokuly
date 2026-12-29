@@ -70,6 +70,7 @@ export function ThemePicker({
       {THEMES.map((theme) => {
         const selected = theme === value;
         return (
+          // Drawn by hand: a choice that shows what it looks like.
           <Choice
             key={theme}
             value={theme}

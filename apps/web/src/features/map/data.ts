@@ -12,6 +12,7 @@ import {
   nextGhostEnd,
   placeAlertsQuery,
   positionsQuery,
+  socialEffect,
 } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
@@ -139,45 +140,7 @@ export function applyGeoEvent(
   const news = geoEventTold(queryClient, event, myId, words);
   if (!news) return;
   tell(news);
-  if (event.event.case === "tripUpdated") emitEffect({ kind: "celebrate", at: news.arrivedAt });
-}
-
-function applySocialEvent(
-  queryClient: QueryClient,
-  event: social.SocialEvent["event"],
-  myId: string | undefined,
-): void {
-  switch (event.case) {
-    case "mapReaction":
-      emitEffect({ kind: "reaction", reaction: event.value, direction: "incoming" });
-      break;
-    case "knock":
-      if (event.value.from)
-        emitEffect({
-          kind: "knock",
-          from: event.value.from,
-          count: Math.max(1, event.value.count),
-        });
-      break;
-    case "buzz":
-      if (event.value.from) emitEffect({ kind: "buzz", from: event.value.from });
-      break;
-    case "bump": {
-      const other = event.value.participants.find((participant) => participant.id !== myId);
-      if (other)
-        emitEffect({
-          kind: "bump",
-          id: event.value.id,
-          with: other,
-          pairCount: event.value.pairCount,
-          placeName: event.value.placeName,
-        });
-      void queryClient.invalidateQueries({ queryKey: ["social", "bumps"] });
-      break;
-    }
-    default:
-      break;
-  }
+  if (news.effect) emitEffect(news.effect);
 }
 
 /**
@@ -201,8 +164,10 @@ export function useMapSync(): void {
     const offFrame = client.onFrame((frame) => {
       if (frame.topic) return; // Topic-scoped frames (a public share) belong to whoever subscribed.
       if (frame.body.case === "geo") applyGeoEvent(queryClient, frame.body.value, myId);
-      else if (frame.body.case === "social")
-        applySocialEvent(queryClient, frame.body.value.event, myId);
+      else if (frame.body.case === "social") {
+        const effect = socialEffect(frame.body.value.event, myId);
+        if (effect) emitEffect(effect);
+      }
     });
     // Pushed before the connection was up, or while it was down: an SOS must not wait for a refetch.
     const offWelcome = rereadOnWelcome(queryClient, client, [

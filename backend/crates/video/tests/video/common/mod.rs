@@ -9,6 +9,7 @@
 use std::time::Duration;
 
 use serde::{Serialize, de::DeserializeOwned};
+use tokuly_chat::{Chat, ChatConfig};
 use tokuly_core::events::Event;
 use tokuly_media::{Media, MediaConfig};
 use tokuly_proto::{
@@ -31,7 +32,7 @@ use uuid::Uuid;
 /// A `VideoEvent` as pushed over the realtime gateway.
 pub use tokuly_proto::video::video_event::Event as Push;
 
-pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0800"];
+pub const MIGRATIONS: &[&str] = &["0001", "0100", "0200", "0400", "0500", "0600", "0800", "2800", "2900"];
 
 pub const CHANNELS: &str = "tokuly.video.v1.ChannelService";
 pub const VIDEOS: &str = "tokuly.video.v1.VideoService";
@@ -76,7 +77,9 @@ pub async fn start_with(cfg: VideoConfig) -> Ctx {
         let media = Media::new(core.clone(), MediaConfig::default()).expect("media domain");
         let social = Social::new(core.clone(), identity.clone(), SocialConfig::default()).expect("social domain");
         let video = VideoDomain::new(core.clone(), identity.clone(), cfg).expect("video domain");
-        let router = video.register(social.register(media.register(identity.register(router))));
+        // Chat for its groups.
+        let chat = Chat::new(core.clone(), identity.clone(), &social, ChatConfig::default()).expect("chat domain");
+        let router = video.register(chat.register(social.register(media.register(identity.register(router)))));
         domains = Some((video, media));
         router
     })

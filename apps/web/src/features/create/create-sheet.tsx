@@ -5,7 +5,6 @@ import { onDemand } from "#/components/on-demand";
 import { MenuAt } from "#/components/ui/menu";
 import { useSlotMenu } from "#/features/engagement/action-tiles";
 import { useToday } from "#/features/moments/api";
-import { useHangouts, useSpacesConfig } from "#/features/spaces/api";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -29,19 +28,11 @@ export function CreateSheet() {
   const { here, group, community, friend } = subject;
 
   const today = useToday().data;
-  const hangouts = useHangouts().data?.hangouts;
-  const most = useSpacesConfig().data?.maxHangouts;
 
   const { front } = offers(
     "me",
     { here, group, community, friend: friend && { id: friend.id, handle: friend.handle } },
-    {
-      today,
-      hangouts:
-        hangouts && most !== undefined
-          ? { owned: hangouts.filter((hangout) => hangout.viewer?.owner).length, most }
-          : undefined,
-    },
+    { today },
     { surface: "createSheet", client: "web" },
   );
   const actions = useSlotMenu(

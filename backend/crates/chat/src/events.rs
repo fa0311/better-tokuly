@@ -12,6 +12,8 @@ use uuid::Uuid;
 
 pub const CONVERSATION_CREATED: &str = "chat.conversation.created";
 pub const MEMBER_LEFT: &str = "chat.member.left";
+pub const INVITATION_ENDED: &str = "chat.invitation.ended";
+pub const GROUP_ENDED: &str = "chat.group.ended";
 pub const MESSAGE_DELETED: &str = "chat.message.deleted";
 pub const CALL_ENDED: &str = "chat.call.ended";
 
@@ -24,6 +26,9 @@ pub struct ConversationCreated {
     /// `tokuly.chat.v1.ConversationKind` as its number.
     pub kind: i32,
     pub member_ids: Vec<Uuid>,
+    /// Its members come by accepting (たまり場).
+    #[serde(default)]
+    pub asks_first: bool,
 }
 
 /// `chat.member.left`: a user left a group (`removed_by` unset), was removed
@@ -33,6 +38,27 @@ pub struct MemberLeft {
     pub conversation_id: Uuid,
     pub user_id: Uuid,
     pub removed_by: Option<Uuid>,
+}
+
+/// `chat.invitation.ended`: somebody was asked into a group by name and is not in it: they declined, or the invitation was
+/// taken back.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InvitationEnded {
+    pub conversation_id: Uuid,
+    pub user_id: Uuid,
+}
+
+/// `chat.group.ended`: a group that is neither anonymous nor secret is gone for good, closed by its owner or because
+/// nobody was left in it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GroupEnded {
+    pub conversation_id: Uuid,
+    pub name: String,
+    pub emoji: String,
+    /// Whose it was at the end.
+    pub owner_id: Uuid,
+    /// Who was asked into it and had not answered; `chat.member.left` told of everyone in it.
+    pub asked: Vec<Uuid>,
 }
 
 /// `chat.message.deleted`: a message was deleted for everyone, by its sender,

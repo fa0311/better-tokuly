@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import type { DistanceUnit } from "@tokuly/core/format";
 import {
   autoplays,
@@ -18,10 +17,11 @@ import {
   isHexColor,
   overridesBrand,
 } from "@tokuly/core/theme";
-import { Check, ChevronRight, Paintbrush } from "lucide-react";
+import { Check, Paintbrush } from "lucide-react";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
 import { SwitchRow } from "#/components/ui/switch";
@@ -163,19 +163,19 @@ export function AppearanceSection() {
 function ThemeEditorLink() {
   const { t } = useTranslation("themeEditor");
   return (
-    <Link
-      to="/settings/appearance/theme"
-      className="-mx-2 mt-4 -mb-2 flex items-center gap-3 rounded-2xl border-t-2 border-line px-2 pt-3 pb-2 hover:bg-surface-2"
-    >
-      <span className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-sun text-[#17122b]">
-        <Paintbrush className="size-5" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-black">{t("entry.title")}</span>
-        <span className="block text-sm text-ink-soft">{t("entry.hint")}</span>
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-ink-soft" />
-    </Link>
+    <div className="-mx-2 mt-4 -mb-2 border-t-2 border-line pt-2">
+      <Row
+        leading={
+          <span className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-ink bg-sun text-[#17122b]">
+            <Paintbrush className="size-5" />
+          </span>
+        }
+        title={t("entry.title")}
+        note={t("entry.hint")}
+        link={{ to: "/settings/appearance/theme" }}
+        leads
+      />
+    </div>
   );
 }
 

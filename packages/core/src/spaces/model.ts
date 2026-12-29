@@ -1,7 +1,7 @@
-import { spaces, toMillis } from "@tokuly/api";
+import { create, spaces, toMillis } from "@tokuly/api";
 
 /**
- * Rooms and hangouts as plain values: who is on stage, what an event changes.
+ * Rooms, those of groups too, as plain values: who is on stage, what an event changes.
  * Nothing here touches the network or React, so it is what the tests pin down.
  */
 
@@ -15,6 +15,15 @@ export function onStage(role: spaces.SpaceRole): boolean {
 /** The host and co-hosts. */
 export function isModerator(role: spaces.SpaceRole): boolean {
   return role >= Role.COHOST;
+}
+
+/** What somebody is in a room, as the clients name it. */
+export type StageRole = "host" | "cohost" | "speaker" | "listener";
+
+export function stageRole(role: spaces.SpaceRole): StageRole {
+  if (role === Role.HOST) return "host";
+  if (role === Role.COHOST) return "cohost";
+  return role === Role.SPEAKER ? "speaker" : "listener";
 }
 
 /** Tags as people type them ("#部活, ゲーム  雑談") → what the API takes. */
@@ -103,52 +112,28 @@ export function mergeSpace(
   return { ...pushed, viewer, friendsInside: loaded.friendsInside };
 }
 
-/** A pushed hangout over the loaded one: the caller's relation follows the member list. */
-export function mergeHangout(
-  loaded: spaces.Hangout | undefined,
-  pushed: spaces.Hangout,
-  myId: string,
-): spaces.Hangout {
-  if (!loaded?.viewer) return pushed;
-  const mine = pushed.members.find((member) => member.user?.id === myId);
-  const owner = pushed.owner?.id === myId;
-  return {
-    ...pushed,
-    viewer: {
-      ...loaded.viewer,
-      state: mine?.state ?? loaded.viewer.state,
-      owner,
-      inside: mine?.inside ?? false,
-      canInvite: owner || pushed.membersCanInvite,
-    },
-  };
+/** A pushed group's room over the loaded one: whether its notices are muted is the caller's own. */
+export function mergeGroupRoom(
+  loaded: spaces.GroupRoom,
+  pushed: spaces.GroupRoom,
+): spaces.GroupRoom {
+  return { ...pushed, muted: loaded.muted };
 }
 
-/** A hangout after someone entered or left its voice room. */
+/** A group's room after someone entered or left it; whoever came first leads. */
 export function withPresence(
-  hangout: spaces.Hangout,
-  presence: spaces.HangoutPresence,
-  myId: string,
-  now: spaces.HangoutMember["insideSince"],
-): spaces.Hangout {
-  const userId = presence.user?.id ?? "";
-  const members = hangout.members.map((member) =>
-    member.user?.id === userId
-      ? { ...member, inside: presence.inside, insideSince: presence.inside ? now : undefined }
-      : member,
-  );
-  // Those inside lead, as the API orders them; the rest keeps its order.
-  members.sort((a, b) => Number(b.inside) - Number(a.inside));
-  const viewer =
-    hangout.viewer && userId === myId
-      ? { ...hangout.viewer, inside: presence.inside }
-      : hangout.viewer;
-  return { ...hangout, members, insideCount: presence.insideCount, viewer };
-}
-
-/** The members who are in the voice room right now. */
-export function insideOf(hangout: spaces.Hangout): spaces.HangoutMember[] {
-  return hangout.members.filter((member) => member.inside);
+  room: spaces.GroupRoom,
+  { user, inside }: spaces.GroupRoomPresence,
+  now: spaces.GroupRoomPerson["since"],
+): spaces.GroupRoom {
+  const others = room.inside.filter((person) => person.user?.id !== user?.id);
+  if (!inside) return { ...room, inside: others };
+  if (others.length < room.inside.length) return room;
+  return {
+    ...room,
+    inside: [...others, create(spaces.GroupRoomPersonSchema, { user, since: now })],
+    lastActiveAt: now,
+  };
 }
 
 /** How long a room ran, in whole minutes (at least one). */

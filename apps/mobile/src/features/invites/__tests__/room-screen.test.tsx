@@ -15,7 +15,12 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), replace: jest.fn() },
   Link: ({ children }: { children: ReactNode }) => children,
+  Redirect: ({ href }: { href: string }) => {
+    mockRedirected(href);
+    return null;
+  },
 }));
+const mockRedirected = jest.fn();
 
 const { RoomKind } = roomInvites;
 const inviter = { id: "aoi", handle: "aoi", displayName: "あおい" };
@@ -58,18 +63,23 @@ it("opens for a room's link, also signed out", () => {
 });
 
 it("says what the room is and who invites, and joining opens it", async () => {
-  joinRoomByInvite.mockResolvedValue({ room: { kind: RoomKind.HANGOUT, id: "h1" } });
-  await show({ kind: RoomKind.HANGOUT, inviter, title: "いつメン", emoji: "🛹", peopleCount: 3 });
-  expect(await screen.findByText("いつメン")).toBeTruthy();
+  joinRoomByInvite.mockResolvedValue({ room: { kind: RoomKind.SPACE, id: "s1" } });
+  await show({ kind: RoomKind.SPACE, inviter, title: "放課後", peopleCount: 3 });
+  expect(await screen.findByText("放課後")).toBeTruthy();
   expect(screen.getByText("あおいさんからの招待")).toBeTruthy();
-  expect(screen.getByText("たまり場 · 3人のメンバー")).toBeTruthy();
+  expect(screen.getByText("音声ルーム · 3人が中にいるよ")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("invitation-join"));
   await waitFor(() =>
     expect(router.replace).toHaveBeenCalledWith({
-      pathname: "/spaces/hangouts/[id]",
-      params: { id: "h1" },
+      pathname: "/spaces/[id]",
+      params: { id: "s1" },
     }),
   );
+});
+
+it("leads on to the group a hangout's link is of", async () => {
+  await show({ group: true });
+  await waitFor(() => expect(mockRedirected).toHaveBeenCalledWith("/chat/join/Ab12Cd34Ef56Gh78"));
 });
 
 it("opens the room for who is in it already", async () => {
@@ -96,6 +106,6 @@ it("tells a visitor the kind of room and who invites, and leads to an account", 
 });
 
 it("says a room is not found where it does not let the reader in", async () => {
-  await show(new ConnectError("x", Code.NotFound, { "x-tokuly-error": "HANGOUT_NOT_FOUND" }));
+  await show(new ConnectError("x", Code.NotFound, { "x-tokuly-error": "SPACE_NOT_FOUND" }));
   expect(await screen.findByTestId("invitation-invalid")).toBeTruthy();
 });

@@ -10,6 +10,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { showRefusal, useAppForm } from "#/components/ui/form";
+import { Held } from "#/components/ui/held";
 import { NotRead } from "#/components/ui/not-read";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { profileClient } from "#/lib/api";
@@ -76,6 +77,7 @@ export function BotTransferInbox() {
   const withdraw = useCancel("bots.transfer.withdrawn");
   const incoming = transfers.data?.incoming ?? [];
   const outgoing = transfers.data?.outgoing ?? [];
+  if (transfers.isPending) return <Held />;
   if (transfers.isLoadingError) return <NotRead compact query={transfers} namespace="dev" />;
   if (incoming.length === 0 && outgoing.length === 0) return null;
 

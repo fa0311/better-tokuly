@@ -36,6 +36,9 @@ impl Chat {
             USER_DELETED => self.on_user_deleted(event.data::<UserRef>()?.user_id).await,
             USER_BLOCKED | USER_UNBLOCKED => {
                 let change: BlockChanged = event.data()?;
+                if event.topic == USER_BLOCKED {
+                    self.end_invitations_between(change.user_id, change.blocked_id).await?;
+                }
                 self.on_block_changed(change.user_id, change.blocked_id).await
             }
             FRIEND_ACCEPTED => {
@@ -190,6 +193,7 @@ impl Chat {
                 }
             }
         }
+        self.forget_invitations_of(user_id).await?;
         shown::erase_personas(core, user_id).await?;
         moderated::erase(core, user_id).await?;
         sqlx::query("DELETE FROM chat_reactions WHERE user_id = $1").bind(user_id).execute(&core.db).await?;

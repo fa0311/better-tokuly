@@ -38,6 +38,13 @@ pub fn normalize_text(input: &str) -> AppResult<String> {
     Ok(text.to_owned())
 }
 
+/// An emoji shown for a group, or the empty string for none.
+pub(crate) fn validate_group_emoji(emoji: &str) -> AppResult<String> {
+    let emoji = emoji.trim();
+    ensure!(emoji.is_empty() || tokuly_core::emoji::is_emoji(emoji), invalid, "EMOJI_INVALID", "send one emoji");
+    Ok(emoji.to_owned())
+}
+
 pub fn validate_group_name(input: &str) -> AppResult<String> {
     let name = input.trim();
     let length = name.chars().count();

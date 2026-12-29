@@ -25,9 +25,9 @@ use tokuly_proto::common::SubjectType;
 
 use crate::{
     Spaces, audio,
-    audio::HANGOUT_ROLE,
-    hangouts::{lock_hangout, vacate},
-    model::{InsideRow, SPACE, SpaceRow, Venue, end, leave, member, role, state},
+    audio::GROUP_ROOM_ROLE,
+    group_rooms::{lock_room, vacate},
+    model::{InsideRow, SPACE, SpaceRow, Venue, end, leave, role, state},
     notices,
     rooms::{depart, lock_space, recount},
     rules::{self, Sighting, Standing, Verdict},
@@ -154,7 +154,7 @@ impl Spaces {
             connected.iter().filter_map(|participant| Uuid::parse_str(&participant.identity).ok()).collect();
         match venue {
             Venue::Space(space_id) => self.reconcile_space(space_id, &connected, &connected_ids).await,
-            Venue::Hangout(hangout_id) => self.reconcile_hangout(hangout_id, &connected, &connected_ids).await,
+            Venue::Group(group_id) => self.reconcile_group_room(group_id, &connected, &connected_ids).await,
         }
     }
 
@@ -210,32 +210,34 @@ impl Spaces {
         Ok(changed)
     }
 
-    async fn reconcile_hangout(
+    /// A room on record or closed by a moderator is compared too: whoever still holds a token of it is cut off.
+    async fn reconcile_group_room(
         &self,
-        hangout_id: Uuid,
+        group_id: Uuid,
         connected: &[livekit::proto::ParticipantInfo],
         connected_ids: &HashSet<Uuid>,
     ) -> AppResult<Reconciled> {
-        let venue = Venue::Hangout(hangout_id);
+        let venue = Venue::Group(group_id);
         let mut tx = self.core.db.begin().await?;
-        if lock_hangout(&mut tx, hangout_id).await.is_err() {
+        if lock_room(&mut tx, group_id).await?.is_none() {
             return Ok(Reconciled::default());
         }
         let inside: Vec<InsideRow> = sqlx::query_as(
-            "SELECT user_id, joined_at, seen_at, missing_since, $2::smallint AS role FROM hangout_presence WHERE hangout_id = $1",
+            "SELECT user_id, joined_at, seen_at, missing_since, $2::smallint AS role FROM group_room_presence
+             WHERE group_id = $1",
         )
-        .bind(hangout_id)
-        .bind(HANGOUT_ROLE)
+        .bind(group_id)
+        .bind(GROUP_ROOM_ROLE)
         .fetch_all(&mut *tx)
         .await?;
         let comparison = self.compare(&inside, connected_ids);
         sqlx::query(
-            "UPDATE hangout_presence SET
+            "UPDATE group_room_presence SET
                  seen_at = CASE WHEN user_id = ANY($2) THEN now() ELSE seen_at END,
                  missing_since = CASE WHEN user_id = ANY($3) THEN now() END
-             WHERE hangout_id = $1 AND (user_id = ANY($2) OR user_id = ANY($3))",
+             WHERE group_id = $1 AND (user_id = ANY($2) OR user_id = ANY($3))",
         )
-        .bind(hangout_id)
+        .bind(group_id)
         .bind(&comparison.seen)
         .bind(&comparison.missing)
         .execute(&mut *tx)
@@ -243,7 +245,7 @@ impl Spaces {
         // Under the same lock as the comparison (see `reconcile_space`).
         let vacated = match comparison.gone.is_empty() {
             true => None,
-            false => vacate(&mut tx, hangout_id, &comparison.gone).await?,
+            false => vacate(&mut tx, group_id, Some(&comparison.gone)).await?,
         };
         tx.commit().await?;
 
@@ -274,9 +276,9 @@ impl Spaces {
         }
     }
 
-    /// Compares every venue in use with LiveKit: live rooms, hangouts with
+    /// Compares every venue in use with LiveKit: live rooms, groups' rooms with
     /// somebody inside, and — for as long as an old token could still open
-    /// a connection — rooms that just ended and hangouts that just emptied.
+    /// a connection — rooms that just ended and groups' rooms that just emptied.
     pub async fn reconcile(&self) -> AppResult<Reconciled> {
         let mut total = Reconciled::default();
         if !self.audio_enabled() {
@@ -311,10 +313,9 @@ impl Spaces {
         }
         let mut after = Uuid::nil();
         loop {
-            let hangouts: Vec<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM hangouts
-                 WHERE id > $1 AND deleted_at IS NULL
-                   AND (inside_count > 0 OR last_active_at > now() - make_interval(secs => $2))
+            let groups: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT id FROM group_rooms
+                 WHERE id > $1 AND (inside_count > 0 OR last_active_at > now() - make_interval(secs => $2))
                  ORDER BY id LIMIT $3",
             )
             .bind(after)
@@ -322,10 +323,10 @@ impl Spaces {
             .bind(VENUES_PER_PAGE)
             .fetch_all(db)
             .await?;
-            let Some(last) = hangouts.last().copied() else { break };
+            let Some(last) = groups.last().copied() else { break };
             after = last;
-            for hangout_id in hangouts {
-                total.add(self.reconcile_quietly(Venue::Hangout(hangout_id)).await);
+            for group_id in groups {
+                total.add(self.reconcile_quietly(Venue::Group(group_id)).await);
             }
         }
         Ok(total)
@@ -413,14 +414,14 @@ impl Spaces {
     ///
     /// A finished room goes `TOKULY_SPACES_RETENTION_DAYS` after it ended.
     /// Deleting something does not make it go sooner — it only hides it:
-    /// a room its host deleted, a hangout its owner closed and the trace
-    /// of a former member all stay for `TOKULY_SPACES_EVIDENCE_DAYS` after
+    /// a room its host deleted, the room of a group that is gone and the trace
+    /// of who left a group all stay for `TOKULY_SPACES_EVIDENCE_DAYS` after
     /// that moment, so that a report filed the day before the deletion can
     /// still be looked into.
     pub async fn purge(&self) -> AppResult<()> {
         let db = &self.core.db;
         let evidence_days = self.cfg.evidence_days as i32;
-        // Rooms and hangouts are one subject type; only now, when nobody
+        // Groups' rooms and the others are one subject type; only now, when nobody
         // can report them any more, are they gone for the generic domains.
         let mut tx = db.begin().await?;
         let rooms: Vec<Uuid> = sqlx::query_scalar(
@@ -437,24 +438,20 @@ impl Spaces {
         .await?;
         outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_SPACE, &rooms).await?;
         links::forget_rooms(&mut *tx, RoomKind::Space, &rooms).await?;
-        let hangouts: Vec<Uuid> = sqlx::query_scalar(
-            "DELETE FROM hangouts WHERE deleted_at < now() - make_interval(days => $1) RETURNING id",
+        let groups: Vec<Uuid> = sqlx::query_scalar(
+            "DELETE FROM group_rooms WHERE ended_at < now() - make_interval(days => $1) RETURNING id",
         )
         .bind(evidence_days)
         .fetch_all(&mut *tx)
         .await?;
-        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_SPACE, &hangouts).await?;
-        links::forget_rooms(&mut *tx, RoomKind::Hangout, &hangouts).await?;
+        outbound::subjects_deleted(&mut *tx, SubjectType::SUBJECT_TYPE_SPACE, &groups).await?;
+        // Those of the hangouts that were closed before hangouts were groups.
+        links::forget_rooms(&mut *tx, RoomKind::Group, &groups).await?;
         tx.commit().await?;
-        // Whom the owner removed stays on file as long as the hangout: a link would let them back in.
-        sqlx::query(
-            "DELETE FROM hangout_members
-             WHERE state = $1 AND removed_at IS NULL AND left_at < now() - make_interval(days => $2)",
-        )
-        .bind(member::FORMER)
-        .bind(evidence_days)
-        .execute(db)
-        .await?;
+        sqlx::query("DELETE FROM group_room_people WHERE left_at < now() - make_interval(days => $1)")
+            .bind(evidence_days)
+            .execute(db)
+            .await?;
         Ok(())
     }
 

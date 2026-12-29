@@ -8,6 +8,7 @@ import {
   expect,
   RpcError,
   rpc,
+  saved,
   test as signedIn,
   signInAs,
 } from "./support";
@@ -424,7 +425,7 @@ test.describe("reading the news", () => {
     await page.goto("/news/interests");
     const training = page.getByRole("switch", { name: /おすすめの改善に協力する/ });
     await expect(training).not.toBeChecked();
-    await training.click();
+    await saved(page, "SetNewsTrainingConsent", () => training.click());
     await expect(training).toBeChecked();
     await page.reload();
     await expect(training).toBeChecked();

@@ -39,8 +39,16 @@ call(
 );
 const hangout = `e2e hangout ${Date.now().toString(36)}`;
 call(
-  "tokuly.spaces.v1.HangoutService/CreateHangout",
-  { name: hangout, emoji: "🛋️", inviteeIds: [me.id] },
+  "tokuly.chat.v1.ConversationService/CreateGroup",
+  {
+    name: hangout,
+    emoji: "🛋️",
+    memberIds: [me.id],
+    membersCanInvite: true,
+    asksFirst: true,
+    linksForFriends: true,
+    ownerCanClose: true,
+  },
   friend.token,
 );
 output.me = me.handle;

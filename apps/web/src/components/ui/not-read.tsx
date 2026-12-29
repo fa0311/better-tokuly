@@ -10,12 +10,14 @@ export { notRead } from "@tokuly/core/query";
  * In place of the content while `notRead(query)`: `loading` (the content's
  * skeleton) while it is on its way, `Gone` when it is not there for this person (in the server's own reason, if it told one), `LoadFailed` with
  * its other try when the read failed. A read that has come without the thing in it says `Gone` too.
+ * A `compact` one has other parts under it, so what comes in place of its `loading` keeps the room
+ * that had, and nothing under it moves.
  * Every screen draws its reads through it, so that none can say
  * "nothing here" of what it could not read (`tools/ci/failed-reads.mjs`).
  */
 export function NotRead({
   query,
-  loading = <Waiting />,
+  loading,
   gone,
   compact,
   ...failed
@@ -33,28 +35,45 @@ export function NotRead({
     case "failed": {
       const missing = reads.filter((read) => read.isLoadingError);
       return (
-        <LoadFailed
-          error={missing[0]?.error}
-          retry={() => {
-            for (const read of missing) void read.refetch();
-          }}
-          compact={compact}
-          {...failed}
-        />
+        <InRoomOf loading={compact && loading}>
+          <LoadFailed
+            error={missing[0]?.error}
+            retry={() => {
+              for (const read of missing) void read.refetch();
+            }}
+            compact={compact}
+            {...failed}
+          />
+        </InRoomOf>
       );
     }
     case "loading":
-      return loading;
+      return loading ?? <Waiting />;
     default:
       return (
-        <Gone
-          error={reads.find((read) => notThere(read.error))?.error}
-          namespace={failed.namespace}
-          action={gone}
-          compact={compact}
-        />
+        <InRoomOf loading={compact && loading}>
+          <Gone
+            error={reads.find((read) => notThere(read.error))?.error}
+            namespace={failed.namespace}
+            action={gone}
+            compact={compact}
+          />
+        </InRoomOf>
       );
   }
+}
+
+/** `children` in the place of `loading`, as large as that was at least: it stays under them, unseen. */
+function InRoomOf({ loading, children }: { loading: ReactNode; children: ReactNode }) {
+  if (!loading) return children;
+  return (
+    <div className="grid grid-cols-1">
+      <div inert aria-hidden data-room="" className="invisible col-start-1 row-start-1 min-w-0">
+        {loading}
+      </div>
+      <div className="z-0 col-start-1 row-start-1 min-w-0">{children}</div>
+    </div>
+  );
 }
 
 function Waiting() {

@@ -108,6 +108,8 @@ export function chatSentences(i18n: I18n) {
         return t("system.joinApproved", { actor, targets });
       case chat.SystemEventType.MEMBER_JOINED:
         return t("system.memberJoined", { actor });
+      case chat.SystemEventType.INVITATION_ACCEPTED:
+        return t("system.invitationAccepted", { actor });
       case chat.SystemEventType.MEMBER_LEFT:
         return t("system.memberLeft", { actor });
       case chat.SystemEventType.MEMBER_REMOVED:

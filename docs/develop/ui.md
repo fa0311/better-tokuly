@@ -84,7 +84,7 @@ the code (addresses, RPCs, enums, keys) are older and stay.
   the staff's search of accounts by mail or ID, the choice of a conversation to send to, and names completed
   while typing (`@`).
 - **A row about a person is one row**, `UserRow` of `components/identity` of each app, wherever people are listed:
-  friends, the members of a group, a community, a party, a hangout or a study room, the people of a plan, the
+  friends, the members of a group, a community, a party or a study room, the people of a plan, the
   friends on the map, the picker. It takes the face, the name (`nickname` where the viewer gave one), the handle
   (`detail` after it) and a line of its own (`note`), and says by props what the list knows: `you` (あなた), `personRole` (a
   `RoleChip`, no chip for a plain member) and `badges` for what else holds of them there. **What can be done to the
@@ -92,11 +92,15 @@ the code (addresses, RPCs, enums, keys) are older and stay.
   an entry there is no ⋯. An action that is the only one of its list stands as its button instead (the row's
   children: adding, taking back an invitation, unblocking). Faces in a strip (a stage, who is here) are not rows.
 - **The words for people in a room are the same in every kind of room** and are written once, in `common:people`: a
-  room that lasts (a group, a community, a hangout) has an オーナー, one that ends (a voice room, a watch party, a
+  room that lasts (a group, a community) has an オーナー, one that ends (a voice room, a watch party, a
   study room) a ホスト, and who helps them is 管理者 or モデレーター in the first, 共同ホスト in the second. Handing over is
-  オーナーをゆずる or ホストをゆずる, taking somebody out 退出させる, going oneself 退出する. 抜ける is only for stepping out of a hangout's
+  オーナーをゆずる or ホストをゆずる, taking somebody out 退出させる, going oneself 退出する. 抜ける is only for stepping out of a group's
   voice while staying its member. A feature adds what follows from it as the dialog's description, not a word of
   its own.
+- **A group is the one lasting set of friends**, and a set of friends is never a second thing to make, to join or to
+  leave. What a circle does together (its voice room たまり場, a watch party, a study room) starts from the group, with everybody
+  in it asked, in one step; it has no members, roles, invites or mute of its own beside the group's. The one setting
+  apart is whether one hears that somebody is in the voice room, since that is not a message.
 - **One button for every tie**: becoming friends, following (a person, a note channel, an account
   elsewhere), subscribing to a channel and joining a community are `RelationButton`
   (`components/relation-button.tsx`), with one set of states and words wherever it appears (a profile, a
@@ -204,7 +208,7 @@ channel and a community.
   where they are from page to page.
 - **The primary items stay on screen** on every page a person scrolls or reads, and stay still while pages
   come and go; the keyboard covers them. Only a screen that needs the bottom edge for itself takes their place on
-  a phone: a conversation (its composer; beside its list too), a call, a room and a hangout, a live stream and its control room, a
+  a phone: a conversation (its composer; beside its list too), a call, a voice room, a live stream and its control room, a
   watch party, a camera (ログ's, the day's vlog, scanning a friend's code or a safety number), a short opened from elsewhere, a
   mini app, a viewer (a story, a photo, a video full screen), and a form that opens over the page (a modal in the
   app). The shorts feed is a page of みる and keeps them. In the app a screen that covers them says so in its
@@ -317,7 +321,8 @@ profile and their conversation alike, and never asks again who is meant.
   them and their row in a list ask one hook, `useFriendActions` of `features/friends/actions` in either app: it gives
   the slots, what each does with this person filled in, and the dialogs or sheets they open. A surface with a
   menu of its own keeps sharing, ghost mode and reporting in it. The bar of a conversation, with
-  one person or a group, starts a voice call at once; a video call is the first entry of its menu.
+  one person or a group, starts a voice call at once; a video call is the first entry of its menu, dimmed with the
+  reason while nobody knows whether there are calls.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
   page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan
@@ -724,7 +729,8 @@ an icon, a description or a third choice.
   `packages/core/src/query/first-read.ts`): the skeleton while it is on its way, `LoadFailed` when it failed,
   which says what went wrong and offers another try, `Gone` when it is not there (also when the read came
   without it). An empty state is only for a read that came back empty. In a sheet, a panel of the map or a card
-  among others it is `compact`. `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a
+  among others, wherever something stands under it, it is `compact`: on the web it is then a row that fits in the place of
+  a list's row, and keeps the room its `loading` had, so what is under it stays. `tools/ci/failed-reads.mjs` fails a screen that waits for a read, or makes a
   list of it, and says nothing when it fails. A part that is an extra to its page may stay away then, and says
   so above the read: `// Unread is quiet: <why>`.
   What the map draws without a panel (pins, trips, an SOS, the ghost) has no place of its own for that: one pill of
@@ -886,7 +892,7 @@ component rather than drawing its own; a video's dislike is an entry of its more
 
 ### Inviting to a room
 
-- **Inviting somebody to a room is one sheet**, whatever the room is (a group, a community, a watch party, a hangout, a
+- **Inviting somebody to a room is one sheet**, whatever the room is (a group, a community, a watch party, a
   space, a study room): its link with the QR code, the friends to ask in, and who was asked and has not come. It is
   `InviteSheet` of `features/invites` in each app, and nothing else draws an invite link or its QR code. The room's
   own feature hands it an `InviteRoom` (its name, its links, its friends); what the room does not have, or this
@@ -897,7 +903,7 @@ component rather than drawing its own; a video's dislike is an entry of its more
 - **An invite link opens one landing page** (`InviteLanding`): what the room is, who invites where the server says it,
   and one button: 参加する！, 参加をリクエスト where somebody lets people in, or the way in for who is a member. Signed out
   the button makes an account (or signs in) and comes back to the page. A room that is not for this person says so there
-  in its own words. The page of a hangout, a space and a study room is one (`RoomInviteScreen`, `/join/room/<code>`);
+  in its own words. The page of a space and a study room is one (`RoomInviteScreen`, `/join/room/<code>`);
   a visitor without an account is told the kind of room and who invites, and the rest where the room is open to everyone.
 - In the app an invite of another Tokuly server says whose it is and opens there (`/elsewhere`): the app is on one
   server at a time.
@@ -1071,6 +1077,16 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   asked once, from one call to another too: the question names what they leave and, for a host, what becomes of the
   room. Yes leaves the one and enters the other; no changes nothing, and a call rings on while the question is open. A
   feature asks through `voice.mayLeaveFor`, before it asks for a permission or tells the server.
+- **One bar at the foot of every voice screen**, `VoiceBar` of `features/voice` in either app, in one order: the
+  microphone, the sound, then the camera, the shared screen and the change of camera where the room has them, then
+  what is the room's own (reactions, its menu), and leaving at the right end. A listener of a room has the raised hand
+  in the microphone's place. While somebody is outside, the way in (`VoiceEntrance`) stands where the bar will be. How
+  the connection is, and sound the browser holds back, are said over the bar.
+- **Who talks is a `VoiceTile`** in every room: the face or the picture, an outline while they are heard, the name with
+  a muted microphone, the role as a mark. What only one kind of room has is around the tiles: a room's stage and
+  listeners, a hangout's members, a call's ringing and time.
+- **One small player**, `SmallPlayer`, while somebody is elsewhere in the app: the way back, the microphone and
+  leaving, the same for a call, a hangout and a room. It is not shown on the room's own screen.
 - **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the
   web's `DevicesDialog`, which has the microphones too.
 - **After a call that was taken from a room, a toast offers the way back** into it, in one tap.
