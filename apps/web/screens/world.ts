@@ -170,6 +170,51 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   });
 
   // ── Map, places, history ───────────────────────────────────────────────
+  const historyDate = tokyoDate(0);
+  await step("a day of history", undefined, async () => {
+    // Before where you are now: a position older than the last one adds nothing to the distance
+    // travelled. Twenty-eight minutes: at home, a walk east, a stay at the café.
+    const start = Date.now() - 40 * 60_000;
+    const samples = [];
+    const still = (at: { lat: number; lng: number }, t: number) => ({
+      position: at,
+      accuracyMeters: 10,
+      speedMps: 0,
+      activity: "ACTIVITY_STILL",
+      recordedAt: iso(t),
+    });
+    for (let i = 0; i <= 16; i++) samples.push(still(HOME, start + i * 30_000));
+    const walk = start + 8 * 60_000;
+    for (let i = 1; i <= 60; i++)
+      samples.push({
+        position: offset(HOME, i * 14),
+        accuracyMeters: 10,
+        speedMps: 1.4,
+        activity: "ACTIVITY_WALKING",
+        recordedAt: iso(walk + i * 10_000),
+      });
+    const cafe = offset(HOME, 840);
+    for (let i = 1; i <= 16; i++) samples.push(still(cafe, walk + 10 * 60_000 + i * 30_000));
+    for (let i = 1; i <= 9; i++)
+      samples.push({
+        position: offset(cafe, i * 14),
+        accuracyMeters: 10,
+        speedMps: 1.4,
+        activity: "ACTIVITY_WALKING",
+        recordedAt: iso(walk + 18 * 60_000 + i * 10_000),
+      });
+    await rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples }, me);
+    await rpc(
+      request,
+      "tokuly.geo.v1.HistoryService/SetDayMemo",
+      {
+        date: historyDate,
+        text: "あおいとカフェで期末の勉強",
+        photoAssetIds: [await picture(me, 3, "ASSET_PURPOSE_DAY_MEMO")],
+      },
+      me,
+    );
+  });
   await step("locations", undefined, async () => {
     for (const [index, who] of [me, ...friends].entries()) {
       const at = offset(HOME, (index - 2) * 180, (index % 3) * 120);
@@ -214,50 +259,6 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       me,
     ).catch(() => {});
     return created[2] ?? "";
-  });
-  const historyDate = tokyoDate(0);
-  await step("a day of history", undefined, async () => {
-    // Twenty-eight minutes: at home, a walk east, a stay at the café.
-    const start = Date.now() - 40 * 60_000;
-    const samples = [];
-    const still = (at: { lat: number; lng: number }, t: number) => ({
-      position: at,
-      accuracyMeters: 10,
-      speedMps: 0,
-      activity: "ACTIVITY_STILL",
-      recordedAt: iso(t),
-    });
-    for (let i = 0; i <= 16; i++) samples.push(still(HOME, start + i * 30_000));
-    const walk = start + 8 * 60_000;
-    for (let i = 1; i <= 60; i++)
-      samples.push({
-        position: offset(HOME, i * 14),
-        accuracyMeters: 10,
-        speedMps: 1.4,
-        activity: "ACTIVITY_WALKING",
-        recordedAt: iso(walk + i * 10_000),
-      });
-    const cafe = offset(HOME, 840);
-    for (let i = 1; i <= 16; i++) samples.push(still(cafe, walk + 10 * 60_000 + i * 30_000));
-    for (let i = 1; i <= 9; i++)
-      samples.push({
-        position: offset(cafe, i * 14),
-        accuracyMeters: 10,
-        speedMps: 1.4,
-        activity: "ACTIVITY_WALKING",
-        recordedAt: iso(walk + 18 * 60_000 + i * 10_000),
-      });
-    await rpc(request, "tokuly.geo.v1.LocationService/ReportLocations", { samples }, me);
-    await rpc(
-      request,
-      "tokuly.geo.v1.HistoryService/SetDayMemo",
-      {
-        date: historyDate,
-        text: "あおいとカフェで期末の勉強",
-        photoAssetIds: [await picture(me, 3, "ASSET_PURPOSE_DAY_MEMO")],
-      },
-      me,
-    );
   });
   const liveShareToken = await step("live share", "", async () => {
     const { share } = await rpc<{ share: { token?: string; url?: string } }>(
@@ -902,6 +903,27 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
           { videoId: watched.id },
           me,
         ).catch(() => {});
+      // And yours by your friends, past half of it, where a view counts: the analytics have numbers.
+      await Promise.all(
+        friends.map(async (friend) => {
+          const PLAYBACK = "tokuly.video.v1.PlaybackService";
+          const { sessionId } = await rpc<{ sessionId: string }>(
+            request,
+            `${PLAYBACK}/StartPlayback`,
+            { videoId: first.id, source: "TRAFFIC_SOURCE_SEARCH" },
+            friend,
+          );
+          for (const positionSeconds of [0, 7]) {
+            if (positionSeconds) await new Promise((done) => setTimeout(done, 7_000));
+            await rpc(
+              request,
+              `${PLAYBACK}/ReportPlayback`,
+              { sessionId, positionSeconds, playing: true },
+              friend,
+            );
+          }
+        }),
+      );
       const { playlist } = await rpc<{ playlist: { id: string } }>(
         request,
         "tokuly.video.v1.PlaylistService/CreatePlaylist",
