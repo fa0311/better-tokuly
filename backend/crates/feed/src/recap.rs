@@ -298,6 +298,11 @@ fn highlight(kind: RecapHighlightType, text: Localized, value: i32, locale: &str
     RecapHighlight { r#type: kind.into(), text: text.pick(locale).to_owned(), value, ..Default::default() }
 }
 
+/// "1 time", "2 times": a count in an English sentence.
+fn counted(n: i32, one: &str, other: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { other })
+}
+
 /// The ready-made sentences of a recap, most interesting first.
 fn highlights(data: &RecapData, most_bumped: Option<(&str, i32)>, locale: &str) -> Vec<RecapHighlight> {
     use RecapHighlightType as H;
@@ -305,7 +310,7 @@ fn highlights(data: &RecapData, most_bumped: Option<(&str, i32)>, locale: &str) 
     if let Some((name, count)) = most_bumped {
         let text = Localized::new(
             format!("一番バンプしたともだちは{name}さん！({count}回)"),
-            format!("You bumped {name} the most ({count} times)!"),
+            format!("You bumped {name} the most ({})!", counted(count, "time", "times")),
         );
         lines.push(highlight(H::RECAP_HIGHLIGHT_TYPE_MOST_BUMPED_FRIEND, text, count, locale));
     }
@@ -340,7 +345,12 @@ fn highlights(data: &RecapData, most_bumped: Option<(&str, i32)>, locale: &str) 
     if let Some((day, count)) = busiest_day(&data.days) {
         let text = Localized::new(
             format!("一番アクティブだったのは{}月{}日！({count}件)", day.month(), day.day()),
-            format!("Your busiest day was {} {} ({count} activities)!", month_name(day.month()), day.day()),
+            format!(
+                "Your busiest day was {} {} ({})!",
+                month_name(day.month()),
+                day.day(),
+                counted(count, "activity", "activities")
+            ),
         );
         lines.push(highlight(H::RECAP_HIGHLIGHT_TYPE_BUSIEST_DAY, text, count, locale));
     }
@@ -348,7 +358,7 @@ fn highlights(data: &RecapData, most_bumped: Option<(&str, i32)>, locale: &str) 
         let label = kinds::label(kind);
         let text = Localized::new(
             format!("いちばん多かったのは「{}」！({count}回)", label.ja),
-            format!("Your top activity: {} ({count} times)", label.en),
+            format!("Your top activity: {} ({})", label.en, counted(*count, "time", "times")),
         );
         lines.push(highlight(H::RECAP_HIGHLIGHT_TYPE_TOP_KIND, text, *count, locale));
     }
@@ -883,6 +893,20 @@ mod tests {
         assert_eq!(en[1].text, "You made a new friend!");
         assert_eq!(en[4].text, "Your busiest day was October 2 (4 activities)!");
         assert_eq!(en[6].text, "You logged 5 moments!");
+        assert_eq!(en[5].text, "Your top activity: Bumps (2 times)");
+        // One of each reads as one.
+        let one = aggregate(&[bump(sakura, utc(2026, 10, 2, 1))], chrono_tz::UTC, utc(2026, 11, 1, 0));
+        let one = highlights(&one, Some(("Sakura", 1)), "en");
+        assert_eq!(one[0].text, "You bumped Sakura the most (1 time)!");
+        let said: Vec<&str> = one[1..].iter().map(|line| line.text.as_str()).collect();
+        assert_eq!(
+            said,
+            vec![
+                "Your busiest day was October 2 (1 activity)!",
+                "Your top activity: Bumps (1 time)",
+                "You logged one moment!",
+            ]
+        );
         // Without a nameable friend the bump line is left out.
         assert_eq!(highlights(&data, None, "ja").len(), 6);
     }
