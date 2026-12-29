@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type common, errorReason, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
 import { formatMinute, rangeMark } from "@tokuly/core/format";
-import { dayLabel, friendNow, schoolKeys, schoolQueries } from "@tokuly/core/school";
+import { classStart, dayLabel, friendNow, schoolKeys, schoolQueries } from "@tokuly/core/school";
 import { Copy, MessageCircle } from "lucide-react";
 import { useState } from "react";
 import { UserName, useNameOf } from "#/components/identity";
@@ -104,8 +104,9 @@ function FriendTimetables() {
                         className="h-5 border px-1.5 text-[11px]"
                       />
                       <span>
-                        {rangeMark(i18n.language)}
-                        {formatMinute(i18n.language, current.endMinute)}
+                        {t("now.until", {
+                          time: formatMinute(i18n.language, current.endMinute),
+                        })}
                       </span>
                     </>
                   ) : next ? (
@@ -115,10 +116,7 @@ function FriendTimetables() {
                         subject={next.subject}
                         className="h-5 border px-1.5 text-[11px]"
                       />
-                      <span>
-                        {formatMinute(i18n.language, next.startMinute)}
-                        {rangeMark(i18n.language)}
-                      </span>
+                      <span>{classStart(i18n.language, next)}</span>
                     </>
                   ) : (
                     <span>{t("friends.noClassNow")}</span>

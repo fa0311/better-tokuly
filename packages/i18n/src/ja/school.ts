@@ -20,6 +20,7 @@ export default {
     },
   },
   now: {
+    until: "〜{{time}}",
     title: "いまの授業",
     current: "授業中",
     next: "つぎの授業",

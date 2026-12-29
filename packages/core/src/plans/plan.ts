@@ -1,7 +1,7 @@
 import { type common, fromDate, type MessageInitShape, plans, toDate } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
 import { dayWithTime } from "../format/day-time";
-import { rangeMark } from "../format/range";
+import { openStart, rangeMark } from "../format/range";
 import {
   addDays,
   combine,
@@ -396,7 +396,7 @@ export function planTimeText(
       formatDay(startDay, language, today),
       formatTime(start, language, zone),
     );
-    if (!end) return `${startText}${rangeMark(language)}`;
+    if (!end) return openStart(language, startText);
     const endDay = ymd(end, zone);
     const endTime = formatTime(end, language, zone);
     const endText =

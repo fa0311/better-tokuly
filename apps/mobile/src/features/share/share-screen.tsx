@@ -135,7 +135,7 @@ export function ShareScreen() {
 
   return (
     <Page testID="share-screen">
-      <Section title={t("shareIn.title")} lead={t("shareIn.lead")}>
+      <Section title={t("shareIn.lead")}>
         <View testID="share-preview" className="gap-2 rounded-card bg-surface p-3">
           {shared.text ? (
             <Text numberOfLines={4} className="text-base text-ink">

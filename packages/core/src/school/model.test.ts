@@ -32,7 +32,7 @@ describe("classes", () => {
     expect(examDays(exam, "ja")).toBe("12/1(火) 〜 12/3(木)");
     expect(examDays(exam, "en-US")).toBe("Tue, Dec 1 – Thu, Dec 3");
     expect(examDays({ ...exam, endDate: "2026-12-01" }, "ja")).toBe("12/1(火)");
-    expect(classWhen(testI18n("en"), scheduled({}), "2026-11-24")).toMatch(/ 9:50 AM–$/);
+    expect(classWhen(testI18n("en"), scheduled({}), "2026-11-24")).toMatch(/ 9:50 AM$/);
   });
 
   it("says when a class starts, with the date only for another day", () => {

@@ -53,6 +53,7 @@ export {
 export { refreshSchool, schoolKeys } from "./keys";
 export {
   classColor,
+  classStart,
   classStatusKey,
   classWhen,
   currentClass,
