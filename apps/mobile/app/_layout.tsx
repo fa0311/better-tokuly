@@ -11,6 +11,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ConfirmHost } from "#/components/confirm";
 import { RootError, ScreenError } from "#/components/screen-error";
+import { ScreenTop } from "#/components/screen-top";
 import { SheetHost } from "#/components/sheet";
 import { Toaster } from "#/components/toast";
 import { AppUpdate, NoAnswer } from "#/features/app-update/app-update";
@@ -76,6 +77,8 @@ export default function RootLayout() {
                         headerShown: false,
                         contentStyle: { backgroundColor: theme.colors.bg },
                       }}
+                      // The gates and the first run come before the app's own screens, in none of theirs.
+                      screenLayout={({ children }) => <ScreenTop>{children}</ScreenTop>}
                     >
                       <Stack.Screen name="index" />
                       <Stack.Screen name="(app)" />

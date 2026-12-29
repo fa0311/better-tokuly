@@ -8,6 +8,7 @@ import { Button } from "#/components/button";
 import { KeyboardAwareScrollView } from "#/components/keyboard";
 import { Notice } from "#/components/notice";
 import { useOnline } from "#/components/offline-note";
+import { InFrame, TitlesItself } from "#/components/stands-on-top";
 import { beingPrepared, errorMessage, forAdults, notThere, saysWhyNot } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
@@ -36,6 +37,8 @@ export function Page({
 }) {
   // The stack tells each screen its header's height: nothing outside one, 0 when it is hidden.
   const underHeader = (useContext(HeaderHeightContext) ?? 0) > 0;
+  const frame = useContext(InFrame);
+  const titlesItself = useContext(TitlesItself) || !underHeader;
   return (
     <SafeAreaView
       edges={[...(underHeader ? [] : (["top"] as const)), ...(foot ? [] : (["bottom"] as const))]}
@@ -48,10 +51,12 @@ export function Page({
         // when a field further down is focused.
         key={refresh ? "refreshes" : "plain"}
         testID={testID}
+        // Android's safe area pads after the first layout, which moves all of it and tells nothing in it.
+        onLayout={() => frame?.measure()}
         contentContainerClassName="gap-4 px-4 pt-4 pb-12"
         refreshControl={refresh ? <PullRefreshControl refresh={refresh} /> : undefined}
       >
-        {children}
+        <TitlesItself.Provider value={titlesItself}>{children}</TitlesItself.Provider>
       </KeyboardAwareScrollView>
       {foot}
     </SafeAreaView>

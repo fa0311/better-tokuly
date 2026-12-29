@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { type ReactNode, useRef } from "react";
+import { type HostInstance, Text, View } from "react-native";
 import { Card } from "./card";
+import { useStandsOnTop } from "./stands-on-top";
 
 const LEVELS = {
   1: "text-2xl text-ink",
@@ -46,8 +47,14 @@ export function Heading({
   testID?: string;
 }) {
   const middle = centered ? "text-center" : "";
+  const box = useRef<HostInstance>(null);
+  // Where the page has no header, the toasts hang under its title as they would under one.
+  const onLayout = useStandsOnTop(box, { as: level === 1 ? "title" : "nothing" });
   return (
     <View
+      ref={box}
+      collapsable={false}
+      onLayout={onLayout}
       className={`flex-row justify-between gap-3 ${lead ? "items-end" : "items-center"} ${inLine ? IN_LINE[inLine] : ""}`}
     >
       {/* As wide as its words: a heading also stands in a line with other things. */}

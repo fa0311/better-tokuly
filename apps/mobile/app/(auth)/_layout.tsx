@@ -1,6 +1,8 @@
 import { Redirect, Stack, useSegments } from "expo-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { ScreenTop } from "#/components/screen-top";
+import { TitlesItself } from "#/components/stands-on-top";
 import { Enter } from "#/features/navigation/enter";
 import { routeFor, SIGNED_OUT_HOME, usePendingLink } from "#/features/session/routing";
 import { useSessionStore } from "#/features/session/store";
@@ -33,7 +35,14 @@ function AuthStack() {
   const { colors } = useTheme();
   return (
     <Stack
-      screenLayout={({ children }) => <Column width="narrow">{children}</Column>}
+      // Their headers hold the way back and no title: that is the page's own.
+      screenLayout={({ children }) => (
+        <ScreenTop>
+          <TitlesItself.Provider value>
+            <Column width="narrow">{children}</Column>
+          </TitlesItself.Provider>
+        </ScreenTop>
+      )}
       screenOptions={{
         headerTintColor: colors.ink,
         headerStyle: { backgroundColor: colors.bg },
