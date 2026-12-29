@@ -270,6 +270,16 @@ is "diskguard lists the earlier builds" "$(bash "$here/diskguard.sh" --list-earl
 is "and lists without removing" "$(ls "$crate" | wc -l | tr -d ' ')" 6
 bash "$here/diskguard.sh" --once >/dev/null
 is "of the temporary files the old ones of the tools and tests go" "$(cd "$T/tmp" && find jest_rs* tokuly-* others | sort | tr '\n' ' ')" "jest_rs jest_rs/fresh others tokuly-now "
+scratch() { # of a session in the checkout <name>, <minutes> old
+  local dir; dir=$T/tmp/claude-$(id -u)/$(sed 's/[^a-zA-Z0-9]/-/g' <<<"$HOME/.t3/worktrees/better-tokuly")-$1
+  mkdir -p "$dir/session"; touch "$dir/session/notes"; touch -t "$(ago "$2")" "$dir/session/notes" "$dir/session" "$dir"
+}
+mkdir -p "$HOME/.t3/worktrees/better-tokuly/here"; scratch here 3000; scratch gone 3000; scratch left 100
+mkdir -p "$T/tmp/claude-$(id -u)/-home-another-project"; touch -t "$(ago 3000)" "$T/tmp/claude-$(id -u)/-home-another-project"
+bash "$here/diskguard.sh" --once >/dev/null
+is "so do the scratch folders of sessions whose checkout is gone, a day later, and nobody else's" \
+  "$(ls "$T/tmp/claude-$(id -u)" | sed 's/.*-//' | sort | tr '\n' ' ')" "here left project "
+rm -r "$HOME/.t3" "$T/tmp/claude-$(id -u)"
 # One round. Nothing is looked at before it was seen idle: the test writes down since when.
 round() { bash "$here/diskguard.sh" --once "$@"; }
 idle_for() { # minutes, directory below the home…
@@ -344,6 +354,8 @@ mkdir -p "$T/known"; echo port=58999 >"$T/known/there.server"
 known() { (RUN="$T/known"; REPO=$(cd "$here/../../.." && pwd); . "$here/own-server.sh"; own_api_known "$1") 2>&1 && echo fine; }
 is "an API that was started is known, also while it is stopped" "$(known 58999)" fine
 is "so is one that answers" "$(known "$(cat "$T/api.port")")" fine
+# A process that ended meanwhile is no words on the error stream, which a service writes into its log.
+is "of a process that is gone nothing is said" "$(proc_args 999999999 2>&1; proc_env 999999999 HOME 2>&1)" ""
 is "for one that is not there no web is started" "$(known 58998 | cut -c1-41)" "dev.sh: there is no API at port 58998, so"
 kill "$api"
 is "one that ended says none" "$(. "$here/own-server.sh"; api_version_at "$(cat "$T/api.port")" "$api" || echo ended)" ended

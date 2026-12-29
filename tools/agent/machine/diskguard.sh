@@ -15,7 +15,9 @@
 # the last 30 minutes goes), and rustc's incremental state that was not used for two hours (rustc-gate).
 #
 # Every hour, in the folder for temporary files: what jest and Metro keep there of files nobody asked for since two
-# days (they never remove any: 4 GB in a week), and what tests of Tokuly left behind a day ago.
+# days (they never remove any: 4 GB in a week), what tests of Tokuly left behind a day ago, and the scratch folders of
+# Claude Code's sessions in a checkout of Tokuly that is gone, once nothing in them changed for a day. No other
+# project's: those folders carry the checkout's path in their name.
 #
 # Below the threshold of free space, or when the build directories together are over their limit, also
 # whole build directories, until there is room again, the one not used for longest first:
@@ -201,10 +203,22 @@ make_room() {
   left="$(state), and what is left is in use or was within half an hour (GB): $(sizes)"
   echo "$left" >"$OVER"; say "FAIL no room: $left"
 }
+# As Claude Code writes a path into a folder's name.
+folder_of() { sed 's/[^a-zA-Z0-9]/-/g' <<<"$1"; }
+lost_scratch() {
+  local checkout dir living=' '
+  for checkout in "$THREADS"/*/ "$CHECKOUTS"/*/; do living="$living$(folder_of "${checkout%/}") "; done
+  for dir in {/tmp,"${TMPDIR:-/tmp}"}/claude-"$(id -u)"/{"$(folder_of "$THREADS")","$(folder_of "$CHECKOUTS")"}-*/; do
+    dir=${dir%/}
+    [ -d "$dir" ] && [[ $living != *" ${dir##*/} "* ]] || continue
+    [ -n "$(find "$dir" -mmin -1440 2>/dev/null | head -1)" ] || echo "$dir"
+  done | sort -u
+}
 old_temporary() {
   local tmp=${TMPDIR:-/tmp}; tmp=${tmp%/}
   find "$tmp"/jest_* "$tmp"/metro-* -type f -user "$(id -un)" -mmin +2880 -amin +2880 2>/dev/null
   find "$tmp" -mindepth 1 -maxdepth 1 -name 'tokuly-*' -user "$(id -un)" -mmin +1440 2>/dev/null
+  lost_scratch
 }
 sizes() { build_dirs | tr '\n' '\0' | xargs -0 du -sk 2>/dev/null | sort -rn | awk -v home="$D/" '{gb = $1 / 1048576; sub(home, "", $2); if (gb >= 1) printf "%s%s %d", (n++ ? ", " : ""), $2, gb}'; }
 round() {

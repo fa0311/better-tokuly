@@ -94,6 +94,8 @@ darwin*)
     { lsof -nP -a -p "$pids" -iTCP -sTCP:LISTEN -Fn; lsof -nP -a -p "$pids" -iUDP -Fn | sed 's/^n/u/'; } 2>/dev/null |
       sed -n '/->/d; s/^n/tcp /p; s/^u/udp /p' | sort -u
   }
+  # From here on the system gives ports to whoever asks for any.
+  first_outgoing_port() { sysctl -n net.inet.ip.portrange.first; }
   connections_to() { netstat -anp tcp | awk -v port=".$1" '$6 == "ESTABLISHED" && substr($4, length($4) - length(port) + 1) == port' | wc -l | tr -d ' '; }
 
   # Heavy jobs of a kind at once: the Linux box's numbers, which fit its 16 cores, by this machine's cores;
@@ -166,9 +168,10 @@ darwin*)
   # "pid ppid rss-KB age-s name", one process per line.
   processes() { ps -eo pid=,ppid=,rss=,etimes=,comm= | awk '{name=$5; for (i=6; i<=NF; i++) name=name "_" $i; print $1, $2, $3, $4, name}'; }
   process_report() { ps -eo pid,ppid,sid,etimes,stat,args --sort=start_time; }
-  proc_args() { tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null; }
+  # Of a process that has ended since: nothing, and no word about the file that is gone.
+  proc_args() { { tr '\0' ' ' < "/proc/$1/cmdline"; } 2>/dev/null; }
   proc_matching() { pgrep -a -f -- "$1"; } # regular expression: "pid command line"
-  proc_env() { tr '\0' '\n' < "/proc/$1/environ" 2>/dev/null | sed -n "s/^$2=//p" | tail -1; } # pid, variable
+  proc_env() { { tr '\0' '\n' < "/proc/$1/environ"; } 2>/dev/null | sed -n "s/^$2=//p" | tail -1; } # pid, variable
   TEST_CHROME=chrome
   ours() { :; } # the box is the agents'
   in_checkout() { :; }
@@ -178,6 +181,8 @@ darwin*)
       BEGIN { n = split(pids, p, " ") }
       { for (i = 1; i <= n; i++) if (index($0, "pid=" p[i] ",")) { print $1, $5; next } }' | sort -u
   }
+  # From here on the system gives ports to whoever asks for any.
+  first_outgoing_port() { cut -f1 /proc/sys/net/ipv4/ip_local_port_range; }
   connections_to() { ss -Htn state established "( sport = :$1 )" 2>/dev/null | wc -l; }
   # Heavy jobs of a kind at once.
   gate_number() { # rustc | jobs | tsc | ninja | gradle | e2e-workers

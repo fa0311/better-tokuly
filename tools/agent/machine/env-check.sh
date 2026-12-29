@@ -123,8 +123,10 @@ servers_listen() {
     while read -r protocol address; do
       case "$address" in
         '') continue ;;
-        127.* | '[::1]:'* | localhost:*) here="$here $address" ;;
-        *) if open_on_purpose "$name" "$protocol" "${address##*:}"; then here="$here $address ($protocol, open on purpose)"
+        127.* | '[::1]:'* | '[::ffff:127.'* | localhost:*) here="$here $address" ;;
+        # The guest's own questions on their way out, each from a port the system picked: android.sh, `boot`.
+        *) [[ $name = emulator* && $protocol = udp && ${address##*:} -ge $(first_outgoing_port) ]] && continue
+          if open_on_purpose "$name" "$protocol" "${address##*:}"; then here="$here $address ($protocol, open on purpose)"
           else wide="$wide $address ($protocol)"; fi ;;
       esac
     done <<<"$(listens_at "$pid")"

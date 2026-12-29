@@ -122,7 +122,8 @@ Copy this section into each delegate's brief.
   (`dev.sh metro-here <name> <port>`, `adb reverse` of that port, `DEV_CLIENT_URL` pointing at it).
   That one too serves the worktree as it was: run the command again after an edit, or add `--watch` while you write a
   screen (never under a flow: every edit reloads the app).
-- An emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again.
+- An emulator stops after twenty minutes without anyone holding its lock; `android.sh use` starts it again. It listens on this
+  machine alone; UDP ports it has open on every address for a moment are the guest's own questions on their way out.
 
 ## A server of your own
 
