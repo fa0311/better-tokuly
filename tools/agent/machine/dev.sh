@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The development servers of this machine:
 #   dev.sh api [fresh] | web | metro   starts a shared one again (:58081, :53000 or P_WEB, :58085) and waits until it answers
+#   dev.sh infra                       the backing services that are down, again (`infra.sh restart <service>` ends here)
 #   dev.sh stop                        stops the shared ones, and the guards with them
 #   dev.sh …-here …                    a checkout's own servers, each described at its case below
 # process-compose looks after the shared ones (servers.sh, process-compose.yaml) and calls `dev.sh run <name>`,
@@ -364,6 +365,17 @@ case "${1:-}" in
     restart_shared api ;;
   # Metro serves the checkout as it is now: tools/agent/pull-main.sh starts it again after a pull.
   web | metro) restart_shared "$1" ;;
+  infra)
+    # Started by process-compose, not from this shell: what an agent's shell starts ends with the agent's turn,
+    # detached or not, where no systemd gives it a scope of its own (a container).
+    # Stopped and started, not `process restart`, which waits its ten seconds first. Stopping it stops no service.
+    ! servers_running || servers_ask process stop infra >/dev/null 2>&1 || true
+    servers_start infra
+    for _ in $(seq 60); do
+      sleep 1
+      case "$(server_state infra)" in *" Ready "*) exit 0 ;; esac
+    done
+    echo "dev.sh: the backing services do not all answer: $LOGS/infra.log" >&2; exit 1 ;;
   stop) servers_end ;;
   run) run_shared "${2:?name}" ;;
   metro-here)
@@ -394,6 +406,7 @@ case "${1:-}" in
     #   TOKULY_BIN=<your build>/debug/tokuly dev.sh api-here <name> <api port> <web port> [fresh]
     # Listens on <api port> (API), <api port>+1 (realtime WebSocket), <api port>+2 (WebTransport);
     # while the shared MediaMTX runs, the pair gets its own on <api port>+3 to +9 (`pair_mediamtx`).
+    # LiveKit is the shared one, whose webhooks go to the shared API: this one looks at its rooms every 20 seconds.
     # As with the shared API, a start keeps the database and applies the new migrations; `fresh` recreates it, which
     # one with the migrations of another branch needs. logs: $TOKULY_DEV_HOME/logs/api-<name>.log
     name=${2:?name}; port=${3:?api port}; webport=${4:?web port}
@@ -421,7 +434,8 @@ case "${1:-}" in
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$((port + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://$DEV_HOST:$((port + 1))/rt/ws"
     [ -z "${TOKULY_MEDIAMTX_API_URL:-}" ] || pair_mediamtx "$name" "$port"
     "$DETACHED" "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name"
-    answers_as_checkout "$name" "$port" ;;
+    answers_as_checkout "$name" "$port"
+    echo "rooms and calls: LiveKit's webhooks go to the shared API, so this one sees who connected or dropped out up to 20 seconds late" ;;
   api-here-stop)
     #   dev.sh api-here-stop <name>            stops it; what it made stays for the next start
     #   dev.sh api-here-stop <name> --drop     stops every server of the name and removes what they made
@@ -453,5 +467,5 @@ case "${1:-}" in
     PORT=$port HOST=127.0.0.1 "$DETACHED" node .output/server/index.mjs >"$LOGS/web-$name.log" 2>&1 &
     record_pid "web-$name" ;;
   web-here-stop) stop_here "web-${2:?name}" ;;
-  *) echo "usage: dev.sh api [fresh] | web | metro | stop | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-here <name> <api port> <web port> [fresh] | api-here-stop <name> [--drop] | api-here-list | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name>"; exit 1 ;;
+  *) echo "usage: dev.sh api [fresh] | web | metro | infra | stop | metro-here <name> <port> [--watch] | metro-here-stop <name> | api-here <name> <api port> <web port> [fresh] | api-here-stop <name> [--drop] | api-here-list | web-here <name> <port> [<api port>] | web-build-here <name> <port> [<api port>] | web-here-stop <name>"; exit 1 ;;
 esac
