@@ -13,7 +13,8 @@
 #
 # While memory is short (Linux: below TOKULY_MEMGUARD_MB, 2500) it stops, one per round, the first of:
 #   1. a test browser (Playwright's Chrome, the biggest tree first; its test fails and is run again),
-#   2. an extra web server of a worktree (`dev.sh web-here`/`web-build-here`; the shared one is never touched),
+#   2. an extra web server of a worktree (`dev.sh web-here`/`web-build-here`; the shared one is never touched), the
+#      biggest with all it started first,
 #   3. a compiler holding 1 GB or more, the youngest first (the least work lost); when it is critical
 #      (Linux: below TOKULY_MEMGUARD_FLOOR_MB, 1000) any compiler.
 # Never: Postgres or any shared service, the shared API, web or Metro, the Android emulator and the
@@ -21,18 +22,22 @@
 # Mac nothing that is not the project's (`ours` in machine.sh). Where only those are left it says so, with
 # the largest processes: whoever looks for what slowed or ended finds the cause here. A shared server that
 # ends is started again by process-compose, the emulator by the next `android.sh use`; a checkout's own
-# server is not, and its line says whose it was.
+# server is not, and its line says whose it was. Whatever it stops is in logs/kills.log too, and a server has it as
+# the last line of its own log.
 # The kernel's own counters (oom, oom_kill, max) are written to run/memory.prom (Prometheus text) and
 # logs/oom-counters.tsv when they rise, so a rise is visible; env-check.sh and the watchdog read them.
-# process-compose runs it (servers.sh), its log is logs/memguard.log.
+# process-compose runs it (servers.sh), its log is logs/memguard.log. When this file or machine.sh changes (a pull),
+# it starts again by itself.
 # With --dry-run it stops nothing and says what it would have stopped.
 : "${TOKULY_DEV_HOME:=$HOME/tokuly-dev}"
 set -u
 RUN="$TOKULY_DEV_HOME/run"; LOGS="$TOKULY_DEV_HOME/logs"
 mkdir -p "$RUN" "$LOGS"
 DRY=; [ "${1:-}" = --dry-run ] && DRY=1
+HERE=$(dirname "$(readlink -f "$0")")
 # shellcheck source=tools/agent/machine/machine.sh
-. "$(dirname "$(readlink -f "$0")")/machine.sh"
+. "$HERE/machine.sh"
+watch_own_files "$HERE/memguard.sh" "$HERE/machine.sh"
 
 # --- victims ---------------------------------------------------------------------------------
 tree_rss_mb() { # root pid -> its whole tree's RSS in MB
@@ -52,15 +57,18 @@ test_browser() {
   done
   echo "$best"
 }
-# The server of a worktree (pid files web-<name>.pid; the shared web is web.pid): its PID and `web-<name>`.
+# The server of a worktree (pid files web-<name>.pid; the shared web is web.pid) that holds most, with what it
+# started: the recorded process of a development server is pnpm, and the gigabyte is its child's. Its PID and `web-<name>`.
 extra_web() {
-  local f name pid
+  local f name pid mb best='' best_mb=-1
   for f in "$RUN"/web-*.pid; do
     [ -f "$f" ] || continue
     name=${f##*/}; name=${name%.pid}
     case "$name" in web-build) continue ;; esac
-    pid=$(recorded_pid "$name") && { echo "$pid $name"; return; }
+    pid=$(recorded_pid "$name") || continue
+    mb=$(tree_rss_mb "$pid"); [ "$mb" -gt "$best_mb" ] && { best="$pid $name"; best_mb=$mb; }
   done
+  echo "$best"
 }
 compiler() { # $1: minimum RSS in KB; the youngest
   local pid
@@ -71,7 +79,7 @@ compiler() { # $1: minimum RSS in KB; the youngest
 
 # The three largest, for whoever has to make room.
 largest() { processes | sort -rn -k3,3 | head -3 | awk '{printf "%s%s (%.1f GB) pid %s", (NR > 1 ? ", " : ""), $5, $3/1048576, $1}'; }
-describe() { processes | awk -v pid="$1" '$1 == pid {printf "%s (%.1f GB alone)", $5, $3/1048576}'; }
+describe() { processes | awk -v pid="$1" -v tree="$(tree_rss_mb "$1")" '$1 == pid {printf "%s (%.1f GB with what it started)", $5, tree/1024}'; }
 say() { echo "$(date '+%F %T') $*"; }
 
 # --- the counters ------------------------------------------------------------------------------
@@ -94,6 +102,7 @@ beat=$SECONDS
 said=
 helpless=-60 # when it last said that it may stop nothing
 while sleep 2; do
+  renew "$@"
   memory_state
   [ -n "$DRY" ] || export_counters "$MEMORY_LEFT"
   [ $((SECONDS - beat)) -ge 3600 ] && { say "memguard alive: $MEMORY_SAYS, oom $prev_oom, oom_kill $prev_kill, nothing stopped"; beat=$SECONDS; }
@@ -110,7 +119,9 @@ while sleep 2; do
     fi
     said=${victim:-none}
   elif [ -n "$victim" ]; then
-    say "$MEMORY_SAYS: stopping $what ${server:+$server, }$(describe "$victim") pid $victim"
+    stopping="$what ${server:+$server, }$(describe "$victim") pid $victim"
+    say "$MEMORY_SAYS: stopping $stopping"
+    echo "$(date '+%F %T') memguard: $stopping ($MEMORY_SAYS)" >>"$LOGS/kills.log"
     kill_tree "$victim"
     # Where whoever finds it gone looks: a process that is killed writes nothing itself.
     [ -z "$server" ] || say "memguard stopped this server: $MEMORY_SAYS (tools/agent/machine/memguard.sh). Start it again with the command that started it." >>"$LOGS/$server.log"

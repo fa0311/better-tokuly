@@ -70,7 +70,8 @@ that back. It is for a Mac that is there for development: on one that someone al
 would run whenever they log in, so start it by hand.
 
 `memguard.sh`, `diskguard.sh` and `keepalive.sh` take `--dry-run`: they then only say what they would stop, remove or
-start. Try a change to one that way first, beside the ones that run.
+start. Try a change to one that way first, beside the ones that run. Once a pull brings the change they start again
+with it by themselves ([`linux.md`](linux.md#after-the-container-is-recreated)).
 
 ### What is different here
 
@@ -94,9 +95,8 @@ start. Try a change to one that way first, beside the ones that run.
 - **Several emulators**: `android.sh use` gives a command one of its own ([`linux.md`](linux.md#how-many-emulators)). A Mac
   runs one for every 4 cores, and beyond the first one for every 6 GB of memory above 16, 3 at most: 3 with 12 cores
   and 36 GB. Measured there with flows running on two while a third was in use as well: each emulator takes 0.9 cores on average
-  and 2.4 at its peak, and 4.4 GB of memory (3.6 without what macOS can take back); the Maestro run beside it another
-  0.3 GB and 0.1 cores. With all three, 56 % of the memory was free on average and 40 % at the lowest. From a stop to a command that runs takes a
-  minute.
+  and 2.4 at its peak; the Maestro run beside it another 0.1. Its memory grows with use, to 6.3 GB, so all three run only
+  while little else does ([what fits together](#what-fits-together)). From a stop to a command that runs takes a minute.
 - **An emulator** runs arm64 images on the Hypervisor framework and draws on the Mac's GPU. The debug build is
   made as [`linux.md`](linux.md#emulator-vm-gpu) says, with `-PreactNativeArchitectures=arm64-v8a`. Gradle's home and
   Maestro are in `$TOKULY_DEV_HOME`, apart from the owner's own (Maestro still writes its logs to `~/.maestro`): run `eval "$(tools/agent/android.sh env)"` before
@@ -131,18 +131,57 @@ Linux box's numbers, which belong to 16 cores, by the cores of this machine, and
 | Browser test runs; workers of each (`e2e-gate.json`), one less for every emulator that runs | 2; 2 | 2; 3 |
 | Native compilers of the one Android build (`ninja`); Gradle workers | 4; 3 | 6; 4 |
 
-These numbers are the only limit: no build runs at a lower priority. On a busy machine `taskpolicy -c utility` made one 3 to 8
+These numbers and [what fits together](#what-fits-together) are the only limits: no build runs at a lower priority. On a busy machine `taskpolicy -c utility` made one 3 to 8
 times slower (jest: 443 s, without it 158 s, and 73 s when little else runs) and a job of 0.4 s beside it only 0.07 s
 faster; `nice` changed nothing.
 
 - **Memory**: macOS compresses and swaps before it kills anything, so free memory says nothing. `memguard.sh` acts when the kernel
   reports a memory pressure of `warning` for a minute, or when 2 GB went to swap within a minute (measured: jest with a
   worker per core brought a warning of less than half a minute, no swap, and it ended with the job); at `critical` it also stops small compilers. It stops the same things in the
-  same order as on Linux, and only what belongs to the project: a browser or a build of the owner's is left alone. A checkout's web server
-  it stopped has that as the last line of its own log (`logs/web-<name>.log`).
+  same order as on Linux, and only what belongs to the project: a browser or a build of the owner's is left alone. Whatever is
+  stopped is in `logs/kills.log`, and a checkout's own server that is gone says in the last line of its own log
+  (`logs/web-<name>.log`, `api-`, `metro-`) who stopped it and why, or that none of the tools did.
 - **Disk**: `diskguard.sh` goes by the free space `df` shows for the data volume, which leaves out what macOS would purge.
 - **Load**: the load average counts threads that wait for a core for a moment, and one test browser that draws the map
   in software has dozens. A load of 20 with cores idle is not an overload: look at `top`'s idle share.
+
+#### What fits together
+
+macOS never says that memory is out, and then `memguard.sh` stops a server or a browser in the middle of somebody's
+run. So whoever starts a heavy job asks first whether it fits beside those that run (`wait_for_room` in `machine.sh`),
+and waits, saying for what:
+
+```
+room: a web build (2.3 GB) does not fit beside a run of the app's tests (6.3 GB), 3 emulators (18.5 GB), a Metro (1.2 GB): together more than the 28.0 GB there are for us; waiting
+```
+
+Heavy jobs may take 28 of the 36 GB (all but 8). Measured on 2026-12-30, 340 looks in 25 minutes with six agents at
+work: with less than 28 GB taken the kernel warned in 2 of 260, from 28 to 30 GB in 4 of 59, above 30 GB in 30 of 32.
+What each takes at its most, by the kernel's own count (`footprint`, or `top`'s `mem`; `ps` leaves out what is
+compressed or in swap, two thirds of an idle emulator):
+
+| | GB |
+|---|---|
+| An emulator, after an hour of use (4.4 after its start) | 6.3 |
+| An Android build: Gradle 2 to 4, Kotlin's daemon 0.6 to 3, the app's bundle 3.5, compilers 1.7 | 8 |
+| A run of the app's tests | 6.5 |
+| A browser test run with two workers | 3.5 |
+| A Rust build, without the generated API crate | 2.5 |
+| A web build | 2.3 |
+| Metro; a development web server | 1.2; 1 |
+| Not counted: a type check 1.7, the web's unit tests 1.1, a Maestro run 0.5, an API server 0.3, a production web server 0.1 | |
+
+So beside the shared web and Metro there fit:
+
+- **three emulators** with a Metro each, and a web build **or** a browser test run;
+- **two emulators**, and the app's tests with a browser test run, or an Android build with a web build;
+- **one emulator**, and an Android build, the app's tests and a browser test run together.
+
+- Who waits stands in one line, so a big job is not passed by small ones. While somebody waits, an emulator nobody holds
+  stops at once instead of after twenty minutes, and `android.sh use` takes one that runs instead of starting another.
+- What is started past the gates (`pnpm exec jest`, `gradlew` of a Gradle home without our settings) is counted and
+  does not wait. `TOKULY_ROOM_MB=<n>` is another room for one command; empty, it waits for nothing.
+- An idle Gradle daemon with Kotlin's keeps 7 GB, by default for three hours; `setup-android.sh` makes it ten minutes.
 
 **Measured** over twenty minutes with all guards acting, five agents at work and three emulators (two runs of the app's
 jest among it):

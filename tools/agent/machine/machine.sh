@@ -101,6 +101,10 @@ darwin*)
     n=$((n * $(cores) / 16)); [ "$n" -ge 1 ] || n=1
     echo "$n"
   }
+  # The memory all heavy jobs of ours may take together, in MB: 8 GB are for macOS, what the person has open and
+  # the shared services. With 28 of 36 taken the kernel still called the pressure normal (measured: mac.md).
+  # TOKULY_ROOM_MB: another number for one command; empty, it asks nobody and starts.
+  room_mb() { echo "${TOKULY_ROOM_MB-$((($(machine_gb) - 8) * 1024))}"; }
   # pnpm's file of settings for all projects of this user.
   pnpm_config() { if [ -n "${XDG_CONFIG_HOME:-}" ]; then echo "$XDG_CONFIG_HOME/pnpm/config.yaml"; else echo "$HOME/Library/Preferences/pnpm/config.yaml"; fi; }
   ;;
@@ -166,6 +170,7 @@ darwin*)
   gate_number() { # rustc | jobs | tsc | ninja | gradle | e2e-workers
     case "$1" in rustc) echo 8 ;; jobs | ninja) echo 6 ;; tsc) echo 2 ;; gradle) echo 4 ;; e2e-workers) echo 3 ;; *) return 1 ;; esac
   }
+  room_mb() { :; } # no sum: under the container's limit `mem_available_mb` is exact, and the gates ask that
   pnpm_config() { echo "${XDG_CONFIG_HOME:-$HOME/.config}/pnpm/config.yaml"; }
   ;;
 esac
@@ -174,6 +179,120 @@ esac
 # whole command line: an agent's shell may have the script's name in its own.
 guard_pids() { proc_matching "machine/$1\\.sh" | grep -E "^[0-9]+ ([^ ]*/)?bash [^ ]*machine/$1\\.sh *$" | cut -d' ' -f1; }
 guard_running() { [ -n "$(guard_pids "$1")" ]; }
+# --- What fits beside what runs already: macOS never says that memory is out, it compresses and swaps until everything
+# is slow, and then memguard stops a server or a browser in the middle of somebody's run. So whoever starts one of
+# these heavy jobs asks first (`wait_for_room`) and waits, saying for what: dev.sh (a web build, an extra Vite or Metro), android.sh
+# (an emulator), one-android-build.gradle, tsc-gate (the app's tests) and the browser tests' machine-gate.ts.
+#
+# What a job takes at its most with all it starts, in MB, and what it is called. The kernel's count for a program
+# (`footprint`), which has what is compressed or in swap too: the resident size leaves that out.
+job() { # kind: sets JOB_MB, JOB_ONE and JOB_MANY
+  case "$1" in
+    emulator) JOB_MB=6300 JOB_ONE="an emulator" JOB_MANY=emulators ;;
+    metro) JOB_MB=1200 JOB_ONE="a Metro" JOB_MANY=Metros ;;
+    vite) JOB_MB=1000 JOB_ONE="a development web server" JOB_MANY="development web servers" ;;
+    web-build) JOB_MB=2400 JOB_ONE="a web build" JOB_MANY="web builds" ;;
+    android-build) JOB_MB=8000 JOB_ONE="an Android build" JOB_MANY="Android builds" ;;
+    app-tests) JOB_MB=6500 JOB_ONE="a run of the app's tests" JOB_MANY="runs of the app's tests" ;;
+    browser-tests) JOB_MB=3500 JOB_ONE="a browser test run" JOB_MANY="browser test runs" ;;
+    rust-build) JOB_MB=2500 JOB_ONE="a Rust build" JOB_MANY="Rust builds" ;;
+    *) return 1 ;;
+  esac
+}
+# The kinds of the heavy jobs that run, one line for each. By what they are called with and only ours: the owner's are
+# in what the room leaves out. A test run and an Android build are there from the moment their gate let them in.
+jobs_running() {
+  local kind pid file run=$MACHINE_HOME/run
+  ps -axwwo pid=,args= | awk '
+    / [^ ]*\/vite\/bin\/vite\.js build/ {print "web-build", $1}
+    / [^ ]*\/vite\/bin\/vite\.js dev/ {print "vite", $1}
+    / [^ ]*\/expo\/bin\/cli start/ {print "metro", $1}
+    / [^ ]*\/jest\/bin\/jest\.js/ {print "app-tests", $1}
+    $2 ~ /\/qemu-system-[^\/]*$/ && / -avd tokuly/ {print "emulator", $1}
+    $2 ~ /\/cargo$/ && $3 ~ /^(build|test|check|clippy|nextest|run)$/ {print "rust-build", $1}' |
+    while read -r kind pid; do ours "$pid" && echo "$kind"; done
+  for file in "$run"/playwright-slots/*.holder "$run"/android-build.holder; do
+    pid=$(sed -n 's/^pid=\([0-9]*\) .*/\1/p' "$file" 2>/dev/null)
+    [ -n "$pid" ] && alive "$pid" || continue
+    case "$file" in */android-build.holder) echo android-build ;; *) echo browser-tests ;; esac
+  done
+}
+gb() { awk -v mb="$1" 'BEGIN {printf "%.1f", mb / 1024}'; }
+# Whether one more job of a kind fits; ROOM_SAYS is what runs, with what each takes.
+room_for() { # kind
+  local need one kind count sum=0 room
+  room=$(room_mb); ROOM_SAYS=
+  [ -n "$room" ] || return 0
+  job "$1" || return 0
+  need=$JOB_MB one=$JOB_ONE
+  while read -r count kind; do
+    [ -n "$kind" ] && job "$kind" || continue
+    sum=$((sum + count * JOB_MB))
+    [ "$count" = 1 ] && kind=$JOB_ONE || kind="$count $JOB_MANY"
+    ROOM_SAYS="${ROOM_SAYS:+$ROOM_SAYS, }$kind ($(gb $((count * JOB_MB))) GB)"
+  done < <(jobs_running | sort | uniq -c)
+  # Alone everything fits: whatever its size, waiting for nobody would never end.
+  [ "$sum" = 0 ] || [ $((sum + need)) -le "$room" ] || {
+    ROOM_SAYS="$one ($(gb "$need") GB) does not fit beside $ROOM_SAYS: together more than the $(gb "$room") GB there are for us"
+    return 1
+  }
+}
+# Waits until one more job of a kind fits. In one line: a big one would never get its turn if small ones passed it by.
+# The line is let go once the job had the time to show itself among those that run. An emulator nobody holds makes way
+# (`stop-when-idle` of android.sh looks at run/room.wanted), so what a job waits for always ends.
+wait_for_room() { # kind
+  local said='' run=$MACHINE_HOME/run
+  [ -n "$(room_mb)" ] && [ -d "$run" ] || return 0
+  exec 98>"$run/room.lock"
+  # `wait` ends at once with a signal, which a command in the foreground holds up.
+  flock -w 2 98 || { echo "room: another job waits for its turn, or has just started; waiting behind it" >&2; flock 98 & wait "$!"; }
+  until room_for "$1"; do
+    [ -n "$said" ] || echo "room: $ROOM_SAYS; waiting" >&2
+    said=1; touch "$run/room.wanted"
+    sleep "${TOKULY_ROOM_LOOK:-5}" 98>&- & wait "$!"
+  done
+  rm -f "$run/room.wanted"
+  [ -z "$said" ] || echo "room: there is room now, starting" >&2
+  # Without the locks of whoever calls: an emulator's, a web build's.
+  sleep "${TOKULY_ROOM_SETTLE:-10}" >/dev/null 2>&1 </dev/null 6>&- 7>&- 8>&- 9>&- &
+  exec 98>&-
+}
+# Whether somebody waits for room at this moment.
+room_wanted() { [ -n "$(find "$MACHINE_HOME/run/room.wanted" -mmin -1 2>/dev/null)" ]; }
+
+# The gates run from copies outside the checkout (setup-build.sh, setup-android.sh): puts the current ones in the
+# place of those that are there, and says so. Renamed into place: a gate that runs keeps the file it began with.
+renew_gates() { # the checkout's tools/agent/machine
+  local from to
+  while read -r from to; do
+    [ -e "$1/$from" ] && [ -e "$to" ] && ! cmp -s "$1/$from" "$to" || continue
+    # Another program may have that name: plain sccache.
+    [ "$from" != rustc-gate ] || grep -q rustc-gate "$to" || continue
+    cp -p "$1/$from" "$to.new" && mv -f "$to.new" "$to" && echo "${to##*/} is $1/$from now"
+  done <<GATES
+machine.sh $MACHINE_HOME/libexec/machine.sh
+tsc-gate $MACHINE_HOME/libexec/tsc-gate
+rustc-gate $HOME/.cargo/bin/sccache
+one-android-build.gradle $MACHINE_HOME/gradle/init.d/one-android-build.gradle
+one-android-build.gradle $HOME/.gradle/init.d/one-android-build.gradle
+GATES
+}
+
+# bash goes on with the script it read at its start, so a guard that runs for days would never hear of a change to
+# it. `watch_own_files` writes down what it was started from, and `renew` starts it again in its place, with the same
+# PID, once one of those files is another. Not from a file that is half written or no longer a script.
+watch_own_files() { OWN_FILES=("$@"); OWN_STATE=$(own_state); }
+own_state() { cat "${OWN_FILES[@]}" 2>/dev/null | cksum; }
+renew() { # the script's arguments…; `before_renewal`, where it is defined, ends what the script has running
+  local now file
+  now=$(own_state)
+  [ "$now" != "$OWN_STATE" ] || return 0
+  sleep 1; [ "$(own_state)" = "$now" ] || return 0
+  for file in "${OWN_FILES[@]}"; do [ -s "$file" ] && bash -n "$file" 2>/dev/null || return 0; done
+  echo "$(date '+%F %T') ${OWN_FILES[0]##*/} or what it reads has changed: it starts again (pid $$)"
+  ! declare -F before_renewal >/dev/null || before_renewal
+  exec bash "${OWN_FILES[0]}" "$@"
+}
 # The process and everything below it.
 kill_tree() { # pid
   local child

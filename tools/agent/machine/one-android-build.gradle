@@ -4,6 +4,7 @@ import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
 import java.nio.channels.OverlappingFileLockException
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.Paths
 import java.nio.file.StandardOpenOption
 import org.gradle.api.services.BuildService
@@ -12,9 +13,12 @@ import org.gradle.api.services.BuildServiceParameters
 abstract class OneAndroidBuild implements BuildService<BuildServiceParameters.None>, AutoCloseable {
     private final FileChannel channel
     private final FileLock lock
+    private final Path holder
 
     OneAndroidBuild() {
-        def path = Paths.get(System.getenv("TOKULY_DEV_HOME") ?: System.getProperty("user.home") + "/tokuly-dev", "run", "android-build.lock")
+        def home = Paths.get(System.getenv("TOKULY_DEV_HOME") ?: System.getProperty("user.home") + "/tokuly-dev")
+        def path = home.resolve("run/android-build.lock")
+        holder = home.resolve("run/android-build.holder")
         Files.createDirectories(path.parent)
         channel = FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
         FileLock held
@@ -29,10 +33,23 @@ abstract class OneAndroidBuild implements BuildService<BuildServiceParameters.No
             held = null
         }
         lock = held
+        if (lock != null) {
+            waitForRoom(home.resolve("libexec/machine.sh"))
+            Files.writeString(holder, "pid=${ProcessHandle.current().pid()} since=${new Date().format('yyyy-MM-dd HH:mm:ss')}\n")
+        }
+    }
+
+    // On a Mac: until it fits beside the emulators and builds that run (`wait_for_room`), saying what it waits for.
+    private static void waitForRoom(Path machine) {
+        if (!Files.exists(machine)) return
+        def asked = new ProcessBuilder("bash", "-c", '. "$0" && ! declare -F wait_for_room >/dev/null || wait_for_room android-build', machine.toString()).redirectErrorStream(true).start()
+        asked.inputStream.eachLine { println it }
+        asked.waitFor()
     }
 
     @Override
     void close() {
+        if (lock != null) Files.deleteIfExists(holder)
         lock?.release()
         channel.close()
     }

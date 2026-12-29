@@ -35,8 +35,11 @@
 # With --dry-run it removes nothing and says what it would remove; --once does one round and ends;
 # --list-earlier prints the earlier builds of all build directories.
 # A machine keeps its own values in $TOKULY_DEV_HOME/diskguard.env (lines of NAME=value).
+HERE=$(dirname "$(readlink -f "$0")")
 # shellcheck source=tools/agent/machine/machine.sh
-. "$(dirname "$(readlink -f "$0")")/machine.sh"
+. "$HERE/machine.sh"
+# A pull that changes one of them counts at once.
+watch_own_files "$HERE/diskguard.sh" "$HERE/machine.sh"
 DRY='' ONCE=''
 for option; do case "$option" in --dry-run) DRY=1 ;; --once) ONCE=1 ;; esac; done
 # shellcheck disable=SC1091
@@ -205,6 +208,7 @@ round() {
 say "diskguard ${DRY:+(dry run) }started (pid $$): makes room below ${THRESHOLD_GB} GB free, $(state) now"
 beat=$SECONDS
 while sleep 60; do
+  renew "$@"
   round
   [ $((SECONDS - beat)) -ge 3600 ] && { say "diskguard alive: $(state)"; beat=$SECONDS; }
 done

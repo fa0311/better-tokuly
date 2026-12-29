@@ -36,6 +36,8 @@ SELF=$(readlink -f "$0")
 D=${TOKULY_DEV_HOME:-$HOME/tokuly-dev}
 # shellcheck source=tools/agent/machine/emulators.sh
 . "${SELF%/*}/machine/emulators.sh"
+# shellcheck source=tools/agent/machine/machine.sh
+. "${SELF%/*}/machine/machine.sh"
 A=$D/android
 M=$D/maestro; [ -x "$M/bin/maestro" ] || M=$HOME/.maestro
 G=$D/gradle; [ -d "$G" ] || G=$HOME/.gradle
@@ -137,6 +139,7 @@ hold() {
   flock -n 9 || { echo "$ANDROID_SERIAL in use by another agent; waiting…" >&2; flock 9; }
   sign "$@"
 }
+one_more_fits() { ! room_wanted && room_for emulator; }
 # The emulators in the order a command wants them: `ready`, one that runs (this checkout's last one
 # first) before one that has to boot; `stopped`, for a phone that needs a boot anyway.
 order() { # ready|stopped
@@ -153,6 +156,8 @@ order() { # ready|stopped
   # A stopped one of its own has nothing to offer over the lowest.
   # shellcheck disable=SC2086 # a list of numbers
   stops=$(printf '%s\n' $stops | sort -n)
+  # While one more has no room, or somebody waits for some, one that runs becomes free sooner than another boots.
+  [ "$1" != ready ] || [ -z "$stops" ] || [ -z "$runs" ] || one_more_fits || stops=
   # shellcheck disable=SC2086
   if [ "$1" = stopped ]; then echo $stops $runs $foreign; else echo $runs $stops $foreign; fi
 }
@@ -173,7 +178,11 @@ hold_any() { # ready|stopped, what for…
       if flock -n 9; then exec 8>&-; sign "$@"; return; fi
       exec 9>&-
     done
-    [ -n "$said" ] || { said=1; echo "all $COUNT emulators in use by other agents; waiting…" >&2; }
+    [ -n "$said" ] || {
+      said=1
+      if one_more_fits; then echo "all $COUNT emulators in use by other agents; waiting…" >&2
+      else echo "every emulator that runs is in use, and ${ROOM_SAYS:-a job waits for memory already}; waiting…" >&2; fi
+    }
     sleep 1
   done
 }
@@ -201,6 +210,7 @@ adb_server() {
   if command -v ss >/dev/null; then [ -n "$(ss -Hltn 'sport = :5037')" ]; else lsof -nP -iTCP:5037 -sTCP:LISTEN >/dev/null 2>&1; fi
 }
 boot() { # <avd>
+  wait_for_room emulator
   [ -d "$A/avd/$1.avd" ] || { echo "no AVD $1: run tools/agent/machine/setup-android.sh" >&2; exit 1; }
   accelerated || { echo "no /dev/kvm (Linux) or Hypervisor framework (macOS): the emulator would be far too slow" >&2; exit 1; }
   # The log of the emulator before stays (how it ended), and the one before that.
@@ -281,7 +291,7 @@ watch_idle() {
   (exec 7>&- 8>&- 9>&- && cd / && exec "$tools/dev/detached" "$tools/agent/android.sh" stop-when-idle "$N" >>"$D/logs/emulator-idle.log" 2>&1 </dev/null) &
 }
 stop_when_idle() {
-  local limit=$((${TOKULY_EMULATOR_IDLE_MIN:-20} * 60)) idle=0 look=15 seen='' now
+  local limit=$((${TOKULY_EMULATOR_IDLE_MIN:-20} * 60)) idle=0 look=${TOKULY_EMULATOR_LOOK:-15} seen='' now
   exec 6<>"$PID.watch"; flock -n 6 || return 0
   exec 9<>"$LOCK"
   while running; do
@@ -293,9 +303,10 @@ stop_when_idle() {
     if ! flock -s -n 9; then idle=0; continue; fi
     flock -u 9
     idle=$((idle + look))
-    [ "$idle" -ge "$limit" ] || continue
+    # Somebody waits for the memory of one: it goes at the first look that finds nobody holding it.
+    [ "$idle" -ge "$limit" ] || room_wanted || continue
     flock -n 9 || { idle=0; continue; }
-    echo "$(date '+%F %T') stopping $ANDROID_SERIAL: nobody held its lock for $((idle / 60)) minutes"
+    echo "$(date '+%F %T') stopping $ANDROID_SERIAL: nobody held its lock for $((idle / 60)) minutes$([ "$idle" -ge "$limit" ] || echo ", and a job waits for its memory")"
     halt
   done
 }
