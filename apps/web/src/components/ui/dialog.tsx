@@ -1,6 +1,6 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useRef } from "react";
 import { cn } from "#/lib/cn";
 import { useWideWhileOpen } from "#/lib/media-query";
 import { leftToAbove, useBackToClose } from "#/lib/overlay-history";
@@ -23,6 +23,10 @@ export interface DialogProps {
    * leave it open, and it has no close control. The code still closes it.
    */
   dismissible?: boolean;
+  /** Its `onOpenChange(false)` asks about unsent words by itself: a followed link does not ask as well. */
+  asksItself?: boolean;
+  /** The page's address asks for it (`?panel=`): a followed link to that address leaves it open. */
+  named?: boolean;
   /** Where the focus goes once it closes (Base UI's `finalFocus`); default: back where it came from. */
   finalFocus?: ComponentProps<typeof BaseDialog.Popup>["finalFocus"];
   /** Its layer (`z-…`): above the full-screen layer it is opened from, such as a call. */
@@ -55,6 +59,8 @@ function DialogSheet({
   foot,
   className,
   dismissible = true,
+  asksItself,
+  named,
   finalFocus,
   layer,
 }: DialogProps) {
@@ -64,6 +70,8 @@ function DialogSheet({
       open={open}
       onOpenChange={onOpenChange}
       dismissible={dismissible}
+      asksItself={asksItself}
+      named={named}
       finalFocus={finalFocus}
       layer={layer}
       className={className}
@@ -98,11 +106,19 @@ function CentredDialog({
   foot,
   className,
   dismissible = true,
+  asksItself,
+  named,
   finalFocus,
   layer,
 }: DialogProps) {
   const { t } = useTranslation("common");
-  const isOwnEscape = useBackToClose(open, () => onOpenChange(false), { dismissible });
+  const card = useRef<HTMLDivElement>(null);
+  const isOwnEscape = useBackToClose(open, () => onOpenChange(false), {
+    dismissible,
+    asksItself,
+    named,
+    element: card,
+  });
   return (
     <BaseDialog.Root
       open={open}
@@ -125,6 +141,7 @@ function CentredDialog({
           )}
         />
         <BaseDialog.Popup
+          ref={card}
           finalFocus={finalFocus}
           className={cn(
             "sticker-lg fixed top-1/2 left-1/2 z-50 flex max-h-[92dvh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[2rem] bg-surface outline-none",
@@ -192,7 +209,8 @@ export function Modal({
   "data-testid": testId,
 }: ModalProps) {
   const wide = useWideWhileOpen(open);
-  const isOwnEscape = useBackToClose(open && wide, () => onOpenChange(false));
+  const card = useRef<HTMLDivElement>(null);
+  const isOwnEscape = useBackToClose(open && wide, () => onOpenChange(false), { element: card });
   if (!wide) {
     return (
       <Sheet
@@ -217,6 +235,7 @@ export function Modal({
       <BaseDialog.Portal>
         <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-overlay transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <BaseDialog.Popup
+          ref={card}
           initialFocus={initialFocus}
           aria-label={label}
           data-testid={testId}

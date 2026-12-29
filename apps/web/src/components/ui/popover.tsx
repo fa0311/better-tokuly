@@ -104,7 +104,7 @@ function AnchoredPanel({
   popup: RefObject<HTMLDivElement | null>;
   focus?: RefObject<HTMLDivElement | null>;
 }) {
-  const isOwnEscape = useBackToClose(open, () => onOpenChange(false));
+  const isOwnEscape = useBackToClose(open, () => onOpenChange(false), { element: popup });
   return (
     <BasePopover.Root
       open={open}

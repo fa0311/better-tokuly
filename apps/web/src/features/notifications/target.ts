@@ -1,5 +1,6 @@
 import { type AnyRouter, useRouter } from "@tanstack/react-router";
 import { resolveTarget, type Target } from "@tokuly/core/notifications";
+import { followLink } from "#/lib/followed-link";
 
 export type { Target };
 
@@ -40,7 +41,7 @@ export function openTargetPath(
   const target = resolveTargetPath(path);
   if (!target) return false;
   if (target.type === "external") window.open(target.url, "_blank", "noopener,noreferrer");
-  else void router.navigate({ href: target.href, replace: options.replace });
+  else followLink(router, target.href, options);
   return true;
 }
 
