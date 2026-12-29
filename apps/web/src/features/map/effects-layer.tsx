@@ -241,7 +241,7 @@ export function EffectsLayer() {
         if (id && played.current.has(id)) return;
         if (id) played.current.add(id);
         const words = effectWords(effect, (user) => nameOf({ user }));
-        if (words) say(effect.kind === "flight" ? effect.what : effect.kind, words);
+        if (words) say(effect.kind, words);
         const pattern = effectVibration(effect);
         if (pattern) vibrate(pattern);
         const swings = effectShake(effect, motionFactor());

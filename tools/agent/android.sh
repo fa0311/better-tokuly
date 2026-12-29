@@ -141,7 +141,7 @@ holder() {
   [ ! -s "$LOCK.last" ] || last=" (last: $(cat "$LOCK.last"))"
   [ -e "$LOCK" ] || { echo "lock: free$last"; return; }
   # Shared: a look never makes a `use` at the same moment pass the emulator by.
-  if (exec 7<"$LOCK"; flock -s -n 7); then echo "lock: free$last"; else echo "lock: held by $(cat "$LOCK")"; fi
+  if (exec 7<"$LOCK"; flock -s -n 7); then echo "lock: free$last"; else echo "lock: held by $(grep . "$LOCK" || echo "a command that is just starting or ending")"; fi
 }
 # A cold boot on a busy machine can leave System UI "not responding", and its dialog covers
 # every flow: wait for the boot to settle, then restart a System UI that hangs.

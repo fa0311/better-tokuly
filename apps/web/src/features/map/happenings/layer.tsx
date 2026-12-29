@@ -52,7 +52,6 @@ const NOTHING_NEW: ReadonlySet<string> = new Set();
  * buttons for the keyboard and a screen reader.
  */
 export function HappeningsLayer() {
-  const replaying = useReplaying();
   const sharing = useSharingState() === "sharing";
   return (
     <>
@@ -60,7 +59,7 @@ export function HappeningsLayer() {
       <UnseenSync />
       {sharing && <EchoWatch />}
       <Glow />
-      {!replaying && <Flights />}
+      <Flights />
       <LayerCanvas />
       <RecapLayer />
       <ReplayLayer />

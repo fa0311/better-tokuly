@@ -16,14 +16,17 @@ export type MapEffect =
   | { kind: "buzz"; from: common.UserSummary }
   /** The viewer's own bump. */
   | { kind: "bump"; id: string; with: common.UserSummary; pairCount: number; placeName: string }
-  /** Between two people of the map; an end without a place (`null`) is the map's edge. */
+  /** A gift the viewer gave or got: said as soon as it is heard of. It flies when it can (`flight`). */
+  | { kind: "gift"; way: "sent" | "received"; with: common.UserSummary }
+  /**
+   * Between two people of the map, without a word: a gift is said by itself, a bump of two others by
+   * its notification. An end without a place (`null`) is the map's edge.
+   */
   | {
       kind: "flight";
       what: "gift" | "bump";
       from: string | null;
       to: string | null;
-      /** A gift of the viewer's, which is said; a bump of two others is its notification's to say. */
-      gift?: { way: "sent" | "received"; with: common.UserSummary };
     }
   /** The viewer walked where they had not been; a whole region is a feast. */
   | { kind: "newGround"; region: boolean }
@@ -38,7 +41,8 @@ const NOTIFIED_AS: Record<MapEffect["kind"], string | undefined> = {
   knock: "social.knock",
   buzz: "social.buzz",
   bump: "social.bump",
-  flight: "live.gift",
+  gift: "live.gift",
+  flight: undefined,
   newGround: undefined,
   celebrate: undefined,
 };
@@ -116,14 +120,12 @@ export function effectWords(
           }
         : { line: "reactions.bumped", values, user: effect.with };
     }
-    case "flight":
-      return (
-        effect.gift && {
-          line: effect.gift.way === "sent" ? "happenings.gift.sent" : "happenings.gift.received",
-          values: { name: nameOf(effect.gift.with) },
-          user: effect.gift.with,
-        }
-      );
+    case "gift":
+      return {
+        line: effect.way === "sent" ? "happenings.gift.sent" : "happenings.gift.received",
+        values: { name: nameOf(effect.with) },
+        user: effect.with,
+      };
     default:
       return;
   }
