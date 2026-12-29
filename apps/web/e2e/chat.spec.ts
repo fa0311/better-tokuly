@@ -3,6 +3,7 @@ import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { chat } from "@tokuly/api";
 import { keepAsIs } from "./media";
+import { uploadPicture } from "./pictures";
 import { realtimeLine } from "./races";
 import {
   type Account,
@@ -1552,6 +1553,62 @@ test("the photos shared in a conversation are collected in its gallery", async (
   await expect(gallery).toHaveCount(2);
   await gallery.first().click();
   await expect(page.getByRole("dialog", { name: "写真・動画ビューア" })).toContainText("1 / 2");
+});
+
+test("the voice messages and files of a conversation play and download in its list, and are shown where they were sent", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.setTimeout(150_000);
+  const { friend, conversationId } = await withFriend(request, me);
+  await openConversation(page, conversationId);
+  await page.getByRole("button", { name: "ボイスメッセージを録音" }).click();
+  await expect(page.getByTestId("voice-recording")).toBeVisible();
+  await page.waitForTimeout(1600);
+  await page.getByRole("button", { name: "ボイスメッセージを送信" }).click();
+  await expect(page.getByTestId("voice-message")).toBeVisible();
+  await expectMessage(
+    request,
+    friend,
+    conversationId,
+    (message) => message.kind === "MESSAGE_KIND_MEDIA",
+  );
+  const file = await uploadPicture(
+    request,
+    friend,
+    { name: "しおり.txt", mimeType: "text/plain", buffer: Buffer.from("しゅうごう 9じ\n") },
+    "ASSET_PURPOSE_CHAT_FILE",
+  );
+  await rpc(
+    request,
+    `${MESSAGES}/SendMessage`,
+    { conversationId, clientId: crypto.randomUUID(), attachmentAssetIds: [file] },
+    friend,
+  );
+  // Both are above what the conversation shows when it opens: at its end, with nothing of it unread.
+  for (let line = 1; line <= 30; line++)
+    await sendText(request, me, conversationId, `つぶやき ${line}`);
+  await openConversation(page, conversationId);
+  await expect(bubble(page, "つぶやき 30")).toBeInViewport();
+
+  for (const [tab, sent] of [
+    ["ボイス", page.getByTestId("message").filter({ has: page.getByTestId("voice-message") })],
+    ["ファイル", bubble(page, "しおり.txt")],
+  ] as const) {
+    await page.getByRole("button", { name: "トークのメニュー" }).click();
+    await page.getByRole("menuitem", { name: "メディア" }).click();
+    await page.getByRole("tab", { name: tab }).click();
+    const item = page.getByTestId("shared-item");
+    await expect(item).toHaveCount(1);
+    if (tab === "ボイス") {
+      await item.getByRole("button", { name: "再生" }).click();
+      await expect(item.getByRole("button", { name: "一時停止" })).toBeVisible();
+    } else await expect(item.getByRole("link")).toHaveAttribute("download", "しおり.txt");
+    await item.getByRole("button", { name: "トークで見る" }).click();
+    await expect(sent).toBeInViewport();
+    await openConversation(page, conversationId);
+  }
 });
 
 test("the AI assistant rewrites a draft, suggests replies and translates, once the person agreed", async ({

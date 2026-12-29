@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { chat, create, media } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
+import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
@@ -54,7 +55,11 @@ function server(answers: Record<string, unknown>, options: { switchOnWrite?: boo
     listPinnedMessages: async () => ({ messages: answers.pinned ?? [], page: { nextCursor: "" } }),
     listSharedMedia: async (request: { filter: chat.SharedMediaFilter }) => ({
       items:
-        (request.filter === chat.SharedMediaFilter.FILES ? answers.files : answers.visuals) ?? [],
+        (request.filter === chat.SharedMediaFilter.FILES
+          ? answers.files
+          : request.filter === chat.SharedMediaFilter.AUDIO
+            ? answers.audio
+            : answers.visuals) ?? [],
       page: { nextCursor: "" },
     }),
     getMessage: async () => ({ message: answers.message }),
@@ -184,22 +189,45 @@ describe("what was shared", () => {
     },
   );
 
-  it("says there are no photos yet, and lists files that open in the conversation", async () => {
+  it("says there are no photos yet, and lists files: a press downloads one, its button shows it in the conversation", async () => {
+    const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     server({
       files: [
         create(chat.SharedMediaSchema, {
           messageId: "m2",
           senderId: "aoi",
-          attachment: { assetId: "a1", fileName: "しおり.pdf" },
+          attachment: { assetId: "a1", fileName: "しおり.pdf", url: "https://m/a1.pdf" },
         }),
       ],
     });
     await show(<ChatMediaScreen conversationId="c1" />);
     expect(await screen.findByText("写真や動画はまだないよ")).toBeTruthy();
     await fireEvent.press(screen.getByText("ファイル"));
-    await fireEvent.press(await screen.findByTestId("media-m2"));
-    expect(screen.getByText("しおり.pdf")).toBeTruthy();
+    await fireEvent.press(await screen.findByText("しおり.pdf"));
+    expect(opened).toHaveBeenCalledWith("https://m/a1.pdf");
+    expect(router.dismissTo).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("media-show-m2"));
     await waitFor(() => expect(router.dismissTo).toHaveBeenCalled());
     expect(useJump.getState().target).toEqual({ conversationId: "c1", messageId: "m2" });
+  });
+
+  it("a voice message has its player in the list, and its way to the conversation", async () => {
+    server({
+      audio: [
+        create(chat.SharedMediaSchema, {
+          messageId: "m4",
+          senderId: "aoi",
+          attachment: { assetId: "a2", kind: media.AssetKind.AUDIO, url: "https://m/a2.m4a" },
+        }),
+      ],
+    });
+    await show(<ChatMediaScreen conversationId="c1" />);
+    await fireEvent.press(await screen.findByText("ボイス"));
+    expect(await screen.findByTestId("voice-toggle")).toBeEnabled();
+    expect(screen.getByText("あおい")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("media-show-m4"));
+    await waitFor(() =>
+      expect(useJump.getState().target).toEqual({ conversationId: "c1", messageId: "m4" }),
+    );
   });
 });

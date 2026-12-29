@@ -559,6 +559,29 @@ test("a thread's and a reply's open menu say what somebody else did meanwhile", 
   await expect(entries).toHaveCount(count);
 });
 
+test("a thread deleted under its open menu says it is gone, and leads to its community", async ({
+  page,
+  me,
+  request,
+}) => {
+  const community = await createCommunity(request, me);
+  const thread = await createThread(
+    request,
+    await firstChannelId(request, community, me),
+    me,
+    "きえるスレッド",
+  );
+  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await page.getByRole("button", { name: "スレッドのメニュー" }).click();
+  await expect(page.getByRole("menuitem").first()).toBeVisible();
+  await rpc(request, `${BOARD}/DeleteThread`, { threadId: thread.id }, me);
+  const onward = page.getByRole("link", { name: "コミュニティへ", exact: true });
+  await expect(onward).toBeVisible();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await onward.click();
+  await expect(page).toHaveURL(new RegExp(`/g/${community.handle}$`));
+});
+
 test("a community's plan fills up, the next person is waitlisted and moves up when a place frees", async ({
   page,
   me,

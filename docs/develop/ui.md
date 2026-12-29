@@ -608,8 +608,10 @@ nobody can see is not worth work.
   is about and puts the focus there; one press sends it once. Both clients have a layer that does it, on TanStack Form
   ([web](../../apps/web/README.md#forms), [app](../../apps/mobile/README.md#forms)); what is typed and sent goes through it.
 - **A menu, sheet or dialog stays open and in place** until the person closes it or its answer arrives, whatever is
-  read again behind it; if what it is about is gone, it says so inside itself. One exception: what the server takes
-  off the viewer's map closes at once ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).
+  read again behind it; if what it is about is gone while its page stays, it says so inside itself. When what the
+  page itself is about is gone, the page says so, with the way on to where it belonged, and what lay over it closes.
+  One exception: what the server takes off the viewer's map closes at once
+  ([`geo.md`](../domains/geo.md#the-happenings-layer-what-friends-do-on-the-live-map)).
 - **A name is not shown before it is the right one.** The map's title names a place once the map is where it opens
   (the last view, the person's first position, what the address is about), and its room is empty until then; after
   that it changes when the map moves, not when a sheet or a notice covers more of it.
