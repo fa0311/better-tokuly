@@ -24,6 +24,7 @@ export function Heading({
   oneLine,
   centered,
   inLine,
+  selectable,
   children,
   testID,
 }: {
@@ -39,6 +40,8 @@ export function Heading({
   centered?: boolean;
   /** In a line with other things: it takes what they leave (`fills`), or gives way to them (`shrinks`). */
   inLine?: keyof typeof IN_LINE;
+  /** Words somebody wrote, which a long press selects. */
+  selectable?: boolean;
   children: ReactNode;
   testID?: string;
 }) {
@@ -54,6 +57,7 @@ export function Heading({
           <Text
             testID={testID}
             accessibilityRole="header"
+            selectable={selectable}
             numberOfLines={oneLine ? 1 : undefined}
             className={`shrink font-black ${LEVELS[level]} ${middle}`}
           >

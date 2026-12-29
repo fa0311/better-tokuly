@@ -189,7 +189,7 @@ function FollowList({
             user={entry.user}
             note={
               entry.relation?.followsYou || entry.relation?.friends ? (
-                <View className="mt-1 flex-row gap-1.5">
+                <View className="mt-1 flex-row flex-wrap gap-1.5">
                   {entry.relation.followsYou && !entry.relation.self && (
                     <Chip>{t("tag.followsYou")}</Chip>
                   )}

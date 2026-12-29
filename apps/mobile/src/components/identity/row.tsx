@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import type { SheetAction } from "#/components/action-sheet";
-import { useRowMenu } from "#/components/row";
+import { useRowGround, useRowMenu } from "#/components/row";
 import { type FaceSize, UserFace } from "./face";
 import { useIdentity, useNameOf } from "./held";
 import { type IdentityProps, profileHref } from "./identity";
@@ -93,6 +93,7 @@ export function UserRow({
   const { t } = useTranslation("common");
   const nameOf = useNameOf();
   const identity = useIdentity(who);
+  const ground = useRowGround();
   const called = nickname || nameOf(who);
   const rowId = testID ?? (identity?.handle ? `person-${identity.handle}` : undefined);
   const { open, more } = useRowMenu({ menu, name: called, busy: menuBusy, testID: rowId });
@@ -127,7 +128,7 @@ export function UserRow({
       className={`min-h-[44px] flex-row items-center gap-3 ${
         choice
           ? `rounded-2xl px-3 py-2 ${selected ? "bg-brand-soft" : "active:bg-surface-2"}`
-          : `border-b border-line px-4 py-3 active:bg-surface-2 ${selected ? "bg-brand-soft" : "bg-surface"}`
+          : `px-4 py-3 active:bg-surface-2 ${ground.line} ${selected ? "bg-brand-soft" : ground.paper}`
       } ${disabled ? "opacity-50" : ""}`}
     >
       {leading}

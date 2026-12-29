@@ -33,7 +33,7 @@ import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
-import { EmptyState, NotRead, notRead, Page } from "#/components/page";
+import { EmptyState, NotRead, notRead, Page, RowBlock } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
@@ -484,10 +484,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
             {room.members.map((item) => {
               const self = item.user?.id === me?.user?.id;
               return (
-                <View
-                  key={item.user?.id}
-                  className={`overflow-hidden rounded-2xl ${self ? "border-2 border-ink" : ""}`}
-                >
+                <RowBlock card key={item.user?.id} className={self ? "border-2 border-ink" : ""}>
                   <UserRow
                     testID={`room-member-${item.user?.handle}`}
                     user={item.user}
@@ -505,7 +502,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
                     }
                     menu={room.joined && !self ? menuOf(item) : []}
                   />
-                </View>
+                </RowBlock>
               );
             })}
           </View>

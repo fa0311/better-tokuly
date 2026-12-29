@@ -331,15 +331,15 @@ function EntryRow({
       >
         <Face entry={entry} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <View className="flex-row items-center gap-1.5">
+          <View className="flex-row items-start gap-1.5">
             {!entry.read && (
               <View
                 accessibilityLabel={t("row.unread")}
-                className="h-2.5 w-2.5 rounded-full bg-pink"
+                className="mt-1.5 h-2.5 w-2.5 rounded-full bg-pink"
               />
             )}
             <Text
-              numberOfLines={1}
+              numberOfLines={2}
               className={`shrink text-ink ${entry.read ? "font-bold" : "font-black"}`}
             >
               <EntryText entry={entry} text={entry.title} size={16} />
