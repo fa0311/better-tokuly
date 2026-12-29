@@ -2,7 +2,9 @@
 """Prints the paths of the repository the backend image is built from, as its Dockerfile copies them.
 
 Fails when a crate compiles in a file from outside backend/ (`include_str!`, `include_bytes!`) that the
-Dockerfile does not copy: every build in a checkout finds it, only the image's does not.
+Dockerfile does not copy, or when a script the Dockerfile copies reads in another script of tools/
+(`. "…/tools/lib/x.sh"`) that it does not copy: every build in a checkout finds it, only the image's
+does not.
 
     tools/ci/backend-image-files.py
     tools/ci/registry-image.sh ci-backend -- $(tools/ci/backend-image-files.py)
@@ -16,6 +18,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 DOCKERFILE = "infra/docker/backend.Dockerfile"
 INCLUDE = re.compile(r'include_(?:str|bytes)!\(\s*(?:concat!\(\s*)?"([^"]+)"')
+SOURCED = re.compile(r'^\s*(?:\.|source)\s+\S*?(tools/[\w./-]+\.sh)', re.M)
 
 copied = {DOCKERFILE}
 for line in (REPO / DOCKERFILE).read_text().replace("\\\n", " ").splitlines():
@@ -36,6 +39,15 @@ for source in sorted((REPO / "backend/crates").glob("*/src/**/*.rs")):
         outside += 1
         if not any(path == other or path.startswith(f"{other}/") for other in copied):
             missing.append(f"{source.relative_to(REPO)} compiles in {path}, which {DOCKERFILE} does not copy")
+
+def is_copied(path):
+    return any(path == other or path.startswith(f"{other}/") for other in copied)
+
+
+for script in sorted(path for path in copied if path.endswith(".sh")):
+    for path in SOURCED.findall((REPO / script).read_text()):
+        if not is_copied(path):
+            missing.append(f"{script} reads in {path}, which {DOCKERFILE} does not copy")
 
 if missing:
     sys.exit("\n".join(missing))
