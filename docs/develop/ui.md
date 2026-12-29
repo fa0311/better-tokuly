@@ -693,10 +693,15 @@ Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
 A link that is followed (an `<a>` that is pressed, a notification, a path the server handed out: `followLink` of
 `#/lib/followed-link`) closes what lies over the page it opens, and nothing has to be done for it; what the link
-itself opens stays, and so does what waits for its answer. Over words that were typed and not sent it asks
+itself opens stays, and so does what waits for its answer. Over something unsent it asks
 first: what belongs to no page (`OfPage`: the create button's forms, what runs in the background) over the link's page,
-where it stays on a no; what goes with its page before that page is left, and a no stays there. An overlay with a question of
-its own says so (`asksItself`). `e2e/followed-links.spec.ts` checks it.
+where it stays on a no; what goes with its page before that page is left, and a no stays there.
+`e2e/followed-links.spec.ts` checks it.
+**Whoever closes an overlay over something unsent is asked, in one place** (`#/lib/unsent`): by Escape, its X, a press
+outside, back, a drag or a link. Unsent are words typed in it, which are found by themselves (not a search, nor a field
+kept as a draft, `data-kept`), and what was chosen or made in it, which it says with `<UnsentChoices changed>`, as in the
+app. What the code closes, a cancel button beside the one that saves included, closes unasked.
+`e2e/unsent-words.spec.ts` checks it.
 `e2e/overlays.spec.ts` checks each way of closing. The lint rule `apps/web/lint/no-hand-rolled-overlay.grit`
 fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none`) and on `role="dialog"` outside
 `components/ui`. The ringing call is a banner its buttons answer, not an overlay.

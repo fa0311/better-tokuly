@@ -10,7 +10,7 @@ import {
   useRef,
 } from "react";
 import { cn } from "#/lib/cn";
-import { leftToAbove, useBackToClose } from "#/lib/overlay-history";
+import { useBackToClose } from "#/lib/overlay-history";
 import { setRef, useStandsOnBottom } from "#/lib/toast-room";
 
 type Popup = ComponentProps<typeof Drawer.Popup>;
@@ -30,8 +30,6 @@ export interface SheetProps {
    * back and dragging leave it open. The code still closes it.
    */
   dismissible?: boolean;
-  /** Its `onOpenChange(false)` asks about unsent words by itself (`Dialog`). */
-  asksItself?: boolean;
   /** The page's address asks for it (`Dialog`). */
   named?: boolean;
   /** The address it is found at again (`useBackToClose`), for a sheet that has one. */
@@ -86,7 +84,6 @@ export function Sheet({
   title,
   children,
   dismissible = true,
-  asksItself,
   named,
   address,
   modal = true,
@@ -118,10 +115,9 @@ export function Sheet({
   );
   const standing = useStandsOnBottom(kept);
   const sheet = fullScreen ? kept : standing;
-  const isOwnEscape = useBackToClose(open, () => onOpenChange(false, "back"), {
+  const stays = useBackToClose(open, () => onOpenChange(false, "back"), {
     dismissible,
     address,
-    asksItself,
     named,
     element: panel,
   });
@@ -143,7 +139,7 @@ export function Sheet({
           details.cancel();
           return;
         }
-        if (!next && leftToAbove(details, isOwnEscape)) return;
+        if (!next && stays(details)) return;
         onOpenChange(next, details.reason);
       }}
       modal={modal}

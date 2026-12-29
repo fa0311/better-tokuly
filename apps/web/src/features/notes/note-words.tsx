@@ -199,6 +199,8 @@ export function NoteWords({
       <div className="flex gap-3">
         {avatar && <Avatar user={avatar} />}
         <textarea
+          // Both composers keep the words as a draft when they close.
+          data-kept=""
           ref={field}
           value={text}
           rows={3}

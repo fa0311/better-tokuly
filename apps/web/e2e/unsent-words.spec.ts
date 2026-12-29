@@ -1,0 +1,103 @@
+import type { Locator, Page } from "@playwright/test";
+import { befriend, createAccount, expect, rpc, test } from "./support";
+
+// What the person closes over words they typed, or work they made, asks before it is lost, in the one place
+// a followed link asks too (`src/lib/unsent.ts`).
+
+const question = (page: Page) => page.getByRole("dialog", { name: "とちゅうのまま閉じる？" });
+const keep = (page: Page) => question(page).getByRole("button", { name: "つづける" });
+const discard = (page: Page) => question(page).getByRole("button", { name: "消して閉じる" });
+
+const WAYS: Record<string, (page: Page, dialog: Locator) => Promise<unknown>> = {
+  Escape: (page) => page.keyboard.press("Escape"),
+  "the X": (_page, dialog) => dialog.getByRole("button", { name: "閉じる" }).click(),
+  "a press outside": (page) => page.mouse.click(8, 8),
+  "the back button": (page) => page.goBack(),
+};
+
+for (const [way, close] of Object.entries(WAYS))
+  test(`${way} closes an empty dialog at once, and asks over typed words`, async ({
+    page,
+    me: _,
+  }) => {
+    await page.goto("/circles");
+    const editor = page.getByRole("dialog", { name: "シェア先をつくる" });
+    const open = async () => {
+      await page.getByRole("main").getByRole("button", { name: "つくる" }).first().click();
+      await expect(editor).toBeVisible();
+      // Slid in: a press outside is one.
+      await editor.evaluate((element) =>
+        Promise.all(element.getAnimations().map((animation) => animation.finished)),
+      );
+    };
+    const name = editor.getByRole("textbox").first();
+
+    await open();
+    await close(page, editor);
+    await expect(editor).toBeHidden();
+    await expect(question(page)).toHaveCount(0);
+
+    await open();
+    await name.fill("部活");
+    await close(page, editor);
+    await expect(question(page)).toBeVisible();
+    await keep(page).click();
+    await expect(question(page)).toBeHidden();
+    await expect(name).toHaveValue("部活");
+
+    // The same way out of the question is a no as well.
+    await close(page, editor);
+    await expect(question(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(question(page)).toBeHidden();
+    await expect(name).toHaveValue("部活");
+
+    await close(page, editor);
+    await discard(page).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page).toHaveURL(/\/circles$/);
+  });
+
+test("a place that was looked for is work too: closing over it asks, a map only opened does not", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name: "放課後メンバー", memberIds: [friend.userId] },
+    me,
+  );
+  await page.goto(`/chat/${conversation.id}`);
+  const place = page.getByRole("dialog", { name: "位置情報を送る" });
+  const open = async () => {
+    await page.getByRole("button", { name: "追加する" }).click();
+    await page.getByRole("menuitem", { name: "位置情報" }).click();
+    await expect(place).toBeVisible();
+  };
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(place).toBeHidden();
+
+  await open();
+  await place.getByRole("button", { name: "場所をさがす" }).click();
+  const finder = page.getByTestId("place-finder");
+  await finder.getByRole("searchbox").fill("札幌");
+  await finder
+    .getByRole("listitem")
+    .filter({ hasText: "札幌" })
+    .first()
+    .getByRole("button")
+    .first()
+    .click();
+  await expect(finder).toHaveCount(0);
+  await place.getByRole("button", { name: "閉じる" }).click();
+  await keep(page).click();
+  await expect(page.getByLabel("場所のなまえ")).toHaveValue(/札幌/);
+  await page.keyboard.press("Escape");
+  await discard(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

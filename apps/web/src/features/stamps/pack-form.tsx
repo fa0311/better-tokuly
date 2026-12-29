@@ -66,7 +66,7 @@ export function PackFormDialog({
 }) {
   const [saving, setSaving] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)} title={title}>
+    <Dialog open={open} onOpenChange={onOpenChange} dismissible={!saving} title={title}>
       {/* Every opening starts from the pack as it is now. */}
       {open && (
         <PackFields

@@ -11,11 +11,11 @@ import { AudienceField } from "#/components/audience-field";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
-import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { TextArea, TextField } from "#/components/ui/field";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { type MediaRules, useAddMedia } from "#/features/media";
 
 import { cn } from "#/lib/cn";
@@ -47,9 +47,7 @@ interface StageDialogProps {
  * holds. Closed another way over changes, it asks.
  */
 function useDialogEdits({ open, onOpenChange, form, onDone }: Omit<StageDialogProps, "stream">) {
-  const { t } = useTranslation("common");
   const [edits, setEdits] = useState<StageEdits>({});
-  const [asking, setAsking] = useState(false);
   const [was, setWas] = useState(open);
   if (was !== open) {
     setWas(open);
@@ -63,67 +61,46 @@ function useDialogEdits({ open, onOpenChange, form, onDone }: Omit<StageDialogPr
   });
   return {
     edits,
+    changed: Object.keys(edits).length > 0,
     draft: editedForm(form, edits),
     set: (patch: StageEdits) => setEdits((current) => editStage(form, current, patch)),
     done,
-    close: (next: boolean) => {
-      if (next) return onOpenChange(true);
-      if (Object.keys(edits).length > 0) setAsking(true);
-      else onOpenChange(false);
-    },
-    question: (
-      <ConfirmDialog
-        open={asking}
-        onOpenChange={setAsking}
-        title={t("unsaved.title")}
-        confirmLabel={t("unsaved.leave")}
-        cancelLabel={t("unsaved.keep")}
-        danger
-        onConfirm={() => {
-          setAsking(false);
-          onOpenChange(false);
-        }}
-      />
-    ),
   };
 }
 
 /** Who may watch: every choice with what it means, and the circle where one is needed. */
 export function AudienceDialog(props: StageDialogProps) {
   const { t } = useTranslation("live");
-  const { edits, draft, set, done, close, question } = useDialogEdits(props);
+  const { changed, draft, set, done } = useDialogEdits(props);
   const circle = draft.visibility === common.Visibility.CIRCLE;
   return (
-    <>
-      <Dialog
-        open={props.open}
-        asksItself
-        onOpenChange={close}
-        dismissible={!done.isPending}
-        title={t("audience:title")}
-        description={t("form.audienceLead")}
-        footer={
-          <Button
-            block
-            loading={done.isPending}
-            disabled={(circle && !draft.circleId) || Object.keys(edits).length === 0}
-            onClick={() => done.mutate()}
-          >
-            {t(props.stream ? "form.save" : "stage.choose")}
-          </Button>
-        }
-      >
-        <AudienceField
-          open
-          offer={PUBLISHED_FOR}
-          value={draft.visibility}
-          onChange={(visibility) => set({ visibility })}
-          circle={{ id: draft.circleId, onChange: (circleId) => set({ circleId }) }}
-          locks
-        />
-      </Dialog>
-      {question}
-    </>
+    <Dialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      dismissible={!done.isPending}
+      title={t("audience:title")}
+      description={t("form.audienceLead")}
+      footer={
+        <Button
+          block
+          loading={done.isPending}
+          disabled={(circle && !draft.circleId) || !changed}
+          onClick={() => done.mutate()}
+        >
+          {t(props.stream ? "form.save" : "stage.choose")}
+        </Button>
+      }
+    >
+      <UnsentChoices changed={changed} />
+      <AudienceField
+        open
+        offer={PUBLISHED_FOR}
+        value={draft.visibility}
+        onChange={(visibility) => set({ visibility })}
+        circle={{ id: draft.circleId, onChange: (circleId) => set({ circleId }) }}
+        locks
+      />
+    </Dialog>
   );
 }
 
@@ -158,7 +135,7 @@ export function StageSettings({
   channels?: ReactNode;
 }) {
   const { t } = useTranslation("live");
-  const { edits, draft, set, done, close, question } = useDialogEdits(props);
+  const { edits, changed, draft, set, done } = useDialogEdits(props);
   const status = props.stream?.summary?.status ?? StreamStatus.UPCOMING;
   const ended = status === StreamStatus.ENDED;
   const [picked, setPicked] = useState<{ assetId: string; url: string }>();
@@ -185,207 +162,197 @@ export function StageSettings({
     deviceOptions(broadcast.devices, kind, fallback);
 
   return (
-    <>
-      <Dialog
-        open={props.open}
-        asksItself
-        onOpenChange={close}
-        dismissible={!done.isPending}
-        title={t("stage.settings")}
-        description={ended ? undefined : t("stage.settingsLead")}
-        footer={
-          <Button
-            block
-            loading={done.isPending}
-            disabled={picture.busy || (props.stream && Object.keys(edits).length === 0)}
-            onClick={() => done.mutate()}
-          >
-            {t(props.stream ? "form.save" : "stage.choose")}
-          </Button>
-        }
-      >
-        <div data-testid="stage-settings">
-          {channels}
-          <Group title={t("form.about")}>
-            <TextArea
-              label={t("form.description")}
-              value={draft.description}
-              maxLength={5000}
-              onChange={(event) => set({ description: event.target.value })}
-            />
-            <AdultsOnlySwitch
-              checked={draft.adultsOnly}
-              onChange={(adultsOnly) => set({ adultsOnly })}
-            />
-            {!ended && (
-              <>
-                <SelectField
-                  label={t("form.category")}
-                  value={String(draft.category)}
-                  onChange={(value) => set({ category: Number(value) as video.VideoCategory })}
-                  options={[
-                    { value: "0", label: t("form.noCategory") },
-                    ...CATEGORIES.map((category) => ({
-                      value: String(category.value),
-                      label: `${category.emoji} ${t(`category.${category.key}`)}`,
-                    })),
-                  ]}
-                />
-                <TextField
-                  label={t("form.game")}
-                  value={draft.game}
-                  maxLength={100}
-                  placeholder={t("form.gamePlaceholder")}
-                  onChange={(event) => set({ game: event.target.value })}
-                />
-                <TextField
-                  label={t("form.tags")}
-                  hint={t("form.tagsHint")}
-                  value={draft.tags}
-                  onChange={(event) => set({ tags: event.target.value })}
-                />
-                <div className="flex flex-col gap-1.5">
-                  <span className="px-1 text-sm font-bold text-ink-soft">
-                    {t("form.thumbnail")}
+    <Dialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      dismissible={!done.isPending}
+      title={t("stage.settings")}
+      description={ended ? undefined : t("stage.settingsLead")}
+      footer={
+        <Button
+          block
+          loading={done.isPending}
+          disabled={picture.busy || (props.stream && !changed)}
+          onClick={() => done.mutate()}
+        >
+          {t(props.stream ? "form.save" : "stage.choose")}
+        </Button>
+      }
+    >
+      <UnsentChoices changed={changed} />
+      <div data-testid="stage-settings">
+        {channels}
+        <Group title={t("form.about")}>
+          <TextArea
+            label={t("form.description")}
+            value={draft.description}
+            maxLength={5000}
+            onChange={(event) => set({ description: event.target.value })}
+          />
+          <AdultsOnlySwitch
+            checked={draft.adultsOnly}
+            onChange={(adultsOnly) => set({ adultsOnly })}
+          />
+          {!ended && (
+            <>
+              <SelectField
+                label={t("form.category")}
+                value={String(draft.category)}
+                onChange={(value) => set({ category: Number(value) as video.VideoCategory })}
+                options={[
+                  { value: "0", label: t("form.noCategory") },
+                  ...CATEGORIES.map((category) => ({
+                    value: String(category.value),
+                    label: `${category.emoji} ${t(`category.${category.key}`)}`,
+                  })),
+                ]}
+              />
+              <TextField
+                label={t("form.game")}
+                value={draft.game}
+                maxLength={100}
+                placeholder={t("form.gamePlaceholder")}
+                onChange={(event) => set({ game: event.target.value })}
+              />
+              <TextField
+                label={t("form.tags")}
+                hint={t("form.tagsHint")}
+                value={draft.tags}
+                onChange={(event) => set({ tags: event.target.value })}
+              />
+              <div className="flex flex-col gap-1.5">
+                <span className="px-1 text-sm font-bold text-ink-soft">{t("form.thumbnail")}</span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="relative block aspect-video w-40 overflow-hidden rounded-2xl border-2 border-line bg-surface-3">
+                    {thumbnail ? (
+                      <img src={thumbnail} alt="" className="size-full object-cover" />
+                    ) : (
+                      <span className="grid size-full place-items-center text-ink-faint">
+                        <ImagePlus className="size-6" />
+                      </span>
+                    )}
+                    {picture.veil}
                   </span>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="relative block aspect-video w-40 overflow-hidden rounded-2xl border-2 border-line bg-surface-3">
-                      {thumbnail ? (
-                        <img src={thumbnail} alt="" className="size-full object-cover" />
-                      ) : (
-                        <span className="grid size-full place-items-center text-ink-faint">
-                          <ImagePlus className="size-6" />
-                        </span>
-                      )}
-                      {picture.veil}
-                    </span>
-                    {file.node}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      loading={picture.busy}
-                      onClick={file.open}
-                    >
-                      {t("form.thumbnailChoose")}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className={cn((!thumbnail || picture.busy) && "invisible")}
-                      icon={<Trash2 className="size-4" />}
-                      onClick={() => set({ thumbnailAssetId: "" })}
-                    >
-                      {t("form.thumbnailRemove")}
-                    </Button>
-                  </div>
+                  {file.node}
+                  <Button variant="secondary" size="sm" loading={picture.busy} onClick={file.open}>
+                    {t("form.thumbnailChoose")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={cn((!thumbnail || picture.busy) && "invisible")}
+                    icon={<Trash2 className="size-4" />}
+                    onClick={() => set({ thumbnailAssetId: "" })}
+                  >
+                    {t("form.thumbnailRemove")}
+                  </Button>
                 </div>
-              </>
-            )}
-          </Group>
+              </div>
+            </>
+          )}
+        </Group>
 
-          {status === StreamStatus.UPCOMING && (
-            <Group title={t("form.schedule")} lead={t("form.scheduleLead")}>
-              <div className="-mx-3 flex flex-col">
-                <SwitchRow
-                  label={t("form.scheduled")}
-                  hint={t("form.scheduledHint")}
-                  checked={draft.scheduled}
-                  onChange={(scheduled) => set({ scheduled })}
+        {status === StreamStatus.UPCOMING && (
+          <Group title={t("form.schedule")} lead={t("form.scheduleLead")}>
+            <div className="-mx-3 flex flex-col">
+              <SwitchRow
+                label={t("form.scheduled")}
+                hint={t("form.scheduledHint")}
+                checked={draft.scheduled}
+                onChange={(scheduled) => set({ scheduled })}
+              />
+            </div>
+            {draft.scheduled && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  label={t("form.date")}
+                  type="date"
+                  value={draft.date}
+                  required
+                  onChange={(event) => set({ date: event.target.value })}
+                />
+                <TextField
+                  label={t("form.time")}
+                  type="time"
+                  value={draft.time}
+                  required
+                  hint={t("form.timeZoneHint", { zone })}
+                  onChange={(event) => set({ time: event.target.value })}
                 />
               </div>
-              {draft.scheduled && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField
-                    label={t("form.date")}
-                    type="date"
-                    value={draft.date}
-                    required
-                    onChange={(event) => set({ date: event.target.value })}
-                  />
-                  <TextField
-                    label={t("form.time")}
-                    type="time"
-                    value={draft.time}
-                    required
-                    hint={t("form.timeZoneHint", { zone })}
-                    onChange={(event) => set({ time: event.target.value })}
-                  />
-                </div>
-              )}
+            )}
+            <div className="-mx-3 flex flex-col">
+              <SwitchRow
+                label={t("stage.autoStart")}
+                hint={t("stage.autoStartHint")}
+                checked={draft.autoStart}
+                onChange={(autoStart) => set({ autoStart })}
+              />
+            </div>
+          </Group>
+        )}
+
+        {!ended && (
+          <>
+            <Group title={t("form.delivery")}>
               <div className="-mx-3 flex flex-col">
                 <SwitchRow
-                  label={t("stage.autoStart")}
-                  hint={t("stage.autoStartHint")}
-                  checked={draft.autoStart}
-                  onChange={(autoStart) => set({ autoStart })}
+                  label={t("form.lowLatency")}
+                  hint={t("form.lowLatencyHint")}
+                  checked={draft.lowLatency}
+                  onChange={(lowLatency) => set({ lowLatency })}
+                />
+                <SwitchRow
+                  label={t("form.dvr")}
+                  hint={t("form.dvrHint")}
+                  checked={draft.dvrEnabled}
+                  onChange={(dvrEnabled) => set({ dvrEnabled })}
+                />
+                <SwitchRow
+                  label={t("form.autoArchive")}
+                  hint={t("form.autoArchiveHint")}
+                  checked={draft.autoArchive}
+                  onChange={(autoArchive) => set({ autoArchive })}
+                />
+                <SwitchRow
+                  label={t("form.gifts")}
+                  hint={t("form.giftsHint")}
+                  checked={draft.giftsEnabled}
+                  onChange={(giftsEnabled) => set({ giftsEnabled })}
                 />
               </div>
             </Group>
-          )}
-
-          {!ended && (
-            <>
-              <Group title={t("form.delivery")}>
-                <div className="-mx-3 flex flex-col">
-                  <SwitchRow
-                    label={t("form.lowLatency")}
-                    hint={t("form.lowLatencyHint")}
-                    checked={draft.lowLatency}
-                    onChange={(lowLatency) => set({ lowLatency })}
-                  />
-                  <SwitchRow
-                    label={t("form.dvr")}
-                    hint={t("form.dvrHint")}
-                    checked={draft.dvrEnabled}
-                    onChange={(dvrEnabled) => set({ dvrEnabled })}
-                  />
-                  <SwitchRow
-                    label={t("form.autoArchive")}
-                    hint={t("form.autoArchiveHint")}
-                    checked={draft.autoArchive}
-                    onChange={(autoArchive) => set({ autoArchive })}
-                  />
-                  <SwitchRow
-                    label={t("form.gifts")}
-                    hint={t("form.giftsHint")}
-                    checked={draft.giftsEnabled}
-                    onChange={(giftsEnabled) => set({ giftsEnabled })}
-                  />
-                </div>
-              </Group>
-              <Group title={t("chatSettings.title")}>
-                <div className="-mx-3">
-                  <ChatSettingsFields
-                    value={edits.chat ?? chat}
-                    onChange={(next) => set({ chat: next })}
-                  />
-                </div>
-              </Group>
-              {broadcast.source !== "encoder" && (
-                <Group title={t("stage.devices")}>
-                  {broadcast.source === "camera" && (
-                    <SelectField
-                      label={t("publish.cameraDevice")}
-                      value={broadcast.cameraId}
-                      onChange={broadcast.setCameraId}
-                      disabled={broadcast.sending}
-                      options={devices("videoinput", t("publish.defaultCamera"))}
-                    />
-                  )}
+            <Group title={t("chatSettings.title")}>
+              <div className="-mx-3">
+                <ChatSettingsFields
+                  value={edits.chat ?? chat}
+                  onChange={(next) => set({ chat: next })}
+                />
+              </div>
+            </Group>
+            {broadcast.source !== "encoder" && (
+              <Group title={t("stage.devices")}>
+                {broadcast.source === "camera" && (
                   <SelectField
-                    label={t("publish.microphone")}
-                    value={broadcast.microphoneId}
-                    onChange={broadcast.setMicrophoneId}
+                    label={t("publish.cameraDevice")}
+                    value={broadcast.cameraId}
+                    onChange={broadcast.setCameraId}
                     disabled={broadcast.sending}
-                    options={devices("audioinput", t("publish.defaultMicrophone"))}
+                    options={devices("videoinput", t("publish.defaultCamera"))}
                   />
-                </Group>
-              )}
-            </>
-          )}
-        </div>
-      </Dialog>
-      {question}
-    </>
+                )}
+                <SelectField
+                  label={t("publish.microphone")}
+                  value={broadcast.microphoneId}
+                  onChange={broadcast.setMicrophoneId}
+                  disabled={broadcast.sending}
+                  options={devices("audioinput", t("publish.defaultMicrophone"))}
+                />
+              </Group>
+            )}
+          </>
+        )}
+      </div>
+    </Dialog>
   );
 }

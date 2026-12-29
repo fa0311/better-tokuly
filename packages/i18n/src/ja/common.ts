@@ -174,8 +174,8 @@ export default {
     signOut: "ログアウト",
   },
   unsent: {
-    title: "書きかけのまま閉じる？",
-    discard: "書いたものを消して閉じる",
+    title: "とちゅうのまま閉じる？",
+    discard: "消して閉じる",
     keep: "つづける",
   },
   state: {

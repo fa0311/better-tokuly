@@ -49,12 +49,13 @@ export function watchTyping(): () => void {
 
 /**
  * Whether `element` holds words the person typed that closing it would lose: not what a field was
- * opened with, nor a search or a code, which are typed again in a moment.
+ * opened with, nor a search or a code, which are typed again in a moment, nor what is kept as a draft when
+ * it closes (`data-kept` on the field).
  */
 export function holdsWords(element: Element): boolean {
   for (const field of typedIn) {
     if (!field.isConnected || !element.contains(field)) continue;
-    if (field.getAttribute("autocomplete") === "one-time-code") continue;
+    if (field.getAttribute("autocomplete") === "one-time-code" || "kept" in field.dataset) continue;
     const text = textOf(field);
     if (text.trim() !== "" && text !== cameTo.get(field)) return true;
   }

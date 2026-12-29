@@ -26,6 +26,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
+import { UnsentChoices } from "#/components/unsent-choices";
 import { useFilePicker } from "#/features/media";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -261,6 +262,7 @@ function SubtitleForm({
     },
   });
   const { language, content } = useStore(form.store, (state) => state.values);
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
   const options = LANGUAGES.filter(
     (entry) => entry.tag === language || !usedLanguages.has(entry.tag),
   ).map((entry) => ({ value: entry.tag, label: entry.name, hint: entry.tag }));
@@ -271,6 +273,7 @@ function SubtitleForm({
   return (
     <form.AppForm>
       <form.Form className="flex flex-col gap-4">
+        <UnsentChoices changed={changed} />
         <FieldRow className="grid gap-4 sm:grid-cols-2">
           <SelectField
             label={t("studio.subtitles.language")}
