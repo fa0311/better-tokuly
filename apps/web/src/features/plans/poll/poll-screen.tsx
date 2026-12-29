@@ -44,6 +44,7 @@ import {
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserName, UserRow, useNameOf } from "#/components/identity";
+import { UnsavedForms, useLeaveForms, useUnsavedForm } from "#/components/leave-guard";
 import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
@@ -107,7 +108,11 @@ export function PollScreen({ pollId }: { pollId: string }) {
         />
       </Page>
     );
-  return <LoadedPoll poll={poll} />;
+  return (
+    <UnsavedForms>
+      <LoadedPoll poll={poll} />
+    </UnsavedForms>
+  );
 }
 
 function LoadedPoll({ poll }: { poll: plans.Poll }) {
@@ -116,6 +121,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
   const me = useMe();
   const myId = me?.user?.id ?? "";
   const navigate = useNavigate();
+  const leaveForms = useLeaveForms();
   const queryClient = useQueryClient();
   const now = useNow();
   const [finalizing, setFinalizing] = useState(false);
@@ -138,7 +144,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
     queryClient.removeQueries({ queryKey: keys.poll(poll.id) });
     queryClient.removeQueries({ queryKey: keys.poll(poll.shortId) });
     void queryClient.invalidateQueries({ queryKey: keys.polls });
-    void navigate({ to: "/plans", search: { tab: "polls" } });
+    void leaveForms(() => navigate({ to: "/plans", search: { tab: "polls" } }));
   };
 
   const close = useMutation({
@@ -521,6 +527,7 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
   });
   const answers = useStore(form.store, (state) => state.values.answers);
   const changed = useStore(form.store, (state) => state.isTouched);
+  useUnsavedForm(useStore(form.store, (state) => state.isTouched && !state.isDefaultValue));
 
   const pick = (slotId: string, answer: plans.PollAnswer | undefined) => {
     const next = { ...answers };
@@ -784,6 +791,7 @@ function FinalizeDialog({
 }) {
   const { t, i18n } = useTranslation("plans");
   const navigate = useNavigate();
+  const leaveForms = useLeaveForms();
   const queryClient = useQueryClient();
   const form = useAppForm({
     defaultValues: { slotId: "", emoji: "", place: "" },
@@ -805,7 +813,8 @@ function FinalizeDialog({
         rememberPlan(queryClient, plan);
         onOpenChange(false);
         say(PLANS_ANSWERS, "poll.finalized");
-        if (plan) void navigate({ to: "/plans/$planId", params: { planId: plan.id } });
+        if (plan)
+          void leaveForms(() => navigate({ to: "/plans/$planId", params: { planId: plan.id } }));
       } catch (error) {
         showRefusal(formApi, error, POLL_FINALIZE_FIELD_OF_REASON, "plans");
       }

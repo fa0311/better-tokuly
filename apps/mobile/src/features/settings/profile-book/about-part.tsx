@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ColorSwatches } from "#/components/color-swatches";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { useUnsavedForm } from "#/components/leave-guard";
 import { Section } from "#/components/page";
 import { AudienceRow, NS, type PartProps, SaveBar, usePart } from "./shared";
 
@@ -62,6 +63,7 @@ export function AboutPart({ extras }: PartProps) {
     },
   });
   const { submitting } = useSubmitting(form);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const written = useStore(form.store, (state) => graphemes(state.values.longBio.trim()).length);
   const audience = (field: keyof ReturnType<typeof valuesOf>["visibility"], what: string) => (
     <form.AppField name={`visibility.${field}`}>

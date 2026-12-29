@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { wallet } from "@tokuly/api";
 import { typedDigits } from "@tokuly/core/format";
@@ -16,6 +17,7 @@ import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
 import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
@@ -174,10 +176,12 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
     },
   });
 
+  const guard = useLeaveGuard(useStore(form.store, (state) => state.values.amount !== ""));
   const canClear = mayClearLimit(limit);
 
   return (
     <section>
+      {guard.question}
       <Heading level={4}>{t("limit.choose")}</Heading>
       <Card className="mt-1 flex flex-col gap-4 p-4">
         <p className="text-sm font-bold">

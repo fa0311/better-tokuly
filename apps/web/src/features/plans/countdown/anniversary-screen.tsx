@@ -15,6 +15,7 @@ import { Check, HeartCrack, Sparkles, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { UnsavedForms, useLeaveForms, useUnsavedForm } from "#/components/leave-guard";
 import { Avatar } from "#/components/ui/avatar";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -62,7 +63,11 @@ export function AnniversaryScreen({ anniversaryId }: { anniversaryId: string }) 
         />
       </Page>
     );
-  return <LoadedAnniversary key={anniversary.id} anniversary={anniversary} />;
+  return (
+    <UnsavedForms key={anniversary.id}>
+      <LoadedAnniversary anniversary={anniversary} />
+    </UnsavedForms>
+  );
 }
 
 function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) {
@@ -70,6 +75,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
   const { t, i18n } = useTranslation("plans");
   const me = useMe();
   const navigate = useNavigate();
+  const leaveForms = useLeaveForms();
   const queryClient = useQueryClient();
   const [ending, setEnding] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
@@ -117,7 +123,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
     onSuccess: (_response, accept) => {
       refresh();
       if (accept) say(PLANS_ANSWERS, "anniv.accepted");
-      else void navigate({ to: "/plans", search: { tab: "moments" } });
+      else void leaveForms(() => navigate({ to: "/plans", search: { tab: "moments" } }));
     },
     onError,
   });
@@ -129,7 +135,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
       );
       refresh();
       say(PLANS_ANSWERS, pending ? "anniv.withdrawn" : "anniv.ended");
-      void navigate({ to: "/plans", search: { tab: "moments" } });
+      void leaveForms(() => navigate({ to: "/plans", search: { tab: "moments" } }));
     },
     onError,
   });
@@ -371,6 +377,7 @@ function TitleForm({
     },
   });
   const changed = useStore(form.store, (state) => state.values.title.trim() !== anniversary.title);
+  useUnsavedForm(changed);
   return (
     <form.AppForm>
       <form.Form>
@@ -419,6 +426,7 @@ function StartDateForm({
     },
   });
   const changed = useStore(form.store, (state) => state.values.startDate !== saved);
+  useUnsavedForm(changed);
   return (
     <form.AppForm>
       <form.Form>

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { create, identity } from "@tokuly/api";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
+import { UnsavedForms } from "#/components/leave-guard";
 import { ListSkeleton, NotRead, notRead, Page } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -45,14 +46,14 @@ export function ProfileBookScreen() {
           loading={<ListSkeleton rows={6} />}
         />
       ) : (
-        <>
+        <UnsavedForms>
           <AboutPart extras={extras} />
           <CardsPart extras={extras} />
           <OshiPart extras={extras} />
           <TagsPart extras={extras} />
           <LinksPart extras={extras} />
           <SongPart extras={extras} />
-        </>
+        </UnsavedForms>
       )}
     </Page>
   );

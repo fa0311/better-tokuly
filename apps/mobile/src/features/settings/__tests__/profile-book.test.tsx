@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, common, create, identity, type MessageInitShape } from "@tokuly/api";
 import { audiencesOf } from "@tokuly/core/profile";
+import { usePreventRemove } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ProfileBook } from "#/features/profile/profile-book";
 import { currentAccount } from "#/features/session/account";
@@ -11,6 +12,10 @@ import { reasonText } from "#/lib/errors";
 import { testQueryClient } from "#/testing/query";
 import { ProfileBookScreen } from "../profile-book/profile-book-screen";
 
+jest.mock("expo-router", () => ({
+  ...jest.requireActual("expo-router"),
+  usePreventRemove: jest.fn(),
+}));
 jest.mock("#/lib/api", () => ({
   api: jest.fn(),
   apiWith: jest.fn(),
@@ -143,6 +148,31 @@ describe("the profile book editor", () => {
     });
     await waitFor(() => expect(screen.getByTestId("book-mbti").props.value).toBe("INFJ"));
     expect(saves).toHaveLength(1);
+  });
+
+  it("asks before leaving while any part is unsaved, and not over what was only opened", async () => {
+    await open(
+      extrasOf({
+        mbti: "INFJ",
+        qaCards: [{ id: "c1", question: { ja: "趣味は？" }, answer: "寝ること" }],
+        oshi: [{ id: "o1", name: "みく", emoji: "🎤" }],
+        tags: [{ category: identity.ProfileTagCategory.MUSIC, name: "ボカロ" }],
+        links: [{ title: "ブログ", url: "https://example.com/" }],
+      }),
+    );
+    // Whether the last word of the one guard is that it holds.
+    const holds = () => jest.mocked(usePreventRemove).mock.lastCall?.[0];
+    expect(holds()).toBe(false);
+    await fireEvent.press(screen.getByTestId("book-tag-ボカロ"));
+    expect(holds()).toBe(true);
+    await fireEvent.changeText(screen.getByTestId("book-mbti"), "ENFP");
+    // One part is as it was again, the other is not.
+    await fireEvent.changeText(screen.getByTestId("book-mbti"), "INFJ");
+    expect(holds()).toBe(true);
+    await fireEvent.press(screen.getByTestId("book-tags-save"));
+    await waitFor(() => expect(holds()).toBe(false));
+    await fireEvent.changeText(screen.getByTestId("book-song-track"), "https://open.spotify.com/x");
+    expect(holds()).toBe(true);
   });
 
   it("adds a card for a classic question and moves it up", async () => {

@@ -36,6 +36,7 @@ jest.mock("#/features/settings/data", () => ({
 /** The screen is still in front when its answer comes. */
 let mockInFront = true;
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.fn(),
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useNavigation: () => ({ isFocused: () => mockInFront }),
   Stack: { Screen: () => null },

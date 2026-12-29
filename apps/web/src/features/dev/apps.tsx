@@ -5,6 +5,7 @@ import { media } from "@tokuly/api";
 import { RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { UnsavedForms, useLeaveForms, useUnsavedForm } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -401,7 +402,9 @@ export function AppScreen({ appId }: { appId: string }) {
       {notRead(app) || !app.data ? (
         <NotRead query={app} namespace="dev" loading={<Skeleton className="h-96" />} />
       ) : (
-        <AppDetail app={app.data} />
+        <UnsavedForms>
+          <AppDetail app={app.data} />
+        </UnsavedForms>
       )}
     </Page>
   );
@@ -410,6 +413,7 @@ export function AppScreen({ appId }: { appId: string }) {
 function AppDetail({ app }: { app: dev.App }) {
   const { t } = useTranslation("dev");
   const navigate = useNavigate();
+  const leaveForms = useLeaveForms();
   const queryClient = useQueryClient();
   const [rotating, setRotating] = useState(false);
   const [revokePrevious, setRevokePrevious] = useState(false);
@@ -440,6 +444,8 @@ function AppDetail({ app }: { app: dev.App }) {
     },
   });
 
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
+
   const rotate = useSecretAction(
     () => appClient().rotateClientSecret({ appId: app.id, revokePrevious }),
     (response) => {
@@ -459,7 +465,7 @@ function AppDetail({ app }: { app: dev.App }) {
       toast.success(t("apps.deleted"));
       queryClient.removeQueries({ queryKey: keys.app(app.id) });
       await queryClient.invalidateQueries({ queryKey: keys.apps });
-      await navigate({ to: "/developers/apps", replace: true });
+      await leaveForms(() => navigate({ to: "/developers/apps", replace: true }));
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "dev" })),
   });

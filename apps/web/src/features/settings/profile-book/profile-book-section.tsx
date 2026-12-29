@@ -52,6 +52,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { AudienceField } from "#/components/audience-field";
+import { useUnsavedForm } from "#/components/leave-guard";
 import { usePictureUpload } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -226,6 +227,7 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
     },
   });
   const saving = useStore(form.store, (state) => state.isSubmitting);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const row = (field: keyof ReturnType<typeof aboutAudiences>, control: ReactNode) => (
     <div className="grid gap-2 sm:grid-cols-2 sm:items-start">
       {control}
@@ -420,6 +422,7 @@ function CardsGroup({ extras }: { extras: identity.ProfileExtras }) {
     },
   });
   const saving = useStore(form.store, (state) => state.isSubmitting);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const cards = useStore(form.store, (state) => state.values.cards);
   const promptText = (id: string) => {
     const prompt = prompts?.prompts.find((p) => p.id === id);
@@ -621,6 +624,7 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
     },
   });
   const saving = useStore(form.store, (state) => state.isSubmitting);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const oshi = useStore(form.store, (state) => state.values.oshi);
   return (
     <Part saving={saving} title={t("oshi.title")} lead={t("oshi.lead")}>
@@ -756,6 +760,7 @@ function TagsGroup({ extras }: { extras: identity.ProfileExtras }) {
     },
   });
   const saving = useStore(form.store, (state) => state.isSubmitting);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const tags = useStore(form.store, (state) => state.values.tags);
 
   // Adding one is a form of its own: a category and a name, by the rule of a name.
@@ -919,6 +924,7 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
     },
   });
   const saving = useStore(form.store, (state) => state.isSubmitting);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const links = useStore(form.store, (state) => state.values.links);
   const verified = (url: string) => extras.links.find((l) => l.url === url)?.verified ?? false;
   const profileUrl = `${window.location.origin}/u/${me?.user?.handle ?? ""}`;
@@ -1062,6 +1068,7 @@ function SongGroup({ extras }: { extras: identity.ProfileExtras }) {
     },
   });
   const track = useStore(form.store, (state) => state.values.track);
+  useUnsavedForm(track.trim() !== "");
   const song = extras.pinnedSong;
   return (
     <Group title={t("song.title")} lead={t("song.lead")}>

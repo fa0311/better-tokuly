@@ -56,7 +56,8 @@
         "ProfileCounts",
         "ProfileTabs",
         "RankingPicker",
-        "SpanPicker"
+        "SpanPicker",
+        "UnsavedForms"
       ],
       "create": ["CreateHost", "Nothing"],
       "decisions": ["SentAppeal"],
@@ -195,7 +196,9 @@
         "useNameOf",
         "useNewest",
         "useNewestCopy",
-        "usePeopleSuggestions"
+        "usePeopleSuggestions",
+        "useUnsavedForm",
+        "useUnsavedForms"
       ],
       "decisions": ["useMoment"],
       "emoji": ["EmojiBackground", "useEmojiSuggest", "useUnicodeTable"],

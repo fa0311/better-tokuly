@@ -4,6 +4,7 @@ import { geo, maxItems, media } from "@tokuly/api";
 import { HISTORY_ANSWERS } from "@tokuly/core/history/answers";
 import { DAY_MEMO_FIELD_OF_REASON, DAY_MEMO_MAX, dayMemoRule } from "@tokuly/core/history/rules";
 import { ImagePlus, X } from "lucide-react";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { PictureVeil, usePictureUploads } from "#/components/picture-upload";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -61,6 +62,7 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
   const dirty =
     useStore(form.store, (state) => state.values.text !== savedText) ||
     assetIds.join() !== savedPhotos.map((photo) => photo.assetId).join();
+  const guard = useLeaveGuard(dirty || busy);
 
   return (
     <section className="sticker rounded-card bg-surface p-5" aria-label={t("memo.title")}>
@@ -118,6 +120,7 @@ export function DayMemoEditor({ date, memo }: { date: string; memo: geo.DayMemo 
           </div>
         </form.Form>
       </form.AppForm>
+      {guard.question}
     </section>
   );
 }

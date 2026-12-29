@@ -10,6 +10,7 @@ import {
 } from "@tokuly/core/chat/rules";
 import { ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
+import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -84,12 +85,14 @@ export function AiAdminScreen() {
                 ]}
               />
             </section>
-            {data.providers.map((config) => (
-              <ProviderForm
-                key={`${config.provider}:${config.updatedAt?.seconds ?? "env"}`}
-                config={config}
-              />
-            ))}
+            <UnsavedForms>
+              {data.providers.map((config) => (
+                <ProviderForm
+                  key={`${config.provider}:${config.updatedAt?.seconds ?? "env"}`}
+                  config={config}
+                />
+              ))}
+            </UnsavedForms>
           </>
         )}
       </div>
@@ -138,6 +141,7 @@ function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
     },
   });
   const enabled = useStore(form.store, (state) => state.values.enabled);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const name = providerName(config.provider);
 
   return (

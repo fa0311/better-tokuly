@@ -15,6 +15,7 @@ import { Pressable, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
+import { useUnsavedForm } from "#/components/leave-guard";
 import { Section } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { useAddMedia } from "#/features/media/add-media";
@@ -82,6 +83,7 @@ export function OshiPart({ extras }: PartProps) {
     },
   });
   const { submitting } = useSubmitting(form);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue) || uploading.length > 0);
   const oshi = useStore(form.store, (state) => state.values.oshi);
   /** The row may stand elsewhere, or be gone, by the time its picture has arrived. */
   const setImage = (key: string, asset: media.Asset) => {

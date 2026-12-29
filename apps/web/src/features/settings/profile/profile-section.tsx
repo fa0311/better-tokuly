@@ -1,3 +1,4 @@
+import { UnsavedForms } from "#/components/leave-guard";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { ProfileBookGroups } from "../profile-book/profile-book-section";
@@ -18,8 +19,10 @@ export function ProfileSection() {
     <SettingsPage title={t("sections.profile.title")}>
       <ProfileImages me={me} />
       <StatusCard me={me} />
-      <ProfileForm me={me} />
-      <ProfileBookGroups />
+      <UnsavedForms>
+        <ProfileForm me={me} />
+        <ProfileBookGroups />
+      </UnsavedForms>
     </SettingsPage>
   );
 }

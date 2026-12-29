@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
 import { UserLink, UserName, UserRow, useHandleOf, useNameOf } from "#/components/identity";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
@@ -215,6 +216,13 @@ export function BotScreen({ botId }: { botId: string }) {
   );
 }
 
+const valuesOf = (bot: dev.Bot) => ({
+  // biome-ignore lint/plugin: the form edits the bot's name as written.
+  displayName: bot.user?.displayName ?? "",
+  handle: bot.user?.handle ?? "",
+  bio: bot.bio,
+});
+
 function BotDetail({ bot }: { bot: dev.Bot }) {
   const handleOf = useHandleOf();
   const nameOf = useNameOf();
@@ -233,12 +241,7 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "dev" }));
 
   const form = useAppForm({
-    defaultValues: {
-      // biome-ignore lint/plugin: the form edits the bot's name as written.
-      displayName: bot.user?.displayName ?? "",
-      handle: bot.user?.handle ?? "",
-      bio: bot.bio,
-    },
+    defaultValues: valuesOf(bot),
     onSubmit: async ({ value, formApi }) => {
       try {
         const response = await botClient().updateBot({
@@ -252,6 +255,8 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
         });
         store(response.bot);
         setAvatar(undefined);
+        // As it was stored (it trims).
+        if (response.bot) formApi.reset(valuesOf(response.bot), { keepDefaultValues: true });
         toast.success(t("bots.saved"));
       } catch (error) {
         const text = refuseFields(formApi, error, FIELD_OF_REASON, "dev");
@@ -261,6 +266,9 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
   });
   // biome-ignore lint/plugin: the form edits the bot's name as written.
   const displayName = useStore(form.store, (state) => state.values.displayName);
+
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const guard = useLeaveGuard(changed || avatar !== undefined);
 
   const toggle = useMutation({
     mutationFn: (disabled: boolean) => botClient().setBotDisabled({ botId, disabled }),
@@ -274,7 +282,7 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
       toast.success(t("bots.deleted"));
       queryClient.removeQueries({ queryKey: keys.bot(botId) });
       await queryClient.invalidateQueries({ queryKey: keys.bots });
-      await navigate({ to: "/developers/bots", replace: true });
+      await guard.leave(() => navigate({ to: "/developers/bots", replace: true }));
     },
     onError,
   });
@@ -395,6 +403,7 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
         loading={remove.isPending}
         onConfirm={() => remove.mutate()}
       />
+      {guard.question}
     </>
   );
 }

@@ -34,6 +34,7 @@ import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { KeyboardFormWithBar } from "#/components/keyboard";
+import { type UnsavedGuard, useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, Page, Row, Section } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { Sheet } from "#/components/sheet";
@@ -160,6 +161,7 @@ function Editor({
   });
   const draft = useStore(form.store, (state) => state.values);
   const dirty = draftSignature(draft) !== draftSignature(saved);
+  const guard = useUnsavedGuard(dirty);
   const problem = draftProblem(draft, summary.durationSeconds);
   // Beside the button it is said when the fields say it: once one was left, or a save was tried.
   const problemSaid = useStore(form.store, ({ fieldMeta, submissionAttempts }) =>
@@ -225,6 +227,7 @@ function Editor({
           videoKey={videoKey}
           draft={draft}
           dirty={dirty}
+          leave={guard.leave}
           problem={problem}
           saveDraft={() => save(form.state.values)}
           onStored={storePublished}
@@ -323,6 +326,7 @@ function StatusCard({
   dirty,
   problem,
   saveDraft,
+  leave,
   onStored,
 }: {
   item: video.Video;
@@ -333,6 +337,7 @@ function StatusCard({
   dirty: boolean;
   problem: string | null;
   saveDraft(): Promise<boolean>;
+  leave: UnsavedGuard["leave"];
   onStored(updated: video.Video | undefined): void;
 }) {
   const { t } = useTranslation("video");
@@ -368,8 +373,10 @@ function StatusCard({
           const answer = await asAccount(() => videoClient().deleteVideo({ videoId: summary.id }));
           if (!answer) return;
           say(VIDEO_ANSWERS, "studio.toast.deleted");
-          if (router.canGoBack()) router.back();
-          else router.replace("/studio");
+          leave(() => {
+            if (router.canGoBack()) router.back();
+            else router.replace("/studio");
+          });
           removeVideoEverywhere(queryClient, summary.id);
           queryClient.removeQueries({ queryKey: videoKeys.video(videoKey) });
           void queryClient.invalidateQueries({ queryKey: videoKeys.studio });

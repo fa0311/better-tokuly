@@ -35,10 +35,9 @@ import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
-import { confirm } from "#/components/confirm";
 import { refuseFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
-import { useLeaveGuard } from "#/components/leave-guard";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Page, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
@@ -99,21 +98,13 @@ function Overlays({ channelId, picker }: { channelId: string; picker: React.Reac
   const [unsaved, setUnsaved] = useState(false);
   const overlays = useQuery(liveQueries.overlays(overlayClient, channelId));
   const presets = useQuery(liveQueries.overlayPresets(overlayClient));
-  const leaving = (leave: () => void) =>
-    void confirm({
-      title: t("common:unsaved.title"),
-      confirmLabel: t("common:unsaved.leave"),
-      cancelLabel: t("common:unsaved.keep"),
-      danger: true,
-      onConfirm: leave,
-    });
-  useLeaveGuard(unsaved, leaving);
+  const guard = useUnsavedGuard(unsaved);
   const open = (id: string | null) => {
     const go = () => {
       setUnsaved(false);
       setOpenId(id);
     };
-    if (unsaved) leaving(go);
+    if (unsaved) guard.ask(go);
     else go();
   };
 

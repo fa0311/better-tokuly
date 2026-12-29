@@ -21,6 +21,7 @@ import { BeingChecked, OwnFace, UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm } from "#/components/form";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, Page, Row, Section } from "#/components/page";
 import { Field } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -294,6 +295,7 @@ function ProfileForm({ me }: { me: identity.Me }) {
       profileChanges(values, me, savedSchool, fieldMeta.schoolName?.isDirty === true),
     ).some((value) => value !== undefined),
   );
+  useUnsavedGuard(changed);
   const bio = useStore(form.store, ({ values }) => graphemes(values.bio.trim()).length);
   const birthdateText = me.birthdate
     ? formatDate(i18n.language, new Date(`${me.birthdate}T00:00:00`), "dateLong")

@@ -9,6 +9,7 @@ import {
   refuseField,
   shownProblem,
   submitOnce,
+  withForm,
   wrongFields,
 } from ".";
 
@@ -235,4 +236,12 @@ describe("a refusal of the server", () => {
     folded.mount();
     expect(refusedField(folded, taken, { LAST_TAKEN: "last" })).toBe(false);
   });
+});
+
+it("knows which forms of a page hold what was not saved", () => {
+  const both = withForm(withForm([], "name", true), "links", true);
+  expect(both).toEqual(["name", "links"]);
+  expect(withForm(both, "name", true)).toHaveLength(2);
+  expect(withForm(both, "name", false)).toEqual(["links"]);
+  expect(withForm(["links"], "links", false)).toEqual([]);
 });

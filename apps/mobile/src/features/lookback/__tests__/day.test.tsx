@@ -23,6 +23,7 @@ jest.mock("#/features/settings/data", () => ({
   useSettings: () => ({ data: { privacy: { recordHistory: true } } }),
 }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.fn(),
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
   useNavigation: () => ({ isFocused: () => true }),
   Stack: { Screen: () => null },

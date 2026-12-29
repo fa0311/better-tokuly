@@ -11,6 +11,7 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
+import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { EmptyState, NotRead, notRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { asAccount } from "#/features/session/as-account";
 import { say } from "#/lib/say";
@@ -118,15 +119,17 @@ export function AiSettingsScreen() {
       {data.bot && <BotSection settings={data} />}
       {data.providers.some((option) => option.acceptsOwnKey) && (
         <Section title={t("aiSettings.keys")} lead={t("aiSettings.keysHint")}>
-          {data.providers
-            .filter((option) => option.acceptsOwnKey)
-            .map((option) => (
-              <OwnKey
-                key={option.provider}
-                provider={option.provider}
-                stored={data.ownKeys.find((key) => key.provider === option.provider)}
-              />
-            ))}
+          <UnsavedForms>
+            {data.providers
+              .filter((option) => option.acceptsOwnKey)
+              .map((option) => (
+                <OwnKey
+                  key={option.provider}
+                  provider={option.provider}
+                  stored={data.ownKeys.find((key) => key.provider === option.provider)}
+                />
+              ))}
+          </UnsavedForms>
         </Section>
       )}
       <Section>
@@ -279,6 +282,7 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
     },
   });
   const typed = useStore(form.store, (state) => state.values.key.trim() !== "");
+  useUnsavedForm(typed);
   const { submitting } = useSubmitting(form);
   const remove = useAssistSettingsChange(
     () => assistClient().removeOwnApiKey({ provider }),

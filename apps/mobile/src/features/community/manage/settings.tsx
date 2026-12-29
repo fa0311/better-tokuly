@@ -18,9 +18,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { ConfirmDialog, confirm } from "#/components/confirm";
+import { ConfirmDialog } from "#/components/confirm";
 import { SentFields, showRefusal, useAppForm } from "#/components/form";
-import { useLeaveGuard } from "#/components/leave-guard";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
 import { FormError, TextField } from "#/components/text-field";
 import { errorMessage } from "#/lib/errors";
@@ -76,17 +76,7 @@ export function SettingsSection({ community: c }: { community: community.Communi
     Object.values(draftChanges(before, values)).some((change) => change !== undefined),
   ]);
 
-  useLeaveGuard(
-    (dirty || pictures.uploading) && !leaving,
-    (leave) =>
-      void confirm({
-        title: t("common:unsaved.title"),
-        confirmLabel: t("common:unsaved.leave"),
-        cancelLabel: t("common:unsaved.keep"),
-        danger: true,
-        onConfirm: leave,
-      }),
-  );
+  useUnsavedGuard((dirty || pictures.uploading) && !leaving);
   const opened = before.handle;
   const [openedAt] = useState(opened);
   useEffect(() => {

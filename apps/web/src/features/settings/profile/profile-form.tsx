@@ -16,6 +16,7 @@ import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { HandleField, useHandleValidators } from "#/components/handle-field";
+import { useUnsavedForm } from "#/components/leave-guard";
 import { FieldMessage } from "#/components/ui/field";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -100,6 +101,7 @@ export function ProfileForm({ me }: { me: identity.Me }) {
     );
     return Object.values(changes).some((value) => value !== undefined);
   });
+  useUnsavedForm(changed);
   const bio = useStore(form.store, (state) => graphemes(state.values.bio.trim()).length);
   const birthdate = me.birthdate ? new Date(`${me.birthdate}T00:00:00`) : undefined;
 

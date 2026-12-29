@@ -15,6 +15,7 @@ import { VideoEditorScreen } from "../video-editor-screen";
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 let mockParams: Record<string, string> = { videoId: "s1" };
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.fn(),
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
   useLocalSearchParams: () => mockParams,
   useNavigation: () => ({ setOptions: jest.fn() }),

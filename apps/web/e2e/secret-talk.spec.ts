@@ -220,11 +220,9 @@ test("two who both came back on new devices are told what they wait for, and tal
 }) => {
   const { friend, conversationId } = await secretTalk(request, me);
   // Two browsers whose storage is cleared: gone, and still signed in.
-  for (const account of [me, friend]) {
-    const old = await browserOf(browser, account);
-    await openTalk(old, conversationId);
-    await old.context().close();
-  }
+  const old = [await browserOf(browser, me), await browserOf(browser, friend)];
+  for (const page of old) await openTalk(page, conversationId);
+  for (const page of old) await page.context().close();
   const pages = [await browserOf(browser, me), await browserOf(browser, friend)] as const;
   for (const page of pages) {
     await page.goto(`/chat/${conversationId}`);

@@ -193,7 +193,6 @@ export function useAddMedia({ rules, onAdd }: AddMediaOptions): AddMedia {
             onDone={(edited) => answer(edited)}
             onSkip={() => answer("skip")}
             onSkipRest={editing.count - editing.index > 1 ? () => answer("skipRest") : undefined}
-            onCancel={() => answer(null)}
           />
         )}
       </FullScreenModal>

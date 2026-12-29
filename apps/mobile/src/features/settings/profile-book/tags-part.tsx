@@ -9,6 +9,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
+import { useUnsavedForm } from "#/components/leave-guard";
 import { Section } from "#/components/page";
 import { profileClient } from "#/lib/api";
 import { useTheme } from "#/lib/theme";
@@ -39,6 +40,7 @@ export function TagsPart({ extras }: PartProps) {
     },
   });
   const { submitting } = useSubmitting(form);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const tags = useStore(form.store, (state) => state.values.tags);
   const full = tags.length >= MAX_TAGS;
   const [category, setCategory] = useState<Category>("MUSIC");

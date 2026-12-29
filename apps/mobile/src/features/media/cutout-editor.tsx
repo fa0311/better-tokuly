@@ -26,6 +26,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { discardsUnsent } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { Section } from "#/components/page";
@@ -112,6 +113,11 @@ export function CutoutEditor({
     }
   };
 
+  /** The only way back on the screen: it asks over what was cut by hand, as the back button does. */
+  const back = async () => {
+    if (!stage.state?.canUndo || (await discardsUnsent())) onBack();
+  };
+
   const finish = async () => {
     setExporting(true);
     try {
@@ -161,7 +167,12 @@ export function CutoutEditor({
     <View className="flex-1 gap-3 px-4 pb-3" testID="cutout-editor">
       <UnsentChoices changed={stage.state?.canUndo ?? false} />
       <View className="flex-row items-center justify-between py-2">
-        <Button variant="ghost" testID="cutout-back" disabled={exporting} onPress={onBack}>
+        <Button
+          variant="ghost"
+          testID="cutout-back"
+          disabled={exporting}
+          onPress={() => void back()}
+        >
           {backLabel}
         </Button>
         <Button

@@ -4,7 +4,7 @@ import type { CutoutCall, CutoutCalls, CutoutMessage } from "@tokuly/cutout/prot
 import type { ComponentType, PropsWithChildren } from "react";
 import { SheetTexts, type TypedTexts } from "#/components/sheet-text";
 import { currentAccount, isActive } from "#/features/session/account";
-import { said } from "#/testing/overlays";
+import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { CutoutEditor } from "../cutout-editor";
 
 /** The page in the web view: it answers each call from `mockAnswers` and keeps what it was asked. */
@@ -71,6 +71,7 @@ jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isAc
 
 const cutOutSubject = jest.fn();
 const onDone = jest.fn();
+const onBack = jest.fn();
 async function open(wrapper?: ComponentType<PropsWithChildren>) {
   await render(
     <CutoutEditor
@@ -81,7 +82,7 @@ async function open(wrapper?: ComponentType<PropsWithChildren>) {
         contentType: "image/jpeg",
       }}
       frame="stamp"
-      onBack={() => {}}
+      onBack={onBack}
       backLabel="back"
       onDone={onDone}
       doneLabel="next"
@@ -118,6 +119,21 @@ it("tells the screen it is on that something was cut, while there is a step to u
   expect(unsent.size).toBe(1);
   await act(async () => mockTell({ type: "state", state: { ...state, canUndo: false } }));
   expect(unsent.size).toBe(0);
+});
+
+it("goes back at once from an untouched picture, and asks over what was cut", async () => {
+  await open();
+  await fireEvent.press(screen.getByTestId("cutout-back"));
+  expect(onBack).toHaveBeenCalledTimes(1);
+  const state = { width: 512, height: 512, canUndo: true, canRedo: false };
+  await act(async () => mockTell({ type: "state", state }));
+  await fireEvent.press(screen.getByTestId("cutout-back"));
+  await answerNextConfirm(false);
+  expect(pendingConfirms()).toHaveLength(0);
+  expect(onBack).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByTestId("cutout-back"));
+  await answerNextConfirm(true);
+  expect(onBack).toHaveBeenCalledTimes(2);
 });
 
 it("cuts out what the server's model finds", async () => {

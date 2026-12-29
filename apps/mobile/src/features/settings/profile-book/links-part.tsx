@@ -11,6 +11,7 @@ import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
+import { useUnsavedForm } from "#/components/leave-guard";
 import { Section } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
@@ -56,6 +57,7 @@ export function LinksPart({ extras }: PartProps) {
     },
   });
   const { submitting } = useSubmitting(form);
+  useUnsavedForm(useStore(form.store, (state) => !state.isDefaultValue));
   const links = useStore(form.store, (state) => state.values.links);
   const recheck = useMutation({
     mutationFn: () =>

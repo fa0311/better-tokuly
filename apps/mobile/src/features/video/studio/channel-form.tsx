@@ -20,12 +20,12 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { ConfirmDialog, confirm } from "#/components/confirm";
+import { ConfirmDialog } from "#/components/confirm";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
-import { useLeaveGuard } from "#/components/leave-guard";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { EmptyState, NotRead, Page, Section } from "#/components/page";
 import { TextField } from "#/components/text-field";
 import { type ArtDraft, ArtField } from "#/features/media/art-field";
@@ -195,17 +195,7 @@ function ChannelForm({ channel }: { channel?: video.Channel }) {
     namespace: "video",
   });
 
-  useLeaveGuard(
-    (dirty || uploading) && !done,
-    (leave) =>
-      void confirm({
-        title: t("common:unsaved.title"),
-        confirmLabel: t("common:unsaved.leave"),
-        cancelLabel: t("common:unsaved.keep"),
-        danger: true,
-        onConfirm: leave,
-      }),
-  );
+  useUnsavedGuard((dirty || uploading) && !done);
   // Left in an effect: the guard above has to be off by then.
   useEffect(() => {
     if (!done) return;

@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, identity } from "@tokuly/api";
+import { usePreventRemove } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
@@ -8,6 +9,10 @@ import { api, authClient, profileClient } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
 import { ProfileEditScreen } from "../profile-edit-screen";
 
+jest.mock("expo-router", () => ({
+  ...jest.requireActual("expo-router"),
+  usePreventRemove: jest.fn(),
+}));
 jest.mock("#/lib/api", () => ({
   api: jest.fn(),
   apiWith: jest.fn(),
@@ -80,6 +85,20 @@ describe("profile settings", () => {
     await fireEvent.press(screen.getByTestId("profile-save"));
     await waitFor(() => expect(main.updates).toEqual([{ displayName: "あおい🌸" }]));
     expect(main.updateMe).toHaveBeenCalled();
+  });
+
+  it("ask before a change is lost, and not once it is saved or taken back", async () => {
+    await open();
+    const holds = () => jest.mocked(usePreventRemove).mock.lastCall?.[0];
+    expect(holds()).toBe(false);
+    await fireEvent.changeText(screen.getByTestId("profile-bio"), "ねこ");
+    expect(holds()).toBe(true);
+    await fireEvent.changeText(screen.getByTestId("profile-bio"), "");
+    expect(holds()).toBe(false);
+    await fireEvent.changeText(screen.getByTestId("profile-display-name"), "あおい🌸");
+    expect(holds()).toBe(true);
+    await fireEvent.press(screen.getByTestId("profile-save"));
+    await waitFor(() => expect(holds()).toBe(false));
   });
 
   it("say a handle is taken, and keep it from being saved", async () => {

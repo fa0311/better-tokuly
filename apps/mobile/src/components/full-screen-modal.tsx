@@ -33,11 +33,14 @@ export function useScreenInsets(): EdgeInsets {
 /** Closes the modal as its back button does. */
 const Leave = createContext(() => {});
 
+/** What closes the `FullScreenModal` around as its back button does, for a way out that is no X. */
+export const useModalClose = () => useContext(Leave);
+
 /** The X of a `FullScreenModal`'s bar: closes it as the back button does. */
 export function ModalClose({ testID, label }: { testID: string; label?: string }) {
   const { t } = useTranslation("common");
   const { colors } = useTheme();
-  const leave = useContext(Leave);
+  const leave = useModalClose();
   return (
     <Pressable
       testID={testID}
@@ -59,7 +62,8 @@ export function ModalClose({ testID, label }: { testID: string; label?: string }
  *
  * Closed by the person over words typed in it, or work of theirs (`UnsentChoices`), that were not sent, it
  * asks before they are lost, as a `Sheet`; what the screen closes itself (a cancel button beside the one
- * that saves, a save that went through) closes without a question.
+ * that saves, a save that went through) closes without a question. A cancel button that is the only way out
+ * on the screen is its X: it asks (`useModalClose`).
  *
  * A followed link that leads to the page under it closes it as the person would. One that opens another
  * screen needs nothing: Android takes the window away with the

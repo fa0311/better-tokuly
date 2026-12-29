@@ -5,6 +5,7 @@ import { shownAddress } from "@tokuly/core/hosts";
 import { ChevronRight, RefreshCw, RotateCw, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -320,6 +321,12 @@ export function WebhookScreen({ webhookId }: { webhookId: string }) {
   );
 }
 
+const valuesOf = ({ url, description, eventTypes }: dev.Webhook) => ({
+  url,
+  description,
+  eventTypes,
+});
+
 function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
   const { t } = useTranslation("dev");
   const navigate = useNavigate();
@@ -353,11 +360,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
   });
 
   const form = useAppForm({
-    defaultValues: {
-      url: webhook.url,
-      description: webhook.description,
-      eventTypes: webhook.eventTypes,
-    },
+    defaultValues: valuesOf(webhook),
     onSubmit: async ({ value, formApi }) => {
       try {
         const response = await webhookClient().updateWebhook({
@@ -367,6 +370,9 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
           paused: !active,
         });
         store(response.webhook);
+        // As it was stored (it trims).
+        if (response.webhook)
+          formApi.reset(valuesOf(response.webhook), { keepDefaultValues: true });
         toast.success(t("webhooks.saved"));
       } catch (error) {
         const text = refuseFields(formApi, error, FIELD_OF_REASON, "dev");
@@ -374,6 +380,8 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
       }
     },
   });
+
+  const guard = useLeaveGuard(useStore(form.store, (state) => !state.isDefaultValue));
 
   const ping = useMutation({
     mutationFn: () => webhookClient().pingWebhook({ webhookId: webhook.id }),
@@ -408,7 +416,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
       toast.success(t("webhooks.deleted"));
       queryClient.removeQueries({ queryKey: keys.webhook(webhook.id) });
       await queryClient.invalidateQueries({ queryKey: ["dev", "webhooks"] });
-      await navigate({ to: "/developers/webhooks", replace: true });
+      await guard.leave(() => navigate({ to: "/developers/webhooks", replace: true }));
     },
     onError,
   });
@@ -553,6 +561,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
         onConfirm={() => remove.mutate()}
       />
       <SecretDialog revealed={revealed} onClose={() => setRevealed(null)} />
+      {guard.question}
       <DeliveryDialog
         deliveryId={shownDelivery}
         onClose={() => setShownDelivery(undefined)}
