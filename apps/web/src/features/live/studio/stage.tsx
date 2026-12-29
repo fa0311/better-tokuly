@@ -17,6 +17,7 @@ import {
   type StageEdits,
   type StageSource,
   saveStage,
+  secondEncoderUntil,
   settledEdits,
   stageChanged,
   stageView,
@@ -68,6 +69,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
+import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, liveKeys, refreshStream, storeStream, streamClient } from "../api";
 import { END_REASON_KEYS } from "../labels";
@@ -258,12 +260,14 @@ export function Stage({
     onError: (error) => toast.error(errorMessage(error, { namespace: "live" })),
   });
 
+  const clock = useNowUntil(secondEncoderUntil(stream));
   const view = stageView({
     stream,
     source,
     phase: go.isPending ? "connecting" : broadcast.sending ? "sending" : "idle",
     picture: broadcast.media !== null,
     scheduled: form.scheduled,
+    now: clock,
   });
   const audience = audienceOf(PUBLISHED_FOR, form.visibility);
   const AudienceIcon = AUDIENCE_ICONS[audience];

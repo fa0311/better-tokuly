@@ -7,7 +7,10 @@ use sha2::{Digest as _, Sha256};
 use tokuly_dev::{Dev, DevConfig};
 use tokuly_live::{Live, LiveConfig, hooks::AuthRequest, media_server::MediaPath};
 use tokuly_media::{Media, MediaConfig};
-use tokuly_proto::common::SubjectType;
+use tokuly_proto::{
+    common::SubjectType,
+    live::{LiveEvent, live_event::Event},
+};
 use tokuly_social::{Social, SocialConfig};
 use tokuly_testkit::{TestApp, TestUser};
 use tokuly_video::{Video, VideoConfig};
@@ -639,6 +642,57 @@ async fn who_publishes_is_not_pushed_out_by_another_key() {
     .await;
     let let_in = |of: usize| came.iter().skip(of).step_by(2).filter(|came| **came).count();
     assert!(matches!((let_in(0), let_in(1)), (6, 0) | (0, 6)), "{came:?}");
+}
+
+/// Whose encoder is refused because another one sends learns why in the control room: told as it happens, once a minute
+/// however often the encoder tries, and in the stream's page until the one that sends is gone.
+#[tokio::test]
+async fn the_control_room_says_that_another_encoder_was_refused() {
+    let w = World::start().await;
+    let alice = w.app.user("alice").await;
+    let (stream, short_id) = w.stream(&alice).await;
+    let (caster, _) = w.token(&alice, &["live:broadcast"]).await;
+    let (own, apps) = (w.key(&alice, &stream).await, w.key(&caster, &stream).await);
+    let refused_at = async || {
+        let page = w.call(&alice, "live.v1.LiveStreamService/GetStream", json!({ "streamId": stream })).await;
+        page["stream"]["studio"]["encoderRefusedAt"].as_str().map(str::to_owned)
+    };
+    let mut feed = w.app.listen_user(alice.id).await;
+    let mut told = async || {
+        let pushed: Vec<LiveEvent> = feed.events(std::time::Duration::from_millis(500)).await;
+        let states = pushed.into_iter().filter_map(|pushed| match pushed.event {
+            Some(Event::EncoderState(state)) => Some((state.connected, state.refused_at.is_set())),
+            _ => None,
+        });
+        states.collect::<Vec<_>>()
+    };
+
+    assert!(w.connects(&short_id, &own, "own").await);
+    w.look(&[(&short_id, "own")]).await;
+    assert!(!w.connects(&short_id, "nobody's key", "stranger").await);
+    assert_eq!(told().await, [(true, false)], "a wrong key is not another encoder of theirs");
+    assert_eq!(refused_at().await, None);
+
+    for i in 0..3 {
+        assert!(!w.connects(&short_id, &apps, &format!("app {i}")).await);
+    }
+    assert_eq!(told().await, [(true, true)]);
+    let first = refused_at().await.expect("the page says it");
+    w.db("UPDATE live_streams SET encoder_refused_at = now() - interval '61 s' WHERE short_id = $1", &short_id).await;
+    assert!(!w.connects(&short_id, &apps, "app later").await);
+    assert_eq!(told().await, [(true, true)]);
+    assert!(refused_at().await.unwrap() > first);
+
+    w.look(&[]).await;
+    assert_eq!(told().await, [(false, false)]);
+    assert_eq!(refused_at().await, None);
+    // One that was let in and never came; the one refused meanwhile gets in, and is not told about itself.
+    assert!(w.connects(&short_id, &own, "lost").await);
+    assert!(!w.connects(&short_id, &apps, "app").await);
+    w.db("UPDATE live_publishers SET let_in_at = now() - interval '31 s' WHERE connection = $1", "lost").await;
+    w.look(&[]).await;
+    assert!(w.connects(&short_id, &apps, "app").await);
+    assert_eq!(refused_at().await, None);
 }
 
 /// Who publishes to a stream, as the media server lists them.

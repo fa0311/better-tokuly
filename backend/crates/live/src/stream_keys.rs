@@ -119,6 +119,20 @@ async fn key_of(core: &Core, tx: &mut Tx<'_>, auth: &AuthContext, stream_id: Uui
     .await?)
 }
 
+/// Writes down that another encoder was refused because somebody publishes, for
+/// the control room to say. An encoder tries again every few seconds, so once a
+/// minute is enough: `None` when it was already noted.
+async fn note_refused_encoder(tx: &mut sqlx::PgConnection, stream_id: Uuid) -> AppResult<Option<Time>> {
+    Ok(sqlx::query_scalar(
+        "UPDATE live_streams SET encoder_refused_at = now()
+         WHERE id = $1 AND (encoder_refused_at IS NULL OR encoder_refused_at < now() - interval '1 minute')
+         RETURNING encoder_refused_at",
+    )
+    .bind(stream_id)
+    .fetch_optional(tx)
+    .await?)
+}
+
 impl Live {
     /// The key of the caller for a stream, for them to be told. `replace`: a
     /// new one instead of the one they had, whose publisher is sent away.
@@ -177,7 +191,7 @@ impl Live {
         }
         let mut tx = self.core.db.begin().await?;
         // One at a time: of two keys at once, the first holds the stream.
-        let Some(_) = streams::lock(&mut tx, stream.id).await?.filter(|stream| !stream.is_ended()) else {
+        let Some(stream) = streams::lock(&mut tx, stream.id).await?.filter(|stream| !stream.is_ended()) else {
             return Ok(Err(Refusal::StreamOver));
         };
         let stands: Option<Uuid> = sqlx::query_scalar("SELECT id FROM live_stream_keys WHERE id = $1 FOR SHARE")
@@ -196,6 +210,11 @@ impl Live {
         .fetch_one(&mut *tx)
         .await?;
         if held {
+            let noted = note_refused_encoder(&mut tx, stream.id).await?;
+            tx.commit().await?;
+            if noted.is_some() {
+                self.push_encoder_state(&stream, stream.encoder_connected, &stream.encoder_protocol, noted).await;
+            }
             return Ok(Err(Refusal::SomebodyPublishes));
         }
         // (The media server names every connection; one without a name is still somebody.)
@@ -208,6 +227,13 @@ impl Live {
         .bind(connection)
         .bind(&request.protocol)
         .bind(key.id)
+        .execute(&mut *tx)
+        .await?;
+        // Nobody held it: whoever was refused before may be the one that comes in now.
+        sqlx::query(
+            "UPDATE live_streams SET encoder_refused_at = NULL WHERE id = $1 AND encoder_refused_at IS NOT NULL",
+        )
+        .bind(stream.id)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;

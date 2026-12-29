@@ -102,6 +102,7 @@ impl Live {
         let studio = is_owner.then(|| StreamStudioInfo {
             encoder_connected: row.encoder_connected,
             encoder_protocol: row.encoder_protocol.clone(),
+            encoder_refused_at: opt_ts(row.encoder_refused_at),
             auto_start: row.auto_start,
             gift_coins: row.gift_coins,
             gift_count: row.gift_count,

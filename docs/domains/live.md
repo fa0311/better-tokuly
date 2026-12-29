@@ -289,6 +289,11 @@ Whoever has a stream key broadcasts as the streamer, so a key is a credential of
   (`live_publishers`). One it let in that never came holds the stream for 30 seconds, one that dropped until the next look.
   One whose key ended holds it against nobody. Only MediaMTX's own answer takes a connection off that list, not its
   silence: after an outage it is still known with which key each came.
+- **The control room says why the second one was refused** (`encoder_refused_at` in the owner's `StreamStudioInfo` and in
+  `encoder_state`), for five minutes in the line above the button, as long as the first one sends. An encoder tries
+  again every few seconds: it is noted at most once a minute. The encoder itself is told only that it was refused, since
+  MediaMTX (1.23) logs what the hook answers and sends fixed words instead: RTMP's
+  `NetStream.Publish.Unauthorized` with "authentication failed", SRT's `REJ_PEER`, WHIP's 401 with "authentication error".
 
 The person is told (`live.stream_key`) when an application's or a token's key ended **on air** and they did not end it
 themselves: that it no longer broadcasts, and that they can go on with their own key, in the studio of the stream. For a
@@ -402,8 +407,8 @@ what it names is gone:
 - `raid` — to the raiding stream's topic, without the people in a block with the target's streamer (they are neither
   told nor moved).
 
-User-scoped or widget topic: `chat_restriction_changed` (the restricted user), `encoder_state` (the owner), `clip_updated`
-(the clip's creator: READY or FAILED), and on an `overlay:` topic `alert`, `goal_progress`, `overlay_changed`.
+User-scoped or widget topic: `chat_restriction_changed` (the restricted user), `encoder_state` (the owner: the
+encoder came or went, or another was refused), `clip_updated` (the clip's creator: READY or FAILED), and on an `overlay:` topic `alert`, `goal_progress`, `overlay_changed`.
 
 ## Notifications
 

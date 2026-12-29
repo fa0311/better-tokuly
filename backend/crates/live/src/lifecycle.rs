@@ -302,8 +302,8 @@ impl Live {
         let archive = stream.auto_archive && stream.started_at.is_some() && reason != EndReason::END_REASON_REMOVED;
         sqlx::query(
             "UPDATE live_streams SET status = 3, ended_at = now(), end_reason = $2, encoder_connected = false,
-                    encoder_protocol = '', encoder_lost_at = NULL, viewer_count = 0, ranked_viewer_count = 0, archive_status = $3,
-                    archive_changed_at = now(), raid_target_id = $4
+                    encoder_protocol = '', encoder_lost_at = NULL, encoder_refused_at = NULL, viewer_count = 0,
+                    ranked_viewer_count = 0, archive_status = $3, archive_changed_at = now(), raid_target_id = $4
              WHERE id = $1",
         )
         .bind(stream.id)
@@ -357,19 +357,16 @@ impl Live {
     /// upcoming stream goes on air. Returns whether the stream went live.
     pub async fn encoder_connected(&self, stream: &StreamRow, protocol: &str) -> AppResult<bool> {
         let mut tx = self.core.db.begin().await?;
-        let changed = sqlx::query(
+        let changed: Option<Option<Time>> = sqlx::query_scalar(
             "UPDATE live_streams SET encoder_connected = true, encoder_protocol = $2, encoder_lost_at = NULL
-             WHERE id = $1 AND status < 3 AND NOT encoder_connected",
+             WHERE id = $1 AND status < 3 AND NOT encoder_connected
+             RETURNING encoder_refused_at",
         )
         .bind(stream.id)
         .bind(protocol)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected()
-            == 1;
-        if !changed {
-            return Ok(false);
-        }
+        .fetch_optional(&mut *tx)
+        .await?;
+        let Some(refused_at) = changed else { return Ok(false) };
         sqlx::query(
             "INSERT INTO live_ingest_sessions (stream_id, protocol) VALUES ($1, $2)
              ON CONFLICT (stream_id) WHERE ended_at IS NULL DO NOTHING",
@@ -380,7 +377,7 @@ impl Live {
         .await?;
         self.queue_ladder(&mut tx, stream.id).await?;
         tx.commit().await?;
-        self.push_encoder_state(stream, true, protocol).await;
+        self.push_encoder_state(stream, true, protocol, refused_at).await;
         if stream.is_upcoming() && stream.auto_start {
             return Ok(self.go_live(stream.id).await?.is_some());
         }
@@ -392,7 +389,7 @@ impl Live {
     pub async fn encoder_disconnected(&self, stream: &StreamRow) -> AppResult<()> {
         let mut tx = self.core.db.begin().await?;
         let changed = sqlx::query(
-            "UPDATE live_streams SET encoder_connected = false, encoder_protocol = '',
+            "UPDATE live_streams SET encoder_connected = false, encoder_protocol = '', encoder_refused_at = NULL,
                     encoder_lost_at = CASE WHEN status = 2 THEN now() END
              WHERE id = $1 AND encoder_connected",
         )
@@ -407,7 +404,7 @@ impl Live {
             .await?;
         tx.commit().await?;
         if changed {
-            self.push_encoder_state(stream, false, "").await;
+            self.push_encoder_state(stream, false, "", None).await;
         }
         Ok(())
     }

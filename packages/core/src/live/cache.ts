@@ -448,12 +448,12 @@ export function pushedStream(queryClient: QueryClient, summary: live.StreamSumma
 }
 
 /**
- * The encoder of the streamer's own stream came or went (`encoder_state`, to them alone): the
+ * The encoder of the streamer's own stream came or went, or another was refused (`encoder_state`, to them alone): the
  * control room says so at once, and reads the page again for the playback URLs that came with it.
  */
 export function pushedEncoder(
   queryClient: QueryClient,
-  { streamId, connected, protocol }: live.EncoderState,
+  { streamId, connected, protocol, refusedAt }: live.EncoderState,
 ): void {
   patchStream(queryClient, streamId, (stream) => ({
     ...stream,
@@ -461,6 +461,7 @@ export function pushedEncoder(
       ...stream.studio,
       encoderConnected: connected,
       encoderProtocol: protocol,
+      encoderRefusedAt: refusedAt,
     },
   }));
   refreshStream(queryClient, streamId);

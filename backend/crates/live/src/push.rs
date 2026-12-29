@@ -75,12 +75,20 @@ impl Live {
         self.push_to_stream(stream_id, Event::Stats(Box::new(stats))).await;
     }
 
-    /// Tells the streamer that their encoder connected or went away.
-    pub(crate) async fn push_encoder_state(&self, stream: &StreamRow, connected: bool, protocol: &str) {
+    /// Tells the streamer that their encoder connected or went away, or that
+    /// another one was refused while it sends.
+    pub(crate) async fn push_encoder_state(
+        &self,
+        stream: &StreamRow,
+        connected: bool,
+        protocol: &str,
+        refused_at: Option<Time>,
+    ) {
         let state = EncoderState {
             stream_id: stream.id.to_string(),
             connected,
             protocol: protocol.to_owned(),
+            refused_at: opt_ts(refused_at),
             ..Default::default()
         };
         self.push_to_user(stream.owner_id, Event::EncoderState(Box::new(state))).await;

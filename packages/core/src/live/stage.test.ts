@@ -9,6 +9,7 @@ import {
   newStreamChat,
   newStreamForm,
   type StageSource,
+  secondEncoderUntil,
   settledEdits,
   stageView,
   startOnceArrived,
@@ -45,8 +46,38 @@ const view = (
     phase = "idle" as const,
     picture = true,
     scheduled = false,
+    now = 0,
   } = {},
-) => stageView({ stream: of, source, phase, picture, scheduled });
+) => stageView({ stream: of, source, phase, picture, scheduled, now });
+
+describe("another encoder that was refused", () => {
+  const refused = (connected: boolean, status = StreamStatus.LIVE) => {
+    const of = stream(status, { connected });
+    if (of.studio) of.studio.encoderRefusedAt = timestampFromMs(1000);
+    return of;
+  };
+
+  it("is said for a while instead of the usual line, whatever sends; the button stays", () => {
+    const until = secondEncoderUntil(refused(true)) ?? 0;
+    expect(until).toBeGreaterThan(1000);
+    for (const options of [
+      { source: "encoder" as const },
+      { source: "camera" as const, phase: "sending" as never },
+    ]) {
+      expect(view(refused(true), { ...options, now: until - 1 })).toEqual({
+        action: "end",
+        ready: true,
+        note: "encoderSecond",
+      });
+      expect(view(refused(true), { ...options, now: until }).note).not.toBe("encoderSecond");
+    }
+  });
+
+  it("is not said once nobody sends", () => {
+    expect(view(refused(false), { source: "encoder" }).note).toBe("encoderLost");
+    expect(view(refused(false, StreamStatus.ENDED)).note).not.toBe("encoderSecond");
+  });
+});
 
 describe("the one button of the stage", () => {
   it("goes on air from the camera's picture, with or without a stream made before", () => {
@@ -76,6 +107,7 @@ describe("the one button of the stage", () => {
         phase,
         picture: true,
         scheduled: false,
+        now: 0,
       });
     // Sent, and the server has not said yet that it is on air.
     expect(at(StreamStatus.UPCOMING, "sending")).toMatchObject({

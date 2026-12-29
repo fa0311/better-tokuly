@@ -13,6 +13,7 @@ import {
   holdPictureBack,
   type Stream,
   spanOf,
+  startEncoder,
 } from "./streams";
 import {
   type Account,
@@ -514,6 +515,42 @@ test("a planned stream that is called off says so, and is no ended one", async (
   await page.getByRole("dialog").getByRole("button", { name: "配信をとりやめる" }).click();
   await expect(page.getByTestId("stage-note")).toHaveText("この配信はとりやめたよ。");
   await expect(page.getByTestId("stage-action")).toHaveText("新しい配信");
+});
+
+test("the control room says why a second encoder is refused, and nothing in it moves", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me);
+  const stop = await goLiveFromEncoder(request, me, stream);
+  await page.goto(`/studio/live/${stream.shortId}`);
+  const note = page.getByTestId("stage-note");
+  await expect(note).toHaveText("配信中！視聴者に届いているよ。たのしんでね！");
+  const places = async () => [
+    await note.boundingBox(),
+    await page.getByTestId("stage-action").boundingBox(),
+  ];
+  const before = await places();
+
+  // An application of theirs has a key of its own, and starts sending too.
+  const { secret } = await rpc<{ secret: string }>(
+    request,
+    "tokuly.dev.v1.TokenService/CreateToken",
+    { name: "encoder", scopes: ["live:broadcast"] },
+    me,
+  );
+  const second = await startEncoder(request, { ...me, accessToken: secret }, stream);
+  const says = "もうべつの配信ソフトや端末が映像を送っているから";
+  await expect(note).toContainText(says);
+  baseExpect(await places()).toEqual(before);
+  await page.screenshot({ path: testInfo.outputPath("second-encoder.png") });
+  await page.reload();
+  await expect(note).toContainText(says);
+  second.kill("SIGKILL");
+  await rpc(request, `${STREAMS}/EndStream`, { streamId: stream.id }, me);
+  stop();
 });
 
 test("an archive is being prepared until it plays, and the open pages turn by themselves", async ({

@@ -72,18 +72,27 @@ export interface StageView {
     | "encoderStarting"
     | "encoderOnAir"
     | "encoderLost"
+    | "encoderSecond"
     | "over"
     | "calledOff";
 }
 
+/** How long the control room says that another encoder was refused; one that keeps trying keeps it there. */
+const SECOND_ENCODER_SHOWN_MS = 5 * 60_000;
+
+/**
+ * Until when the control room says that another encoder was refused because one is already
+ * sending; `undefined` when there is nothing to say.
+ */
+export function secondEncoderUntil(stream: live.Stream | undefined): number | undefined {
+  const { encoderConnected, encoderRefusedAt } = stream?.studio ?? {};
+  return encoderConnected && encoderRefusedAt
+    ? toMillis(encoderRefusedAt) + SECOND_ENCODER_SHOWN_MS
+    : undefined;
+}
+
 /** What the one button does, and what the line over it says. */
-export function stageView({
-  stream,
-  source,
-  phase,
-  picture,
-  scheduled,
-}: {
+export function stageView(shown: {
   /** The stream, once there is one. */
   stream: live.Stream | undefined;
   source: StageSource;
@@ -92,7 +101,23 @@ export function stageView({
   picture: boolean;
   /** For a new stream: a planned start was chosen. */
   scheduled: boolean;
+  /** The clock, read again at `secondEncoderUntil`. */
+  now: number;
 }): StageView {
+  const view = stageOf(shown);
+  // The button stays as it is: nothing changed for the encoder that sends.
+  return shown.now < (secondEncoderUntil(shown.stream) ?? 0)
+    ? { ...view, note: "encoderSecond" }
+    : view;
+}
+
+function stageOf({
+  stream,
+  source,
+  phase,
+  picture,
+  scheduled,
+}: Omit<Parameters<typeof stageView>[0], "now">): StageView {
   const status = stream?.summary?.status ?? StreamStatus.UPCOMING;
   if (status === StreamStatus.ENDED)
     return stream?.summary?.startedAt

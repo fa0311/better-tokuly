@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { live, toMillis } from "@tokuly/api";
-import { storeStream } from "@tokuly/core/live";
+import { secondEncoderUntil, storeStream } from "@tokuly/core/live";
 import { ExternalLink, Link2, Pencil, Play, Square, Swords, Wifi, WifiOff } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,7 @@ import { cn } from "#/lib/cn";
 import { copyStreamLink, streamUrl } from "#/lib/copy-link";
 import { openInBrowser } from "#/lib/desktop";
 import { errorMessage } from "#/lib/errors";
+import { useSecondTicks } from "#/lib/ticks";
 import { SidePanel } from "../audience/side-panel";
 import { ClipsPanel } from "../clips/clips-panel";
 import { PollsPanel } from "../polls/polls-panel";
@@ -133,6 +134,8 @@ function Controls({ stream }: { stream: live.Stream }) {
   const streamId = summary?.id ?? "";
   const onAir = summary?.status === StreamStatus.LIVE;
   const connected = Boolean(stream.studio?.encoderConnected);
+  const refusedUntil = secondEncoderUntil(stream) ?? 0;
+  const refused = useSecondTicks(refusedUntil > 0) < refusedUntil;
   const [ending, setEnding] = useState(false);
   const [raiding, setRaiding] = useState(false);
   const start = useMutation({
@@ -169,7 +172,14 @@ function Controls({ stream }: { stream: live.Stream }) {
             })
           : t("live:control.encoderWaiting")}
       </p>
-      <span className="flex-1" />
+      {/* The room between the state and the buttons, whether anything is said in it or not. */}
+      <p
+        className="line-clamp-2 min-w-0 flex-1 text-sm leading-5 text-ink-soft"
+        role="status"
+        data-testid="encoder-refused"
+      >
+        {refused && t("live:stage.note.encoderSecond")}
+      </p>
       {!onAir && connected && !stream.studio?.autoStart && (
         <Button
           variant="live"
