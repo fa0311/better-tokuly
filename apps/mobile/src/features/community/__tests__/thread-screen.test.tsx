@@ -1,7 +1,8 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { common, community, create } from "@tokuly/api";
 import { coverScreen } from "@tokuly/core/attention";
+import { applyCommunityEvent } from "@tokuly/core/community";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
@@ -84,6 +85,13 @@ function server(member: boolean, pages = 1) {
       replies.push(reply);
       return { reply };
     },
+    getReply: async ({ replyId }: { replyId: string }) => ({
+      reply: create(community.ReplySchema, {
+        id: replyId,
+        threadId: "t1",
+        body: `${replyId} です`,
+      }),
+    }),
     markRead: async ({ target }: { target: unknown }) => {
       read.push(target);
       return {};
@@ -101,10 +109,19 @@ function server(member: boolean, pages = 1) {
     }),
   });
   jest.mocked(api).mockReturnValue(mockClient as never);
-  return { written, orders, reacted, read };
+  const replyComes = (queryClient: QueryClient, replyId: string) => {
+    const value = { communityId: "c1", threadId: "t1", replyId, replyCount: 2 };
+    const event = {
+      case: "replyCreated",
+      value: create(community.ReplyCreatedSchema, value),
+    } as const;
+    applyCommunityEvent(queryClient, event, () => mockClient.service() as never);
+  };
+  return { written, orders, reacted, read, replyComes };
 }
 
 async function show(linkedReplyId?: string) {
+  const queryClient = testQueryClient();
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -112,11 +129,12 @@ async function show(linkedReplyId?: string) {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider client={queryClient}>
         <ThreadScreen handle="neko" threadId="abc" linkedReplyId={linkedReplyId} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
+  return queryClient;
 }
 
 describe("ThreadScreen", () => {
@@ -145,6 +163,22 @@ describe("ThreadScreen", () => {
     expect(read).toEqual([]);
     await act(async () => uncover());
     await waitFor(() => expect(read).toEqual([{ case: "threadId", value: "t1" }]));
+  });
+
+  it("is read again as a reply comes, once it is looked at", async () => {
+    (AppState as { currentState: string }).currentState = "active";
+    const { read, replyComes } = server(true);
+    const queryClient = await show();
+    await waitFor(() => expect(read).toHaveLength(1));
+    await act(async () => replyComes(queryClient, "r2"));
+    expect(await screen.findByText("r2 です")).toBeOnTheScreen();
+    await waitFor(() => expect(read).toHaveLength(2));
+    const uncover = await act(async () => coverScreen());
+    await act(async () => replyComes(queryClient, "r3"));
+    expect(await screen.findByText("r3 です")).toBeOnTheScreen();
+    expect(read).toHaveLength(2);
+    await act(async () => uncover());
+    await waitFor(() => expect(read).toHaveLength(3));
   });
 
   it("likes a reply, and turns the replies' order round", async () => {

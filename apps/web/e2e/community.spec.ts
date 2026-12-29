@@ -360,6 +360,54 @@ test("a reply deleted while the replies are read stays out of the thread", async
   await expect(replies).toHaveCount(2);
 });
 
+test("a reply that comes into a thread I look at is read, and one that comes under a page over it is not", async ({
+  page,
+  me,
+  request,
+}) => {
+  const owner = await createAccount(request, "owner");
+  const community = await createCommunity(request, owner);
+  await join(request, community, owner, me);
+  const thread = await createThread(
+    request,
+    await firstChannelId(request, community, owner),
+    owner,
+    `よんでるスレッド ${unique()}`,
+  );
+  const reply = (body: string) =>
+    rpc(request, `${BOARD}/CreateReply`, { threadId: thread.id, body }, owner);
+  const unread = async () => {
+    const answer = await rpc<{ thread: { viewer: { unread?: boolean } } }>(
+      request,
+      `${BOARD}/GetThread`,
+      { threadId: thread.id },
+      me,
+    );
+    return answer.thread.viewer.unread ?? false;
+  };
+
+  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await expect(page.getByRole("heading", { name: thread.title })).toBeVisible();
+  await expect.poll(unread).toBe(false);
+  for (const body of ["いま来たよ", "もうひとつ"]) {
+    await reply(body);
+    await expect(page.getByTestId("community-reply").filter({ hasText: body })).toBeVisible();
+    await expect.poll(unread).toBe(false);
+  }
+
+  // The page of whoever wrote it, over the thread.
+  await page.getByTestId("community-reply").first().getByRole("link").first().click();
+  // The address is theirs before the page is: until then the thread is what is looked at.
+  await expect(page.getByTestId("profile-more")).toBeVisible();
+  await expect(page.getByRole("heading", { name: thread.title })).toHaveCount(0);
+  await reply("見てないあいだに");
+  await page.waitForTimeout(1_500);
+  expect(await unread()).toBe(true);
+  await page.goBack();
+  await expect(page.getByTestId("community-reply")).toHaveCount(3);
+  await expect.poll(unread).toBe(false);
+});
+
 test("someone I block leaves a thread I had open, without a reload", async ({
   page,
   me,

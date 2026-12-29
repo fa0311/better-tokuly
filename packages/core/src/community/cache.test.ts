@@ -11,6 +11,7 @@ import {
   dropMember,
   dropReply,
   dropThread,
+  readThread,
   rereadCommunity,
   storeMember,
   upsertReply,
@@ -83,6 +84,63 @@ describe("threads and replies in the cache", () => {
       communityKeys.replies("t1", false),
     );
     expect(replies?.pages[0]?.items).toEqual([]);
+  });
+});
+
+describe("what is unread of a thread", () => {
+  /** A thread open on its page, read so far, in a community the viewer is in or only looks at. */
+  function open(status: community.MembershipStatus) {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(
+      communityKeys.community("neko"),
+      create(community.CommunitySchema, { id: "c1", handle: "neko", viewer: { status } }),
+    );
+    const viewer = create(community.ThreadViewerSchema, { canReply: true });
+    queryClient.setQueryData(communityKeys.thread("t1-short"), { ...thread, viewer });
+    queryClient.setQueryData(communityKeys.replies("t1", false), {
+      pages: [{ items: [], nextCursor: "" }],
+      pageParams: [""],
+    });
+    const read: (() => void)[] = [];
+    const boards = (mine: boolean) => () =>
+      ({
+        getReply: async () => ({ reply: { ...reply("r1"), viewer: { mine } } }),
+        markRead: () => new Promise((done) => read.push(() => done({}))),
+      }) as never;
+    const shown = () =>
+      queryClient.getQueryData<community.Thread>(communityKeys.thread("t1-short"));
+    const comes = async (mine = false) => {
+      const value = { communityId: "c1", threadId: "t1", replyId: "r1", replyCount: 2 };
+      applyCommunityEvent(
+        queryClient,
+        { case: "replyCreated", value: create(community.ReplyCreatedSchema, value) },
+        boards(mine),
+      );
+      await new Promise((done) => setTimeout(done));
+      return [shown()?.viewer?.unread, shown()?.viewer?.unreadReplyCount];
+    };
+    return { queryClient, boards: boards(false), read, shown, comes };
+  }
+  const { MEMBER, NONE } = community.MembershipStatus;
+
+  it("a reply that comes while it is open is, for a member, unless they wrote it", async () => {
+    expect(await open(MEMBER).comes()).toEqual([true, 1]);
+    expect(await open(MEMBER).comes(true)).toEqual([false, 0]);
+    expect(await open(NONE).comes()).toEqual([false, 0]);
+  });
+
+  it("nothing is once it was read, but a reply that came meanwhile", async () => {
+    const { queryClient, boards, read, shown, comes } = open(MEMBER);
+    await comes();
+    const first = readThread(queryClient, boards, shown()!);
+    await comes();
+    read[0]?.();
+    await first;
+    expect(shown()?.viewer?.unread).toBe(true);
+    const second = readThread(queryClient, boards, shown()!);
+    read[1]?.();
+    await second;
+    expect(shown()?.viewer).toMatchObject({ unread: false, unreadReplyCount: 0 });
   });
 });
 
