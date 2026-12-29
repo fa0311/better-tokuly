@@ -1,5 +1,4 @@
 import { type Answers, namespacesOf, type Values, type Words, wordsOf } from "@tokuly/core/answers";
-import type { MouseEvent } from "react";
 import { toast } from "sonner";
 import i18n from "#/lib/i18n";
 
@@ -7,8 +6,8 @@ const SHOW = { done: toast.success, told: toast, warned: toast.warning, failed: 
 
 export interface SayOptions {
   /** What the button of an answer with a `step` does; without it there is no button. */
-  step?: (event: MouseEvent<HTMLButtonElement>) => void;
-  /** Said again under the same one, it takes the place of the one on screen. */
+  step?: () => void;
+  /** Said again under the same one, it takes the place of the one on screen; of one that leaves it is a new one. */
   id?: string;
   /** False: there is nothing to say on the second line this time; what it is filled with; or what it says, ready. */
   detail?: boolean | Values | string;

@@ -1,8 +1,23 @@
 diff --git a/dist/index.js b/dist/index.js
-index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dce97c5e2fee6d69025ff4bdc5443f5b328db5ac 100644
+index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..a99517fd53494eb8f6f4115f598ea4b3435775d2 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -497,6 +497,49 @@ function getDefaultSwipeDirections(position) {
+@@ -231,6 +231,14 @@ class Observer {
+             }
+             return id;
+         };
++        // What is said under the id of one that leaves is a toast of its own, with nothing of the old one.
++        this.leaves = (id)=>{
++            this.dismissedToasts.add(id);
++        };
++        this.stays = (id)=>{
++            this.dismissedToasts.delete(id);
++        };
++        this.isLeaving = (id)=>this.dismissedToasts.has(id);
+         this.dismiss = (id)=>{
+             if (id === undefined || id === null) {
+                 this.getActiveToasts().forEach((toast)=>{
+@@ -497,9 +505,52 @@ function getDefaultSwipeDirections(position) {
      }
      return directions;
  }
@@ -51,8 +66,12 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dce97c5e2fee6d69025ff4bdc5443f5b
 +
  const Toast = (props)=>{
      var _toast_classNames, _toast_classNames1, _toast_classNames2, _toast_classNames3, _toast_classNames4, _toast_classNames5, _toast_classNames6, _toast_classNames7, _toast_classNames8;
-     const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
-@@ -513,7 +556,7 @@ const Toast = (props)=>{
+-    const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
++    const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, leaves, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
+     const [swipeDirection, setSwipeDirection] = React__default.default.useState(null);
+     const [swipeOutDirection, setSwipeOutDirection] = React__default.default.useState(null);
+     const [mounted, setMounted] = React__default.default.useState(false);
+@@ -513,7 +564,7 @@ const Toast = (props)=>{
      const dragStartTime = React__default.default.useRef(null);
      const toastRef = React__default.default.useRef(null);
      const isFront = index === 0;
@@ -61,7 +80,7 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dce97c5e2fee6d69025ff4bdc5443f5b
      const toastType = toast.type;
      // Toasts created with `toast()` have no type, `classNames.default` is the key for those.
      const toastTypeKey = toastType != null ? toastType : 'default';
-@@ -563,10 +606,12 @@ const Toast = (props)=>{
+@@ -563,10 +614,12 @@ const Toast = (props)=>{
      ]);
      const invert = toast.invert || ToasterInvert;
      const disabled = toastType === 'loading';
@@ -75,7 +94,54 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dce97c5e2fee6d69025ff4bdc5443f5b
      React__default.default.useEffect(()=>{
          remainingTime.current = duration;
      }, [
-@@ -743,6 +788,9 @@ const Toast = (props)=>{
+@@ -633,7 +686,10 @@ const Toast = (props)=>{
+         toast.action,
+         toast.cancel
+     ]);
+-    const deleteToast = React__default.default.useCallback(()=>{
++    // `told`: the store knows already that it leaves.
++    const deleteToast = React__default.default.useCallback((told)=>{
++        if (told !== true) ToastState.leaves(toast.id);
++        leaves(toast);
+         // Save the offset for the exit swipe animation
+         setRemoved(true);
+         setOffsetBeforeRemove(offset.current);
+@@ -643,6 +699,7 @@ const Toast = (props)=>{
+         }, TIME_BEFORE_UNMOUNT);
+     }, [
+         toast,
++        leaves,
+         removeToast,
+         setHeights,
+         offset
+@@ -667,8 +724,9 @@ const Toast = (props)=>{
+             closeTimerStartTimeRef.current = new Date().getTime();
+             // Let the toast know it has started
+             timeoutId = setTimeout(()=>{
++                ToastState.leaves(toast.id);
+                 toast.onAutoClose == null ? void 0 : toast.onAutoClose.call(toast, toast);
+-                deleteToast();
++                deleteToast(true);
+             }, remainingTime.current);
+         };
+         if (expanded || interacting || isDocumentHidden) {
+@@ -687,7 +745,7 @@ const Toast = (props)=>{
+     ]);
+     React__default.default.useEffect(()=>{
+         if (toast.delete) {
+-            deleteToast();
++            deleteToast(true);
+             toast.onDismiss == null ? void 0 : toast.onDismiss.call(toast, toast);
+         }
+     }, [
+@@ -737,12 +795,15 @@ const Toast = (props)=>{
+         style: {
+             '--index': index,
+             '--toasts-before': index,
+-            '--z-index': toasts.length - index,
++            '--z-index': props.behind ? index - toasts.length : toasts.length - index,
+             '--offset': `${removed ? offsetBeforeRemove : offset.current}px`,
+             '--initial-height': expandByDefault ? 'auto' : `${initialHeight}px`,
              ...style,
              ...toast.style
          },
@@ -85,11 +151,50 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dce97c5e2fee6d69025ff4bdc5443f5b
          onDragEnd: ()=>{
              setSwiping(false);
              setSwipeDirection(null);
-@@ -1008,6 +1056,33 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+@@ -875,8 +936,9 @@ const Toast = (props)=>{
+             // We need to check twice because typescript
+             if (!isAction(toast.cancel)) return;
+             if (!dismissible) return;
++            ToastState.leaves(toast.id);
+             toast.cancel.onClick == null ? void 0 : toast.cancel.onClick.call(toast.cancel, event);
+-            deleteToast();
++            deleteToast(true);
+         },
+         className: cn(classNames == null ? void 0 : classNames.cancelButton, toast == null ? void 0 : (_toast_classNames7 = toast.classNames) == null ? void 0 : _toast_classNames7.cancelButton)
+     }, toast.cancel.label) : null, /*#__PURE__*/ React__default.default.isValidElement(toast.action) ? toast.action : toast.action && isAction(toast.action) ? /*#__PURE__*/ React__default.default.createElement("button", {
+@@ -886,9 +948,16 @@ const Toast = (props)=>{
+         onClick: (event)=>{
+             // We need to check twice because typescript
+             if (!isAction(toast.action)) return;
++            // Pressed already, it is on its way out.
++            if (removed) return;
++            // It goes, unless its button keeps it: what the button says under the same id is not said to this one.
++            ToastState.leaves(toast.id);
+             toast.action.onClick == null ? void 0 : toast.action.onClick.call(toast.action, event);
+-            if (event.defaultPrevented) return;
+-            deleteToast();
++            if (event.defaultPrevented) {
++                ToastState.stays(toast.id);
++                return;
++            }
++            deleteToast(true);
+         },
+         className: cn(classNames == null ? void 0 : classNames.actionButton, toast == null ? void 0 : (_toast_classNames8 = toast.classNames) == null ? void 0 : _toast_classNames8.actionButton)
+     }, toast.action.label) : null);
+@@ -1008,6 +1077,49 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
      ]);
      const [heights, setHeights] = React__default.default.useState([]);
      const [expanded, setExpanded] = React__default.default.useState(false);
 +    const [places] = React__default.default.useState(()=>new Map());
++    // Those that came to a stack that was open: each goes behind the ones that stood there, on its way to its place
++    // too, so that it never takes the pointer from the one under it.
++    const [behind] = React__default.default.useState(()=>new Set());
++    // Those on their way out, by `said`: which of the toasts said under one id it is.
++    const leaving = React__default.default.useRef(new Set());
++    const saidSoFar = React__default.default.useRef(0);
++    const leaves = React__default.default.useCallback((toast)=>{
++        leaving.current.add(toast.said);
++    }, []);
 +    // The toast under the pointer: one too many or not, it goes only once that has left it.
 +    const [held, setHeld] = React__default.default.useState(null);
 +    const lettingGo = React__default.default.useRef(undefined);
@@ -109,17 +214,69 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dce97c5e2fee6d69025ff4bdc5443f5b
 +    let nextPlace;
 +    if (expand || expanded) {
 +        const shown = filteredToasts.filter(shows);
++        for (const id of behind)if (!shown.some((toast)=>toast.id === id)) behind.delete(id);
++        if (places.size > 0) {
++            for (const { id } of shown)if (!places.has(id)) behind.add(id);
++        } else behind.clear();
 +        // A stack that a mouse opens has the newest in front, which stays there.
 +        if (expand || places.size > 0) shown.reverse();
 +        nextPlace = keepPlaces(places, shown.map((toast)=>toast.id), Object.fromEntries(heights.map(({ toastId, height })=>[
 +                toastId,
 +                height
 +            ])), gap);
-+    } else places.clear();
++    } else {
++        places.clear();
++        behind.clear();
++    }
      const [interacting, setInteracting] = React__default.default.useState(false);
      const [actualTheme, setActualTheme] = React__default.default.useState(theme !== 'system' ? theme : typeof window !== 'undefined' ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' : 'light');
      const listRef = React__default.default.useRef(null);
-@@ -1155,9 +1230,11 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+@@ -1016,11 +1128,11 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+     const isFocusWithinRef = React__default.default.useRef(false);
+     const removeToast = React__default.default.useCallback((toastToRemove)=>{
+         setToasts((toasts)=>{
+-            var _toasts_find;
+-            if (!((_toasts_find = toasts.find((toast)=>toast.id === toastToRemove.id)) == null ? void 0 : _toasts_find.delete)) {
+-                ToastState.dismiss(toastToRemove.id);
+-            }
+-            return toasts.filter(({ id })=>id !== toastToRemove.id);
++            const gone = toasts.find((toast)=>toast.said === toastToRemove.said);
++            // Another one was said under its id meanwhile: that one stays.
++            if (!gone) return toasts;
++            if (!gone.delete && ToastState.isLeaving(gone.id)) ToastState.dismiss(gone.id);
++            return toasts.filter((toast)=>toast !== gone);
+         });
+     }, []);
+     React__default.default.useEffect(()=>{
+@@ -1028,6 +1140,8 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+             if (toast.dismiss) {
+                 // Prevent batching of other state updates
+                 requestAnimationFrame(()=>{
++                    // Said again since: it stays.
++                    if (!ToastState.isLeaving(toast.id)) return;
+                     setToasts((toasts)=>toasts.map((t)=>t.id === toast.id ? {
+                                 ...t,
+                                 delete: true
+@@ -1040,6 +1154,18 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+                 ReactDOM__default.default.flushSync(()=>{
+                     setToasts((toasts)=>{
+                         const indexOfExistingToast = toasts.findIndex((t)=>t.id === toast.id);
++                        const existing = toasts[indexOfExistingToast];
++                        // One on its way out is not called back: what is said is a new toast, in its room.
++                        if (!existing || existing.delete || leaving.current.has(existing.said)) {
++                            const said = {
++                                ...toast,
++                                said: ++saidSoFar.current
++                            };
++                            return [
++                                said,
++                                ...toasts.filter((t)=>t !== existing)
++                            ];
++                        }
+                         // Update the toast if it already exists
+                         if (indexOfExistingToast !== -1) {
+                             return [
+@@ -1155,9 +1281,11 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
          suppressHydrationWarning: true,
          "data-react-aria-top-layer": true
      }, possiblePositions.map((position, index)=>{
@@ -132,7 +289,7 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dce97c5e2fee6d69025ff4bdc5443f5b
          return /*#__PURE__*/ React__default.default.createElement("ol", {
              key: position,
              dir: dir === 'auto' ? getDocumentDirection() : dir,
-@@ -1169,7 +1246,7 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+@@ -1169,7 +1297,7 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
              "data-y-position": y,
              "data-x-position": x,
              style: {
@@ -141,7 +298,7 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dce97c5e2fee6d69025ff4bdc5443f5b
                  '--width': `${TOAST_WIDTH}px`,
                  '--gap': `${gap}px`,
                  ...style,
-@@ -1202,14 +1279,18 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+@@ -1202,17 +1330,21 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
                      setExpanded(false);
                  }
              },
@@ -161,8 +318,20 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dce97c5e2fee6d69025ff4bdc5443f5b
 +            const index = order.indexOf(toast);
              var _toastOptions_duration, _toastOptions_closeButton;
              return /*#__PURE__*/ React__default.default.createElement(Toast, {
-                 key: toast.id,
-@@ -1238,7 +1319,13 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+-                key: toast.id,
++                key: toast.said,
+                 icons: icons,
+                 index: index,
+                 toast: toast,
+@@ -1232,13 +1364,21 @@ const Toaster = /*#__PURE__*/ React__default.default.forwardRef(function Toaster
+                 actionButtonStyle: toastOptions == null ? void 0 : toastOptions.actionButtonStyle,
+                 closeButtonAriaLabel: toastOptions == null ? void 0 : toastOptions.closeButtonAriaLabel,
+                 removeToast: removeToast,
++                leaves: leaves,
++                behind: behind.has(toast.id),
+                 toasts: filteredToasts.filter((t)=>t.position == toast.position),
+                 heights: heights.filter((h)=>h.position == toast.position),
+                 setHeights: setHeights,
                  expandByDefault: expand,
                  gap: gap,
                  expanded: expanded,
@@ -178,10 +347,25 @@ index 394dbc2272f43b84642b0f9d5cc7eb1eacb0ffb3..dce97c5e2fee6d69025ff4bdc5443f5b
          }));
      })));
 diff --git a/dist/index.mjs b/dist/index.mjs
-index c124f821a68f7070647a5a04441d0caa53689662..40b934454d53b926dcc881f0af19afdd221362ee 100644
+index c124f821a68f7070647a5a04441d0caa53689662..8a6a99993bc16f23986570a8729c8fd8686be4aa 100644
 --- a/dist/index.mjs
 +++ b/dist/index.mjs
-@@ -490,6 +490,49 @@ function getDefaultSwipeDirections(position) {
+@@ -224,6 +224,14 @@ class Observer {
+             }
+             return id;
+         };
++        // What is said under the id of one that leaves is a toast of its own, with nothing of the old one.
++        this.leaves = (id)=>{
++            this.dismissedToasts.add(id);
++        };
++        this.stays = (id)=>{
++            this.dismissedToasts.delete(id);
++        };
++        this.isLeaving = (id)=>this.dismissedToasts.has(id);
+         this.dismiss = (id)=>{
+             if (id === undefined || id === null) {
+                 this.getActiveToasts().forEach((toast)=>{
+@@ -490,9 +498,52 @@ function getDefaultSwipeDirections(position) {
      }
      return directions;
  }
@@ -230,8 +414,12 @@ index c124f821a68f7070647a5a04441d0caa53689662..40b934454d53b926dcc881f0af19afdd
 +
  const Toast = (props)=>{
      var _toast_classNames, _toast_classNames1, _toast_classNames2, _toast_classNames3, _toast_classNames4, _toast_classNames5, _toast_classNames6, _toast_classNames7, _toast_classNames8;
-     const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
-@@ -506,7 +549,7 @@ const Toast = (props)=>{
+-    const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
++    const { invert: ToasterInvert, toast, unstyled, interacting, setHeights, visibleToasts, heights, index, toasts, expanded, leaves, removeToast, defaultRichColors, closeButton: closeButtonFromToaster, style, cancelButtonStyle, actionButtonStyle, className = '', descriptionClassName = '', duration: durationFromToaster, position, gap, expandByDefault, classNames, icons, closeButtonAriaLabel = 'Close toast' } = props;
+     const [swipeDirection, setSwipeDirection] = React.useState(null);
+     const [swipeOutDirection, setSwipeOutDirection] = React.useState(null);
+     const [mounted, setMounted] = React.useState(false);
+@@ -506,7 +557,7 @@ const Toast = (props)=>{
      const dragStartTime = React.useRef(null);
      const toastRef = React.useRef(null);
      const isFront = index === 0;
@@ -240,7 +428,7 @@ index c124f821a68f7070647a5a04441d0caa53689662..40b934454d53b926dcc881f0af19afdd
      const toastType = toast.type;
      // Toasts created with `toast()` have no type, `classNames.default` is the key for those.
      const toastTypeKey = toastType != null ? toastType : 'default';
-@@ -556,10 +599,12 @@ const Toast = (props)=>{
+@@ -556,10 +607,12 @@ const Toast = (props)=>{
      ]);
      const invert = toast.invert || ToasterInvert;
      const disabled = toastType === 'loading';
@@ -254,7 +442,54 @@ index c124f821a68f7070647a5a04441d0caa53689662..40b934454d53b926dcc881f0af19afdd
      React.useEffect(()=>{
          remainingTime.current = duration;
      }, [
-@@ -736,6 +781,9 @@ const Toast = (props)=>{
+@@ -626,7 +679,10 @@ const Toast = (props)=>{
+         toast.action,
+         toast.cancel
+     ]);
+-    const deleteToast = React.useCallback(()=>{
++    // `told`: the store knows already that it leaves.
++    const deleteToast = React.useCallback((told)=>{
++        if (told !== true) ToastState.leaves(toast.id);
++        leaves(toast);
+         // Save the offset for the exit swipe animation
+         setRemoved(true);
+         setOffsetBeforeRemove(offset.current);
+@@ -636,6 +692,7 @@ const Toast = (props)=>{
+         }, TIME_BEFORE_UNMOUNT);
+     }, [
+         toast,
++        leaves,
+         removeToast,
+         setHeights,
+         offset
+@@ -660,8 +717,9 @@ const Toast = (props)=>{
+             closeTimerStartTimeRef.current = new Date().getTime();
+             // Let the toast know it has started
+             timeoutId = setTimeout(()=>{
++                ToastState.leaves(toast.id);
+                 toast.onAutoClose == null ? void 0 : toast.onAutoClose.call(toast, toast);
+-                deleteToast();
++                deleteToast(true);
+             }, remainingTime.current);
+         };
+         if (expanded || interacting || isDocumentHidden) {
+@@ -680,7 +738,7 @@ const Toast = (props)=>{
+     ]);
+     React.useEffect(()=>{
+         if (toast.delete) {
+-            deleteToast();
++            deleteToast(true);
+             toast.onDismiss == null ? void 0 : toast.onDismiss.call(toast, toast);
+         }
+     }, [
+@@ -730,12 +788,15 @@ const Toast = (props)=>{
+         style: {
+             '--index': index,
+             '--toasts-before': index,
+-            '--z-index': toasts.length - index,
++            '--z-index': props.behind ? index - toasts.length : toasts.length - index,
+             '--offset': `${removed ? offsetBeforeRemove : offset.current}px`,
+             '--initial-height': expandByDefault ? 'auto' : `${initialHeight}px`,
              ...style,
              ...toast.style
          },
@@ -264,11 +499,50 @@ index c124f821a68f7070647a5a04441d0caa53689662..40b934454d53b926dcc881f0af19afdd
          onDragEnd: ()=>{
              setSwiping(false);
              setSwipeDirection(null);
-@@ -1001,6 +1049,33 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+@@ -868,8 +929,9 @@ const Toast = (props)=>{
+             // We need to check twice because typescript
+             if (!isAction(toast.cancel)) return;
+             if (!dismissible) return;
++            ToastState.leaves(toast.id);
+             toast.cancel.onClick == null ? void 0 : toast.cancel.onClick.call(toast.cancel, event);
+-            deleteToast();
++            deleteToast(true);
+         },
+         className: cn(classNames == null ? void 0 : classNames.cancelButton, toast == null ? void 0 : (_toast_classNames7 = toast.classNames) == null ? void 0 : _toast_classNames7.cancelButton)
+     }, toast.cancel.label) : null, /*#__PURE__*/ React.isValidElement(toast.action) ? toast.action : toast.action && isAction(toast.action) ? /*#__PURE__*/ React.createElement("button", {
+@@ -879,9 +941,16 @@ const Toast = (props)=>{
+         onClick: (event)=>{
+             // We need to check twice because typescript
+             if (!isAction(toast.action)) return;
++            // Pressed already, it is on its way out.
++            if (removed) return;
++            // It goes, unless its button keeps it: what the button says under the same id is not said to this one.
++            ToastState.leaves(toast.id);
+             toast.action.onClick == null ? void 0 : toast.action.onClick.call(toast.action, event);
+-            if (event.defaultPrevented) return;
+-            deleteToast();
++            if (event.defaultPrevented) {
++                ToastState.stays(toast.id);
++                return;
++            }
++            deleteToast(true);
+         },
+         className: cn(classNames == null ? void 0 : classNames.actionButton, toast == null ? void 0 : (_toast_classNames8 = toast.classNames) == null ? void 0 : _toast_classNames8.actionButton)
+     }, toast.action.label) : null);
+@@ -1001,6 +1070,49 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
      ]);
      const [heights, setHeights] = React.useState([]);
      const [expanded, setExpanded] = React.useState(false);
 +    const [places] = React.useState(()=>new Map());
++    // Those that came to a stack that was open: each goes behind the ones that stood there, on its way to its place
++    // too, so that it never takes the pointer from the one under it.
++    const [behind] = React.useState(()=>new Set());
++    // Those on their way out, by `said`: which of the toasts said under one id it is.
++    const leaving = React.useRef(new Set());
++    const saidSoFar = React.useRef(0);
++    const leaves = React.useCallback((toast)=>{
++        leaving.current.add(toast.said);
++    }, []);
 +    // The toast under the pointer: one too many or not, it goes only once that has left it.
 +    const [held, setHeld] = React.useState(null);
 +    const lettingGo = React.useRef(undefined);
@@ -288,17 +562,69 @@ index c124f821a68f7070647a5a04441d0caa53689662..40b934454d53b926dcc881f0af19afdd
 +    let nextPlace;
 +    if (expand || expanded) {
 +        const shown = filteredToasts.filter(shows);
++        for (const id of behind)if (!shown.some((toast)=>toast.id === id)) behind.delete(id);
++        if (places.size > 0) {
++            for (const { id } of shown)if (!places.has(id)) behind.add(id);
++        } else behind.clear();
 +        // A stack that a mouse opens has the newest in front, which stays there.
 +        if (expand || places.size > 0) shown.reverse();
 +        nextPlace = keepPlaces(places, shown.map((toast)=>toast.id), Object.fromEntries(heights.map(({ toastId, height })=>[
 +                toastId,
 +                height
 +            ])), gap);
-+    } else places.clear();
++    } else {
++        places.clear();
++        behind.clear();
++    }
      const [interacting, setInteracting] = React.useState(false);
      const [actualTheme, setActualTheme] = React.useState(theme !== 'system' ? theme : typeof window !== 'undefined' ? window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' : 'light');
      const listRef = React.useRef(null);
-@@ -1148,9 +1223,11 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+@@ -1009,11 +1121,11 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+     const isFocusWithinRef = React.useRef(false);
+     const removeToast = React.useCallback((toastToRemove)=>{
+         setToasts((toasts)=>{
+-            var _toasts_find;
+-            if (!((_toasts_find = toasts.find((toast)=>toast.id === toastToRemove.id)) == null ? void 0 : _toasts_find.delete)) {
+-                ToastState.dismiss(toastToRemove.id);
+-            }
+-            return toasts.filter(({ id })=>id !== toastToRemove.id);
++            const gone = toasts.find((toast)=>toast.said === toastToRemove.said);
++            // Another one was said under its id meanwhile: that one stays.
++            if (!gone) return toasts;
++            if (!gone.delete && ToastState.isLeaving(gone.id)) ToastState.dismiss(gone.id);
++            return toasts.filter((toast)=>toast !== gone);
+         });
+     }, []);
+     React.useEffect(()=>{
+@@ -1021,6 +1133,8 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+             if (toast.dismiss) {
+                 // Prevent batching of other state updates
+                 requestAnimationFrame(()=>{
++                    // Said again since: it stays.
++                    if (!ToastState.isLeaving(toast.id)) return;
+                     setToasts((toasts)=>toasts.map((t)=>t.id === toast.id ? {
+                                 ...t,
+                                 delete: true
+@@ -1033,6 +1147,18 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+                 ReactDOM.flushSync(()=>{
+                     setToasts((toasts)=>{
+                         const indexOfExistingToast = toasts.findIndex((t)=>t.id === toast.id);
++                        const existing = toasts[indexOfExistingToast];
++                        // One on its way out is not called back: what is said is a new toast, in its room.
++                        if (!existing || existing.delete || leaving.current.has(existing.said)) {
++                            const said = {
++                                ...toast,
++                                said: ++saidSoFar.current
++                            };
++                            return [
++                                said,
++                                ...toasts.filter((t)=>t !== existing)
++                            ];
++                        }
+                         // Update the toast if it already exists
+                         if (indexOfExistingToast !== -1) {
+                             return [
+@@ -1148,9 +1274,11 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
          suppressHydrationWarning: true,
          "data-react-aria-top-layer": true
      }, possiblePositions.map((position, index)=>{
@@ -311,7 +637,7 @@ index c124f821a68f7070647a5a04441d0caa53689662..40b934454d53b926dcc881f0af19afdd
          return /*#__PURE__*/ React.createElement("ol", {
              key: position,
              dir: dir === 'auto' ? getDocumentDirection() : dir,
-@@ -1162,7 +1239,7 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+@@ -1162,7 +1290,7 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
              "data-y-position": y,
              "data-x-position": x,
              style: {
@@ -320,7 +646,7 @@ index c124f821a68f7070647a5a04441d0caa53689662..40b934454d53b926dcc881f0af19afdd
                  '--width': `${TOAST_WIDTH}px`,
                  '--gap': `${gap}px`,
                  ...style,
-@@ -1195,14 +1272,18 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+@@ -1195,17 +1323,21 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
                      setExpanded(false);
                  }
              },
@@ -340,8 +666,20 @@ index c124f821a68f7070647a5a04441d0caa53689662..40b934454d53b926dcc881f0af19afdd
 +            const index = order.indexOf(toast);
              var _toastOptions_duration, _toastOptions_closeButton;
              return /*#__PURE__*/ React.createElement(Toast, {
-                 key: toast.id,
-@@ -1231,7 +1312,13 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+-                key: toast.id,
++                key: toast.said,
+                 icons: icons,
+                 index: index,
+                 toast: toast,
+@@ -1225,13 +1357,21 @@ const Toaster = /*#__PURE__*/ React.forwardRef(function Toaster(props, ref) {
+                 actionButtonStyle: toastOptions == null ? void 0 : toastOptions.actionButtonStyle,
+                 closeButtonAriaLabel: toastOptions == null ? void 0 : toastOptions.closeButtonAriaLabel,
+                 removeToast: removeToast,
++                leaves: leaves,
++                behind: behind.has(toast.id),
+                 toasts: filteredToasts.filter((t)=>t.position == toast.position),
+                 heights: heights.filter((h)=>h.position == toast.position),
+                 setHeights: setHeights,
                  expandByDefault: expand,
                  gap: gap,
                  expanded: expanded,

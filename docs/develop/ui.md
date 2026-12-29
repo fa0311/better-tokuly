@@ -763,7 +763,8 @@ third choice.
 
 - **What was done, or failed, is a toast**: `toast` (said), `toast.success` (done) and `toast.error`
   (what went wrong, in the server's words), over the page, gone by itself, by a swipe
-  or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`. The app leaves one with a
+  or as its step is taken. What is said then, or while one leaves, under the same `id` is a new toast that stays its own
+  time (the kits do it; no screen keeps a toast open for its answer). A toast never asks anything; a question is a `ConfirmDialog`. The app leaves one with a
   button up no shorter than the person asked of Android ("Time to take action").
 - **The same action has the same answer in both apps.** What is said after an action (saved, sent, joined, copied),
   or when something happened by itself (a level reached, a new cell), is a line of the area's table,
@@ -801,7 +802,8 @@ third choice.
   finger cannot open a stack by resting on it. **A toast keeps its place for as long as it shows**: one that comes
   takes the first free room, and the others do not close up when one goes, so nothing moves under a finger or in a
   stack that a mouse holds open; where a fourth takes the oldest's place, one that is pressed or pointed at goes only once that is
-  over, and the time of all of them stands still until then (the patches of `sonner` and `sonner-native`). They lie behind each other where a sheet or the map's card leaves no room for
+  over, and the time of all of them stands still until then (the patches of `sonner` and `sonner-native`). On its way
+  to its place one that comes passes behind those that are there, never between one and the pointer on it. They lie behind each other where a sheet or the map's card leaves no room for
   three (in the app they spread when pulled down, until the screen changes) and on wide screens, where they spread when a mouse rests on them. There the newest is
   in front, but one that comes goes behind the one under a finger until that is up. One that
   waits behind is no taller than the one in front, so it never sticks out over the header.

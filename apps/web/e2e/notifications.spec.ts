@@ -1128,6 +1128,23 @@ async function pointAt(page: Page, name: string): Promise<void> {
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/** Watches the middle of that toast's button; answers whether it was that toast, each answer there was. */
+async function underTheMouse(page: Page, name: string): Promise<() => Promise<boolean[]>> {
+  const seen = await about(page, name).evaluateHandle((toast) => {
+    const box = toast.querySelector("button")?.getBoundingClientRect();
+    if (!box) throw new Error("no button");
+    const answers = new Set<boolean>();
+    const look = () => {
+      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      answers.add(toast.contains(top));
+      if (toast.isConnected) requestAnimationFrame(look);
+    };
+    look();
+    return answers;
+  });
+  return () => seen.evaluate((answers) => [...answers]);
+}
+
 test("a toast stays where it came while others come and go, and each one's button can be pressed", async ({
   page,
   request,
@@ -1196,6 +1213,8 @@ test("in a stack that a mouse holds open a toast stays under it while others com
   await restsAt(page, "haru");
   await pointAt(page, "haru");
   const first = await restsAt(page, "haru");
+  // What a still mouse is on, frame by frame: one that comes passes behind, however slow the machine.
+  const under = await underTheMouse(page, "haru");
   const names = ["natsu", "aki", "fuyu"];
   const places: Record<string, number | undefined> = {};
   const handles: Record<string, string> = {};
@@ -1209,6 +1228,7 @@ test("in a stack that a mouse holds open a toast stays under it while others com
   expect(new Set([first, ...Object.values(places)]).size).toBe(4);
 
   // The oldest of four is there for as long as the mouse is on it.
+  expect(await under()).toEqual([true]);
   await expect(about(page, "haru")).toHaveAttribute("data-visible", "true");
   await pointAt(page, "aki");
   await expect(about(page, "haru")).toHaveAttribute("data-visible", "false");

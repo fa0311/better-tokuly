@@ -142,13 +142,7 @@ export function TimetableScreen({
   ) =>
     say(SCHOOL_ANSWERS, line, values, {
       id: UNDO_TOAST,
-      step: (event) => {
-        // Keep this toast open: the answer replaces it in place (same id). Letting it close
-        // first would make a quick answer update a toast that is already leaving, so the
-        // confirmation never showed.
-        event.preventDefault();
-        if (!undo.isPending) undo.mutate(input);
-      },
+      step: () => undo.mutate(input),
     });
 
   const put = useMutation({
