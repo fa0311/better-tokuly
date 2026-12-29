@@ -81,4 +81,5 @@ output.friend = friend.handle;
 output.friendName = `fr ${suffix}`;
 output.note = note;
 output.groupName = groupName;
+output.groupId = group.conversation.id;
 output.planId = plan.id;

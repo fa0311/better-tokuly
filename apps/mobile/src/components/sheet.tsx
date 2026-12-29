@@ -13,14 +13,13 @@ import {
 } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { confirm } from "#/components/confirm";
+import { discardsUnsent } from "#/components/confirm";
 import { useKeyboardHeight } from "#/components/keyboard";
 import { NativeSheet } from "#/components/native-sheet";
 import { SheetTexts, type TypedTexts } from "#/components/sheet-text";
 import { OnNoScreen } from "#/components/stands-on-top";
 import { WindowToaster } from "#/components/toast";
 import { useClosedByLink } from "#/lib/followed-link";
-import i18n from "#/lib/i18n";
 import { sheetHeight, useLayout } from "#/lib/layout";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { AccountThemes, StageTheme, useTheme } from "#/lib/theme";
@@ -196,12 +195,7 @@ const SheetBody = forwardRef<
 
   const ask = async () => {
     setAsking(true);
-    const discard = await confirm({
-      title: i18n.t("common:unsent.title"),
-      confirmLabel: i18n.t("common:unsent.discard"),
-      cancelLabel: i18n.t("common:unsent.keep"),
-      danger: true,
-    });
+    const discard = await discardsUnsent();
     if (!alive.current) return;
     setAsking(false);
     if (!discard || !now.current.visible) return;
