@@ -135,6 +135,20 @@ not_older_than_checkout() {
     exit 1
   }
 }
+# The time of a file says nothing about what it was built from: a binary built today from an older tree passes the
+# line above. So the server just started as <name> at <port> is asked: every answer has the version of its API. One
+# of an older version than the checkout's is stopped again, since every client built here is refused by it.
+answers_as_checkout() { # <name> <port>
+  local want have
+  want=$(cat "$(git rev-parse --show-toplevel)/proto/VERSION")
+  have=$(api_version_at "$2" "$(cat "$RUN/api-$1.pid")") || {
+    echo "$TOKULY_BIN did not start: $LOGS/api-$1.log" >&2; exit 1
+  }
+  older_version "$have" "$want" || return 0
+  stop_one "api-$1"
+  echo "$TOKULY_BIN is of API $have, this checkout's (proto/VERSION) is $want: build it from this checkout. Nothing was left running" >&2
+  exit 1
+}
 # The generated API client is not in git: after a pull it can be an older API's, and the server then refuses
 # the page by its version.
 client_matches() {
@@ -232,7 +246,7 @@ api_settings() {
   export TOKULY_PUBLIC_URL=http://localhost:$P_WEB TOKULY_API_LISTEN=127.0.0.1:58081
   # The account with this handle becomes admin when it signs up (used by the browser tests).
   # Browser tests sign up many accounts from one address.
-  export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_QUEST_CLOCK_BADGES=false TOKULY_CHAT_E2EE_ENABLED=true TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true
+  export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_QUEST_CLOCK_BADGES=false TOKULY_CHAT_E2EE_ENABLED=true TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE=true TOKULY_NEWS_FEEDS=https://feeds.tokuly-e2e.example.com/news.xml
   export TOKULY_RT_WS_LISTEN=127.0.0.1:58082 TOKULY_RT_WT_LISTEN=0.0.0.0:54433
   export TOKULY_RT_PUBLIC_WT_URL=https://127.0.0.1:54433/rt TOKULY_RT_PUBLIC_WS_URL=ws://localhost:58082/rt/ws
   # Web engineers in their own checkouts run dev servers on 53010-53039 against this API.
@@ -317,13 +331,14 @@ case "${1:-}" in
     export TOKULY_NATS_PREFIX="$OWN_BUS" TOKULY_SEARCH_INDEX_PREFIX="${OWN_BUS}_"
     export TOKULY_S3_MEDIA_BUCKET="tokuly-media-$OWN_BUCKET" TOKULY_S3_PRIVATE_BUCKET="tokuly-private-$OWN_BUCKET"
     export TOKULY_PUBLIC_URL="http://$DEV_HOST:$webport" TOKULY_API_LISTEN="127.0.0.1:$port"
-    export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_QUEST_CLOCK_BADGES=false TOKULY_CHAT_E2EE_ENABLED=true TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true
+    export TOKULY_ADMIN_USER=e2e-admin@e2e.tokuly.test TOKULY_RATE_LIMITS=false TOKULY_QUEST_CLOCK_BADGES=false TOKULY_CHAT_E2EE_ENABLED=true TOKULY_NEWS_ALLOW_LOOPBACK=true TOKULY_DEV_MINI_APP_ALLOW_LOOPBACK=true TOKULY_DEV_WEBHOOK_ALLOW_PRIVATE=true TOKULY_NEWS_FEEDS=https://feeds.tokuly-e2e.example.com/news.xml
     # It takes part in the fediverse with servers on this machine: the tests' and the gallery's stand-in.
     export TOKULY_FEDERATION_ENABLED=true TOKULY_FEDERATION_ALLOW_LOOPBACK=true
     export TOKULY_RT_WS_LISTEN="127.0.0.1:$((port + 1))" TOKULY_RT_WT_LISTEN="0.0.0.0:$((port + 2))"
     export TOKULY_RT_PUBLIC_WT_URL="https://127.0.0.1:$((port + 2))/rt" TOKULY_RT_PUBLIC_WS_URL="ws://$DEV_HOST:$((port + 1))/rt/ws"
     [ -z "${TOKULY_MEDIAMTX_API_URL:-}" ] || pair_mediamtx "$name" "$port"
-    "$DETACHED" "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name" ;;
+    "$DETACHED" "$TOKULY_BIN" all >"$LOGS/api-$name.log" 2>&1 & record_pid "api-$name"
+    answers_as_checkout "$name" "$port" ;;
   api-here-stop)
     #   dev.sh api-here-stop <name>            stops it; what it made stays for the next start
     #   dev.sh api-here-stop <name> --drop     stops every server of the name and removes what they made

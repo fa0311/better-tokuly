@@ -13,7 +13,7 @@ test.describe("sample mini apps", () => {
   });
   test.afterAll(() => world?.remove());
 
-  test("find a date: days go to the chat, a friend answers, the card has both answers", async ({
+  test("find a date: days go to the chat, a friend answers, the card has both answers @stand-in", async ({
     page,
     browser,
     request,
@@ -88,7 +88,7 @@ test.describe("sample mini apps", () => {
     }
   });
 
-  test("five seconds: a result goes to the chat as a challenge that knows the time to beat", async ({
+  test("five seconds: a result goes to the chat as a challenge that knows the time to beat @stand-in", async ({
     page,
     request,
     me,

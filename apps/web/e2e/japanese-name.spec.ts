@@ -4,7 +4,8 @@ import {
   befriend,
   createAccount,
   mailedLink,
-  mailpitIsUp,
+  needsMailpit,
+  needsStandIn,
   PASSWORD,
   rpc,
   signInAs,
@@ -28,11 +29,13 @@ const WIRE = `http://${host}:${port}`;
 const NAME = "とくりー.ゆき.localhost";
 const TYPED = `http://${NAME}:${port}`;
 
-test.skip(host !== new URL(`http://${NAME}`).hostname, `needs a stack opened as ${NAME}`);
+test.beforeEach(() =>
+  needsStandIn(host === new URL(`http://${NAME}`).hostname, `TOKULY_DEV_HOST=${NAME}`),
+);
 
 const NOTES = "tokuly.notes.v1.NoteService";
 
-test("a page's card and its oEmbed answer are had by either spelling of the name", async ({
+test("a page's card and its oEmbed answer are had by either spelling of the name @stand-in", async ({
   request,
   me,
 }) => {
@@ -57,7 +60,7 @@ test("a page's card and its oEmbed answer are had by either spelling of the name
   expect((await request.get(`/oembed?url=${elsewhere}`)).status()).toBe(404);
 });
 
-test("a link typed with the name, or pasted in its wire form, is this server's in a chat", async ({
+test("a link typed with the name, or pasted in its wire form, is this server's in a chat @stand-in", async ({
   page,
   request,
   me,
@@ -86,13 +89,13 @@ test("a link typed with the name, or pasted in its wire form, is this server's i
   await expect(page).toHaveURL(`${WIRE}/u/${friend.handle}`);
 });
 
-test("someone follows an invitation, signs up and opens the mail's link", async ({
+test("someone follows an invitation, signs up and opens the mail's link @stand-in", async ({
   page,
   browser,
   request,
   me,
 }, testInfo) => {
-  test.skip(!(await mailpitIsUp(request)), "needs the development mail catcher (Mailpit)");
+  await needsMailpit(request);
   const friend = await createAccount(request, "Aoi");
   await befriend(request, me, friend);
   const { conversation } = await rpc<{ conversation: { id: string } }>(
@@ -149,7 +152,7 @@ test("someone follows an invitation, signs up and opens the mail's link", async 
   await expect(page.getByTestId("message-list")).toContainText("招待リンクで参加したよ");
 });
 
-test("a person reads the server's name as it is written, and an account elsewhere too", async ({
+test("a person reads the server's name as it is written, and an account elsewhere too @stand-in", async ({
   page,
   me,
 }) => {

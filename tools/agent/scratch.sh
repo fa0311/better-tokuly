@@ -47,6 +47,8 @@ case "${1:-}" in
     database=tokuly_dev
     if pid=$(cat "$home/run/api-$name.pid" 2>/dev/null) && kill -0 "$pid" 2>/dev/null; then
       database=$(sed -n 's/^database=//p' "$home/run/$name.server" 2>/dev/null)
+      # Where the tests' stand-in of the fediverse posts to (apps/web/e2e/fediverse.ts).
+      printf 'export TOKULY_E2E_API_URL=http://localhost:%s\n' "$(sed -n 's/^port=//p' "$home/run/$name.server" 2>/dev/null)"
     fi
     printf 'export TOKULY_E2E_DATABASE_URL="${TOKULY_DATABASE_URL%%/*}/%s"\n' "${database:-tokuly_dev}"
     cat <<'SH'

@@ -13,6 +13,7 @@ import {
   expect as baseExpect,
   createAccount,
   make,
+  needsStandIn,
   PASSWORD,
   rpc,
   signInAs,
@@ -22,31 +23,20 @@ import {
 // Following an account on another server: found by address, followed, and
 // its public post in the following timeline, marked as from elsewhere, without
 // the markup it was sent with, its picture and avatar from this server. The other server is a stand-in on this
-// machine (see `fediverse.ts`), so this runs only where the API federates
-// and may reach loopback.
+// machine (see `fediverse.ts`), so these are `@stand-in`: the API has to federate and to reach loopback.
 
 const expect = baseExpect.configure({ timeout: 20_000 });
 const FEDERATION = "tokuly.federation.v1.FederationService";
 const NOTES = "tokuly.notes.v1.NoteService";
 const API_URL = process.env.TOKULY_E2E_API_URL;
 
-test("an account elsewhere is found, followed, and its post reaches the following timeline", async ({
+test("an account elsewhere is found, followed, and its post reaches the following timeline @stand-in", async ({
   page,
   request,
   me,
   baseURL,
 }) => {
-  test.skip(!API_URL, "needs TOKULY_E2E_API_URL: an API on this machine that federates");
-  const settings = await rpc<{ settings: { unavailableReason?: string } }>(
-    request,
-    `${FEDERATION}/GetFederationSettings`,
-    {},
-    me,
-  );
-  test.skip(
-    settings.settings.unavailableReason === "FEDERATION_UNAVAILABLE_REASON_SERVER",
-    "the server does not federate",
-  );
+  await needsFederation(request, me);
   await rpc(request, `${FEDERATION}/UpdateFederationSettings`, { enabled: true }, me);
   const fediverse = await startFediverse(API_URL ?? "", new URL(baseURL ?? "").host);
   try {
@@ -149,22 +139,25 @@ test("an account elsewhere is found, followed, and its post reaches the followin
   }
 });
 
-/** Skips unless the API on this machine federates and may reach loopback. */
+/** Fails unless the API is on this machine and federates (`fediverse.ts`). */
 async function needsFederation(request: Parameters<typeof rpc>[0], me: Parameters<typeof rpc>[3]) {
-  test.skip(!API_URL, "needs TOKULY_E2E_API_URL: an API on this machine that federates");
-  const settings = await rpc<{ settings: { unavailableReason?: string } }>(
+  const { settings } = await rpc<{ settings: { unavailableReason?: string } }>(
     request,
     `${FEDERATION}/GetFederationSettings`,
     {},
     me,
   );
-  test.skip(
-    settings.settings.unavailableReason === "FEDERATION_UNAVAILABLE_REASON_SERVER",
-    "the server does not federate",
+  needsStandIn(
+    settings.unavailableReason !== "FEDERATION_UNAVAILABLE_REASON_SERVER",
+    "TOKULY_FEDERATION_ENABLED=true and TOKULY_FEDERATION_ALLOW_LOOPBACK=true",
+  );
+  needsStandIn(
+    Boolean(API_URL),
+    "its own address in TOKULY_E2E_API_URL (`scratch.sh env` sets it)",
   );
 }
 
-test("a poll of ours goes to other servers, whose votes count, and says when they show its results", async ({
+test("a poll of ours goes to other servers, whose votes count, and says when they show its results @stand-in", async ({
   page,
   request,
   me,
@@ -233,7 +226,7 @@ test("a poll of ours goes to other servers, whose votes count, and says when the
   }
 });
 
-test("a poll elsewhere is voted in from here, and says how old its counts are and what did not arrive", async ({
+test("a poll elsewhere is voted in from here, and says how old its counts are and what did not arrive @stand-in", async ({
   page,
   request,
   me,
@@ -344,7 +337,7 @@ test("a poll elsewhere is voted in from here, and says how old its counts are an
   }
 });
 
-test("a like from elsewhere counts on the note, and staff can suspend its server", async ({
+test("a like from elsewhere counts on the note, and staff can suspend its server @stand-in", async ({
   page,
   request,
   me,
@@ -396,7 +389,7 @@ test("a like from elsewhere counts on the note, and staff can suspend its server
     const admin = await adminAccount(request);
     await signInAs(page, admin);
     await page.goto("/admin/federation");
-    await page.getByRole("textbox", { name: "ホストで探す" }).fill(fediverse.host);
+    await page.getByRole("searchbox", { name: "ホストで探す" }).fill(fediverse.host);
     const row = page.getByTestId("instance").filter({ hasText: fediverse.host });
     await row.getByRole("button", { name: "変更" }).click();
     await page.getByRole("radio", { name: /停止/ }).check();
@@ -416,7 +409,7 @@ test("a like from elsewhere counts on the note, and staff can suspend its server
   }
 });
 
-test("an account elsewhere that moved leads to the new one, in place of following it", async ({
+test("an account elsewhere that moved leads to the new one, in place of following it @stand-in", async ({
   page,
   request,
   me,
@@ -466,12 +459,13 @@ test("an account elsewhere that moved leads to the new one, in place of followin
   }
 });
 
-test("an account its own server suspended says so, can be left, and is whole again after", async ({
+test("an account its own server suspended says so, can be left, and is whole again after @stand-in", async ({
   page,
   request,
   me,
   baseURL,
 }) => {
+  test.setTimeout(150_000);
   await needsFederation(request, me);
   await rpc(request, `${FEDERATION}/UpdateFederationSettings`, { enabled: true }, me);
   const fediverse = await startFediverse(API_URL ?? "", new URL(baseURL ?? "").host);
@@ -517,17 +511,21 @@ test("an account its own server suspended says so, can be left, and is whole aga
     // Playwright waits for `aria-disabled` to go; a person's press does not.
     await follow.click({ force: true });
     await expect(page.locator("[data-sonner-toast]").filter({ hasText: why })).toBeVisible();
-    await expect
-      .poll(() => fediverse.received.filter((received) => received.type === "Undo").length)
-      .toBe(1);
     await page.goto("/settings/federation");
     await expect(rows).toHaveCount(1);
+    // An `Undo` waits a minute from its `Follow`, so that the other server is done with that one
+    // (`AFTER_THE_FIRST` in the backend's delivery.rs).
+    await expect
+      .poll(() => fediverse.received.filter((received) => received.type === "Undo").length, {
+        timeout: 90_000,
+      })
+      .toBe(1);
   } finally {
     await fediverse.close();
   }
 });
 
-test("an account names another one of its owner's, moves to it, and comes back", async ({
+test("an account names another one of its owner's, moves to it, and comes back @stand-in", async ({
   page,
   request,
   me,
@@ -624,7 +622,7 @@ test("an account names another one of its owner's, moves to it, and comes back",
   }
 });
 
-test("a locked account is asked before anybody elsewhere follows it, and its answer reaches their server", async ({
+test("a locked account is asked before anybody elsewhere follows it, and its answer reaches their server @stand-in", async ({
   page,
   request,
   me,
