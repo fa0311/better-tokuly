@@ -1,6 +1,16 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { type SectionParent, SUB_PAGES, subPagesOf } from "@tokuly/core/navigation";
-import { befriend, createAccount, expect, failToLoadPage, PASSWORD, rpc, test } from "./support";
+import {
+  atRest,
+  befriend,
+  createAccount,
+  createButton,
+  expect,
+  failToLoadPage,
+  PASSWORD,
+  rpc,
+  test,
+} from "./support";
 
 /**
  * The frame every feature lives in: the tab bar and the rail, the section
@@ -401,6 +411,66 @@ test("a toast on a phone leaves the page header and its controls free", async ({
     expect(box?.y).toBeGreaterThan((header?.y ?? 0) + (header?.height ?? 0));
     expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
   }).toPass({ timeout: 5_000 });
+});
+
+test("a tap on a toast is for what lies under it", async ({ page, context, me: _me }) => {
+  test.skip(!isPhone(page), "wide screens have their toasts beside the header");
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // So short that the page scrolls.
+  await page.setViewportSize({ width: 390, height: 540 });
+  await page.goto("/friends");
+  await page.getByRole("tab", { name: "招待" }).click();
+  const copy = page.getByRole("button", { name: "リンクをコピー" });
+  const toasts = page.locator("[data-sonner-toast]:not([data-removed=true])");
+  const middle = async (part: Locator) => {
+    const { x, y, width, height } = (await part.boundingBox())!;
+    return { x: x + width / 2, y: y + height / 2 };
+  };
+  /** Copies, waits for the toast to stand still, and brings `under` below it. */
+  const toastOver = async (under: Locator) => {
+    await copy.click();
+    await atRest(toasts.first());
+    const [{ y: from }, { y }] = [await middle(under), await middle(toasts.first())];
+    await under.evaluate((element, by) => {
+      let scrolls = element.parentElement;
+      while (scrolls && scrolls.scrollTop === 0) scrolls = scrolls.parentElement;
+      scrolls?.scrollBy({ top: by, behavior: "instant" });
+    }, from - y);
+    expect(Math.abs((await middle(under)).y - y)).toBeLessThan(4);
+    return { x: (await middle(under)).x, y };
+  };
+
+  // The button under it is pressed: it copies again.
+  const at = await toastOver(copy);
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await page.touchscreen.tap(at.x, at.y);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("http");
+  await expect(toasts).toHaveCount(0, { timeout: 15_000 });
+
+  // A field under it is written in.
+  await copy.click();
+  await atRest(toasts.first());
+  const box = (await toasts.first().boundingBox())!;
+  await page.evaluate(({ x, y, width, height }) => {
+    const field = document.createElement("input");
+    field.dataset.testid = "under";
+    field.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
+    document.body.append(field);
+  }, box);
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByTestId("under")).toBeFocused();
+  await page.getByTestId("under").evaluate((field) => field.remove());
+
+  // Behind a sheet is only what closes it: a tap on a toast there leaves the sheet open.
+  await copy.click();
+  await createButton(page).click();
+  const sheet = page.getByRole("dialog").or(page.getByRole("menu")).first();
+  await atRest(sheet);
+  await atRest(toasts.first());
+  const over = await middle(toasts.first());
+  await page.touchscreen.tap(over.x, over.y);
+  await page.waitForTimeout(400);
+  await expect(sheet).toBeVisible();
 });
 
 test("the settings are eight groups, and a group leads to its pages", async ({ page, me: _me }) => {

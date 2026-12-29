@@ -1679,6 +1679,44 @@ test("the call buttons keep their place, and say why, while nobody knows whether
   }
 });
 
+test("a talk's menu has a friend's entries from the start, dimmed until the friends are read", async ({
+  page,
+  request,
+  me,
+}) => {
+  const { conversationId } = await withFriend(request, me);
+  const friends = "**/tokuly.social.v1.FriendService/ListFriends";
+  await page.route(friends, (route) => route.abort());
+  await signInAs(page, me);
+  await page.goto(`/chat/${conversationId}`);
+  const entries = async () => {
+    await page.getByRole("button", { name: "トークのメニュー" }).click();
+    await expect(page.getByRole("menuitem").first()).toBeVisible();
+    return page
+      .getByRole("menuitem")
+      .or(page.getByRole("menuitemcheckbox"))
+      .evaluateAll((all) =>
+        all.map((entry) => ({
+          name: entry.textContent,
+          why: entry.getAttribute("aria-description") ?? "",
+        })),
+      );
+  };
+  const before = await entries();
+  const waiting = before.filter(({ why }) =>
+    why.startsWith("ともだちかどうかまだ確認できてないよ"),
+  );
+  expect(waiting.length).toBeGreaterThan(3);
+  await page.keyboard.press("Escape");
+
+  await page.unroute(friends);
+  await page.goto(`/chat/${conversationId}`);
+  await expect(page.getByTestId("action-wayThere")).toBeVisible();
+  const after = await entries();
+  expect(after.map(({ name }) => name)).toEqual(before.map(({ name }) => name));
+  expect(after.filter(({ why }) => why.startsWith("ともだちかどうか"))).toEqual([]);
+});
+
 test("calling again keeps its place, and says why, while nobody knows whether there are calls", async ({
   page,
   request,
@@ -2036,6 +2074,29 @@ const cameraRequests = (page: Page) =>
       (window as unknown as { __cameraRequests: { facingMode?: unknown; deviceId?: unknown }[] })
         .__cameraRequests,
   );
+
+test("the question before a call's camera says what works without it", async ({
+  page,
+  request,
+  me,
+}) => {
+  await page.addInitScript(() => {
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = (asked) =>
+      (asked.name as string) === "camera"
+        ? Promise.resolve(Object.assign(new EventTarget(), { state: "prompt" }) as PermissionStatus)
+        : query(asked);
+  });
+  const { conversationId } = await withFriend(request, me);
+  await openConversation(page, conversationId);
+  await page.getByRole("button", { name: "トークのメニュー" }).click();
+  await page.getByRole("menuitem", { name: "ビデオ通話" }).click();
+  const question = page.getByRole("dialog").filter({ hasText: "カメラをつかってもいい？" });
+  await expect(question).toContainText("カメラなしでも、声で話せるよ。", { timeout: 40_000 });
+  await expect(question).not.toContainText("ライブラリ");
+  await question.getByRole("button", { name: "あとで" }).click();
+  await expect(page.getByTestId("call-screen")).toBeVisible();
+});
 
 test("a video call starts on the front camera, mirrored, and the camera can be switched", async ({
   page,

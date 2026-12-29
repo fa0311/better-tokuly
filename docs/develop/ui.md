@@ -707,6 +707,11 @@ an icon, a description or a third choice.
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
   One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
+- **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own button: a tap
+  anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still
+  its own. So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each
+  app: `useGivesTapsOn` of the web's `Toaster`, and the area the app's toasts are laid out in
+  (`apps/mobile/modules/tokuly-toast-area`; Android).
   In the app they hang under what stands at the top of the window in front, and lie on none of it: the screen's
   header (its room is kept free where a screen draws its own, or lays its controls over a picture), then the tabs,
   the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing
@@ -714,7 +719,8 @@ an icon, a description or a third choice.
   screen of a navigator is in a `ScreenTop` (`components/screen-top.tsx`), and `Tabs`, `SectionRail`, `SearchField`
   and `ChoiceChips` say where they stand. Other controls that stand there are put in `StandsOnTop` of `components/stands-on-top.tsx` (the map's;
   `beside` for a column of them down the right side, which the toasts keep to the left of). What scrolls can be
-  scrolled out from under a toast. Several lie behind each other and spread when tapped, in both apps.
+  scrolled out from under a toast. Several lie
+  behind each other: in the app they spread when pulled down, on the web when a mouse rests on them.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
@@ -769,7 +775,7 @@ an icon, a description or a third choice.
   taken back (`apps/mobile/README.md`, "What waits for the network").
 - Android draws a sheet and a full-screen modal in windows over the app's own: the toasts are drawn in the window
   in front (`WindowToaster` in the app's `components/toast.tsx`), by the same rule, so a screen need not know. The swipe and the button of
-  a toast work there too: a touch that begins on it is the toast's, not the sheet's (`ToastArea`). A form in a sheet
+  a toast work there too: a swipe that begins on it is the toast's, not the sheet's (`ToastArea`). A form in a sheet
   still puts what it can answer above its button.
 
 Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`). The app

@@ -1,3 +1,128 @@
+diff --git a/lib/module/gestures.js b/lib/module/gestures.js
+index 4695fcd035a6c31efa48386f9ebdd347a84fbc34..24f63cc8ea4879cafd30cc0da56a9acf53f7600e 100644
+--- a/lib/module/gestures.js
++++ b/lib/module/gestures.js
+@@ -9,6 +9,9 @@ import { easeInOutCircFn } from "./easings.js";
+ import { webDeps } from "./reanimated-deps.js";
+ import { elasticResistance, getSwipeAxis, getSwipeOffset, shouldDismissSwipe } from "./swipe-utils.js";
+ import { jsx as _jsx } from "react/jsx-runtime";
++
++// How far against its way out a toast is pulled to spread the stack, or close it.
++const PULL_DISTANCE = 24;
+ export const ToastSwipeHandler = ({
+   children,
+   onRemove,
+@@ -19,7 +22,8 @@ export const ToastSwipeHandler = ({
+   unstyled,
+   important,
+   position: positionProps,
+-  onPress
++  onPress,
++  onPull
+ }) => {
+   const {
+     width: windowWidth,
+@@ -169,6 +173,9 @@ export const ToastSwipeHandler = ({
+ 
+       // If dragged in wrong direction, always spring back
+       if (isWrongDirection) {
++        if (onPull && translate.value > elasticResistance(PULL_DISTANCE)) {
++          runOnJS(onPull)();
++        }
+         translate.value = withTiming(0, {
+           easing: Easing.elastic(0.8),
+           duration: 400
+@@ -193,7 +200,8 @@ export const ToastSwipeHandler = ({
+     }
+     runOnJS(onFinalize)();
+   });
+-  const tap = Gesture.Tap().onEnd(event => {
++  // Recognised, a tap would keep its end from the views: only where there is something to press.
++  const tap = Gesture.Tap().enabled(Boolean(onPress)).onEnd(event => {
+     'worklet';
+ 
+     if (onPress) {
+diff --git a/lib/module/positioner.js b/lib/module/positioner.js
+index 7fc1dff053752f79af734725718d126e0666012e..d7e5b9b3fa261a1edfcaba8cac84285e2149dd64 100644
+--- a/lib/module/positioner.js
++++ b/lib/module/positioner.js
+@@ -1,11 +1,11 @@
+ "use strict";
+ 
+ import React, { useContext } from 'react';
+-import { Platform, Pressable, View } from 'react-native';
++import { Platform, View } from 'react-native';
+ import { SafeAreaInsetsContext, initialWindowMetrics } from 'react-native-safe-area-context';
+-import { useDynamicToastContext, useToastContext } from "./context.js";
+-import { calculateOutsidePressableArea, getContainerStyle, getInsetValues } from "./positioner-utils.js";
+-import { jsx as _jsx, Fragment as _Fragment, jsxs as _jsxs } from "react/jsx-runtime";
++import { useToastContext } from "./context.js";
++import { getContainerStyle, getInsetValues } from "./positioner-utils.js";
++import { jsx as _jsx } from "react/jsx-runtime";
+ const fallbackInsets = initialWindowMetrics?.insets ?? {
+   top: 0,
+   bottom: 0,
+@@ -22,15 +22,8 @@ export const Positioner = ({
+   ...props
+ }) => {
+   const {
+-    offset,
+-    gap,
+-    visibleToasts
++    offset
+   } = useToastContext();
+-  const {
+-    isExpanded,
+-    collapse,
+-    toastHeights
+-  } = useDynamicToastContext();
+   const {
+     top,
+     bottom
+@@ -45,37 +38,13 @@ export const Positioner = ({
+       bottom
+     }
+   }), [resolvedPosition, offset, top, bottom]);
+-  const handleOutsidePress = React.useCallback(() => {
+-    if (isExpanded) {
+-      collapse();
+-    }
+-  }, [isExpanded, collapse]);
+-
+-  // Don't show expand/collapse for center position
+-  const shouldAllowCollapse = resolvedPosition !== 'center' && isExpanded;
+-
+-  // Only rendered while expanded, so gate (rather than memoize) the
+-  // computation: toast height writes in the common collapsed state would
+-  // otherwise recompute it on every write for a value never used.
+-  const outsidePressableStyle = shouldAllowCollapse ? calculateOutsidePressableArea({
+-    position: resolvedPosition,
+-    toastHeights,
+-    gap,
+-    visibleToasts: visibleToasts || 3,
+-    insetValues
+-  }) : null;
+   const hasChildren = React.Children.count(children) > 0;
+-  return /*#__PURE__*/_jsxs(_Fragment, {
+-    children: [shouldAllowCollapse && /*#__PURE__*/_jsx(Pressable, {
+-      style: [outsidePressableStyle, androidElevationStyle],
+-      onPress: handleOutsidePress
+-    }), /*#__PURE__*/_jsx(View, {
+-      style: [containerStyle, androidElevationStyle, insetValues, style, {
+-        pointerEvents: Platform.OS === 'android' && !hasChildren ? 'none' : 'box-none'
+-      }],
+-      ...props,
+-      children: children
+-    })]
++  return /*#__PURE__*/_jsx(View, {
++    style: [containerStyle, androidElevationStyle, insetValues, style, {
++      pointerEvents: Platform.OS === 'android' && !hasChildren ? 'none' : 'box-none'
++    }],
++    ...props,
++    children: children
+   });
+ };
+ 
 diff --git a/lib/module/toast-button.js b/lib/module/toast-button.js
 index 96acc9ca862176bb6b811fa0d9722d8eed5d5444..73bd0d740cecbf92f5fc61c96b9f9ae79622e5ca 100644
 --- a/lib/module/toast-button.js
@@ -12,6 +137,243 @@ index 96acc9ca862176bb6b811fa0d9722d8eed5d5444..73bd0d740cecbf92f5fc61c96b9f9ae7
  import { jsx as _jsx } from "react/jsx-runtime";
  // A labeled action/cancel button rendered from a ToastAction.
  export const ToastButton = ({
+diff --git a/lib/module/toast-store.js b/lib/module/toast-store.js
+index 182712df010173c4dda0cf90a4a23c8007b49fef..4ff07494757991f10c1ab1ac37b325e2b41ae7f9 100644
+--- a/lib/module/toast-store.js
++++ b/lib/module/toast-store.js
+@@ -618,8 +618,17 @@ class ToastStore {
+         [channel]: true
+       }
+     };
+-    // Pause this channel's timers when expanded
+-    this.pauseAllTimers(channel);
++    // Spread, they are there to be read: each has its whole time again
++    for (const toast of this.state.toastsById.values()) {
++      if (channelOf(toast) !== channel || toast.promiseOptions) continue;
++      this.startAutoClose(
++        toast.id,
++        toast.duration ??
++          this.configFor(channel).duration ??
++          toastDefaultValues.duration,
++        channel
++      );
++    }
+     this.notify();
+   };
+   collapse = (channel = DEFAULT_CHANNEL) => {
+diff --git a/lib/module/use-toast-swipe.js b/lib/module/use-toast-swipe.js
+index f28393e162ff42c1674682daa96c42315f769572..386f69e018fbdcf4b94ff181b59d34f3638a49fa 100644
+--- a/lib/module/use-toast-swipe.js
++++ b/lib/module/use-toast-swipe.js
+@@ -45,10 +45,8 @@ export const useToastSwipeProps = ({
+   }, [id]);
+   const onSwipeFinalize = React.useCallback(() => {
+     isDragging.current = false;
+-    if (!isExpanded) {
+-      toastStore.resumeTimer(id);
+-    }
+-  }, [id, isExpanded]);
++    toastStore.resumeTimer(id);
++  }, [id]);
+   const onSwipePress = React.useCallback(({
+     x
+   }) => {
+@@ -64,22 +62,33 @@ export const useToastSwipeProps = ({
+         if (isExpanded && closeButton && dismissible) {
+           onDismiss?.(id);
+         }
+-      } else {
+-        toggleExpand();
+       }
+     }
+     onPress?.();
+-  }, [position, positionCtx, enableStacking, numberOfToasts, toggleExpand, onPress, isExpanded, closeButton, dismissible, onDismiss, id, screenWidth]);
++  }, [position, positionCtx, enableStacking, numberOfToasts, onPress, isExpanded, closeButton, dismissible, onDismiss, id, screenWidth]);
++
++  // A tap is for what lies under the toast: the stack spreads when it is pulled.
++  const onSwipePull = React.useCallback(() => {
++    if (
++      enableStacking &&
++      numberOfToasts > 1 &&
++      (position || positionCtx) !== 'center'
++    ) {
++      toggleExpand();
++    }
++  }, [enableStacking, numberOfToasts, position, positionCtx, toggleExpand]);
++
+   return React.useMemo(() => ({
+     onRemove,
+     onBegin: onSwipeBegin,
+     onFinalize: onSwipeFinalize,
+-    onPress: onSwipePress,
++    onPress: onPress || closeButton ? onSwipePress : undefined,
++    onPull: onSwipePull,
+     enabled: !promiseOptions && dismissible,
+     style: [toastContainerStyleCtx, mergedContainerStyle],
+     unstyled,
+     important,
+     position
+-  }), [onRemove, onSwipeBegin, onSwipeFinalize, onSwipePress, promiseOptions, dismissible, toastContainerStyleCtx, mergedContainerStyle, unstyled, important, position]);
++  }), [onRemove, onSwipeBegin, onSwipeFinalize, onSwipePress, onPress, closeButton, onSwipePull, promiseOptions, dismissible, toastContainerStyleCtx, mergedContainerStyle, unstyled, important, position]);
+ };
+ //# sourceMappingURL=use-toast-swipe.js.map
+\ No newline at end of file
+diff --git a/src/gestures.tsx b/src/gestures.tsx
+index 17f828c4b4daf78e1930182d590eb68e72d64ae5..cb11446aace23d92ebf0697b4f636fca3ef59b47 100644
+--- a/src/gestures.tsx
++++ b/src/gestures.tsx
+@@ -23,6 +23,9 @@ import {
+ import type { ToastPosition, ToastProps } from './types';
+ 
+ 
++// How far against its way out a toast is pulled to spread the stack, or close it.
++const PULL_DISTANCE = 24;
++
+ type ToastSwipeHandlerProps = Pick<
+   ToastProps,
+   'important'
+@@ -34,7 +37,8 @@ type ToastSwipeHandlerProps = Pick<
+   enabled?: boolean;
+   unstyled?: boolean;
+   position?: ToastPosition;
+-  onPress: (args: { x: number; y: number }) => void;
++  onPress?: (args: { x: number; y: number }) => void;
++  onPull?: () => void;
+ };
+ 
+ export const ToastSwipeHandler: React.FC<
+@@ -50,6 +54,7 @@ export const ToastSwipeHandler: React.FC<
+   important,
+   position: positionProps,
+   onPress,
++  onPull,
+ }) => {
+   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+   const translate = useSharedValue(0);
+@@ -224,6 +229,9 @@ export const ToastSwipeHandler: React.FC<
+ 
+         // If dragged in wrong direction, always spring back
+         if (isWrongDirection) {
++          if (onPull && translate.value > elasticResistance(PULL_DISTANCE)) {
++            runOnJS(onPull)();
++          }
+           translate.value = withTiming(0, {
+             easing: Easing.elastic(0.8),
+             duration: 400,
+@@ -254,7 +262,8 @@ export const ToastSwipeHandler: React.FC<
+       runOnJS(onFinalize)();
+     });
+ 
+-  const tap = Gesture.Tap().onEnd((event) => {
++  // Recognised, a tap would keep its end from the views: only where there is something to press.
++  const tap = Gesture.Tap().enabled(Boolean(onPress)).onEnd((event) => {
+     'worklet';
+     if (onPress) {
+       runOnJS(onPress)({ x: event.x, y: event.y });
+diff --git a/src/positioner.tsx b/src/positioner.tsx
+index 323685d273904366097ed7d5bbbc4ec7639314fc..fd70206f170ce88b7c70e6fb0e5c8b6b77adf868 100644
+--- a/src/positioner.tsx
++++ b/src/positioner.tsx
+@@ -1,15 +1,11 @@
+ import React, { useContext } from 'react';
+-import { Platform, Pressable, View } from 'react-native';
++import { Platform, View } from 'react-native';
+ import {
+   SafeAreaInsetsContext,
+   initialWindowMetrics,
+ } from 'react-native-safe-area-context';
+-import { useDynamicToastContext, useToastContext } from './context';
+-import {
+-  calculateOutsidePressableArea,
+-  getContainerStyle,
+-  getInsetValues,
+-} from './positioner-utils';
++import { useToastContext } from './context';
++import { getContainerStyle, getInsetValues } from './positioner-utils';
+ import type { ToasterProps } from './types';
+ 
+ const fallbackInsets = initialWindowMetrics?.insets ?? {
+@@ -26,8 +22,7 @@ const useInsets = () => {
+ export const Positioner: React.FC<
+   React.PropsWithChildren<Pick<ToasterProps, 'position' | 'style'>>
+ > = ({ children, position, style, ...props }) => {
+-  const { offset, gap, visibleToasts } = useToastContext();
+-  const { isExpanded, collapse, toastHeights } = useDynamicToastContext();
++  const { offset } = useToastContext();
+   const { top, bottom } = useInsets();
+ 
+   const resolvedPosition = position || 'bottom-center';
+@@ -46,55 +41,24 @@ export const Positioner: React.FC<
+     [resolvedPosition, offset, top, bottom]
+   );
+ 
+-  const handleOutsidePress = React.useCallback(() => {
+-    if (isExpanded) {
+-      collapse();
+-    }
+-  }, [isExpanded, collapse]);
+-
+-  // Don't show expand/collapse for center position
+-  const shouldAllowCollapse = resolvedPosition !== 'center' && isExpanded;
+-
+-  // Only rendered while expanded, so gate (rather than memoize) the
+-  // computation: toast height writes in the common collapsed state would
+-  // otherwise recompute it on every write for a value never used.
+-  const outsidePressableStyle = shouldAllowCollapse
+-    ? calculateOutsidePressableArea({
+-        position: resolvedPosition,
+-        toastHeights,
+-        gap,
+-        visibleToasts: visibleToasts || 3,
+-        insetValues,
+-      })
+-    : null;
+-
+   const hasChildren = React.Children.count(children) > 0;
+ 
+   return (
+-    <>
+-      {/* Outside pressable area - positioned outside the toast stack */}
+-      {shouldAllowCollapse && (
+-        <Pressable
+-          style={[outsidePressableStyle, androidElevationStyle]}
+-          onPress={handleOutsidePress}
+-        />
+-      )}
+-      <View
+-        style={[
+-          containerStyle,
+-          androidElevationStyle,
+-          insetValues,
+-          style,
+-          {
+-            pointerEvents:
+-              Platform.OS === 'android' && !hasChildren ? 'none' : 'box-none',
+-          },
+-        ]}
+-        {...props}
+-      >
+-        {children}
+-      </View>
+-    </>
++    <View
++      style={[
++        containerStyle,
++        androidElevationStyle,
++        insetValues,
++        style,
++        {
++          pointerEvents:
++            Platform.OS === 'android' && !hasChildren ? 'none' : 'box-none',
++        },
++      ]}
++      {...props}
++    >
++      {children}
++    </View>
+   );
+ };
+ 
 diff --git a/src/toast-button.tsx b/src/toast-button.tsx
 index 4f10c1799b6b5db973e658c81f062305f30fbb5c..089e18e7efb65d4f9082c1a4a9d2b99bd51fd6b0 100644
 --- a/src/toast-button.tsx
@@ -24,3 +386,97 @@ index 4f10c1799b6b5db973e658c81f062305f30fbb5c..089e18e7efb65d4f9082c1a4a9d2b99b
  import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
  import type { ToastAction } from './types';
  
+diff --git a/src/toast-store.ts b/src/toast-store.ts
+index 30587300942d94e7ea9d17e321b0851e14fda17a..ff2b8ac96955e02a063dfd46f7eee6fb2630fbcd 100644
+--- a/src/toast-store.ts
++++ b/src/toast-store.ts
+@@ -788,8 +788,17 @@ class ToastStore {
+       ...this.state,
+       isExpanded: { ...this.state.isExpanded, [channel]: true },
+     };
+-    // Pause this channel's timers when expanded
+-    this.pauseAllTimers(channel);
++    // Spread, they are there to be read: each has its whole time again
++    for (const toast of this.state.toastsById.values()) {
++      if (channelOf(toast) !== channel || toast.promiseOptions) continue;
++      this.startAutoClose(
++        toast.id,
++        toast.duration ??
++          this.configFor(channel).duration ??
++          toastDefaultValues.duration,
++        channel
++      );
++    }
+     this.notify();
+   };
+ 
+diff --git a/src/use-toast-swipe.ts b/src/use-toast-swipe.ts
+index dba5eb495e34c35e0ff653a743fdb25e53f5b023..684cf29a1ed67fda1169749068ce747ef99d30cb 100644
+--- a/src/use-toast-swipe.ts
++++ b/src/use-toast-swipe.ts
+@@ -56,10 +56,8 @@ export const useToastSwipeProps = ({
+ 
+   const onSwipeFinalize = React.useCallback(() => {
+     isDragging.current = false;
+-    if (!isExpanded) {
+-      toastStore.resumeTimer(id);
+-    }
+-  }, [id, isExpanded]);
++    toastStore.resumeTimer(id);
++  }, [id]);
+ 
+   const onSwipePress = React.useCallback(
+     ({ x }: { x: number; y: number }) => {
+@@ -81,8 +79,6 @@ export const useToastSwipeProps = ({
+           if (isExpanded && closeButton && dismissible) {
+             onDismiss?.(id);
+           }
+-        } else {
+-          toggleExpand();
+         }
+       }
+       onPress?.();
+@@ -92,7 +88,6 @@ export const useToastSwipeProps = ({
+       positionCtx,
+       enableStacking,
+       numberOfToasts,
+-      toggleExpand,
+       onPress,
+       isExpanded,
+       closeButton,
+@@ -103,12 +98,24 @@ export const useToastSwipeProps = ({
+     ]
+   );
+ 
++  // A tap is for what lies under the toast: the stack spreads when it is pulled.
++  const onSwipePull = React.useCallback(() => {
++    if (
++      enableStacking &&
++      numberOfToasts > 1 &&
++      (position || positionCtx) !== 'center'
++    ) {
++      toggleExpand();
++    }
++  }, [enableStacking, numberOfToasts, position, positionCtx, toggleExpand]);
++
+   return React.useMemo(
+     () => ({
+       onRemove,
+       onBegin: onSwipeBegin,
+       onFinalize: onSwipeFinalize,
+-      onPress: onSwipePress,
++      onPress: onPress || closeButton ? onSwipePress : undefined,
++      onPull: onSwipePull,
+       enabled: !promiseOptions && dismissible,
+       style: [toastContainerStyleCtx, mergedContainerStyle],
+       unstyled,
+@@ -120,6 +127,9 @@ export const useToastSwipeProps = ({
+       onSwipeBegin,
+       onSwipeFinalize,
+       onSwipePress,
++      onPress,
++      closeButton,
++      onSwipePull,
+       promiseOptions,
+       dismissible,
+       toastContainerStyleCtx,

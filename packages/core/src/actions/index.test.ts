@@ -340,6 +340,19 @@ describe("offers", () => {
     expect(all("friend", "aside").slots.map((slot) => slot.id)).toEqual(["message"]);
   });
 
+  it("keeps the place of what only friends have, dimmed, until the friends are read", () => {
+    for (const client of CLIENTS) {
+      const slots = (relationship: Said["friend"]["relationship"]) =>
+        all("friend", "chatHeader", client, { subject: friend, said: { ...said, relationship } })
+          .slots;
+      const unread = slots("unknown");
+      expect(unread.map(({ id }) => id)).toEqual(slots(Relationship.FRIENDS).map(({ id }) => id));
+      const everyones = slots(Relationship.NONE).map(({ id }) => id);
+      for (const { id, dimmed } of unread)
+        expect(dimmed?.key).toBe(everyones.includes(id) ? undefined : "friends:unread");
+    }
+  });
+
   it("keeps a call's place, dimmed, while the server has not said whether it has any", () => {
     const why = "chat:call.toast.unknown";
     expect(friendSlot("call", { reach: { messages: true, calls: "unknown" } })?.dimmed?.key).toBe(

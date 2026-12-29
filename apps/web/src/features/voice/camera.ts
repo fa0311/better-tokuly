@@ -1,3 +1,4 @@
+import { cameraQuestion } from "@tokuly/core/voice";
 import { VOICE_ANSWERS } from "@tokuly/core/voice/answers";
 import type {
   LocalVideoTrack,
@@ -85,7 +86,7 @@ async function note(room: Room, assumedFront: boolean): Promise<void> {
 
 /** Turns the camera on, after our question, or off. */
 export async function setCamera(room: Room, on: boolean): Promise<void> {
-  if (on && !(await askPermission("camera", { reason: i18n.t("voice:cameraWhy") }))) return;
+  if (on && !(await askPermission("camera", cameraQuestion(i18n.t)))) return;
   try {
     await room.localParticipant.setCameraEnabled(on);
     if (on) await note(room, useCamera.getState().front);

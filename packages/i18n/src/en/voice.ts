@@ -54,6 +54,7 @@ export default {
   noMicrophone: "The microphone isn't available. Check your browser's permission",
   noCamera: "The camera isn't available. Check your browser's permission",
   cameraWhy: "To show you to the others in a video call.",
+  withoutCamera: "You can still talk with your voice.",
   deviceFailed: "Couldn't switch",
   devices: {
     title: "Mic and speaker",
