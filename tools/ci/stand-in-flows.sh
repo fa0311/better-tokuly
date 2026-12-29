@@ -54,6 +54,9 @@ run maestro "$flows"/{news,map-echo,miniapps,miniapp-pay}.yaml --env OUTSIDE="$d
 # These have it between the app and the server.
 port=${server##*:}
 adb reverse "tcp:$port" tcp:58096
-run maestro-checked "$flows"/{checked,unsent}.yaml --env CHECKED=http://localhost:58096 || status=1
+# One call each: given several files, Maestro does not find the pictures and videos a flow adds.
+for flow in checked unsent; do
+  run "maestro-$flow" "$flows/$flow.yaml" --env CHECKED=http://localhost:58096 || status=1
+done
 adb reverse "tcp:$port" "tcp:$port"
 exit "$status"
