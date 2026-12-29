@@ -1,10 +1,14 @@
 import { render, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
-import { HeldBack, HeldScope, useHeld } from "../held";
+import { FillsDown, HeldBack, HeldScope, useHeld } from "../held";
 
 function Part({ isLoading }: { isLoading: boolean }) {
   useHeld({ isLoading });
   return <Text>{isLoading ? "late" : "there"}</Text>;
+}
+function Named({ name, isLoading }: { name: string; isLoading: boolean }) {
+  useHeld({ isLoading });
+  return <Text>{name}</Text>;
 }
 const page = (...loading: boolean[]) => (
   <HeldScope>
@@ -34,4 +38,21 @@ it("shows what is above at once, and what is under once every size is known", as
   await screen.rerender(page(false, false));
   expect(screen.getByText("under")).toBeVisible();
   expect(screen.queryByText("placeholder")).toBeNull();
+});
+
+it("fills from the top down: a part waits for every one over it and for none under it", async () => {
+  const column = (...parts: [string, boolean][]) => (
+    <FillsDown>
+      {parts.map(([name, isLoading]) => (
+        <Named key={name} name={name} isLoading={isLoading} />
+      ))}
+    </FillsDown>
+  );
+  const seen = (name: string) => screen.getByText(name, { includeHiddenElements: true });
+  await render(column(["first", false], ["second", true], ["third", false]));
+  expect(seen("first")).toBeVisible();
+  expect(seen("second")).toBeVisible();
+  expect(seen("third")).not.toBeVisible();
+  await screen.rerender(column(["first", false], ["second", false], ["third", true]));
+  expect(seen("third")).toBeVisible();
 });

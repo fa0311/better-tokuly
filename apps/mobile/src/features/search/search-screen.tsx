@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { confirm } from "#/components/confirm";
+import { FillsDown, useHeld } from "#/components/held";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
 import { Row } from "#/components/row";
@@ -218,6 +219,12 @@ function SuggestionLine({
   );
 }
 
+/** A list as long as its answer turns out to be: what is under it waits for `query`. */
+function Awaited({ query, children }: { query: { isLoading: boolean }; children: ReactNode }) {
+  useHeld(query);
+  return children;
+}
+
 /** Before typing: the person's own recent searches (with what they can do with them), trends, then `Explore`. */
 function Idle({ onSearch }: { onSearch(query: string): void }) {
   const { t } = useTranslation("search");
@@ -245,57 +252,73 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
   };
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="pb-12">
-      <ListHeading
-        title={paused ? `${t("recent.title")} · ${t("recent.paused")}` : t("recent.title")}
-      >
-        <View className="flex-row gap-3">
-          {/* Until the history is known, so is not whether it is paused. */}
-          {recent.data && (
-            <Pressable
-              testID="search-history-pause"
-              accessibilityRole="button"
-              hitSlop={6}
-              onPress={() => history.setPaused(!paused)}
-            >
-              <Text className="text-xs font-black text-brand-strong">
-                {paused ? t("recent.resume") : t("recent.pause")}
-              </Text>
-            </Pressable>
+      <FillsDown>
+        <Awaited query={recent}>
+          <ListHeading
+            title={paused ? `${t("recent.title")} · ${t("recent.paused")}` : t("recent.title")}
+          >
+            <View className="flex-row gap-3">
+              {/* Until the history is known, so is not whether it is paused. */}
+              {recent.data && (
+                <Pressable
+                  testID="search-history-pause"
+                  accessibilityRole="button"
+                  hitSlop={6}
+                  onPress={() => history.setPaused(!paused)}
+                >
+                  <Text className="text-xs font-black text-brand-strong">
+                    {paused ? t("recent.resume") : t("recent.pause")}
+                  </Text>
+                </Pressable>
+              )}
+              {searches.length > 0 && (
+                <Pressable
+                  testID="search-history-clear"
+                  accessibilityRole="button"
+                  hitSlop={6}
+                  onPress={confirmClear}
+                >
+                  <Text className="text-xs font-black text-danger">{t("recent.clear")}</Text>
+                </Pressable>
+              )}
+            </View>
+          </ListHeading>
+          {notRead(recent) ? (
+            <NotRead query={recent} loading={<Spinner />} />
+          ) : recents.length ? (
+            recents.map((item) => (
+              <SuggestionLine
+                key={item.id}
+                item={item}
+                onSearch={onSearch}
+                onForget={history.forget}
+              />
+            ))
+          ) : (
+            <Text className="px-4 py-3 text-sm text-ink-soft">
+              {paused ? t("recent.emptyPaused") : t("recent.empty")}
+            </Text>
           )}
-          {searches.length > 0 && (
-            <Pressable
-              testID="search-history-clear"
-              accessibilityRole="button"
-              hitSlop={6}
-              onPress={confirmClear}
-            >
-              <Text className="text-xs font-black text-danger">{t("recent.clear")}</Text>
-            </Pressable>
+        </Awaited>
+        <Awaited query={trending}>
+          <ListHeading title={t("trending.title")} />
+          {notRead(trending) ? (
+            <NotRead query={trending} loading={<Spinner />} />
+          ) : trends.length ? (
+            trends.map((item) => (
+              <SuggestionLine
+                key={item.id}
+                item={item}
+                onSearch={onSearch}
+                onForget={history.forget}
+              />
+            ))
+          ) : (
+            <Text className="px-4 py-3 text-sm text-ink-soft">{t("trending.empty")}</Text>
           )}
-        </View>
-      </ListHeading>
-      {notRead(recent) ? (
-        <NotRead query={recent} loading={<Spinner />} />
-      ) : recents.length ? (
-        recents.map((item) => (
-          <SuggestionLine key={item.id} item={item} onSearch={onSearch} onForget={history.forget} />
-        ))
-      ) : (
-        <Text className="px-4 py-3 text-sm text-ink-soft">
-          {paused ? t("recent.emptyPaused") : t("recent.empty")}
-        </Text>
-      )}
-      <ListHeading title={t("trending.title")} />
-      {notRead(trending) ? (
-        <NotRead query={trending} loading={<Spinner />} />
-      ) : trends.length ? (
-        trends.map((item) => (
-          <SuggestionLine key={item.id} item={item} onSearch={onSearch} onForget={history.forget} />
-        ))
-      ) : (
-        <Text className="px-4 py-3 text-sm text-ink-soft">{t("trending.empty")}</Text>
-      )}
-      <Explore />
+        </Awaited>
+        <Explore />
+      </FillsDown>
     </ScrollView>
   );
 }

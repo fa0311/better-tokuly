@@ -332,7 +332,10 @@ export const WEB_SCREENS: Record<string, Entry> = {
     "_app/friends.tsx": member(),
     "_app/friends_.follow-requests.tsx": owner(),
     "_app/activity.tsx": member({ search: () => "tab=friends" }),
-    "_app/search.tsx": member({ search: () => "q=%E3%81%95%E3%81%8F%E3%82%89" }),
+    "_app/search.tsx": member({
+      variants: ["", "explore"],
+      search: (_w, v) => (v ? "" : "q=%E3%81%95%E3%81%8F%E3%82%89"),
+    }),
     "_app/bookmarks.index.tsx": owner(),
     "_app/collections.index.tsx": member({ search: (w) => `user=${w.me.handle}` }),
     "_app/collections.$collectionId.tsx": member({

@@ -1,4 +1,5 @@
 import {
+  Children,
   createContext,
   type ReactNode,
   useCallback,
@@ -61,5 +62,23 @@ export function HeldBack({
       </View>
       {held && placeholder && <View style={StyleSheet.absoluteFill}>{placeholder}</View>}
     </>
+  );
+}
+
+/**
+ * Parts under each other of which any may be `useHeld`: each is out of sight until every one over it
+ * is there, as in a `fills-down` column of the web. `className` spaces them.
+ */
+export function FillsDown({ className, children }: { className?: string; children: ReactNode }) {
+  const [first, ...under] = Children.toArray(children);
+  return (
+    <HeldScope>
+      {first}
+      {under.length > 0 && (
+        <HeldBack className={className}>
+          <FillsDown className={className}>{under}</FillsDown>
+        </HeldBack>
+      )}
+    </HeldScope>
   );
 }
