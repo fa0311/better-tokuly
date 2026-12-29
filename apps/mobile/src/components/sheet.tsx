@@ -16,6 +16,7 @@ import { confirm } from "#/components/confirm";
 import { useKeyboardHeight } from "#/components/keyboard";
 import { NativeSheet } from "#/components/native-sheet";
 import { SheetTexts, type TypedTexts } from "#/components/sheet-text";
+import { OnNoScreen } from "#/components/stands-on-top";
 import { WindowToaster } from "#/components/toast";
 import i18n from "#/lib/i18n";
 import { sheetHeight, useLayout } from "#/lib/layout";
@@ -219,7 +220,9 @@ const SheetBody = forwardRef<SheetRef, SheetProps & { inFront: boolean; onClosed
           className="bg-surface px-2 pb-3"
           style={[theme.variables, { maxHeight: sheetHeight(height, top, keyboard, fold) }]}
         >
-          <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
+          <OnNoScreen>
+            <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
+          </OnNoScreen>
           <WindowToaster shown={shown} />
         </View>
       </NativeSheet>

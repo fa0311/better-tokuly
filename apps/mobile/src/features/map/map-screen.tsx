@@ -49,6 +49,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { NotRead, notRead } from "#/components/page";
+import { StandsOnTop } from "#/components/stands-on-top";
 import { useCreateSubject } from "#/features/create/store";
 import { MyNumbers, type NumbersPart, PersonNumbers } from "#/features/footprints/numbers";
 import { useAccountTimeZone } from "#/features/history/data";
@@ -943,7 +944,7 @@ export function MapScreen() {
         />
       )}
 
-      <View
+      <StandsOnTop
         pointerEvents="box-none"
         className="absolute items-stretch gap-2"
         style={{
@@ -994,9 +995,10 @@ export function MapScreen() {
             />
           )}
         </View>
-      </View>
+      </StandsOnTop>
 
-      <View
+      <StandsOnTop
+        beside
         pointerEvents="box-none"
         className="absolute gap-2"
         style={{ top: insets.top + HUD_TOP, right: insets.right + 16 }}
@@ -1065,7 +1067,7 @@ export function MapScreen() {
             }
           />
         )}
-      </View>
+      </StandsOnTop>
 
       <View
         pointerEvents="box-none"
