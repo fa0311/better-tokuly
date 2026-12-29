@@ -23,6 +23,7 @@ jest.mock("#/features/session/store", () => ({
   useMe: () => ({ user: { id: "me", handle: "me", displayName: "わたし" } }),
 }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.fn(),
   router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() },
 }));
 

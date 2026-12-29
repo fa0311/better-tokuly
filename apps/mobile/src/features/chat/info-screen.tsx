@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, type common, fromDate, media } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
@@ -72,6 +73,7 @@ import {
   useIdentity,
   useNameOf,
 } from "#/components/identity";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { LoadMore } from "#/components/load-more";
 import { Gone, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { FieldRow } from "#/components/text-field";
@@ -420,6 +422,8 @@ function GroupIdentity({ conversation, me }: { conversation: chat.Conversation; 
     },
   });
   const { submitting, blocked } = useSubmitting(rename);
+  const renamed = useStore(rename.store, (state) => state.values.name.trim() !== calledNow);
+  useUnsavedGuard(renaming && renamed);
 
   return (
     <View className="items-center gap-2">

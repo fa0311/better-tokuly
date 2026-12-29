@@ -1,3 +1,4 @@
+import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, fromDate } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
@@ -42,6 +43,7 @@ import { type ComponentProps, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
 import { UserHandle, UserLink, UserRow, useNameOf } from "#/components/identity";
+import { useLeaveGuard } from "#/components/leave-guard";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -280,9 +282,12 @@ function GroupIdentity() {
       }
     },
   });
+  const renamed = useStore(rename.store, (state) => state.values.name.trim() !== calledNow);
+  const guard = useLeaveGuard(renaming && renamed);
 
   return (
     <div className="flex flex-col items-center gap-2 text-center">
+      {guard.question}
       {canEdit ? (
         <GroupIconPicker
           imageUrl={conversation.icon?.url}

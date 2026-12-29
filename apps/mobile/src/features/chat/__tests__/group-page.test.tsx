@@ -11,6 +11,7 @@ import { ConversationInfoScreen } from "../info-screen";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({
+  usePreventRemove: jest.fn(),
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), navigate: jest.fn() },
   Stack: { Screen: () => null },
   useIsFocused: () => true,
