@@ -22,7 +22,7 @@
 //! `position_seconds` at `state_at` (server time), playing at `rate` or
 //! paused"; `state_seq` grows with every change so clients can drop stale
 //! pushes. Clients learn their clock offset from `server_time` in responses.
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use tokuly_core::{jobs::Turns, prelude::*, realtime::TopicGuard};
@@ -655,15 +655,19 @@ pub struct Sweep {
 /// Housekeeping, run every few seconds by the worker: drops members whose
 /// client stopped sending heartbeats, ends parties that ran longer than
 /// `max_hours`, and deletes parties a day after they ended.
-pub async fn sweep(core: &Core, member_timeout_seconds: u64, max_hours: i64) -> AppResult<Sweep> {
+///
+/// `up` is how long this server has been running: while it was stopped (an
+/// update) it heard nobody, so everybody has the whole timeout again to be heard.
+pub async fn sweep(core: &Core, member_timeout_seconds: u64, max_hours: i64, up: Duration) -> AppResult<Sweep> {
     let mut sweep = Sweep::default();
     let mut turns = Turns::new("looking after a watch party");
     let stale: Vec<(Uuid, Uuid)> = sqlx::query_as(
         "SELECT m.party_id, m.id FROM watch_party_members m JOIN watch_parties p ON p.id = m.party_id
-         WHERE p.ended_at IS NULL AND m.last_seen_at < now() - make_interval(secs => $1)
+         WHERE p.ended_at IS NULL AND $2 AND m.last_seen_at < now() - make_interval(secs => $1)
          ORDER BY m.last_seen_at",
     )
     .bind(member_timeout_seconds as f64)
+    .bind(up.as_secs() >= member_timeout_seconds)
     .fetch_all(&core.db)
     .await?;
     for (party_id, member_id) in stale {
