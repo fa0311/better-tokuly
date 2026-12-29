@@ -17,8 +17,9 @@ const ABOVE_TAB_BAR = "calc(5.25rem + env(safe-area-inset-bottom))";
  *
  * Toasts stack with the newest in front, and a mouse opens the stack by resting on it. A finger
  * cannot: on phones they are spread out, so a toast that just came (a mission cleared by the
- * check-in) never hides the button of the one before it, and each keeps its place while others come
- * and go (the patch of `sonner`); above a tall sheet, where room is short, they stay stacked.
+ * check-in) never hides the button of the one before it; above a tall sheet, where room is short, they
+ * stay stacked. Spread or opened, each keeps its place while others come and go, and the one under the
+ * finger or the mouse is there until that leaves it, also as one too many (the patch of `sonner`).
  */
 export function Toaster() {
   const phone = useIsPhone();

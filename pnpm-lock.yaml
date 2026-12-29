@@ -355,8 +355,8 @@ patchedDependencies:
   hls.js@1.7.5: fc9e67f594acfacbd48871cb8e53cf42e64261492a7f16e0ec483882f6dcd3a0
   react-native-screens@4.30.1: bfd84edbf44b78bd0d6b511c9bd73b1f56c0c9feddb4264d3a0260cc1c47e74e
   react-native-webview@14.0.1: 3aecabf78cf00286dc9fd4fe2ed7c8e8d4e1b9935cbc3646424fe282127b7718
-  sonner-native@0.28.0: 311cbc14987296d7c050013530bc3097c1310ea0149bf481bb8aa3d7d59137f0
-  sonner@2.0.8: eb0b317a4a7fa5ed89a382c868693ac181c1f94c3ad6a19bc0b974a29f89f239
+  sonner-native@0.28.0: 670c4c19776e62b8b3a19d05497cc502c58608a440835402af2aa8dff142a9b5
+  sonner@2.0.8: 7faa4ef2130c0e67f75a8a32a76f21b846b91c35cc42ae7361b542949e2e72ae
 
 importers:
 
@@ -742,7 +742,7 @@ importers:
         version: 5.3.0(ab4e1f60469f9a565363141aa6c8a681)
       sonner-native:
         specifier: 0.28.0
-        version: 0.28.0(patch_hash=311cbc14987296d7c050013530bc3097c1310ea0149bf481bb8aa3d7d59137f0)(3859c20d83311fdbc71c681ba747ca8d)
+        version: 0.28.0(patch_hash=670c4c19776e62b8b3a19d05497cc502c58608a440835402af2aa8dff142a9b5)(3859c20d83311fdbc71c681ba747ca8d)
       tailwindcss:
         specifier: 3.4.19
         version: 3.4.19
@@ -872,7 +872,7 @@ importers:
         version: 18.0.4(@types/react@19.3.0)(i18next@27.2.16(typescript@7.1.2))(react@19.3.0)(typescript@7.1.2)
       sonner:
         specifier: 'catalog:'
-        version: 2.0.8(patch_hash=eb0b317a4a7fa5ed89a382c868693ac181c1f94c3ad6a19bc0b974a29f89f239)(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 2.0.8(patch_hash=7faa4ef2130c0e67f75a8a32a76f21b846b91c35cc42ae7361b542949e2e72ae)(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
     devDependencies:
       '@babel/core':
         specifier: ^8.1.8
@@ -1086,7 +1086,7 @@ importers:
         version: 11.0.0(supports-color@8.1.1)
       sonner:
         specifier: 'catalog:'
-        version: 2.0.8(patch_hash=eb0b317a4a7fa5ed89a382c868693ac181c1f94c3ad6a19bc0b974a29f89f239)(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
+        version: 2.0.8(patch_hash=7faa4ef2130c0e67f75a8a32a76f21b846b91c35cc42ae7361b542949e2e72ae)(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       structured-headers:
         specifier: ^2.1.1
         version: 2.1.1
@@ -18779,7 +18779,7 @@ snapshots:
 
   smob@1.6.2: {}
 
-  sonner-native@0.28.0(patch_hash=311cbc14987296d7c050013530bc3097c1310ea0149bf481bb8aa3d7d59137f0)(3859c20d83311fdbc71c681ba747ca8d):
+  sonner-native@0.28.0(patch_hash=670c4c19776e62b8b3a19d05497cc502c58608a440835402af2aa8dff142a9b5)(3859c20d83311fdbc71c681ba747ca8d):
     dependencies:
       react: 19.3.0
       react-native: 0.88.2(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1)
@@ -18790,7 +18790,7 @@ snapshots:
       react-native-svg: 15.16.0(react-native@0.88.2(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)
       react-native-worklets: 0.13.0(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(react-native@0.88.2(@babel/core@7.29.13(supports-color@8.1.1))(@react-native/metro-config@0.88.1(@babel/core@7.29.13(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.0)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)
 
-  sonner@2.0.8(patch_hash=eb0b317a4a7fa5ed89a382c868693ac181c1f94c3ad6a19bc0b974a29f89f239)(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
+  sonner@2.0.8(patch_hash=7faa4ef2130c0e67f75a8a32a76f21b846b91c35cc42ae7361b542949e2e72ae)(@types/react@19.3.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0):
     dependencies:
       react: 19.3.0
       react-dom: 19.3.0(react@19.3.0)

@@ -760,9 +760,10 @@ third choice.
   scrolled out from under a toast. **Several stand one under
   the other from the start on a phone, on the web and in the app**, so that each one's own button can be pressed: a
   finger cannot open a stack by resting on it. **A toast keeps its place for as long as it shows**: one that comes
-  takes the first free room, and the others do not close up when one goes, so nothing moves under a finger (the
-  patches of `sonner` and `sonner-native`). They lie behind each other where a sheet or the map's card leaves no room for
-  three (in the app they spread when pulled down) and on wide screens, where they spread when a mouse rests on them. One that
+  takes the first free room, and the others do not close up when one goes, so nothing moves under a finger or in a
+  stack that a mouse holds open; where a fourth takes the oldest's place, one that is pressed or pointed at goes only once that is
+  over (the patches of `sonner` and `sonner-native`). They lie behind each other where a sheet or the map's card leaves no room for
+  three (in the app they spread when pulled down, until the screen changes) and on wide screens, where they spread when a mouse rests on them. One that
   waits behind is no taller than the one in front, so it never sticks out over the header.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
