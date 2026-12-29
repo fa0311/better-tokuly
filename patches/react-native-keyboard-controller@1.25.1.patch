@@ -1,0 +1,20 @@
+diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt b/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt
+index c1e3c69e001bf89084d08a03c292a0241dd352b1..2497e52dcbaa29deea662494fff0cfed9c6c9eaf 100644
+--- a/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt
++++ b/android/src/main/java/com/reactnativekeyboardcontroller/modules/statusbar/StatusBarManagerCompatModuleImpl.kt
+@@ -104,10 +104,11 @@ class StatusBarManagerCompatModuleImpl(
+   }
+ 
+   fun setStyle(style: String) {
+-    if (!isEnabled()) {
+-      return original.setStyle(style)
+-    }
+-
++    // Always by React Native's own module, which sets the window's appearance (and that of open modals).
++    // Android heeds the older flag no more once an appearance is set, and on Android 11 to 14 the compat
++    // controller sets only that flag: with the one before `KeyboardProvider` is active and the other after,
++    // the bar kept the style it started in. The flag goes along for whoever copies it (a new modal).
++    original.setStyle(style)
+     UiThreadUtil.runOnUiThread {
+       getController()?.isAppearanceLightStatusBars = style == "dark-content"
+     }

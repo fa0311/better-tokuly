@@ -106,14 +106,17 @@ export function EffectsLayer() {
   /** Down to where the map says something. */
   const clear = () => (pills.current?.offsetTop ?? 0) + PILL;
 
-  /** The middle of the part of the map nothing covers. */
+  /** The middle of the part of the map nothing covers: over the toasts, which on a phone stand across it. */
   const visibleCentre = () => {
     const padding = map.getPadding();
     const box = map.getContainer().getBoundingClientRect();
-    return {
-      x: ((padding.left ?? 0) + box.width - (padding.right ?? 0)) / 2,
-      y: ((padding.top ?? 0) + box.height - (padding.bottom ?? 0)) / 2,
-    };
+    const x = ((padding.left ?? 0) + box.width - (padding.right ?? 0)) / 2;
+    const toasts = [...document.querySelectorAll("[data-sonner-toast]")]
+      .map((toast) => toast.getBoundingClientRect())
+      .filter(({ left, right }) => left < box.left + x && box.left + x < right)
+      .map(({ top }) => top - box.top);
+    const bottom = Math.min(box.height - (padding.bottom ?? 0), ...toasts);
+    return { x, y: ((padding.top ?? 0) + bottom) / 2 };
   };
 
   /** Lets `what` fly; an end that is `null` is with somebody who is not on the map: at its top edge. */
