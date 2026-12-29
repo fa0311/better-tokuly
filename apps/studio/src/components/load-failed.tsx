@@ -6,7 +6,7 @@ import { Button } from "./button";
 export function LoadFailed({
   query,
 }: {
-  query: { error: unknown; isFetching: boolean; refetch(): unknown };
+  query: { error: unknown; isFetching?: boolean; refetch(): unknown };
 }) {
   const { t } = useTranslation("common");
   return (

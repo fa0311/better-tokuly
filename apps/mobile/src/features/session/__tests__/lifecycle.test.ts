@@ -236,7 +236,7 @@ describe("a feature's keepOnly", () => {
     await startSession();
     await waitFor(() => expect(mockKeepOnly).toHaveBeenCalled());
     mockKeepOnly.mockClear();
-    useSessionStore.setState({ state: { status: "signedOut", resumable: true } });
+    useSessionStore.setState({ state: { status: "signedOut" } });
     await sweepAccounts();
     expect(mockKeepOnly).not.toHaveBeenCalled();
   });

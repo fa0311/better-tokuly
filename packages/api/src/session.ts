@@ -1,6 +1,7 @@
 import { type Client, Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { errorReason, isRateLimited, isUnauthenticated, retryAfterMs } from "./errors.js";
 import { type AuthResponse, AuthService, type Me } from "./gen/tokuly/identity/v1/identity_pb.js";
+import { untilNextTry } from "./reach.js";
 import { toMillis } from "./time.js";
 import { versionMismatch } from "./version.js";
 
@@ -48,14 +49,17 @@ export interface OwedSignOut {
 }
 
 export type SessionState =
-  | { status: "unknown" }
   /**
-   * `resumable`: the server could not be asked at the start, so the device still
-   * holds what resumes the session, and the next start tries again.
+   * `unanswered`: the server could not be asked at the start, and why. Nobody knows then whether
+   * somebody is signed in: the device still holds what resumes the session, the server is asked
+   * again until it answers (`refresh` asks now), and nobody is sent to sign in meanwhile.
+   */
+  | { status: "unknown"; unanswered?: ConnectError }
+  /**
    * `setAside`: the session that asks for its account's second factor before it goes on. It has
    * not ended: it is one of the device's accounts, to be continued as with the code.
    */
-  | { status: "signedOut"; resumable?: true; setAside?: string }
+  | { status: "signedOut"; setAside?: string }
   | { status: "signedIn"; me: Me; sessionId: string };
 
 /**
@@ -108,7 +112,7 @@ const SLEPT_MS = 2_000;
 /**
  * How `restore()` waits on a rate limit: `unnamed` when the server names no
  * wait, never less than `shortest` or more than `longest` at a time, and
- * `inAll` at most (two of the server's one-minute windows) before it gives up.
+ * `inAll` at most (two of the server's one-minute windows) before it says that it goes unanswered.
  */
 const RATE_LIMIT_WAIT_MS = { unnamed: 5_000, shortest: 1_000, longest: 60_000, inAll: 120_000 };
 
@@ -119,7 +123,8 @@ const TOO_YOUNG_RECHECK_MS = 60_000;
  * What a refresh came to: adopted or not, rate-limited and to be tried again
  * in so long, or without an answer about the session, with the error.
  */
-type Refreshed = boolean | { retryInMs: number } | { unanswered: ConnectError };
+type Refreshed =
+  boolean | { retryInMs: number; limited: ConnectError } | { unanswered: ConnectError };
 
 /** What a refused connection gives, which is how every caller treats it. */
 const noAnswer = () => ConnectError.from(new TypeError("Network request failed"));
@@ -359,9 +364,9 @@ export class Session {
    * rate-limited refresh (a school opening the app after the bell) says
    * nothing about the session: the state stays unknown, and the refresh is
    * tried again after the wait the server named. Concurrent callers share
-   * one attempt, and so one wait. A server that keeps limiting is given up
-   * on like one that cannot be reached: signed out here (`resumable`), the
-   * refresh token kept, so the person gets a screen and the next start resumes.
+   * one attempt, and so one wait. A server that keeps limiting is like one that
+   * cannot be reached: the state stays unknown and says so (`unanswered`), so
+   * the person gets a screen, and the server is asked again until it answers.
    *
    * `remembered`: with it, a start the server did not answer (no network, not
    * within `REMEMBERED_WAIT_MS`, or limited) is signed in as that account all
@@ -407,13 +412,29 @@ export class Session {
   /** Settles a start without a remembered account as `refreshed` says. */
   private settle(refreshed: Refreshed): boolean {
     // Still unknown: the server did not say no (a refusal signed out already).
-    if (refreshed !== true && this.current.status === "unknown")
+    if (refreshed !== true && this.current.status === "unknown") {
+      if (typeof refreshed === "object") void this.askUntilAnswered(refreshed);
       // Refused, but for another reason (suspended): there is nothing to resume.
-      this.setState({
-        status: "signedOut",
-        ...(typeof refreshed === "object" && { resumable: true }),
-      });
+      else this.setState({ status: "signedOut" });
+    }
     return refreshed === true;
+  }
+
+  /** Says that the start went unanswered, and asks again until the server or the person settles it. */
+  private async askUntilAnswered(refreshed: Exclude<Refreshed, boolean>): Promise<void> {
+    let last: Refreshed = refreshed;
+    for (let tries = 0; typeof last === "object"; tries++) {
+      this.setState({
+        status: "unknown",
+        unanswered: "limited" in last ? last.limited : last.unanswered,
+      });
+      const waitMs = "limited" in last ? last.retryInMs : untilNextTry(tries);
+      await new Promise((resolve) => setTimeout(resolve, waitMs));
+      if (this.current.status !== "unknown") return;
+      last = await this.refreshOnce();
+      if (this.current.status !== "unknown") return;
+    }
+    this.settle(last);
   }
 
   /** Asks the server for the session, again after each wait it names, for `RATE_LIMIT_WAIT_MS.inAll` at most. */
@@ -542,7 +563,7 @@ export class Session {
       if (isRateLimited(error)) {
         const wait = retryAfterMs(error) ?? RATE_LIMIT_WAIT_MS.unnamed;
         const { shortest, longest } = RATE_LIMIT_WAIT_MS;
-        return { retryInMs: Math.min(Math.max(wait, shortest), longest) };
+        return { retryInMs: Math.min(Math.max(wait, shortest), longest), limited: error };
       }
       return isUnanswered(error) ? { unanswered: error } : false;
     }

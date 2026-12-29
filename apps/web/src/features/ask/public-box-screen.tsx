@@ -14,7 +14,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { OpenInApp } from "#/features/pwa";
 import { useTranslation } from "#/lib/use-translation";
-import { useSessionStatus } from "#/stores/session";
+import { useSessionRead, useSessionStatus } from "#/stores/session";
 import { boxClient } from "./api";
 import { BoxHeader } from "./box-screen";
 import { rememberPendingAsk } from "./guest-return";
@@ -31,6 +31,7 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
   const nameOf = useNameOf();
   const { t } = useTranslation("ask");
   const status = useSessionStatus();
+  const session = useSessionRead();
   const navigate = useNavigate();
   // Nothing is refused here: what is still wrong is said in the box, after signing up.
   const form = useAppForm({
@@ -101,7 +102,7 @@ export function PublicBoxScreen({ handle, answerId }: { handle: string; answerId
 
       <div className="mx-auto max-w-5xl px-4 pb-16">
         {status === "unknown" ? (
-          <BoxSkeleton />
+          <NotRead query={session} loading={<BoxSkeleton />} />
         ) : notRead(box) ? (
           <NotRead query={box} loading={<BoxSkeleton />} namespace="ask" />
         ) : !box.data || !owner ? (

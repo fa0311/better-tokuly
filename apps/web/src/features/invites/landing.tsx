@@ -13,7 +13,7 @@ import { EmojiText } from "#/features/emoji";
 import { OpenInApp } from "#/features/pwa";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
-import { useSessionStatus } from "#/stores/session";
+import { useSessionRead, useSessionStatus } from "#/stores/session";
 
 /** What somebody can do with an invitation, as they stand towards the room. */
 export type InviteStanding =
@@ -77,6 +77,8 @@ export function InviteLanding<Preview>({
   outside: Outside;
 }) {
   const { t } = useTranslation("invites");
+  const status = useSessionStatus();
+  const session = useSessionRead();
   const refusal = errorReason(query.error);
   const home = (
     <Link to="/">
@@ -102,6 +104,8 @@ export function InviteLanding<Preview>({
             body={t("landing.invalidBody")}
             action={home}
           />
+        ) : status === "unknown" ? (
+          <NotRead query={session} loading={<PaneSpinner />} />
         ) : notRead(query) || !invitation ? (
           <NotRead query={query} namespace={namespace} loading={<PaneSpinner />} gone={home} />
         ) : (

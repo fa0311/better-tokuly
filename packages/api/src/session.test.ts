@@ -140,8 +140,59 @@ describe("Session", () => {
       const store = memoryStore();
       const session = new Session(transport, store);
       expect(await session.restore()).toBe(false);
-      expect(session.state.status).toBe("signedOut");
+      expect(session.state).toMatchObject({
+        status: "unknown",
+        unanswered: { code: Code.Unavailable },
+      });
       expect(store.token).toBe("rt-start");
+    });
+
+    describe("while the server does not answer", () => {
+      beforeEach(() => void vi.useFakeTimers());
+      afterEach(() => void vi.useRealTimers());
+      const away = () => Promise.reject(new ConnectError("away", Code.Unavailable));
+
+      it("asks again by itself until it says who is signed in", async () => {
+        const { fake, transport } = server();
+        fake.answer = away;
+        const session = new Session(transport, memoryStore());
+        const statuses: string[] = [];
+        session.subscribe((state) => statuses.push(state.status));
+        await session.restore();
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(new Set(statuses)).toEqual(new Set(["unknown"]));
+        // Ever more rarely: a minute is no reason for a request a second.
+        expect(fake.refreshes.length).toBeLessThan(12);
+
+        fake.answer = () => Promise.resolve(tokens("alice"));
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s1" });
+      });
+
+      it("is signed out only once the server says so", async () => {
+        const { fake, transport } = server();
+        fake.answer = away;
+        const session = new Session(transport, memoryStore());
+        await session.restore();
+        fake.answer = () => Promise.reject(new ConnectError("no", Code.Unauthenticated));
+        await vi.advanceTimersByTimeAsync(15_000);
+        expect(session.state).toEqual({ status: "signedOut" });
+        const asked = fake.refreshes.length;
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(fake.refreshes).toHaveLength(asked);
+      });
+
+      it("leaves it at what the person did meanwhile", async () => {
+        const { fake, transport } = server();
+        fake.answer = away;
+        const session = new Session(transport, memoryStore());
+        await session.restore();
+        await session.adopt(tokens("mallory", "s9"));
+        const asked = fake.refreshes.length;
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(session.state).toMatchObject({ status: "signedIn", sessionId: "s9" });
+        expect(fake.refreshes).toHaveLength(asked);
+      });
     });
 
     describe("with the account the app remembered", () => {
@@ -224,7 +275,7 @@ describe("Session", () => {
       expect(fake.refreshes).toHaveLength(2);
     });
 
-    it("gives a server that keeps limiting up after two minutes, keeping the token", async () => {
+    it("says after two minutes of a server that keeps limiting that it goes unanswered, keeping the token", async () => {
       const { fake, transport } = server();
       fake.answer = () => Promise.reject(rateLimited(60));
       const store = memoryStore();
@@ -233,7 +284,10 @@ describe("Session", () => {
       await vi.advanceTimersByTimeAsync(120_000);
       expect(await resumed).toBe(false);
       expect(fake.refreshes).toHaveLength(3);
-      expect(session.state.status).toBe("signedOut");
+      expect(session.state).toMatchObject({
+        status: "unknown",
+        unanswered: expect.any(ConnectError),
+      });
       expect(store.token).toBe("rt-start");
     });
 
@@ -517,7 +571,7 @@ describe("Session", () => {
       expect(await again).toBe(false);
     });
 
-    it("at the start leaves a session the next start can resume", async () => {
+    it("at the start leaves it open who is signed in, and keeps the token", async () => {
       const { fake, transport } = server();
       fake.answer = never;
       const store = memoryStore();
@@ -525,7 +579,10 @@ describe("Session", () => {
       const resumed = session.restore();
       await vi.advanceTimersByTimeAsync(LIMIT);
       expect(await resumed).toBe(false);
-      expect(session.state).toEqual({ status: "signedOut", resumable: true });
+      expect(session.state).toEqual({
+        status: "unknown",
+        unanswered: expect.any(ConnectError),
+      });
       expect(store.token).toBe("rt-start");
     });
 
@@ -578,7 +635,10 @@ describe("Session", () => {
       expect(session.state.status).toBe("unknown");
       await vi.advanceTimersByTimeAsync(1);
       expect(await resumed).toBe(false);
-      expect(session.state).toEqual({ status: "signedOut", resumable: true });
+      expect(session.state).toEqual({
+        status: "unknown",
+        unanswered: expect.any(ConnectError),
+      });
     });
 
     it("in one tab does not keep another from refreshing with the cookie they share", async () => {

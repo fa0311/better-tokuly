@@ -1,6 +1,7 @@
 import { QueryClient, QueryObserver } from "@tanstack/query-core";
+import { Code, ConnectError } from "@tokuly/api";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { reread, rereadOnWelcome, type WelcomingConnection } from "./reread";
+import { reread, rereadOnWelcome, rereadWhenBack, type WelcomingConnection } from "./reread";
 
 /** A connection that says Welcome when told to. */
 function connection(status = "connecting") {
@@ -136,5 +137,41 @@ describe("on every Welcome", () => {
     expect(reads).toBe(1);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(reads).toBe(2);
+  });
+});
+
+describe("the server is back", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  it("reads what it did not answer, and leaves alone what it refused and what was read", async () => {
+    vi.useFakeTimers();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const listeners = new Set<() => void>();
+    const stop = rereadWhenBack(queryClient, {
+      onBack: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
+    const failing = (error: Error) => vi.fn(() => Promise.reject(error));
+    const unanswered = failing(new ConnectError("no answer", Code.Unavailable));
+    const refused = failing(
+      new ConnectError("no", Code.Unavailable, { "x-tokuly-error": "FEATURE_OFF" }),
+    );
+    const read = vi.fn(async () => "here");
+    const hidden = failing(new ConnectError("no answer", Code.Unavailable));
+    watch(queryClient, ["unanswered"], unanswered);
+    watch(queryClient, ["refused"], refused);
+    watch(queryClient, ["read"], read);
+    watch(queryClient, ["hidden"], hidden)();
+    await vi.advanceTimersByTimeAsync(0);
+
+    for (const listener of listeners) listener();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(unanswered).toHaveBeenCalledTimes(2);
+    for (const other of [refused, read, hidden]) expect(other).toHaveBeenCalledOnce();
+
+    stop();
+    expect(listeners.size).toBe(0);
   });
 });

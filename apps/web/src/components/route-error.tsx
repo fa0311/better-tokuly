@@ -1,8 +1,10 @@
 import { type ErrorComponentProps, useRouter } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { NetworkError } from "@tokuly/core/errors";
+import { useCallback, useEffect } from "react";
 import { BackButton, useDefaultBack } from "#/components/ui/page";
 import { reportClientError } from "#/lib/client-errors";
 import { useTranslation } from "#/lib/use-translation";
+import { whenServed } from "#/lib/when-served";
 
 /**
  * What a page shows in its place when it fails: its code did not arrive, or
@@ -10,7 +12,8 @@ import { useTranslation } from "#/lib/use-translation";
  * a blank page), so a failed page leaves the app's layout, the tab bar and
  * the rail in place. "Try again"
  * loads the page again (`router.invalidate()`): resetting the boundary alone
- * would render the same failure.
+ * would render the same failure. A page whose code did not arrive is loaded
+ * again by itself once the server hands out code again.
  */
 export function RouteError({ error, reset }: ErrorComponentProps) {
   const { t } = useTranslation("errors");
@@ -18,6 +21,8 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
   const back = useDefaultBack();
   // A page that failed is something the operator wants to hear of (once per error).
   useEffect(() => reportClientError(error, "render"), [error]);
+  const again = useCallback(() => void router.invalidate().finally(reset), [router, reset]);
+  useEffect(() => (error instanceof NetworkError ? whenServed(again) : undefined), [error, again]);
   // The map needs WebGL2; say so plainly instead of a generic failure.
   const noWebGl = error instanceof Error && /WebGL/i.test(error.message);
   return (
@@ -37,7 +42,7 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
         </p>
         <button
           type="button"
-          onClick={() => void router.invalidate().finally(reset)}
+          onClick={again}
           className="pressable sticker mt-6 inline-flex h-12 items-center rounded-full bg-brand px-6 font-black text-on-brand"
         >
           {t("route.retry")}
