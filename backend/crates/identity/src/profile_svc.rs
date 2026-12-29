@@ -71,8 +71,9 @@ impl Identity {
         users::findable_by_anyone_among(&self.core, user_ids).await
     }
 
-    /// The profile of `user` as `viewer` sees it.
-    pub async fn profile_of(&self, user: &UserRow, viewer: Option<Uuid>) -> AppResult<Profile> {
+    /// The profile of `user` as whoever calls sees it, as far as the token they may call with goes.
+    pub async fn profile_of(&self, user: &UserRow, caller: Option<&AuthContext>) -> AppResult<Profile> {
+        let viewer = caller.map(|caller| caller.user_id);
         let days = (Utc::now() - user.created_at).num_days().max(0) as i32;
         let mut profile = Profile {
             user: user.summary().into(),
@@ -98,6 +99,9 @@ impl Identity {
             ..Default::default()
         };
         for extension in self.profile_extensions() {
+            if extension.token_scope().is_some_and(|scope| caller.is_some_and(|caller| !caller.allows(scope))) {
+                continue;
+            }
             extension.enrich_profile(viewer, user.id, &mut profile).await?;
         }
         // Cards come from several domains; their own `order` decides the layout.
@@ -280,7 +284,10 @@ impl ProfileService for Identity {
                 let findable = users::findable_by_anyone_among(&self.core, &[user.id]).await?;
                 ensure!(findable.contains(&user.id), not_found, "USER_NOT_FOUND", "user not found");
             }
-            ok(GetProfileResponse { profile: self.profile_of(&user, viewer).await?.into(), ..Default::default() })
+            ok(GetProfileResponse {
+                profile: self.profile_of(&user, ctx.maybe_auth()?).await?.into(),
+                ..Default::default()
+            })
         })
         .await
     }

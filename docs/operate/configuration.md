@@ -24,8 +24,10 @@ Settings live in three places. The higher one wins; a setting none of them sets 
   until it is renamed: `[stamp] cutout_device`, `onnxruntime` and `cutout_models` (`TOKULY_STAMP_CUTOUT_DEVICE`,
   `TOKULY_STAMP_ONNXRUNTIME`, `TOKULY_STAMP_CUTOUT_MODELS`) are now `[media] cutout_*` (`TOKULY_MEDIA_CUTOUT_*`),
   and `[community] check_in_code_seconds` (`TOKULY_COMMUNITY_CHECK_IN_CODE_SECONDS`) is now under `[plans]`.
-- A setting that is gone is ignored, with the same kind of warning, until its line is deleted: `[live] playback_url`
-  and `[shorts] max_saves` (`TOKULY_LIVE_PLAYBACK_URL`, `TOKULY_SHORTS_MAX_SAVES`).
+- A setting that is gone is ignored, with the same kind of warning, until its line is deleted: `[live] playback_url`,
+  `[shorts] max_saves` (`TOKULY_LIVE_PLAYBACK_URL`, `TOKULY_SHORTS_MAX_SAVES`) and `[spaces] max_hangouts`,
+  `max_hangout_members` and `max_hangout_memberships` (`TOKULY_SPACES_MAX_HANGOUTS`,
+  `TOKULY_SPACES_MAX_HANGOUT_MEMBERS`, `TOKULY_SPACES_MAX_HANGOUT_MEMBERSHIPS`): a hangout is a group, whose own limits hold.
 
 Adding a setting: [`docs/develop/backend/settings.md`](../develop/backend/settings.md). Metrics and dashboards:
 [`monitoring.md`](monitoring.md). Memory and GPU: [`hardware.md`](hardware.md).

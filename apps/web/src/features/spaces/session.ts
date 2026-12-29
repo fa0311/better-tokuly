@@ -1,13 +1,19 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { spaces } from "@tokuly/api";
-import { hangoutDoor, onStage, type SpaceDoorway, spaceDoor } from "@tokuly/core/spaces";
+import {
+  type HangoutRoom,
+  hangoutDoor,
+  onStage,
+  type SpaceDoorway,
+  spaceDoor,
+} from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import type { ExitReason } from "@tokuly/core/voice";
 import { toast } from "sonner";
 import { voice } from "#/features/voice";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { hangoutClient, spaceClient } from "./api";
+import { groupRoomClient, spaceClient } from "./api";
 
 /**
  * The doors of this area to the voice session (`#/features/voice`): how a person gets into a room
@@ -55,10 +61,10 @@ export async function adoptSpace(
 /** Enters a hangout's voice room; everyone inside can talk, so the microphone opens. */
 export async function enterHangout(
   queryClient: QueryClient,
-  hangout: Pick<spaces.Hangout, "id" | "name" | "emoji">,
+  hangout: HangoutRoom,
 ): Promise<boolean> {
   return (await voice.mayLeaveFor({ kind: "hangout", id: hangout.id }))
-    ? voice.enter(hangoutDoor(hangout, { queryClient, service: hangoutClient(), onFailed: fail }))
+    ? voice.enter(hangoutDoor(hangout, { queryClient, service: groupRoomClient(), onFailed: fail }))
     : false;
 }
 

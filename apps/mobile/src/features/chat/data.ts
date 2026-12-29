@@ -189,7 +189,7 @@ export function useConversationList(filter: ListFilter, { enabled = true } = {})
 }
 
 /** One conversation for the screen that has it open: a list row draws at once, the answer refreshes it. */
-export function useConversation(id: string) {
+export function useConversation(id: string, enabled = true) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: chatKeys.conversation(id),
@@ -197,6 +197,7 @@ export function useConversation(id: string) {
     ...startingFrom(() => findInLists(queryClient, id)),
     staleTime: 60_000,
     persister: journal,
+    enabled,
   });
 }
 

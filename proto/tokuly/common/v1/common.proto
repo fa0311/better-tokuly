@@ -295,7 +295,7 @@ enum SubjectType {
   // Something left at a place for friends (tokuly.geo.v1.DropService):
   // reportable by who opened it. It takes no comments or reactions.
   SUBJECT_TYPE_DROP = 36;
-  // A link to a hangout, a space or a study room (tokuly.invites.v1.RoomInvite),
+  // A link to a space or a study room (tokuly.invites.v1.RoomInvite),
   // named by its code: it shows the room to whom the link lets in. It takes no
   // comments, reactions or reports.
   SUBJECT_TYPE_ROOM_INVITE = 37;

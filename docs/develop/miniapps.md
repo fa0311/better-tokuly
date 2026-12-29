@@ -422,6 +422,22 @@ have, and three of the mini app's own.
 
 - A call asks only for the scopes it needs and the person has not allowed yet: one sheet, in the consent screen's words, with the
   sensitive ones marked. A scope the approved manifest does not name is `SCOPE_NOT_REQUESTED`.
+- **A たまり場 is a group since version 42 of the API**, and `spaces:*` reaches of it only the voice room, together with a scope
+  of the group. An app that used `HangoutService` with `spaces:*` alone is told `INSUFFICIENT_SCOPE` until its manifest
+  names the scopes below, its update is approved, and **each person has allowed it again**; nothing a person allowed
+  before was widened for them.
+
+  | What the app did | Now | Scopes |
+  | --- | --- | --- |
+  | list, read | `ConversationService.ListConversations`, `GetConversation`, `ListMembers`; `GroupInviteService.ListGroupInvitations`, `ListInvitedToGroup` | `chat:read` |
+  | who is in the voice room | `GroupRoomService.ListGroupRooms`, `GetGroupRoom` | `spaces:read` and `chat:read` |
+  | make, change, close | `ConversationService.CreateGroup`, `UpdateGroup`, `CloseGroup` | `chat:write` |
+  | invite, answer, remove, hand over, go | `AddMembers`, `RemoveMember`, `SetMemberRole`, `LeaveConversation`; `GroupInviteService` | `chat:write` |
+  | enter the voice room | `GroupRoomService.JoinGroupRoom` | `spaces:join` and `chat:read` |
+  | step out of it | `GroupRoomService.LeaveGroupRoom` | `spaces:join` or `spaces:write` |
+  | silence it | `GroupRoomService.SetGroupRoomMuted` | `spaces:write` and `chat:read` |
+
+  `SpaceService.ListFriendsInRooms` and the card of a profile leave the rooms of groups out for a token without `chat:read`.
 - What stays closed to every token stays closed here (`SESSION_REQUIRED`): the reference at `/docs/api` marks each such
   RPC, and [the developer platform](../domains/dev.md#behaviour) says why.
 - **Two consents, one table.** What a person allowed an application on the consent screen (its website, say) and what

@@ -9,3 +9,12 @@ for (const { room, inviteId } of Object.values(output.links)) {
   });
   if (!response.ok) throw new Error(`RevokeRoomInvite: ${response.status} ${response.body}`);
 }
+const { id, inviteId } = output.hangout;
+const ended = http.post(`${SERVER}/api/tokuly.chat.v1.GroupInviteService/RevokeGroupInvite`, {
+  headers: {
+    "content-type": "application/json",
+    authorization: `Bearer ${output.friendToken}`,
+  },
+  body: JSON.stringify({ conversationId: id, inviteId }),
+});
+if (!ended.ok) throw new Error(`RevokeGroupInvite: ${ended.status} ${ended.body}`);

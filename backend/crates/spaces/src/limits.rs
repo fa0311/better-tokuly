@@ -29,7 +29,7 @@ pub(crate) enum Limit {
     GoLive,
     /// Changing a room; everyone looking at it is pushed the change.
     UpdateRoom,
-    /// Entering rooms and hangouts: the people inside are told.
+    /// Entering rooms, a group's included: the people inside are told.
     Enter,
     /// Raising and lowering a hand: the room is told.
     Hand,
@@ -44,12 +44,6 @@ pub(crate) enum Limit {
     Reminder,
     /// Lists and rankings, which take several queries each.
     Discover,
-    /// Creating hangouts.
-    CreateHangout,
-    /// Calls that invite people to a hangout.
-    InviteToHangout,
-    /// Changing a hangout and its members; the members are pushed each change.
-    ManageHangout,
 }
 
 impl Limit {
@@ -57,7 +51,6 @@ impl Limit {
     fn budget(self) -> (limits::Limit, u32, Duration) {
         const MINUTE: Duration = Duration::from_secs(60);
         const HOUR: Duration = Duration::from_secs(3600);
-        const DAY: Duration = Duration::from_secs(86400);
         match self {
             Self::CreateRoom => (limits::SPACES_CREATE, 20, HOUR),
             Self::GoLive => (limits::SPACES_LIVE, 6, HOUR),
@@ -69,15 +62,12 @@ impl Limit {
             Self::Pin => (limits::SPACES_PIN, 20, MINUTE),
             Self::Reminder => (limits::SPACES_REMINDER, 60, MINUTE),
             Self::Discover => (limits::SPACES_DISCOVER, 120, MINUTE),
-            Self::CreateHangout => (limits::SPACES_HANGOUT_CREATE, 10, DAY),
-            Self::InviteToHangout => (limits::SPACES_HANGOUT_INVITE, 60, HOUR),
-            Self::ManageHangout => (limits::SPACES_HANGOUT_MANAGE, 60, MINUTE),
         }
     }
 }
 
 /// Times a day one person's invitations are announced to the same other
-/// person (rooms and hangouts together). Further invitations still count;
+/// person. Further invitations still count;
 /// they just arrive quietly.
 const INVITATION_ANNOUNCEMENTS_PER_DAY: u32 = 3;
 /// Stage invitations one moderator may send the same listener per minute.
@@ -176,9 +166,6 @@ mod tests {
             Limit::Pin,
             Limit::Reminder,
             Limit::Discover,
-            Limit::CreateHangout,
-            Limit::InviteToHangout,
-            Limit::ManageHangout,
         ];
         let mut names: Vec<&str> = limits.iter().map(|limit| limit.budget().0.name()).collect();
         names.sort_unstable();

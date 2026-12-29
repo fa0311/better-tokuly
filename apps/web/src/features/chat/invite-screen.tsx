@@ -7,6 +7,7 @@ import { INVITES_ANSWERS } from "@tokuly/core/invites";
 import { useState } from "react";
 import { toast } from "sonner";
 import { TextArea } from "#/components/ui/field";
+import { EmojiText } from "#/features/emoji";
 import { InviteLanding, type InviteStanding } from "#/features/invites";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -105,12 +106,13 @@ export function GroupInviteScreen({ code }: { code: string }) {
               aria-hidden
               className="grid size-24 place-items-center rounded-full border-2 border-ink bg-brand-soft text-4xl"
             >
-              👥
+              {group.emoji ? <EmojiText text={group.emoji} /> : "👥"}
             </div>
           ),
           inviter: group.inviter && { user: group.inviter },
-          name: group.name,
-          facts: t("invite.members", { count: group.memberCount }),
+          // Where links are for friends, a visitor is told who invites and nothing of the group.
+          name: group.name || t("group.unnamed"),
+          facts: group.memberCount > 0 && t("invite.members", { count: group.memberCount }),
           about: group.anonymous && group.standing !== Standing.MEMBER && <AnonymousNotice />,
           standing: standing(group),
         }

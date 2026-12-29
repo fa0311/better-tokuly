@@ -44,7 +44,7 @@ it("a host whose room is live but not connected stays its host", () => {
 
 it("what is answered after the account left is dropped", async () => {
   const door = hangoutDoor({ id: "h1", name: "いつメン", emoji: "" }, {
-    ...doorway({ joinHangout: async () => ({}) }),
+    ...doorway({ joinGroupRoom: async () => ({}) }),
     stands: () => false,
   } as never);
   expect(await door.enter()).toBeNull();

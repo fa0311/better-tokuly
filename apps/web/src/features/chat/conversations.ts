@@ -143,7 +143,7 @@ export async function fetchConversation(
  * One conversation, for the screen that has it open: drawn from its row in
  * the lists at once, and refreshed with its extras (read cursors, presence, POV and call).
  */
-export function useConversation(id: string) {
+export function useConversation(id: string, enabled = true) {
   const queryClient = useQueryClient();
   return useQuery({
     queryKey: chatKeys.conversation(id),
@@ -151,5 +151,6 @@ export function useConversation(id: string) {
     ...startingFrom(() => findInLists(queryClient, id)),
     staleTime: 60_000,
     persister: journal,
+    enabled,
   });
 }

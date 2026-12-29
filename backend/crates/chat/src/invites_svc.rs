@@ -211,4 +211,57 @@ impl GroupInviteService for Chat {
         })
         .await
     }
+
+    async fn list_group_invitations(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, ListGroupInvitationsRequest>,
+    ) -> ServiceResult<ListGroupInvitationsResponse> {
+        handle(async {
+            let invitations = self.invitations_of(ctx.user_id()?, None).await?;
+            ok(ListGroupInvitationsResponse { invitations, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn respond_to_group_invitation(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, RespondToGroupInvitationRequest>,
+    ) -> ServiceResult<RespondToGroupInvitationResponse> {
+        handle(async {
+            let id = parse_id(request.conversation_id)?;
+            let conversation = match self.respond_to_invitation(ctx.user_id()?, id, request.accept).await? {
+                Some(access) => Some(self.conversation_for(&access).await?),
+                None => None,
+            };
+            ok(RespondToGroupInvitationResponse { conversation: conversation.into(), ..Default::default() })
+        })
+        .await
+    }
+
+    async fn list_invited_to_group(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, ListInvitedToGroupRequest>,
+    ) -> ServiceResult<ListInvitedToGroupResponse> {
+        handle(async {
+            let invited = self.list_invited(ctx.user_id()?, parse_id(request.conversation_id)?).await?;
+            ok(ListInvitedToGroupResponse { invited, ..Default::default() })
+        })
+        .await
+    }
+
+    async fn withdraw_group_invitation(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, WithdrawGroupInvitationRequest>,
+    ) -> ServiceResult<WithdrawGroupInvitationResponse> {
+        handle(async {
+            let (group, person) = (parse_id(request.conversation_id)?, parse_id(request.user_id)?);
+            self.withdraw_invitation(ctx.user_id()?, group, person).await?;
+            ok(WithdrawGroupInvitationResponse::default())
+        })
+        .await
+    }
 }

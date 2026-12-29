@@ -193,7 +193,12 @@ export function chatAdds(
     return offers("friend", talk.friend, said, where).front;
   }
   const { conversationId, open } = talk;
-  return offers("group", { conversationId }, { open, calls: "unknown", full: false }, where).front;
+  return offers(
+    "group",
+    { conversationId },
+    { open, calls: "unknown", full: false, adds: true },
+    where,
+  ).front;
 }
 
 /**
@@ -202,7 +207,7 @@ export function chatAdds(
  * goes by, `unknown` while the server has not said whether it has calls).
  */
 export function callAgain(conversationId: string, calls: Told, client: Client): Slot | undefined {
-  const said: Said["group"] = { open: true, calls, full: false };
+  const said: Said["group"] = { open: true, calls, full: false, adds: true };
   return offers("group", { conversationId }, said, { surface: "callAgain", client }).front[0];
 }
 

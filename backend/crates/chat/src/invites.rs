@@ -15,6 +15,9 @@
 //!   Blocks with ordinary members do not count, as when a friend adds
 //!   someone: a group is not touched by blocks. An anonymous group keeps
 //!   nobody out: the refusal would tell that a certain person is in it.
+//!   Where links are for friends (`links_for_friends`), one lets in whom its
+//!   creator could ask by name, their friends, and whoever was asked; the
+//!   others, and whoever was removed, find nothing.
 //! - The preview and joining refuse alike: a full group (`TOO_MANY_MEMBERS`,
 //!   or `TOO_MANY_JOIN_REQUESTS` where joiners wait for a manager) and a
 //!   removal (`REMOVED_FROM_GROUP`) are said as such. `INVITE_INVALID` is the
@@ -48,8 +51,10 @@ use tokuly_social::{graph, reach};
 use crate::{
     Chat,
     access::{self, Access, conversation_not_found},
+    asked,
     conversations::{ensure_group, icon_holder, not_allowed},
     disappearing::StaysOn,
+    members::too_many_members,
     model::{ConversationRow, MEMBER, MemberRow, SystemPayload, kind, role},
     notices,
     send::{Draft, Posted},
@@ -209,9 +214,11 @@ pub(crate) enum Joined {
 }
 
 /// What a committed join leaves to push.
-struct Admitted {
+pub(crate) struct Admitted {
     member: MemberRow,
     posted: Vec<Posted>,
+    /// They had been asked by name.
+    was_asked: bool,
 }
 
 impl Chat {
@@ -258,7 +265,7 @@ impl Chat {
         ensure_group(&access.conv)?;
         // Who comes by a link is known to nobody there.
         access::ensure_not_secret(&access.conv)?;
-        if !access.me.manages() && !access.conv.members_can_invite {
+        if !access.conv.lets_invite(&access.me) {
             return Err(not_allowed());
         }
         Ok(access)
@@ -307,7 +314,7 @@ impl Chat {
     ) -> AppResult<MemberRow> {
         let conv = access::lock_conversation(tx, conversation_id).await?;
         let me = access::member_in_tx(tx, conversation_id, user_id).await?.ok_or_else(conversation_not_found)?;
-        if !me.manages() && !conv.members_can_invite {
+        if !conv.lets_invite(&me) {
             return Err(not_allowed());
         }
         // The gate was asked before the transaction; this looks once more.
@@ -393,11 +400,19 @@ impl Chat {
         invite_id: Uuid,
         page: &Page,
     ) -> AppResult<(Vec<pb::GroupInviteUse>, PageInfo)> {
-        let access = self.managed_group(user_id, conversation_id).await?;
+        let access = self.access(user_id, conversation_id).await?;
+        ensure_group(&access.conv)?;
         // A link sent to one person would tell which persona is theirs.
+        if !access.me.manages() && !access.conv.links_for_friends {
+            return Err(not_allowed());
+        }
         shown::ensure_not_anonymous(&access.conv)?;
+        let own = own_only(access.me.manages(), user_id);
         let invite = links::by_id(&self.core.db, RoomKind::Group, invite_id).await?;
-        if invite.is_none_or(|invite| invite.room_id != conversation_id) {
+        // Somebody else's invite is not told apart from none.
+        if invite.is_none_or(|invite| {
+            invite.room_id != conversation_id || own.is_some_and(|maker| maker != invite.created_by)
+        }) {
             return Err(invite_invalid());
         }
         let mut rows = links::uses(&self.core.db, invite_id, page.decode()?, page.fetch()).await?;
@@ -484,7 +499,7 @@ impl Chat {
         }
         let waits: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT EXISTS (SELECT 1 FROM chat_join_requests WHERE invite_id = $1 AND user_id = $2 AND {})",
-            asked()
+            asks()
         )))
         .bind(invite.id)
         .bind(viewer)
@@ -526,38 +541,44 @@ impl Chat {
                 .await?;
         answering.push(invite.created_by);
         let blocked: HashSet<Uuid> = graph::blocked_ids_either(core, user_id).await?.into_iter().collect();
+        if answering.iter().any(|id| blocked.contains(id)) {
+            return Ok(false);
+        }
+        if conv.links_for_friends {
+            return Ok(graph::are_friends(core, invite.created_by, user_id).await?
+                || crate::groups::is_asked(core, conv.id, user_id).await?);
+        }
         // Tokuly Bot is nobody to meet.
         let bot = self.bot_id().await?;
         let people: Vec<Uuid> = members.iter().copied().filter(|id| *id != bot).collect();
-        let kept_apart = reach::kept_from_members(core, user_id, reach::Action::JoinGroup, &people).await?;
-        Ok(!kept_apart && !answering.iter().any(|id| blocked.contains(id)))
+        Ok(!reach::kept_from_members(core, user_id, reach::Action::JoinGroup, &people).await?)
     }
 
     /// Refuses whom a manager removed and did not allow back.
     async fn ensure_not_removed(
         &self,
         conn: &mut sqlx::PgConnection,
-        conversation_id: Uuid,
+        conv: &ConversationRow,
         user_id: Uuid,
     ) -> AppResult<()> {
         let removed: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM chat_removed_members WHERE conversation_id = $1 AND user_id = $2)",
         )
-        .bind(conversation_id)
+        .bind(conv.id)
         .bind(user_id)
         .fetch_one(conn)
         .await?;
-        if removed { Err(removed_from_group()) } else { Ok(()) }
+        match removed {
+            false => Ok(()),
+            true if conv.links_for_friends => Err(invite_invalid()),
+            true => Err(removed_from_group()),
+        }
     }
 
     fn ensure_seat(&self, conv: &ConversationRow) -> AppResult<()> {
-        ensure!(
-            conv.member_count < self.cfg.max_group_members,
-            precondition,
-            "TOO_MANY_MEMBERS",
-            "a group can have at most {} members",
-            self.cfg.max_group_members
-        );
+        if conv.member_count >= self.cfg.max_group_members {
+            return Err(too_many_members(self.cfg.max_group_members));
+        }
         Ok(())
     }
 
@@ -620,12 +641,13 @@ impl Chat {
                 return Err(invite_invalid());
             }
             let mut conn = self.core.db.acquire().await?;
-            self.ensure_not_removed(&mut conn, conv.id, viewer).await?;
+            self.ensure_not_removed(&mut conn, &conv, viewer).await?;
             if has_request(&mut conn, conv.id, viewer).await? {
                 standing = GROUP_INVITE_STANDING_REQUESTED;
             }
         }
-        if standing == GROUP_INVITE_STANDING_NONE {
+        // Without an account nothing of a group for friends is told, that it is full included.
+        if standing == GROUP_INVITE_STANDING_NONE && !hides_group(&conv, viewer) {
             self.ensure_room(&mut *self.core.db.acquire().await?, &conv).await?;
         }
         Ok((invite, conv, standing))
@@ -640,10 +662,18 @@ impl Chat {
         self.limit_tries(limits::CHAT_INVITE_PREVIEW, viewer, ip, PREVIEWS_PER_MINUTE, Duration::from_secs(60)).await?;
         let (invite, conv, standing) = self.invite_seen_by(viewer, code).await?;
         let inviter = self.maker_shown(&conv, invite.created_by).await?;
+        if hides_group(&conv, viewer) {
+            return Ok(pb::PreviewGroupInviteResponse {
+                inviter: inviter.into(),
+                standing: standing.into(),
+                ..Default::default()
+            });
+        }
         let member = standing == pb::GroupInviteStanding::GROUP_INVITE_STANDING_MEMBER;
         Ok(pb::PreviewGroupInviteResponse {
             name: conv.name.clone(),
             icon: assets::image_from_json(conv.icon.as_ref()).into(),
+            emoji: conv.emoji.clone(),
             member_count: conv.member_count,
             join_approval: conv.join_approval,
             anonymous: conv.is_anonymous(),
@@ -654,11 +684,8 @@ impl Chat {
         })
     }
 
-    /// Makes `user_id` a member inside `tx` (the conversation is locked and
-    /// has room): the row, the count, the line in the conversation and the
-    /// event, and that they came by `invite_id`, whose use is spent already.
-    /// `added_by` is the manager who approved them; `None` when the invite
-    /// let them in by itself. `stays_on` was asked before the lock.
+    /// [`Chat::enter_tx`] by `invite_id`, whose use is spent already. `added_by` is the manager who approved them; `None`
+    /// when the invite let them in by itself.
     async fn admit_tx(
         &self,
         tx: &mut Transaction<'_, Postgres>,
@@ -666,6 +693,27 @@ impl Chat {
         user_id: Uuid,
         invite_id: Uuid,
         added_by: Option<Uuid>,
+        stays_on: &StaysOn,
+    ) -> AppResult<Admitted> {
+        let line = match added_by {
+            Some(manager) => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_JOIN_APPROVED, Some(manager))
+                .targets([user_id]),
+            None => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBER_JOINED, Some(user_id)),
+        };
+        let admitted = self.enter_tx(tx, conv, user_id, added_by, line, stays_on).await?;
+        links::came(&mut **tx, invite_id, user_id).await?;
+        Ok(admitted)
+    }
+
+    /// Makes `user_id` a member inside `tx` (the conversation is locked): the row, the count and `line` in the
+    /// conversation; being asked by name or asking to join is over with it. `stays_on` was asked before the lock.
+    pub(crate) async fn enter_tx(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        conv: &mut ConversationRow,
+        user_id: Uuid,
+        added_by: Option<Uuid>,
+        line: SystemPayload,
         stays_on: &StaysOn,
     ) -> AppResult<Admitted> {
         self.ensure_seat(conv)?;
@@ -689,24 +737,24 @@ impl Chat {
             .execute(&mut **tx)
             .await?;
         conv.member_count += 1;
-        links::came(&mut **tx, invite_id, user_id).await?;
-        let payload = match added_by {
-            Some(manager) => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_JOIN_APPROVED, Some(manager))
-                .targets([user_id]),
-            None => SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBER_JOINED, Some(user_id)),
-        };
+        let was_asked = !asked::forget_tx(tx, conv.id, &[user_id]).await?.is_empty();
+        withdraw_requests_tx(tx, conv.id, &[user_id]).await?;
         let mut posted = Vec::new();
         if conv.tells_of_members() {
-            posted.push(self.post(tx, conv, Draft::system(payload)).await?);
+            posted.push(self.post(tx, conv, Draft::system(line)).await?);
         }
         posted.extend(self.turn_off_for_tx(tx, conv, stays_on).await?);
-        Ok(Admitted { member, posted })
+        Ok(Admitted { member, posted, was_asked })
     }
 
-    /// The pushes that follow a committed [`Chat::admit_tx`].
-    async fn after_admitted(&self, admitted: &Admitted) {
+    /// The pushes that follow a committed [`Chat::enter_tx`].
+    pub(crate) async fn after_admitted(&self, admitted: &Admitted) {
         let conversation_id = admitted.member.conversation_id;
         self.push_conversation_shared(conversation_id).await;
+        if admitted.was_asked {
+            self.push_not_asked(conversation_id, [admitted.member.user_id]).await;
+            self.push_invited(conversation_id).await;
+        }
         self.push_conversation_to(conversation_id, admitted.member.user_id).await;
         for posted in &admitted.posted {
             self.announce(posted).await;
@@ -783,7 +831,7 @@ impl Chat {
                 drop(tx);
                 continue;
             }
-            self.ensure_not_removed(&mut tx, conversation_id, user_id).await?;
+            self.ensure_not_removed(&mut tx, &conv, user_id).await?;
             if conv.join_approval && ask_again_tx(&mut tx, conversation_id, user_id).await? {
                 // Asked already: nothing more is told to the managers, and no use is spent.
                 tx.commit().await?;
@@ -990,9 +1038,14 @@ impl Chat {
     }
 }
 
+/// Whether an invite's page and card say nothing of the group: whom it would keep out is not known without an account.
+pub(crate) fn hides_group(conv: &ConversationRow, viewer: Option<Uuid>) -> bool {
+    conv.links_for_friends && viewer.is_none()
+}
+
 /// SQL: a request to join that reads as waiting to whoever asked: one that
 /// waits, or was declined within the cooldown and not withdrawn since.
-fn asked() -> String {
+fn asks() -> String {
     format!(
         "(declined_at IS NULL
           OR (withdrawn_at IS NULL AND declined_at > now() - make_interval(days => {REQUEST_COOLDOWN_DAYS})))"
@@ -1020,7 +1073,7 @@ async fn ask_again_tx(tx: &mut Transaction<'_, Postgres>, conversation_id: Uuid,
 async fn has_request(conn: &mut sqlx::PgConnection, conversation_id: Uuid, user_id: Uuid) -> AppResult<bool> {
     Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (SELECT 1 FROM chat_join_requests WHERE conversation_id = $1 AND user_id = $2 AND {})",
-        asked()
+        asks()
     )))
     .bind(conversation_id)
     .bind(user_id)

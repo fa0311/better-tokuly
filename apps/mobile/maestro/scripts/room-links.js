@@ -36,7 +36,8 @@ function befriend(one, other) {
   );
 }
 
-// `friend` keeps a hangout, a space and a study room, and a link to each that `me` holds.
+// `friend` keeps a space, a study room and a hangout, and a link to each that `me` holds. A hangout
+// is a group, and so is its link.
 const me = signUp("me", "Aoi");
 const friend = signUp("fr", "Haruto");
 befriend(me, friend);
@@ -49,15 +50,25 @@ const link = (kind, id) => {
   );
   return { room, inviteId: invite.id, code: invite.code };
 };
+const hangout = call(
+  "tokuly.chat.v1.ConversationService/CreateGroup",
+  {
+    name: "となりのクラス",
+    emoji: "🎒",
+    memberIds: [],
+    membersCanInvite: true,
+    asksFirst: true,
+    linksForFriends: true,
+    ownerCanClose: true,
+  },
+  friend.token,
+).conversation;
+const hangoutLink = call(
+  "tokuly.chat.v1.GroupInviteService/CreateGroupInvite",
+  { conversationId: hangout.id },
+  friend.token,
+).invite;
 const links = {
-  hangout: link(
-    "HANGOUT",
-    call(
-      "tokuly.spaces.v1.HangoutService/CreateHangout",
-      { name: "となりのクラス", emoji: "🎒" },
-      friend.token,
-    ).hangout.id,
-  ),
   studyRoom: link(
     "STUDY_ROOM",
     call(
@@ -83,3 +94,4 @@ const links = {
 output.me = me.handle;
 output.friendToken = friend.token;
 output.links = links;
+output.hangout = { id: hangout.id, inviteId: hangoutLink.id, code: hangoutLink.code };

@@ -418,7 +418,7 @@ impl Spaces {
         Ok(())
     }
 
-    /// Takes `user_id` out of every room and hangout they are inside,
+    /// Takes `user_id` out of every room they are inside,
     /// except `staying`: a person is in one place at a time.
     pub(crate) async fn leave_everything(&self, user_id: Uuid, staying: Option<Venue>) -> AppResult<()> {
         let db = &self.core.db;
@@ -432,13 +432,13 @@ impl Spaces {
                 self.remove_from_space(space_id, &[user_id], leave::LEFT).await?;
             }
         }
-        let hangouts: Vec<Uuid> = sqlx::query_scalar("SELECT hangout_id FROM hangout_presence WHERE user_id = $1")
+        let groups: Vec<Uuid> = sqlx::query_scalar("SELECT group_id FROM group_room_presence WHERE user_id = $1")
             .bind(user_id)
             .fetch_all(db)
             .await?;
-        for hangout_id in hangouts {
-            if staying != Some(Venue::Hangout(hangout_id)) {
-                self.remove_from_hangout_voice(hangout_id, &[user_id], true).await?;
+        for group_id in groups {
+            if staying != Some(Venue::Group(group_id)) {
+                self.take_out_of_group_room(group_id, &[user_id], true).await?;
             }
         }
         Ok(())

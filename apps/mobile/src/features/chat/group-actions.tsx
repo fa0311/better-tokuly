@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import { type Offers, offers, type Slot, type Surface } from "@tokuly/core/actions";
-import { canWrite, isAnonymous, isGroup, isSecret, memberLimitOf } from "@tokuly/core/chat";
+import { canWrite, groupSaid, isAnonymous, isGroup } from "@tokuly/core/chat";
 import { Phone, Video } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,12 +41,11 @@ export function useGroupActions(conversation: chat.Conversation): {
       ? offers(
           "group",
           { conversationId: conversation.id },
-          {
+          groupSaid(conversation, {
             open: canWrite(conversation) && accepted,
-            // Calls are not end-to-end encrypted.
-            calls: !isSecret(conversation) && calls,
-            full: conversation.memberCount >= memberLimitOf(conversation, capabilities),
-          },
+            calls,
+            capabilities,
+          }),
           { surface, client: "app" },
         )
       : NOTHING;

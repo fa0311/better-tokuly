@@ -12,8 +12,9 @@ use tokuly_social::graph;
 use crate::{
     Chat,
     access::{self, Access, conversation_not_found},
+    asked,
     calls::CallChange,
-    conversations::{delete_conversation, ensure_group, not_allowed},
+    conversations::{ensure_group, not_allowed},
     events::{MEMBER_LEFT, MemberLeft},
     invites,
     model::{ConversationRow, MEMBER, MemberRow, PovRow, SystemPayload, role},
@@ -26,6 +27,10 @@ pub(crate) fn member_not_found() -> AppError {
     AppError::not_found("MEMBER_NOT_FOUND", "this user is not a member of the group")
 }
 
+pub(crate) fn too_many_members(max: i32) -> AppError {
+    AppError::precondition("TOO_MANY_MEMBERS", format!("a group can have at most {max} members"))
+}
+
 /// What happened when a member's row was removed; drives the pushes that
 /// follow the commit.
 pub(crate) struct Departure {
@@ -33,6 +38,8 @@ pub(crate) struct Departure {
     pub user_id: Uuid,
     /// The group had nobody left and was deleted.
     pub deleted: bool,
+    /// Who had been asked into it then.
+    not_asked: Vec<Uuid>,
     /// It is a secret talk: the devices left take theirs out of the group.
     secret: bool,
     /// The member who inherited the group, when the owner went.
@@ -44,13 +51,14 @@ pub(crate) struct Departure {
 }
 
 impl Chat {
-    /// Adds friends of the caller to a group, not to an anonymous one; returns the members actually added.
+    /// Adds friends of the caller to a group, not to an anonymous one; returns the members actually added. A group that
+    /// asks first asks them instead: the number of those is returned as well.
     pub(crate) async fn add_members(
         &self,
         auth: &AuthContext,
         conversation_id: Uuid,
         user_ids: &[Uuid],
-    ) -> AppResult<(Access, Vec<pb::Member>)> {
+    ) -> AppResult<(Access, Vec<pb::Member>, i32)> {
         let core = &self.core;
         let user_id = auth.user_id;
         let access = self.access(user_id, conversation_id).await?;
@@ -75,7 +83,6 @@ impl Chat {
         ensure!(!wanted.is_empty(), invalid, "NO_MEMBERS", "name at least one user to add");
         core.cache.rate_limit(limits::CHAT_ADD_MEMBERS, user_id, 60, std::time::Duration::from_secs(3600)).await?;
         let adder = notices::name_of(&tokuly_identity::summary(core, user_id).await?);
-        let friends = graph::friend_ids(core, user_id).await?;
         // Tokuly Bot needs no friendship, but a caller it would answer.
         let bot = self.bot_id().await?;
         ensure!(
@@ -84,16 +91,33 @@ impl Chat {
             "NOT_IN_SECRET_TALK",
             "Tokuly Bot has no device to read a secret talk with"
         );
+        let mut invited = 0;
+        if access.conv.asks_first {
+            if !access.conv.lets_invite(&access.me) {
+                return Err(not_allowed());
+            }
+            let people: Vec<Uuid> = wanted.iter().copied().filter(|id| *id != bot).collect();
+            invited = self.ask_into_group(user_id, conversation_id, &people, &adder).await? as i32;
+            wanted.retain(|id| *id == bot);
+            if wanted.is_empty() {
+                return Ok((access, Vec::new(), invited));
+            }
+        }
         let bot = if wanted.contains(&bot) && access::find_member(core, conversation_id, bot).await?.is_none() {
             Some(self.bot_for(user_id).await?)
         } else {
             None
         };
+        let friends = graph::friend_ids(core, user_id).await?;
         let stays_on = self.stays_on_with(conversation_id, &wanted).await?;
 
         let mut tx = core.db.begin().await?;
         let mut conv = access::lock_conversation(&mut tx, conversation_id).await?;
         let me = access::member_in_tx(&mut tx, conversation_id, user_id).await?.ok_or_else(conversation_not_found)?;
+        // Asked first since the group was read: nobody comes in unasked.
+        if conv.asks_first && !(conv.lets_invite(&me) && wanted.iter().all(|id| Some(*id) == bot)) {
+            return Err(not_allowed());
+        }
         let existing: Vec<Uuid> =
             sqlx::query_scalar("SELECT user_id FROM chat_members WHERE conversation_id = $1 AND user_id = ANY($2)")
                 .bind(conversation_id)
@@ -102,7 +126,7 @@ impl Chat {
                 .await?;
         let new: Vec<Uuid> = wanted.into_iter().filter(|id| !existing.contains(id)).collect();
         if new.is_empty() {
-            return Ok((access, Vec::new()));
+            return Ok((access, Vec::new(), invited));
         }
         ensure!(
             new.iter().all(|id| friends.contains(id) || Some(*id) == bot),
@@ -125,12 +149,9 @@ impl Chat {
                 "only the owner or an admin can bring back someone who was removed"
             );
         }
-        ensure!(
-            conv.member_count as usize + new.len() <= max_members as usize,
-            precondition,
-            "TOO_MANY_MEMBERS",
-            "a group can have at most {max_members} members"
-        );
+        if conv.member_count as usize + new.len() > max_members as usize {
+            return Err(too_many_members(max_members));
+        }
         // New members see the conversation from here on: nothing before
         // this point is visible to them, and nothing counts as unread.
         let rows: Vec<MemberRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -161,6 +182,7 @@ impl Chat {
         }
         // It also answers a request to join that was waiting.
         invites::withdraw_requests_tx(&mut tx, conversation_id, &new).await?;
+        let answered = asked::forget_tx(&mut tx, conversation_id, &new).await?;
         let payload = SystemPayload::new(pb::SystemEventType::SYSTEM_EVENT_TYPE_MEMBERS_ADDED, Some(user_id))
             .targets(new.clone());
         let mut posted = vec![self.post(&mut tx, &mut conv, Draft::system(payload)).await?];
@@ -171,6 +193,10 @@ impl Chat {
         tx.commit().await?;
 
         self.push_conversation_shared(conversation_id).await;
+        if !answered.is_empty() {
+            self.push_not_asked(conversation_id, answered).await;
+            self.push_invited(conversation_id).await;
+        }
         for member in &new {
             self.push_conversation_to(conversation_id, *member).await;
         }
@@ -181,7 +207,7 @@ impl Chat {
             self.push_secret_changed(conversation_id).await;
         }
         let added = self.members_to_proto(&access.conv, &access.me, &rows).await?;
-        Ok((self.access(user_id, conversation_id).await?, added))
+        Ok((self.access(user_id, conversation_id).await?, added, invited))
     }
 
     /// Removes a member's row from a group inside `tx` (the conversation is
@@ -225,6 +251,7 @@ impl Chat {
             conversation_id,
             user_id,
             deleted: false,
+            not_asked: Vec::new(),
             secret: conv.is_secret(),
             new_owner: None,
             posted: Vec::new(),
@@ -233,7 +260,7 @@ impl Chat {
         };
 
         if conv.member_count <= 0 {
-            delete_conversation(tx, conversation_id).await?;
+            departure.not_asked = asked::end_group_tx(tx, conv, user_id).await?;
             departure.deleted = true;
             return Ok(departure);
         }
@@ -284,6 +311,7 @@ impl Chat {
             self.after_call_change(call).await;
         }
         if departure.deleted {
+            self.push_not_asked(conversation_id, departure.not_asked.iter().copied()).await;
             return;
         }
         if let Some(request) = &departure.pov {

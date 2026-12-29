@@ -64,12 +64,10 @@ export default {
     invalidBody: "期限が切れたか、無効になったのかも。招待してくれた人に聞いてみてね。",
     home: "Tokulyのトップへ",
   },
-  /** The rooms whose links are all of one kind: a hangout, a space and a study room. */
+  /** The rooms whose links are all of one kind: a space and a study room. */
   room: {
-    hangout: "たまり場",
     space: "音声ルーム",
     studyRoom: "もくもく部屋",
-    members: "{{count}}人のメンバー",
     inside: "{{count}}人が中にいるよ",
     open: "ひらく",
     friendsOnly: "ログインすると、入れるかどうかわかるよ",

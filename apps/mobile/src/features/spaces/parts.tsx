@@ -2,7 +2,6 @@ import { spaces, toMillis } from "@tokuly/api";
 import { audienceOf } from "@tokuly/core/audience";
 import { SPACE_FOR } from "@tokuly/core/audience/spaces";
 import { compactCount } from "@tokuly/core/engagement";
-import { insideOf } from "@tokuly/core/spaces";
 import { lightFormat } from "date-fns";
 import { router } from "expo-router";
 import { BellOff, Headphones, Radio } from "lucide-react-native";
@@ -140,18 +139,18 @@ export function SpaceCard({
   );
 }
 
-/** A hangout on the board: its emoji, who is inside now. */
-export function HangoutCard({ hangout }: { hangout: spaces.Hangout }) {
+/** The room of a group on the board: its emoji, who is inside now. */
+export function HangoutCard({ hangout }: { hangout: spaces.GroupRoom }) {
   const { t } = useTranslation("spaces");
   const { colors } = useTheme();
-  const inside = insideOf(hangout);
-  const open = hangout.insideCount > 0;
+  const { inside } = hangout;
+  const open = inside.length > 0;
   return (
     <Pressable
       testID="hangout-card"
       accessibilityRole="button"
       accessibilityLabel={hangout.name}
-      onPress={() => router.push(`/spaces/hangouts/${hangout.id}`)}
+      onPress={() => router.push(`/spaces/hangouts/${hangout.groupId}`)}
       className="flex-row items-center gap-3 rounded-card bg-surface p-4"
       style={sticker(colors)}
     >
@@ -165,7 +164,7 @@ export function HangoutCard({ hangout }: { hangout: spaces.Hangout }) {
           <Text numberOfLines={1} className="shrink text-base font-black text-ink">
             {hangout.name}
           </Text>
-          {hangout.viewer?.muted && (
+          {hangout.muted && (
             <BellOff
               size={15}
               color={colors["ink-soft"]}
@@ -175,11 +174,11 @@ export function HangoutCard({ hangout }: { hangout: spaces.Hangout }) {
         </View>
         <Text className={`text-xs font-bold ${open ? "text-success" : "text-ink-soft"}`}>
           {open
-            ? t("hangouts.inside", { count: hangout.insideCount })
+            ? t("hangouts.inside", { count: inside.length })
             : t("hangouts.nobody", { count: hangout.memberCount })}
         </Text>
       </View>
-      {inside.length > 0 && <Faces users={inside.map((member) => member.user)} max={3} />}
+      {inside.length > 0 && <Faces users={inside.map(({ user }) => user)} max={3} />}
     </Pressable>
   );
 }

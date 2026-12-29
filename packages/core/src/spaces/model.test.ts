@@ -2,7 +2,6 @@ import { create } from "@bufbuild/protobuf";
 import { common, fromDate, spaces } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
-  mergeHangout,
   mergeSpace,
   minutesOf,
   parseTags,
@@ -85,46 +84,16 @@ describe("the stage", () => {
   });
 });
 
-describe("hangouts", () => {
-  const member = (id: string, inside = false) =>
-    create(spaces.HangoutMemberSchema, {
-      user: user(id),
-      state: spaces.HangoutMemberState.MEMBER,
-      inside,
-    });
-  const hangout = create(spaces.HangoutSchema, {
-    id: "h1",
-    owner: user("owner"),
-    members: [member("owner"), member("me")],
-    viewer: create(spaces.HangoutViewerSchema, {
-      state: spaces.HangoutMemberState.MEMBER,
-      inside: false,
-    }),
-  });
+describe("the room of a group", () => {
+  const room = create(spaces.GroupRoomSchema, { groupId: "g1", inside: [{ user: user("first") }] });
+  const presence = (id: string, inside: boolean) =>
+    create(spaces.GroupRoomPresenceSchema, { groupId: "g1", user: user(id), inside });
+  const ids = (after: spaces.GroupRoom) => after.inside.map((person) => person.user?.id);
 
-  it("someone entering leads the list, and the count follows", () => {
-    const presence = create(spaces.HangoutPresenceSchema, {
-      hangoutId: "h1",
-      user: user("me"),
-      inside: true,
-      insideCount: 1,
-    });
-    const next = withPresence(hangout, presence, "me", undefined);
-    expect(next.members[0]?.user?.id).toBe("me");
-    expect(next.insideCount).toBe(1);
-    expect(next.viewer?.inside).toBe(true);
-  });
-
-  it("a push without a viewer takes the viewer's state from the member list", () => {
-    const pushed = create(spaces.HangoutSchema, {
-      ...hangout,
-      viewer: undefined,
-      membersCanInvite: true,
-      members: [member("owner"), member("me", true)],
-    });
-    const merged = mergeHangout(hangout, pushed, "me");
-    expect(merged.viewer?.inside).toBe(true);
-    expect(merged.viewer?.canInvite).toBe(true);
-    expect(merged.viewer?.owner).toBe(false);
+  it("has whoever came in after those inside, once, until they leave", () => {
+    const both = withPresence(room, presence("me", true), undefined);
+    expect(ids(both)).toEqual(["first", "me"]);
+    expect(withPresence(both, presence("me", true), undefined)).toBe(both);
+    expect(ids(withPresence(both, presence("first", false), undefined))).toEqual(["me"]);
   });
 });

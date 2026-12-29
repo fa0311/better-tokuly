@@ -132,6 +132,60 @@ impl Video {
         party::push_to_party(&self.core, party_id, Push::PartyUpdated(Box::new(pushed))).await;
         Ok(())
     }
+
+    /// Tells people that `user_id` asks them to a party; whoever is in it already is left alone.
+    async fn ask_to_party(&self, user_id: Uuid, row: &PartyRow, people: &[Uuid]) -> AppResult<()> {
+        if people.is_empty() {
+            return Ok(());
+        }
+        let core = &self.core;
+        let me = tokuly_identity::summary(core, user_id).await?;
+        let video = videos::find_by_id(core, row.video_id).await?;
+        // The title is shared only when it is no secret.
+        let title = match &video {
+            Some(video) if Viewer::anonymous().can_watch_now(core, &video.facts()).await? => Some(video.title.clone()),
+            _ => None,
+        };
+        let (ja, en) = match &title {
+            Some(title) => (format!("「{title}」を一緒に見よう！"), format!("Let's watch \"{title}\" together!")),
+            None => ("動画を一緒に見よう！".to_owned(), "Let's watch a video together!".to_owned()),
+        };
+        let already: Vec<Uuid> =
+            sqlx::query_scalar("SELECT user_id FROM watch_party_members WHERE party_id = $1 AND user_id = ANY($2)")
+                .bind(row.id)
+                .bind(people)
+                .fetch_all(&core.db)
+                .await?;
+        let mut tx = core.db.begin().await?;
+        for person in people.iter().copied().filter(|id| !already.contains(id)) {
+            let invitation = outbound::NotificationRequest::new(
+                person,
+                "video.party_invite",
+                outbound::Localized::new(
+                    format!("{}さんからウォッチパーティーのお誘い！", me.display_name),
+                    format!("{} invited you to a watch party", me.display_name),
+                ),
+                outbound::Localized::new(ja.clone(), en.clone()),
+                row.path(),
+            )
+            .actor(user_id)
+            .subject(SubjectType::SUBJECT_TYPE_VIDEO, row.video_id)
+            .collapse(format!("video.party:{}", row.id))
+            .data(serde_json::json!({ "party_id": row.id, "code": row.code }));
+            outbound::notify(&mut *tx, &invitation).await?;
+            sqlx::query(
+                "INSERT INTO watch_party_invites (party_id, user_id, invited_by) VALUES ($1, $2, $3)
+                 ON CONFLICT (party_id, user_id) DO UPDATE SET invited_by = EXCLUDED.invited_by",
+            )
+            .bind(row.id)
+            .bind(person)
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
 }
 
 #[protovalidate_buffa::connect_impl]
@@ -143,11 +197,20 @@ impl WatchPartyService for Video {
     ) -> ServiceResult<CreatePartyResponse> {
         handle(async {
             let core = &self.core;
-            let user_id = ctx.user_id()?;
+            let auth = ctx.auth()?;
+            let user_id = auth.user_id;
             let viewer = Viewer::load(core, Some(user_id)).await?;
             let req = request.to_owned_message();
             let video = videos::find_watchable(core, &viewer, &req.video_id).await?;
             ensure_playable(&video)?;
+            // Asked by being in the group, friends or not.
+            let group = match req.group_id.trim() {
+                "" => Vec::new(),
+                group => {
+                    auth.ensure_scope("chat:read")?;
+                    tokuly_chat::everyone_else_in(core, parse_id(group)?, user_id).await?
+                }
+            };
             let playlist_id = match req.playlist_id.trim() {
                 "" => None,
                 reference => Some(playlists::resolve(core, &viewer, reference).await?.id),
@@ -211,6 +274,7 @@ impl WatchPartyService for Video {
             let seat = party::member_in(&mut tx, party_id, seat_id).await?.ok_or_else(party::not_a_member)?;
             tx.commit().await?;
             let row = party::find(core, party_id).await?.ok_or_else(party::not_found)?;
+            self.ask_to_party(user_id, &row, &group).await?;
             ok(CreatePartyResponse { session: self.party_session(&viewer, &row, &seat, None).await?.into(), ..Default::default() })
         })
         .await
@@ -771,53 +835,7 @@ impl WatchPartyService for Video {
             );
             core.cache.rate_limit(limits::VIDEO_PARTY_INVITE, user_id, 100, Duration::from_secs(3600)).await?;
 
-            let me = tokuly_identity::summary(core, user_id).await?;
-            let video = videos::find_by_id(core, row.video_id).await?;
-            // The title is shared only when it is no secret.
-            let title = match &video {
-                Some(video) if Viewer::anonymous().can_watch_now(core, &video.facts()).await? => {
-                    Some(video.title.clone())
-                }
-                _ => None,
-            };
-            let (ja, en) = match &title {
-                Some(title) => (format!("「{title}」を一緒に見よう！"), format!("Let's watch \"{title}\" together!")),
-                None => ("動画を一緒に見よう！".to_owned(), "Let's watch a video together!".to_owned()),
-            };
-            let already: Vec<Uuid> =
-                sqlx::query_scalar("SELECT user_id FROM watch_party_members WHERE party_id = $1 AND user_id = ANY($2)")
-                    .bind(row.id)
-                    .bind(&invited)
-                    .fetch_all(&core.db)
-                    .await?;
-            let mut tx = core.db.begin().await?;
-            for friend in invited.into_iter().filter(|id| !already.contains(id)) {
-                let invitation = outbound::NotificationRequest::new(
-                    friend,
-                    "video.party_invite",
-                    outbound::Localized::new(
-                        format!("{}さんからウォッチパーティーのお誘い！", me.display_name),
-                        format!("{} invited you to a watch party", me.display_name),
-                    ),
-                    outbound::Localized::new(ja.clone(), en.clone()),
-                    row.path(),
-                )
-                .actor(user_id)
-                .subject(SubjectType::SUBJECT_TYPE_VIDEO, row.video_id)
-                .collapse(format!("video.party:{}", row.id))
-                .data(serde_json::json!({ "party_id": row.id, "code": row.code }));
-                outbound::notify(&mut *tx, &invitation).await?;
-                sqlx::query(
-                    "INSERT INTO watch_party_invites (party_id, user_id, invited_by) VALUES ($1, $2, $3)
-                     ON CONFLICT (party_id, user_id) DO UPDATE SET invited_by = EXCLUDED.invited_by",
-                )
-                .bind(row.id)
-                .bind(friend)
-                .bind(user_id)
-                .execute(&mut *tx)
-                .await?;
-            }
-            tx.commit().await?;
+            self.ask_to_party(user_id, &row, &invited).await?;
             ok(InviteToPartyResponse::default())
         })
         .await

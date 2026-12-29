@@ -46,16 +46,6 @@ pub mod leave {
     pub const ENDED: i16 = 5;
 }
 
-/// `hangout_members.state`: `tokuly.spaces.v1.HangoutMemberState`, plus
-/// one value the API never shows.
-pub mod member {
-    pub const INVITED: i16 = 1;
-    pub const MEMBER: i16 = 2;
-    /// Was invited or a member and is not any more. The row stays for a
-    /// while so that the person can still report the hangout.
-    pub const FORMER: i16 = 3;
-}
-
 /// Columns of [`SpaceRow`], for a table aliased `s`.
 pub const SPACE: &str = "s.id, s.host_id, s.title, s.tags, s.language, s.audience, s.state, s.end_reason, \
      s.scheduled_at, s.started_at, s.ended_at, s.listener_count, s.speaker_count, s.hand_count, s.peak_listeners, \
@@ -170,34 +160,28 @@ impl ParticipantRow {
     }
 }
 
-/// Columns of [`HangoutRow`], for a table aliased `h`.
-pub const HANGOUT: &str = "h.id, h.owner_id, h.name, h.emoji, h.members_can_invite, h.member_count, \
-     h.inside_count, h.last_active_at, h.last_announced_at, h.created_at";
+/// Columns of [`GroupRoomRow`], for a table aliased `g`.
+pub const GROUP_ROOM: &str = "g.id, g.inside_count, g.last_active_at, g.last_announced_at, g.taken_down_at, g.ended_at, \
+     g.name, g.owner_id";
 
+/// The voice room of a group, under the group's ID.
 #[derive(Debug, Clone, sqlx::FromRow)]
-pub struct HangoutRow {
+pub struct GroupRoomRow {
     pub id: Uuid,
-    pub owner_id: Uuid,
-    pub name: String,
-    pub emoji: String,
-    pub members_can_invite: bool,
-    pub member_count: i32,
     pub inside_count: i32,
     pub last_active_at: Option<Time>,
     pub last_announced_at: Option<Time>,
-    pub created_at: Time,
+    /// A moderator closed it.
+    pub taken_down_at: Option<Time>,
+    /// The group is gone; the two below say what it was called and whose it was.
+    pub ended_at: Option<Time>,
+    pub name: Option<String>,
+    pub owner_id: Option<Uuid>,
 }
 
-/// Someone's place in a hangout: member or invited.
-#[derive(Debug, Clone, sqlx::FromRow)]
-pub struct HangoutMemberRow {
-    pub state: i16,
-    pub invited_by: Option<Uuid>,
-}
-
-impl HangoutMemberRow {
-    pub fn is_member(&self) -> bool {
-        self.state == member::MEMBER
+impl GroupRoomRow {
+    pub fn is_closed(&self) -> bool {
+        self.taken_down_at.is_some()
     }
 }
 
@@ -208,20 +192,21 @@ pub struct InsideRow {
     pub joined_at: Time,
     pub seen_at: Option<Time>,
     pub missing_since: Option<Time>,
-    /// The role in a room; [`role::SPEAKER`] for everyone in a hangout.
+    /// The role in a room; [`role::SPEAKER`] for everyone in a group's.
     pub role: i16,
 }
 
 // ───────────────────────────── names ─────────────────────────────
 
 const SPACE_ROOM_PREFIX: &str = "tokuly-space-";
+/// What a group's room has been called since it was a hangout's: whoever is connected stays so.
 const HANGOUT_ROOM_PREFIX: &str = "tokuly-hangout-";
 
 /// A LiveKit room of this domain, named after what it carries audio for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Venue {
     Space(Uuid),
-    Hangout(Uuid),
+    Group(Uuid),
 }
 
 impl Venue {
@@ -229,7 +214,7 @@ impl Venue {
     pub fn room(self) -> String {
         match self {
             Self::Space(id) => format!("{SPACE_ROOM_PREFIX}{}", id.simple()),
-            Self::Hangout(id) => format!("{HANGOUT_ROOM_PREFIX}{}", id.simple()),
+            Self::Group(id) => format!("{HANGOUT_ROOM_PREFIX}{}", id.simple()),
         }
     }
 
@@ -240,7 +225,7 @@ impl Venue {
             return Uuid::parse_str(id).ok().map(Self::Space);
         }
         let id = room.strip_prefix(HANGOUT_ROOM_PREFIX)?;
-        Uuid::parse_str(id).ok().map(Self::Hangout)
+        Uuid::parse_str(id).ok().map(Self::Group)
     }
 }
 
@@ -254,9 +239,9 @@ pub fn space_path(space_id: Uuid) -> tokuly_core::pages::PagePath {
     tokuly_core::pages::SPACE.path(space_id)
 }
 
-/// Path of a hangout in the app.
-pub fn hangout_path(hangout_id: Uuid) -> tokuly_core::pages::PagePath {
-    tokuly_core::pages::HANGOUT.path(hangout_id)
+/// Path of a group's voice room in the app.
+pub fn group_room_path(group_id: Uuid) -> tokuly_core::pages::PagePath {
+    tokuly_core::pages::HANGOUT.path(group_id)
 }
 
 #[cfg(test)]
@@ -289,14 +274,12 @@ mod tests {
         assert_eq!(leave::BANNED as i32, pb::SpaceLeaveReason::SPACE_LEAVE_REASON_BANNED as i32);
         assert_eq!(leave::DISCONNECTED as i32, pb::SpaceLeaveReason::SPACE_LEAVE_REASON_DISCONNECTED as i32);
         assert_eq!(leave::ENDED as i32, pb::SpaceLeaveReason::SPACE_LEAVE_REASON_ENDED as i32);
-        assert_eq!(member::INVITED as i32, pb::HangoutMemberState::HANGOUT_MEMBER_STATE_INVITED as i32);
-        assert_eq!(member::MEMBER as i32, pb::HangoutMemberState::HANGOUT_MEMBER_STATE_MEMBER as i32);
     }
 
     #[test]
     fn venues_and_room_names_round_trip() {
         let id = new_id();
-        for venue in [Venue::Space(id), Venue::Hangout(id)] {
+        for venue in [Venue::Space(id), Venue::Group(id)] {
             assert_eq!(Venue::of_room(&venue.room()), Some(venue));
         }
         assert_eq!(Venue::Space(id).room(), format!("tokuly-space-{}", id.simple()));

@@ -830,3 +830,34 @@ async fn entering_while_being_removed_does_not_get_past_the_removal() {
         assert_eq!(ctx.reason(ROOMS, "LeaveStudyRoom", &guest, &LeaveStudyRoomRequest::default()).await, "NOT_IN_ROOM");
     }
 }
+
+#[tokio::test]
+async fn a_room_opened_from_a_group_asks_everybody_in_it() {
+    let ctx = start().await;
+    let (host, friend) = (ctx.app.user("host").await, ctx.app.user("friend").await);
+    let (friends_friend, outsider) = (ctx.app.user("other").await, ctx.app.user("outsider").await);
+    ctx.befriend(&host, &friend).await;
+    ctx.befriend(&friend, &friends_friend).await;
+    let chat = "tokuly.chat.v1.ConversationService";
+    let create = serde_json::json!({ "name": "勉強会", "memberIds": [friend.id] });
+    let group: serde_json::Value = ctx.ok(chat, "CreateGroup", &host, &create).await;
+    let group_id = group["conversation"]["id"].as_str().unwrap().to_owned();
+    let add = serde_json::json!({ "conversationId": group_id, "userIds": [friends_friend.id] });
+    let _: serde_json::Value = ctx.ok(chat, "AddMembers", &friend, &add).await;
+
+    let request = CreateStudyRoomRequest {
+        title: "テスト前".into(),
+        audience: RoomAudience::ROOM_AUDIENCE_INVITED.into(),
+        group_id,
+        ..Default::default()
+    };
+    assert_eq!(ctx.reason(ROOMS, "CreateStudyRoom", &outsider, &request).await, "CONVERSATION_NOT_FOUND");
+    let created: CreateStudyRoomResponse = ctx.ok(ROOMS, "CreateStudyRoom", &host, &request).await;
+    let room = created.room.as_option().unwrap();
+    assert_eq!(room.invitees.len(), 2);
+    for person in [&friend, &friends_friend] {
+        assert_eq!(ctx.notifications_for(person.id, "school.room_invite").await.len(), 1);
+        ctx.join(person, &room.id).await.expect("asked, a friend of the host or not");
+    }
+    assert_eq!(ctx.room(&outsider, &room.id).await.unwrap_err().reason, "ROOM_NOT_FOUND");
+}

@@ -57,6 +57,7 @@ struct InviteSubjects {
 impl SubjectResolver for InviteSubjects {
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         let (invite, group) = match self.chat.invite_seen_by(viewer, id).await {
+            Ok((_, group, _)) if invites::hides_group(&group, viewer) => return Ok(None),
             Ok((invite, group, _)) => (invite, group),
             Err(error)
                 if matches!(
@@ -398,6 +399,12 @@ impl DataExporter for ChatExporter {
             "group_join_requests": section(
                 "SELECT jsonb_build_object('conversation_id', conversation_id, 'message', message, 'requested_at', created_at)
                  FROM chat_join_requests WHERE user_id = $1 ORDER BY created_at, conversation_id"
+            ).await?,
+            // Groups they were asked into by name and have not answered.
+            "group_invitations": section(
+                "SELECT jsonb_build_object('conversation_id', i.conversation_id, 'name', c.name, 'invited_at', i.created_at)
+                 FROM chat_group_invitations i JOIN chat_conversations c ON c.id = i.conversation_id
+                 WHERE i.user_id = $1 ORDER BY i.created_at, i.conversation_id"
             ).await?,
             "groups_joined_by_invite": links::came_to(db, RoomKind::Group, user_id)
                 .await?

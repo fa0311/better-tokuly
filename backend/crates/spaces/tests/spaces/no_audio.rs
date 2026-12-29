@@ -65,15 +65,15 @@ async fn everything_but_audio_works_without_livekit() {
         .unwrap();
     assert_eq!(ended.space.state, SpaceState::SPACE_STATE_ENDED);
 
-    // Hangouts: the group works, the voice room does not.
-    let hangout = ctx.hangout(&host, "いつメン", &[&friend]).await;
-    assert_eq!(hangout.member_count, 2);
-    let join = JoinHangoutRequest { hangout_id: hangout.id.clone(), ..Default::default() };
-    let refused = ctx.call::<_, JoinHangoutResponse>("Hangout", "JoinHangout", &friend, &join).await.unwrap_err();
+    // Groups: their room can be looked at, not entered.
+    let group = ctx.group(&host, "いつメン", &[&friend]).await;
+    assert_eq!(group.member_count, 2);
+    let join = JoinGroupRoomRequest { group_id: group.group_id.clone(), ..Default::default() };
+    let refused = ctx.call::<_, JoinGroupRoomResponse>("GroupRoom", "JoinGroupRoom", &friend, &join).await.unwrap_err();
     assert_eq!((refused.reason.as_str(), refused.code.as_str()), ("AUDIO_NOT_CONFIGURED", "unavailable"));
-    let listed: ListHangoutsResponse =
-        ctx.call("Hangout", "ListHangouts", &friend, &ListHangoutsRequest::default()).await.unwrap();
-    assert_eq!(listed.hangouts.len(), 1);
+    let listed: ListGroupRoomsResponse =
+        ctx.call("GroupRoom", "ListGroupRooms", &friend, &ListGroupRoomsRequest::default()).await.unwrap();
+    assert_eq!(listed.rooms.len(), 1);
 
     // The workers have nothing to compare with, and the webhook says why it cannot help.
     assert_eq!(ctx.spaces.reconcile().await.unwrap(), Reconciled::default());
