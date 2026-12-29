@@ -2,6 +2,7 @@ import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, community, toMillis } from "@tokuly/api";
 import {
+  afterPost,
   communityKeys,
   isMember,
   patchThread,
@@ -55,7 +56,7 @@ import { Byline, PostFace, PostMine, PostName, ThreadFlags } from "./parts";
 import { ThreadPoll } from "./poll";
 import { PostBody, PostImages } from "./post-body";
 import { ThreadMenu, useReplyMenu } from "./post-menu";
-import { noteSlowPost, SlowModeLine, useSlowWait } from "./slow-mode";
+import { SlowModeLine, useSlowMode, useSlowWait } from "./slow-mode";
 import { useCommunitySubject } from "./subject";
 import { useCommunityTopic } from "./topic";
 
@@ -446,7 +447,7 @@ function ReplyComposer({
         photos.clear();
       }
       onClearReplyTo();
-      if (c && channel) noteSlowPost(c, channel);
+      if (c && channel) useSlowMode.setState(afterPost(c, channel, Date.now()));
       if (reply) {
         upsertReply(queryClient, reply);
         say(
@@ -457,7 +458,7 @@ function ReplyComposer({
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.shortId) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.id) });
     } catch (error) {
-      if (c && channel) noteSlowPost(c, channel, error);
+      if (c && channel) useSlowMode.setState(afterPost(c, channel, Date.now(), error));
       complain(error);
     } finally {
       setSending(false);

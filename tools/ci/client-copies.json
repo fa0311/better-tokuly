@@ -298,7 +298,7 @@
       ],
       "shorts": ["ReportView", "SettingsFields", "ShortAnalytics", "ShortsAnalytics", "SoundField"],
       "stamps": ["CreatorLink", "StampMetaFields"],
-      "stories": ["SegmentThing"],
+      "stories": ["SegmentThing", "StoryReply"],
       "video": [
         "ChannelRow",
         "DetailsForm",

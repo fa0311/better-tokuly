@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, community } from "@tokuly/api";
 import {
+  afterPost,
   communityKeys,
   parseTags,
   pollInput,
@@ -45,7 +46,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS } from "./api";
 import { Notice, useDurationLabel, useImageAttachments } from "./parts";
-import { noteSlowPost, useSlowWait } from "./slow-mode";
+import { useSlowMode, useSlowWait } from "./slow-mode";
 
 /** The pictures and the stamp of the post being written, each with the cross that takes it off. */
 function PickedMedia({
@@ -166,7 +167,7 @@ export function ThreadComposer({
         });
         if (!thread) return;
         recordEmojiUse(shortcodesIn(`${value.title} ${value.body}`));
-        noteSlowPost(c, channel);
+        useSlowMode.setState(afterPost(c, channel, Date.now()));
         void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
         void queryClient.invalidateQueries({ queryKey: communityKeys.channels(c.id) });
         void queryClient.invalidateQueries({ queryKey: communityKeys.followed });
@@ -178,7 +179,7 @@ export function ThreadComposer({
         onOpenChange(false);
         onCreated(thread);
       } catch (error) {
-        noteSlowPost(c, channel, error);
+        useSlowMode.setState(afterPost(c, channel, Date.now(), error));
         showRefusal(formApi, error, NEW_THREAD_FIELD_OF_REASON, NS);
       }
     },
@@ -374,7 +375,7 @@ export function ReplyComposer({
         attachments.reset();
       }
       onClearReplyTo();
-      if (channel) noteSlowPost(c, channel);
+      if (channel) useSlowMode.setState(afterPost(c, channel, Date.now()));
       upsertReply(queryClient, reply);
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.shortId) });
       void queryClient.invalidateQueries({ queryKey: communityKeys.thread(thread.id) });
@@ -382,7 +383,7 @@ export function ReplyComposer({
       announcePost(reply.state, "reply");
     },
     onError: (error) => {
-      if (channel) noteSlowPost(c, channel, error);
+      if (channel) useSlowMode.setState(afterPost(c, channel, Date.now(), error));
       toast.error(errorMessage(error, { namespace: NS }));
     },
   });

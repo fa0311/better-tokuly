@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, community } from "@tokuly/api";
 import {
+  afterPost,
   communityKeys,
   parseTags,
   pollInput,
@@ -35,7 +36,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { asAccount, boardClient, MAX_IMAGES, NS, useChannels, useCommunity } from "./data";
 import { CommunityMissing } from "./parts";
-import { noteSlowPost, SlowModeLine, useSlowWait } from "./slow-mode";
+import { SlowModeLine, useSlowMode, useSlowWait } from "./slow-mode";
 
 /**
  * `/g/<handle>/new`: starting a thread in one of the channels the caller
@@ -97,9 +98,9 @@ export function ComposeThreadScreen({
           poll: value.poll && pollInput(value.poll),
           tags: parseTags(value.tags, THREAD_TAGS_MAX),
         });
-        if (answer && c) noteSlowPost(c, chosen);
+        if (answer && c) useSlowMode.setState(afterPost(c, chosen, Date.now()));
       } catch (error) {
-        if (c) noteSlowPost(c, chosen, error);
+        if (c) useSlowMode.setState(afterPost(c, chosen, Date.now(), error));
         showRefusal(formApi, error, NEW_THREAD_FIELD_OF_REASON, NS);
       }
     },

@@ -1,4 +1,4 @@
-import { community } from "@tokuly/api";
+import { community, errorReason } from "@tokuly/api";
 import { can } from "./model";
 
 /**
@@ -14,15 +14,24 @@ export function slowApplies(c: community.Community, channel: community.Channel):
   );
 }
 
-/** When the member may post again (ms) after a post went through, or was refused for being too soon. */
-export function slowUntil(
+/** When the member may post again (ms), by channel. */
+export type SlowPosts = Record<string, number>;
+
+/**
+ * What a post in the channel changes in that, once it went through or with why it was `refused`;
+ * nothing where nothing holds the member.
+ */
+export function afterPost(
   c: community.Community,
   channel: community.Channel,
-  what: "posted" | "refused",
   nowMs: number,
-): number | undefined {
-  const waits = what === "refused" ? channel.slowModeSeconds > 0 : slowApplies(c, channel);
-  return waits ? nowMs + channel.slowModeSeconds * 1000 : undefined;
+  refused?: unknown,
+): SlowPosts {
+  const waits =
+    refused === undefined
+      ? slowApplies(c, channel)
+      : errorReason(refused) === "SLOW_MODE" && channel.slowModeSeconds > 0;
+  return waits ? { [channel.id]: nowMs + channel.slowModeSeconds * 1000 } : {};
 }
 
 /** Whole seconds until the member may post again; 0 when they may. */
