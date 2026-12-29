@@ -19,6 +19,8 @@ export function holdPage(): () => void {
 
 /** Fields the person typed into since the page loaded. */
 const typedIn = new Set<HTMLElement>();
+/** What a field held as the person came to it. */
+const cameTo = new WeakMap<EventTarget, string>();
 
 /** Controls whose value nobody typed, and searches, which are typed again in a moment. */
 const NOT_TEXT = new Set(["button", "checkbox", "color", "radio", "range", "search", "submit"]);
@@ -31,10 +33,32 @@ function noteTyping({ target }: Event): void {
   typedIn.add(target);
 }
 
+function noteComing({ target }: Event): void {
+  if (target instanceof HTMLElement && !cameTo.has(target)) cameTo.set(target, textOf(target));
+}
+
 /** Follows what is typed, from the start of the page. Returns what stops it. */
 export function watchTyping(): () => void {
+  document.addEventListener("focusin", noteComing, true);
   document.addEventListener("input", noteTyping, true);
-  return () => document.removeEventListener("input", noteTyping, true);
+  return () => {
+    document.removeEventListener("focusin", noteComing, true);
+    document.removeEventListener("input", noteTyping, true);
+  };
+}
+
+/**
+ * Whether `element` holds words the person typed that closing it would lose: not what a field was
+ * opened with, nor a search or a code, which are typed again in a moment.
+ */
+export function holdsWords(element: Element): boolean {
+  for (const field of typedIn) {
+    if (!field.isConnected || !element.contains(field)) continue;
+    if (field.getAttribute("autocomplete") === "one-time-code") continue;
+    const text = textOf(field);
+    if (text.trim() !== "" && text !== cameTo.get(field)) return true;
+  }
+  return false;
 }
 
 const textOf = (field: HTMLElement) =>

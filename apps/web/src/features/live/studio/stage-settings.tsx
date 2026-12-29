@@ -97,6 +97,7 @@ export function AudienceDialog(props: StageDialogProps) {
     <>
       <Dialog
         open={props.open}
+        asksItself
         onOpenChange={close}
         dismissible={!done.isPending}
         title={t("audience:title")}
@@ -187,6 +188,7 @@ export function StageSettings({
     <>
       <Dialog
         open={props.open}
+        asksItself
         onOpenChange={close}
         dismissible={!done.isPending}
         title={t("stage.settings")}

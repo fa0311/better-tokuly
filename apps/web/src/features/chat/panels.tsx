@@ -32,11 +32,14 @@ import { dateTime } from "./text";
 export function SidePanel({
   title,
   onClose,
+  named,
   foot,
   children,
 }: {
   title: ReactNode;
   onClose(): void;
+  /** The address asks for it (`Dialog`). */
+  named: boolean;
   /** Below what scrolls, from edge to edge. */
   foot?: ReactNode;
   children: ReactNode;
@@ -48,6 +51,7 @@ export function SidePanel({
       <Dialog
         open
         onOpenChange={(open) => !open && onClose()}
+        named={named}
         title={title}
         foot={foot}
         className="h-[85dvh] sm:h-[min(44rem,calc(100dvh-4rem))]"

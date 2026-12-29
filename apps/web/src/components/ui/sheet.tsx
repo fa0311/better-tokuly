@@ -1,11 +1,13 @@
 import { Drawer } from "@base-ui/react/drawer";
-import type {
-  ComponentProps,
-  KeyboardEventHandler,
-  ReactElement,
-  ReactNode,
-  Ref,
-  RefObject,
+import {
+  type ComponentProps,
+  type KeyboardEventHandler,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useCallback,
+  useRef,
 } from "react";
 import { cn } from "#/lib/cn";
 import { leftToAbove, useBackToClose } from "#/lib/overlay-history";
@@ -28,6 +30,10 @@ export interface SheetProps {
    * back and dragging leave it open. The code still closes it.
    */
   dismissible?: boolean;
+  /** Its `onOpenChange(false)` asks about unsent words by itself (`Dialog`). */
+  asksItself?: boolean;
+  /** The page's address asks for it (`Dialog`). */
+  named?: boolean;
   /** The address it is found at again (`useBackToClose`), for a sheet that has one. */
   address?: string;
   /**
@@ -80,6 +86,8 @@ export function Sheet({
   title,
   children,
   dismissible = true,
+  asksItself,
+  named,
   address,
   modal = true,
   snapPoints,
@@ -96,11 +104,26 @@ export function Sheet({
   popupRef,
   ...rest
 }: SheetProps) {
-  const standing = useStandsOnBottom(popupRef);
-  const sheet = fullScreen ? (element: HTMLDivElement) => setRef(popupRef, element) : standing;
+  const panel = useRef<HTMLDivElement>(null);
+  const kept = useCallback(
+    (element: HTMLDivElement) => {
+      panel.current = element;
+      const release = setRef(popupRef, element);
+      return () => {
+        panel.current = null;
+        release();
+      };
+    },
+    [popupRef],
+  );
+  const standing = useStandsOnBottom(kept);
+  const sheet = fullScreen ? kept : standing;
   const isOwnEscape = useBackToClose(open, () => onOpenChange(false, "back"), {
     dismissible,
     address,
+    asksItself,
+    named,
+    element: panel,
   });
   const snapProps =
     snapPoints === undefined

@@ -52,7 +52,7 @@ export function MapStateBar({
   const ref = useCoveredInset<HTMLElement>("bottom", !covered);
   // Toasts stop above it: it is how the state is left.
   const stands = useStandsOnBottom(ref);
-  useBackToClose(state === "replay" || state === "meet", onLeave);
+  useBackToClose(state === "replay" || state === "meet", onLeave, { state: true });
   const Icon = ICONS[state];
   const name = t(MAP_STATES[state].name);
   const leave = t(MAP_STATES[state].leave);
