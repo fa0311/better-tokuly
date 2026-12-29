@@ -69,7 +69,6 @@ const WAITING = [
   "features/search/",
   "features/session/",
   "features/settings/",
-  "features/shorts/",
   "features/spaces/",
   "features/stamps/",
   "features/video/",

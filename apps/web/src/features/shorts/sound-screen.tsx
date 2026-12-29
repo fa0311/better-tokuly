@@ -4,6 +4,7 @@ import { shorts } from "@tokuly/api";
 import { imageUrl } from "@tokuly/core/shorts";
 import { Music2, Plus } from "lucide-react";
 import { UserName, useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
@@ -41,6 +42,7 @@ export function SoundScreen({ soundId }: { soundId: string }) {
         />
       ) : (
         <>
+          {/* Drawn by hand: the head of the page, the sound with what can be done with it. */}
           <section className="sticker mb-5 flex flex-wrap items-center gap-4 rounded-card bg-surface p-4">
             <span className="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-3xl border-2 border-ink bg-pink text-white">
               {cover ? (
@@ -50,14 +52,14 @@ export function SoundScreen({ soundId }: { soundId: string }) {
               )}
             </span>
             <div className="min-w-0 flex-1 basis-40">
-              <h2 className="text-xl font-black leading-snug" data-testid="sound-title">
+              <Heading level={1} data-testid="sound-title">
                 <EmojiText
                   text={
                     sound.title ||
                     t("sound.original", { name: nameOf({ channel: sound.channel }) }).trim()
                   }
                 />
-              </h2>
+              </Heading>
               <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm font-bold text-ink-soft">
                 {original ? (
                   sound.channel ? (
