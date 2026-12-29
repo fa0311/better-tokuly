@@ -8,6 +8,7 @@ import {
   type Route,
 } from "@playwright/test";
 import { API_VERSION } from "@tokuly/api/version";
+import { stoppedByMachine } from "./machine-stops";
 
 export { expect };
 
@@ -828,9 +829,23 @@ function guardPages(context: BrowserContext): void {
  * already signed in as it. Every page it opens, in its own context or in one
  * a test makes with `browser.newContext()`, lets hovered toasts go (see
  * `letHoveredToastsGo`), and the test fails when one of them broke the
- * app's Content-Security-Policy or Permissions-Policy.
+ * app's Content-Security-Policy or Permissions-Policy. A test whose browser the
+ * machine's memory guard stopped says so, whatever reporter prints it.
  */
-export const test = base.extend<{ me: Account; policies: undefined }>({
+export const test = base.extend<{ me: Account; policies: undefined; machine: undefined }>({
+  machine: [
+    // biome-ignore lint/correctness/noEmptyPattern: as below.
+    async ({}, use, testInfo) => {
+      const began = Date.now();
+      await use(undefined);
+      const why = stoppedByMachine(
+        testInfo.errors.map(({ message }) => message),
+        began,
+      );
+      if (why) throw new Error(why);
+    },
+    { auto: true },
+  ],
   policies: [
     // biome-ignore lint/correctness/noEmptyPattern: Playwright reads a fixture's dependencies from this pattern.
     async ({}, use) => {

@@ -169,7 +169,19 @@ answers() {
   adb=$(command -v adb || echo "$(dirname "$self")/../../android/platform-tools/adb")
   perl -e 'alarm shift; exec @ARGV or exit 127' "$ANSWER_SECONDS" "$adb" -s "$serial" wait-for-device 9>&- && return
   echo "maestro: $serial has not answered adb for $ANSWER_SECONDS seconds (tools/agent/android.sh status)" >&2
+  stopped_by_machine "$(($(date +%s) - 1800))"
   exit 1
+}
+# Why a flow failed when the machine took something away from it: what the emulators' idle stop
+# (android.sh) wrote about this one, and the memory guard (memguard.sh) about anything but a compiler,
+# since then. Both write `<date> <time> …`, which sorts as text.
+stopped_by_machine() { # <seconds since 1970>
+  local since lines log=${run%/run}/logs
+  since=$(date -d "@$1" '+%F %T' 2>/dev/null || date -r "$1" '+%F %T')
+  lines=$({ grep -hF "stopping $serial:" "$log/emulator-idle.log"
+    grep -hE ': stopping (test browser|extra web server) ' "$log/memguard.log"; } 2>/dev/null |
+    awk -v since="$since" 'substr($0, 1, 19) >= since') || true
+  [ -z "$lines" ] || printf 'maestro: the machine itself stopped something meanwhile:\n%s\n' "$lines" >&2
 }
 
 changes_device "$@" || exec "$real" "$@"
@@ -195,7 +207,8 @@ lock=$(lock_of "$number")
 # that stops this shell stops the flow, and `<lock>.flow` names the process and its start:
 # `android.sh use` ends what is left there when its command is over.
 flow() { # <maestro's arguments>
-  local pid status=0
+  local pid status=0 began
+  began=$(date +%s)
   answers
   "$real" "$@" <&0 &
   pid=$!
@@ -206,6 +219,7 @@ flow() { # <maestro's arguments>
   # A signal ends the wait, not the flow: that takes a moment more.
   while kill -0 "$pid" 2>/dev/null; do status=0; wait "$pid" || status=$?; done
   rm -f "$lock.flow"
+  [ "$status" = 0 ] || stopped_by_machine "$began"
   exit "$status"
 }
 if [ -n "$held" ]; then

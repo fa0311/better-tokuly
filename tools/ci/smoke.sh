@@ -4,7 +4,10 @@
 #
 #   tools/ci/smoke.sh [<origin>]        default http://localhost
 #
-# Environment: MAILPIT_URL (default http://localhost:8025) for the mail check.
+# Environment, where the stack's own services are elsewhere than Compose publishes them:
+#   MAILPIT_URL        http://localhost:8025, where the mail is caught
+#   LIVE_HLS_URL       http://localhost:8888, where streams are watched
+#   LIVE_CONTROL_URL   http://localhost:9997, where the media server's control API must not answer
 # Exits non-zero at the first failed check, naming it.
 set -euo pipefail
 
@@ -116,8 +119,9 @@ step "Live streams: the media server, its control API and its recordings"
 watch="$(curl -sSL -o /dev/null -w '%{http_code}' --max-time 30 "${LIVE_HLS_URL:-http://localhost:8888}/live/AAAAAAAAAAA/index.m3u8")"
 case "$watch" in 401 | 404) ;; *) fail "the media server answered HTTP $watch for a stream that does not exist" ;; esac
 # The control API is for the worker only and is not published.
-if curl -sS -o /dev/null --max-time 3 "${LIVE_CONTROL_URL:-http://localhost:9997}/v3/paths/list" 2>/dev/null; then
-  fail "the media server's control API (9997) is reachable from outside"
+control="${LIVE_CONTROL_URL:-http://localhost:9997}"
+if curl -sS -o /dev/null --max-time 3 "$control/v3/paths/list" 2>/dev/null; then
+  fail "a media server's control API is reachable from outside, at $control. Where that is another stack's (a development machine's shared servers), set LIVE_CONTROL_URL to this one's address as seen from outside"
 fi
 # Run next to the stack itself (CI), look inside as well.
 if docker compose ps --status running worker 2>/dev/null | grep -q worker; then

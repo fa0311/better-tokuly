@@ -275,6 +275,15 @@ is "a flow waits for its emulator to answer" "$(echo "$asked" | sed -n 's/^asks 
 rm "$T/answers"; sed -i.bak 's/^ANSWER_SECONDS=.*/ANSWER_SECONDS=1/' "$T/sdk/maestro"
 is "one that never answers is named, and no flow starts" "$(flow | grep -c 'emulator-5556 has not answered adb for 1 seconds'), $(flow | grep -c asks)" "1, 0"
 is "inside android.sh use too" "$(TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=2 flow | grep -c 'has not answered')" 1
+touch "$T/answers"; printf '#!/bin/bash\nexit 1\n' >"$T/sdk/maestro.real"
+{ echo "2020-01-01 00:00:00 stopping emulator-5556: long ago"; echo "$(date '+%F %T') stopping emulator-5554: another"
+  echo "$(date '+%F %T') stopping emulator-5556: nobody held its lock"; } >"$D/logs/emulator-idle.log"
+{ echo "$(date '+%F %T') short: stopping compiler rustc pid 1"; echo "$(date '+%F %T') short: stopping extra web server metro-mine, node pid 2"; } >"$D/logs/memguard.log"
+# The clock of the test and the script's may be a second apart.
+sed -i.bak 's/began=$(date +%s)/began=$(($(date +%s) - 30))/' "$T/sdk/maestro"
+is "a flow that failed says what the machine stopped meanwhile, and only that" \
+  "$(flow | sed -n 's/^[0-9: -]* \(short: \)*stopping //p' | tr '\n' ';')" "emulator-5556: nobody held its lock;extra web server metro-mine, node pid 2;"
+rm "$D/logs/emulator-idle.log" "$D/logs/memguard.log"
 
 # --- android.sh: stopped with a signal it ends all of its command, a script called by the script too
 { echo 'set -euo pipefail'; sed -n '/^end() {/,/^}/p; /^run() {/,/^}/p' "$here/../android.sh"; echo 'run "$@"'; } >"$T/run.sh"
