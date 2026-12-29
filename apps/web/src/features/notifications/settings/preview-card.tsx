@@ -1,5 +1,6 @@
 import { notify } from "@tokuly/api";
 import { Eye } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { Card } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -30,7 +31,7 @@ export function PreviewCard({ preferences }: { preferences: notify.Preferences }
           <Eye className="size-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-black leading-snug">{t("preview.title")}</h2>
+          <Heading>{t("preview.title")}</Heading>
           <p className="mt-1 text-sm leading-relaxed text-ink-soft">{t("preview.lead")}</p>
         </div>
       </div>
@@ -39,6 +40,7 @@ export function PreviewCard({ preferences }: { preferences: notify.Preferences }
         {CHOICES.map((choice) => {
           const checked = current === choice.value;
           return (
+            // Drawn by hand: a choice with a picture of what it does.
             <label
               key={choice.key}
               className={cn(

@@ -4,10 +4,11 @@ import { stamp } from "@tokuly/api";
 import { PACK_FILTERS, type PackFilter, type PackListing, stampKeys } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { BadgeCheck, ChevronRight, ShieldCheck } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Coins } from "#/components/ui/coins";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -165,7 +166,7 @@ function CreatorCardSkeleton() {
           <Skeleton className="mt-px text-sm leading-snug">{t("studio.reviewedHint")}</Skeleton>
         </div>
       </div>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <StatTiles>
         {[
           { label: t("studio.figures.packs"), hint: "\u00a0" },
           { label: t("stats.installs") },
@@ -173,14 +174,14 @@ function CreatorCardSkeleton() {
           { label: t("stats.sales") },
           { label: t("stats.earnings"), hint: "\u00a0" },
         ].map((figure) => (
-          <Figure
+          <StatTile
             key={figure.label}
             label={figure.label}
             value={<Skeleton className="w-12 rounded-lg">0</Skeleton>}
-            hint={figure.hint}
+            detail={figure.hint}
           />
         ))}
-      </dl>
+      </StatTiles>
     </section>
   );
 }
@@ -207,21 +208,21 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
           </p>
         </div>
       </div>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        <Figure
+      <StatTiles>
+        <StatTile
           label={t("studio.figures.packs")}
           value={`${profile.packCount} / ${profile.maxPacks}`}
-          hint={t("studio.figures.published", { count: profile.publishedPackCount })}
+          detail={t("studio.figures.published", { count: profile.publishedPackCount })}
         />
-        <Figure label={t("stats.installs")} value={formatCount(profile.installCount)} />
-        <Figure label={t("stats.sends")} value={formatCount(profile.sendCount)} />
-        <Figure label={t("stats.sales")} value={formatCount(profile.saleCount)} />
-        <Figure
+        <StatTile label={t("stats.installs")} value={formatCount(profile.installCount)} />
+        <StatTile label={t("stats.sends")} value={formatCount(profile.sendCount)} />
+        <StatTile label={t("stats.sales")} value={formatCount(profile.saleCount)} />
+        <StatTile
           label={t("stats.earnings")}
           value={<Coins amount={profile.earnings} />}
-          hint={t("studio.figures.fee", { fee: profile.feePercent })}
+          detail={t("studio.figures.fee", { fee: profile.feePercent })}
         />
-      </dl>
+      </StatTiles>
       {profile.earnings > 0n && (
         <Link
           to="/wallet/earnings"
@@ -232,16 +233,6 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
         </Link>
       )}
     </section>
-  );
-}
-
-function Figure({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
-  return (
-    <div className="rounded-2xl bg-surface-2 px-3 py-2.5">
-      <dt className="text-xs font-bold text-ink-soft">{label}</dt>
-      <dd className="text-xl font-black">{value}</dd>
-      {hint && <dd className="text-[11px] font-bold text-ink-faint">{hint}</dd>}
-    </div>
   );
 }
 

@@ -20,6 +20,7 @@ import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { Nothing } from "#/features/create/nothing";
 import { useBurst } from "#/features/engagement";
 import { dopamineFactor } from "#/lib/appearance";
@@ -203,18 +204,13 @@ function PollView({
   return (
     <div className="mx-auto max-w-md">
       <div className="flex items-center gap-3">
-        <div
-          className="h-3 flex-1 overflow-hidden rounded-full border-2 border-ink bg-surface"
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={round.pollCount}
-          aria-valuenow={round.answeredCount}
-        >
-          <div
-            className="h-full bg-lime transition-[width] duration-300"
-            style={{ width: `${(round.answeredCount / Math.max(1, round.pollCount)) * 100}%` }}
-          />
-        </div>
+        <ProgressBar
+          className="flex-1"
+          tone="lime"
+          value={round.answeredCount / Math.max(1, round.pollCount)}
+          label={t("polls.progress", { current: poll.position, total: round.pollCount })}
+          valueText={`${round.answeredCount} / ${round.pollCount}`}
+        />
         <span className="text-sm font-black tabular-nums" data-testid="poll-progress">
           {t("polls.progress", { current: poll.position, total: round.pollCount })}
         </span>

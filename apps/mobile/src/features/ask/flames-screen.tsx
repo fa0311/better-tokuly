@@ -21,10 +21,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
+import { Fact, Facts } from "#/components/facts";
 import { LoadMore } from "#/components/load-more";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead } from "#/components/page";
 import { RankingList } from "#/components/ranking";
 import { Sheet } from "#/components/sheet";
@@ -132,7 +135,7 @@ export function FlamesScreen() {
         )}
 
         <View className="gap-2">
-          <Text className="px-1 text-lg font-black text-ink">{t("flames.ranking")}</Text>
+          <Heading>{t("flames.ranking")}</Heading>
           <Text className="px-1 text-xs text-ink-soft">{t("flames.rankingLead")}</Text>
           <RankingList
             label={t("flames.ranking")}
@@ -158,7 +161,7 @@ export function FlamesScreen() {
         </View>
 
         <View className="gap-3">
-          <Text className="px-1 text-lg font-black text-ink">{t("flames.list")}</Text>
+          <Heading>{t("flames.list")}</Heading>
           {list.length === 0 ? (
             <Nothing of="flames" runs={{ praise: () => router.push("/ask/polls") }} />
           ) : (
@@ -246,15 +249,9 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
       {flame.hints.length > 0 && (
         <View testID="flame-hints" className="gap-1.5">
           {flame.hints.map((hint) => (
-            <View
-              key={hint.kind}
-              className="flex-row items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2"
-            >
-              <Lightbulb size={16} color={colors.brand} />
-              <Text className="flex-1 text-sm font-bold text-ink">
-                {localized(hint.text, i18n.language)}
-              </Text>
-            </View>
+            <Notice key={hint.kind} tone="good" icon={Lightbulb}>
+              {localized(hint.text, i18n.language)}
+            </Notice>
           ))}
         </View>
       )}
@@ -329,34 +326,26 @@ function HintPurchase({ flame, onClose }: { flame: ask.Flame; onClose(): void })
       if (now) setOffer(offerOf(now));
     },
   });
-  const line = (label: string, value: string, testID: string) => (
-    <View testID={testID} className="flex-row items-center justify-between">
-      <Text className="text-sm font-bold text-ink">{label}</Text>
-      <Text className="text-sm font-black text-ink">{value}</Text>
-    </View>
-  );
+
   return (
     <View className="gap-4">
-      <View className="gap-1">
-        <Text className="text-xl font-black text-ink">{t("flames.purchase.title")}</Text>
-        <Text className="text-sm text-ink-soft">{t("flames.purchase.body")}</Text>
-      </View>
-      <View className="gap-2 rounded-2xl bg-surface-2 p-4">
-        {line(`💡 ${t("flames.purchase.price")}`, `🪙${formatCoins(price)}`, "hint-price")}
-        {!failed && (
-          <>
-            {line(
-              t("flames.purchase.balance"),
-              coins === undefined ? "…" : `🪙${formatCoins(coins)}`,
-              "hint-balance",
-            )}
-            {line(
-              t("flames.purchase.after"),
-              coins === undefined ? "…" : short > 0n ? "－" : `🪙${formatCoins(coins - price)}`,
-              "hint-after",
-            )}
-          </>
-        )}
+      <Heading lead={t("flames.purchase.body")}>{t("flames.purchase.title")}</Heading>
+      <View className="rounded-2xl bg-surface-2 px-4 py-2">
+        <Facts>
+          <Fact label={`💡 ${t("flames.purchase.price")}`} testID="hint-price">
+            {`🪙${formatCoins(price)}`}
+          </Fact>
+          {!failed && (
+            <>
+              <Fact label={t("flames.purchase.balance")} testID="hint-balance">
+                {coins === undefined ? "…" : `🪙${formatCoins(coins)}`}
+              </Fact>
+              <Fact label={t("flames.purchase.after")} testID="hint-after">
+                {coins === undefined ? "…" : short > 0n ? "－" : `🪙${formatCoins(coins - price)}`}
+              </Fact>
+            </>
+          )}
+        </Facts>
       </View>
       {failed && <NotRead compact query={balance} />}
       <FormError testID="hint-short">

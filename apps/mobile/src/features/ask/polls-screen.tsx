@@ -18,10 +18,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { Nothing } from "#/features/create/nothing";
 import { useNowUntil } from "#/lib/clock";
 import { say } from "#/lib/say";
@@ -167,12 +169,13 @@ function PollView({
   return (
     <>
       <View className="flex-row items-center gap-3">
-        <View
-          className="h-3 flex-1 overflow-hidden rounded-full border-2 border-ink bg-surface"
-          accessibilityRole="progressbar"
-          accessibilityValue={{ min: 0, max: round.pollCount, now: round.answeredCount }}
-        >
-          <View className="h-full bg-lime" style={{ width: `${progress * 100}%` }} />
+        <View className="flex-1">
+          <ProgressBar
+            tone="lime"
+            value={progress}
+            label={t("polls.progress", { current: poll.position, total: round.pollCount })}
+            valueText={`${round.answeredCount} / ${round.pollCount}`}
+          />
         </View>
         <Text testID="poll-progress" className="text-sm font-black text-ink">
           {t("polls.progress", { current: poll.position, total: round.pollCount })}
@@ -266,7 +269,11 @@ function Cooldown({
     <View testID="poll-cooldown" className="gap-4">
       <Card className="items-center px-5 py-8">
         <Text className="text-6xl leading-[72px]">{celebrate ? "🎉" : "⏳"}</Text>
-        {celebrate && <Text className="mt-2 text-2xl font-black text-ink">{t("polls.done")}</Text>}
+        {celebrate && (
+          <Heading level={1} centered>
+            {t("polls.done")}
+          </Heading>
+        )}
         {celebrate &&
           (round.rewardCoins > 0n ? (
             <View
@@ -297,7 +304,9 @@ function Cooldown({
           </>
         ) : (
           <>
-            <Text className="mt-5 text-lg font-black text-ink">{t("polls.ready")}</Text>
+            <View className="mt-5">
+              <Heading centered>{t("polls.ready")}</Heading>
+            </View>
             <View className="mt-3">
               <Button
                 testID="poll-start"

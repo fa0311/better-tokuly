@@ -84,6 +84,7 @@ export function ConsentSheet({
         <Asker app={miniApp} />
         <ul className="flex flex-col gap-2" data-testid="mini-app-scopes">
           {scopes.map((scope) => (
+            // Drawn by hand: a permission in the list of what is asked for.
             <li
               key={scope.scope}
               className={cn(

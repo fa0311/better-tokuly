@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useDebounce } from "use-debounce";
+import { Heading } from "#/components/block";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
@@ -50,7 +51,7 @@ export function MiniAppPicker({
   return (
     <Sheet visible={visible} onClose={onClose} testID="mini-app-picker">
       <View className="flex-shrink gap-3 px-2 pt-1" style={{ height: Math.round(height * 0.6) }}>
-        <Text className="text-lg font-black text-ink">{t("store.title")}</Text>
+        <Heading>{t("store.title")}</Heading>
         <Text className="text-sm text-ink-soft">{t("store.lead")}</Text>
         <SearchField
           testID="mini-app-search"

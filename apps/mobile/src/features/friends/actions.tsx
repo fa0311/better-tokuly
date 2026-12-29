@@ -6,8 +6,9 @@ import { type Href, router } from "expo-router";
 import { MoreHorizontal } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
@@ -193,7 +194,7 @@ function TitledSheet({
     <Sheet visible={visible} onClose={onClose}>
       {visible && (
         <View className="gap-4 px-3 pt-1 pb-2">
-          <Text className="text-xl font-black text-ink">{t(title, { name })}</Text>
+          <Heading>{t(title, { name })}</Heading>
           {children}
         </View>
       )}

@@ -7,6 +7,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts } from "#/components/ui/facts";
 import { FormError } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -107,19 +108,19 @@ export function PaymentQuestion({
         {unreadBecause(balance.read) === "failed" ? (
           <NotRead compact query={balance.read} />
         ) : (
-          <dl className="flex flex-col gap-2.5 rounded-2xl bg-surface-2 p-4 font-bold">
-            <Line label={t("appPayment.balance")} testId="mini-app-payment-balance">
+          <Facts className="rounded-2xl bg-surface-2 px-4 py-2">
+            <Fact held label={t("appPayment.balance")} data-testid="mini-app-payment-balance">
               <BalanceValue value={coins} />
-            </Line>
-            <Line label={t("appPayment.after")} testId="mini-app-payment-after">
+            </Fact>
+            <Fact held label={t("appPayment.after")} data-testid="mini-app-payment-after">
               <BalanceValue
                 value={
                   coins === undefined || short ? undefined : coins - (trial ? 0n : payment.amount)
                 }
                 none={short}
               />
-            </Line>
-          </dl>
+            </Fact>
+          </Facts>
         )}
         <p className="text-sm leading-relaxed text-ink-soft">
           {trial ? t("appPayment.trial.note") : t("appPayment.note", { name: app.name })}
@@ -212,15 +213,6 @@ function BalanceValue({
   if (value !== undefined) return <Coins amount={value} />;
   if (none) return "－";
   return <Skeleton className="h-6 w-16" />;
-}
-
-function Line({ label, testId, children }: { label: string; testId: string; children: ReactNode }) {
-  return (
-    <div className="flex h-6 items-center justify-between gap-3">
-      <dt className="text-ink-soft">{label}</dt>
-      <dd data-testid={testId}>{children}</dd>
-    </div>
-  );
 }
 
 function PayButton({

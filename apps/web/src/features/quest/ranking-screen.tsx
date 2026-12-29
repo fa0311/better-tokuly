@@ -12,6 +12,7 @@ import {
 import { rankingDates } from "@tokuly/core/ranking";
 import { useNameOf } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -200,14 +201,11 @@ function SeasonCard() {
               </p>
             </div>
           </div>
-          <dl className="grid grid-cols-3 divide-x-2 divide-line border-t-2 border-ink text-center">
+          <StatTiles className="border-t-2 border-ink p-4">
             {[t("season.xp"), t("season.rank"), t("season.badgeLine")].map((label) => (
-              <div key={label} className="flex flex-col-reverse px-2 py-3">
-                <dt className="text-xs font-bold text-ink-faint">{label}</dt>
-                <dd className="text-lg font-black text-ink-faint">–</dd>
-              </div>
+              <StatTile key={label} label={label} value="–" />
             ))}
-          </dl>
+          </StatTiles>
           <div className="border-t-2 border-line px-4 py-3 text-sm font-bold">
             <Skeleton>{t("season.noContest")}</Skeleton>
           </div>
@@ -250,28 +248,21 @@ function SeasonCard() {
           )}
         </div>
       </div>
-      <dl className="grid grid-cols-3 divide-x-2 divide-line border-t-2 border-ink text-center">
-        <div className="flex flex-col-reverse px-2 py-3">
-          <dt className="text-xs font-bold text-ink-faint">{t("season.xp")}</dt>
-          <dd className="text-lg font-black tabular-nums">
-            {formatNumber(i18n.language, Number(season.xp))}
-          </dd>
-        </div>
-        <div className="flex flex-col-reverse px-2 py-3">
-          <dt className="text-xs font-bold text-ink-faint">{t("season.rank")}</dt>
-          <dd className="text-lg font-black tabular-nums">
-            {season.rank > 0
+      <StatTiles className="border-t-2 border-ink p-4">
+        <StatTile label={t("season.xp")} value={formatNumber(i18n.language, Number(season.xp))} />
+        <StatTile
+          label={t("season.rank")}
+          value={
+            season.rank > 0
               ? t("season.rankOf", { rank: season.rank, size: season.groupSize })
-              : "–"}
-          </dd>
-        </div>
-        <div className="flex flex-col-reverse px-2 py-3">
-          <dt className="text-xs font-bold text-ink-faint">{t("season.badgeLine")}</dt>
-          <dd className="text-lg font-black tabular-nums">
-            {contest ? t("season.topN", { rank: season.badgeRank }) : "–"}
-          </dd>
-        </div>
-      </dl>
+              : "–"
+          }
+        />
+        <StatTile
+          label={t("season.badgeLine")}
+          value={contest ? t("season.topN", { rank: season.badgeRank }) : "–"}
+        />
+      </StatTiles>
       <p
         className={cn(
           "border-t-2 border-line px-4 py-3 text-sm font-bold",

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type common, identity, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
-import { Music, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import { ABOVE_FACE, OwnBackdrop, OwnFace } from "#/components/being-checked";
 import {
@@ -43,6 +43,7 @@ import {
   useProfileMenu,
 } from "#/seams/profile";
 import { useGuest } from "#/stores/session";
+import { SongCard } from "./profile-book";
 
 /**
  * A person's profile: who they are, how the viewer is tied to them, what one
@@ -361,24 +362,11 @@ function NowPlaying({ profile }: { profile: identity.Profile }) {
   const playing = profile.nowPlaying;
   if (!playing?.title) return null;
   return (
-    <a
+    <SongCard
+      lead={t("nowPlaying")}
       href={playing.trackUrl || undefined}
-      target="_blank"
-      rel="noreferrer"
-      className="sticker mt-5 flex items-center gap-3 rounded-card bg-surface p-3"
-    >
-      {playing.artworkUrl ? (
-        <img src={playing.artworkUrl} alt="" className="size-14 rounded-xl object-cover" />
-      ) : (
-        <div className="grid size-14 place-items-center rounded-xl bg-mint text-[#17122b]">
-          <Music className="size-6" />
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-black text-success">{t("nowPlaying")}</p>
-        <p className="truncate font-black">{playing.title}</p>
-        <p className="truncate text-sm text-ink-soft">{playing.artist}</p>
-      </div>
-    </a>
+      song={playing}
+      className="mt-5"
+    />
   );
 }

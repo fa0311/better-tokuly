@@ -2,6 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { miniAppQueries } from "@tokuly/core/miniapps";
 import { useEffect, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -64,7 +65,7 @@ function Mine() {
   if (miniApps.length === 0 && !mine.isLoadingError) return null;
   return (
     <section className="flex flex-col gap-2" data-testid="my-mini-apps">
-      <h2 className="font-black">{t("store.mine")}</h2>
+      <Heading level={3}>{t("store.mine")}</Heading>
       {notRead(mine) ? (
         <NotRead compact query={mine} namespace={NS} />
       ) : (
@@ -83,7 +84,7 @@ function All({ query }: { query: string }) {
   const miniApps = results.data?.pages.flatMap((page) => page.miniApps) ?? [];
   return (
     <section className="flex flex-col gap-2" data-testid="mini-app-store">
-      <h2 className="font-black">{t("store.all")}</h2>
+      <Heading level={3}>{t("store.all")}</Heading>
       {notRead(results) ? (
         <NotRead query={results} namespace={NS} loading={<Skeleton className="h-96" />} />
       ) : miniApps.length === 0 ? (
