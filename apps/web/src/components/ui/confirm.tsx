@@ -37,13 +37,34 @@ export function ConfirmDialog({
   confirmDisabled?: boolean;
   /** Its layer (`z-…`), as `Dialog` has it. */
   layer?: string;
-  /** A third answer, between the way out and the one that is confirmed. */
+  /** A third answer, between the one that is confirmed and the way out: the three stand one under the other. */
   instead?: { label: string; onClick(): void };
   onConfirm(): void;
   /** Extra content between the description and the buttons (a summary, a reason field). */
   children?: ReactNode;
 }) {
   const { t } = useTranslation("common");
+  const leave = (
+    <Button
+      variant="ghost"
+      block={Boolean(instead)}
+      onClick={() => onOpenChange(false)}
+      disabled={loading}
+    >
+      {cancelLabel ?? t("actions.cancel")}
+    </Button>
+  );
+  const go = (
+    <Button
+      variant={danger ? "danger" : "primary"}
+      block={Boolean(instead)}
+      onClick={onConfirm}
+      loading={loading}
+      disabled={confirmDisabled}
+    >
+      {confirmLabel}
+    </Button>
+  );
   return (
     <Dialog
       open={open}
@@ -53,24 +74,21 @@ export function ConfirmDialog({
       dismissible={!loading}
       layer={layer}
       footer={
-        <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={loading}>
-            {cancelLabel ?? t("actions.cancel")}
-          </Button>
-          {instead && (
-            <Button variant="ghost" onClick={instead.onClick} disabled={loading}>
+        instead ? (
+          // Three answers have a line each, in every language and width: never two on one and one under it.
+          <div className="flex w-full flex-col gap-2">
+            {go}
+            <Button variant="secondary" block onClick={instead.onClick} disabled={loading}>
               {instead.label}
             </Button>
-          )}
-          <Button
-            variant={danger ? "danger" : "primary"}
-            onClick={onConfirm}
-            loading={loading}
-            disabled={confirmDisabled}
-          >
-            {confirmLabel}
-          </Button>
-        </>
+            {leave}
+          </div>
+        ) : (
+          <>
+            {leave}
+            {go}
+          </>
+        )
       }
     >
       {children}
