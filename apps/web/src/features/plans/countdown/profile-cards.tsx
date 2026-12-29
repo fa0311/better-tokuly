@@ -113,7 +113,7 @@ function FreeCard({
           {areaName && <span className="ml-1.5 text-sm font-bold opacity-75">📍{areaName}</span>}
         </p>
         {note && <p className="truncate text-sm font-bold">「{note}」</p>}
-        {when && <p className="truncate text-xs font-bold opacity-75">{when}</p>}
+        {when && <p className="text-xs font-bold opacity-75">{when}</p>}
       </div>
       {isSelf ? (
         <Link

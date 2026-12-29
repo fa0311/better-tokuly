@@ -1,3 +1,4 @@
+import { rangeMark } from "@tokuly/core/format";
 import { clock, friendNow } from "@tokuly/core/school";
 import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -42,7 +43,7 @@ export function FriendsScreen() {
 }
 
 function FriendTimetables() {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const timetables = useFriendTimetables();
   const { ms: now, date: today } = useAccountNow(30_000);
   if (notRead(timetables))
@@ -87,8 +88,8 @@ function FriendTimetables() {
                     <SubjectPill subject={shown.item.subject} />
                     <Text className="text-xs font-bold text-ink-soft">
                       {shown.kind === "current"
-                        ? `〜${clock(shown.item.endMinute)}`
-                        : `${clock(shown.item.startMinute)}〜`}
+                        ? `${rangeMark(i18n.language)}${clock(shown.item.endMinute)}`
+                        : `${clock(shown.item.startMinute)}${rangeMark(i18n.language)}`}
                     </Text>
                   </>
                 )}

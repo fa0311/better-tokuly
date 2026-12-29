@@ -1,4 +1,5 @@
 import { useStore } from "@tanstack/react-form";
+import { rangeMark } from "@tokuly/core/format";
 import {
   addDays,
   combine,
@@ -162,7 +163,7 @@ export const PollFields = withForm({
                         value={time.start}
                         onPress={() => setPicking({ index, end: false })}
                       />
-                      <Text className="text-ink-soft">〜</Text>
+                      <Text className="text-ink-soft">{rangeMark(i18n.language)}</Text>
                       <TimeButton
                         testID={`poll-form-time-${index}-until`}
                         label={t("plans:poll.form.until")}

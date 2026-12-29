@@ -8,6 +8,7 @@ export { type DateShape, deviceTimeZone, formatDate, formatNearDate } from "./da
 export { formatDay, groupByDay, parseDay, shiftDay } from "./days";
 export { formatMoment } from "./moment";
 export { compactNumber, formatNumber } from "./numbers";
+export { rangeMark } from "./range";
 export { type Remaining, remaining, remainingText } from "./remaining";
 export { formatUntil } from "./until";
 

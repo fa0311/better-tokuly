@@ -67,7 +67,10 @@ export function SoundScreen({ soundId }: { soundId: string }) {
                 )}
               </p>
               <p className="mt-1 text-sm text-ink-soft">
-                {t("sound.uses", { count: compactCount(Number(sound.useCount), i18n.language) })}
+                {t("sound.uses", {
+                  count: Number(sound.useCount),
+                  formatted: compactCount(Number(sound.useCount), i18n.language),
+                })}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

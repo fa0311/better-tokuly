@@ -8,11 +8,18 @@ use tokuly_proto::common::LocalizedText;
 pub struct Text {
     pub ja: &'static str,
     pub en: &'static str,
+    /// The English of a text with a number when that number is 1; Japanese has one form.
+    pub en_one: Option<&'static str>,
 }
 
 /// Shorthand for the data tables: `t("スタンプを送ろう", "Send a stamp")`.
 pub const fn t(ja: &'static str, en: &'static str) -> Text {
-    Text { ja, en }
+    Text { ja, en, en_one: None }
+}
+
+/// A text with a number that may be 1: `counted("{n}回通話する", "Make {n} call", "Make {n} calls")`.
+pub const fn counted(ja: &'static str, en_one: &'static str, en: &'static str) -> Text {
+    Text { ja, en, en_one: Some(en_one) }
 }
 
 impl Text {
@@ -39,8 +46,9 @@ impl Text {
 
     /// The text with every `{n}` replaced by a number, as an API message.
     pub fn proto_with(&self, n: i64) -> LocalizedText {
+        let en = self.en_one.filter(|_| n == 1).unwrap_or(self.en);
         let n = group_digits(n);
-        LocalizedText { ja: self.ja.replace("{n}", &n), en: self.en.replace("{n}", &n), ..Default::default() }
+        LocalizedText { ja: self.ja.replace("{n}", &n), en: en.replace("{n}", &n), ..Default::default() }
     }
 }
 
@@ -83,6 +91,14 @@ mod tests {
         let text = t("ともだちを{n}人追加する", "Add {n} friends").proto_with(1500);
         assert_eq!(text.ja, "ともだちを1,500人追加する");
         assert_eq!(text.en, "Add 1,500 friends");
+    }
+
+    #[test]
+    fn one_has_its_own_form_in_english() {
+        let text = counted("{n}回通話する", "Make {n} call", "Make {n} calls");
+        assert_eq!(text.proto_with(1).en, "Make 1 call");
+        assert_eq!(text.proto_with(10).en, "Make 10 calls");
+        assert_eq!(text.proto_with(1).ja, "1回通話する");
     }
 
     #[test]

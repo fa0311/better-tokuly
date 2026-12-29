@@ -150,7 +150,7 @@ export function RemoteAccountRow({
             </View>
             {children}
           </View>
-          <Text className="mt-1 text-sm text-ink-soft" numberOfLines={1}>
+          <Text className="mt-1 text-sm text-ink-soft">
             {suspended ? (
               <Text testID="remote-suspended" className="font-bold">
                 {t("account.suspendedThere")}

@@ -246,7 +246,7 @@ function Tile({
 
 /** A line of its own even before its words are there: they are other features', and may load later. */
 function TileLabel({ children }: { children: string }) {
-  return <span className="min-h-[1lh] max-w-full truncate">{children}</span>;
+  return <span className="line-clamp-2 min-h-[1lh] max-w-full break-words">{children}</span>;
 }
 
 /** A model's path for `Link`, which takes the query apart from the address. */
