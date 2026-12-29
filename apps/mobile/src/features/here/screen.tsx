@@ -24,7 +24,7 @@ import {
   leftToMake,
   makeHere,
   notePlaceAt,
-  shortestOf,
+  textMaxOf,
   tooLongFor,
   withKind,
 } from "@tokuly/core/here";
@@ -382,7 +382,7 @@ export function HereScreen({ context }: { context: HereContext }) {
         : gift
           ? t(one ? "map:drops.gift.submit" : "here.submitGift", { count: giftCoins, coins })
           : t(one ? "map:drops.form.submit" : "here.submit");
-  const shortest = shortestOf(left.length > 0 ? left : offered);
+  const textMax = textMaxOf(kinds, outcome, offered);
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="here-form">
@@ -445,7 +445,7 @@ export function HereScreen({ context }: { context: HereContext }) {
 
         <Field
           label={t("checkIn.message")}
-          hint={shortest && t("here.textMax", { count: HERE_TEXT_MAX[shortest] })}
+          hint={textMax ? t("here.textMax", { count: textMax }) : undefined}
           error={long && t(`here.tooLong.${long}`, { count: HERE_TEXT_MAX[long] })}
         >
           <View

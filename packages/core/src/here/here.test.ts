@@ -6,7 +6,7 @@ import {
   leftToMake,
   makeHere,
   notePlaceAt,
-  shortestOf,
+  textMaxOf,
   tooLongFor,
   withKind,
 } from ".";
@@ -26,11 +26,18 @@ it("offers a place that is not passed on for a check-in only, as its sheet does"
 
 it("holds the one text to what each chosen kind takes", () => {
   const long = "あ".repeat(HERE_TEXT_MAX.checkIn + 1);
-  expect(shortestOf(["checkIn", "note", "drop"])).toBe("checkIn");
-  expect(shortestOf([])).toBeUndefined();
   expect(tooLongFor(long, ["note", "drop"])).toBeUndefined();
   expect(tooLongFor(long, ["note", "checkIn"])).toBe("checkIn");
   expect(tooLongFor(`${"あ".repeat(HERE_TEXT_MAX.checkIn)}\n`, ["checkIn"])).toBeUndefined();
+});
+
+it("says one length for what is chosen, before it is made and after", () => {
+  const all = ["checkIn", "note", "drop"] as const;
+  expect(textMaxOf(["drop"], {}, all)).toBe(HERE_TEXT_MAX.drop);
+  expect(textMaxOf(["drop"], { drop: { made: true } }, all)).toBe(HERE_TEXT_MAX.drop);
+  expect(textMaxOf(["checkIn", "drop"], { checkIn: { made: true } }, all)).toBe(HERE_TEXT_MAX.drop);
+  expect(textMaxOf([], {}, all)).toBe(HERE_TEXT_MAX.checkIn);
+  expect(textMaxOf([], {}, [])).toBeUndefined();
 });
 
 it("puts all pictures into the note and the first few into the drop", () => {

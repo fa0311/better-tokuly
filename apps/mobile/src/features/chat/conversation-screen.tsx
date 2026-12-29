@@ -4,7 +4,6 @@ import { chat, common, errorReason, identity, toMillis } from "@tokuly/api";
 import {
   abilitiesOf,
   canWrite,
-  hasRead,
   isAnonymous,
   isGone,
   isGroup,
@@ -14,6 +13,7 @@ import {
   peerOf,
   personId,
   type Row,
+  readersOf,
   storeCreated,
   viewerShown,
   whoById,
@@ -646,17 +646,6 @@ function Open({
     return () => clearTimeout(timer);
   }, [reading, newest, readSeq, id, queryClient]);
 
-  const readLabel = (message: chat.Message): string | undefined => {
-    if (group)
-      return message.readCount > 0
-        ? t("message.readCount", { count: message.readCount })
-        : undefined;
-    const peer = peerOf(conversation, me.id);
-    return (peer && hasRead(cursors?.[peer.id], message)) || message.readCount > 0
-      ? t("message.read")
-      : undefined;
-  };
-
   const run = (work: Promise<unknown>) =>
     work.catch((error) =>
       toast.error(
@@ -827,9 +816,8 @@ function Open({
               first={item.first}
               last={item.last}
               group={group}
-              readLabel={
-                personId(item.message.sender) === me.id ? readLabel(item.message) : undefined
-              }
+              readers={readersOf(conversation, item.message, cursors, me.id)}
+              onShowReaders={group && !anonymous ? () => setReceiptsOf(item.message) : undefined}
               pending={item.pending}
               canCall={canCall}
               once={once}

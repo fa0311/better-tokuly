@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, common, create, engagement } from "@tokuly/api";
+import { chat, common, create, engagement, fromDate } from "@tokuly/api";
 import type { ReactElement } from "react";
 import { api } from "#/lib/api";
 import { person } from "#/testing/person";
@@ -79,14 +79,22 @@ const row = (text: string, kind = chat.ConversationKind.DIRECT) =>
   );
 
 const onMenu = jest.fn(() => ({ id: "m", actions: [] }));
-const bubble = (message: chat.Message, { last = true } = {}) =>
+const bubble = (
+  message: chat.Message,
+  {
+    last = true,
+    readers = 0,
+    myId = "me",
+  }: { last?: boolean; readers?: number; myId?: string } = {},
+) =>
   show(
     <MessageBubble
       message={message}
-      myId="me"
+      myId={myId}
       first
       last={last}
       group={false}
+      readers={readers}
       menu={onMenu}
       onReact={() => {}}
       onUnsent={() => {}}
@@ -116,6 +124,20 @@ test("a pinned message has its pin, also between two of the same person", async 
   await view.unmount();
   await bubble(pinned, { last: false });
   expect(screen.getByLabelText("ピン留め中")).toBeOnTheScreen();
+});
+
+test("read and edited stand beside the very message, also between two of the same person", async () => {
+  serve();
+  const edited = { ...messageOf("集合は5時"), editedAt: fromDate(new Date(1)) };
+  const view = await bubble(edited, { last: false, readers: 1, myId: "yui" });
+  expect(screen.getByTestId("read-mark")).toHaveTextContent("既読");
+  expect(screen.getByText("編集済み")).toBeOnTheScreen();
+  await view.unmount();
+  // Nobody has read it: its place is kept, and is nothing to a screen reader.
+  await bubble(edited, { last: false, myId: "yui" });
+  expect(screen.queryByTestId("read-mark")).toBeNull();
+  expect(screen.getByText("既読", { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.queryByText("既読")).toBeNull();
 });
 
 test("a secret talk asks nothing about a link", async () => {

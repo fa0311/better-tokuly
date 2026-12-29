@@ -51,8 +51,22 @@ const lengthFor = (kind: HereKind, text: string) =>
   kind === "note" ? charCount(text.trim()) : codePoints(serverTrim(text));
 
 /** The chosen kind that takes the least text, which is what the field says. */
-export const shortestOf = (kinds: readonly HereKind[]): HereKind | undefined =>
+const shortestOf = (kinds: readonly HereKind[]): HereKind | undefined =>
   [...kinds].sort((a, b) => HERE_TEXT_MAX[a] - HERE_TEXT_MAX[b])[0];
+
+/**
+ * How long a text the field says it takes: what the kinds still to be made leave, once all are made
+ * what they left, and of none chosen the shortest of those on offer.
+ */
+export function textMaxOf(
+  chosen: readonly HereKind[],
+  outcome: HereOutcome,
+  offered: readonly HereKind[],
+): number | undefined {
+  const left = leftToMake(chosen, outcome);
+  const shortest = shortestOf(left.length > 0 ? left : chosen.length > 0 ? chosen : offered);
+  return shortest && HERE_TEXT_MAX[shortest];
+}
 
 /** The first chosen kind the text is too long for. */
 export const tooLongFor = (text: string, kinds: readonly HereKind[]): HereKind | undefined =>
