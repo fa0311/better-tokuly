@@ -55,6 +55,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import * as v from "valibot";
 import type { SheetAction } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
@@ -742,9 +743,9 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
   return (
     <View className="gap-2">
       <View className="flex-row flex-wrap items-center gap-1">
-        <Text className="grow px-1 text-xs font-black tracking-wider text-ink-soft uppercase">
-          {t("members.title", { count: conversation.memberCount })}
-        </Text>
+        <View className="grow">
+          <Heading level={4}>{t("members.title", { count: conversation.memberCount })}</Heading>
+        </View>
         {room > 0 && canAdd(conversation) && (
           <>
             {/* It would send what is said to an AI. */}
