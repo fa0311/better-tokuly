@@ -28,6 +28,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Row, Section } from "#/components/ui/row";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountTimeZone } from "#/lib/account-time";
@@ -199,9 +200,7 @@ function LogDialog({ onClose }: { onClose(): void }) {
             />
           )}
         </form.AppField>
-        <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-          {t("log.manualNote")}
-        </p>
+        <Notice>{t("log.manualNote")}</Notice>
       </FormDialog>
     </form.AppForm>
   );
@@ -336,9 +335,7 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
               )}
             </form.AppField>
           </FieldRow>
-          <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-            {timed ? t("log.timedNote") : t("log.manualNote")}
-          </p>
+          <Notice>{timed ? t("log.timedNote") : t("log.manualNote")}</Notice>
           {session.cheerCount > 0 && (
             <Button variant="secondary" onClick={() => setCheersOpen(true)}>
               📣 {t("study.cheersCount", { count: session.cheerCount })}

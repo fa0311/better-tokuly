@@ -6,10 +6,10 @@ import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { SCHOOL_NAME_MAX, termNameRule } from "@tokuly/core/school/rules";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Text } from "react-native";
 import { Heading } from "#/components/block";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -135,9 +135,7 @@ function CopyForm({
           </form.AppField>
         </Section>
       )}
-      <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-        {t("copy.note")}
-      </Text>
+      <Notice>{t("copy.note")}</Notice>
       <form.AppForm>
         <form.SubmitButton testID="copy-save" block size="lg">
           {t("copy.action")}

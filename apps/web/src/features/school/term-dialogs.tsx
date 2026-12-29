@@ -43,6 +43,7 @@ import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Row, Section } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
@@ -784,7 +785,7 @@ export function CopyDialog({
             )}
           </form.AppField>
         )}
-        <p className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">{t("copy.note")}</p>
+        <Notice>{t("copy.note")}</Notice>
       </FormDialog>
     </form.AppForm>
   );

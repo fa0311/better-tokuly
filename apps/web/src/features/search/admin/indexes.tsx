@@ -7,7 +7,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Fact, Facts } from "#/components/ui/facts";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
 import { cn } from "#/lib/cn";
@@ -72,29 +74,23 @@ export function Indexes() {
   return (
     <div className="flex flex-col gap-4">
       <Pane>
-        <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm">
-          <div className="flex items-center gap-2">
-            <dt className="text-xs font-bold text-ink-faint">{t("staff.indexes.engine")}</dt>
-            <dd>
+        <div className="flex items-start gap-4 px-4 py-2">
+          <Facts className="min-w-0 flex-1">
+            <Fact label={t("staff.indexes.engine")}>
               <ToneChip tone={data.healthy ? "good" : "danger"}>
                 {t(data.healthy ? "staff.indexes.healthy" : "staff.indexes.unhealthy")}
               </ToneChip>
-            </dd>
-          </div>
-          {data.engineVersion && (
-            <div className="flex items-center gap-2">
-              <dt className="text-xs font-bold text-ink-faint">{t("staff.indexes.version")}</dt>
-              <dd className="font-mono text-xs">{data.engineVersion}</dd>
-            </div>
-          )}
-          {data.healthy && (
-            <div className="flex items-center gap-2">
-              <dt className="text-xs font-bold text-ink-faint">{t("staff.indexes.size")}</dt>
-              <dd className="font-bold tabular-nums">{byteSize(data.databaseSizeBytes)}</dd>
-            </div>
-          )}
+            </Fact>
+            {data.engineVersion && (
+              <Fact label={t("staff.indexes.version")}>
+                <span className="font-mono text-sm">{data.engineVersion}</span>
+              </Fact>
+            )}
+            {data.healthy && (
+              <Fact label={t("staff.indexes.size")}>{byteSize(data.databaseSizeBytes)}</Fact>
+            )}
+          </Facts>
           <Button
-            className="ml-auto"
             size="sm"
             variant="secondary"
             icon={<RefreshCw className={cn("size-4", stats.isFetching && "animate-spin")} />}
@@ -102,11 +98,11 @@ export function Indexes() {
           >
             {t("staff.indexes.refresh")}
           </Button>
-        </dl>
+        </div>
         {!data.healthy && (
-          <p className="border-t-2 border-line px-4 py-3 text-sm font-bold text-danger">
+          <Notice tone="danger" className="mx-4 mb-4">
             {t("staff.indexes.unhealthyHint")}
-          </p>
+          </Notice>
         )}
       </Pane>
 

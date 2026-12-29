@@ -5,9 +5,9 @@ import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { refreshSchool, roomFormOf, schoolKeys, updateRoomRequest } from "@tokuly/core/school";
 import { ROOM_FIELD_OF_REASON } from "@tokuly/core/school/rules";
 import { useTranslation } from "react-i18next";
-import { Text } from "react-native";
 import { Heading } from "#/components/block";
 import { showRefusal, useAppForm } from "#/components/form";
+import { Notice } from "#/components/notice";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
@@ -62,11 +62,7 @@ function SettingsForm({ room, onDone }: { room: school.StudyRoom; onDone(): void
     <FormScrollView contentContainerClassName="gap-4 pb-4">
       <Heading>{t("rooms.settings")}</Heading>
       <RoomFormFields form={form} />
-      {mode !== roomFormOf(room).mode && (
-        <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">
-          {t("rooms.modeChangeNote")}
-        </Text>
-      )}
+      {mode !== roomFormOf(room).mode && <Notice>{t("rooms.modeChangeNote")}</Notice>}
       <form.AppForm>
         <form.SubmitButton testID="room-settings-save" block>
           {t("common:actions.save")}

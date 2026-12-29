@@ -26,6 +26,7 @@ import { Block, Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
+import { Notice } from "#/components/notice";
 import { NotRead, notRead } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { FormScrollView } from "#/components/reveal";
@@ -224,7 +225,7 @@ function LogForm({ onDone }: { onDone(): void }) {
           />
         )}
       </form.AppField>
-      <Note>{t("log.manualNote")}</Note>
+      <Notice>{t("log.manualNote")}</Notice>
       <form.AppForm>
         <form.SubmitButton testID="log-save" block>
           {t("log.addAction")}
@@ -370,7 +371,7 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
           )}
         </form.AppField>
       </View>
-      <Note>{timed ? t("log.timedNote") : t("log.manualNote")}</Note>
+      <Notice>{timed ? t("log.timedNote") : t("log.manualNote")}</Notice>
       {session.cheerCount > 0 && (
         <View className="gap-2">
           <Text className="px-1 text-sm font-bold text-ink-soft">
@@ -454,11 +455,5 @@ function Chip({ testID, label, onPress }: { testID: string; label: string; onPre
     >
       <Text className="text-base font-bold text-ink">{label}</Text>
     </Pressable>
-  );
-}
-
-function Note({ children }: { children: string }) {
-  return (
-    <Text className="rounded-2xl bg-surface-2 px-4 py-3 text-sm text-ink-soft">{children}</Text>
   );
 }
