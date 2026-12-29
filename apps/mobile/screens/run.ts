@@ -4,6 +4,7 @@
 //
 //   pnpm --filter @tokuly/mobile screens --run <name>             # every screen, beside the web's shots of that run
 //   pnpm --filter @tokuly/mobile screens --run <name> --only chat # areas, or globs over screen files and addresses
+//   pnpm --filter @tokuly/mobile screens --run <name> --english --dark   # in English, in the dark theme, or in one of them
 //   pnpm --filter @tokuly/mobile screens --check                  # the catalogue against the files of app/ only
 //
 // The app is installed on the device `adb` talks to and reaches the server the world is on; a
@@ -48,6 +49,8 @@ const selectable = all.map(({ file, screen }) => ({
   area: screen.area,
   path: routes.get(file)?.path ?? "",
 }));
+const english = flag("english");
+const dark = flag("dark");
 const only = takeOnly();
 const nothing = unmatched(only, selectable);
 if (nothing.length) {
@@ -93,7 +96,7 @@ let marked = 0;
 for (const { id } of shots)
   for (const file of Object.values(shotFiles("app", id))) rmSync(join(dir, file), { force: true });
 
-/** Starts the app again (in Japanese from the first start on) and waits for the screen it opens on. */
+/** Starts the app again (in the language of the run from the first start on) and waits for the screen it opens on. */
 async function fresh(opensOn: string): Promise<boolean> {
   device.restart(devClientUrl);
   const shown = await device.waitForId([opensOn], 120_000);
@@ -131,7 +134,10 @@ if (!device.maestro(join(appRoot, "screens", "launch.yaml"), { DEV_CLIENT_URL: d
   console.error("screens: the app did not launch");
   process.exit(1);
 }
-device.setAppLanguage("ja-JP");
+device.setAppLanguage(english ? "en-US" : "ja-JP");
+// An app without a choice of its own follows the device's theme.
+const nightBefore = device.night();
+device.setNight(dark);
 const guests = shots.filter((shot) => shot.screen.viewer === "guest");
 const members = shots.filter((shot) => shot.screen.viewer !== "guest");
 await shootAll(guests, "welcome-screen");
@@ -143,6 +149,8 @@ if (members.length) {
   if (signedIn) await shootAll(members, "map-screen");
   else console.error(`screens: could not sign in as ${world.me.handle}`);
 }
+
+device.setNight(nightBefore);
 
 const counts = writeGallery(dir);
 const { pictures, missing } = outcome(

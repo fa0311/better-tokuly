@@ -1,4 +1,5 @@
 import type { feed } from "@tokuly/api";
+import { recapDays } from "@tokuly/core/feed";
 import { formatNumber } from "@tokuly/core/format";
 import i18n from "#/lib/i18n";
 
@@ -114,11 +115,7 @@ export async function renderRecapImage(recap: feed.Recap, labels: RecapImageLabe
   }
   context.font = `700 34px ${FONT}`;
   context.globalAlpha = 0.65;
-  context.fillText(
-    `${recap.startDate.replaceAll("-", "/")} – ${recap.endDate.replaceAll("-", "/")}`,
-    150,
-    y + 4,
-  );
+  context.fillText(recapDays(recap, i18n.language), 150, y + 4);
   context.globalAlpha = 1;
   y += 84;
 

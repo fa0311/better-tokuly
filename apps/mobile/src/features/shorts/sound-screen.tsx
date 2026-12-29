@@ -54,7 +54,8 @@ export function SoundScreen({ soundId }: { soundId: string }) {
                 )}
                 <Text className="text-sm text-ink-soft">
                   {t("sound.uses", {
-                    count: compactCount(Number(sound.data.useCount), i18n.language),
+                    count: Number(sound.data.useCount),
+                    formatted: compactCount(Number(sound.data.useCount), i18n.language),
                   })}
                 </Text>
                 <View className="flex-row flex-wrap gap-2 pt-2">

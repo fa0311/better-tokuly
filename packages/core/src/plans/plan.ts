@@ -1,5 +1,6 @@
 import { type common, fromDate, type MessageInitShape, plans, toDate } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
+import { rangeMark } from "../format/range";
 import {
   addDays,
   combine,
@@ -381,7 +382,7 @@ export function planTimeText(
   if (time?.start.case === "startDate") {
     const end =
       time.end.case === "endDate" && time.end.value !== time.start.value
-        ? `〜${formatDay(time.end.value, language, today)}`
+        ? `${rangeMark(language)}${formatDay(time.end.value, language, today)}`
         : "";
     return `${formatDay(time.start.value, language, today)}${end}`;
   }
@@ -390,9 +391,9 @@ export function planTimeText(
     const end = time.end.case === "endAt" ? toDate(time.end.value) : undefined;
     const startDay = ymd(start, zone);
     const startText = `${formatDay(startDay, language, today)} ${formatTime(start, language, zone)}`;
-    if (!end) return `${startText}〜`;
+    if (!end) return `${startText}${rangeMark(language)}`;
     const endDay = ymd(end, zone);
-    return `${startText}〜${endDay === startDay ? "" : `${formatDay(endDay, language, today)} `}${formatTime(end, language, zone)}`;
+    return `${startText}${rangeMark(language)}${endDay === startDay ? "" : `${formatDay(endDay, language, today)} `}${formatTime(end, language, zone)}`;
   }
   return i18n.t("plan.tbd", { ns: "plans" });
 }

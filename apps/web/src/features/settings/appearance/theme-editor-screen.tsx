@@ -282,7 +282,7 @@ function TokenRow({
         className="size-10 shrink-0 cursor-pointer appearance-none rounded-full border-[2.5px] border-ink bg-transparent p-0 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-0 [&::-webkit-color-swatch-wrapper]:p-0 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-0"
       />
       <div className="min-w-0 flex-1">
-        <label htmlFor={hexId} className="block truncate text-[15px] font-bold">
+        <label htmlFor={hexId} className="block text-[15px] font-bold">
           {label}
         </label>
         <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">

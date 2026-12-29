@@ -670,6 +670,8 @@ test.describe("earnings", () => {
     // The rate is the server's configuration: the page is told an older one until the server refuses it.
     let moved = false;
     await page.route("**/GetEarningsSummary", async (route) => {
+      // Not fetched here: the last reads are still under way when the test ends.
+      if (moved) return route.continue();
       const response = await route.fetch();
       if (moved) return route.fulfill({ response });
       const summary = fromBinary(

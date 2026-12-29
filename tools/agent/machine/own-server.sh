@@ -109,7 +109,7 @@ own_drop() { # <name>
     echo "dev.sh: $name runs for ${owner:-an unknown checkout} (${running//$'\n'/ }): not touched" >&2; exit 1
   fi
   own_infra
-  for kind in api mediamtx web metro; do stop_one "$kind-$name"; done
+  for kind in api mediamtx web metro; do stop_here "$kind-$name"; done
   for _ in 1 2 3 4 5; do used=$(own_in_use "$name"); [ -n "$used" ] || break; sleep 1; done
   [ -z "$used" ] || { echo "dev.sh: $name is in use, nothing removed: $used" >&2; exit 1; }
 

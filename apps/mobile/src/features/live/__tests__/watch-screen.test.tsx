@@ -82,7 +82,10 @@ function account(name: string, stream = STREAM) {
   let beats = 0;
   const object = {
     service: () => ({
-      getStream: async () => ({ stream }),
+      getStream: async () => ({ stream: clone(live.StreamSchema, stream) }),
+      getVideo: async () => ({
+        video: { playback: { hlsUrl: "https://media.example/v1/index.m3u8" } },
+      }),
       listComments: async () => ({ comments: [], commentsEnabled: true, page: {} }),
       listChatMessages: async () => ({ messages: [line("m1", "こんばんは", "yui")] }),
       listBlockedUsers: async () => ({ users: [{ id: "troll" }] }),
@@ -253,6 +256,36 @@ describe("WatchLiveScreen", () => {
     await open();
     await fireEvent.press(await screen.findByTestId("live-comments"));
     expect(await screen.findByTestId("comments-sheet")).toBeOnTheScreen();
+  });
+
+  it("keeps the room of the way to the archive's page while it is prepared, and leads there once it plays", async () => {
+    const ended = clone(live.StreamSchema, STREAM);
+    ended.playback = undefined;
+    ended.archiveStatus = live.ArchiveStatus.PROCESSING;
+    if (ended.summary) ended.summary.status = live.StreamStatus.ENDED;
+    signIn(account("a", ended), "session-a");
+    await open();
+    expect(await screen.findByTestId("archive-preparing")).toBeOnTheScreen();
+    expect(screen.queryByTestId("archive-link")).toBeNull();
+    expect(screen.getByTestId("archive-link", { includeHiddenElements: true })).toBeOnTheScreen();
+
+    ended.archiveStatus = live.ArchiveStatus.READY;
+    ended.archiveVideoId = "v1";
+    if (ended.summary) await push({ case: "streamUpdated", value: ended.summary });
+    expect(await screen.findByTestId("archive-player")).toBeOnTheScreen();
+    await fireEvent.press(await screen.findByTestId("archive-link"));
+    expect(router.push).toHaveBeenCalledWith("/watch/v1");
+  });
+
+  it("says that the archive could not be made", async () => {
+    const ended = clone(live.StreamSchema, STREAM);
+    ended.playback = undefined;
+    ended.archiveStatus = live.ArchiveStatus.FAILED;
+    if (ended.summary) ended.summary.status = live.StreamStatus.ENDED;
+    signIn(account("a", ended), "session-a");
+    await open();
+    expect(await screen.findByTestId("archive-failed")).toBeOnTheScreen();
+    expect(screen.queryByTestId("archive-link")).toBeNull();
   });
 
   describe("the heartbeat", () => {

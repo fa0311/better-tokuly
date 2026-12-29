@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fromDate, type Timestamp, toDate, toMillis, wallet } from "@tokuly/api";
-import { formatDate } from "@tokuly/core/format";
+import { formatDate, rangeMark } from "@tokuly/core/format";
 import { wholeNumberRule } from "@tokuly/core/text-rules";
 import {
   formatCoins,
@@ -125,7 +125,7 @@ export function PackageManager() {
               const state = saleState(pkg, now);
               const window =
                 pkg.availableFrom || pkg.availableUntil
-                  ? `${date(pkg.availableFrom) ?? "…"} 〜 ${date(pkg.availableUntil) ?? "…"}`
+                  ? `${date(pkg.availableFrom) ?? "…"} ${rangeMark(i18n.language)} ${date(pkg.availableUntil) ?? "…"}`
                   : t("staff.packages.always");
               return (
                 <li key={pkg.id} className={RECORD_ROW} style={{ gridTemplateColumns: COLUMNS }}>

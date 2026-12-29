@@ -123,7 +123,7 @@ export default {
     pageTitle: "音源",
     original: "オリジナル音源 {{name}}",
     originGone: "元のショートはもうないよ",
-    uses: "{{count}}本のショートで使われてるよ",
+    uses: "{{formatted}}本のショートで使われてるよ",
     origin: "元のショート",
     use: "この音源を使う",
     empty: "この音源のショートはまだないよ",

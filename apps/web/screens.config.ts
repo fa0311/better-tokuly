@@ -24,6 +24,7 @@ export default defineConfig({
   reporter: [["dot"]],
   use: {
     ...base.use,
+    ...(process.env.TOKULY_SCREENS_ENGLISH === "1" && { locale: "en-US" }),
     colorScheme: process.env.TOKULY_SCREENS_DARK === "1" ? "dark" : "light",
     trace: "off",
   },

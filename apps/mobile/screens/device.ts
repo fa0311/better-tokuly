@@ -158,6 +158,13 @@ export function setAppLanguage(tag: string): void {
   shell(`cmd locale set-app-locales ${APP_ID} --user 0 --locales ${tag}`);
 }
 
+/** Whether the device is in its dark theme. */
+export const night = (): boolean => shell("cmd uimode night").includes("yes");
+
+export function setNight(on: boolean): void {
+  shell(`cmd uimode night ${on ? "yes" : "no"}`);
+}
+
 /**
  * Stops the app and starts it again; its session stays. `devClientUrl` is where a development
  * build gets its JavaScript (the flows' `DEV_CLIENT_URL`); a release build starts by itself.

@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
+import { rangeMark } from "@tokuly/core/format";
 import {
   clockInput,
   draftPeriods,
@@ -238,7 +239,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
                 )
               }
             />
-            <Text className="text-ink-faint">〜</Text>
+            <Text className="text-ink-faint">{rangeMark(i18n.language)}</Text>
             <ClockInput
               label={t("terms.periodEnd", { period: index + 1 })}
               value={period.end}

@@ -52,7 +52,7 @@ export function VlogScreen({ vlogId }: { vlogId: string }) {
 }
 
 function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
-  const { t, i18n } = useTranslation("moments");
+  const { t, i18n } = useTranslation(["moments", "audience"]);
   const { id, author, video, where } = vlog;
   const { offers, runs, dialogs } = usePostActions(
     {

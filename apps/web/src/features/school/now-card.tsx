@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { toMillis } from "@tokuly/api";
+import { rangeMark } from "@tokuly/core/format";
 import { classWhen, clock, currentClass, inkOn, untilText } from "@tokuly/core/school";
 import { CalendarDays } from "lucide-react";
 import { Held } from "#/components/ui/held";
@@ -49,7 +50,8 @@ export function ClassNowCard({ className }: { className?: string }) {
           <p className="flex items-center gap-2 text-xs font-black">
             <span className="rounded-full bg-live px-2 py-0.5 text-white">{t("now.current")}</span>
             <span>
-              {t("day.period", { period: current.period })} · 〜{clock(current.endMinute)}
+              {t("day.period", { period: current.period })} · {rangeMark(i18n.language)}
+              {clock(current.endMinute)}
             </span>
           </p>
           <p className="mt-1.5 truncate text-3xl font-black">
