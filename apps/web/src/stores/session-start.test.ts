@@ -29,19 +29,16 @@ const kept = vi.hoisted(() => ({
 vi.mock("./kept", () => kept);
 vi.mock("#/seams/sign-out", () => ({ forgetSignedOutAccount: async () => {} }));
 const before = vi.hoisted(() => ({
-  takeOverDrafts: vi.fn<() => Promise<void> | undefined>(() => undefined),
+  takeOverDrafts: vi.fn(async () => {}),
 }));
 vi.mock("#/lib/drafts-before", () => before);
 const stored = new Map<string, string>();
-vi.stubGlobal("window", {
-  location: { reload },
-  addEventListener: () => {},
-  localStorage: {
-    getItem: (key: string) => stored.get(key) ?? null,
-    setItem: (key: string, value: string) => void stored.set(key, value),
-    removeItem: (key: string) => void stored.delete(key),
-  },
-});
+const localStorage: Record<string, unknown> = {
+  getItem: (key: string) => stored.get(key) ?? null,
+  setItem: (key: string, value: string) => void stored.set(key, value),
+  removeItem: (key: string) => void stored.delete(key),
+};
+vi.stubGlobal("window", { location: { reload }, addEventListener: () => {}, localStorage });
 vi.stubGlobal("document", { addEventListener: () => {} });
 vi.stubGlobal(
   "BroadcastChannel",
@@ -88,10 +85,13 @@ describe("starting the session", () => {
     let moved = () => {};
     before.takeOverDrafts.mockReturnValueOnce(new Promise<void>((resolve) => (moved = resolve)));
     stored.set("tokuly.signedIn", "1");
+    localStorage["tokuly.chat.draft.me.c1"] = "あとで";
     (await freshStart())();
+    await vi.waitFor(() => expect(before.takeOverDrafts).toHaveBeenCalledOnce());
     expect(fake.restore).not.toHaveBeenCalled();
     moved();
     await vi.waitFor(() => expect(fake.restore).toHaveBeenCalledOnce());
+    delete localStorage["tokuly.chat.draft.me.c1"];
   });
 
   it("starts over as another account, unless this page already opens another one as it", async () => {

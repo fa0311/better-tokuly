@@ -66,7 +66,6 @@ it("moves the drafts of an account without secret talks, and makes it no databas
   expect(loadDraft("mio", "note:reply:n1")).toBe("へんじ");
   expect(loadDraftSet("mio", "note:reply:n1")).toEqual({ contentWarning: true });
   expect(await indexedDB.databases()).toEqual([]);
-  expect(takeOverDrafts()).toBeUndefined();
 });
 
 it("keeps no talk's words where the browser does not say whether there are secret ones", async () => {

@@ -3,7 +3,6 @@ import type { FirstRead } from "@tokuly/core/query";
 import { useMemo } from "react";
 import { create } from "zustand";
 import { api } from "#/lib/api";
-import { takeOverDrafts } from "#/lib/drafts-before";
 import { leaveWaitingWrites } from "#/lib/late-writes";
 import { loadNow } from "#/lib/load-module";
 import { owedSignOut } from "#/lib/owed-sign-out";
@@ -179,9 +178,17 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
   });
   keepTokenAhead(session);
   leaveWaitingWrites(api());
-  const draftsMoved = takeOverDrafts();
-  // An account's fields open with its drafts, so those of an older version are moved first, once.
-  if (draftsMoved) void draftsMoved.then(() => settle(handedOff));
+  // An account's fields open with its drafts, so those of an older version are moved first, once. Where the
+  // code for it does not load, the next start tries again.
+  if (
+    Object.keys(window.localStorage).some((key) =>
+      /^tokuly\.(chat\.draft|notes\.drafts)\./.test(key),
+    )
+  )
+    void loadNow(() => import("#/lib/drafts-before"))
+      .then(({ takeOverDrafts }) => takeOverDrafts())
+      .catch((error) => console.error("drafts: the old ones stay", error))
+      .then(() => settle(handedOff));
   else settle(handedOff);
 }
 

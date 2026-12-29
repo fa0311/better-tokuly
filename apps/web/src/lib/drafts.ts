@@ -50,7 +50,7 @@ export function writeAll(userId: string, drafts: Record<string, Draft>): void {
 export function loadDraft(userId: string | undefined, key: string): string {
   if (!userId) return "";
   if (staysInMemory(key)) {
-    // `./drafts-take-over` found no sign of a secret talk here, and this is one: its old words leave now.
+    // `./drafts-before` found no sign of a secret talk here, and this is one: its old words leave now.
     const { [writtenBefore(key)]: old, ...others } = readAll(userId);
     if (old) {
       writeAll(userId, others);
@@ -69,7 +69,7 @@ export function loadDraft(userId: string | undefined, key: string): string {
 }
 
 /**
- * Holds what may be a secret talk's words (`./drafts-take-over`) as such a talk's are, until the talk is opened:
+ * Holds what may be a secret talk's words (`./drafts-before`) as such a talk's are, until the talk is opened:
  * whoever opens it knows its kind, and an ordinary one's are stored again.
  */
 export const holdUndecided = (userId: string, conversationId: string, text: string) =>
