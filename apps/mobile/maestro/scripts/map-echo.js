@@ -29,6 +29,17 @@ if (typeof PAST === "undefined")
   throw new Error(
     "Give PAST, the address of maestro/past.mjs on the host (the flow's header says how).",
   );
+// The flow is about what this server hands out: without it, it fails here and says so.
+function requireServer(name, address) {
+  try {
+    http.get(address);
+  } catch (error) {
+    throw new Error(
+      `Nothing answers at ${name} (${address}): start it first, as the flow's header says. ${error}`,
+    );
+  }
+}
+requireServer("PAST", PAST);
 const me = signUp("me");
 const friend = signUp("fr");
 call("tokuly.social.v1.FriendService/SendFriendRequest", { userId: friend.id }, me.token);

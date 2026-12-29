@@ -19,6 +19,8 @@
 # Anything else (adb devices, shell getprop, logcat, maestro --version) runs at once.
 # Inside `android.sh use` (or a call already holding it) the lock is held: TOKULY_EMULATOR_LOCK=held,
 # TOKULY_EMULATOR=<number> (none: the first). What would change another emulator from in there is refused.
+# Maestro starts once its emulator answers adb (`answers` below): it asks once and fails at once with
+# "not connected", and adb loses a running emulator for some seconds while another one starts.
 set -euo pipefail
 self=$(readlink -f "$0")
 real="$self.real"
@@ -158,6 +160,18 @@ if [ "${self##*/} $subcommand" = "adb kill-server" ]; then
   exit
 fi
 
+# How long Maestro waits for its emulator to answer adb again.
+ANSWER_SECONDS=20
+# adb's own `wait-for-device` returns at once where the device answers. It has no limit and waits for ever for an
+# emulator that ended, so it gets one (perl's alarm outlives exec; macOS has no `timeout`).
+answers() {
+  local adb
+  adb=$(command -v adb || echo "$(dirname "$self")/../../android/platform-tools/adb")
+  perl -e 'alarm shift; exec @ARGV or exit 127' "$ANSWER_SECONDS" "$adb" -s "$serial" wait-for-device 9>&- && return
+  echo "maestro: $serial has not answered adb for $ANSWER_SECONDS seconds (tools/agent/android.sh status)" >&2
+  exit 1
+}
+
 changes_device "$@" || exec "$real" "$@"
 # A port of this machine nobody listens on is not forwarded: when the app then connects, adb waits for
 # the port, and where that is not refused but hangs (WSL's mirrored networking) it answers nobody
@@ -180,6 +194,7 @@ if [ -n "$held" ]; then
     echo "${self##*/}: this command holds emulator-$((5552 + 2 * held)), not $serial, which another agent may be using: leave the serial out (ANDROID_SERIAL is set)" >&2
     exit 1
   fi
+  [ "${self##*/}" != maestro ] || answers
   exec "$real" "$@"
 fi
 lock=$(lock_of "$number")
@@ -191,7 +206,7 @@ printf 'pid=%s since=%s worktree=%s command=%s\n' "$$" "$(date '+%F %T')" \
   "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" "${self##*/} $*" >"$lock"
 # Maestro holds the lock itself, for exactly as long as its JVM runs: a `timeout` or Ctrl+C that
 # stops it frees the lock, never earlier (a JVM hands no descriptor to what it starts).
-[ "${self##*/}" = maestro ] && exec "$real" "$@"
+if [ "${self##*/}" = maestro ]; then answers; exec "$real" "$@"; fi
 # adb runs without it, the lock staying with this shell: an adb server it starts (which outlives
 # the call) does not keep the emulator locked.
 status=0
