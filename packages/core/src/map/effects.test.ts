@@ -3,6 +3,7 @@ import { social } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
 import {
   confetti,
+  effectHub,
   effectId,
   effectShake,
   effectVibration,
@@ -65,5 +66,23 @@ describe("what a friend does on the viewer's map", () => {
     const mine = { kind: "reaction", reaction, direction: "outgoing" } as const;
     expect(effectWords(mine, nameOf)).toBeUndefined();
     expect(effectId(mine)).toBeUndefined();
+  });
+});
+
+describe("where an effect is told", () => {
+  it("is a map that is open, and otherwise whoever emitted it says it", () => {
+    const said: unknown[] = [];
+    const hub = effectHub(
+      () => "Aoi",
+      (line, values) => said.push([line, values]),
+    );
+    expect(hub.emitEffect(knock(2))).toBe(false);
+    const heard: unknown[] = [];
+    const off = hub.onEffect((effect) => heard.push(effect));
+    expect([hub.mapPlays(), hub.emitEffect(knock(2)), heard.length]).toEqual([true, true, 1]);
+    off();
+    expect(hub.mapPlays()).toBe(false);
+    hub.sayEffect(knock(2));
+    expect(said).toEqual([["reactions.knocked", { name: "Aoi", count: 2 }]]);
   });
 });

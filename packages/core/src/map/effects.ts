@@ -114,6 +114,36 @@ export function effectWords(
   }
 }
 
+/**
+ * One app's place for effects: whoever learns of one (the realtime sync, a button) emits it, and an
+ * open map plays it and says its words. `emitEffect` answers whether a map took it: what the person
+ * did on another page is then said there (`sayEffect`).
+ */
+export function effectHub(
+  nameOf: (user: common.UserSummary | undefined) => string,
+  say: (line: AnswerKey<typeof MAP_ANSWERS>, values: Values) => void,
+) {
+  const listeners = new Set<(effect: MapEffect) => void>();
+  const mapPlays = () => listeners.size > 0;
+  return {
+    /** Whether a map is open that plays them. */
+    mapPlays,
+    emitEffect(effect: MapEffect): boolean {
+      for (const listener of listeners) listener(effect);
+      return mapPlays();
+    },
+    onEffect(listener: (effect: MapEffect) => void): () => void {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    /** What it is in words, for whom nothing moves too. */
+    sayEffect(effect: MapEffect): void {
+      const words = effectWords(effect, nameOf);
+      if (words) say(words.line, words.values);
+    },
+  };
+}
+
 /** How long the phone buzzes and rests, in turns. Meant to be felt, calm map or not. */
 export function effectVibration({ kind }: MapEffect): number[] | undefined {
   if (kind === "buzz") return [120, 60, 120, 60, 240];
