@@ -1,0 +1,213 @@
+import type { common, social } from "@tokuly/api";
+import type { AnswerKey, Values } from "../answers";
+import type { MAP_ANSWERS } from "./answers";
+import { reactionForce, reactionLook } from "./reactions";
+
+/**
+ * What happens on the map between friends for a moment: what a pushed event shows, how strong it is
+ * and how long it lasts, whether the phone buzzes, and what is said of it. Each app draws it over
+ * its own map; the `factor` it hands over is how lively motion may be (`livelinessFactor`), and 0
+ * where nothing moves: reduced motion asked for, a calm map, the replay of another day. The words
+ * are said all the same.
+ */
+export type MapEffect =
+  | { kind: "reaction"; reaction: social.MapReaction; direction: "incoming" | "outgoing" }
+  | { kind: "knock"; from: common.UserSummary; count: number }
+  | { kind: "buzz"; from: common.UserSummary }
+  /** The viewer's own bump. */
+  | { kind: "bump"; id: string; with: common.UserSummary; pairCount: number; placeName: string }
+  /** Between two people of the map; an end without a place (`null`) is the map's edge. */
+  | {
+      kind: "flight";
+      what: "gift" | "bump";
+      from: string | null;
+      to: string | null;
+      /** A gift of the viewer's: no notification says it to them. */
+      gift?: { way: "sent" | "received"; with: common.UserSummary };
+    }
+  /** The viewer walked where they had not been; a whole region is a feast. */
+  | { kind: "newGround"; region: boolean }
+  | { kind: "celebrate"; at?: { lat: number; lng: number } };
+
+/** What a pushed event of a friend's doing shows on the viewer's map, if anything. */
+export function socialEffect(
+  event: social.SocialEvent["event"],
+  viewerId: string | undefined,
+): MapEffect | undefined {
+  switch (event.case) {
+    case "mapReaction":
+      return { kind: "reaction", reaction: event.value, direction: "incoming" };
+    case "knock": {
+      const { from, count } = event.value;
+      return from && { kind: "knock", from, count: Math.max(1, count) };
+    }
+    case "buzz":
+      return event.value.from && { kind: "buzz", from: event.value.from };
+    case "bump":
+      return bumpEffect(event.value, viewerId);
+    default:
+      return;
+  }
+}
+
+/** Told by the push and by the answer to the viewer's own shake: one `id`, played once. */
+export function bumpEffect(
+  { id, participants, pairCount, placeName }: social.Bump,
+  viewerId: string | undefined,
+): (MapEffect & { kind: "bump" }) | undefined {
+  const other = participants.find((participant) => participant.id !== viewerId);
+  return other && { kind: "bump", id, with: other, pairCount, placeName };
+}
+
+/** What makes an effect one of a kind: heard twice, it plays once. A knock is a knock each time. */
+export function effectId(effect: MapEffect): string | undefined {
+  if (effect.kind === "bump") return effect.id;
+  return effect.kind === "reaction" && effect.direction === "incoming"
+    ? effect.reaction.id
+    : undefined;
+}
+
+/** What is said of it (a line of `MAP_ANSWERS`) and about whom; nothing where something else says it. */
+export function effectWords(
+  effect: MapEffect,
+  nameOf: (user: common.UserSummary | undefined) => string,
+): { line: AnswerKey<typeof MAP_ANSWERS>; values: Values; user?: common.UserSummary } | undefined {
+  switch (effect.kind) {
+    case "reaction": {
+      const { from } = effect.reaction;
+      if (effect.direction === "outgoing") return;
+      const reaction = reactionLook(effect.reaction).label;
+      return { line: "reactions.received", values: { name: nameOf(from), reaction }, user: from };
+    }
+    case "knock":
+      return {
+        line: "reactions.knocked",
+        values: { name: nameOf(effect.from), count: effect.count },
+        user: effect.from,
+      };
+    case "buzz":
+      return {
+        line: "reactions.buzzed",
+        values: { name: nameOf(effect.from) },
+        user: effect.from,
+      };
+    case "bump": {
+      const values = { name: nameOf(effect.with), count: effect.pairCount };
+      return effect.placeName
+        ? {
+            line: "reactions.bumpedAt",
+            values: { ...values, place: effect.placeName },
+            user: effect.with,
+          }
+        : { line: "reactions.bumped", values, user: effect.with };
+    }
+    case "flight":
+      return (
+        effect.gift && {
+          line: effect.gift.way === "sent" ? "happenings.gift.sent" : "happenings.gift.received",
+          values: { name: nameOf(effect.gift.with) },
+          user: effect.gift.with,
+        }
+      );
+    default:
+      return;
+  }
+}
+
+/** How long the phone buzzes and rests, in turns. Meant to be felt, calm map or not. */
+export function effectVibration({ kind }: MapEffect): number[] | undefined {
+  if (kind === "buzz") return [120, 60, 120, 60, 240];
+  return kind === "bump" ? [200] : undefined;
+}
+
+/** How the whole map shakes: the places it goes through, evenly, and for how long. */
+export interface Shake {
+  through: readonly { x: number; y: number }[];
+  lastsMs: number;
+}
+
+export function effectShake(effect: MapEffect, factor: number): Shake | undefined {
+  if (factor === 0) return;
+  if (effect.kind === "knock") return shakeOf(Math.min(8, effect.count), 7);
+  return effect.kind === "buzz" ? shakeOf(10, 12) : undefined;
+}
+
+function shakeOf(times: number, strength: number): Shake {
+  const swings = Array.from({ length: times * 2 }, (_, index) => {
+    const way = index % 2 ? -1 : 1;
+    return { x: way * strength, y: -way * strength * 0.4 };
+  });
+  const still = { x: 0, y: 0 };
+  return { through: [still, ...swings, still], lastsMs: Math.min(2400, 220 * times + 200) };
+}
+
+/** Livelier is more and slower, up to a point; what moves at all is long enough to be seen. */
+const howMany = (count: number, factor: number) => Math.round(count * Math.min(1.4, factor));
+const howLong = (ms: number, factor: number) => ms * Math.max(0.6, factor);
+
+/** What flies from one place to another. */
+export interface Flying {
+  /** One for each that flies, in the order they start. */
+  glyphs: readonly string[];
+  /** Every third is its picture. */
+  stamp?: common.StampRef;
+  /** How far they part on the way; at the end they are together within a third of it. */
+  apart: number;
+  size: number;
+  stampSize: number;
+  /** One starts this long after the one before. */
+  everyMs: number;
+  /** How long each is on its way. */
+  lastsMs: number;
+}
+
+function flying(
+  glyphs: readonly string[],
+  force: number,
+  factor: number,
+  stamp?: common.StampRef,
+): Flying | undefined {
+  if (factor === 0) return;
+  return {
+    glyphs: repeated(glyphs, howMany(5 + force * 4, factor)),
+    stamp,
+    apart: 3 * (40 + force * 14),
+    size: 31 + force * 4,
+    stampSize: 61 + force * 4,
+    everyMs: 55,
+    lastsMs: howLong(1550, factor),
+  };
+}
+
+const repeated = (glyphs: readonly string[], count: number) =>
+  Array.from({ length: count }, (_, index) => glyphs[index % glyphs.length] ?? "");
+
+export const reactionFlying = (reaction: social.MapReaction, factor: number) => {
+  const { glyphs, stamp } = reactionLook(reaction);
+  return flying(glyphs, reactionForce(reaction), factor, stamp);
+};
+
+export const giftFlying = (factor: number) => flying(["🎁", "🪙", "✨"], 3, factor);
+/** Of two friends who met; it goes both ways. */
+export const bumpFlying = (factor: number) => flying(["🤝", "💥", "✨"], 2, factor);
+/** Up from the viewer's own feet. */
+export const stepsFlying = (factor: number) => flying(["👣", "✨"], 1, factor);
+
+/** What bursts out of one place: a bump, an arrival, a region reached. */
+export interface Confetti {
+  glyphs: readonly string[];
+  size: number;
+  /** How far they get, at least and at most. */
+  reach: readonly [number, number];
+  lastsMs: number;
+}
+
+export function confetti(factor: number): Confetti | undefined {
+  if (factor === 0) return;
+  return {
+    glyphs: repeated(["🎉", "✨", "🎊", "⭐", "💜", "💚"], howMany(22, factor)),
+    size: 24,
+    reach: [80, 240],
+    lastsMs: howLong(1400, factor),
+  };
+}

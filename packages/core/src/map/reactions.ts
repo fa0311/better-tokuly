@@ -2,6 +2,9 @@ import { type common, social } from "@tokuly/api";
 
 /** A recap plays at most this many reactions; the rest are only counted. */
 export const RECAP_LIMIT = 12;
+/** The first plays this long after its words, and each next one this long after the one before. */
+export const RECAP_AFTER_MS = 600;
+export const RECAP_APART_MS = 450;
 
 /** What flies over the map for a reaction (with a stamp, its picture among the glyphs), and what it is called in words. */
 export function reactionLook(reaction: social.MapReaction): {

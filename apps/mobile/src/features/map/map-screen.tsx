@@ -45,6 +45,7 @@ import {
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, BackHandler, Keyboard, Pressable, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserFace, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
@@ -74,6 +75,7 @@ import {
   useGhostSettings,
 } from "./data";
 import { DropPanel, useDropHead } from "./drops/panel";
+import { EffectsLayer } from "./effects-layer";
 import { FlagCard } from "./flag-card";
 import type { ViewAtRest } from "./footprints/layer";
 import { FootprintsBar, NumbersTabs, TurfPanel } from "./footprints/panel";
@@ -85,7 +87,6 @@ import { ghostChipText } from "./ghost";
 import {
   Echoes,
   HappeningEcho,
-  HappeningFlights,
   HappeningPops,
   HappeningsLayer,
   HappeningsPanel,
@@ -113,6 +114,7 @@ import { MePanel, MeTabs } from "./me-panel";
 import { MeetBar, MeetLayer, MeetPanel } from "./meet";
 import { endMeet, pickToMeet, startMeet, useMeet } from "./meet-store";
 import { endReplay, isReplaying, openReplay, useReplay, useReplaying } from "./replay-store";
+import { useShake } from "./shake";
 import { SosAnswer, SosPanel } from "./sos";
 import { PLACES_ZOOM, PlacesLayer } from "./spot/places-layer";
 import { PlaceSpot, PointBubble, PointSpot } from "./spot/sheets";
@@ -273,6 +275,7 @@ export function MapScreen() {
   const gatheringsRead = useGatherings();
   const { data: gatherings = [] } = gatheringsRead;
   const [friendSearch, setFriendSearch] = useState("");
+  const { style: shaken, shake } = useShake();
   const [mapSize, setMapSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [mapView, setMapView] = useState({
@@ -774,8 +777,9 @@ export function MapScreen() {
   );
 
   return (
-    <View
+    <Animated.View
       className="flex-1 bg-bg"
+      style={shaken}
       testID="map-screen"
       onLayout={({ nativeEvent: { layout } }) =>
         setMapSize({ width: layout.width, height: layout.height })
@@ -936,13 +940,12 @@ export function MapScreen() {
       </MapLibre>
       <HappeningsSync area={mapView.area} />
       <Echoes busy={panel !== null} />
-      {!replaying && (
-        <HappeningFlights
-          view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
-          size={mapSize}
-          pinHeight={pinHeight}
-        />
-      )}
+      <EffectsLayer
+        view={{ center: mapView.middle, zoom, bearing: mapView.bearing }}
+        size={mapSize}
+        pinHeight={pinHeight}
+        onShake={shake}
+      />
 
       <StandsOnTop
         pointerEvents="box-none"
@@ -1384,7 +1387,7 @@ export function MapScreen() {
           </View>
         </KeyboardAvoidingView>
       )}
-    </View>
+    </Animated.View>
   );
 }
 

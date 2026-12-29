@@ -48,21 +48,19 @@ export function NotificationSettingsScreen() {
               <QuietHoursCard preferences={preferences.data} />
             </>
           ) : (
-            preferences.isPending && <Awaited />
+            <NotRead compact query={preferences} loading={<Awaited />} />
           )}
         </div>
         <div className="beside-lg flex min-w-0 flex-col gap-5">
           {preferences.data ? (
             <CategoriesCard preferences={preferences.data} />
           ) : (
-            <NotRead
-              query={preferences}
-              loading={
-                <Held>
-                  <Skeleton className="h-[40rem] rounded-card" />
-                </Held>
-              }
-            />
+            // That they were not read is said in the place of the cards before it.
+            preferences.isPending && (
+              <Held>
+                <Skeleton className="h-[40rem] rounded-card" />
+              </Held>
+            )
           )}
           <MutedUsersCard />
         </div>

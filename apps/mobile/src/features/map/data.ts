@@ -26,6 +26,7 @@ import { api } from "#/lib/api";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
 import { tell } from "#/lib/say";
+import { emitEffect } from "./effects";
 import { useLocations } from "./locations-store";
 
 export const locationClient = () => api().service(geo.LocationService);
@@ -190,7 +191,9 @@ export function useMapSync(): void {
       friendsTold(queryClient, useLocations.getState(), frame);
       if (frame.topic || frame.body.case !== "geo") return;
       const news = geoEventTold(queryClient, frame.body.value, myId, words);
-      if (news) tell(news);
+      if (!news) return;
+      tell(news);
+      if (news.effect) emitEffect(news.effect);
     });
     client.start();
     const offPositions = keepPositions(queryClient, client);

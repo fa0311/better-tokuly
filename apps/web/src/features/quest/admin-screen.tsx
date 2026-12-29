@@ -144,22 +144,27 @@ function AdminTools() {
 
         <give.AppForm>
           <give.Form>
-            {catalog.isLoadingError && (
-              <div className="mt-4">
-                <NotRead query={catalog} namespace="quest" compact />
-              </div>
-            )}
             <give.AppField name="badgeKey">
-              {(field) => (
-                <SelectField
-                  className="mt-4"
-                  label={t("admin.badge")}
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  disabled={catalog.isPending}
-                  options={[{ value: "", label: t("admin.pickBadge") }, ...options]}
-                />
-              )}
+              {(field) => {
+                const badge = (
+                  <SelectField
+                    label={t("admin.badge")}
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                    disabled={catalog.isPending}
+                    options={[{ value: "", label: t("admin.pickBadge") }, ...options]}
+                  />
+                );
+                return (
+                  <div className="mt-4">
+                    {notRead(catalog) ? (
+                      <NotRead query={catalog} namespace="quest" compact loading={badge} />
+                    ) : (
+                      badge
+                    )}
+                  </div>
+                );
+              }}
             </give.AppField>
             <give.AppField name="reason" validators={{ onChange: badgeReasonRule }}>
               {(field) => (

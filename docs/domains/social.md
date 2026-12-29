@@ -70,6 +70,11 @@ A bump is two shakes within a short time and distance; friends of both get
 ("supersends": hearts, eyes, drinks, emoji, stamps) play live or are held
 until the recipient opens the app. Invite links and QR codes count "intros".
 
+What a map that is looked at plays of all this (a reaction thrown or received, a knock and a buzz that shake it,
+confetti for a bump), how strong and how long, and its words are one rule for the web and the app,
+`packages/core/src/map/effects.ts`. With reduced motion, on a calm map and in a replay nothing moves; the words are
+said all the same, and a buzz is felt.
+
 Mutual friends (profiles, search, requests, suggestions) follow the other
 user's friend-list audience, except on a received request: whoever asks shows
 whom both know. Someone found by friends of friends only is

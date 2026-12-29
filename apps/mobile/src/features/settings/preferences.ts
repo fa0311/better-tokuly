@@ -11,6 +11,7 @@ import {
   vibrates,
 } from "@tokuly/core/settings";
 import * as Haptics from "expo-haptics";
+import { Vibration } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { settingsKeys, useSettings } from "./data";
 
@@ -56,5 +57,15 @@ export function useHaptics(): (strength: "light" | "medium") => void {
       medium: Haptics.ImpactFeedbackStyle.Medium,
     };
     void Haptics.impactAsync(style[strength]).catch(() => {});
+  };
+}
+
+/** Vibrates for so long and rests for so long, in turns, unless the account turned vibration off. */
+export function useVibrate(): (pattern: readonly number[]) => void {
+  const query = useQueryClient();
+  return (pattern) => {
+    // The phone's own begins with a rest.
+    if (vibrates(query.getQueryData<identity.Settings>(settingsKeys.settings)))
+      Vibration.vibrate([0, ...pattern]);
   };
 }
