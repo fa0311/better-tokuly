@@ -141,9 +141,9 @@ function Flag({ label }: { label: string }) {
 function PinButton({ code }: { code: string }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
+  // Unread is quiet: the button stays off, in its room: the deck as it is must be known before one is added.
   const deck = useDeck();
   const [busy, setBusy] = useState(false);
-  // The deck as it is must be known before one is added: the button stays off until then, in its room.
   const codes = deck.data?.items.map((item) => item.emoji) ?? [];
   const pinned = codes.includes(code);
   const change = async () => {
