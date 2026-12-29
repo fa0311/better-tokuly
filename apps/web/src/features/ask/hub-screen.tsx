@@ -280,7 +280,7 @@ function HubTile({
           <CountBadge count={badge} />
         </span>
         <span className="min-w-0">
-          <span className="block truncate font-black">{label}</span>
+          <span className="block leading-tight font-black">{label}</span>
           <span className="line-clamp-2 min-h-8 text-xs font-bold text-ink-soft">{lead}</span>
         </span>
       </Link>

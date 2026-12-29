@@ -101,7 +101,7 @@ export function InviteScreen({ code }: { code: string }) {
               {status !== "signedIn" ? (
                 <>
                   <Link to="/signup" search={{ invite: code, redirect: here }}>
-                    <Button block size="lg">
+                    <Button block size="lg" className="h-auto min-h-14 whitespace-normal py-2">
                       {t("link.signUp")}
                     </Button>
                   </Link>

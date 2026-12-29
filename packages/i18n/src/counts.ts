@@ -45,6 +45,9 @@ function formOf(strings: object | undefined, key: string): "one" | "plain" | und
   return `${last}_one` in group ? "one" : last in group ? "plain" : undefined;
 }
 
+/** A count already made into a text ("1,234"): no number to i18next. Pass the number, and the text beside it. */
+const FORMATTED = /\bcount:\s*(?:String|format\w*|compact\w*)\(/;
+
 /** The arguments after the key, up to the call's own closing bracket. */
 function restOfCall(code: string, from: number): string {
   let depth = 1;
@@ -74,7 +77,11 @@ export function countsNotPassed(code: string, english: Readonly<Record<string, o
     // A namespace kept in a constant is not in the source: a key another one has plain says nothing.
     if (!forms.includes("one") || forms.includes("plain")) continue;
     const rest = restOfCall(code, call.index + call[0].length);
-    if (!/\bcount(?=:|,| })|\.\.\./.test(rest) || /\bcount:[^,}]*\bas never\b/.test(rest))
+    if (
+      !/\bcount(?=:|,| })|\.\.\./.test(rest) ||
+      /\bcount:[^,}]*\bas never\b/.test(rest) ||
+      FORMATTED.test(rest)
+    )
       problems.push(`${call[2]}${rest.replace(/\s+/g, " ")}`);
   }
   return problems;

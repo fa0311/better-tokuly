@@ -132,7 +132,7 @@ function Shortcut({
   return (
     <Link
       to={to}
-      className="pressable sticker flex h-24 flex-col justify-between rounded-card bg-surface p-3.5"
+      className="pressable sticker flex min-h-24 flex-col justify-between rounded-card bg-surface p-3.5"
     >
       <span className="flex items-start justify-between">
         <span className={`grid size-10 place-items-center rounded-2xl border-2 border-ink ${tint}`}>
@@ -140,7 +140,7 @@ function Shortcut({
         </span>
         <CountBadge count={badge ?? 0} />
       </span>
-      <span className="truncate text-sm font-black">{label}</span>
+      <span className="mt-1.5 text-sm leading-tight font-black">{label}</span>
     </Link>
   );
 }

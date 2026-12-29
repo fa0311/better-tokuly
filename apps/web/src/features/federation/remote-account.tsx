@@ -245,7 +245,7 @@ export function RemoteRow({
         )}
         <div className="relative z-1 flex shrink-0 items-center gap-3">{children}</div>
       </div>
-      <p className="mt-1 truncate text-sm text-ink-soft">
+      <p className="mt-1 text-sm wrap-anywhere text-ink-soft">
         {suspended && (
           <span data-testid="remote-suspended" className="font-bold">
             {t("account.suspendedThere")}

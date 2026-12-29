@@ -270,6 +270,7 @@ TOKULY_WEB_URL=http://localhost:<port> pnpm --filter @tokuly/web screens   # eve
 pnpm --filter @tokuly/web screens --only notes,chat         # areas, or globs over route files and addresses (one that picks nothing stops the run)
 pnpm --filter @tokuly/web screens --run <name> --only places   # a part again, into the same gallery and world
 pnpm --filter @tokuly/web screens --dark                    # the dark theme
+pnpm --filter @tokuly/web screens --english                 # in English; with `--dark` both at once
 pnpm --filter @tokuly/web screens --check                   # only the catalogue against the route files
 pnpm --filter @tokuly/web screens --still --project=phone --only wallet   # does anything move while they load?
 ```
@@ -280,6 +281,7 @@ Android device in the same world:
 ```sh
 pnpm --filter @tokuly/mobile screens --run <name>              # every screen, in the world of that run
 pnpm --filter @tokuly/mobile screens --run <name> --only chat  # areas, or globs over the files of app/ and addresses
+pnpm --filter @tokuly/mobile screens --run <name> --english --dark   # in English, in the dark theme, or in one of them
 pnpm --filter @tokuly/mobile screens --check                   # only the catalogue against the files of app/
 ```
 

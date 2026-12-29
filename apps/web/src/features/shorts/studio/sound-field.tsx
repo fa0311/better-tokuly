@@ -120,7 +120,8 @@ export function SoundField({
                       }
                       title={<EmojiText text={soundTitle(sound, original, nameOf)} />}
                       note={t("sound.uses", {
-                        count: compactCount(Number(sound.useCount), i18n.language),
+                        count: Number(sound.useCount),
+                        formatted: compactCount(Number(sound.useCount), i18n.language),
                       })}
                     />
                   </li>
