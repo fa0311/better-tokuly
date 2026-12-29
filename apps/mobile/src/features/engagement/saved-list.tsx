@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { common, type engagement, toDate } from "@tokuly/api";
 import { SAVED_KINDS, type SavedKind, type Subject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
@@ -9,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";

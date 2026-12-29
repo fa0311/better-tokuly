@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { engagement, toDate } from "@tokuly/api";
 import {
@@ -15,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { Gone, ListSkeleton, NotRead, notRead, Section } from "#/components/page";

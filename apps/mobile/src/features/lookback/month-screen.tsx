@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQueries } from "@tanstack/react-query";
 import { monthOf } from "@tokuly/core/format";
 import {
@@ -25,6 +24,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { MonthGrid } from "#/components/month-grid";
 import { NewButton } from "#/components/new-button";

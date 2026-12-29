@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { type live, toMillis } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { tierByLevel } from "@tokuly/core/live";
@@ -7,6 +6,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { UserByline } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";

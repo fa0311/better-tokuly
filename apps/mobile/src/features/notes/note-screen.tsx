@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import type { notes } from "@tokuly/api";
 import { noteSubject } from "@tokuly/core/notes";
 import { router } from "expo-router";
@@ -8,6 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { useNewest } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";

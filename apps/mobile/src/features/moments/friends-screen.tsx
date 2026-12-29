@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { type moments, toMillis } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { latenessText } from "@tokuly/core/moments";
@@ -9,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { LoadFailed, Spinner } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";

@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import { chatKeys, isGroup, missedBy, playTime, readConversation } from "@tokuly/core/chat";
@@ -9,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { EmptyState, NotRead, notRead, Row } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";

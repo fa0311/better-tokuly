@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type live, type shorts, shorts as shortsApi, toDate, toMillis, video } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
@@ -14,6 +13,7 @@ import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { UserName, UserRow, useHandleOf, useHeldChannel } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";

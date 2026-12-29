@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { toDate, type wallet } from "@tokuly/api";
 import { dayHeading, groupByDay } from "@tokuly/core/format";
 import { LEDGER_ACCOUNTS, LEDGER_FILTERS, type LedgerFilter } from "@tokuly/core/wallet";
@@ -8,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChoiceChips } from "#/components/choice-chips";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead, Section } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";

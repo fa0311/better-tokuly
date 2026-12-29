@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import type { notes } from "@tokuly/api";
 import { router } from "expo-router";
 import { Globe, Lock, MoreHorizontal, UserPlus, X } from "lucide-react-native";
@@ -10,6 +9,7 @@ import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, UserName, UserRow, useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";

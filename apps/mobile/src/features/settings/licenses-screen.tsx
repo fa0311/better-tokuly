@@ -1,8 +1,8 @@
-import { FlashList } from "@shopify/flash-list";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { FlashList } from "#/components/list";
 import { SearchField } from "#/components/search-field";
 import notices from "#/generated/licenses.json";
 

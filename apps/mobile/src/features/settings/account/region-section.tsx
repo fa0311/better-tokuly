@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
 import { formatUtcOffset, searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
@@ -10,6 +9,7 @@ import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
+import { FlashList } from "#/components/list";
 import { Section } from "#/components/page";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";

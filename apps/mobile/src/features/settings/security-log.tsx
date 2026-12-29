@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
@@ -8,6 +7,7 @@ import { router } from "expo-router";
 import { ScrollText } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import {
   EmptyState,

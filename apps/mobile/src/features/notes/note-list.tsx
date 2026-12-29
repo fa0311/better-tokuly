@@ -1,8 +1,8 @@
-import { FlashList } from "@shopify/flash-list";
 import type { notes } from "@tokuly/api";
 import type { FirstRead } from "@tokuly/core/query";
 import type { ReactElement } from "react";
 import { Text } from "react-native";
+import { FlashList } from "#/components/list";
 import { ListSkeleton, NotRead, notRead } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { useDeletedNotes } from "./data";

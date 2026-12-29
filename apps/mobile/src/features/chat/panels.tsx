@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, media, toMillis } from "@tokuly/api";
 import {
@@ -19,6 +18,7 @@ import { Linking, Pressable, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Row, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";

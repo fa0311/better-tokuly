@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQuery } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import {
@@ -19,6 +18,7 @@ import { Button } from "#/components/button";
 import { CARD, EDGE, useCards } from "#/components/cards";
 import { FilterChip } from "#/components/choice-chips";
 import { useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Tabs } from "#/components/tabs";

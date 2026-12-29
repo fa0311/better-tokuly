@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { stamp, toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
@@ -15,6 +14,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, ListSkeleton, NotRead, notRead, Row } from "#/components/page";

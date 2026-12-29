@@ -1,0 +1,8 @@
+// A list is `FlashList` of `#/components/list`: the library's, with the toasts kept off the controls it begins
+// with (docs/develop/ui.md, "What was done, or failed, is a toast").
+language js
+
+`"@shopify/flash-list"` as $source where {
+  $source <: within `import $_ from $_`,
+  register_diagnostic(span=$source, message="Take the list from `#/components/list`: the toasts keep off the controls it begins with there.", severity="error")
+}

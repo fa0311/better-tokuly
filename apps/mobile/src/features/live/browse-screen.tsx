@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { live, video } from "@tokuly/api";
 import { liveKeys, STREAM_CATEGORIES } from "@tokuly/core/live";
@@ -12,6 +11,7 @@ import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { CARD, EDGE, useCards } from "#/components/cards";
 import { ChoiceChips } from "#/components/choice-chips";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";

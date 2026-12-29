@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { toDate, video } from "@tokuly/api";
 import { dayHeading, groupByDay } from "@tokuly/core/format";
 import { HISTORY_PAUSED } from "@tokuly/core/video";
@@ -8,6 +7,7 @@ import { View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
+import { FlashList } from "#/components/list";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Row } from "#/components/row";
 import { Switch } from "#/components/switch";

@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { common, engagement } from "@tokuly/api";
 import { RECEIVED_FILTERS } from "@tokuly/core/comments/moderation";
 import type { Subject } from "@tokuly/core/engagement";
@@ -21,6 +20,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, ListSkeleton, LoadFailed } from "#/components/page";
 import { SearchField } from "#/components/search-field";

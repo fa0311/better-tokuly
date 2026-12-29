@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { type notes, toMillis } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
@@ -8,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";

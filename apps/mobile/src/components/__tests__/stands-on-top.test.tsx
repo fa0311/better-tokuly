@@ -4,12 +4,15 @@ import { ScrollView, Text, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Heading } from "../block";
 import { ChoiceChips } from "../choice-chips";
+import { SelectField } from "../form-rows";
+import { FlashList } from "../list";
 import { Page } from "../page";
 import { ScreenTop } from "../screen-top";
 import { SearchField } from "../search-field";
 import { Sheet } from "../sheet";
-import { endOf, StandsOnTop, useStandsStill } from "../stands-on-top";
-import { Tabs } from "../tabs";
+import { endOf, StandsOnTop } from "../stands-on-top";
+import { CurrentPage, Tabs } from "../tabs";
+import { TextField } from "../text-field";
 import { Toaster } from "../toast";
 
 jest.mock("sonner-native", () => {
@@ -164,21 +167,49 @@ describe("toasts", () => {
   });
 });
 
-it("hangs them under the row a list begins with, for as long as that is in view", async () => {
-  const List = () => {
-    const standsStill = useStandsStill();
-    return (
-      <ScrollView testID="list" onMomentumScrollEnd={standsStill}>
-        <StandsOnTop leading testID="chips" />
-      </ScrollView>
-    );
-  };
-  await at(<List />);
-  const under = toasts().now;
-  const [x, y, height] = places.chips!;
-  places.chips = [x, y - 200, height];
-  await fireEvent(screen.getByTestId("list"), "momentumScrollEnd");
-  const scrolled = toasts().now;
-  places.chips = [x, y, height];
-  expect(under - scrolled).toBe(y + height);
+describe("the controls a list begins with", () => {
+  const list = (page?: { seen: boolean }) => (
+    <CurrentPage.Provider value={page?.seen ?? true}>
+      <FlashList
+        testID="list"
+        data={[1]}
+        renderItem={() => chips("low")}
+        ListHeaderComponent={chips("chips")}
+      />
+    </CurrentPage.Provider>
+  );
+
+  it("have the toasts under them for as long as they are in view, on every list", async () => {
+    await at(list());
+    const [, y, height] = places.chips!;
+    expect(toasts().now).toBe(80 + y + height + 8);
+    // Where they are laid out says nothing of it: only the list knows how far it has scrolled.
+    const scrollTo = async (y: number) => {
+      await fireEvent.scroll(screen.getByTestId("list"), { nativeEvent: { contentOffset: { y } } });
+      await fireEvent(screen.getByTestId("list"), "momentumScrollEnd");
+    };
+    await scrollTo(200);
+    expect(toasts().now).toBe(88);
+    await scrollTo(0);
+    expect(toasts().now).toBe(80 + y + height + 8);
+  });
+
+  it("are its fields too, which hold no toast down anywhere else", async () => {
+    const field = <TextField testID="field" label="Filter" value="" />;
+    const choice = <SelectField label="Kind" value="a" options={[]} onChange={() => {}} />;
+    // Neither view that is measured has a test ID of its own.
+    for (const each of [field, choice]) {
+      await at(<FlashList testID="list" data={[]} renderItem={null} ListHeaderComponent={each} />);
+      expect(toasts().now).toBe(80 + 12 + 48 + 8);
+      await screen.unmount();
+      await at(each);
+      expect(toasts().now).toBe(88);
+      await screen.unmount();
+    }
+  });
+
+  it("hold no toast down from a page beside the one that is seen", async () => {
+    await at(list({ seen: false }));
+    expect(toasts().now).toBe(88);
+  });
 });

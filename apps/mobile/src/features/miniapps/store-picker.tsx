@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { miniAppQueries } from "@tokuly/core/miniapps";
 import { useEffect, useRef, useState } from "react";
@@ -6,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";

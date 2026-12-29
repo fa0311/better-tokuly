@@ -1,5 +1,5 @@
-import { FlashList } from "@shopify/flash-list";
 import { View } from "react-native";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";

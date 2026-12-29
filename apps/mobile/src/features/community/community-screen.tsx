@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { type community, toMillis } from "@tokuly/api";
 import {
   canRead,
@@ -16,6 +15,7 @@ import { ScrollView, Text, View } from "react-native";
 import { BeingChecked } from "#/components/being-checked";
 import { Heading } from "#/components/block";
 import { Fact, Facts } from "#/components/facts";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { Notice } from "#/components/notice";
 import { EmptyState, NotRead, notRead, Row, Section, Spinner } from "#/components/page";

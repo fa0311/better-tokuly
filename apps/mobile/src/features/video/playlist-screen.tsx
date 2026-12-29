@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, toMillis, video } from "@tokuly/api";
 import { audienceOf, PLAYLIST_FOR } from "@tokuly/core/audience";
@@ -14,6 +13,7 @@ import type { SheetAction } from "#/components/action-sheet";
 import { AUDIENCE_ICONS } from "#/components/audience-field";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { EmptyState, Gone, NotRead, notRead } from "#/components/page";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";

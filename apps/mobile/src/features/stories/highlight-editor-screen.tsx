@@ -1,4 +1,3 @@
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { notes, toMillis } from "@tokuly/api";
@@ -20,6 +19,7 @@ import { Button } from "#/components/button";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { useUnsavedGuard } from "#/components/leave-guard";
+import { FlashList, type FlashListRef } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { LoadFailed, Spinner } from "#/components/page";
 import { Reveal } from "#/components/reveal";

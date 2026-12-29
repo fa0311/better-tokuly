@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { miniAppPageHref, miniAppQueries } from "@tokuly/core/miniapps";
 import { router } from "expo-router";
@@ -7,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";

@@ -20,6 +20,7 @@ import { Heading } from "#/components/block";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
+import { StandsOnTop } from "#/components/stands-on-top";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
@@ -97,7 +98,7 @@ export function CollectionHeader({
   const Audience = collection.public ? Globe : Lock;
   const { owner } = collection;
   return (
-    <View testID="collection-header" className="gap-1">
+    <StandsOnTop testID="collection-header" className="gap-1">
       <View className="flex-row items-center gap-2">
         <FolderOpen size={20} color={colors.brand} />
         <Heading oneLine inLine="fills">
@@ -135,6 +136,6 @@ export function CollectionHeader({
       <ActionSheet visible={menu} onClose={() => setMenu(false)} actions={actions} />
       {share.sheet}
       {editing && <CollectionDialog collection={collection} onClose={() => setEditing(false)} />}
-    </View>
+    </StandsOnTop>
   );
 }

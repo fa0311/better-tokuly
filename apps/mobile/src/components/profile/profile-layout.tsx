@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { formatNumber } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { ChevronRight, Lock, MoreHorizontal } from "lucide-react-native";
@@ -21,6 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { HeldBack, HeldScope } from "#/components/held";
+import { FlashList } from "#/components/list";
 import { Tabs } from "#/components/tabs";
 import { mediaUrl } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";

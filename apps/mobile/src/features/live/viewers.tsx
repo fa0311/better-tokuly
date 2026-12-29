@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { type common, live } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import { CHAT_ROLE_KEYS, mayRestrict, viewersOf } from "@tokuly/core/live";
@@ -9,6 +8,7 @@ import { Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";

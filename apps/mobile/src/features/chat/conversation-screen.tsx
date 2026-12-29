@@ -1,4 +1,3 @@
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason, identity, toMillis } from "@tokuly/api";
 import {
@@ -45,6 +44,7 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
+import { FlashList, type FlashListRef } from "#/components/list";
 import { ListRow } from "#/components/list-row";
 import { copyLine, type LineAction, type LineMenuContent, LineMenus } from "#/components/message";
 import { OfflineLine, useOnline } from "#/components/offline-note";

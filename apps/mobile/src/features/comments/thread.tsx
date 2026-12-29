@@ -1,4 +1,3 @@
-import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { common, engagement, toMillis } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import type { Subject } from "@tokuly/core/engagement";
@@ -14,6 +13,7 @@ import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { HeldBack, HeldScope } from "#/components/held";
 import { type IdentityProps, UserFace, UserName, useNameOf } from "#/components/identity";
+import { FlashList, type FlashListRef } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import {
   copyLine,

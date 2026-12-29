@@ -1,4 +1,3 @@
-import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { engagement, errorReason, toMillis } from "@tokuly/api";
 import { describedEmoji, findEmoji } from "@tokuly/core/emoji";
@@ -22,6 +21,7 @@ import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-na
 import { Heading } from "#/components/block";
 import { FilterChip } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
+import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
