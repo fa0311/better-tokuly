@@ -7,6 +7,7 @@
  * Rendering (the server's rich text), the composer, the batching of single
  * notes and of views, and what is kept on a device stay in each app.
  */
+export { deleteNote, noteSubject, renotesHidden, showVisibility, toggleNote } from "./acts";
 export {
   ANTENNA_SOURCES,
   ANTENNAS_MAX,
@@ -31,7 +32,7 @@ export {
   sameAudience,
   visibilityOption,
 } from "./audience";
-export { type NoteLoader, noteLoader, readNoteAgain } from "./batch";
+export { type NoteLoader, noteLoader, readCardAgain, readNoteAgain } from "./batch";
 export { botAnswerSays } from "./bot-answer";
 export {
   addPostedNote,
@@ -73,7 +74,17 @@ export {
 } from "./live";
 export { type NotePlace, placeTag } from "./place";
 export { castVote, pollDraftOf, pollInput, pollOfNote } from "./poll";
+export { noteQueries } from "./queries";
 export { recountNotes } from "./recount";
+export {
+  antennaSummary,
+  CHANNELS_EMPTY,
+  linkText,
+  noteAge,
+  PROFILE_NOTES,
+  type ProfileNotesTab,
+  shareTargetKey,
+} from "./shown";
 export {
   applyCompletion,
   type Completion,

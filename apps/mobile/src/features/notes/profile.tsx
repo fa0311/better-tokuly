@@ -1,5 +1,4 @@
-import { notes } from "@tokuly/api";
-import type { EmptyId } from "@tokuly/core/actions/empty";
+import { PROFILE_NOTES, type ProfileNotesTab } from "@tokuly/core/notes";
 import { type ComponentType, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -13,27 +12,6 @@ import { ActivityDayLabel, ActivityRow, activityRows } from "./activity/row";
 import { useDeletedNotes, useTimeline } from "./data";
 import { AddToListSheet, ProfileLists } from "./lists/profile-lists";
 import { rowKey, TimelineRowView, timelineRows } from "./timeline";
-
-type ProfileNotesTab = "notes" | "replies" | "media" | "likes";
-
-const FILTERS: Record<ProfileNotesTab, notes.UserTimelineFilter> = {
-  notes: notes.UserTimelineFilter.NOTES,
-  replies: notes.UserTimelineFilter.WITH_REPLIES,
-  media: notes.UserTimelineFilter.MEDIA,
-  likes: notes.UserTimelineFilter.LIKES,
-};
-const OWN: Record<ProfileNotesTab, EmptyId> = {
-  notes: "ownNotes",
-  replies: "ownReplies",
-  media: "ownMedia",
-  likes: "ownLikes",
-};
-const EMPTY_EMOJI: Record<ProfileNotesTab, string> = {
-  notes: "📝",
-  replies: "📝",
-  media: "🖼️",
-  likes: "💗",
-};
 
 /**
  * One notes tab of a profile, as the web's: the pinned notes and the person's
@@ -50,7 +28,7 @@ function ProfileNotes({
   tab: ProfileNotesTab;
 }) {
   const { t } = useTranslation("notes");
-  const timeline = useTimeline({ kind: "user", userId, filter: FILTERS[tab] });
+  const timeline = useTimeline({ kind: "user", userId, filter: PROFILE_NOTES[tab].filter });
   const deleted = useDeletedNotes();
   useProfileEnd(() => loadMore(timeline));
   // The same rows while the pages and the deleted notes are the same: the page's list is theirs.
@@ -62,9 +40,9 @@ function ProfileNotes({
     return <NotRead query={timeline} loading={<Spinner />} namespace="notes" />;
   if (rows.length === 0)
     return isSelf ? (
-      <Nothing of={OWN[tab]} />
+      <Nothing of={PROFILE_NOTES[tab].empty} />
     ) : (
-      <EmptyState emoji={EMPTY_EMOJI[tab]} title={t(`profile.empty.${tab}.other`)} />
+      <EmptyState emoji={PROFILE_NOTES[tab].emoji} title={t(`profile.empty.${tab}.other`)} />
     );
   return (
     <View testID={`profile-notes-${tab}`} className="-mx-4">

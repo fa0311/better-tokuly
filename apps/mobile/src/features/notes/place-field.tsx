@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { NotePlace } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
-import { placeKeys } from "@tokuly/core/places";
+import { placeQueries } from "@tokuly/core/places";
 import { MapPin, MapPinned, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,13 +25,7 @@ const PLACE_NAME_MAX = 100;
 export function useNamed(place: NotePlace | undefined): NotePlace | undefined {
   const { t, i18n } = useTranslation("map");
   const unnamed = place && !place.name ? { lat: place.lat, lng: place.lng } : undefined;
-  const area = useQuery({
-    queryKey: placeKeys.reverse(unnamed ?? { lat: 0, lng: 0 }, i18n.language),
-    queryFn: () => placeClient().reverseGeocode({ position: unnamed, language: i18n.language }),
-    enabled: unnamed !== undefined,
-    staleTime: 10 * 60_000,
-    retry: false,
-  });
+  const area = useQuery(placeQueries.spotName(placeClient, unnamed, i18n.language));
   const name = place?.name || area.data?.result?.name || t("safety.thisSpot");
   return place && { ...place, name };
 }

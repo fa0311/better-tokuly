@@ -1,20 +1,9 @@
+import { noteAge as ageOf } from "@tokuly/core/notes";
 import { useSyncExternalStore } from "react";
-import { compactAge } from "#/lib/format";
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+import i18n from "#/lib/i18n";
 
 /** "3分前" for a week, then the date (with the year once it is not this one). */
-export function noteAge(postedMs: number, language: string, nowMs = Date.now()): string {
-  if (nowMs - postedMs < WEEK_MS) return compactAge(postedMs, nowMs);
-  const posted = new Date(postedMs);
-  const sameYear = posted.getFullYear() === new Date(nowMs).getFullYear();
-  return posted.toLocaleDateString(
-    language,
-    sameYear
-      ? { month: "short", day: "numeric" }
-      : { year: "numeric", month: "short", day: "numeric" },
-  );
-}
+export const noteAge = (postedMs: number, nowMs?: number): string => ageOf(i18n, postedMs, nowMs);
 
 /** The full date and time, for tooltips and the note page. */
 export function noteDateTime(postedMs: number, language: string): string {

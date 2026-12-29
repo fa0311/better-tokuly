@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { notes } from "@tokuly/api";
-import { notesKeys } from "@tokuly/core/notes";
+import { noteQueries, notesKeys } from "@tokuly/core/notes";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -10,12 +10,7 @@ import { noteClient } from "./api";
 
 /** The posting rules in the viewer's language, and whether they agreed to the current version. */
 export function useNoteRules(enabled = true) {
-  return useQuery({
-    queryKey: notesKeys.rules,
-    queryFn: () => noteClient().getNoteRules({}),
-    enabled,
-    staleTime: 5 * 60_000,
-  });
+  return useQuery({ ...noteQueries.rules(noteClient), enabled });
 }
 
 const RULE_EMOJI = ["💜", "🔒", "📸", "🚫", "🎭", "🚩"];

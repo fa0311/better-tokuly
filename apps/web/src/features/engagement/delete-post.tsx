@@ -4,13 +4,14 @@ import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { dropSubject } from "@tokuly/core/happenings";
 import type { PostRef } from "@tokuly/core/map";
 import { removeMoment, vlogsChanged } from "@tokuly/core/moments";
+import { deleteNote } from "@tokuly/core/notes";
 import { removeShortEverywhere } from "@tokuly/core/shorts";
 import { removeStory } from "@tokuly/core/stories";
 import { removeVideoEverywhere } from "@tokuly/core/video";
 import { toast } from "sonner";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { momentClient, vlogClient } from "#/features/moments/api";
-import { deleteNote } from "#/features/notes/actions";
+import { markNoteDeleted, noteClient } from "#/features/notes/api";
 import { shortClient } from "#/features/shorts/api";
 import { storyClient } from "#/features/stories/api";
 import { videoClient } from "#/features/video/api";
@@ -35,7 +36,7 @@ export function DeletePostDialog({
     mutationFn: async () => {
       switch (kind) {
         case "note":
-          await deleteNote(queryClient, id);
+          await deleteNote(queryClient, noteClient(), id, { hide: markNoteDeleted });
           break;
         case "story":
           await storyClient().deleteStory({ storyId: id });

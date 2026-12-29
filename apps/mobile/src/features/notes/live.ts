@@ -1,7 +1,11 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { common } from "@tokuly/api";
 import { subjectTopic } from "@tokuly/core/engagement";
-import { applyNotesEvent, isNoteNotification, readNoteAgain } from "@tokuly/core/notes";
+import {
+  applyNotesEvent,
+  isNoteNotification,
+  readCardAgain as readAgain,
+} from "@tokuly/core/notes";
 import { useEffect } from "react";
 import { AppState } from "react-native";
 import { useCardTopic } from "#/lib/card-topic";
@@ -28,15 +32,8 @@ export function hintTimelines(): void {
 }
 
 /** A note is read again (its topic took effect or was refused, a push asks for it), and hidden when it is gone. */
-export function readCardAgain(queryClient: QueryClient, noteId: string): Promise<void> {
-  return readNoteAgain(queryClient, loadNote, noteId).then(
-    (gone) => {
-      if (gone) markNoteDeleted(queryClient, noteId);
-    },
-    // Not read: the next push, or the next time the topic takes effect, tries again.
-    () => {},
-  );
-}
+export const readCardAgain = (queryClient: QueryClient, noteId: string): Promise<void> =>
+  readAgain(queryClient, loadNote, noteId, (gone) => markNoteDeleted(queryClient, gone));
 
 /** Keeps the cached notes current from the realtime connection while someone is signed in. */
 export function useNotesSync(): void {

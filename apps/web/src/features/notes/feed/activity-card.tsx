@@ -46,7 +46,7 @@ function CardHeader({ activity, trailing }: { activity: feed.Activity; trailing?
         className="flex-1 items-center"
         meta={
           <span className="shrink-0 text-xs text-ink-faint">
-            {noteAge(toMillis(activity.occurredAt), i18n.language)}
+            {noteAge(toMillis(activity.occurredAt))}
           </span>
         }
       >
