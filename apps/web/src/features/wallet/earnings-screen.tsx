@@ -13,21 +13,23 @@ import {
 } from "@tokuly/core/wallet";
 import { ChevronRight, Send } from "lucide-react";
 import { useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { SpanPicker } from "#/components/ui/span-picker";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { earningsClient, PAGE_SIZE } from "./api";
 import { EarningsChart } from "./earnings-chart";
-import { SectionTitle, Stat } from "./parts";
 import { PayoutAmount, PayoutRequestDialog, PayoutStatusChip, useCancelPayout } from "./payouts";
 
 /** The creator side of the wallet: what was earned, and getting it paid out. */
@@ -66,7 +68,7 @@ export function EarningsScreen() {
             </Held>
           )}
           <section>
-            <SectionTitle>{t("earnings.requests")}</SectionTitle>
+            <Heading level={4}>{t("earnings.requests")}</Heading>
             {notRead(payouts) ? (
               <NotRead
                 query={payouts}
@@ -103,7 +105,7 @@ export function EarningsScreen() {
 
         <section className="beside-lg min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="px-1 text-sm font-black text-ink-soft">{t("earnings.period")}</h2>
+            <Heading level={4}>{t("earnings.period")}</Heading>
             <SpanPicker spans={SPANS_OF_A_YEAR} value={span} onChange={setSpan} />
           </div>
           {summary.data ? (
@@ -171,11 +173,17 @@ function EarningsHero({
         )}
       </div>
 
-      <dl className="mt-5 grid grid-cols-3 gap-3 border-t-2 border-line pt-4">
-        <Stat label={t("earnings.pendingPayout")}>{formatCoins(summary.pendingPayout)}</Stat>
-        <Stat label={t("earnings.lifetimeEarned")}>{formatCoins(summary.lifetimeEarned)}</Stat>
-        <Stat label={t("earnings.lifetimePaidOut")}>{formatCoins(summary.lifetimePaidOut)}</Stat>
-      </dl>
+      <StatTiles className="mt-5">
+        <StatTile label={t("earnings.pendingPayout")} value={formatCoins(summary.pendingPayout)} />
+        <StatTile
+          label={t("earnings.lifetimeEarned")}
+          value={formatCoins(summary.lifetimeEarned)}
+        />
+        <StatTile
+          label={t("earnings.lifetimePaidOut")}
+          value={formatCoins(summary.lifetimePaidOut)}
+        />
+      </StatTiles>
 
       <div className="mt-5">
         <Button
@@ -204,21 +212,11 @@ function EarningsHero({
           </p>
         ) : short > 0n ? (
           <div className="mt-3">
-            <div
-              className="h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-2"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={Number(minimum)}
-              aria-valuenow={Number(summary.available)}
-              aria-label={t("earnings.progress")}
-            >
-              <div
-                className="h-full bg-lime"
-                style={{
-                  width: `${minimum > 0n ? Math.min(100, Number((summary.available * 100n) / minimum)) : 0}%`,
-                }}
-              />
-            </div>
+            <ProgressBar
+              tone="lime"
+              value={minimum > 0n ? Number(summary.available) / Number(minimum) : 0}
+              label={t("earnings.progress")}
+            />
             <p className="mt-2 text-center text-sm font-bold text-ink-soft">
               {t("earnings.blockedMinimum", { count: Number(short), coins: formatCoins(short) })}
             </p>
@@ -321,24 +319,25 @@ function PeriodTotals({ summary }: { summary: wallet.GetEarningsSummaryResponse 
   const fee = summary.payoutTerms?.platformFeePercent;
   return (
     <Card className="p-4">
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-4 sm:grid-cols-4">
-        <Stat label={t("earnings.totals.net")} className="col-span-3 sm:col-span-1">
-          <Coins amount={totals?.net ?? 0n} className="text-2xl" />
-        </Stat>
-        <Stat label={t("earnings.totals.gross")}>{formatCoins(totals?.gross ?? 0n)}</Stat>
-        <Stat
+      <StatTiles>
+        <StatTile
+          label={t("earnings.totals.net")}
+          value={<Coins amount={totals?.net ?? 0n} className="text-2xl" />}
+        />
+        <StatTile label={t("earnings.totals.gross")} value={formatCoins(totals?.gross ?? 0n)} />
+        <StatTile
           label={
             fee === undefined
               ? t("earnings.totals.fee")
               : t("earnings.totals.feePercent", { percent: fee })
           }
-        >
-          {formatCoins(totals?.fee ?? 0n)}
-        </Stat>
-        <Stat label={t("earnings.totals.count")}>
-          {(totals?.count ?? 0).toLocaleString("en-US")}
-        </Stat>
-      </dl>
+          value={formatCoins(totals?.fee ?? 0n)}
+        />
+        <StatTile
+          label={t("earnings.totals.count")}
+          value={(totals?.count ?? 0).toLocaleString("en-US")}
+        />
+      </StatTiles>
     </Card>
   );
 }
@@ -352,7 +351,7 @@ function ByReason({ reasons }: { reasons: wallet.EarningsByReason[] }) {
   );
   return (
     <Card className="p-4">
-      <h3 className="font-black">{t("earnings.byReason")}</h3>
+      <Heading level={3}>{t("earnings.byReason")}</Heading>
       {reasons.length > 0 ? (
         <ul className="mt-3 flex flex-col gap-3">
           {reasons.map((reason) => {

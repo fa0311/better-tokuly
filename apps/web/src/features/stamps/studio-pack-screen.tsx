@@ -28,6 +28,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { usePictureUpload } from "#/components/picture-upload";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
@@ -47,7 +48,7 @@ import { studioClient, usePack } from "./api";
 import { StampMaker } from "./editor/stamp-maker";
 import { PackFormDialog } from "./pack-form";
 import { PackStats } from "./pack-stats";
-import { PackCover, SectionHeading, StampTile, StatusChip } from "./parts";
+import { PackCover, StampTile, StatusChip } from "./parts";
 import { StampImage } from "./stamp-image";
 import { StampMetaFields } from "./stamp-meta";
 
@@ -269,7 +270,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
             <div className="flex items-center gap-3">
               <PackCover pack={summary} className="size-20 shrink-0" />
               <div className="min-w-0 flex-1">
-                <h2 className="text-lg leading-tight font-black break-words">{summary.name}</h2>
+                <Heading>{summary.name}</Heading>
                 <p className="mt-1 text-sm font-bold text-ink-soft">
                   {summary.price > 0 ? <Coins amount={summary.price} size="sm" /> : t("free")}
                   {summary.official && <span className="ml-2 text-brand">{t("official")}</span>}
@@ -315,16 +316,12 @@ export function StudioPackScreen({ packId }: { packId: string }) {
 
         <div className="flex min-w-0 flex-col gap-6">
           <section aria-label={t("pack.stamps")}>
-            <SectionHeading
-              title={
-                <>
-                  {t("pack.stamps")}
-                  <span className="ml-2 text-sm font-bold text-ink-faint tabular-nums">
-                    {summary.stampCount} / {max}
-                  </span>
-                </>
-              }
-            />
+            <Heading className="px-1 pb-2">
+              {t("pack.stamps")}
+              <span className="ml-2 text-sm font-bold text-ink-faint tabular-nums">
+                {summary.stampCount} / {max}
+              </span>
+            </Heading>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
@@ -403,7 +400,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
           </section>
 
           <section aria-label={t("stats.title")}>
-            <SectionHeading title={t("stats.title")} />
+            <Heading className="px-1 pb-2">{t("stats.title")}</Heading>
             {summary.publishedAt || summary.installCount > 0n ? (
               <PackStats packId={summary.id} paid={summary.price > 0} />
             ) : (

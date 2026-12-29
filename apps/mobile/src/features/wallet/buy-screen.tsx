@@ -13,7 +13,9 @@ import { ReceiptText } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Fact, Facts } from "#/components/facts";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { Tabs } from "#/components/tabs";
@@ -22,7 +24,7 @@ import { toast } from "#/components/toast";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useStartPurchase } from "./actions";
 import { usePackages, usePurchase, useSpendingLimit } from "./data";
-import { coinText, Fact, LimitRow } from "./parts";
+import { coinText, LimitRow } from "./parts";
 import {
   DEVELOPMENT_PROVIDER,
   DevelopmentNote,
@@ -239,7 +241,7 @@ function PurchaseSheet({
   return (
     <Sheet visible onClose={onClose} dismissible={!start.isPending} testID="wallet-purchase-sheet">
       <View className="gap-4 px-3 pt-2 pb-4">
-        <Text className="text-center text-lg font-black text-ink">{t("shop.dialog.title")}</Text>
+        <Heading centered>{t("shop.dialog.title")}</Heading>
         {purchase ? (
           <PurchaseProgress
             purchase={purchase}
@@ -259,13 +261,13 @@ function PurchaseSheet({
           <>
             <Text className="text-center text-sm text-ink-soft">{t("shop.dialog.lead")}</Text>
             <View className="rounded-2xl bg-surface-2 px-4">
-              <Fact label={t("shop.dialog.coins")}>{coinText(pkg.coins)}</Fact>
-              <Fact label={t("shop.dialog.bonus")}>{coinText(pkg.bonusCoins, true)}</Fact>
-              <Fact label={t("shop.dialog.total")}>{coinText(pkg.coins + pkg.bonusCoins)}</Fact>
-              <Fact label={t("shop.dialog.price")}>{priceLine}</Fact>
-              <Fact label={t("shop.dialog.provider")} last>
-                {providerName(provider, t)}
-              </Fact>
+              <Facts>
+                <Fact label={t("shop.dialog.coins")}>{coinText(pkg.coins)}</Fact>
+                <Fact label={t("shop.dialog.bonus")}>{coinText(pkg.bonusCoins, true)}</Fact>
+                <Fact label={t("shop.dialog.total")}>{coinText(pkg.coins + pkg.bonusCoins)}</Fact>
+                <Fact label={t("shop.dialog.price")}>{priceLine}</Fact>
+                <Fact label={t("shop.dialog.provider")}>{providerName(provider, t)}</Fact>
+              </Facts>
             </View>
             {development && <DevelopmentNote />}
             <FormError testID="wallet-purchase-repriced">

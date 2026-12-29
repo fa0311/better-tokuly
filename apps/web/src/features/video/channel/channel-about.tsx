@@ -4,6 +4,7 @@ import { CalendarDays, ExternalLink, Eye, Film, Users } from "lucide-react";
 import { useHeldChannel } from "#/components/identity";
 import { Block, Heading } from "#/components/ui/block";
 import { Fact, Facts } from "#/components/ui/facts";
+import { Row } from "#/components/ui/row";
 import { TextLinkCard } from "#/features/engagement";
 import { useTranslation } from "#/lib/use-translation";
 import { formatCount } from "../format";
@@ -28,22 +29,13 @@ export function ChannelAbout({ channel }: { channel: video.Channel }) {
             <ul className="flex flex-col gap-1">
               {channel.links.map((link) => (
                 <li key={link.url}>
-                  <a
+                  <Row
+                    leading={<ExternalLink className="size-4 shrink-0 text-brand" />}
+                    title={link.title || shownAddress(link.url)}
+                    note={shownAddress(link.url)}
                     href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer nofollow ugc"
-                    className="flex items-center gap-3 rounded-2xl px-3 py-2 hover:bg-surface-2"
-                  >
-                    <ExternalLink className="size-4 shrink-0 text-brand" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-bold">
-                        {link.title || shownAddress(link.url)}
-                      </span>
-                      <span className="block truncate text-sm text-ink-soft">
-                        {shownAddress(link.url)}
-                      </span>
-                    </span>
-                  </a>
+                    written
+                  />
                 </li>
               ))}
             </ul>

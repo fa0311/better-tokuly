@@ -4,9 +4,10 @@ import { parseStampWords } from "@tokuly/core/stamps/rules";
 import { Image } from "expo-image";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { UploadVeil } from "#/components/being-checked";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { FullScreenModal } from "#/components/full-screen-modal";
@@ -165,9 +166,7 @@ function Maker<Answer>({
       </View>
       {naming && cut && (
         <KeyboardAwareScrollView contentContainerClassName="gap-4 px-4 pt-4 pb-6">
-          <Text accessibilityRole="header" className="text-center text-lg font-black text-ink">
-            {title}
-          </Text>
+          <Heading centered>{title}</Heading>
           <View className="items-center rounded-card bg-surface-2 py-4">
             <View className="size-40 overflow-hidden rounded-2xl">
               <Image

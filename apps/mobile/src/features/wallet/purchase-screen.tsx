@@ -5,11 +5,12 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
+import { Fact, Facts } from "#/components/facts";
 import { Gone, NotRead, notRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { usePurchaseActions } from "./actions";
 import { usePurchase } from "./data";
-import { coinText, Fact } from "./parts";
+import { coinText } from "./parts";
 import {
   DEVELOPMENT_PROVIDER,
   PurchaseProgress,
@@ -83,28 +84,30 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
             />
           </View>
           <View className="rounded-card bg-surface px-4" testID="wallet-purchase-receipt">
-            <Fact label={t("purchases.receipt.status")}>
-              <PurchaseStatusChip purchase={purchase} />
-            </Fact>
-            <Fact label={t("purchases.receipt.coins")}>{coinText(purchase.coins)}</Fact>
-            {purchase.bonusCoins > 0n && (
-              <Fact label={t("purchases.receipt.bonus")}>
-                {coinText(purchase.bonusCoins, true)}
+            <Facts>
+              <Fact label={t("purchases.receipt.status")}>
+                <PurchaseStatusChip purchase={purchase} />
               </Fact>
-            )}
-            <Fact label={t("purchases.receipt.price")}>{price}</Fact>
-            <Fact label={t("purchases.receipt.provider")}>
-              {providerName(purchase.provider, t)}
-            </Fact>
-            <Fact label={t("purchases.receipt.created")}>{format(toDate(purchase.createdAt))}</Fact>
-            {purchase.completedAt && (
-              <Fact label={t("purchases.receipt.completed")}>
-                {format(toDate(purchase.completedAt))}
+              <Fact label={t("purchases.receipt.coins")}>{coinText(purchase.coins)}</Fact>
+              {purchase.bonusCoins > 0n && (
+                <Fact label={t("purchases.receipt.bonus")}>
+                  {coinText(purchase.bonusCoins, true)}
+                </Fact>
+              )}
+              <Fact label={t("purchases.receipt.price")}>{price}</Fact>
+              <Fact label={t("purchases.receipt.provider")}>
+                {providerName(purchase.provider, t)}
               </Fact>
-            )}
-            <Fact label={t("purchases.receipt.id")} last>
-              {purchase.id}
-            </Fact>
+              <Fact label={t("purchases.receipt.created")}>
+                {format(toDate(purchase.createdAt))}
+              </Fact>
+              {purchase.completedAt && (
+                <Fact label={t("purchases.receipt.completed")}>
+                  {format(toDate(purchase.completedAt))}
+                </Fact>
+              )}
+              <Fact label={t("purchases.receipt.id")}>{purchase.id}</Fact>
+            </Facts>
           </View>
         </>
       )}

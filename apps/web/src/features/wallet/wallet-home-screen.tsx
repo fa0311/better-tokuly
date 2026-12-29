@@ -10,6 +10,7 @@ import {
   ReceiptText,
   ShoppingBag,
 } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { Card } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
 import { Held } from "#/components/ui/held";
@@ -22,7 +23,7 @@ import { PAGE_SIZE, walletClient } from "./api";
 import { useCountUp } from "./celebration";
 import { DailyBonusCard } from "./daily-bonus-card";
 import { LedgerList } from "./ledger";
-import { LinkButton, SectionTitle } from "./parts";
+import { LinkButton } from "./parts";
 import { SpendingLimitBanner } from "./spending-limit";
 import { useBalance } from "./use-balance";
 
@@ -174,7 +175,8 @@ function RecentActivity() {
 
   return (
     <section>
-      <SectionTitle
+      <Heading
+        level={4}
         action={
           entries.length > 0 && (
             <Link to="/wallet/history" className="flex items-center text-sm font-black text-brand">
@@ -185,7 +187,7 @@ function RecentActivity() {
         }
       >
         {t("home.recent")}
-      </SectionTitle>
+      </Heading>
       <Card className="mt-1 p-1.5">
         {notRead(query) ? (
           <NotRead

@@ -8,7 +8,6 @@ import {
   emojiAliasesRule,
   emojiLicenseRule,
 } from "@tokuly/core/emoji/rules";
-import { MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "use-debounce";
@@ -21,6 +20,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
@@ -212,7 +212,7 @@ export function AllEmoji({
             {items.map(
               (item) =>
                 item.emoji && (
-                  <Row
+                  <EmojiRow
                     key={item.emoji.id}
                     detail={item}
                     selected={selected.includes(item.emoji.id)}
@@ -249,7 +249,7 @@ export function AllEmoji({
   );
 }
 
-function Row({
+function EmojiRow({
   detail,
   selected,
   onToggle,
@@ -293,55 +293,54 @@ function Row({
   });
 
   return (
-    <li
-      data-testid="admin-emoji"
-      data-name={entry.name}
-      className="flex items-center gap-3 px-3 py-2.5"
-    >
-      <input
-        type="checkbox"
-        checked={selected}
-        onChange={() => onToggle(entry.id)}
-        aria-label={t("admin.select", { code })}
-        className="size-5 shrink-0 accent-[var(--brand)]"
-      />
-      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface-2">
-        <EmojiImage emoji={entry} size={32} reveal still className="size-8" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {approved ? (
+    <li data-testid="admin-emoji" data-name={entry.name}>
+      <Row
+        name={code}
+        leading={
+          <>
+            <input
+              type="checkbox"
+              checked={selected}
+              onChange={() => onToggle(entry.id)}
+              aria-label={t("admin.select", { code })}
+              className="size-5 shrink-0 accent-[var(--brand)]"
+            />
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-surface-2">
+              <EmojiImage emoji={entry} size={32} reveal still className="size-8" />
+            </span>
+          </>
+        }
+        title={
+          approved ? (
             <Link
               to="/emoji/$name"
               params={{ name: emojiPageParam(entry.name) }}
-              className="truncate font-mono font-bold hover:underline"
+              className="font-mono hover:underline"
             >
               {code}
             </Link>
           ) : (
-            <span className="truncate font-mono font-bold">{code}</span>
-          )}
-          <StateChip state={detail.state} />
-        </div>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
-          <span>{entry.category || t("browse.uncategorized")}</span>
-          <span>{t("detail.useCount", { count: Number(detail.useCount) })}</span>
-          {detail.author && <UserLine user={detail.author} />}
-          {entry.sensitive && <span className="font-bold text-coral">{t("flags.sensitive")}</span>}
-          {entry.localOnly && <span>{t("flags.localOnly")}</span>}
-        </p>
-        {detail.reviewNote && !approved && (
-          <p className="mt-0.5 truncate text-xs text-ink-faint">{detail.reviewNote}</p>
-        )}
-      </div>
-      <Menu
-        title={code}
-        trigger={
-          <Button variant="ghost" size="icon-sm" aria-label={t("admin.actions", { code })}>
-            <MoreHorizontal className="size-5" />
-          </Button>
+            <span className="font-mono">{code}</span>
+          )
         }
-        actions={[
+        badges={<StateChip state={detail.state} />}
+        below={
+          <>
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-soft">
+              <span>{entry.category || t("browse.uncategorized")}</span>
+              <span>{t("detail.useCount", { count: Number(detail.useCount) })}</span>
+              {detail.author && <UserLine user={detail.author} />}
+              {entry.sensitive && (
+                <span className="font-bold text-coral">{t("flags.sensitive")}</span>
+              )}
+              {entry.localOnly && <span>{t("flags.localOnly")}</span>}
+            </span>
+            {detail.reviewNote && !approved && (
+              <span className="mt-0.5 truncate text-xs text-ink-faint">{detail.reviewNote}</span>
+            )}
+          </>
+        }
+        menu={[
           { label: t("admin.edit"), onSelect: () => setDialog("edit") },
           ...(approved
             ? [{ label: t("admin.disable"), onSelect: () => setDialog("disable") }]

@@ -14,17 +14,18 @@ import { UserName, useHandleOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts } from "#/components/ui/facts";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { copyAndSay } from "#/lib/clipboard";
-import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
-import { Fact } from "../parts";
 import { PayoutAmount, PayoutStatusChip } from "../payouts";
 import { useIsWide } from "./hooks";
 import { FilterChips, Pane, UserLine } from "./parts";
@@ -96,38 +97,32 @@ export function PayoutQueue({
               <ul className="divide-y-2 divide-line">
                 {payouts.map((payout) => (
                   <li key={payout.id}>
-                    <button
-                      type="button"
+                    <Row
                       onClick={() => onSelect(payout.id)}
-                      aria-current={payout.id === selectedId ? "true" : undefined}
-                      className={cn(
-                        "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2",
-                        payout.id === selectedId && "bg-brand-soft",
-                      )}
-                    >
-                      <Avatar user={payout.user} size="sm" />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-sm font-black">
-                          <span className="truncate">
-                            <UserName user={payout.user} link={false} />
+                      selected={payout.id === selectedId}
+                      leading={<Avatar user={payout.user} size="sm" />}
+                      title={<UserName user={payout.user} link={false} />}
+                      badges={
+                        payout.userSuspended && (
+                          <span className="shrink-0 rounded-full bg-danger/10 px-1.5 py-0.5 text-[10px] font-bold text-danger">
+                            {t("staff.payouts.suspended")}
                           </span>
-                          {payout.userSuspended && (
-                            <span className="shrink-0 rounded-full bg-danger/10 px-1.5 py-0.5 text-[10px] font-bold text-danger">
-                              {t("staff.payouts.suspended")}
-                            </span>
-                          )}
-                        </span>
-                        <span className="block truncate text-xs text-ink-soft">
+                        )
+                      }
+                      note={
+                        <>
                           {payout.user ? `${handleOf({ user: payout.user })} · ` : ""}
                           {t(payoutMethodKey(payout.method))} ·{" "}
                           {compactAge(toMillis(payout.createdAt))}
-                        </span>
-                      </span>
-                      <PayoutAmount
-                        payout={payout}
-                        className="shrink-0 flex-col items-end text-sm"
-                      />
-                    </button>
+                        </>
+                      }
+                      trailing={
+                        <PayoutAmount
+                          payout={payout}
+                          className="shrink-0 flex-col items-end text-sm"
+                        />
+                      }
+                    />
                   </li>
                 ))}
               </ul>
@@ -255,16 +250,13 @@ function PayoutReview({
         <PayoutStatusChip status={payout.status} />
       </div>
       {payout.userSuspended && (
-        <p
-          role="note"
-          className="mt-3 rounded-xl bg-danger/10 px-3 py-2 text-sm font-bold text-danger"
-        >
+        <Notice tone="danger" className="mt-3">
           {t("staff.payouts.suspendedNotice")}
-        </p>
+        </Notice>
       )}
       <PayoutAmount payout={payout} large className="mt-3" />
 
-      <dl className="mt-3 divide-y-2 divide-line">
+      <Facts className="mt-3">
         <Fact label={t("payout.form.method")}>{t(payoutMethodKey(payout.method))}</Fact>
         <Fact stack label={t("payout.form.destination")}>
           {payout.destination ? (
@@ -311,7 +303,7 @@ function PayoutReview({
             <span className="break-all">{payout.paymentReference}</span>
           </Fact>
         )}
-      </dl>
+      </Facts>
 
       <div className="mt-4 flex flex-wrap gap-2">
         {payout.status === wallet.PayoutStatus.PENDING && !payout.userSuspended && (

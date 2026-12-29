@@ -9,6 +9,8 @@ const LEVELS = {
   4: "text-sm text-ink-soft",
 } as const;
 
+const IN_LINE = { fills: "min-w-0 flex-1", shrinks: "min-w-0 shrink" } as const;
+
 /**
  * A heading inside a screen, whose own name is in its header. By level: 1 is the name of the one thing the
  * screen shows, 2 a block of the page, 3 a card, a sheet or a part of a block, 4 a group of rows (`Section`
@@ -21,6 +23,7 @@ export function Heading({
   action,
   oneLine,
   centered,
+  inLine,
   children,
   testID,
 }: {
@@ -34,12 +37,14 @@ export function Heading({
   oneLine?: boolean;
   /** Over the middle of a sheet. */
   centered?: boolean;
+  /** In a line with other things: it takes what they leave (`fills`), or gives way to them (`shrinks`). */
+  inLine?: keyof typeof IN_LINE;
   children: ReactNode;
   testID?: string;
 }) {
   const middle = centered ? "text-center" : "";
   return (
-    <View className="flex-row items-end justify-between gap-3">
+    <View className={`flex-row items-end justify-between gap-3 ${inLine ? IN_LINE[inLine] : ""}`}>
       {/* As wide as its words: a heading also stands in a line with other things. */}
       <View className={`min-w-0 ${centered ? "flex-1" : "shrink"}`}>
         <View className={`flex-row items-center gap-2 ${centered ? "justify-center" : ""}`}>

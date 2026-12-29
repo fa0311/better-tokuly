@@ -13,17 +13,17 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts, StatTile, StatTiles } from "#/components/ui/facts";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { api } from "#/lib/api";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletAdminClient } from "../api";
 import { LedgerList } from "../ledger";
-import { Fact, Stat } from "../parts";
 import { AdjustmentRows } from "./adjustments";
 import { useIsWide, useWalletStaffAccess } from "./hooks";
 import { FilterChips, Pane, UserLine } from "./parts";
@@ -84,26 +84,18 @@ export function UserWallets({
           <ul className="divide-y-2 divide-line">
             {users.map((found) => (
               <li key={found.user.id}>
-                <button
-                  type="button"
+                <Row
                   onClick={() => onSelect(found.user.id)}
-                  aria-current={found.user.id === userId ? "true" : undefined}
-                  className={cn(
-                    "flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-2",
-                    found.user.id === userId && "bg-brand-soft",
-                  )}
-                >
-                  <Avatar user={found.user} size="sm" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-black">
-                      <UserName user={found.user} link={false} />
-                    </span>
-                    <span className="block truncate text-xs text-ink-soft">
+                  selected={found.user.id === userId}
+                  leading={<Avatar user={found.user} size="sm" />}
+                  title={<UserName user={found.user} link={false} />}
+                  note={
+                    <>
                       {handleOf({ user: found.user })}
                       {found.email ? ` · ${shownAccount(found.email)}` : ""}
-                    </span>
-                  </span>
-                </button>
+                    </>
+                  }
+                />
               </li>
             ))}
           </ul>
@@ -234,22 +226,32 @@ function UserWallet({ userId }: { userId: string }) {
       >
         <div className="p-4">
           <UserLine user={data.user} />
-          <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
-            <Stat label={t("staff.users.coins")}>
-              <Coins amount={balance?.coins ?? 0n} className="text-xl" />
-            </Stat>
-            <Stat label={t("staff.users.earnings")}>
-              <Coins amount={balance?.earnings ?? 0n} className="text-xl" />
-            </Stat>
-            <Stat label={t("staff.users.pendingPayout")}>{formatCoins(data.pendingPayout)}</Stat>
-            <Stat label={t("staff.users.lifetimePurchased")}>
-              {formatCoins(data.lifetimePurchased)}
-            </Stat>
-            <Stat label={t("staff.users.lifetimeEarned")}>{formatCoins(data.lifetimeEarned)}</Stat>
-            <Stat label={t("staff.users.lifetimePaidOut")}>
-              {formatCoins(data.lifetimePaidOut)}
-            </Stat>
-          </dl>
+          <StatTiles className="mt-4">
+            <StatTile
+              label={t("staff.users.coins")}
+              value={<Coins amount={balance?.coins ?? 0n} className="text-xl" />}
+            />
+            <StatTile
+              label={t("staff.users.earnings")}
+              value={<Coins amount={balance?.earnings ?? 0n} className="text-xl" />}
+            />
+            <StatTile
+              label={t("staff.users.pendingPayout")}
+              value={formatCoins(data.pendingPayout)}
+            />
+            <StatTile
+              label={t("staff.users.lifetimePurchased")}
+              value={formatCoins(data.lifetimePurchased)}
+            />
+            <StatTile
+              label={t("staff.users.lifetimeEarned")}
+              value={formatCoins(data.lifetimeEarned)}
+            />
+            <StatTile
+              label={t("staff.users.lifetimePaidOut")}
+              value={formatCoins(data.lifetimePaidOut)}
+            />
+          </StatTiles>
         </div>
       </Pane>
 
@@ -508,7 +510,7 @@ function AdjustDialog({
               </form.AppField>
             </div>
           ) : (
-            <dl className="divide-y-2 divide-line">
+            <Facts>
               <Fact label={t("staff.adjust.user")}>
                 <UserName user={user} link={false} />{" "}
                 <UserHandle user={user} className="text-ink-soft" />
@@ -528,7 +530,7 @@ function AdjustDialog({
               <Fact label={t("staff.adjust.reason")}>
                 <span className="whitespace-pre-wrap">{values.reason.trim()}</span>
               </Fact>
-            </dl>
+            </Facts>
           )}
         </form.Form>
       </Dialog>
