@@ -7,6 +7,7 @@ import { WebView, type WebViewNavigation } from "react-native-webview";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { BackButton, goBack } from "#/components/screen-header";
+import { openHref } from "#/features/navigation/tabs-under";
 import { AccountChanged, currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
 import { SERVER_URL } from "#/lib/config";
@@ -217,7 +218,11 @@ export function WebScreen({ path }: { path: string }) {
         // The web view steps back once the new entry is in its history: at the moment it
         // reports the address (Android), a step back would still be the page's own.
         setTimeout(() => web.current?.goBack(), STEP_BACK_MS);
-      } else router.replace(native as never);
+      } else {
+        // Not replaced: a screen that covers the tabs would take their place too.
+        router.back();
+        openHref(native);
+      }
       return;
     }
     // Another page of the web: its own name follows (`title`), and none stays from the last.

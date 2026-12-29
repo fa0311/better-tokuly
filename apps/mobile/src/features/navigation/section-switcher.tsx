@@ -10,9 +10,13 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import { useStandsOnTop } from "#/components/stands-on-top";
 import { sticker, useTheme } from "#/lib/theme";
+import { coversTabBar, SCREENS } from "#/seams/screens";
 import { hrefOf, isNative, pageOf, sectionOfPage, tabOf } from "./destinations";
 import { openTab } from "./tabs-under";
 import { useViewer } from "./viewer";
+
+const coversTabs = (path: string) =>
+  SCREENS.some((screen) => coversTabBar(screen) && pageOf(screen.name) === path);
 
 /**
  * The sub-pages of a section (`SUB_PAGES` of `@tokuly/core/navigation`) as one row of names at
@@ -38,8 +42,10 @@ export function SectionSwitcher({
     if (to === current?.path) return;
     const href = hrefOf(to);
     if (tabOf(to)) openTab(href, { afresh: true });
-    // From a page to its neighbour, so back leads out of the section; a tab stays under its pages.
-    else if (isNative(to) && !tabOf(current?.path ?? "")) router.replace(href as never);
+    // From a page to its neighbour, so back leads out of the section; a tab stays under its pages,
+    // and all of them under a screen that covers the bar (the camera of a moment).
+    else if (isNative(to) && !coversTabs(to) && !tabOf(current?.path ?? ""))
+      router.replace(href as never);
     else router.push(href as never);
   };
   // A section of one page has nowhere to go, as on the web.

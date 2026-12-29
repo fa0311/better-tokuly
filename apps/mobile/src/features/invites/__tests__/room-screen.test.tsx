@@ -70,7 +70,7 @@ it("says what the room is and who invites, and joining opens it", async () => {
   expect(screen.getByText("音声ルーム · 3人が中にいるよ")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("invitation-join"));
   await waitFor(() =>
-    expect(router.replace).toHaveBeenCalledWith({
+    expect(router.push).toHaveBeenCalledWith({
       pathname: "/spaces/[id]",
       params: { id: "s1" },
     }),
@@ -91,7 +91,7 @@ it("opens the room for who is in it already", async () => {
   });
   await fireEvent.press(await screen.findByTestId("invitation-open"));
   expect(joinRoomByInvite).not.toHaveBeenCalled();
-  expect(router.replace).toHaveBeenCalledWith({
+  expect(router.push).toHaveBeenCalledWith({
     pathname: "/school/room",
     params: { roomId: "r1" },
   });

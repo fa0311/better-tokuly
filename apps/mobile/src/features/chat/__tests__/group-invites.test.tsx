@@ -220,7 +220,7 @@ describe("the page an invite opens", () => {
     await show(<GroupInviteScreen code="abc" />);
     await fireEvent.press(await screen.findByTestId("invitation-join"));
     await waitFor(() =>
-      expect(router.replace).toHaveBeenCalledWith({
+      expect(router.push).toHaveBeenCalledWith({
         pathname: "/chat/[id]",
         params: { id: "g1" },
       }),

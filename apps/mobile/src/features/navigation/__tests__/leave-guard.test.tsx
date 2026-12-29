@@ -1,14 +1,10 @@
-import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
+import { fireEvent, screen } from "expo-router/testing-library";
 import { useState } from "react";
 import { Text } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
-import { ConfirmHost, confirm } from "#/components/confirm";
+import { confirm } from "#/components/confirm";
 import { LeaveQuestion, useLeaveGuard } from "#/components/leave-guard";
-import { SheetHost } from "#/components/sheet";
-import PagesLayout, * as pages from "../../../../app/(app)/(pages)/_layout";
-import TabsLayout, * as tabs from "../../../../app/(app)/(pages)/(tabs)/_layout";
-import { PageStack } from "../page-stack";
-import { followLink, TabsUnder } from "../tabs-under";
+import { follow, page, renderApp } from "#/testing/app-layouts";
 
 jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
@@ -43,42 +39,16 @@ function Chooses() {
   );
 }
 
-const page = (name: string) => () => <Text>{name}</Text>;
-/** The signed-in app's own layouts, with the hosts of the root layout. */
-const app = (form: object) =>
-  renderRouter(
-    {
-      "(app)/_layout": {
-        default: () => (
-          <>
-            <TabsUnder />
-            <PageStack first="(pages)" covering />
-            <ConfirmHost />
-            <SheetHost />
-          </>
-        ),
-        unstable_settings: { anchor: "(pages)" },
-      },
-      "(app)/(pages)/_layout": { default: PagesLayout, unstable_settings: pages.unstable_settings },
-      "(app)/(pages)/(tabs)/_layout": {
-        default: TabsLayout,
-        unstable_settings: tabs.unstable_settings,
-      },
-      "(app)/(pages)/(tabs)/map": page("the map"),
-      "(app)/(pages)/notes/[id]": page("a note"),
-      ...form,
-    },
-    { initialUrl: "/map" },
-  );
-const follow = (link: string) => act(async () => void followLink(link));
-
 describe.each([
   ["confirm()", "tokuly://shorts/new", { "(app)/shorts/new": Confirms }],
   ["a sheet of its own", "tokuly://notes/compose", { "(app)/notes/compose": Chooses }],
 ])("a form that asks with %s before unsaved work is lost", (_, link, form) => {
   // What lies in a screen under another one is not found by `getByText`: the question has to be seen.
   it("asks over the form, and over a page that a link opened on it", async () => {
-    const { getPathname } = await app(form);
+    const { getPathname } = await renderApp({
+      ...form,
+      "(app)/(pages)/notes/[id]": page("a note"),
+    });
     await follow(link);
     await follow("tokuly://map");
     await fireEvent.press(screen.getByText("no"));

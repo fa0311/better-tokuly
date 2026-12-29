@@ -367,7 +367,7 @@ describe("WebScreen as a screen of the app", () => {
     await fireEvent.press(back.getByTestId("web-back"));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
     // A page deeper, as the page says (Android's web view says so late): back stays in the page.
-    await web.navigated(`${SERVER_URL}/settings/reactions`, false);
+    await web.navigated(`${SERVER_URL}/settings/blocked`, false);
     await web.told({ type: "back", inPage: true });
     await fireEvent.press(back.getByTestId("web-back"));
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
@@ -402,7 +402,8 @@ describe("WebScreen as a screen of the app", () => {
     await render(<WebScreen path="/settings" />);
     await act(async () => asked[0]?.answer("code"));
     await page().navigated(`${SERVER_URL}/u/bob`);
-    expect(mockRouter.replace).toHaveBeenCalledWith("/u/bob");
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).toHaveBeenCalledWith("/u/bob");
   });
 
   it("says so, with a way to try again, when the page does not load or the web signs out", async () => {

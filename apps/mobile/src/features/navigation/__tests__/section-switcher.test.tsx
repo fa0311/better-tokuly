@@ -31,4 +31,8 @@ test("moving between sub-pages replaces the page; a tab is gone back to", async 
   expect(router.navigate).toHaveBeenLastCalledWith("/notes");
   await fireEvent.press(screen.getByTestId("section-antennas"));
   expect(router.replace).toHaveBeenLastCalledWith("/notes/antennas");
+  // The camera of a moment covers the tabs: it opens over the pages instead of in their place.
+  await fireEvent.press(screen.getByTestId("section-moments"));
+  expect(router.replace).toHaveBeenCalledTimes(2);
+  expect(router.push).toHaveBeenLastCalledWith("/moments");
 });
