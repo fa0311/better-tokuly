@@ -1,6 +1,6 @@
 import type { school } from "@tokuly/api";
 import { inkOn } from "@tokuly/core/school";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Page, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -94,24 +94,4 @@ export function RowsSkeleton({
       ))}
     </div>
   );
-}
-
-/**
- * The current time, re-read every `intervalMs` while the caller is mounted.
- * Timers are drawn from this and the server's timestamps, never by counting
- * ticks, so a slowed-down background tab shows the right time when it is
- * looked at again.
- */
-export function useNow(intervalMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const update = () => setNow(Date.now());
-    const interval = window.setInterval(update, intervalMs);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, [intervalMs]);
-  return now;
 }

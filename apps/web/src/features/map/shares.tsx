@@ -20,7 +20,7 @@ import { errorMessage } from "#/lib/errors";
 import { compactDuration } from "#/lib/format";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { locationClient, useLiveShares, useNow } from "./data";
+import { locationClient, useLiveShares, useServerNow } from "./data";
 import { useSharingState } from "./own-location";
 import { SheetSection } from "./sheet";
 
@@ -39,7 +39,7 @@ export function SharesPart() {
   const queryClient = useQueryClient();
   const shares = useLiveShares();
   const sharing = useSharingState();
-  const now = useNow(30_000);
+  const now = useServerNow(30_000);
   const [revoking, setRevoking] = useState<geo.LiveShare | null>(null);
   const [sending, setSending] = useState<geo.LiveShare | null>(null);
 

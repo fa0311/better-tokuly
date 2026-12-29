@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { toDate, video } from "@tokuly/api";
 import { dayHeading, groupByDay } from "@tokuly/core/format";
+import { HISTORY_PAUSED } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { History, Trash2, X } from "lucide-react";
 import { Fragment, useState } from "react";
@@ -131,9 +132,9 @@ export function HistoryScreen() {
         ) : items.length === 0 ? (
           paused ? (
             <EmptyState
-              emoji="🍿"
-              title={t("history.emptyPaused")}
-              body={t("history.emptyPausedBody")}
+              emoji={HISTORY_PAUSED.emoji}
+              title={t(HISTORY_PAUSED.title)}
+              body={t(HISTORY_PAUSED.body)}
             />
           ) : (
             <Nothing of="watchHistory" />

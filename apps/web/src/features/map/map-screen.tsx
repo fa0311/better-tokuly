@@ -69,7 +69,7 @@ import {
   useGhostExpiryRefetch,
   useGhostSettings,
   useMapSync,
-  useNow,
+  useServerNow,
 } from "./data";
 import { EffectsLayer } from "./effects-layer";
 import { LeaveFootprints, useFootprints, useLeavingFootprints } from "./footprints-layer";
@@ -743,7 +743,7 @@ function OwnMarker() {
   const own = useLocations((state) => state.own);
   const { data: ghost } = useGhostSettings();
   const { data: sos } = useActiveSos();
-  const now = useNow(60_000);
+  const now = useServerNow(60_000);
   const open = useMapUi((state) => state.open);
   if (!own || !me?.user) return null;
   const hidden = ghostSummary(ghost, now) !== null;
@@ -1003,7 +1003,7 @@ function MapButtons() {
   const { data: ghost } = useGhostSettings();
   const { calm, setCalm } = useHappenings();
   const footprints = useFootprints();
-  const now = useNow(60_000);
+  const now = useServerNow(60_000);
   const rotated = useMapValue(
     (instance) => isTurned({ bearing: instance.getBearing(), pitch: instance.getPitch() }),
     "rotate pitch",
@@ -1135,7 +1135,7 @@ function BottomChrome() {
   const { data: ghost } = useGhostSettings();
   const flyToUser = useFlyToUser();
   const { open } = useMapUi();
-  const now = useNow(30_000);
+  const now = useServerNow(30_000);
   const state = useMapState();
   const shown = state !== "replay" && state !== "meet" && !wide && !sheetOpen;
   const ref = useCoveredInset<HTMLDivElement>("bottom", shown);

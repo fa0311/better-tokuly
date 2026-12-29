@@ -5,7 +5,7 @@ import { LoadFailed } from "#/components/ui/load-failed";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
-import { useNow } from "../data";
+import { useServerNow } from "../data";
 import { HappeningLines } from "../happenings/row";
 import { useStanding } from "../happenings/standing";
 import { SheetSection } from "../sheet";
@@ -18,7 +18,7 @@ const happeningClient = () => api().service(feed.HappeningService);
  */
 export function HappenedHere({ spot }: { spot: Spot }) {
   const { t } = useTranslation("map");
-  const now = useNow(60_000);
+  const now = useServerNow(60_000);
   const read = useQuery(happenedQuery(happeningClient, spot));
   const things = happenedAt(spot, read.data ?? [], useStanding(), now);
   return (

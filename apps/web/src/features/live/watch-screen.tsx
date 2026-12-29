@@ -42,6 +42,7 @@ import { type PlayerHandle, SubscribeButton } from "#/features/video";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { giftClient, liveKeys, refreshStream, streamClient, useStream } from "./api";
@@ -56,7 +57,6 @@ import {
   imageUrl,
   LiveMark,
   StreamCard,
-  useNow,
   ViewerCount,
 } from "./parts";
 import { LivePlayer, type LivePlayerHandle } from "./player/live-player";

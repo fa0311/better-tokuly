@@ -7,7 +7,7 @@ import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
-import { useGatherings, useNow } from "./data";
+import { useGatherings, useServerNow } from "./data";
 import { ReactionBar } from "./reaction-bar";
 import { MapSheet, SheetSection } from "./sheet";
 import { useMapUi } from "./ui-store";
@@ -17,7 +17,7 @@ export function GatheringSheet({ id }: { id: string }) {
   const { t } = useTranslation("map");
   const gatherings = useGatherings();
   const myId = useMe()?.user?.id;
-  const now = useNow(30_000);
+  const now = useServerNow(30_000);
   const { stack, back, close, push } = useMapUi();
   const gathering = gatherings.data?.find((entry) => entry.id === id);
 

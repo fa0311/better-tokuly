@@ -21,9 +21,10 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Nothing } from "#/features/create/nothing";
 import { startTogether } from "#/features/create/start";
 import { cn } from "#/lib/cn";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { roomClient } from "./api";
-import { RowsSkeleton, SchoolPage, useNow } from "./parts";
+import { RowsSkeleton, SchoolPage } from "./parts";
 import { syncClock, timerAt } from "./timer";
 
 type RoomTab = "friends" | "public";

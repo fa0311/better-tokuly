@@ -5,9 +5,9 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { usePreferenceActions } from "../preferences";
-import { useNow } from "../when";
 
 /** How long a pause can be asked for, in seconds; 0 = until resumed. */
 const DURATIONS = [

@@ -136,8 +136,12 @@ function GiftRow({
             className="text-xs font-bold text-ink-soft"
           >
             {streamTitle ? emojiText(streamTitle, 14) : t("giftHistory.streamGone")}
-            {moment && ` · ${moment}`}
           </Text>
+          {moment && (
+            <Text testID="gift-time" className="text-xs font-bold text-ink-soft">
+              {moment}
+            </Text>
+          )}
         </UserByline>
       </View>
       <View className="items-end gap-1">

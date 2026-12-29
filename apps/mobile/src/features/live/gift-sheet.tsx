@@ -5,12 +5,13 @@ import { live } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
 import {
   exactCoins,
+  GIFT_RANGE,
   type GiftAttempt,
   giftAttempt,
+  giftCoins,
   giftRefused,
   liveKeys,
   newIdempotencyKey,
-  parseCoins,
   repeatsGift,
   sameGift,
   tierFor,
@@ -86,12 +87,9 @@ export function GiftSheet({
   const [unanswered, setUnanswered] = useState(false);
 
   const tiers = tiersQuery.data?.tiers ?? [];
-  const minCoins = tiersQuery.data?.minCoins ?? 10n;
-  const maxCoins = tiersQuery.data?.maxCoins ?? 100_000n;
-  const sendable = (amount: bigint | null): amount is bigint =>
-    amount !== null && amount >= minCoins && amount <= maxCoins;
-  const coins = parseCoins(amountText);
-  const inRange = sendable(coins);
+  const range = tiersQuery.data ?? GIFT_RANGE;
+  const coins = giftCoins(amountText, range);
+  const inRange = coins !== null;
   const tier = inRange ? tierFor(tiers, coins) : undefined;
   const maxLength = tier?.maxMessageLength ?? 0;
   const text = message.slice(0, maxLength).trim();
@@ -121,7 +119,10 @@ export function GiftSheet({
   }, [userId, streamId, form]);
   // Amounts that are decided or paid are exact; the tier chips may be compact.
   const exact = (value: bigint) => exactCoins(value, i18n.language);
-  const amountRange = t("gift.amountRange", { min: exact(minCoins), max: exact(maxCoins) });
+  const amountRange = t("gift.amountRange", {
+    min: exact(range.minCoins),
+    max: exact(range.maxCoins),
+  });
   const compact = (value: bigint) => compactCount(Number(value), i18n.language);
 
   const back = () => setConfirming(false);
@@ -253,7 +254,8 @@ export function GiftSheet({
               <form.AppField
                 name="amount"
                 validators={{
-                  onChange: ({ value }) => (sendable(parseCoins(value)) ? undefined : amountRange),
+                  onChange: ({ value }) =>
+                    giftCoins(value, range) === null ? amountRange : undefined,
                 }}
               >
                 {(field) => (

@@ -13,10 +13,10 @@ import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import i18n from "#/lib/i18n";
 import { browserFamily } from "#/lib/permissions";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { needsHomeScreenInstall } from "../push";
 import { type PushStatus, usePush } from "../use-push";
-import { useNow } from "../when";
 
 const CHANNEL_NAMES: Record<number, string> = {
   [notify.PushChannelKind.WEB_PUSH]: "Web Push",

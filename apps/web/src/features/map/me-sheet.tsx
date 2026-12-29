@@ -13,7 +13,7 @@ import { Row } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-import { useActiveTrips, useLiveShares, useMapViews, useNow, usePlaceAlerts } from "./data";
+import { useActiveTrips, useLiveShares, useMapViews, usePlaceAlerts, useServerNow } from "./data";
 import { GhostPart, useGhostText } from "./ghost";
 import { useSharing, useSharingState, useUndeliveredBody } from "./own-location";
 import { SafetyPart } from "./safety";
@@ -184,7 +184,7 @@ export function MeSheet({ part }: { part: MePart }) {
   const { data: trips } = useActiveTrips();
   const { data: shares } = useLiveShares();
   const { data: alerts } = usePlaceAlerts();
-  const counts = meCounts(useNow(60_000), { trips, shares, alerts });
+  const counts = meCounts(useServerNow(60_000), { trips, shares, alerts });
   const Part = PARTS[part];
 
   return (

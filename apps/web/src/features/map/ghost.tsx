@@ -28,7 +28,7 @@ import {
   useFriends,
   useFriendsById,
   useGhostSettings,
-  useNow,
+  useServerNow,
 } from "./data";
 import { GhostQuickPick } from "./friend-sheet";
 import { SheetSection } from "./sheet";
@@ -39,7 +39,7 @@ import { useMapUi } from "./ui-store";
 export function useGhostText(): { mode: string; text: string } | null {
   const { t } = useTranslation("map");
   const { data } = useGhostSettings();
-  const now = useNow(30_000);
+  const now = useServerNow(30_000);
   const summary = ghostSummary(data, now);
   if (!summary) return null;
   const mode = ghostModeKey(summary.mode);
@@ -81,7 +81,7 @@ export function GhostPart() {
   const settings = read.data;
   const friends = useFriendsById();
   const friendsRead = useFriends();
-  const now = useNow(30_000);
+  const now = useServerNow(30_000);
   const [timer, setTimer] = useState(0);
   const [search, setSearch] = useState("");
 

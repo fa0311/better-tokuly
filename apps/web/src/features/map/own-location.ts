@@ -41,7 +41,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { onBeforeSignOut, useMe } from "#/stores/session";
 import { locationClient } from "./clients";
-import { useNow } from "./clock";
+import { useServerNow } from "./clock";
 
 /** Other tabs hear about a stop through a storage event; give them this long before the server is told. */
 const OTHER_TABS_MS = 300;
@@ -311,7 +311,7 @@ export function useAwaitsOwn(): boolean {
 /** What friends see while the positions do not reach the server: when the last one did, if any. */
 export function useUndeliveredBody(): string {
   const { t } = useTranslation("map");
-  const now = useNow(30_000);
+  const now = useServerNow(30_000);
   const acceptedAt = useSharing((state) => state.delivery.acceptedAt);
   if (acceptedAt === null) return t("sharing.undelivered.never");
   return t("sharing.undelivered.body", { when: compactAge(acceptedAt, now) });

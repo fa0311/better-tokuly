@@ -63,6 +63,7 @@ import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerPoll, keys, pollClient, rememberPlan, usePoll } from "../api";
@@ -74,7 +75,6 @@ import {
   toDateTimeInput,
   ymd,
 } from "../dates";
-import { useNow } from "../parts";
 import { DatePicker } from "./date-picker";
 import { PollStatusChip } from "./poll-card";
 

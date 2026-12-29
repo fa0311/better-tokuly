@@ -11,13 +11,13 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useFriendMoments, useToday } from "./api";
 import { RealmojiLibraryDialog } from "./library-dialog";
 import { MomentCard } from "./moment-card";
 import { OwnMoment } from "./own-moment";
 import { MomentSettingsDialog } from "./settings-dialog";
-import { useNow } from "./use-now";
 
 /**
  * いまの瞬間: where today stands (waiting for the prompt, the two minutes

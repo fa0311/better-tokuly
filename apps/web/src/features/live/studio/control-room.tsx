@@ -15,13 +15,14 @@ import { Tabs } from "#/components/ui/tabs";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { cn } from "#/lib/cn";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useHideTabBar } from "#/stores/shell";
 import { analyticsClient, liveKeys, pollClient, streamClient, useStream } from "../api";
 import { LiveChat } from "../chat/chat-panel";
 import { ViewerList } from "../chat/viewers";
 import { ReceivedGifts } from "../gifts/history-screen";
-import { formatCount, useNow } from "../parts";
+import { formatCount } from "../parts";
 import { clock } from "../player/live-player";
 import { CreatePollDialog, StreamPoll } from "../polls";
 import { useLiveRoom } from "../room";
@@ -211,7 +212,7 @@ function Health({ streamId }: { streamId: string }) {
     refetchInterval: 5000,
   });
   const stats = query.data;
-  const now = useNow();
+  const now = useNow(1000);
   if (!stats) return null;
   const count = (value: bigint) => formatCount(value, i18n.language);
   // Between two answers the uptime keeps counting on its own.

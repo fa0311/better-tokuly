@@ -7,7 +7,7 @@ import { useHandleOf, useNameOf } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
 import { openDirectChat, useCallPerson } from "#/features/chat";
 import { type ActionRuns, ReportDialog, useShareEntries } from "#/features/engagement";
-import { useFriendPositions, useGhostSettings, useNow } from "#/features/map/data";
+import { useFriendPositions, useGhostSettings, useServerNow } from "#/features/map/data";
 import { useStoryTray } from "#/features/map/stories-api";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
@@ -60,7 +60,7 @@ export function useFriendActions(
   const { data: ghost } = useGhostSettings(isFriend);
   const { data: tray } = useStoryTray(isFriend && surface !== "row");
   const [starred, star] = useStar(user.id, name, isFriend);
-  const now = useNow(10_000);
+  const now = useServerNow(10_000);
   const subject = { type: common.SubjectType.USER, id: user.id };
   const share = useShareEntries(subject, { title: name });
   const [dialog, setDialog] = useState<{ action: AskedAction; open: boolean }>();

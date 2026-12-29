@@ -1,7 +1,6 @@
 import { type common, plans } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { rsvpKey } from "@tokuly/core/plans";
-import { useEffect, useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
 import { Chip } from "#/components/ui/card";
 import { cn } from "#/lib/cn";
@@ -34,16 +33,6 @@ export function AvatarStack({
       {more > 0 && <span className="ml-1.5 text-xs font-black text-ink-soft">+{more}</span>}
     </span>
   );
-}
-
-/** The current time, refreshed every `intervalMs`, for texts like "あと2時間". */
-export function useNow(intervalMs = 30_000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
-    return () => window.clearInterval(timer);
-  }, [intervalMs]);
-  return now;
 }
 
 /**

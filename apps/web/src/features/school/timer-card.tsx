@@ -20,10 +20,10 @@ import { Skeleton } from "#/components/ui/page";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { studyClient, toastError, useSchoolSettings } from "./api";
-
-import { Segmented, SubjectPill, useNow } from "./parts";
+import { Segmented, SubjectPill } from "./parts";
 import { loadActiveSession, setActiveSession, useActiveSession } from "./session-store";
 import { SubjectSelect } from "./subject-select";
 import { isBreak, studiedSecondsAt, type TimerView, timerAt } from "./timer";

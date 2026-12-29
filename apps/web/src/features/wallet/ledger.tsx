@@ -155,7 +155,7 @@ function EntryDialog({
             </UserLink>
           </Fact>
         )}
-        {entryFacts(entry, { t, exists: (key) => i18n.exists(key) }).map((fact) => (
+        {entryFacts(entry, { t, language: i18n.language }).map((fact) => (
           <Fact key={fact.label} label={fact.label} stack={fact.kind === "id"}>
             {fact.kind === "coins" ? (
               <Coins amount={fact.coins} signed={fact.signed} />

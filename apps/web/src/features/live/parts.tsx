@@ -4,27 +4,18 @@ import { compactNumber, formatMoment as momentIn } from "@tokuly/core/format";
 import { countdownParts } from "@tokuly/core/live";
 import { imageUrl } from "@tokuly/core/media";
 import { CalendarClock, Eye, Radio } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { UserFace, UserName } from "#/components/identity";
 import { Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { accountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { categoryOf } from "./labels";
 import { clock } from "./player/live-player";
 
 const { StreamStatus } = live;
-
-/** The current time, ticking: for countdowns, uptimes and highlights that run out. */
-export function useNow(intervalMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(timer);
-  }, [intervalMs]);
-  return now;
-}
 
 /** A count for chips: exact while small, compact (`1.2万` / `12K`) after. */
 export function formatCount(value: number | bigint, language: string): string {
@@ -71,7 +62,7 @@ export function ViewerCount({ count, className }: { count: bigint | number; clas
 /** What is left until a scheduled start: `あと 2日 3時間`, `あと 4:59`, then "まもなく". */
 export function Countdown({ targetMs, className }: { targetMs: number; className?: string }) {
   const { t } = useTranslation("live");
-  const now = useNow();
+  const now = useNow(1000);
   const left = countdownParts(targetMs, now);
   const text =
     left.total === 0

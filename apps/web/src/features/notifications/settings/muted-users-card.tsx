@@ -17,9 +17,9 @@ import { Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { notifyKeys, preferencesClient } from "../api";
-import { useNow } from "../when";
 
 function useMutedUsers() {
   return useInfiniteQuery({

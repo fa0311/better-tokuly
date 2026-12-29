@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
+import { typedCode } from "@tokuly/core/format";
 import {
   currentPasswordRule,
   TOTP_FIELD_OF_REASON,
@@ -69,9 +70,6 @@ export function TotpCard({ me }: { me: identity.Me }) {
     </Group>
   );
 }
-
-/** Keeps a code field to what a code can be: digits, optionally spaced. */
-const digitsOnly = (value: string) => value.replace(/[^\d\s]/g, "").slice(0, 7);
 
 function TotpSetupDialog({ me, onClose }: { me: identity.Me; onClose(): void }) {
   const { t } = useTranslation(["settings", "common"]);
@@ -179,7 +177,7 @@ function TotpSetupDialog({ me, onClose }: { me: identity.Me; onClose(): void }) 
               {(field) => (
                 <field.TextField
                   namespace="settings"
-                  input={digitsOnly}
+                  input={typedCode}
                   label={t("settings:security.totp.step2")}
                   hint={t("settings:security.totp.codeHint")}
                   inputMode="numeric"

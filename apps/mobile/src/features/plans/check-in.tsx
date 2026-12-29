@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { plans } from "@tokuly/api";
+import { typedDigits } from "@tokuly/core/format";
 import { answerPlan, checkInOpen, planKeys, planQueries, runsPlan } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { CHECK_IN_DIGITS, checkInCodeRule } from "@tokuly/core/plans/rules";
@@ -16,8 +17,6 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { planClient, usePlanZone } from "./data";
-
-const digitsOnly = (text: string) => text.replace(/\D/g, "");
 
 /** Check-in: whoever runs the plan shows a code that changes every minute; whoever is going types it in. */
 export function CheckIn({ plan }: { plan: plans.Plan }) {
@@ -92,7 +91,7 @@ function CodeForm({ planId }: { planId: string }) {
             keyboardType="number-pad"
             autoComplete="one-time-code"
             maxLength={CHECK_IN_DIGITS}
-            input={digitsOnly}
+            input={typedDigits}
           />
         )}
       </form.AppField>

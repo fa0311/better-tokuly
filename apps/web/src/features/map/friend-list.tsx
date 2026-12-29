@@ -12,7 +12,7 @@ import { useFormatDistance } from "#/features/settings/preferences";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useFlyToUser } from "./camera";
-import { useFriendName, useFriends, useFriendsById, useGhostSettings, useNow } from "./data";
+import { useFriendName, useFriends, useFriendsById, useGhostSettings, useServerNow } from "./data";
 import { usePlaceText } from "./friend-sheet";
 import { BatteryBadge, usePinCaption } from "./pins";
 import { MapSheet } from "./sheet";
@@ -89,7 +89,7 @@ export function FriendListPanel({ memberIds }: { memberIds?: readonly string[] }
   const own = useLocations((state) => state.own);
   // Unread is quiet: only a distance hangs on it, and the status line says it.
   const { data: ghost } = useGhostSettings();
-  const now = useNow(15_000);
+  const now = useServerNow(15_000);
   const flyToUser = useFlyToUser();
   const { stack, back, close, push } = useMapUi();
   const [sort, setSort] = useState<"distance" | "recent">("distance");
