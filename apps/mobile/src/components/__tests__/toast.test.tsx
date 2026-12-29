@@ -187,9 +187,18 @@ describe("a fourth toast", () => {
       addToast(toast: { id: string; title: string }): void;
       hold(id: string): void;
       letGo(id: string): void;
-      getSnapshot(): { toasts: { id: string }[] };
+      dismissToast(id: string): void;
+      getSnapshot(): { toasts: { id: string }[]; pressed?: { id: string; ahead: string[] } };
     };
   }>("../../../node_modules/sonner-native/lib/module/toast-store.js");
+  const { getOrderedToastIds } = jest.requireActual<{
+    getOrderedToastIds(
+      toasts: { id: string }[],
+      position: "top-center" | "bottom-center",
+      stacked: boolean,
+      pressed?: { id: string; ahead: string[] },
+    ): string[];
+  }>("../../../node_modules/sonner-native/lib/module/position-utils.js");
   const up = () => toastStore.getSnapshot().toasts.map(({ id }) => id);
 
   it("takes the place of the oldest, which goes only once no finger is on it", () => {
@@ -211,6 +220,41 @@ describe("a fourth toast", () => {
     toastStore.letGo("d");
     jest.advanceTimersByTime(100);
     expect(up()).toEqual(["d", "e", "f"]);
+    jest.useRealTimers();
+  });
+
+  it("comes in front of a stack, but behind the one a finger is on", () => {
+    jest.useFakeTimers();
+    for (const id of up()) toastStore.dismissToast(id);
+    const fromTheFront = (stacked = true) => {
+      const { toasts, pressed } = toastStore.getSnapshot();
+      const ids = getOrderedToastIds([...toasts].reverse(), "top-center", stacked, pressed);
+      // At the bottom the front is the last one.
+      expect(getOrderedToastIds(toasts, "bottom-center", stacked, pressed)).toEqual(
+        [...ids].reverse(),
+      );
+      return ids;
+    };
+    for (const id of ["a", "b"]) toastStore.addToast({ id, title: id });
+    expect(fromTheFront()).toEqual(["b", "a"]);
+    toastStore.hold("b");
+    toastStore.addToast({ id: "c", title: "c" });
+    expect(fromTheFront()).toEqual(["b", "c", "a"]);
+    toastStore.addToast({ id: "d", title: "d" });
+    expect(fromTheFront()).toEqual(["b", "d", "c"]);
+    expect(fromTheFront(false)).toEqual(["d", "c", "b"]);
+    toastStore.letGo("b");
+    expect(fromTheFront()).toEqual(["b", "d", "c"]);
+    jest.advanceTimersByTime(100);
+    expect(fromTheFront()).toEqual(["d", "c", "b"]);
+    // One that sticks out behind the front keeps its place too.
+    toastStore.hold("c");
+    toastStore.addToast({ id: "e", title: "e" });
+    expect(fromTheFront()).toEqual(["d", "c", "e"]);
+    // Swiped away, it holds nothing any more.
+    toastStore.dismissToast("c");
+    toastStore.addToast({ id: "f", title: "f" });
+    expect(fromTheFront()).toEqual(["f", "e", "d"]);
     jest.useRealTimers();
   });
 });

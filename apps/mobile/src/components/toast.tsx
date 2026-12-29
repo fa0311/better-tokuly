@@ -187,7 +187,7 @@ const HANDLE = 48;
  * of them would lie on it they stand behind each other instead, and spread when they are pulled down. Each
  * keeps its place for as long as it shows (the patch of `sonner-native`, as of the web's `sonner`): one that
  * comes takes the first free room, and nothing moves under a finger. The one a finger is on is there until it
- * is up, also as one too many. A stack that was pulled down closes with the screen it was pulled down on. A tap
+ * is up, also as one too many; behind each other, a new one goes behind it until then. A stack that was pulled down closes with the screen it was pulled down on. A tap
  * is for what lies under them (`ToastArea`).
  */
 function Toasts({
