@@ -5,10 +5,12 @@
 //! that thing. Our own pages are never fetched for it: [`subject_of`] reads
 //! the kind and the ID off the path, and the owning domain's subject
 //! resolver answers with the viewer's access, exactly as it does for a
-//! comment or a bookmark. A thing the viewer may not see, a deleted one, one
-//! that never existed and one across a block all come back the same way
-//! (`available = false`), so a link is never a way to ask whether something
-//! exists.
+//! comment or a bookmark. A thing the viewer may not see, a deleted one and one
+//! that never existed all come back the same way (`available = false`), so a
+//! link is never a way to ask whether something exists. One whose owner is in a
+//! block with the viewer does too, unless its page stays open to them: then the
+//! resolver has decided (`SubjectResolver::decides_on_blocks`), and a card that
+//! was gone would tell of the block.
 //!
 //! Two rules about people sit on top of the resolvers. A banned account's
 //! name and picture are shown nowhere: its profile, and whatever carries
@@ -274,7 +276,11 @@ impl Engagement {
                 let card = cards.get(&(kind as i32)).and_then(|cards| cards.get(&id)).cloned();
                 let shown = card
                     .map(|(info, state)| (Subject { key: SubjectKey::new(kind, info.id), info }, state))
-                    .filter(|(subject, _)| viewer == subject.owner() || !hidden.contains(&subject.info.owner_id));
+                    .filter(|(subject, _)| {
+                        viewer == subject.owner()
+                            || !hidden.contains(&subject.info.owner_id)
+                            || self.core.subjects.decides_on_blocks(kind)
+                    });
                 (url, Some((kind, shown)))
             })
             .collect();

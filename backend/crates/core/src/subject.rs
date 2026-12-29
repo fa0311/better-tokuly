@@ -191,6 +191,15 @@ pub trait SubjectResolver: Send + Sync + 'static {
         Ok(None)
     }
 
+    /// Whether [`Self::resolve`] itself decides what a block with the owner does,
+    /// as the subject's page does. Many pages stay open across one: a plan for
+    /// the people in it, a community for its members. The card of a link then
+    /// asks nobody else; one that was gone where the page opens would tell of
+    /// the block. A kind that leaves this out has no card across a block.
+    fn decides_on_blocks(&self) -> bool {
+        false
+    }
+
     /// Whether [`Self::resolve_for_staff`] finds every subject of this type that
     /// there is. What it does not find is then not there to be taken down. A
     /// domain with content that it keeps from the site role leaves this out:
@@ -472,6 +481,12 @@ impl Subjects {
     /// ([`SubjectResolver::open_to_staff`]).
     pub fn open_to_staff(&self, subject_type: SubjectType) -> bool {
         self.resolver(subject_type).is_ok_and(|resolver| resolver.open_to_staff())
+    }
+
+    /// Whether the resolver of this type has the last word on blocks
+    /// ([`SubjectResolver::decides_on_blocks`]).
+    pub fn decides_on_blocks(&self, subject_type: SubjectType) -> bool {
+        self.resolver(subject_type).is_ok_and(|resolver| resolver.decides_on_blocks())
     }
 
     /// Resolves a subject for filing a report (see

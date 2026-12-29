@@ -124,6 +124,12 @@ impl SpaceSubjects {
 
 #[async_trait]
 impl SubjectResolver for SpaceSubjects {
+    /// A room closes to somebody in a block with its host; the voice room of a
+    /// group stays with everyone in the group.
+    fn decides_on_blocks(&self) -> bool {
+        true
+    }
+
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         // A malformed ID names nothing; that is "not found", not a client error.
         let Ok(id) = Uuid::parse_str(id) else { return Ok(None) };

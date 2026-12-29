@@ -60,6 +60,11 @@ struct PackSubjects {
 
 #[async_trait]
 impl SubjectResolver for PackSubjects {
+    /// The store is one for everybody.
+    fn decides_on_blocks(&self) -> bool {
+        true
+    }
+
     fn marks(&self) -> Option<Marks> {
         Some(packs::MARKS)
     }

@@ -117,6 +117,11 @@ impl Plans {
 
 #[async_trait]
 impl SubjectResolver for Plans {
+    /// A plan stays with the people in it, and a community's with its members.
+    fn decides_on_blocks(&self) -> bool {
+        true
+    }
+
     async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
         self.resolve_as(&Asker::viewer(viewer), id).await
     }
