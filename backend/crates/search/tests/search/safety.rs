@@ -381,16 +381,18 @@ async fn a_playlist_never_shows_the_picture_stored_with_it() {
 /// A number that is another for each reader is never the document's: it is what
 /// the domain says, and none where that says nothing.
 #[tokio::test]
-async fn a_number_of_the_readers_is_never_the_one_stored_with_the_hit() {
+async fn a_live_number_is_never_the_one_stored_with_the_hit() {
     let ctx = start().await;
     let author = ctx.app.user("author").await;
     for (kind, name) in [
+        ("channel", "subscriber_count"),
+        ("community", "member_count"),
         ("thread", "reply_count"),
         ("answer", "comment_count"),
         ("stamp_pack", "stamp_count"),
         ("playlist", "item_count"),
     ] {
-        let word = unique("readersnumber");
+        let word = unique("livenumber");
         let mut old = doc(kind, Some(author.id), &word);
         old.extra = serde_json::json!({ "kept": "yes", name: 9 });
         ctx.index(&[old.clone()]).await;

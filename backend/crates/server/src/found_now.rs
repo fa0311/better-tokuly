@@ -279,6 +279,41 @@ async fn a_moderator_of_the_site_finds_what_anybody_finds() {
     assert_eq!(world.found(Some(&world.author)).await, world.kinds(|_| true), "their owner");
 }
 
+/// A hit has the members and subscribers of now, also when it was indexed
+/// before they came, and they are those of its own page.
+#[tokio::test]
+async fn a_hit_counts_who_joined_after_it_was_indexed() {
+    let world = World::start().await;
+    let id = |wanted: &str| world.posted.iter().find(|(kind, _)| *kind == wanted).unwrap().1.clone();
+    let (community, channel) = (id("COMMUNITY"), id("CHANNEL"));
+    let counts = async |viewer: Option<&TestUser>| -> (Value, Value) {
+        let search = json!({ "query": world.word, "skipHistory": true, "page": { "limit": 50 } });
+        let found: Value = world.app.call("tokuly.search.v1.SearchService/Search", viewer, &search).await.unwrap();
+        let number = |id: &str, number: &str| -> Value {
+            let hit = found["hits"].as_array().unwrap().iter().find(|hit| hit["id"] == id).expect("found");
+            serde_json::from_str::<Value>(hit["extraJson"].as_str().unwrap()).unwrap()[number].clone()
+        };
+        (number(&community, "member_count"), number(&channel, "subscriber_count"))
+    };
+    assert_eq!(counts(None).await, (json!(1), json!(0)), "as they were indexed");
+
+    let mut page = Value::Null;
+    for who in [&world.follower, &world.stranger] {
+        world.call(who, "community.v1.CommunityService/JoinCommunity", json!({ "communityId": community })).await;
+        page = world.call(who, "video.v1.ChannelService/Subscribe", json!({ "channelId": channel })).await;
+    }
+    for viewer in [Some(&world.author), Some(&world.stranger), None] {
+        assert_eq!(counts(viewer).await, (json!(3), json!(2)), "nothing was indexed since");
+    }
+    assert_eq!(page["channel"]["summary"]["subscriberCount"], "2", "the channel itself: {page}");
+
+    world
+        .call(&world.follower, "community.v1.CommunityService/LeaveCommunity", json!({ "communityId": community }))
+        .await;
+    world.call(&world.follower, "video.v1.ChannelService/Unsubscribe", json!({ "channelId": channel })).await;
+    assert_eq!(counts(None).await, (json!(2), json!(1)), "who left is not counted");
+}
+
 /// The number beside a hit is as long as the list its viewer opens behind it.
 #[tokio::test]
 async fn a_hit_counts_what_its_viewer_reads_behind_it() {

@@ -293,12 +293,16 @@ impl SubjectResolver for Resolver {
         }
     }
 
-    /// How many replies a thread has for the viewer, as the thread itself says.
+    /// How many members a community has, and how many replies a thread has for
+    /// the viewer, as they themselves say.
     async fn numbers_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, Numbers>> {
-        if self.kind != SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD {
-            return Ok(HashMap::new());
+        match self.kind {
+            SubjectType::SUBJECT_TYPE_COMMUNITY => self.community.member_counts(ids).await,
+            SubjectType::SUBJECT_TYPE_COMMUNITY_THREAD => {
+                self.community.reply_counts(&Caller::viewer(viewer), ids).await
+            }
+            _ => Ok(HashMap::new()),
         }
-        self.community.reply_counts(&Caller::viewer(viewer), ids).await
     }
 
     /// There or removed.
