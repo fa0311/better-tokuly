@@ -1,6 +1,8 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { CutoutCall, CutoutCalls, CutoutMessage } from "@tokuly/cutout/protocol";
+import type { ComponentType, PropsWithChildren } from "react";
+import { SheetTexts, type TypedTexts } from "#/components/sheet-text";
 import { currentAccount, isActive } from "#/features/session/account";
 import { said } from "#/testing/overlays";
 import { CutoutEditor } from "../cutout-editor";
@@ -69,7 +71,7 @@ jest.mock("#/features/session/account", () => ({ currentAccount: jest.fn(), isAc
 
 const cutOutSubject = jest.fn();
 const onDone = jest.fn();
-async function open() {
+async function open(wrapper?: ComponentType<PropsWithChildren>) {
   await render(
     <CutoutEditor
       picture={{
@@ -84,6 +86,7 @@ async function open() {
       onDone={onDone}
       doneLabel="next"
     />,
+    { wrapper },
   );
   // The stage takes the room the screen gives it.
   await fireEvent(screen.getByTestId("cutout-stage-room"), "layout", {
@@ -102,6 +105,19 @@ beforeEach(() => {
     api: { service: () => ({ cutOutSubject }) },
   } as never);
   jest.mocked(isActive).mockReturnValue(true);
+});
+
+it("tells the screen it is on that something was cut, while there is a step to undo", async () => {
+  const unsent: TypedTexts = new Map();
+  await open(({ children }) => (
+    <SheetTexts.Provider value={unsent}>{children}</SheetTexts.Provider>
+  ));
+  expect(unsent.size).toBe(0);
+  const state = { width: 512, height: 512, canRedo: false };
+  await act(async () => mockTell({ type: "state", state: { ...state, canUndo: true } }));
+  expect(unsent.size).toBe(1);
+  await act(async () => mockTell({ type: "state", state: { ...state, canUndo: false } }));
+  expect(unsent.size).toBe(0);
 });
 
 it("cuts out what the server's model finds", async () => {

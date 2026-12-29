@@ -28,6 +28,7 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { IconButton } from "#/components/icon-button";
+import { UnsentChoices } from "#/components/sheet-text";
 import { Slider } from "#/components/slider";
 import { toast } from "#/components/toast";
 import { currentAccount } from "#/features/session/account";
@@ -157,6 +158,7 @@ export function CutoutEditor({
   );
   return (
     <View className="flex-1 gap-3 px-4 pb-3" testID="cutout-editor">
+      <UnsentChoices changed={stage.state?.canUndo ?? false} />
       <View className="flex-row items-center justify-between py-2">
         <Button variant="ghost" testID="cutout-back" disabled={exporting} onPress={onBack}>
           {backLabel}

@@ -1,8 +1,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, common, create, video } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { answerConfirm, pendingConfirms } from "#/components/confirm";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import type { LinkTarget } from "#/seams/links";
@@ -279,6 +280,25 @@ describe("the video editor", () => {
       expect(calls).toContainEqual(["updateVideo", { videoId: "v1", thumbnailAssetId: "" }]),
     );
     await waitFor(() => expect(screen.getByTestId("thumbnail-auto")).toBeDisabled());
+  });
+
+  it("asks before a subtitle's choices are lost, and not over an untouched form", async () => {
+    mockParams = { videoId: "s1", tab: "subtitles" };
+    serve({ getVideo: () => ({ video: aVideo() }), listSubtitles: () => ({ subtitles: [] }) });
+    await show();
+
+    await fireEvent.press(await screen.findByTestId("subtitle-add"));
+    await fireEvent.press(await screen.findByTestId("subtitle-form-close"));
+    expect(screen.queryByTestId("subtitle-form")).toBeNull();
+    expect(pendingConfirms()).toHaveLength(0);
+
+    // Chosen, not typed: it is as much work.
+    await fireEvent.press(screen.getByTestId("subtitle-add"));
+    await fireEvent(await screen.findByTestId("subtitle-default"), "valueChange", false);
+    await fireEvent.press(screen.getByTestId("subtitle-form-close"));
+    expect(pendingConfirms()).toHaveLength(1);
+    await act(async () => answerConfirm(true));
+    expect(screen.queryByTestId("subtitle-form")).toBeNull();
   });
 
   it("lists the subtitle tracks, adds one, makes it the default and deletes it", async () => {

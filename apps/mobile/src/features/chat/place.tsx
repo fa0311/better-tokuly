@@ -7,17 +7,18 @@ import { distanceMeters } from "@tokuly/core/format";
 import { wherePath } from "@tokuly/core/map";
 import { DEFAULT_CENTER, type FoundPlace, type LatLng } from "@tokuly/core/places";
 import { type Href, router } from "expo-router";
-import { LocateFixed, MapPin, MapPinned, Send, X } from "lucide-react-native";
+import { LocateFixed, MapPin, MapPinned, Send } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useAppForm } from "#/components/form";
-import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
+import { FullScreenModal, ModalClose, useScreenInsets } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { askPermission } from "#/components/permission";
+import { UnsentChoices } from "#/components/sheet-text";
 import { ACTION_ICONS } from "#/features/engagement/action-icons";
 import { devicePosition } from "#/features/places/data";
 import { PickPlaceSheet } from "#/features/places/place-finder";
@@ -76,9 +77,7 @@ function PinMap({
   );
 }
 
-function TopBar({ title, lead, onClose }: { title: string; lead?: string; onClose(): void }) {
-  const { t } = useTranslation("chat");
-  const { colors } = useTheme();
+function TopBar({ title, lead }: { title: string; lead?: string }) {
   const insets = useSafeAreaInsets();
   return (
     // Drawn by hand: the bar of a page that lies over the chat.
@@ -90,15 +89,7 @@ function TopBar({ title, lead, onClose }: { title: string; lead?: string; onClos
         <Heading oneLine>{title}</Heading>
         {lead ? <Text className="text-xs text-ink-soft">{lead}</Text> : null}
       </View>
-      <Pressable
-        testID="chat-place-close"
-        accessibilityRole="button"
-        accessibilityLabel={t("actions.close")}
-        onPress={onClose}
-        className="size-11 items-center justify-center rounded-full bg-surface-2"
-      >
-        <X size={20} color={colors.ink} />
-      </Pressable>
+      <ModalClose testID="chat-place-close" />
     </View>
   );
 }
@@ -186,10 +177,11 @@ function PlaceShareBody({
 
   return (
     <View testID="chat-place-share" className="flex-1 bg-page">
+      {/* A place that was looked for is as much work as a name typed; a map only moved is not. */}
+      <UnsentChoices changed={found !== undefined} />
       <TopBar
         title={t("location.shareTitle")}
         lead={located ? t("location.shareLead") : t("location.denied")}
-        onClose={onClose}
       />
       <View className="flex-1">
         <PinMap
@@ -277,11 +269,7 @@ export function PlaceView({
     <FullScreenModal visible={Boolean(place && position)} onClose={onClose}>
       {place && position && (
         <View testID="chat-place-view" className="flex-1 bg-page">
-          <TopBar
-            title={place.name || t("location.shared")}
-            lead={place.address || undefined}
-            onClose={onClose}
-          />
+          <TopBar title={place.name || t("location.shared")} lead={place.address || undefined} />
           <PinMap start={position} />
           <View
             className="gap-2 border-t border-line bg-surface px-4 pt-3"

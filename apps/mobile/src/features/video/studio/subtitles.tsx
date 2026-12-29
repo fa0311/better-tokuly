@@ -15,20 +15,21 @@ import {
   subtitleFileRule,
   subtitleLabelRule,
 } from "@tokuly/core/video/rules";
-import { FileUp, Pencil, Plus, Star, Trash2, X } from "lucide-react-native";
+import { FileUp, Pencil, Plus, Star, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
-import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
+import { FullScreenModal, ModalClose, useScreenInsets } from "#/components/full-screen-modal";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
+import { UnsentChoices } from "#/components/sheet-text";
 import { toast } from "#/components/toast";
 import { pickFile } from "#/features/media/files";
 import { asAccount } from "#/features/session/as-account";
@@ -244,6 +245,8 @@ function SubtitleForm({
     },
   });
   const { language, content } = useStore(form.store, (state) => state.values);
+  const changed = useStore(form.store, (state) => !state.isDefaultValue);
+  const sending = useStore(form.store, (state) => state.isSubmitting);
 
   const choose = async () => {
     try {
@@ -269,7 +272,8 @@ function SubtitleForm({
     options.unshift({ value: language, label: language, hint: language });
 
   return (
-    <FullScreenModal visible onClose={onCancel}>
+    <FullScreenModal visible dismissible={!sending} onClose={onCancel}>
+      <UnsentChoices changed={changed} />
       <KeyboardAvoidingView className="flex-1 bg-bg" style={{ paddingTop: insets.top }}>
         {/* Drawn by hand: the header of a form that fills the screen. */}
         <View className="flex-row items-center gap-2 px-4 py-2">
@@ -278,16 +282,7 @@ function SubtitleForm({
               {track ? t("studio.subtitles.editTitle") : t("studio.subtitles.addTitle")}
             </Heading>
           </View>
-          <Pressable
-            testID="subtitle-form-close"
-            accessibilityRole="button"
-            accessibilityLabel={t("actions.cancel")}
-            hitSlop={8}
-            onPress={onCancel}
-            className="size-10 items-center justify-center rounded-full active:bg-surface-2"
-          >
-            <X size={22} color={colors.ink} />
-          </Pressable>
+          <ModalClose testID="subtitle-form-close" />
         </View>
         <FormScrollView testID="subtitle-form" contentContainerClassName="gap-4 px-4 pt-2 pb-6">
           <Section>

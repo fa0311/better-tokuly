@@ -1,5 +1,7 @@
+import { X } from "lucide-react-native";
 import { createContext, type ReactNode, useContext, useRef, useState } from "react";
-import { Modal } from "react-native";
+import { useTranslation } from "react-i18next";
+import { Modal, Pressable } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
   type EdgeInsets,
@@ -8,6 +10,7 @@ import {
 } from "react-native-safe-area-context";
 import { useClosedByLink } from "#/lib/followed-link";
 import { Room } from "#/lib/layout";
+import { useTheme } from "#/lib/theme";
 import { discardsUnsent } from "./confirm";
 import { ModalSheetHost } from "./sheet";
 import { SheetTexts, type TypedTexts } from "./sheet-text";
@@ -26,20 +29,46 @@ export function useScreenInsets(): EdgeInsets {
   return useContext(ScreenInsets) ?? here;
 }
 
+/** Closes the modal as its back button does. */
+const Leave = createContext(() => {});
+
+/** The X of a `FullScreenModal`'s bar: closes it as the back button does. */
+export function ModalClose({ testID, label }: { testID: string; label?: string }) {
+  const { t } = useTranslation("common");
+  const { colors } = useTheme();
+  const leave = useContext(Leave);
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={label ?? t("actions.close")}
+      onPress={leave}
+      className="size-11 items-center justify-center rounded-full bg-surface-2 active:bg-surface-3"
+    >
+      <X size={20} color={colors.ink} />
+    </Pressable>
+  );
+}
+
 /**
  * A screen over everything else, drawn in a window of its own (the camera, the trimmer, a photo
- * viewer): the back button calls `onClose`. Its sheets and `confirm()` questions are drawn inside
+ * viewer): the back button and its `ModalClose` call `onClose`. Its sheets and `confirm()` questions are drawn inside
  * it, not under it at `SheetHost`, where they would not be seen. Nothing of it exists while it is
  * closed.
  *
- * A followed link that leads to the page under it closes it, as a `Sheet`: over words typed in it and not
- * sent it asks first. One that opens another screen needs nothing: Android takes the window away with the
+ * Closed by the person over words typed in it, or work of theirs (`UnsentChoices`), that were not sent, it
+ * asks before they are lost, as a `Sheet`; what the screen closes itself (a cancel button beside the one
+ * that saves, a save that went through) closes without a question.
+ *
+ * A followed link that leads to the page under it closes it as the person would. One that opens another
+ * screen needs nothing: Android takes the window away with the
  * screen it belongs to and shows it again, as it was, with that screen.
  */
 export function FullScreenModal({
   visible,
   onClose,
   animation = "slide",
+  dismissible = true,
   stays = false,
   children,
 }: {
@@ -47,6 +76,8 @@ export function FullScreenModal({
   onClose(): void;
   /** `fade` for a viewer that opens from what it shows, `slide` for a tool. */
   animation?: "slide" | "fade";
+  /** False while the person may not close it (an answer is on its way), as of a `Sheet`. */
+  dismissible?: boolean;
   /** No link closes it. */
   stays?: boolean;
   children: ReactNode;
@@ -54,12 +85,12 @@ export function FullScreenModal({
   const here = useContext(SafeAreaInsetsContext);
   const insets = useContext(ScreenInsets) ?? here;
   const [typed] = useState<TypedTexts>(() => new Map());
-  const now = useRef({ visible, onClose });
-  now.current = { visible, onClose };
+  const now = useRef({ visible, dismissible, onClose });
+  now.current = { visible, dismissible, onClose };
   const asking = useRef(false);
   const leave = async () => {
-    if (typed.size === 0) return onClose();
-    if (asking.current) return;
+    if (asking.current || !now.current.dismissible) return;
+    if (typed.size === 0) return now.current.onClose();
     asking.current = true;
     const discard = await discardsUnsent();
     asking.current = false;
@@ -67,9 +98,9 @@ export function FullScreenModal({
     for (const putBack of [...typed.values()]) putBack();
     now.current.onClose();
   };
-  useClosedByLink(visible && !stays, () => void leave());
+  useClosedByLink(visible && dismissible && !stays, () => void leave());
   return (
-    <Modal visible={visible} animationType={animation} onRequestClose={onClose}>
+    <Modal visible={visible} animationType={animation} onRequestClose={() => void leave()}>
       {visible && (
         // A modal is a window of its own: its gestures need their own root.
         <GestureHandlerRootView style={{ flex: 1 }}>
@@ -78,7 +109,9 @@ export function FullScreenModal({
             <Room width={null}>
               <OnNoScreen>
                 <ModalSheetHost>
-                  <SheetTexts.Provider value={typed}>{children}</SheetTexts.Provider>
+                  <SheetTexts.Provider value={typed}>
+                    <Leave.Provider value={() => void leave()}>{children}</Leave.Provider>
+                  </SheetTexts.Provider>
                 </ModalSheetHost>
               </OnNoScreen>
             </Room>
