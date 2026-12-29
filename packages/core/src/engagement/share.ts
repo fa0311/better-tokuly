@@ -45,6 +45,17 @@ export const SHARE_TARGET: Record<ShareSurface, engagement.ShareTarget> = {
   system: engagement.ShareTarget.EXTERNAL,
 };
 
+/** `engagement:` keys of the menu's words. */
+export const SHARE_LABELS = {
+  chat: "share.chat",
+  note: "share.note",
+  story: "share.story",
+  thread: "share.thread",
+  copy: "share.copy",
+  embed: "share.embed",
+  system: "share.other",
+} as const satisfies Record<ShareSurface, string>;
+
 const EVERYWHERE: readonly ShareSurface[] = ["chat", "note", "story", "thread", "copy", "system"];
 /** Things with a player of their own for other sites. */
 const PLAYED_ELSEWHERE: readonly ShareSurface[] = [...EVERYWHERE, "embed"];

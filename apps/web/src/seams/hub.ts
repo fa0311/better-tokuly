@@ -5,7 +5,8 @@ import {
   hubSections as hubSectionsOf,
   type IconName,
 } from "@tokuly/core/navigation";
-import { NAV_ICONS, TINT_CLASS } from "#/components/nav-icon";
+import { TINT_CLASS } from "@tokuly/core/tokens/tints";
+import { NAV_ICONS } from "#/components/nav-icon";
 import { namespacesOf } from "#/lib/i18n";
 
 /**

@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { feed } from "@tokuly/api";
-import { kindEmoji } from "@tokuly/core/feed";
+import { highlightEmoji, kindEmoji } from "@tokuly/core/feed";
 import { type RecapPeriod, recapStart } from "@tokuly/core/lookback";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { lightFormat } from "date-fns";
@@ -95,15 +95,6 @@ interface Slide {
   render(active: boolean): ReactNode;
 }
 
-const HIGHLIGHT_EMOJI: Partial<Record<feed.RecapHighlightType, string>> = {
-  [feed.RecapHighlightType.TOTAL_ACTIVITY]: "📚",
-  [feed.RecapHighlightType.TOP_KIND]: "🏆",
-  [feed.RecapHighlightType.MOST_BUMPED_FRIEND]: "👊",
-  [feed.RecapHighlightType.NEW_FRIENDS]: "🤝",
-  [feed.RecapHighlightType.PLACES]: "📍",
-  [feed.RecapHighlightType.REGIONS]: "🗺️",
-  [feed.RecapHighlightType.BUSIEST_DAY]: "🔥",
-};
 const TINTS = [
   "bg-lime",
   "bg-sun",
@@ -148,7 +139,7 @@ function buildSlides(recap: feed.Recap, t: TFunction<"notes">): Slide[] {
       render: (active) => (
         <>
           <span className="text-6xl" aria-hidden>
-            {HIGHLIGHT_EMOJI[highlight.type] ?? "✨"}
+            {highlightEmoji(highlight.type)}
           </span>
           {highlight.value > 0 && <BigNumber value={highlight.value} active={active} />}
           <p className="text-2xl font-black leading-snug">{highlight.text}</p>

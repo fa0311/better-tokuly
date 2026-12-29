@@ -2,7 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
 import { graphemes } from "@tokuly/core/format";
-import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
+import { CIRCLE_COLORS, circleBg, circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import {
   CIRCLE_FIELD_OF_REASON,
@@ -21,7 +21,6 @@ import { EmojiPicker } from "#/features/emoji/picker";
 import { asAccount } from "#/features/session/as-account";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { CIRCLE_COLORS, circleBg } from "./circles";
 
 /**
  * Making a circle, or changing one, as the web's `CircleEditor`: a name, one emoji and a colour.
@@ -157,7 +156,7 @@ function EditorForm({
                   accessibilityLabel={t(`colors.${entry.key}`)}
                   accessibilityState={{ selected: chosen }}
                   onPress={() => form.setFieldValue("color", entry.color)}
-                  className={`size-11 items-center justify-center rounded-full ${entry.bg}`}
+                  className={`size-11 items-center justify-center rounded-full ${circleBg(entry.color)}`}
                   style={[sticker(colors, "sm"), chosen && { borderWidth: 3 }]}
                 >
                   {chosen && <Check size={20} color={INK_ON_BRIGHT} />}

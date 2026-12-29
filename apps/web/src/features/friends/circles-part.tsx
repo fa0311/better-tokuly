@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { social } from "@tokuly/api";
+import { circleBg } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { ArrowDown, ArrowUp, ChevronRight, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -14,7 +15,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { CircleEditor } from "./circle-editor";
-import { circleBg, circleClient, circleKeys, isCloseFriends } from "./follow-data";
+import { circleClient, circleKeys, isCloseFriends } from "./follow-data";
 import { RowsSkeleton, SectionTitle } from "./parts";
 
 /** A part of the page of groups. The button that makes a new group is in the page's header. */

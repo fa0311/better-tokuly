@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
-import { circleKeys, isCloseFriends } from "@tokuly/core/friends";
+import { circleBg, circleKeys, isCloseFriends } from "@tokuly/core/friends";
 import { Star } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -15,21 +15,6 @@ export function useCircles() {
     queryKey: circleKeys.list,
     queryFn: async () => (await circleClient().listCircles({})).circles,
   });
-}
-
-/** A circle's colour and the palette's background for it, as the web's `CIRCLE_COLORS`. */
-export const CIRCLE_COLORS: { color: social.CircleColor; key: string; bg: string }[] = [
-  { color: social.CircleColor.BRAND, key: "brand", bg: "bg-brand" },
-  { color: social.CircleColor.LIME, key: "lime", bg: "bg-lime" },
-  { color: social.CircleColor.SUN, key: "sun", bg: "bg-sun" },
-  { color: social.CircleColor.SKY, key: "sky", bg: "bg-sky" },
-  { color: social.CircleColor.PINK, key: "pink", bg: "bg-pink" },
-  { color: social.CircleColor.MINT, key: "mint", bg: "bg-mint" },
-  { color: social.CircleColor.CORAL, key: "coral", bg: "bg-coral" },
-];
-
-export function circleBg(color: social.CircleColor): string {
-  return CIRCLE_COLORS.find((entry) => entry.color === color)?.bg ?? "bg-brand";
 }
 
 /** What a circle is called: close friends has the app's own words for it. */

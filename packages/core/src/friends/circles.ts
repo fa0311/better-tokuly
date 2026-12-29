@@ -1,6 +1,23 @@
 import { social } from "@tokuly/api";
 import type { ClientSource } from "../query";
+import { TINT_CLASS, type Tint } from "../tokens/tints";
 import { circleKeys } from "./keys";
+
+/** The colours a circle can have, in the order the editor offers them; `key` names one in the strings. */
+export const CIRCLE_COLORS = [
+  { color: social.CircleColor.BRAND, key: "brand" },
+  { color: social.CircleColor.LIME, key: "lime" },
+  { color: social.CircleColor.SUN, key: "sun" },
+  { color: social.CircleColor.SKY, key: "sky" },
+  { color: social.CircleColor.PINK, key: "pink" },
+  { color: social.CircleColor.MINT, key: "mint" },
+  { color: social.CircleColor.CORAL, key: "coral" },
+] as const satisfies { color: social.CircleColor; key: Tint | "brand" }[];
+
+/** The background class of a circle's colour. */
+export function circleBg(color: social.CircleColor): string {
+  return TINT_CLASS[CIRCLE_COLORS.find((entry) => entry.color === color)?.key ?? "brand"];
+}
 
 /** The viewer's custom circles, an audience to post to (close friends has a choice of its own). */
 export const customCirclesQuery = (client: ClientSource<typeof social.CircleService>) => ({

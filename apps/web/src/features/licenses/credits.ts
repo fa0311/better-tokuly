@@ -185,6 +185,7 @@ export const CREDIT_GROUPS: { id: "data" | "fonts" | "icons" | "libraries"; cred
           "https://github.com/syntax-tree/mdast-util-to-string",
           "MIT",
         ),
+        library("Lucide icon data", "lucide", "https://lucide.dev/", "ISC"),
         library("Linkify", "linkifyjs", "https://linkify.js.org/", "MIT"),
         library("Safe IDN", "@oomfware/safe-idn", "https://codeberg.org/oomfware/safe-idn", "0BSD"),
         library("LiveKit", "livekit-client", "https://livekit.io/", "Apache-2.0"),

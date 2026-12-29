@@ -23,6 +23,21 @@ export function audienceName(value: common.Visibility): AudienceName {
   return name && AUDIENCES.includes(name) ? name : "PRIVATE";
 }
 
+/** What the profile book's choices offer, in order; `profileBook:` has a word for each. */
+export const BLOOD_TYPES = ["UNSPECIFIED", "A", "B", "O", "AB"] as const;
+export const PROFILE_STYLES = ["UNSPECIFIED", "POP", "PASTEL", "NEON", "MONO", "NIGHT"] as const;
+export const TAG_CATEGORIES = [
+  "MUSIC",
+  "GAMES",
+  "FOOD",
+  "ANIME_MANGA",
+  "SPORTS",
+  "MOVIES_TV",
+  "BOOKS",
+  "FASHION",
+  "OTHER",
+] as const;
+
 /** A part of the プロフ帳 with an audience of its own. */
 export type ExtrasField = keyof Omit<identity.ProfileFieldVisibility, "$typeName" | "$unknown">;
 export type ExtrasAudiences = Record<ExtrasField, common.Visibility>;
