@@ -1,3 +1,4 @@
+import { forgetDraftsInMemory } from "#/lib/drafts";
 import type { SignOutCleanup } from "#/seams/sign-out";
 import { setBadge } from "#/stores/badges";
 import { forgetAssist } from "./assist-agreement";
@@ -14,6 +15,7 @@ import { forgetSecretTalks } from "./secret/talk";
 export default {
   forget() {
     clearOutbox();
+    forgetDraftsInMemory();
     onceViews.clear();
     forgetAssist();
     useLive.getState().reset();

@@ -197,11 +197,11 @@ export function Thread({
         replyTo={replyTo}
         playing={playing}
         defaultChannelId={defaultChannelId}
-        onCancelReply={() => setReplyTo(undefined)}
+        subject={subject}
+        onReplied={() => setReplyTo(undefined)}
         onSend={async (draft) => {
           const written = await actions.write(draft);
           if (!written) return false;
-          setReplyTo(undefined);
           // Held for the owner's review: it shows once approved.
           if (written.comment?.status === engagement.CommentStatus.HELD)
             say(COMMENTS_ANSWERS, "composer.held");

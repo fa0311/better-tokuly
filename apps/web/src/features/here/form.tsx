@@ -3,6 +3,7 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { type common, errorReason, geo, maxItems, media } from "@tokuly/api";
 import { AFTER, noteThings } from "@tokuly/core/actions";
 import { DROP_FOR } from "@tokuly/core/audience";
+import { draftKey } from "@tokuly/core/drafts";
 import {
   DROP_PEOPLE_MAX,
   DROP_PICTURES_MAX,
@@ -80,7 +81,7 @@ const MAX_WITH = maxItems(geo.CheckInRequestSchema, "withUserIds") ?? Number.POS
 /** As many pictures as a note takes, the kind that takes most. */
 const PICTURES_MAX = 10;
 /** The words of this form that were not sent, among the kept ones of the composer. */
-const UNSENT = "here";
+const UNSENT = draftKey.here;
 
 /** What was made in this opening, for what is said at the end. */
 interface Made {

@@ -1,46 +1,24 @@
 import { common } from "@tokuly/api";
 import type { Audience } from "@tokuly/core/notes";
-import { readStorage, recordOf } from "@tokuly/core/stored";
 import * as v from "valibot";
-import type { ComposeContext } from "./compose-store";
-
-/** What is kept of a note that was started and not posted. Uploads are not kept: they would be gone by the time the draft is opened again. */
-export interface Draft {
-  text: string;
-  /** Drafts kept before audiences had circles and named people. */
-  visibility?: common.Visibility;
-  audience?: Audience;
-  contentWarning?: boolean;
-  contentWarningText?: string;
-  adultsOnly?: boolean;
-  /** What the words become, of the form for "I'm here". */
-  kinds?: string[];
-  /** When the draft was last changed (epoch ms): the oldest ones make room for new ones. */
-  savedAt: number;
-}
-
-/** Drafts kept per account: the new-note draft plus one per note being answered or quoted and per topic. */
-const MAX_DRAFTS = 20;
-const DRAFTS_PREFIX = "tokuly.notes.drafts.";
-const storageKey = (userId: string) => `${DRAFTS_PREFIX}${userId}`;
+import { loadDraft as load, loadDraftSet, saveDraft as save } from "#/lib/drafts";
 
 /**
- * Which draft a composer context writes to, as in the app: one for new notes, one per note
- * answered or quoted, one per topic posted into.
+ * What is kept of a note that was started and not posted: its words, with the account's other drafts
+ * (`#/lib/drafts`), and what was set for it. Uploads are not kept: they would be gone by the time the
+ * draft is opened again.
  */
-export function draftKey(context: ComposeContext): string {
-  if (context.replyTo) return `reply:${context.replyTo.id}`;
-  if (context.quote) return `quote:${context.quote.id}`;
-  if (context.channelId) return `channel:${context.channelId}`;
-  return "new";
+export interface Draft extends v.InferOutput<typeof SetSchema> {
+  text: string;
+  audience?: Audience;
 }
 
 const VisibilitySchema = v.custom<common.Visibility>(
   (value) => typeof value === "number" && value in common.Visibility,
 );
 
-const DraftSchema: v.GenericSchema<unknown, Draft> = v.object({
-  text: v.string(),
+const SetSchema = v.object({
+  /** Drafts kept before audiences had circles and named people. */
   visibility: v.fallback(v.optional(VisibilitySchema), undefined),
   audience: v.fallback(
     v.optional(
@@ -56,38 +34,19 @@ const DraftSchema: v.GenericSchema<unknown, Draft> = v.object({
   contentWarning: v.fallback(v.optional(v.boolean()), undefined),
   contentWarningText: v.fallback(v.optional(v.string()), undefined),
   adultsOnly: v.fallback(v.optional(v.boolean()), undefined),
+  /** What the words become, of the form for "I'm here". */
   kinds: v.fallback(v.optional(v.array(v.string())), undefined),
-  savedAt: v.fallback(v.number(), 0),
 });
 
-function readAll(userId: string): Record<string, Draft> {
-  return readStorage(() => window.localStorage, storageKey(userId), recordOf(DraftSchema)) ?? {};
-}
-
-function writeAll(userId: string, drafts: Record<string, Draft>): void {
-  try {
-    if (Object.keys(drafts).length === 0) window.localStorage.removeItem(storageKey(userId));
-    else window.localStorage.setItem(storageKey(userId), JSON.stringify(drafts));
-  } catch {
-    // Private mode or a full store: drafts are a convenience, not a promise.
-  }
-}
-
 export function loadDraft(userId: string, key: string): Draft | undefined {
-  return readAll(userId)[key];
+  const text = load(userId, key);
+  if (!text) return undefined;
+  const set = v.safeParse(SetSchema, loadDraftSet(userId, key));
+  return { ...(set.success ? set.output : {}), text };
 }
 
 /** Keeps a draft, or forgets it when there is nothing worth keeping. */
-export function saveDraft(userId: string, key: string, draft: Omit<Draft, "savedAt">): void {
-  const drafts = readAll(userId);
-  if (draft.text.trim()) drafts[key] = { ...draft, savedAt: Date.now() };
-  else delete drafts[key];
-  const newestFirst = Object.entries(drafts).sort(([, a], [, b]) => b.savedAt - a.savedAt);
-  writeAll(userId, Object.fromEntries(newestFirst.slice(0, MAX_DRAFTS)));
-}
+export const saveDraft = (userId: string, key: string, { text, ...set }: Draft): void =>
+  save(userId, key, text, set);
 
-export function discardDraft(userId: string, key: string): void {
-  const drafts = readAll(userId);
-  delete drafts[key];
-  writeAll(userId, drafts);
-}
+export const discardDraft = (userId: string, key: string): void => save(userId, key, "");

@@ -1,0 +1,193 @@
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { createCommunity, createThread, firstChannelId, join, unique } from "./communities";
+import { createChannel, createStream } from "./streams";
+import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
+import { makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
+
+// Words typed where something is answered are kept until they are sent, one draft per thing answered, and
+// nothing asks about them (`src/lib/drafts.ts`). Talks and notes have theirs in `chat.spec.ts` and `unsent-words.spec.ts`.
+
+interface Place {
+  /** What there is to answer: the address of its page. */
+  at(request: APIRequestContext, me: Account, other: Account): Promise<string>;
+  /** Where the words go, once its page is open. */
+  field(page: Page): Locator;
+  /** What opens the field, where it is not there from the start. */
+  open?(page: Page): Promise<void>;
+  /** Sends the words; without one the case ends with them kept. */
+  send?(page: Page): Promise<void>;
+}
+
+const comments = (page: Page) => page.getByTestId("comment-thread");
+const PLAYLISTS = "tokuly.video.v1.PlaylistService";
+const COMMENTS = "tokuly.engagement.v1.CommentService";
+
+async function commented(request: APIRequestContext, owner: Account): Promise<string> {
+  const { playlist } = await rpc<{ playlist: { id: string; shortId: string } }>(
+    request,
+    `${PLAYLISTS}/CreatePlaylist`,
+    { title: unique(), visibility: "VISIBILITY_PUBLIC" },
+    owner,
+  );
+  await rpc(
+    request,
+    `${COMMENTS}/CreateComment`,
+    { subject: { type: "SUBJECT_TYPE_PLAYLIST", id: playlist.id }, text: "さいしょのコメント" },
+    owner,
+  );
+  return `/playlist/${playlist.shortId}`;
+}
+
+const openBox = (request: APIRequestContext, owner: Account) =>
+  rpc(
+    request,
+    "tokuly.ask.v1.QuestionBoxService/UpdateSettings",
+    { boxOpen: true, audience: "ASKER_AUDIENCE_SIGNED_IN" },
+    owner,
+  );
+
+const PLACES: Record<string, Place> = {
+  "a comment": {
+    at: (request, _, other) => commented(request, other),
+    field: (page) => comments(page).getByLabel("コメントを書く…"),
+    send: (page) => comments(page).getByRole("button", { name: "コメント", exact: true }).click(),
+  },
+  "an answer to a comment": {
+    at: (request, _, other) => commented(request, other),
+    field: (page) => comments(page).getByLabel("返信を書く…"),
+    open: async (page) => {
+      const comment = comments(page).getByTestId("comment").first();
+      await comment.hover();
+      await comment.getByRole("button", { name: "返信する" }).click();
+    },
+    send: (page) =>
+      comments(page)
+        .getByTestId("comment-composer")
+        .last()
+        .getByRole("button", { name: "返信", exact: true })
+        .click(),
+  },
+  "an answer in a community's thread": {
+    at: async (request, me, other) => {
+      const community = await createCommunity(request, other);
+      await join(request, community, other, me);
+      const channel = await firstChannelId(request, community, other);
+      const thread = await createThread(request, channel, other, "きいて");
+      return `/g/${community.handle}/t/${thread.shortId}`;
+    },
+    field: (page) => page.getByRole("region", { name: "返信を書く" }).getByRole("textbox"),
+    send: (page) => page.getByRole("button", { name: "返信する", exact: true }).click(),
+  },
+  "a question to somebody's box": {
+    at: async (request, _, other) => {
+      await openBox(request, other);
+      return `/ask/u/${other.handle}`;
+    },
+    field: (page) => page.getByLabel("質問を書いてね"),
+    send: (page) => page.getByRole("button", { name: "質問を送る" }).click(),
+  },
+  "the answer to a question": {
+    at: async (request, me, other) => {
+      const text = `好きな色は？ ${unique()}`;
+      await openBox(request, me);
+      await rpc(
+        request,
+        "tokuly.ask.v1.QuestionBoxService/AskQuestion",
+        { user: me.userId, text },
+        other,
+      );
+      await expect(async () => {
+        const { questions = [] } = await rpc<{ questions?: { text: string }[] }>(
+          request,
+          "tokuly.ask.v1.QuestionBoxService/ListInbox",
+          { folder: "QUESTION_FOLDER_INBOX" },
+          me,
+        );
+        expect(questions.map((question) => question.text)).toContain(text);
+      }).toPass({ timeout: 20_000 });
+      return "/ask/inbox";
+    },
+    open: (page) => page.getByRole("button", { name: "答える", exact: true }).click(),
+    field: (page) => page.getByLabel("回答を書いてね"),
+    send: (page) =>
+      page.getByRole("dialog").getByRole("button", { name: "回答する", exact: true }).click(),
+  },
+  "what is said to a friend's prompt": {
+    at: async (request, me, other) => {
+      await befriend(request, me, other);
+      const { prompt } = await rpc<{ prompt: { id: string } }>(
+        request,
+        "tokuly.ask.v1.PromptService/CreatePrompt",
+        { text: "わたしの第一印象は？", emoji: "👀" },
+        other,
+      );
+      return `/ask/prompts/${prompt.id}`;
+    },
+    field: (page) => page.getByRole("main").getByRole("textbox"),
+  },
+  "a line in the chat of a broadcast": {
+    at: async (request, _, other) => {
+      await createChannel(request, other);
+      return `/live/${(await createStream(request, other, { visibility: "VISIBILITY_PUBLIC" })).id}`;
+    },
+    field: (page) => page.getByLabel("チャットにメッセージを書く"),
+  },
+};
+
+const question = (page: Page) =>
+  page.getByRole("dialog", { name: /とちゅうのまま閉じる？|保存していない変更があるよ/ });
+
+for (const [what, { at, field, open, send }] of Object.entries(PLACES))
+  test(`${what} is kept until it is sent, and nothing asks about it`, async ({
+    page,
+    me,
+    request,
+  }) => {
+    const path = await at(request, me, await createAccount(request, "other"));
+    const come = async () => {
+      await page.goto(path);
+      await open?.(page);
+      await expect(field(page)).toBeVisible();
+    };
+    await come();
+    await field(page).fill("まだとちゅう");
+    // Within the app, at once after the last key.
+    await page.goBack();
+    await expect(question(page)).toBeHidden();
+    await come();
+    await expect(field(page)).toHaveValue("まだとちゅう");
+    await page.reload();
+    await open?.(page);
+    await expect(field(page)).toHaveValue("まだとちゅう");
+    if (!send) return;
+    await send(page);
+    await expect(page.getByText("まだとちゅう").first()).toBeVisible();
+  });
+
+test("the chat of a watch party keeps a line that was not sent", async ({ page, me, request }) => {
+  test.setTimeout(150_000);
+  const file = makeTestVideo("kept-words", { width: 320, height: 180, seconds: 6 });
+  await makeVideoChannel(request, me, "のこすチャンネル");
+  const video = await makeVideo(request, me, file, "のこす動画");
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  const { session } = await rpc<{ session: { party: { code: string } } }>(
+    request,
+    "tokuly.video.v1.WatchPartyService/CreateParty",
+    { videoId: video.id },
+    friend,
+  );
+  const come = async () => {
+    await page.goto(`/join/party/${session.party.code}`);
+    const enter = page.getByRole("button", { name: "参加する！" });
+    const room = page.getByTestId("party-room");
+    await expect(enter.or(room)).toBeVisible();
+    if (await enter.isVisible()) await enter.click();
+    await expect(room).toBeVisible();
+  };
+  const line = page.getByTestId("composer").getByRole("textbox");
+  await come();
+  await line.fill("まだとちゅう");
+  await come();
+  await expect(line).toHaveValue("まだとちゅう");
+});

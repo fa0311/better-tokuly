@@ -2,6 +2,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError, type common, media, type notes } from "@tokuly/api";
 import { AFTER, noteThings } from "@tokuly/core/actions";
+import { draftKey } from "@tokuly/core/drafts";
 import { withSharedLink } from "@tokuly/core/engagement";
 import { sentState } from "@tokuly/core/media";
 import {
@@ -28,17 +29,17 @@ import { LeaveQuestion, useLeaveGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
 import { Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
-import {
-  saveDraft as keepUnsent,
-  loadNoteChoices,
-  loadDraft as loadUnsent,
-} from "#/features/chat/drafts";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { useNextStep } from "#/features/engagement/next-step";
 import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
+import {
+  saveDraft as keepUnsent,
+  loadNoteChoices,
+  loadDraft as loadUnsent,
+} from "#/features/session/drafts";
 import { useHanded } from "#/features/share/shared";
 import { useStamp } from "#/features/stamps/data";
 import { StampPicker } from "#/features/stamps/picker";
@@ -144,7 +145,7 @@ const photosOfDraft = (draft: notes.Draft | undefined): PendingPhoto[] =>
 /**
  * Where the words of a note not posted wait on the device, as the web's composer keeps them: one
  * for a new note, one per note answered or quoted, one per channel. They sit with the account's
- * chat drafts (`#/features/chat/drafts`), so they are the account's own, kept across a restart and
+ * other drafts (`#/features/session/drafts`), so they are the account's own, kept across a restart and
  * gone when it signs out. A server draft being edited keeps its words on the server instead.
  */
 export const unsentKey = (context: {
@@ -153,11 +154,7 @@ export const unsentKey = (context: {
   quote?: notes.Note;
   channelId?: string;
 }): string | undefined => {
-  if (context.draft) return undefined;
-  if (context.replyTo) return `note:reply:${context.replyTo.id}`;
-  if (context.quote) return `note:quote:${context.quote.id}`;
-  if (context.channelId) return `note:channel:${context.channelId}`;
-  return "note:new";
+  return context.draft ? undefined : draftKey.note(context);
 };
 
 const placeOfDraft = (content: notes.DraftContent | undefined): NotePlace | undefined =>

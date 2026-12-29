@@ -1,14 +1,8 @@
 import { act, renderHook } from "@testing-library/react-native";
+import { draftKey } from "@tokuly/core/drafts";
 import { forgetKept, rememberSession } from "#/features/session/kept";
 import { files } from "#/testing/files";
-import {
-  clearDrafts,
-  loadDraft,
-  saveDraft,
-  secretDraft,
-  useDrafts,
-  useDraftsKept,
-} from "../drafts";
+import { clearDrafts, loadDraft, saveDraft, useDrafts, useDraftsKept } from "../drafts";
 
 let mockSession = "main";
 jest.mock("expo-file-system", () => require("#/testing/files").fileSystem);
@@ -61,9 +55,9 @@ describe("a chat draft on the device", () => {
 
   it("of a secret talk is there while the app runs, and never on the device", async () => {
     const running = await start();
-    saveDraft(secretDraft("s1"), "ひみつのつづき");
+    saveDraft(draftKey.talk("s1", true), "ひみつのつづき");
     saveDraft("c1", "あとで送る");
-    expect(loadDraft(secretDraft("s1"))).toBe("ひみつのつづき");
+    expect(loadDraft(draftKey.talk("s1", true))).toBe("ひみつのつづき");
     await leave(running);
     expect(keptFile("main")).toContain("あとで送る");
     expect([...files.values()].join()).not.toContain("ひみつのつづき");

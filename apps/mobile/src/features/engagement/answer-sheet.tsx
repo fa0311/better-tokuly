@@ -25,11 +25,14 @@ import { useTheme } from "#/lib/theme";
  */
 export function AnswerSheet({
   to,
+  draft,
   words,
   visible,
   onClose,
 }: {
   to: common.UserSummary | undefined;
+  /** What is answered, for its draft (`draftKey.passing`). */
+  draft: string;
   words(text: string): ReturnType<typeof storyReply | typeof momentReply>;
   visible: boolean;
   onClose(): void;
@@ -38,7 +41,7 @@ export function AnswerSheet({
   const { t } = useTranslation("stories");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const field = useComposerField();
+  const field = useComposerField({ draft });
   const [sending, setSending] = useState(false);
   const send = async () => {
     const said = field.text.trim();

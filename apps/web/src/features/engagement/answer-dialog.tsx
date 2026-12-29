@@ -13,6 +13,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { errorMessage } from "#/lib/errors";
 import { loadNow } from "#/lib/load-module";
 import { say } from "#/lib/say";
+import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 
 /**
@@ -21,10 +22,13 @@ import { useTranslation } from "#/lib/use-translation";
  */
 export function AnswerDialog({
   to,
+  draft: key,
   words: answering,
   onClose,
 }: {
   to: common.UserSummary;
+  /** What is answered, for its draft (`draftKey.passing`). */
+  draft: string;
   words(text: string): ReturnType<typeof storyReply | typeof momentReply>;
   onClose(): void;
 }) {
@@ -32,13 +36,15 @@ export function AnswerDialog({
   const { t } = useTranslation(["stories", "moments"]);
   const queryClient = useQueryClient();
   const name = nameOf({ user: to });
+  const draft = useDraft(key);
   const form = useAppForm({
-    defaultValues: { text: "" },
+    defaultValues: { text: draft.load() },
     onSubmit: async ({ value }) => {
       try {
         const { sendDirect } = await loadNow(() => import("#/features/chat"));
         const { key, values } = answering(value.text.trim());
         await sendDirect(queryClient, to.id, t(key, values));
+        draft.save("");
         say(ENGAGEMENT_ANSWERS, "stories:viewer.replied");
         onClose();
       } catch (error) {
@@ -46,7 +52,10 @@ export function AnswerDialog({
       }
     },
   });
-  const words = useComposerField({ onChange: (text) => form.setFieldValue("text", text) });
+  const words = useComposerField({
+    draft: key,
+    onChange: (text) => form.setFieldValue("text", text),
+  });
   const empty = useStore(form.store, (state) => state.values.text.trim() === "");
   return (
     <form.AppForm>

@@ -1,8 +1,10 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { ask, create } from "@tokuly/api";
+import { usePreventRemove } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { clearDrafts, useDrafts } from "#/features/session/drafts";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
 import { answerNextConfirm } from "#/testing/overlays";
@@ -18,6 +20,7 @@ let mockFocused = true;
 jest.mock("expo-router", () => ({
   router: { push: jest.fn(), back: jest.fn() },
   useIsFocused: () => mockFocused,
+  usePreventRemove: jest.fn(),
 }));
 /** Whether the account that started a piece of work is still the one in use. */
 let mockActive = true;
@@ -31,6 +34,7 @@ jest.mock("#/features/session/account", () => {
 beforeEach(() => {
   mockActive = true;
   mockFocused = true;
+  clearDrafts();
 });
 jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
@@ -177,6 +181,51 @@ describe("asking", () => {
     await fireEvent.changeText(screen.getByTestId("ask-input"), "元気？");
     await fireEvent.press(screen.getByTestId("ask-send"));
     await waitFor(() => expect(sent.askQuestion?.[0]).toMatchObject({ signed: false }));
+  });
+});
+
+describe("words not sent yet", () => {
+  const box = create(ask.QuestionBoxSchema, {
+    owner: { id: "u1", handle: "u1", displayName: "u1" },
+    open: true,
+  });
+  const question = create(ask.QuestionSchema, {
+    id: "q1",
+    text: "好きな食べ物は？",
+    owner: { id: "me", handle: "me", displayName: "me" },
+  });
+  it.each([
+    ["a question", <AskForm key="ask" box={box} />, "ask-input", "ask-send"],
+    [
+      "an answer",
+      <AnswerScreen key="answer" questionId="q1" />,
+      "ask-answer-input",
+      "ask-answer-submit",
+    ],
+  ])("%s waits for its writer, until it is sent", async (_, form, input, send) => {
+    server([question]);
+    await show(form);
+    await fireEvent.changeText(await screen.findByTestId(input), "とちゅう");
+    await screen.unmount();
+    await show(form);
+    expect(await screen.findByTestId(input)).toHaveDisplayValue("とちゅう");
+    expect(jest.mocked(usePreventRemove).mock.lastCall?.[0] ?? false).toBe(false);
+    await fireEvent.press(screen.getByTestId(send));
+    await waitFor(() => expect(useDrafts.getState().texts).toEqual({}));
+  });
+
+  it("asks before the changes to an answer that is there are lost, and not over it as it is", async () => {
+    server([
+      create(ask.QuestionSchema, { ...question, answer: { text: "すし", audience: 1 } } as never),
+    ]);
+    await show(<AnswerScreen questionId="q1" />);
+    const holds = () => jest.mocked(usePreventRemove).mock.lastCall?.[0];
+    const input = await screen.findByTestId("ask-answer-input");
+    expect(input).toHaveDisplayValue("すし");
+    expect(holds()).toBe(false);
+    await fireEvent.changeText(input, "すしとラーメン");
+    expect(holds()).toBe(true);
+    expect(useDrafts.getState().texts).toEqual({});
   });
 });
 

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { create, media, type moments, type notes } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
+import { draftKey } from "@tokuly/core/drafts";
 import { QUICK_COUNT } from "@tokuly/core/emoji";
 import { latenessText } from "@tokuly/core/moments";
 import {
@@ -74,6 +75,7 @@ import { loadNow } from "#/lib/load-module";
 import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
+import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { removeStory, storyClient, storyKeys } from "./api";
@@ -181,8 +183,11 @@ export function StoryViewer({
   const share = useShareEntries(subject, { title: story?.title });
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
   const owner = useFriendsById()[reel.user?.id ?? ""];
-  const words = reply.storyId === story?.id ? reply.text : "";
-  const writing = typing || words !== "";
+  const draft = useDraft(story && draftKey.passing("story", story.id));
+  const written = reply.storyId === story?.id ? reply.text : undefined;
+  const words = written ?? draft.load();
+  // Words kept from another time hold nothing up until they are gone on with.
+  const writing = typing || Boolean(written);
   const covered = sheet !== undefined || share.isOpen;
   const paused = holding || writing || covered || pickerOpen || hidden || !ready;
 
@@ -359,7 +364,8 @@ export function StoryViewer({
   const sendReply = async () => {
     const text = words.trim();
     if (!text || !story || !reel.user) return;
-    setReply({ storyId: "", text: "" });
+    setReply({ storyId: story.id, text: "" });
+    draft.save("");
     try {
       const { sendDirect } = await loadNow(() => import("#/features/chat"));
       const { key, values } = storyReply(story, text);
@@ -367,6 +373,7 @@ export function StoryViewer({
       say(STORIES_ANSWERS, "viewer.replied");
     } catch (error) {
       // Back in the field, unless something else is being written by now.
+      draft.save(text);
       setReply((current) => (current.text ? current : { storyId: story.id, text }));
       toast.error(errorMessage(error, { namespace: "chat" }));
     }
@@ -645,7 +652,10 @@ export function StoryViewer({
                       key={segment.story.id}
                       name={nameOf({ user: reel.user })}
                       words={words}
-                      onWords={(text) => setReply({ storyId: segment.story.id, text })}
+                      onWords={(text) => {
+                        draft.save(text);
+                        setReply({ storyId: segment.story.id, text });
+                      }}
                       onWriting={setTyping}
                       onSend={() => void sendReply()}
                     />

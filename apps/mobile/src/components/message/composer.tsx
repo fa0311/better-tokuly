@@ -13,8 +13,9 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { TextInput } from "#/components/sheet-text";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { useMe } from "#/features/session/store";
 import { StampPicker } from "#/features/stamps/picker";
@@ -270,6 +271,7 @@ export function MessageComposer({
     <TextInput
       ref={field.input}
       testID="composer-input"
+      passing={field.kept}
       accessibilityLabel={label}
       placeholder={placeholder}
       placeholderTextColor={over ? "rgba(255,255,255,0.7)" : colors["ink-faint"]}

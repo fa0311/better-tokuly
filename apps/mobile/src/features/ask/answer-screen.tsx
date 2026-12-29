@@ -3,13 +3,16 @@ import { ask } from "@tokuly/api";
 import { ANSWER_MAX, charCount, dropFromInbox, refreshAnswers } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { ANSWER_FOR } from "@tokuly/core/audience/ask";
+import { draftKey } from "@tokuly/core/drafts";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, TextInput, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
+import { useUnsavedGuard } from "#/components/leave-guard";
 import { Gone, NotRead, notRead, Page, Section } from "#/components/page";
+import { useDraft } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { OnTheMapSwitch, useOnTheMap } from "#/features/settings/on-the-map";
 import { say } from "#/lib/say";
@@ -38,8 +41,16 @@ function AnswerForm({ question }: { question: ask.Question }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const existing = question.answer;
-  const [text, setText] = useState(existing?.text ?? "");
-  const [audience, setAudience] = useState(existing?.audience || ask.AnswerAudience.PUBLIC);
+  const [before] = useState(existing?.audience || ask.AnswerAudience.PUBLIC);
+  const [audience, setAudience] = useState(before);
+  // An answer not sent yet is kept; one that is there already is only changed.
+  const draft = useDraft(existing ? undefined : draftKey.answer(question.id), (words) => {
+    if (!text) setText(words);
+  });
+  const [text, setText] = useState(existing?.text ?? draft.load());
+  const guard = useUnsavedGuard(
+    existing !== undefined && (text !== existing.text || audience !== before),
+  );
   const [sending, setSending] = useState(false);
   const map = useOnTheMap();
   const attached = Boolean(existing?.image || existing?.stamp);
@@ -61,10 +72,11 @@ function AnswerForm({ question }: { question: ask.Question }) {
         ? (await client.updateAnswer(body)).question
         : (await client.answerQuestion({ ...body, imageAssetId: "", onMap: map.onMap })).question;
       if (!stillActive(account)) return;
+      draft.save("");
       if (!existing) dropFromInbox(queryClient, question.id);
       refreshAnswers(queryClient, answered);
       say(ASK_ANSWERS, existing ? "answer.saved" : "answer.done");
-      router.back();
+      guard.leave(() => router.back());
     } catch (error) {
       if (stillActive(account)) showAskError(error);
     } finally {
@@ -84,7 +96,10 @@ function AnswerForm({ question }: { question: ask.Question }) {
         <TextInput
           testID="ask-answer-input"
           value={text}
-          onChangeText={setText}
+          onChangeText={(next) => {
+            setText(next);
+            draft.save(next);
+          }}
           placeholder={t("answer.placeholder")}
           accessibilityLabel={t("answer.placeholder")}
           placeholderTextColor={colors["ink-faint"]}

@@ -13,6 +13,7 @@ import {
   upsertReply,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
+import { draftKey } from "@tokuly/core/drafts";
 import { router, Stack } from "expo-router";
 import { ArrowDownUp, Bell, BellOff, ImagePlus } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -405,7 +406,10 @@ function ReplyComposer({
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const field = useComposerField({ completes: { mentions: "handles" } });
+  const field = useComposerField({
+    draft: draftKey.thread(thread.id),
+    completes: { mentions: "handles" },
+  });
   const body = field.text;
   const people = usePeopleSuggestions(field);
   const [sending, setSending] = useState(false);

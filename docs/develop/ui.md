@@ -532,6 +532,19 @@ written in a screen.
   goes under the words that were there and is kept with them, a picture is asked about.
 - **A draft of the server that is edited** is kept nowhere else: any change asks.
 
+## Words not sent yet
+
+- **What is typed where something is answered or said is kept until it is sent**, on both clients: a talk, a comment and
+  the answer to one, a community's thread, the chat of a broadcast and of a watch party, a story, a question to a box and
+  the answer to one, a friend's prompt, a note and the answers to it, "I'm here". Leaving the page, closing the sheet or
+  the app asks nothing about them, since nothing is lost: the next opening has them.
+- **One draft per thing answered**, named by `draftKey` of `@tokuly/core/drafts`: each talk, each comment answered, each
+  question. Sending it, or emptying the field, ends it; the newest hundred stay.
+- **One store per client and account** (`src/lib/drafts.ts` of the web, `features/session/drafts.ts` of the app), which
+  goes when the account signs out. A field takes part with `draft: draftKey.…` in `useMessageField`, or `useDraft`.
+- **A secret talk's words stay in memory** (`staysInMemory`) and are never written to the device.
+- **Changing something already sent is not a draft**: it asks before the change is lost, as a form does.
+
 ## Wide windows
 
 What a page looks like goes by the width of the window it is in, never by the device: half of a split screen is a
@@ -918,7 +931,7 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
   stands around them (`LineMenus`) and says which messages it still has (`holds`), as a line may go before its menu.
 - **Reactions one tap away stand over the actions** where the room takes them (`QuickReactions`).
 - What an entry leads to (who has read it, reporting it, asking before it is deleted) belongs to the room.
-- Sending, drafts and the room's rules stay with the room. A secret talk seals what it sends itself; only what a
+- Sending and the room's rules stay with the room; [its words are kept](#words-not-sent-yet) until they go. A secret talk seals what it sends itself; only what a
   person sees and presses is shared.
 
 ## Gestures

@@ -170,6 +170,10 @@ describe("prompts", () => {
     mockParams = { id: "p1" };
     await show(<PromptScreen />);
     await fireEvent.changeText(await screen.findByTestId("prompt-response"), "やさしそう！");
+    // Left and come back to: what was written is still there.
+    await screen.unmount();
+    await show(<PromptScreen />);
+    expect(await screen.findByTestId("prompt-response")).toHaveDisplayValue("やさしそう！");
     await fireEvent.press(screen.getByTestId("prompt-response-send"));
     await waitFor(() =>
       expect(written).toEqual([

@@ -14,6 +14,7 @@ import {
   TypingSignal,
 } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
+import { draftKey } from "@tokuly/core/drafts";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { miniAppMessage } from "@tokuly/core/miniapps";
 import { CHAT_POLL } from "@tokuly/core/polls";
@@ -38,7 +39,6 @@ import { takeShared } from "#/lib/shared-in";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { SlowModeLine, SlowModeWait } from "./anonymous-posting";
 import { useFeature } from "./api";
 import { SuggestedReplies, useAssistant } from "./assist";
@@ -46,7 +46,6 @@ import { describeFile, type OutgoingFile, releaseFiles } from "./attachments";
 import { BotMentionHint } from "./bot";
 import { useChatAdds } from "./chat-adds";
 import { useConversationContext } from "./conversation-context";
-import { loadDraft, saveDraft } from "./drafts";
 import { errorMessage } from "./errors";
 import { LocationShareDialog } from "./location-dialog";
 import { useMembers } from "./members";
@@ -90,8 +89,6 @@ export function Composer({
   const queryClient = useQueryClient();
   const { conversation, me, who, reader, capabilities, closed } = useConversationContext();
   const { has: assists } = useFeature("assistEnabled");
-  // Drafts are the account's, whoever it is shown as here.
-  const accountId = useMe()?.user?.id ?? "";
   const actions = useMessageActions();
   const adds = useChatAdds();
   const [signal] = useState(
@@ -99,8 +96,9 @@ export function Composer({
   );
   const group = isGroup(conversation);
   const anonymous = isAnonymous(conversation);
+  // Editing takes over the field; the draft comes back afterwards.
   const field = useComposerField({
-    initial: () => loadDraft(accountId, conversation.id),
+    draft: editing ? undefined : draftKey.talk(conversation.id, isSecret(conversation)),
     completes: group ? { mentions: anonymous ? "names" : "handles" } : {},
     onChange: (value) => {
       // Who posts as the group is not seen typing either.
@@ -147,19 +145,13 @@ export function Composer({
   const [chosenAsGroup, setChosenAsGroup] = useState<boolean>();
   const asGroup = mayPostAsGroup(conversation) && (chosenAsGroup ?? conversation.onlyManagersPost);
 
-  // ── Drafts, typing signals ──
-  useEffect(() => {
-    if (editing) return;
-    const timer = setTimeout(() => saveDraft(accountId, conversation.id, text), 400);
-    return () => clearTimeout(timer);
-  }, [text, editing, accountId, conversation.id]);
-
-  // Editing takes over the field; the draft comes back afterwards.
+  // ── Editing, typing signals ──
   const editingId = editing?.id;
   useEffect(() => {
-    field.put(editing ? editing.text : loadDraft(accountId, conversation.id));
-    if (editingId) field.focus();
-    // Only switching into or out of editing resets the field.
+    if (!editing) return;
+    field.put(editing.text);
+    field.focus();
+    // Only another message to edit resets the field.
   }, [editingId]);
 
   useEffect(() => {
@@ -303,7 +295,6 @@ export function Composer({
     setFiles([]);
     signal.sent();
     field.put("");
-    saveDraft(accountId, conversation.id, "");
     field.focus();
   };
 

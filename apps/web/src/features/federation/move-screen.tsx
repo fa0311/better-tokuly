@@ -17,6 +17,7 @@ import { currentPasswordRule } from "@tokuly/core/session/rules";
 import { ArrowRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { UnsavedForms, useUnsavedForm } from "#/components/leave-guard";
 import { Button, buttonLook } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -51,7 +52,9 @@ export function MoveScreen() {
   return (
     <SettingsPage title={t("move.title")}>
       {settings ? (
-        <MoveSettings settings={settings} />
+        <UnsavedForms>
+          <MoveSettings settings={settings} />
+        </UnsavedForms>
       ) : notRead(read) ? (
         <NotRead query={read} loading={<Skeleton className="h-96" />} />
       ) : (
@@ -158,6 +161,7 @@ function MoveHere({ settings }: { settings: federation.MoveSettings }) {
     },
   });
   const typed = useStore(form.store, (state) => state.values.account.trim() !== "");
+  useUnsavedForm(typed);
   return (
     <Group title={t("move.in.title")} lead={t("move.in.lead")}>
       <form.AppForm>
@@ -249,6 +253,7 @@ function MoveAway({ settings }: { settings: federation.MoveSettings }) {
     },
   });
   const typed = useStore(form.store, (state) => state.values.account.trim() !== "");
+  useUnsavedForm(typed);
   const next = toDate(settings.nextMoveAt);
   return (
     <Group title={t("move.out.title")} lead={t("move.out.lead")}>

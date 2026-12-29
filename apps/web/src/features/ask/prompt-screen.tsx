@@ -11,6 +11,7 @@ import {
   responseTabs,
 } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
+import { draftKey } from "@tokuly/core/drafts";
 import { Flag, Lock, MoreHorizontal, ShieldBan, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { UserLink, useNameOf } from "#/components/identity";
@@ -423,6 +424,7 @@ function FriendView({
             allowImages={box.data?.allowImages ?? false}
             placeholder={t("prompts.page.respondPlaceholder")}
             submitLabel={t("prompts.page.respondSubmit")}
+            draft={draftKey.prompt(prompt.id)}
             onSend={async (input) => {
               await promptClient().respondToPrompt({ promptId: prompt.id, ...input });
               say(ASK_ANSWERS, "prompts.page.responded");

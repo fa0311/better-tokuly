@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { Code, ConnectError, create, federation, identity } from "@tokuly/api";
+import { usePreventRemove } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
@@ -14,7 +15,7 @@ jest.mock("#/features/session/account", () => ({
   currentAccount: jest.fn(),
   isActive: jest.fn(() => true),
 }));
-jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn() }, usePreventRemove: jest.fn() }));
 
 const refused = (reason: string) =>
   new ConnectError(reason, Code.FailedPrecondition, { "x-tokuly-error": reason });
@@ -144,4 +145,18 @@ describe("moving the account", () => {
     await waitFor(() => expect(screen.queryByTestId("account-alias")).toBeNull());
     expect(removeAccountAlias).toHaveBeenCalledWith({ actorUrl: NEW.actorUrl });
   });
+
+  it.each(["move-target", "move-alias"])(
+    "asks before what was typed is lost: %s",
+    async (field) => {
+      const holds = () => jest.mocked(usePreventRemove).mock.lastCall?.[0];
+      await open({ getMoveSettings: jest.fn(async () => settings()) });
+      const typed = await screen.findByTestId(field);
+      expect(holds()).toBe(false);
+      await fireEvent.changeText(typed, "@yui@new.example");
+      expect(holds()).toBe(true);
+      await fireEvent.changeText(typed, "");
+      expect(holds()).toBe(false);
+    },
+  );
 });

@@ -1,5 +1,5 @@
+import { clearDrafts } from "#/features/session/drafts";
 import type { AccountLifecycle } from "#/seams/lifecycle";
-import { clearDrafts } from "./drafts";
 import { useJump } from "./jump";
 import { forgetListView } from "./list-view";
 import { useLive } from "./live";

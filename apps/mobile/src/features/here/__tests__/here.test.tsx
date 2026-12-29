@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { Code, ConnectError, common, geo, notes } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { clearDrafts, loadDraft } from "#/features/chat/drafts";
+import { clearDrafts, loadDraft } from "#/features/session/drafts";
 import { useSessionStore } from "#/features/session/store";
 import { positionSoon } from "#/platform/location";
 import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";

@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import { create, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { chat } from "@tokuly/api";
+import { chat, federation } from "@tokuly/api";
 import { unique } from "./communities";
 import { tokyoDate } from "./school";
 import {
@@ -73,6 +73,22 @@ interface AppealPage {
   page?: { nextCursor?: string };
 }
 
+/** Moving an account belongs to federation, which is off on most servers tests run against. */
+const federated = (page: Page) =>
+  page.route("**/GetMoveSettings", (route) =>
+    route.fulfill({
+      contentType: "application/proto",
+      body: Buffer.from(
+        toBinary(
+          federation.GetMoveSettingsResponseSchema,
+          create(federation.GetMoveSettingsResponseSchema, {
+            settings: { enabled: true, address: "@yui@tokuly.example", maxAliases: 10 },
+          }),
+        ),
+      ),
+    }),
+  );
+
 const FIELDS: Record<string, Field> = {
   "the profile": { path: "/settings/profile", label: "ひとこと", typed: "ねこがすき" },
   "a new password": {
@@ -102,6 +118,18 @@ const FIELDS: Record<string, Field> = {
     },
     label: "なまえ",
     typed: "ふたりの日",
+  },
+  "the account one moves to": {
+    path: "/settings/move",
+    before: federated,
+    label: "引っ越し先のアカウント",
+    typed: "@yui@new.example",
+  },
+  "the account one had before": {
+    path: "/settings/move",
+    before: federated,
+    label: "前のアカウント",
+    typed: "@yui@old.example",
   },
   "an app": { path: app, label: "アプリ名", typed: "わりかん" },
   "a mini app": { path: app, label: "名前", typed: "わりかん" },

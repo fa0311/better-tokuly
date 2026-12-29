@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { pickFromLibrary } from "#/features/media/pick";
 import { uploadFile } from "#/features/media/upload";
 import { currentAccount, isActive } from "#/features/session/account";
+import { clearDrafts } from "#/features/session/drafts";
 import { api } from "#/lib/api";
 import { firstChange } from "#/testing/leaving";
 import { said } from "#/testing/overlays";
@@ -119,6 +120,7 @@ async function show(children: ReactNode) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  clearDrafts();
 });
 
 describe("a new thread", () => {
@@ -197,6 +199,20 @@ describe("a reply", () => {
     expect(written[0]?.request).toMatchObject({ body: "", stampId: "st1", assetIds: [] });
     expect(screen.getByTestId("composer-input").props.value).toBe("あとで書く");
     expect(await screen.findByLabelText("やったね")).toBeOnTheScreen();
+  });
+
+  it("is back when the thread is opened again, until it is sent", async () => {
+    const { written } = boardsOf();
+    await show(<ThreadScreen handle="neko" threadId="abc" />);
+    await fireEvent.changeText(await screen.findByTestId("composer-input"), "まだ途中");
+    await screen.unmount();
+    await show(<ThreadScreen handle="neko" threadId="abc" />);
+    expect(await screen.findByTestId("composer-input")).toHaveDisplayValue("まだ途中");
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(written).toHaveLength(1));
+    await screen.unmount();
+    await show(<ThreadScreen handle="neko" threadId="abc" />);
+    expect(await screen.findByTestId("composer-input")).toHaveDisplayValue("");
   });
 
   it("sends the pictures alone", async () => {

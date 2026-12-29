@@ -15,6 +15,7 @@ import {
 } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
+import { draftKey } from "@tokuly/core/drafts";
 import { router, useLocalSearchParams } from "expo-router";
 import { MoreHorizontal } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -34,6 +35,7 @@ import { LoadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Section, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { ReportSheet } from "#/features/engagement/report-sheet";
+import { useDraft } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
@@ -454,8 +456,11 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const name = nameOf({ user: prompt.owner });
+  const draft = useDraft(draftKey.prompt(prompt.id), (words) => {
+    if (!form.state.values.text) form.setFieldValue("text", words);
+  });
   const form = useAppForm({
-    defaultValues: { text: "", signed: false },
+    defaultValues: { text: draft.load(), signed: false },
     onSubmit: async ({ value, formApi }) => {
       const client = promptClient();
       try {
@@ -468,6 +473,7 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
           }),
         );
         if (!answer) return;
+        draft.save("");
         say(ASK_ANSWERS, "prompts.page.responded");
         refreshPrompt(queryClient, prompt.id);
       } catch (error) {
@@ -480,7 +486,11 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
   return (
     <View className="gap-3 rounded-card bg-surface p-4" style={sticker(colors, "sm")}>
       <SentFields sending={submitting} className="gap-3">
-        <form.AppField name="text" validators={{ onChange: questionRule }}>
+        <form.AppField
+          name="text"
+          validators={{ onChange: questionRule }}
+          listeners={{ onChange: ({ value }) => draft.save(value) }}
+        >
           {(field) => (
             <field.TextField
               labelHidden

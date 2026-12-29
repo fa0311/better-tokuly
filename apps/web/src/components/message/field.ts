@@ -1,5 +1,6 @@
 import { type Completes, completed, inserted, type Typing, typingAt } from "@tokuly/core/message";
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useDraft } from "#/lib/use-draft";
 
 /** The text being written in one place, and where its caret is. */
 export interface ComposerField {
@@ -22,25 +23,36 @@ export interface ComposerField {
   /** Closes the list until something else is typed. */
   dismiss(): void;
   focus(): void;
+  /** What is typed is kept as a draft: whatever closes over it does not ask. */
+  kept: boolean;
 }
 
 /**
  * The state of a composer's text field. The room keeps it, so that it can start from a draft, empty it
- * once a message is there, or put a name into it.
+ * once a message is there, or put a name into it. With `draft` what is typed is kept, and is back when the
+ * same thing is written to again.
  */
 export function useComposerField({
   initial = "",
   completes = {},
+  draft: key,
+  kept = false,
   onChange,
 }: {
   initial?: string | (() => string);
   /** What is completed while it is typed. */
   completes?: Completes;
+  /** What is written to or answered (`draftKey` of `@tokuly/core/drafts`): its words are kept until `put("")`. */
+  draft?: string;
+  /** The room keeps the words itself. */
+  kept?: boolean;
   /** Every change of the text, the ones of `replace`, `insert` and `complete` too; not those of `put`. */
   onChange?(text: string): void;
 } = {}): ComposerField {
   const input = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState(initial);
+  const draft = useDraft(key);
+  const begin = () => draft.load() || (typeof initial === "string" ? initial : initial());
+  const [text, setText] = useState(begin);
   const [caret, setCaret] = useState(text.length);
   // Text that is there already is not being typed: nothing is offered for it until it changes.
   const [dismissed, setDismissed] = useState(true);
@@ -56,10 +68,24 @@ export function useComposerField({
     input.current?.setSelectionRange(at, at);
   }, [text, caret]);
 
+  const show = (next: string, at = next.length) => {
+    setText(next);
+    setCaret(at);
+    setDismissed(true);
+  };
+  // Another thing is written to in the same field: its own words are in it.
+  const shown = useRef(key);
+  useEffect(() => {
+    if (shown.current === key) return;
+    shown.current = key;
+    if (key !== undefined) show(begin());
+  }, [key]);
+
   const change = (next: string, at: number) => {
     setText(next);
     setCaret(at);
     setDismissed(false);
+    draft.save(next);
     onChange?.(next);
   };
   const place = (next: { text: string; caret: number }) => {
@@ -75,10 +101,10 @@ export function useComposerField({
     typing,
     typed: change,
     moved: setCaret,
-    put: (next, at = next.length) => {
-      setText(next);
-      setCaret(at);
-      setDismissed(true);
+    put: (next, at) => {
+      draft.save(next);
+      // An answer that came late is about the words it was for, not about those in the field by now.
+      if (shown.current === key) show(next, at);
     },
     replace: place,
     insert: (added) => {
@@ -89,6 +115,7 @@ export function useComposerField({
       if (typing) place(completed(text, typing.start, caret, picked));
     },
     dismiss: () => setDismissed(true),
+    kept: kept || draft.kept,
     focus: () => requestAnimationFrame(() => input.current?.focus({ preventScroll: true })),
   };
 }

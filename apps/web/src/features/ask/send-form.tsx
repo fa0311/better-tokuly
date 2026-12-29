@@ -4,12 +4,14 @@ import { Link } from "@tanstack/react-router";
 import type { ask } from "@tokuly/api";
 import { askKeys, charCount, QUESTION_MAX } from "@tokuly/core/ask";
 import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
+import { draftKey } from "@tokuly/core/drafts";
 import { Send } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { useBurst } from "#/features/engagement";
+import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 import { boxClient } from "./api";
 import { Counter, ImageAttachmentField, Segmented, useImageAttachment } from "./parts";
@@ -22,6 +24,8 @@ export interface SendFormProps {
   allowImages: boolean;
   placeholder: string;
   submitLabel: string;
+  /** What it answers or whom it asks: the words are kept until they are sent (`draftKey`). */
+  draft: string;
   initialText?: string;
   /** Sends it; the form clears itself once this resolves. */
   onSend(input: { text: string; signed: boolean; imageAssetId: string }): Promise<unknown>;
@@ -39,14 +43,20 @@ export function SendForm({
   allowImages,
   placeholder,
   submitLabel,
+  draft: key,
   initialText = "",
   onSend,
 }: SendFormProps) {
   const { t } = useTranslation("ask");
   const image = useImageAttachment();
   const { fire, burst } = useBurst(["💌", "✨", "💜"]);
+  const draft = useDraft(key);
+  // Words brought from before signing in are kept like those typed here.
+  useEffect(() => {
+    if (initialText) draft.save(initialText);
+  }, []);
   const form = useAppForm({
-    defaultValues: { text: initialText, signed: false },
+    defaultValues: { text: initialText || draft.load(), signed: false },
     onSubmit: async ({ value, formApi }) => {
       try {
         await onSend({
@@ -54,6 +64,7 @@ export function SendForm({
           signed: allowSigned && value.signed,
           imageAssetId: image.assetId ?? "",
         });
+        draft.save("");
         fire();
         formApi.reset({ text: "", signed: value.signed }, { keepDefaultValues: true });
         image.clear();
@@ -74,7 +85,11 @@ export function SendForm({
               <div className="rounded-control border-2 border-line bg-surface transition-colors focus-within:border-brand">
                 <textarea
                   value={field.state.value}
-                  onChange={(event) => field.handleChange(event.target.value)}
+                  onChange={(event) => {
+                    field.handleChange(event.target.value);
+                    draft.save(event.target.value);
+                  }}
+                  data-kept={draft.kept ? "" : undefined}
                   onBlur={field.handleBlur}
                   placeholder={placeholder}
                   aria-label={placeholder}
@@ -186,6 +201,7 @@ export function AskForm({ box, initialText }: { box: ask.QuestionBox; initialTex
       allowImages={box.allowImages}
       placeholder={t("askForm.placeholder")}
       submitLabel={t("askForm.send")}
+      draft={draftKey.question(owner.id)}
       initialText={initialText}
       onSend={async (input) => {
         await boxClient().askQuestion({ user: owner.id, ...input });

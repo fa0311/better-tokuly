@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ask } from "@tokuly/api";
 import { askKeys, charCount, QUESTION_MAX } from "@tokuly/core/ask";
 import { QUESTION_FIELD_OF_REASON, questionRule } from "@tokuly/core/ask/rules";
+import { draftKey } from "@tokuly/core/drafts";
 import { router } from "expo-router";
 import { Send } from "lucide-react-native";
 import { useState } from "react";
@@ -12,6 +13,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { useNameOf } from "#/components/identity";
+import { useDraft } from "#/features/session/drafts";
 import { sticker, useTheme } from "#/lib/theme";
 import { boxAs, stillActive } from "./data";
 
@@ -29,8 +31,11 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
   const [sent, setSent] = useState(false);
   const owner = box.owner!;
   const name = nameOf({ user: owner });
+  const draft = useDraft(draftKey.question(owner.id), (words) => {
+    if (!form.state.values.text) form.setFieldValue("text", words);
+  });
   const form = useAppForm({
-    defaultValues: { text: "", signed: false },
+    defaultValues: { text: draft.load(), signed: false },
     onSubmit: async ({ value, formApi }) => {
       const { account, client } = boxAs();
       try {
@@ -41,6 +46,7 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
           imageAssetId: "",
         });
         if (!stillActive(account)) return;
+        draft.save("");
         void queryClient.invalidateQueries({ queryKey: askKeys.asked });
         formApi.reset({ text: "", signed: value.signed }, { keepDefaultValues: true });
         setSent(true);
@@ -78,7 +84,11 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
   return (
     <View className="gap-3">
       <SentFields sending={submitting} className="gap-3">
-        <form.AppField name="text" validators={{ onChange: questionRule }}>
+        <form.AppField
+          name="text"
+          validators={{ onChange: questionRule }}
+          listeners={{ onChange: ({ value }) => draft.save(value) }}
+        >
           {(field) => (
             <field.TextField
               labelHidden

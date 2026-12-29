@@ -5,6 +5,7 @@ import { attentionHeld } from "@tokuly/core/attention";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { clearDrafts } from "#/features/session/drafts";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { answerNextConfirm, pendingConfirms } from "#/testing/overlays";
@@ -112,7 +113,10 @@ async function show(children: ReactNode) {
   );
 }
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  clearDrafts();
+});
 
 describe("CommentThread", () => {
   it("opens the replies, likes a comment and answers it as a reply", async () => {
@@ -176,6 +180,33 @@ describe("CommentThread", () => {
       },
     ]);
     expect(screen.queryByTestId("comment-time")).toBeNull();
+  });
+
+  it("keeps a comment and an answer apart until each is sent, also over a visit elsewhere", async () => {
+    const { sent } = server();
+    const input = () => screen.getByTestId("composer-input");
+    await show(<CommentThread subject={SUBJECT} />);
+    await act(async () => fireEvent.press(await screen.findByTestId("comment-reply-c1")));
+    await act(() => fireEvent.changeText(input(), "こたえ"));
+    await screen.unmount();
+
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByTestId("comment-reply-c1");
+    expect(input()).toHaveDisplayValue("");
+    await act(() => fireEvent.changeText(input(), "ひとこと"));
+    // Its own words from before are there, and the others wait where they were.
+    await act(() => fireEvent.press(screen.getByTestId("comment-reply-c1")));
+    expect(input()).toHaveDisplayValue("こたえ");
+    await act(() => fireEvent.press(screen.getByTestId("composer-send")));
+    expect(sent[0]?.request).toMatchObject({ text: "こたえ", parentId: "c1" });
+    expect(input()).toHaveDisplayValue("ひとこと");
+    await act(() => fireEvent.press(screen.getByTestId("comment-reply-c1")));
+    await act(() => fireEvent.press(screen.getByTestId("composer-send")));
+    expect(sent[1]?.request).toMatchObject({ text: "ひとこと", parentId: "c1" });
+    await screen.unmount();
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByTestId("comment-reply-c1");
+    expect(input()).toHaveDisplayValue("");
   });
 
   it("shows the picture and the stamp of a comment and of a reply, without words too", async () => {
