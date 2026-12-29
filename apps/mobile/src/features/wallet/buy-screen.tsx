@@ -159,7 +159,7 @@ function PackageCard({
           {t(badge.key)}
         </Text>
       )}
-      <Text className="text-3xl" accessibilityElementsHidden>
+      <Text className="text-3xl" accessibilityElementsHidden numberOfLines={1} adjustsFontSizeToFit>
         {"🪙".repeat(coinPile(pkg.coins))}
       </Text>
       <Text className="text-2xl font-black text-ink">{formatCoins(pkg.coins)}</Text>
