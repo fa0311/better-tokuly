@@ -274,7 +274,10 @@ test("a paint or an erase can be undone, and a tap the server refuses is taken b
   await expect(page.getByText("理科を入れたよ")).toBeVisible();
   await pressInToast(page.getByRole("button", { name: "元にもどす" }));
   await expect(grid.getByRole("button", { name: `${first} 国語` })).toBeVisible();
-  await expect(page.getByText("元にもどしたよ")).toBeVisible();
+  // Said under the id of the toast whose button was pressed, and no part of its leaving.
+  await expect(
+    page.locator('[data-sonner-toast][data-removed="false"]', { hasText: "元にもどしたよ" }),
+  ).toBeVisible();
   await expect(async () => {
     const entries = await saved();
     expect(entries).toHaveLength(7);

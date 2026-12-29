@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { Toaster, toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+let container: HTMLDivElement;
+let root: Root;
+
+const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+/** The toasts that stay, and what their buttons say. */
+const shown = () =>
+  [...container.querySelectorAll('[data-sonner-toast][data-removed="false"]')].map((element) => [
+    element.querySelector("[data-title]")?.textContent,
+    element.querySelector("[data-button]")?.textContent,
+  ]);
+const press = () => act(async () => container.querySelector<HTMLElement>("[data-action]")?.click());
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => root.render(<Toaster />));
+});
+
+afterEach(async () => {
+  await act(async () => void toast.dismiss());
+  await wait(1000);
+  act(() => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+// The patch of `sonner`: a toast on its way out is not called back.
+describe("a toast said under the id of one whose button was pressed", () => {
+  it.each([
+    ["as the button is pressed", 0],
+    ["while that one leaves", 60],
+    ["once it is gone", 600],
+  ])("shows and stays: said %s", async (_when, after) => {
+    const again = () => toast.success("戻したよ", { id: "one" });
+    toast("消したよ", {
+      id: "one",
+      action: { label: "戻す", onClick: () => (after ? void setTimeout(again, after) : again()) },
+    });
+    await wait(500);
+    expect(shown()).toEqual([["消したよ", "戻す"]]);
+    await press();
+    await wait(1500);
+    expect(shown()).toEqual([["戻したよ", undefined]]);
+  });
+
+  it("can be tried again and again", async () => {
+    let tries = 0;
+    const attempt = () => {
+      toast.error(`だめだった${++tries}`, {
+        id: "one",
+        action: { label: "もう一度", onClick: attempt },
+      });
+    };
+    attempt();
+    for (const time of [1, 2, 3]) {
+      await wait(1000);
+      expect(shown()).toEqual([[`だめだった${time}`, "もう一度"]]);
+      await press();
+    }
+  });
+});
+
+it("a toast said again while it is dismissed shows and stays", async () => {
+  toast("つながらない", { id: "one" });
+  await wait(500);
+  toast.dismiss("one");
+  await wait(80);
+  toast("つながったよ", { id: "one" });
+  await wait(1000);
+  expect(shown()).toEqual([["つながったよ", undefined]]);
+});
+
+it("a button may keep its toast, which is then the one that is said again", async () => {
+  toast("消したよ", {
+    id: "one",
+    action: { label: "戻す", onClick: (event) => event.preventDefault() },
+  });
+  await wait(500);
+  const before = container.querySelector("[data-sonner-toast]");
+  await press();
+  await wait(500);
+  toast("まだだよ", { id: "one" });
+  await wait(100);
+  expect(shown()).toEqual([["まだだよ", "戻す"]]);
+  expect(container.querySelector("[data-sonner-toast]")).toBe(before);
+});
