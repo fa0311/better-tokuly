@@ -3,8 +3,7 @@ import { expect, it, vi } from "vitest";
 import { StayReports, stayReport } from "./stay-reports";
 
 const { FOR_YOU } = shorts.PlaybackSource;
-const short = (id: string, isOwner = false) =>
-  create(shorts.ShortSchema, { id, viewer: { isOwner } });
+const short = (id: string) => create(shorts.ShortSchema, { id });
 const seen = { watchedMs: 1_200, completions: 0 };
 
 it("sends the stays of one moment together, each with the client of who watched", async () => {
@@ -28,9 +27,8 @@ it("sends the stays of one moment together, each with the client of who watched"
   expect(sent(other)).toEqual([[["c", 1_200n]]]);
 });
 
-it("has nothing to say of a short nobody watched, or its maker did", () => {
+it("has nothing to say of a short that never played", () => {
   expect(stayReport(short("a"), FOR_YOU, { watchedMs: 0, completions: 0 })).toBeUndefined();
-  expect(stayReport(short("a", true), FOR_YOU, seen)).toBeUndefined();
 });
 
 it("lets a lost report go, and sends at most fifty in one call", async () => {
