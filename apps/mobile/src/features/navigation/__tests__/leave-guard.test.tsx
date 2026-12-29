@@ -14,8 +14,6 @@ jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
   useMe: () => undefined,
 }));
-// Where a sheet is drawn is what this is about: at its host, as on a phone.
-jest.mock("@rn-primitives/portal", () => jest.requireActual("@rn-primitives/portal"));
 
 /** The two ways a form asks: `confirm()`, and a sheet of its own with more than two answers. */
 function Confirms() {
