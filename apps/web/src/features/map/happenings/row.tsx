@@ -55,6 +55,7 @@ function HappeningRow({ thing, unseen }: { thing: Happening; unseen: boolean }) 
         thing={thing}
         unseen={unseen}
         onClick={() => open(thing)}
+        disabled={takeOff.isPending}
         menu={
           !thing.post && mayTakeOff(thing, viewerId)
             ? [
@@ -77,7 +78,7 @@ export function HappeningFace({
   thing,
   unseen = false,
   ...row
-}: { thing: Happening; unseen?: boolean } & Pick<RowProps, "onClick" | "menu">) {
+}: { thing: Happening; unseen?: boolean } & Pick<RowProps, "onClick" | "menu" | "disabled">) {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   const until = useUntil();

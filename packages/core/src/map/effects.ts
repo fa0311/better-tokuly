@@ -189,6 +189,24 @@ function shakeOf(times: number, strength: number): Shake {
 const howMany = (count: number, factor: number) => Math.round(count * Math.min(1.4, factor));
 const howLong = (ms: number, factor: number) => ms * Math.max(0.6, factor);
 
+type Size = Pick<Flying, "size" | "pictureSize">;
+
+/**
+ * The highest the middle of what flies may be, all of it, however it is turned, under what is said at
+ * the top of the map, which reaches down to `clear`. Whoever is not on the map throws from there.
+ */
+export const flightEdge = ({ size, pictureSize }: Size, clear: number): number =>
+  clear + Math.max(size, pictureSize) * 0.7;
+
+/** How high the arc of what flies goes: `lift` over the higher of its two ends, no higher than its edge. */
+export const flightTop = (
+  what: Size,
+  from: { y: number },
+  to: { y: number },
+  lift: number,
+  clear: number,
+): number => Math.max(flightEdge(what, clear), Math.min(from.y, to.y) - 60 - lift);
+
 /** What flies from one place to another. */
 export interface Flying {
   /** One for each that flies, in the order they start. */

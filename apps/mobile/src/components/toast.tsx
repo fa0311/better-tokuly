@@ -12,7 +12,7 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { Toaster as SonnerToaster } from "sonner-native";
 import { create } from "zustand";
-import { BAR, useTopEnd, useTopSide } from "#/components/stands-on-top";
+import { A_TOAST, BAR, useTopEnd, useTopSide } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -79,6 +79,9 @@ export const useUrgentEnd = () => useUrgent(({ ends }) => Math.max(0, ...Object.
 /** Whether a sheet or a full-screen modal is open over the app's own window (Android). */
 export const useWindowOver = () => useWindows(({ open }) => open.length > 0);
 export const windowOver = () => useWindows.getState().open.length > 0;
+
+/** Down to where a toast reaches on the screen in front. */
+export const useToastEnd = () => Math.max(useTopEnd(), useUrgentEnd()) + UNDER + A_TOAST;
 
 /**
  * Where toasts are drawn: once, in the root layout. They hang under what stands at the top of the

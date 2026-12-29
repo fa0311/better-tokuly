@@ -83,4 +83,37 @@ describe("what is said of a pushed event", () => {
     ]);
     expect(told(visit, queryClient)?.text).toBe("visit.arrived あーちゃん place.school");
   });
+
+  it("is one arrival once, where a place alert said it before the visit did", () => {
+    const MINUTE = 60_000;
+    const { HOME, SCHOOL } = geo.PlaceLabel;
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(mapKeys.friends, [create(social.FriendSchema, { user: AOI })]);
+    const visit = (init: { arrived?: boolean; placeLabel?: geo.PlaceLabel; minute?: number }) =>
+      told(
+        {
+          case: "visit",
+          value: create(geo.VisitEventSchema, {
+            userId: "aoi",
+            arrived: init.arrived ?? true,
+            placeLabel: init.placeLabel ?? HOME,
+            at: timestampFromMs((init.minute ?? 0) * MINUTE),
+          }),
+        },
+        queryClient,
+      )?.text;
+    expect(visit({})).toBe("visit.arrived Aoi place.home");
+    const fired = create(geo.PlaceAlertFiredSchema, {
+      alert: { subject: AOI, trigger: geo.AlertTrigger.ARRIVE, subjectPlaceLabel: HOME },
+      firedAt: timestampFromMs(0),
+    });
+    expect(told({ case: "placeAlertFired", value: fired }, queryClient)?.text).toBe(
+      "safety.firedArrived Aoi place.home",
+    );
+    expect(visit({ minute: 1 })).toBeUndefined();
+    // Another place, the way out and the next time are news of their own.
+    expect(visit({ placeLabel: SCHOOL })).toBe("visit.arrived Aoi place.school");
+    expect(visit({ arrived: false })).toBe("visit.left Aoi place.home");
+    expect(visit({ minute: 60 })).toBe("visit.arrived Aoi place.home");
+  });
 });

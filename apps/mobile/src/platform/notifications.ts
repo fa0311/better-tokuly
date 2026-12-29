@@ -125,19 +125,24 @@ export function forgetOpeningTap(): void {
 }
 
 /**
- * How a notification that arrives while the app is open is shown: as a
- * banner, unless `quiet` says the screen already shows it (the conversation
- * it is about is open).
+ * How a notification that arrives while the app is open is shown: with a banner and its sound,
+ * less what `how` says the app does itself (the conversation it is about is open, the map says it).
  */
-export function showWhileOpen(quiet: (path: string) => boolean): void {
+export function showWhileOpen(
+  how: (push: { kind: string; path: string }) => { banner: boolean; sound: boolean },
+): void {
   Notifications.setNotificationHandler({
     handleNotification: async (notification) => {
       const data = (notification.request.content.data ?? {}) as Record<string, unknown>;
-      const show = !(TAKE_DOWN in data) && !quiet(typeof data.path === "string" ? data.path : "");
+      const text = (value: unknown) => (typeof value === "string" ? value : "");
+      const { banner, sound } =
+        TAKE_DOWN in data
+          ? { banner: false, sound: false }
+          : how({ kind: text(data.kind), path: text(data.path) });
       return {
-        shouldShowBanner: show,
-        shouldShowList: show,
-        shouldPlaySound: show,
+        shouldShowBanner: banner,
+        shouldShowList: banner,
+        shouldPlaySound: sound,
         shouldSetBadge: !(TAKE_DOWN in data),
       };
     },

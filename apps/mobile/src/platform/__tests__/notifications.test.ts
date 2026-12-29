@@ -1,9 +1,10 @@
 import * as Notifications from "expo-notifications";
-import { dismissEnded, onTakeDownPush } from "../notifications";
+import { dismissEnded, onTakeDownPush, showWhileOpen } from "../notifications";
 
 jest.mock("expo-notifications", () => ({
   getPresentedNotificationsAsync: jest.fn(),
   dismissNotificationAsync: jest.fn(async () => {}),
+  setNotificationHandler: jest.fn(),
 }));
 jest.mock("expo-task-manager", () => ({ defineTask: jest.fn() }));
 
@@ -60,4 +61,23 @@ it("takes down what ended when the app is opened", async () => {
   );
   await dismissEnded(SENT * 1000 + 1);
   expect(dismissed()).toEqual(["over"]);
+});
+
+it("shows a push that comes while the app is open as it is told to, and never one that takes down", async () => {
+  const how = jest.fn(() => ({ banner: false, sound: true }));
+  showWhileOpen(how);
+  const handler = jest.mocked(Notifications.setNotificationHandler).mock.calls[0]?.[0];
+  const shown = (data: object) =>
+    handler?.handleNotification({ request: { content: { data } } } as never);
+  expect(await shown({ kind: "geo.sos", path: "/map" })).toMatchObject({
+    shouldShowBanner: false,
+    shouldShowList: false,
+    shouldPlaySound: true,
+  });
+  expect(how).toHaveBeenCalledWith({ kind: "geo.sos", path: "/map" });
+  expect(await shown({ take_down: "chat-1" })).toMatchObject({
+    shouldShowBanner: false,
+    shouldPlaySound: false,
+  });
+  expect(how).toHaveBeenCalledTimes(1);
 });

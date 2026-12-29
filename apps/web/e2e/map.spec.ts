@@ -2,6 +2,7 @@ import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test
 import { promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
 import { droppableConnection, holdAnswers, pushes } from "./races";
+import { publishedPack } from "./stamp-packs";
 import {
   type Account,
   adminAccount,
@@ -716,6 +717,48 @@ test("a map reaction from a friend plays on the map", async ({ page, me, request
       timeout: 4000,
     });
   }).toPass({ timeout: 30_000 });
+});
+
+test("a friend's stamp is called by its name, and flies under what the map says", async ({
+  page,
+  me,
+  request,
+}) => {
+  // Whoever is not on the map throws from its top, where the words are.
+  const pack = await publishedPack(request, { stamps: 1 });
+  await befriend(request, me, pack.creator);
+  await openMap(page);
+  const said = page.getByTestId("effect-reaction");
+  // The realtime connection may still be coming up: send until one arrives live.
+  await expect(async () => {
+    await rpc(
+      request,
+      "tokuly.social.v1.InteractionService/SendMapReaction",
+      {
+        userIds: [me.userId],
+        kind: "MAP_REACTION_KIND_STAMP",
+        stampId: pack.stampIds[0],
+        intensity: 5,
+      },
+      pack.creator,
+    );
+    await expect(said.first()).toContainText(`${pack.name}1`, { timeout: 4000 });
+  }).toPass({ timeout: 30_000 });
+  const highest = await said.first().evaluate(async (pill) => {
+    const words = pill.getBoundingClientRect().bottom;
+    let top = Number.POSITIVE_INFINITY;
+    for (const end = performance.now() + 2_000; performance.now() < end; ) {
+      for (const glyph of document.querySelectorAll('span[style*="will-change"]')) {
+        // Where it is well to be seen: its two ends fade.
+        if (Number(getComputedStyle(glyph).opacity) > 0.5)
+          top = Math.min(top, glyph.getBoundingClientRect().top - words);
+      }
+      await new Promise(requestAnimationFrame);
+    }
+    return top;
+  });
+  expect(highest).toBeLessThan(Number.POSITIVE_INFINITY);
+  expect(highest).toBeGreaterThan(-8);
 });
 
 test("a knock is said once: by the open map, and by a toast on another page", async ({

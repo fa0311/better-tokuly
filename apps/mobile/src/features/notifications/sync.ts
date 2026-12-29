@@ -10,6 +10,7 @@ import {
   withReceived,
   withRemoved,
 } from "@tokuly/core/notifications";
+import { isSaidHere } from "@tokuly/core/notifications/said-here";
 import { reread } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useEffect } from "react";
@@ -29,6 +30,19 @@ import {
 import { markRead, useUnread } from "./data";
 import { usePushRegistration } from "./push";
 import { pushRoute } from "./target";
+
+/**
+ * What a push does while the app is open. One about the conversation being read, or of a kind the app
+ * says itself as the connection brings it, stays quiet; an SOS is still heard. Without the connection
+ * the push is all there is.
+ */
+export function whileOpen({ kind, path }: { kind: string; path: string }) {
+  const route = pushRoute(path);
+  if (useLive.getState().readingIds.some((id) => route === `/chat/${id}`))
+    return { banner: false, sound: false };
+  const said = isSaidHere(kind) && realtime().connectionStatus === "connected";
+  return { banner: !said, sound: !said || kind === "geo.sos" };
+}
 
 /** Taps already followed: a tap is followed once, even when the signed-in tree starts over. */
 const followed = new Set<string>();
@@ -61,11 +75,7 @@ export function useNotificationsSync(): void {
         NOTIFY_CATEGORIES.map((category) => [category, i18n.t(`mobile:push.channels.${category}`)]),
       ),
     ).catch(() => {});
-    // While the app is open, a push about the conversation being read stays quiet.
-    showWhileOpen((path) => {
-      const route = pushRoute(path);
-      return useLive.getState().readingIds.some((id) => route === `/chat/${id}`);
-    });
+    showWhileOpen(whileOpen);
   }, []);
 
   useEffect(() => {

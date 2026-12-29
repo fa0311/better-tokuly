@@ -1,3 +1,4 @@
+import { timestampMs } from "@bufbuild/protobuf/wkt";
 import type { QueryClient } from "@tanstack/query-core";
 import { type common, geo, type social } from "@tokuly/api";
 import type { Words } from "../answers";
@@ -37,6 +38,14 @@ export const SAID_AS_NEWS = [
   "geo.sos",
   "geo.sos_resolved",
 ] as const;
+
+/** A visit is told once the stay is sure, minutes after an alert for the same arrival, and says when it began. */
+const SAME_MOVE_MS = 15 * 60_000;
+
+/** What place alerts said, and when that was: the visit they were about is not said again. */
+const saidByAlert = new WeakMap<QueryClient, Map<string, number>>();
+const moveOf = (userId: string | undefined, arrived: boolean, place: string) =>
+  JSON.stringify([userId, arrived, place]);
 
 /**
  * A pushed `GeoEvent`: brings what the map has read in line with it, and gives
@@ -80,12 +89,21 @@ export function geoEventTold(
       const { alert } = event.value;
       if (!alert) return;
       const left = alert.trigger === geo.AlertTrigger.LEAVE;
+      const place = alertPlaceName(alert, words);
+      const firedAt = event.value.firedAt;
+      if (firedAt) {
+        const said = saidByAlert.get(queryClient) ?? new Map<string, number>();
+        saidByAlert.set(
+          queryClient,
+          said.set(moveOf(alert.subject?.id, !left, place), timestampMs(firedAt)),
+        );
+      }
       return {
         tone: "told",
         icon: "📍",
         text: t(left ? "safety.firedLeft" : "safety.firedArrived", {
           name: nameOf(alert.subject),
-          place: alertPlaceName(alert, words),
+          place,
         }),
       };
     }
@@ -98,13 +116,16 @@ export function geoEventTold(
         : { tone: "failed", staysMs: 15_000, text: t("sos.friendTriggered", { name }) };
     }
     case "visit": {
-      const { userId, placeLabel, placeName, arrived } = event.value;
+      const { userId, placeLabel, placeName, arrived, at } = event.value;
       const friend = queryClient
         .getQueryData<social.Friend[]>(mapKeys.friends)
         ?.find(({ user }) => user?.id === userId);
       const name = friend && (friend.nickname || nameOf(friend.user));
       const place = placeLabel ? t(`place.${PLACE_LABEL_KEYS[placeLabel] ?? "custom"}`) : placeName;
       if (!name || !place) return;
+      const alerted = saidByAlert.get(queryClient)?.get(moveOf(userId, arrived, place));
+      if (alerted !== undefined && at && Math.abs(timestampMs(at) - alerted) <= SAME_MOVE_MS)
+        return;
       return {
         tone: "told",
         icon: arrived ? "🏁" : "👋",
