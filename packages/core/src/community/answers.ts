@@ -35,9 +35,7 @@ export const COMMUNITY_ANSWERS = answers("community", {
   "thread.unannounceDone": "done",
   "thread.deleted": "told",
   "reply.deleted": "told",
-  ...onlyOn("web", "the app marks no whole community as read", {
-    "read.done": "done",
-  }),
+  "read.done": "done",
   ...onlyOn("web", "the app's picker takes no more pictures than fit", {
     "compose.tooManyImages": "failed",
   }),

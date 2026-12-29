@@ -183,6 +183,7 @@ export function Composer({
     if (!handed) return;
     const handedText = handed.text;
     if (handedText) field.put(text ? `${text}\n${handedText}` : handedText);
+    if (requestLeft >= 0 && handed.files.length > 0) say(CHAT_ANSWERS, "composer.requestTextOnly");
     if (!textOnly && handed.files.length > 0) {
       if (handed.files.length > maxAttachments)
         say(CHAT_ANSWERS, "composer.tooManyFiles", { count: maxAttachments });

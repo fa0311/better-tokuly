@@ -11,9 +11,7 @@ export const COPY_ANSWERS = answers("common", {
   "engagement:share.embedCopied": "done",
   "map:shares.createdCopied": "done",
   "live:secret.copied": "done",
-  ...onlyOn("web", "the app's page of an emoji does not copy its code", {
-    "emoji:detail.copied": "done",
-  }),
+  "emoji:detail.copied": "done",
   ...onlyOn("web", "the app hands it to the phone's share sheet", {
     "plans:poll.linkCopied": "done",
     "notes:recap.copied": "done",

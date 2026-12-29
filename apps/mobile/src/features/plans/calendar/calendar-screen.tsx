@@ -17,6 +17,7 @@ import {
   todayYmd,
   toggleKind,
 } from "@tokuly/core/plans";
+import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { localized } from "@tokuly/core/quest";
 import { router, Stack } from "expo-router";
 import { CalendarArrowDown, CalendarPlus, ChevronRight, Hourglass } from "lucide-react-native";
@@ -31,6 +32,7 @@ import { MonthGrid } from "#/components/month-grid";
 import { NotRead, notRead, Page } from "#/components/page";
 import { webScreenHref } from "#/features/web/handoff";
 import { WEB_URL } from "#/lib/config";
+import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
 import { showPlanError } from "../actions";
@@ -259,9 +261,10 @@ export function CalendarScreen() {
           testID="calendar-export"
           variant="secondary"
           icon={<CalendarArrowDown size={18} color={colors.ink} />}
-          disabled={entries.length === 0}
           loading={exportMonth.isPending}
-          onPress={() => exportMonth.mutate()}
+          onPress={() =>
+            entries.length === 0 ? say(PLANS_ANSWERS, "calendar.exportEmpty") : exportMonth.mutate()
+          }
         >
           {t("calendar.export")}
         </Button>

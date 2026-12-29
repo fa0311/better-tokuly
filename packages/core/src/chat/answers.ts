@@ -57,11 +57,11 @@ export const CHAT_ANSWERS = answers("chat", {
   ...onlyOn("web", "the staff's pages are the web's", {
     "aiAdmin.saved": "done",
   }),
+  "composer.requestTextOnly": "failed",
   ...onlyOn(
     "web",
     "any file can be dropped or pasted there; the app's chooser leaves out what cannot be sent",
     {
-      "composer.requestTextOnly": "failed",
       "composer.photoUnreadable": "failed",
       "pov.onlyMedia": "failed",
     },

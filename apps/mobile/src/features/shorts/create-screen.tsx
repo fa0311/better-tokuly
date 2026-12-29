@@ -9,7 +9,9 @@ import {
   type ShortSettings,
   type SoundChoice,
   soundInput,
+  tooWide,
 } from "@tokuly/core/shorts";
+import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { router } from "expo-router";
 import { Camera, Film, Scissors, Shuffle } from "lucide-react-native";
 import { useEffect, useState } from "react";
@@ -37,6 +39,7 @@ import { useMyChannels } from "#/features/video/studio/data";
 import { mediaUrl } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
+import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CaptionField } from "./caption-field";
 import { ClipChooser } from "./clip-chooser";
@@ -136,7 +139,12 @@ export function CreateShortScreen({ search = {} }: { search?: CreateSearch }) {
   // The camera and the library; a video longer than the server takes is cut down first (or not taken).
   const adder = useAddMedia({
     rules: { kinds: ["video"], max: 1, maxVideoSeconds: limit, tools: ["trim"] },
-    onAdd: ([file]) => file && take({ kind: "file", file }),
+    onAdd: ([file]) => {
+      if (!file) return;
+      // The server would refuse it once it is up, long after the person went on.
+      if (tooWide(file)) say(SHORTS_ANSWERS, "errors:SHORT_NOT_VERTICAL");
+      else take({ kind: "file", file });
+    },
   });
 
   const post = async () => {

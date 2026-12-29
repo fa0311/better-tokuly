@@ -9,11 +9,11 @@ import {
   clock,
   DEFAULT_SETTINGS,
   imageUrl,
-  MAX_ASPECT,
   MAX_SECONDS,
   type ShortSettings,
   type SoundChoice,
   soundInput,
+  tooWide,
 } from "@tokuly/core/shorts";
 import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { Plus, Scissors, Shuffle, UploadCloud, X } from "lucide-react";
@@ -169,7 +169,7 @@ export function CreateScreen({ search }: { search: CreateSearch }) {
     const url = URL.createObjectURL(file);
     try {
       const facts = await probeVideo(url);
-      if (facts.width > 0 && facts.width / facts.height > MAX_ASPECT + 0.01) {
+      if (tooWide(facts)) {
         URL.revokeObjectURL(url);
         say(SHORTS_ANSWERS, "errors:SHORT_NOT_VERTICAL");
         return;

@@ -86,8 +86,12 @@ describe.each(tables)("what $area says", ({ area, file }) => {
         .join("\n");
       for (const line of Object.keys(table.lines)) {
         const { only } = answerOf(table, line);
-        if (only && only.client !== client) continue;
-        if (!text.includes(`"${line}"`)) quiet.push(`${client}: ${line}`);
+        // A line that is one client's alone, with the reason why, is not said by the other (which
+        // may well show the same words in a place of their own).
+        if (only && only.client !== client) {
+          if (new RegExp(`${name},\\s*"${line.replaceAll(".", "\\.")}"`).test(text))
+            quiet.push(`${client} says it after all: ${line}`);
+        } else if (!text.includes(`"${line}"`)) quiet.push(`${client}: ${line}`);
       }
     }
     expect(quiet).toEqual([]);

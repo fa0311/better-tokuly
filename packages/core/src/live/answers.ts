@@ -1,4 +1,4 @@
-import { answers, onlyOn } from "../answers";
+import { answers } from "../answers";
 
 /** What live says (`../answers`). */
 export const LIVE_ANSWERS = answers("live", {
@@ -31,11 +31,5 @@ export const LIVE_ANSWERS = answers("live", {
   "upcoming.reminderOff": "done",
   "clip.readyToast": { tone: "done", step: "clip.open" },
   "clip.failedToast": "failed",
-  ...onlyOn(
-    "web",
-    "the app keeps the chat's settings with the rest of the stream's (`form.saved`)",
-    {
-      "chatSettings.saved": "done",
-    },
-  ),
+  "chatSettings.saved": "done",
 });
