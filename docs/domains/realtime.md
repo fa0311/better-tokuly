@@ -224,6 +224,19 @@ once ([frame delivery](#frame-delivery)). The clients' half:
      account's cache.
    - The version is the row's in the database, raised by a trigger on the columns behind the
      summary. A column added to a summary is added to its trigger.
+6. **No answer is not an answer.** While the server is away (every update takes a minute) nothing is known anew: not
+   that nobody is signed in, not that guests are kept out, not that a thing is gone.
+   - What was known stays: the session, the account's kept lists, what a screen shows.
+   - What cannot be drawn without the answer says that the read failed (`NotRead`), in the place of what it is about.
+     Who is signed in and whether guests may look are such reads: `SessionState` is `unknown` with `unanswered`, and no
+     page sends anybody to sign in for it.
+   - It is read again by itself. `Api.reach` asks the server at growing distances (a second at first, fifteen at most,
+     part of it by chance) once a call got no answer, and says when it is back; `rereadWhenBack` then reads what failed
+     so. The session asks for itself (`Session.restore`), and a piece of the web's code that did not arrive waits for
+     the web server the same way (`whenServed`). A Welcome does all of this for what it reads again (rule 1), but a guest
+     may have no connection, and nobody has one before it is known who they are.
+   - What the server did refuse, with a reason, is not asked for again, and one call that fails while the server
+     answers others is its own trouble: nothing is read again for it.
 
 The helpers, in `@tokuly/core/query`:
 
@@ -231,6 +244,7 @@ The helpers, in `@tokuly/core/query`:
 |---|---|
 | `rereadOnWelcome(queryClient, connection, keys)` | rule 1 on every `Welcome`; register it before `client.start()` |
 | `reread(queryClient, keys)` | rule 1 once (an `onSubscribed`): cancel what is in flight, read again |
+| `rereadWhenBack(queryClient, api.reach)` | rule 6: what the server did not answer, each time it is back; once for each query client |
 | `forgetQueries(queryClient, keys)` | rule 3: drop what is off screen, `reread` the rest (an area's forgetter) |
 | `{ ...options, persister: journal }` | rule 2, the read side of a query, plain or infinite; pass `signal` to the request |
 | `pushTo(queryClient, key, update)` | every push, removals included; `update` may return `null` (gone) |

@@ -1,6 +1,6 @@
 import { create, toBinary } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
-import { Code } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "./client.js";
 import { errorReason } from "./errors.js";
@@ -219,7 +219,7 @@ describe("the version of the API", () => {
         }),
     });
     expect(await api.session.restore()).toBe(false);
-    expect(api.session.state).toEqual({ status: "signedOut", resumable: true });
+    expect(api.session.state).toEqual({ status: "unknown", unanswered: expect.any(ConnectError) });
     expect(stored.token).toBe("refresh");
   });
 });
@@ -336,7 +336,7 @@ describe("a server that refuses the version", () => {
   it("does not end the session, and is asked again when the gate is opened", async () => {
     const { fake, api } = refusing("SERVER_OUTDATED");
     expect(await api.session.restore()).toBe(false);
-    expect(api.session.state).toEqual({ status: "signedOut", resumable: true });
+    expect(api.session.state).toEqual({ status: "unknown", unanswered: expect.any(ConnectError) });
     fake.reason = undefined;
     expect(await api.session.refresh()).toBe(false);
     expect(fake.sent).toBe(1);

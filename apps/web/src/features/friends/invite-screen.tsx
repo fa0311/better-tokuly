@@ -17,7 +17,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { relationChanged } from "#/seams/relation-changed";
-import { useSessionStatus } from "#/stores/session";
+import { useSessionRead, useSessionStatus } from "#/stores/session";
 import { useNewFriend } from "./new-friend";
 
 const friendClient = () => api().service(social.FriendService);
@@ -32,6 +32,7 @@ export function InviteScreen({ code }: { code: string }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("friends");
   const status = useSessionStatus();
+  const session = useSessionRead();
   const queryClient = useQueryClient();
   const here = friendInviteHref(code);
   const invite = useQuery({
@@ -71,7 +72,7 @@ export function InviteScreen({ code }: { code: string }) {
       </header>
       <div className="mx-auto max-w-md px-4 pb-16">
         {status === "unknown" ? (
-          <PaneSpinner />
+          <NotRead query={session} loading={<PaneSpinner />} />
         ) : notRead(invite) && errorReason(invite.error) !== "INVITE_NOT_FOUND" ? (
           <NotRead query={invite} loading={<PaneSpinner />} />
         ) : !inviter ? (

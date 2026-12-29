@@ -1,4 +1,6 @@
 import type { identity, SessionState } from "@tokuly/api";
+import type { FirstRead } from "@tokuly/core/query";
+import { useMemo } from "react";
 import { create } from "zustand";
 import { api } from "#/lib/api";
 import { loadNow } from "#/lib/load-module";
@@ -154,17 +156,14 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
     const previous = useSessionStore.getState().state;
     useSessionStore.setState({ state });
     if (state.status === "signedIn") window.localStorage.setItem(SESSION_HINT_KEY, "1");
-    // A server that could not be asked did not end the session: the cookie is still there, and
-    // the next load asks again.
-    else if (state.status === "signedOut" && !state.resumable)
-      window.localStorage.removeItem(SESSION_HINT_KEY);
+    // A server that could not be asked did not end the session: its state is unknown then.
+    else if (state.status === "signedOut") window.localStorage.removeItem(SESSION_HINT_KEY);
     if (state.status === "signedIn")
       loadKept().then(
         (kept) => kept.rememberAccount(state, previous.status !== "signedIn"),
         () => {},
       );
-    // Only an account that was signed in leaves: an offline start, signed out with its session
-    // kept, keeps its drafts.
+    // Only an account that was signed in leaves.
     if (previous.status === "signedIn" && state.status === "signedOut")
       forgetting = Promise.all([
         forgetKept(),
@@ -173,7 +172,7 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
         ),
       ]).then(() => {});
     // Refused at the start: the session ended while this browser was away.
-    else if (state.status === "signedOut" && !state.resumable) forgetWhenIdle();
+    else if (state.status === "signedOut") forgetWhenIdle();
   });
   // The hand-off may have brought another account than the one kept here: the server says who.
   if (handedOff) {
@@ -199,6 +198,24 @@ export function useMe(): identity.Me | null {
 
 export function useSessionStatus(): SessionState["status"] {
   return useSessionStore((s) => s.state.status);
+}
+
+/**
+ * Who is signed in, as a read: what a page that has to know it first draws through `NotRead` while
+ * the status is "unknown". It fails where the server does not answer and this browser remembers
+ * nobody; the session is asked for again by itself, and at once with `refetch`.
+ */
+export function useSessionRead(): FirstRead {
+  const state = useSessionStore((s) => s.state);
+  return useMemo(() => {
+    const error = state.status === "unknown" ? state.unanswered : undefined;
+    return {
+      isPending: state.status === "unknown" && !error,
+      isLoadingError: error !== undefined,
+      error,
+      refetch: () => api().session.refresh(),
+    };
+  }, [state]);
 }
 
 /**
