@@ -9,11 +9,11 @@ it.each(["ja", "en"] as const)("everything the bar says of a fog has words in %s
   const i18n = createInstance();
   await i18n.init({ lng, resources, interpolation: { escapeValue: false } });
   for (const note of NOTES) {
-    const line = fogLine(i18n, note, { count: 2, name: "Aoi", failed: "" }) ?? "";
+    const line = fogLine(i18n, note, { count: 2, name: "Aoi" }) ?? "";
     expect(line).not.toBe("");
     // A key that has no words is said as itself.
     expect(line).not.toMatch(/^[a-z]+\.\w+$/i);
   }
   expect(fogLine(i18n, "failed", { count: 0, failed: "No connection" })).toBe("No connection");
-  expect(fogLine(i18n, "offline", { count: 0, failed: "" })).toBeUndefined();
+  expect(fogLine(i18n, "offline", { count: 0 })).toBeUndefined();
 });

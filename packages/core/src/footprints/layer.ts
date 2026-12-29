@@ -57,7 +57,7 @@ export function fogLine(
     name = "",
     here,
     failed,
-  }: { count: number; name?: string; here?: geo.RegionStat; failed: string },
+  }: { count: number; name?: string; here?: geo.RegionStat; failed?: string },
 ): string | undefined {
   const say = (key: string, values?: object): string => t(`footprints:${key}`, { ...values });
   switch (note) {
