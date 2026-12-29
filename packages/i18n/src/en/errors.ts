@@ -1140,6 +1140,7 @@ export default {
   SUBTITLE_SOURCE_REQUIRED: "Enter the subtitle text",
   SUBTITLE_TOO_LARGE: "Subtitle files can be up to 1 MB",
   TRAILER_NOT_FOUND: "The featured video must be a public video of this channel",
+  VIDEO_PROCESSING: "This video is being prepared. Hang on a little",
   VIDEO_PROCESSING_FAILED: "A video that failed processing cannot be published",
   VIDEO_NOT_REPLACEABLE: "Live archives cannot be replaced",
   REPLACEMENT_NOT_FOUND: "No replacement is in progress",

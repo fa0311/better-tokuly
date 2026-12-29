@@ -17,6 +17,9 @@ that `live` and `shorts` build on.
   schedule or when processing ends. Its status (`DRAFT`, `SCHEDULED`,
   `PUBLISHED`) is separate from the processing state of its upload
   (`PROCESSING`, `READY`, `FAILED`); a deleted upload deletes the video.
+- **Published as soon as its upload is processed**, a video says so at its address to those it is for: `VIDEO_PROCESSING`
+  ("being prepared", the page comes by itself), where a draft, a video with a time of its own and one that is not for
+  them stay `VIDEO_NOT_FOUND`.
 - **A draft shows its uploads to nobody but its owner**, whatever its visibility says (`VideoRow::shown_to`). They pass
   the [gate](media.md#screening) when publication is asked for, at once or for a set time: whoever asks is told, and
   what the check finds before the time comes withholds the video like a published one. Taking a video back to a draft
@@ -141,6 +144,7 @@ tokuly_video::channels::subscriber_ids(core, channel_id, NotifyLevel::All) -> Ap
 tokuly_video::channels::is_subscribed(core, user_id, channel_id) -> AppResult<bool>
 tokuly_video::channels::set_verified(core, channel_id, bool) -> AppResult<()>                  // staff tooling
 tokuly_video::videos::find(core, &Ref) -> AppResult<Option<VideoRow>>                          // UUID or short ID, any state
+tokuly_video::videos::stage_for(core, &viewer, &video) -> AppResult<Stage>                     // Plays | Preparing | Failed | Withheld, for them
 tokuly_video::videos::create_from_asset(core, NewVideo { .. }) -> AppResult<Uuid>              // e.g. a live archive
 tokuly_video::access::Viewer::load(core, Option<user_id>) -> AppResult<Viewer>                 // then viewer.can_watch(&video.facts())
 tokuly_video::games::record_use(core, title) -> AppResult<()>                                  // game title suggestions
@@ -172,6 +176,8 @@ Emitted:
 - `video.video.published` — a video went live or became visible to an
   audience for the first time. `first_publication` is true exactly once per
   video: when it is first both published and public or friends.
+- `video.video.processed` — the upload of a video is through: the video is ready
+  (and published, when that was asked for) or it failed; ask the video which.
 - `video.video.unpublished` — a published video went back to draft.
 - `video.video.visibility_changed` — a published video got another audience,
   or its owner locked or unlocked their account. Carries `visibility` (the

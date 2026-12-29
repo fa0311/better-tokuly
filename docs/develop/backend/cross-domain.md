@@ -305,7 +305,7 @@ fit their order; "new" is an entity the transaction creates.
 | `video.channel.deleted`, `video.channel.subscribed`, `video.channel.unsubscribed` | `channel` | the channel |
 | `video.owner.suspended` | `user` | the channels and videos of the account |
 | `video.playlist.deleted` | `playlist` | the playlist |
-| `video.video.deleted`, `video.video.published`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
+| `video.video.deleted`, `video.video.processed`, `video.video.published`, `video.video.unpublished`, `video.video.viewed`, `video.video.visibility_changed` | `video` | the video |
 | `wallet.balance.changed` | `user` | the wallet |
 
 <!-- event-keys:end -->

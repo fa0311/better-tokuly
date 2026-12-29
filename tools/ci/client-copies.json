@@ -278,7 +278,8 @@
       ],
       "school": ["useAssignments", "useTerm"],
       "search": ["useHistoryActions"],
-      "stories": ["useDeleteHighlight", "useUserStories"]
+      "stories": ["useDeleteHighlight", "useUserStories"],
+      "video": ["useVideo"]
     }
   },
   {

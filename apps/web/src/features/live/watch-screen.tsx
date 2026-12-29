@@ -62,7 +62,7 @@ import {
 import { LivePlayer, type LivePlayerHandle } from "./player/live-player";
 import { useLiveRoom, useWatchingReport } from "./room";
 
-const { StreamStatus, ArchiveStatus } = live;
+const { StreamStatus } = live;
 
 /** `/live/<id>`: a stream with its chat, whether it is scheduled, on air or over. */
 export function WatchLiveScreen({ streamId }: { streamId: string }) {
@@ -101,17 +101,6 @@ function StreamRoom({ stream }: { stream: live.Stream }) {
   const livePlayer = useRef<LivePlayerHandle>(null);
   const archivePlayer = useRef<PlayerHandle>(null);
   const [infoOpen, setInfoOpen] = useState(false);
-
-  // The recording becomes a video a little after the end; only the streamer is told when.
-  const archivePending =
-    status === StreamStatus.ENDED &&
-    (stream.archiveStatus === ArchiveStatus.PENDING ||
-      stream.archiveStatus === ArchiveStatus.PROCESSING);
-  useEffect(() => {
-    if (!archivePending) return;
-    const timer = setInterval(() => refreshStream(queryClient, streamId), 6000);
-    return () => clearInterval(timer);
-  }, [archivePending, queryClient, streamId]);
 
   if (!summary) return null;
   const replay = status === StreamStatus.ENDED && Boolean(stream.archiveVideoId);
