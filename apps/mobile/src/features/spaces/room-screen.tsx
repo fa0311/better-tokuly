@@ -16,13 +16,15 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { UserName, useNameOf } from "#/components/identity";
+import { UserRow, useNameOf } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { HashtagLink } from "#/components/named-links";
 import { Gone, NotRead, notRead } from "#/components/page";
+import { Section } from "#/components/row";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { VoiceBar, VoiceButton, VoiceEntrance } from "#/features/voice/bar";
 import { useVoice, useVoices, voice } from "#/features/voice/session";
@@ -83,7 +85,7 @@ function RoomHeader({ space }: { space: spaces.Space }) {
           {t("room.listenerCount", { count: space.listenerCount })}
         </Text>
       </View>
-      <Text className="text-2xl leading-8 font-black text-ink">{space.title}</Text>
+      <Heading level={1}>{space.title}</Heading>
       {space.tags.length > 0 && (
         <Text className="text-sm">
           {space.tags.map((tag, index) => (
@@ -305,9 +307,14 @@ function LiveRoom({ space }: { space: spaces.Space }) {
             </View>
           </View>
         )}
-        <Text className="pb-1 text-xs font-black tracking-wider text-ink-soft uppercase">
-          {t("room.stage")} {space.stage.length}/{space.maxSpeakers || config?.maxSpeakers || 10}
-        </Text>
+        <View className="pb-1">
+          <Heading
+            level={4}
+            action={`${space.stage.length}/${space.maxSpeakers || config?.maxSpeakers || 10}`}
+          >
+            {t("room.stage")}
+          </Heading>
+        </View>
         {stage.length === 0 ? (
           <Text className="pb-4 text-sm text-ink-soft">{tm("spaces.stageEmpty")}</Text>
         ) : (
@@ -326,43 +333,41 @@ function LiveRoom({ space }: { space: spaces.Space }) {
           <NotRead compact query={hands.paging} namespace="spaces" loading={null} />
         )}
         {moderator && hands.people.length > 0 && (
-          <View testID="space-hands" className="gap-2 pb-4">
-            <Text className="text-xs font-black tracking-wider text-ink-soft uppercase">
-              {t("room.hands")}
-            </Text>
-            {hands.people.map((participant) => (
-              <View
-                key={participant.user?.id}
-                className="flex-row items-center gap-3 rounded-2xl bg-surface px-3 py-2"
-              >
-                <Text className="text-lg">✋</Text>
-                <UserName user={participant.user} size="sm" className="font-bold text-ink" />
-                <Button
-                  size="sm"
-                  testID="hand-bring-up"
-                  onPress={() =>
-                    void run(
-                      () =>
-                        spaceClient().inviteToStage({
-                          spaceId,
-                          userId: participant.user?.id ?? "",
-                        }),
-                      () =>
-                        say(SPACES_ANSWERS, "toast.onStage", {
-                          name: nameOf({ user: participant.user }),
-                        }),
-                    )
-                  }
-                >
-                  {t("room.bringUp")}
-                </Button>
-              </View>
-            ))}
+          <View className="pb-4">
+            <Section
+              testID="space-hands"
+              title={`✋ ${t("room.hands")}`}
+              action={String(hands.people.length)}
+            >
+              {hands.people.map((participant) => (
+                <UserRow key={participant.user?.id} user={participant.user} size="sm" hideHandle>
+                  <Button
+                    size="sm"
+                    testID="hand-bring-up"
+                    onPress={() =>
+                      void run(
+                        () =>
+                          spaceClient().inviteToStage({
+                            spaceId,
+                            userId: participant.user?.id ?? "",
+                          }),
+                        () =>
+                          say(SPACES_ANSWERS, "toast.onStage", {
+                            name: nameOf({ user: participant.user }),
+                          }),
+                      )
+                    }
+                  >
+                    {t("room.bringUp")}
+                  </Button>
+                </UserRow>
+              ))}
+            </Section>
           </View>
         )}
-        <Text className="pb-1 text-xs font-black tracking-wider text-ink-soft uppercase">
-          {t("room.audience")}
-        </Text>
+        <View className="pb-1">
+          <Heading level={4}>{t("room.audience")}</Heading>
+        </View>
         {inside || moderator ? (
           <>
             <View testID="space-audience" className="-mx-1.5 flex-row flex-wrap">
