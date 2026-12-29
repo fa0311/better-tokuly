@@ -1,6 +1,7 @@
 import type { Client } from "@connectrpc/connect";
 import type { QueryClient } from "@tanstack/query-core";
 import { isNotFound, spaces } from "@tokuly/api";
+import { groupPagePath } from "../chat";
 import { pushTo, reread } from "../query";
 import type { VoiceDoor, VoiceRoom } from "../voice";
 import { answerGroupRoom, answerSpace } from "./cache";
@@ -125,6 +126,6 @@ export function hangoutDoor(
   };
 }
 
-/** The page of a room or a hangout, where the full view of what is heard lives; the same in both clients. */
+/** The page of a room, or of the group whose voice room it is, where the full view of what is heard lives; the same in both clients. */
 export const venuePath = ({ kind, id }: Pick<VoiceRoom, "kind" | "id">): string =>
-  kind === "space" ? `/spaces/${id}` : `/spaces/hangouts/${id}`;
+  kind === "space" ? `/spaces/${id}` : groupPagePath(id);

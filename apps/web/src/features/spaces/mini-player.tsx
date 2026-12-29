@@ -3,15 +3,17 @@ import { venuePath } from "@tokuly/core/spaces";
 import { smallLine, type VoiceSession } from "@tokuly/core/voice";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { onDemand } from "#/components/on-demand";
+import { groupPage } from "#/features/chat/opening";
 import { useVoice, useVoices } from "#/features/voice";
 import { useTranslation } from "#/lib/use-translation";
+import { useVenueShown } from "#/stores/shell";
 
 const SmallPlayer = onDemand(() =>
   import("#/features/voice/small-player").then((module) => module.SmallPlayer),
 );
 
 /**
- * The small player of a room or a hangout. On the venue's own page the page itself is the player. A
+ * The small player of a room or a hangout. Where the room's own bar is on screen, that is the player. A
  * call is made small by its own screen.
  */
 export function MiniPlayer() {
@@ -22,7 +24,13 @@ export function MiniPlayer() {
   useEffect(() => {
     if (inside) void SmallPlayer.preload();
   }, [inside]);
-  if (!active || active.kind === "call" || pathname.replace(/\/+$/, "") === venuePath(active))
+  const shown = useVenueShown(active?.kind === "hangout" ? active.id : undefined);
+  if (
+    !active ||
+    active.kind === "call" ||
+    shown ||
+    pathname.replace(/\/+$/, "") === venuePath(active)
+  )
     return null;
   return (
     <Suspense fallback={null}>
@@ -40,7 +48,7 @@ function Player({ active }: { active: VoiceSession }) {
         {inside}
       </Link>
     ) : (
-      <Link to="/spaces/hangouts/$hangoutId" params={{ hangoutId: active.id }} {...look}>
+      <Link {...groupPage(active.id)} {...look}>
         {inside}
       </Link>
     );

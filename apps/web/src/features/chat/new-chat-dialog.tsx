@@ -29,6 +29,7 @@ import { conversationClient, useCapabilities, useFeature } from "./api";
 import { TalkToBotRow } from "./bot";
 import { putConversation } from "./conversations";
 import { errorMessage } from "./errors";
+import { NewGroupFields } from "./group-form";
 import { GroupIconPicker } from "./group-icon";
 import { useOpenDirect } from "./open-direct";
 import { secretClient } from "./secret/start";
@@ -86,6 +87,15 @@ export function NewChatDialog({
     >
       {mode === "direct" ? (
         <StartDirect onGroup={setMode} onDone={done} />
+      ) : mode === "group" ? (
+        <NewGroupFields
+          submitLabel={t("group.create")}
+          foot={foot}
+          onMade={(id) => {
+            say(CHAT_ANSWERS, "group.created");
+            done(id);
+          }}
+        />
       ) : (
         <CreateGroup kind={mode} foot={foot} onDone={done} />
       )}
@@ -206,8 +216,8 @@ function KindButton({
 }
 
 /**
- * A new group, by the rules of `@tokuly/core/chat/rules`; a refusal lands under its field. Into an
- * anonymous one nobody is put: whoever comes joins by its link. A secret one has no icon, which the
+ * A new anonymous or secret group, by the rules of `@tokuly/core/chat/rules`; a refusal lands under its
+ * field. Into an anonymous one nobody is put: whoever comes joins by its link. A secret one has no icon, which the
  * server would read; its name, if it is given one, this browser gives it once its keys are there.
  */
 function CreateGroup({
@@ -215,7 +225,7 @@ function CreateGroup({
   foot,
   onDone,
 }: {
-  kind: GroupKind;
+  kind: Exclude<GroupKind, "group">;
   foot: HTMLElement | null;
   onDone(conversationId: string): void;
 }) {
@@ -227,22 +237,21 @@ function CreateGroup({
   const [icon, setIcon] = useState<{ assetId: string; url: string } | null>(null);
   const [error, setError] = useState<string>();
   // The creator is a member too.
-  const room =
-    (kind === "secret" ? capabilities.maxSecretGroupMembers : capabilities.maxGroupMembers) - 1;
+  const room = capabilities.maxSecretGroupMembers - 1;
   const form = useAppForm({
     defaultValues: { name: "", members: [] as common.UserSummary[] },
     onSubmit: async ({ value, formApi }) => {
       setError(undefined);
       try {
-        const memberIds = value.members.map((member) => member.id);
         const { conversation } =
           kind === "secret"
-            ? await secretClient().startSecretGroup({ memberIds })
+            ? await secretClient().startSecretGroup({
+                memberIds: value.members.map((member) => member.id),
+              })
             : await conversationClient().createGroup({
                 name: v.parse(groupNameRule, value.name),
-                memberIds,
                 iconAssetId: icon?.assetId ?? "",
-                anonymous: kind === "anonymous",
+                anonymous: true,
               });
         if (!conversation) return;
         putConversation(queryClient, conversation);
@@ -336,7 +345,7 @@ function CreateGroup({
       {foot &&
         createPortal(
           <form.SubmitButton block form={formId}>
-            {t(kind === "group" ? "group.create" : TITLE[kind])}
+            {t(TITLE[kind])}
           </form.SubmitButton>,
           foot,
         )}

@@ -18,7 +18,7 @@ const PIXELS = { sm: 32, md: 44, bar: 44, lg: 64, xl: 96 } as const;
 
 /**
  * The face of a conversation: the other person (with their online dot), a
- * group's icon, or a collage of its first members when it has none.
+ * group's icon, else its emoji, else a collage of its first members.
  */
 export function ConversationAvatar({
   conversation,
@@ -71,6 +71,14 @@ export function ConversationAvatar({
       </span>
     );
   }
+  if (conversation.emoji)
+    return (
+      <span className={cn(box, "@container place-items-center bg-surface")}>
+        <span className="text-[60cqw] leading-none" aria-hidden>
+          {conversation.emoji}
+        </span>
+      </span>
+    );
   const faces = groupFaces(conversation);
   if (faces.length === 0) {
     return (

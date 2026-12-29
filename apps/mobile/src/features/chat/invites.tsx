@@ -1,9 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import {
   canAdd,
   canInvite,
   chatKeys,
+  groupInviteQueries,
   groupInviteSubject,
   groupLinks,
   isAnonymous,
@@ -12,6 +13,7 @@ import {
   personId,
   putAnswer,
 } from "@tokuly/core/chat";
+import { membersCanInviteWords } from "@tokuly/core/chat/group-form";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SwitchRow } from "#/components/form-rows";
@@ -30,12 +32,17 @@ import { afterMembersChanged } from "./secret/talk";
  * so friends are sent its link. `open` shows the sheet at one of its parts; render `sheet` once.
  */
 export function useGroupInvites(conversation: chat.Conversation) {
-  const { t } = useTranslation("chat");
+  const { t } = useTranslation(["chat", "spaces"]);
   const queryClient = useQueryClient();
   const capabilities = useCapabilities();
   const me = useMe()?.user?.id;
   const [at, setAt] = useState<InviteView>();
   const listed = useMembers(conversation.id, at === "invite" && !isAnonymous(conversation));
+  // Who is asked already is not asked twice.
+  const asked = useQuery({
+    ...groupInviteQueries.invited(inviteClient, conversation.id),
+    enabled: at === "invite" && conversation.asksFirst,
+  });
   const links = canInvite(conversation) ? groupLinks(inviteClient, conversation) : undefined;
   const room: InviteRoom = {
     name: conversation.name,
@@ -48,10 +55,13 @@ export function useGroupInvites(conversation: chat.Conversation) {
       : canAdd(conversation)
         ? {
             adds: !conversation.asksFirst,
-            taken:
-              listed.data?.pages.flatMap((page) =>
-                page.members.flatMap(({ user }) => personId(user) ?? []),
-              ) ?? [],
+            lead: conversation.asksFirst ? t("spaces:hangout.inviteBody") : undefined,
+            taken: [
+              ...(listed.data?.pages.flatMap(({ members }) =>
+                members.flatMap(({ user }) => personId(user) ?? []),
+              ) ?? []),
+              ...(asked.data?.flatMap(({ user }) => user?.id ?? []) ?? []),
+            ],
             limit: memberLimitOf(conversation, capabilities) - conversation.memberCount,
             invite: async (userIds) => {
               const { added, invitedCount } = await putAnswer(queryClient, conversation.id, () =>
@@ -99,7 +109,7 @@ function WhoComesIn({ conversation }: { conversation: chat.Conversation }) {
       {!isAnonymous(conversation) && (
         <SwitchRow
           testID="invites-members-can"
-          label={t("invite.membersCan")}
+          label={t(membersCanInviteWords(conversation.asksFirst).label)}
           hint={t("invite.membersCanHint")}
           value={asked?.membersCanInvite ?? conversation.membersCanInvite}
           disabled={change.isPending}

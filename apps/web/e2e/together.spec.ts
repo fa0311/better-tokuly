@@ -294,9 +294,9 @@ test("one form starts any kind, and keeps what was written while another is look
 
   await open();
   await choose("hangout");
-  await form.getByLabel("なまえ").fill("いつメン");
-  await form.getByRole("button", { name: "つくる！" }).click();
-  await expect(page).toHaveURL(/\/spaces\/hangouts\/.+/);
+  await form.getByLabel("グループ名").fill("いつメン");
+  await form.getByRole("button", { name: "たまり場をつくる" }).click();
+  await expect(page).toHaveURL(/\/chat\/.+\?panel=info/);
 
   await open();
   await choose("study");

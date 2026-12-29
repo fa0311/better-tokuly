@@ -101,6 +101,12 @@ the code (addresses, RPCs, enums, keys) are older and stay.
   leave. What a circle does together (its voice room たまり場, a watch party, a study room) starts from the group, with everybody
   in it asked, in one step; it has no members, roles, invites or mute of its own beside the group's. The one setting
   apart is whether one hears that somebody is in the voice room, since that is not a message.
+  - **The group's page is where its rooms are** (`GroupRooms` of `features/chat` in either client): the voice room
+    with who is inside, then what is started from the group. The way into the voice room stands at the foot of the
+    page, where the voice bar takes its place. Every group has them; an anonymous and a secret group have none.
+  - **Making a たまり場 is making a group**, with the one form of a group (`NewGroupFields`) and what a たまり場 is
+    set to chosen beforehand (`newGroupDraft`). The three settings of its owner are switches there and on the group's
+    page, from one list (`OWNERS_SWITCHES` of `@tokuly/core/chat/group-form`).
 - **One button for every tie**: becoming friends, following (a person, a note channel, an account
   elsewhere), subscribing to a channel and joining a community are `RelationButton`
   (`components/relation-button.tsx`), with one set of states and words wherever it appears (a profile, a
@@ -208,9 +214,9 @@ channel and a community.
   where they are from page to page.
 - **The primary items stay on screen** on every page a person scrolls or reads, and stay still while pages
   come and go; the keyboard covers them. Only a screen that needs the bottom edge for itself takes their place on
-  a phone: a conversation (its composer; beside its list too), a call, a voice room, a live stream and its control room, a
-  watch party, a camera (ログ's, the day's vlog, scanning a friend's code or a safety number), a short opened from elsewhere, a
-  mini app, a viewer (a story, a photo, a video full screen), and a form that opens over the page (a modal in the
+  a phone: a conversation (its composer; beside its list too), a call, a voice room, a group's page (the way into its
+  voice room, and the bar once inside), a live stream and its control room, a watch party, a camera (ログ's, the day's
+  vlog, scanning a friend's code or a safety number), a short opened from elsewhere, a mini app, a viewer (a story, a photo, a video full screen), and a form that opens over the page (a modal in the
   app). The shorts feed is a page of みる and keeps them. In the app a screen that covers them says so in its
   `ScreenEntry` (`covers`, or a modal presentation), and a test holds the list.
 - **One create button.** It belongs to the frame, not to a page: beside the primary items on a phone, on top of
@@ -1084,7 +1090,7 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   the connection is, and sound the browser holds back, are said over the bar.
 - **Who talks is a `VoiceTile`** in every room: the face or the picture, an outline while they are heard, the name with
   a muted microphone, the role as a mark. What only one kind of room has is around the tiles: a room's stage and
-  listeners, a hangout's members, a call's ringing and time.
+  listeners, a group's page, a call's ringing and time.
 - **One small player**, `SmallPlayer`, while somebody is elsewhere in the app: the way back, the microphone and
   leaving, the same for a call, a hangout and a room. It is not shown on the room's own screen.
 - **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the

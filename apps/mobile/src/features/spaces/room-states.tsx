@@ -20,7 +20,7 @@ import { MySpaceActions } from "./my-space-actions";
 import { formatWhen } from "./parts";
 import { ReminderButton } from "./reminder-button";
 import { InvitesSheet } from "./room-sheets";
-import { enterHangout, enterSpace } from "./session";
+import { enterSpace } from "./session";
 
 const Role = spaces.SpaceRole;
 
@@ -212,8 +212,7 @@ export function ExitNotice({ exit }: { exit: Exit }) {
   }[exit.reason];
   const enter = () => {
     voice.acknowledgeExit();
-    if (exit.kind === "space") void enterSpace(queryClient, { id: exit.id, title: "" });
-    else void enterHangout(queryClient, { id: exit.id, name: "", emoji: "" });
+    void enterSpace(queryClient, { id: exit.id, title: "" });
   };
   return (
     <View testID="space-exit" className="flex-1">

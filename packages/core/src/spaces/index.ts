@@ -25,16 +25,10 @@ export {
   whyOutsideGroupRoom,
   whyOutsideSpace,
 } from "./exit";
-export {
-  type Hangout,
-  type HangoutPerson,
-  hangoutOf,
-  hangoutRead,
-  hangoutStanding,
-} from "./hangout";
-export { hangoutCalls } from "./hangout-calls";
+export { groupCalls } from "./group-calls";
 export { spacesKeys } from "./keys";
 export {
+  FROM_GROUP,
   isTogetherKind,
   START_IDS,
   type StartKind,

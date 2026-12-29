@@ -84,7 +84,7 @@ describe("the mini player", () => {
 
   it("stays out of the way on the venue's own screen and outside", async () => {
     useVoice.setState({ active: HANGOUT, exit: null });
-    await showAt("/spaces/hangouts/h1");
+    await showAt("/chat/h1/info");
     expect(screen.queryByTestId("voice-small-open")).toBeNull();
 
     await act(() => useVoice.setState({ active: null, exit: null }));

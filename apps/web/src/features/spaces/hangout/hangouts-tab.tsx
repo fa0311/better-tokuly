@@ -9,6 +9,7 @@ import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { groupPage } from "#/features/chat/opening";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
@@ -16,7 +17,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { Faces } from "../parts";
-import { useGroupRooms, useHangoutCalls, useInvitations } from "./data";
+import { useGroupCalls, useGroupRooms, useInvitations } from "./data";
 
 /** The rooms of the person's groups, open ones first, and the invitations waiting for an answer. */
 export function HangoutsTab() {
@@ -72,8 +73,7 @@ function HangoutCard({ hangout }: { hangout: spaces.GroupRoom }) {
   const open = inside.length > 0;
   return (
     <Link
-      to="/spaces/hangouts/$hangoutId"
-      params={{ hangoutId: hangout.groupId }}
+      {...groupPage(hangout.groupId)}
       className={cn(
         "pressable sticker flex items-center gap-3 rounded-card p-4",
         open ? "bg-lime text-[#17122b]" : "bg-surface",
@@ -114,11 +114,7 @@ function Invitation({ invitation }: { invitation: chat.GroupInvitation }) {
   const respond = useRespondToInvite(invitation.conversationId);
   return (
     <div className="sticker flex flex-col gap-3 rounded-card bg-brand-soft p-4">
-      <Link
-        to="/spaces/hangouts/$hangoutId"
-        params={{ hangoutId: invitation.conversationId }}
-        className="flex items-center gap-3"
-      >
+      <Link {...groupPage(invitation.conversationId)} className="flex items-center gap-3">
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-surface text-2xl leading-none">
           {invitation.emoji || "🛋️"}
         </span>
@@ -157,11 +153,11 @@ function Invitation({ invitation }: { invitation: chat.GroupInvitation }) {
   );
 }
 
-/** Accepts or declines an invitation to a hangout. */
-export function useRespondToInvite(hangoutId: string) {
-  const calls = useHangoutCalls();
+/** Accepts or declines an invitation to a group. */
+export function useRespondToInvite(groupId: string) {
+  const calls = useGroupCalls();
   return useMutation({
-    mutationFn: (accept: boolean) => calls.answer(hangoutId, accept),
+    mutationFn: (accept: boolean) => calls.answer(groupId, accept),
     onSuccess: (_response, accept) => {
       if (accept) say(SPACES_ANSWERS, "toast.hangoutJoined");
     },

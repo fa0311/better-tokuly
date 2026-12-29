@@ -82,8 +82,6 @@ export interface Subjects {
   };
   /** The viewer's own pin. */
   ownPin: Record<never, never>;
-  /** A hangout just made; its page is its home. */
-  hangout: { id: string };
   /** One photo or video shown full screen; `file` is `mediaFile` of `../media`, unset while there is none. */
   media: { file: string | undefined };
 }
@@ -182,6 +180,8 @@ export interface Said {
     full: boolean;
     /** The viewer may bring friends in by name (`canAdd`). */
     adds: boolean;
+    /** It has rooms of its own (`hasRooms`). */
+    rooms: boolean;
   };
   gathering: {
     own?: OwnPosition;
@@ -189,7 +189,6 @@ export interface Said {
     among: boolean;
   };
   ownPin: Record<never, never>;
-  hangout: Record<never, never>;
   media: {
     /** What it was posted in. */
     from: "message" | "note" | "story" | "moment";
@@ -683,6 +682,10 @@ const GROUP: readonly Action<"group">[] = [
     allowed: ({ open, adds, full }) =>
       !open || !adds ? "never" : full ? { key: "errors:TOO_MANY_MEMBERS" } : true,
   },
+  // Started from the group, with everyone in it asked in: `VideoPartyService/CreateParty`,
+  // `StudyRoomService/CreateRoom` with its `group_id`.
+  { id: "party", allowed: ({ open, rooms }) => when(open && rooms) },
+  { id: "studyRoom", allowed: ({ open, rooms }) => when(open && rooms) },
 ];
 
 const GATHERING: readonly Action<"gathering">[] = [
@@ -707,9 +710,6 @@ const GATHERING: readonly Action<"gathering">[] = [
   },
   { id: "showOnMap", path: ({ id }) => address("/map", { gathering: id }) },
 ];
-
-/** `ConversationService/AddMembers` */
-const HANGOUT: readonly Action<"hangout">[] = [{ id: "invite" }];
 
 // ── A photo or video ──────────────────────────────────────────
 
@@ -739,6 +739,5 @@ export const SUBJECT_ACTIONS: { readonly [K in SubjectKind]: readonly Action<K>[
   group: GROUP,
   gathering: GATHERING,
   ownPin: OWN_PIN,
-  hangout: HANGOUT,
   media: MEDIA,
 };

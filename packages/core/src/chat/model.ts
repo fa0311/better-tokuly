@@ -30,6 +30,17 @@ export function isSecret(conversation: Pick<chat.Conversation, "kind">): boolean
 export const isNamedGroup = (conversation: Pick<chat.Conversation, "kind">): boolean =>
   isGroup(conversation) && !isSecret(conversation);
 
+/**
+ * Whether it is a circle of friends with rooms of its own: its voice room (たまり場), a watch party and
+ * a study room started from it. A voice would tell who a persona is, and what a room does is not
+ * end-to-end encrypted, so an anonymous and a secret group have none.
+ */
+export const hasRooms = (conversation: Pick<chat.Conversation, "kind">): boolean =>
+  conversation.kind === chat.ConversationKind.GROUP;
+
+/** The page of a group: who is in it, its rooms, how it is set. */
+export const groupPagePath = (conversationId: string): string => `/chat/${conversationId}/info`;
+
 /** Whether the person is in a conversation no more, which left their list: they left it, or were removed. */
 export const hasLeft = ({ reason }: chat.ConversationRemoved): boolean =>
   reason === chat.ConversationRemovalReason.LEFT ||

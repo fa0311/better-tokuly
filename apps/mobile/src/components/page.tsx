@@ -25,15 +25,21 @@ export function Page({
   children,
   testID,
   refresh,
+  foot,
 }: {
   children: ReactNode;
   testID?: string;
   refresh?: () => Promise<unknown>;
+  /** Below what scrolls, down to the screen's edge, which it keeps clear of itself. */
+  foot?: ReactNode;
 }) {
   // The stack tells each screen its header's height: nothing outside one, 0 when it is hidden.
   const underHeader = (useContext(HeaderHeightContext) ?? 0) > 0;
   return (
-    <SafeAreaView edges={underHeader ? ["bottom"] : ["top", "bottom"]} className="flex-1 bg-bg">
+    <SafeAreaView
+      edges={[...(underHeader ? [] : (["top"] as const)), ...(foot ? [] : (["bottom"] as const))]}
+      className="flex-1 bg-bg"
+    >
       <KeyboardAwareScrollView
         // Android puts the scrolling view inside the refresh control, so a page that gains one
         // (its first load is over) has a new native view, and the keyboard library follows the
@@ -46,6 +52,7 @@ export function Page({
       >
         {children}
       </KeyboardAwareScrollView>
+      {foot}
     </SafeAreaView>
   );
 }

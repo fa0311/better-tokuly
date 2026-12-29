@@ -801,8 +801,10 @@ test("a group is created with friends and renamed", async ({ page, request, me }
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: /^グループをつくる/ }).click();
   await dialog.getByLabel("グループ名").fill("放課後メンバー");
-  await dialog.getByRole("button", { name: "aoi" }).click();
-  await dialog.getByRole("button", { name: "ren" }).click();
+  await dialog.getByRole("button", { name: "ともだちを入れる" }).click();
+  await page.getByRole("button", { name: "aoi" }).click();
+  await page.getByRole("button", { name: "ren" }).click();
+  await page.getByRole("button", { name: "これでOK" }).click();
   await dialog.getByRole("button", { name: "グループをつくる", exact: true }).click();
 
   // The new group opens, and its creation is noted in the conversation.
@@ -850,7 +852,9 @@ test("a group's name and members are checked before it is made or renamed", asyn
   await dialog.getByLabel("グループ名").fill("   ");
   await expect(dialog.getByText("グループ名は1〜50文字で入力してね")).toBeVisible();
   await dialog.getByLabel("グループ名").fill("図書委員");
-  await dialog.getByRole("button", { name: "aoi" }).click();
+  await dialog.getByRole("button", { name: "ともだちを入れる" }).click();
+  await page.getByRole("button", { name: "aoi" }).click();
+  await page.getByRole("button", { name: "これでOK" }).click();
   await expect(dialog.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(0);
   await dialog.getByRole("button", { name: "グループをつくる", exact: true }).click();
   await expect(page.getByTestId("conversation-title")).toHaveText("図書委員");

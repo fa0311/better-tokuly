@@ -37,6 +37,7 @@
     "./chat": "./src/chat/index.ts",
     "./chat/contents": "./src/chat/contents.ts",
     "./chat/disappeared": "./src/chat/disappeared.ts",
+    "./chat/group-form": "./src/chat/group-form.ts",
     "./chat/personas": "./src/chat/personas.ts",
     "./chat/sealed": "./src/chat/sealed.ts",
     "./comments": "./src/comments/index.ts",

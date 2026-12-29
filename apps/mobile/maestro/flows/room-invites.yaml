@@ -112,14 +112,13 @@ env:
     visible: "(1人に招待を送ったよ！|1 invite sent!)"
     timeout: 15000
 
-# The rooms that ask friends in themselves.
+# The rooms that ask friends in themselves; a hangout's address opens the group's page.
 - openLink: "tokuly://spaces/hangouts/${output.hangout}"
 - runFlow: ../subflows/confirm-open-link.yaml
 - extendedWaitUntil:
-    visible: { id: "hangout-menu" }
+    visible: { id: "action-invite" }
     timeout: 15000
-- tapOn: { id: "hangout-menu" }
-- tapOn: { id: "sheet-invite" }
+- tapOn: { id: "action-invite" }
 - extendedWaitUntil:
     visible: { id: "invite-make" }
     timeout: 15000

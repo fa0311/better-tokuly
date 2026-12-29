@@ -1,0 +1,148 @@
+appId: app.tokuly.mobile
+name: A hangout is made with the group's form, and a group's page has its voice room, its settings, a watch party and a study room
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/group-rooms.js
+- runFlow:
+    file: ../subflows/launch.yaml
+    env:
+      BLUETOOTH: deny
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# Making a たまり場 is making a group: the three settings are on, and a friend is asked.
+- runFlow:
+    file: ../subflows/open-hub.yaml
+    env: { ENTRY: spaces }
+- tapOn: { id: "spaces-tab-hangouts" }
+- tapOn: { id: "spaces-create" }
+- extendedWaitUntil:
+    visible: { id: "group-name" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-01-form
+- tapOn: { id: "group-name" }
+- inputText: "Night owls"
+- runFlow: ../subflows/done-typing.yaml
+- tapOn: { id: "group-people-open" }
+- tapOn: { id: "${'group-people-' + output.friend}" }
+- tapOn: { id: "group-people-confirm" }
+- scrollUntilVisible:
+    element: { id: "group-create" }
+- assertVisible: { id: "group-switch-ownerCanClose", checked: true }
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-02-form-end
+- tapOn: { id: "group-create" }
+
+# Its page: nobody inside yet, and the friend is among those asked. In by one press, and out.
+- extendedWaitUntil:
+    visible: { id: "hangout-join" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-03-made
+- tapOn: { id: "hangout-join" }
+- extendedWaitUntil:
+    visible: { id: "voice-leave" }
+    timeout: 20000
+- extendedWaitUntil:
+    visible: { id: "hangout-inside" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-04-inside
+- tapOn: { id: "voice-leave" }
+- extendedWaitUntil:
+    visible: { id: "hangout-join" }
+    timeout: 10000
+- scrollUntilVisible:
+    element: { id: "${'asked-' + output.friend}" }
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-05-asked
+
+# From the list of ルーム the card opens the same page.
+- runFlow: ../subflows/back.yaml
+- extendedWaitUntil:
+    visible: { id: "hangout-card" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-06-list
+- repeat:
+    while:
+      notVisible: { id: "hangout-join" }
+    times: 5
+    commands:
+      - tapOn: { text: "Night owls", optional: true }
+- assertVisible: { id: "hangout-join" }
+
+# A group that was none: its old kind of address opens its page, which has the voice room too.
+- openLink: "tokuly://spaces/hangouts/${output.group}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: "Study club"
+    timeout: 15000
+- assertVisible: { id: "hangout-join" }
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-07-any-group
+- scrollUntilVisible:
+    element: { id: "group-switch-ownerCanClose" }
+    centerElement: true
+- tapOn: { id: "group-switch-asksFirst" }
+- tapOn: { id: "group-switch-linksForFriends" }
+- tapOn: { id: "group-switch-ownerCanClose" }
+- extendedWaitUntil:
+    visible: { id: "group-switch-ownerCanClose", checked: true }
+    timeout: 10000
+- assertVisible: { id: "group-switch-asksFirst", checked: true }
+- assertVisible: { id: "group-switch-linksForFriends", checked: true }
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-08-settings
+
+# A watch party starts with everybody in it asked, and so does a study room.
+- scrollUntilVisible:
+    element: { id: "group-starts-party" }
+    direction: UP
+    centerElement: true
+- tapOn: { id: "group-starts-party" }
+- extendedWaitUntil:
+    visible: { id: "start-from-group" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-09-party
+- tapOn: { id: "start-study" }
+- extendedWaitUntil:
+    visible: { id: "room-title" }
+    timeout: 10000
+- tapOn: { id: "room-title" }
+- inputText: "Exams"
+- runFlow: ../subflows/done-typing.yaml
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-10-study
+- scrollUntilVisible:
+    element: { id: "room-create" }
+- tapOn: { id: "room-create" }
+- extendedWaitUntil:
+    visible: { id: "room" }
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-11-study-room
+
+# Closing it says that the messages go too.
+- openLink: "tokuly://chat/${output.group}/info"
+- runFlow: ../subflows/confirm-open-link.yaml
+- scrollUntilVisible:
+    element: { id: "info-close" }
+    centerElement: true
+- tapOn: { id: "info-close" }
+- extendedWaitUntil:
+    visible: { id: "close-group" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-12-close
+- tapOn: { id: "close-group-ok" }
+- extendedWaitUntil:
+    visible: { id: "tab-chats", selected: true }
+    timeout: 15000

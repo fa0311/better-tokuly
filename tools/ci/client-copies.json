@@ -160,7 +160,18 @@
     "reason": "Components: markup stays in each client. A rule inside one moves to packages/core as a function.",
     "copies": {
       "ask": ["AnswerShareSheet", "MutedWords", "PollsScreen", "SettingsScreen"],
-      "chat": ["AiMessageConsentSwitch", "ConversationDialogs", "DisappearingMark", "useSummary"],
+      "chat": [
+        "AiMessageConsentSwitch",
+        "AnonymousGroupSettings",
+        "ConversationDialogs",
+        "DisappearingMark",
+        "GroupInviteScreen",
+        "GroupSettings",
+        "NewTogetherGroup",
+        "Outside",
+        "useSummary",
+        "WhoComesIn"
+      ],
       "comments": ["AddWords"],
       "community": ["InvitesSection", "ThreadPoll"],
       "components": ["AdultsOnlySwitch", "HashtagLink", "RankingPicker", "SpanPicker"],
@@ -170,6 +181,7 @@
       "federation": ["MoveAway", "MoveHere"],
       "footprints": ["FootprintsBackground", "FootprintsLink", "FootprintStats"],
       "friends": ["FollowStats", "FollowSuggestions", "Reasons"],
+      "invites": ["LinkUses", "RoomInviteScreen"],
       "lib": ["tell"],
       "live": [
         "ChannelStreams",
@@ -267,16 +279,9 @@
   {
     "reason": "A client's way into core's voice session (#3168): it hands over its own account, device, permissions and words.",
     "copies": {
-      "chat": ["enter", "joinCall", "startCall"],
+      "chat": ["enter", "joinCall", "startCall", "useEnter"],
       "spaces": ["enterHangout", "enterSpace", "intoSpace", "roleChanged"],
       "voice": ["flipCamera", "trackOf", "useVoices"]
-    }
-  },
-  {
-    "reason": "Changing with groups and their rooms (#3201).",
-    "copies": {
-      "chat": ["AnonymousGroupSettings", "GroupInviteScreen", "WhoComesIn"],
-      "invites": ["LinkUses", "RoomInviteScreen"]
     }
   },
   {
@@ -294,7 +299,7 @@
   {
     "reason": "A hook with nothing in it but the client's own queries and clients: what it makes of them is in packages/core.",
     "copies": {
-      "spaces": ["useHangout", "useHangoutCalls"],
+      "spaces": ["useGroupCalls"],
       "notes": [
         "useActivityPreferences",
         "useHashtagSearch",

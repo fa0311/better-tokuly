@@ -1,9 +1,11 @@
-import { START_IDS, type StartKind, TOGETHER_KINDS } from "@tokuly/core/spaces";
+import { FROM_GROUP, START_IDS, type StartKind, TOGETHER_KINDS } from "@tokuly/core/spaces";
+import { Users } from "lucide-react";
 import { useState } from "react";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
+import { Notice } from "#/components/ui/notice";
+import { NewTogetherGroup } from "#/features/chat/group-form";
 import { NewRoomFields } from "#/features/school/room-form";
-import { NewHangoutFields } from "#/features/spaces/hangout/hangout-form";
 import { SpaceFields } from "#/features/spaces/space-form";
 import { NewPartyFields } from "#/features/video/party/party-form";
 import { cn } from "#/lib/cn";
@@ -41,12 +43,13 @@ function Kinds({ starting, onDone }: { starting: Starting; onDone(): void }) {
   const { t } = useTranslation("spaces");
   const [kind, setKind] = useState(starting.kind);
   const [seen, setSeen] = useState([starting.kind]);
-  const { invited, later, party } = starting;
+  const { invited, later, party, group } = starting;
+  const kinds: readonly StartKind[] = group ? FROM_GROUP : START_IDS;
   const forms = {
     room: () => <SpaceFields schedule={later} invited={invited} onDone={onDone} />,
-    hangout: () => <NewHangoutFields invited={invited} onDone={onDone} />,
-    study: () => <NewRoomFields invited={invited} onDone={onDone} />,
-    party: () => <NewPartyFields of={party} onDone={onDone} />,
+    hangout: () => <NewTogetherGroup invited={invited} onDone={onDone} />,
+    study: () => <NewRoomFields invited={invited} group={group} onDone={onDone} />,
+    party: () => <NewPartyFields of={party} group={group} onDone={onDone} />,
   } satisfies Record<StartKind, () => React.ReactNode>;
   return (
     <div className="flex flex-col gap-5" data-testid="start-together">
@@ -57,9 +60,9 @@ function Kinds({ starting, onDone }: { starting: Starting; onDone(): void }) {
           setKind(next);
           setSeen((before) => (before.includes(next) ? before : [...before, next]));
         }}
-        className="grid grid-cols-4 gap-2"
+        className={cn("grid gap-2", group ? "grid-cols-2" : "grid-cols-4")}
       >
-        {START_IDS.map((id) => (
+        {kinds.map((id) => (
           <Choice
             key={id}
             value={id}
@@ -80,6 +83,11 @@ function Kinds({ starting, onDone }: { starting: Starting; onDone(): void }) {
           </Choice>
         ))}
       </ChoiceGroup>
+      {group && (
+        <Notice icon={<Users />} data-testid="start-from-group">
+          {t("start.fromGroup", { name: group.name })}
+        </Notice>
+      )}
       {seen.map((id) => (
         <div key={id} hidden={id !== kind}>
           {forms[id]()}

@@ -92,6 +92,13 @@ test("a community's sheet: a link with its code and QR code, sent to a friend, w
   await context.close();
 });
 
+/** Asking people in is in a room's menu, and on a group's page beside what else can be done with it. */
+async function openSheet(page: Page, menu: string | RegExp | undefined, item: string) {
+  if (!menu) return page.getByTestId("action-tiles").getByRole("button", { name: item }).click();
+  await page.getByRole("button", { name: menu }).last().click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
 test("a hangout, a space and a study room open the same sheet, with who was asked and can be taken back", async ({
   page,
   me,
@@ -113,17 +120,15 @@ test("a hangout, a space and a study room open the same sheet, with who was aske
   );
   const rooms = [
     {
-      path: `/spaces/hangouts/${hangoutId}`,
-      menu: /^(その他|メニュー)/,
-      item: "ともだちをさそう",
+      path: `/chat/${hangoutId}?panel=info`,
+      item: "さそう",
     },
     { path: `/spaces/${space.id}`, menu: /^(その他|メニュー)/, item: "ともだちをさそう" },
     { path: `/school/rooms/${room.id}`, menu: "部屋のメニュー", item: "ともだちを招待" },
   ];
   for (const [index, { path, menu, item }] of rooms.entries()) {
     await page.goto(path);
-    await page.getByRole("button", { name: menu }).last().click();
-    await page.getByRole("menuitem", { name: item }).click();
+    await openSheet(page, menu, item);
     await expect(sheetOf(page).getByTestId("invite-friends")).toBeVisible();
     await atRest(sheetOf(page));
     await page.screenshot({ path: testInfo.outputPath(`room-${index}.png`) });
@@ -155,13 +160,12 @@ test("a hangout, a space and a study room have links: a friend comes in by one, 
     {
       name: "いつメン",
       kind: "グループ",
-      path: `/spaces/hangouts/${hangoutId}`,
+      path: `/chat/${hangoutId}?panel=info`,
       // A hangout is a group: its link is a group's, and leads into its talk.
       link: /^\/join\/group\/\w+$/,
       inside: `/chat/${hangoutId}`,
       refuses: "この招待は使えないみたい",
-      menu: /^(その他|メニュー)/,
-      item: "ともだちをさそう",
+      item: "さそう",
     },
     {
       name: "放課後ラジオ",
@@ -192,8 +196,7 @@ test("a hangout, a space and a study room have links: a friend comes in by one, 
   for (const [index, room] of rooms.entries()) {
     const { name, kind, path, menu, item } = room;
     await page.goto(path);
-    await page.getByRole("button", { name: menu }).last().click();
-    await page.getByRole("menuitem", { name: item }).click();
+    await openSheet(page, menu, item);
     const sheet = sheetOf(page);
     await sheet.getByRole("button", { name: "リンクをつくる" }).click();
     await expect(sheet.getByRole("img", { name: "招待のQRコード" })).toBeVisible();
@@ -224,8 +227,7 @@ test("a hangout, a space and a study room have links: a friend comes in by one, 
 
     // Who came by it, and its end.
     await page.reload();
-    await page.getByRole("button", { name: menu }).last().click();
-    await page.getByRole("menuitem", { name: item }).click();
+    await openSheet(page, menu, item);
     await sheet.getByRole("button", { name: "期限や人数をえらぶ・リンクの一覧" }).click();
     await page
       .getByTestId("invite-links")
