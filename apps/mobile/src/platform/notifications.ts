@@ -126,10 +126,14 @@ export function forgetOpeningTap(): void {
 
 /**
  * How a notification that arrives while the app is open is shown: with a banner and its sound,
- * less what `how` says the app does itself (the conversation it is about is open, the map says it).
+ * less what `how` says the app does itself (the conversation it is about is open, a toast says it).
  */
 export function showWhileOpen(
-  how: (push: { kind: string; path: string }) => { banner: boolean; sound: boolean },
+  how: (push: {
+    kind: string;
+    path: string;
+    notificationId: string;
+  }) => Promise<{ banner: boolean; sound: boolean }>,
 ): void {
   Notifications.setNotificationHandler({
     handleNotification: async (notification) => {
@@ -138,7 +142,11 @@ export function showWhileOpen(
       const { banner, sound } =
         TAKE_DOWN in data
           ? { banner: false, sound: false }
-          : how({ kind: text(data.kind), path: text(data.path) });
+          : await how({
+              kind: text(data.kind),
+              path: text(data.path),
+              notificationId: text(data.notification_id),
+            });
       return {
         shouldShowBanner: banner,
         shouldShowList: banner,

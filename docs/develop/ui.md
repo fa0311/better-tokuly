@@ -768,10 +768,12 @@ third choice.
   same way), and with reduced motion is a toast.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
-  toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
+  toast each; the toast of a request goes when the request is answered (`lib/announced.ts`). A new inbox entry is
+  the same toast in both apps: who it is from and what it says, pressed to open it, and a cross to put it away
+  ([notify.md](../domains/notify.md#realtime)).
   One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
-- **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own button: a tap
-  anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still
+- **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own
+  button (a new inbox entry is one as a whole): a tap anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still
   its own. So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each
   app: `useGivesTapsOn` of the web's `Toaster`, and the area the app's toasts are laid out in
   (`apps/mobile/modules/tokuly-toast-area`; Android).

@@ -10,6 +10,7 @@ import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { requestAnswered } from "#/lib/announced";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -32,10 +33,11 @@ export function RemoteFollowRequests({
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const respond = useMutation({
-    mutationFn: (input: { requestId: string; approve: boolean }) =>
-      asAccount(() => federationClient().respondRemoteFollowRequest(input)),
-    onSuccess: (result, { requestId, approve }) => {
+    mutationFn: ({ requestId, approve }: { requestId: string; from: string; approve: boolean }) =>
+      asAccount(() => federationClient().respondRemoteFollowRequest({ requestId, approve })),
+    onSuccess: (result, { requestId, from, approve }) => {
       if (result === undefined) return;
+      requestAnswered("follow", from);
       queryClient.setQueryData(
         followKeys.remoteRequests,
         (data: Parameters<typeof dropFollowRequest>[0]) => dropFollowRequest(data, requestId),
@@ -70,7 +72,7 @@ export function RemoteFollowRequests({
                   testID={`remote-follow-approve-${name}`}
                   icon={<Check size={16} color={colors["on-brand"]} />}
                   disabled={respond.isPending}
-                  onPress={() => respond.mutate({ requestId: id, approve: true })}
+                  onPress={() => respond.mutate({ requestId: id, from: account.id, approve: true })}
                 >
                   {t("requests.approve")}
                 </Button>
@@ -79,7 +81,9 @@ export function RemoteFollowRequests({
                   variant="ghost"
                   testID={`remote-follow-decline-${name}`}
                   disabled={respond.isPending}
-                  onPress={() => respond.mutate({ requestId: id, approve: false })}
+                  onPress={() =>
+                    respond.mutate({ requestId: id, from: account.id, approve: false })
+                  }
                 >
                   {t("requests.decline")}
                 </Button>

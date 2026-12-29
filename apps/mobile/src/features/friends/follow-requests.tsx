@@ -20,6 +20,7 @@ import {
   useRemoteFollowRequests,
 } from "#/features/federation/follow-requests";
 import { asAccount } from "#/features/session/as-account";
+import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -64,8 +65,12 @@ export function FollowRequests() {
   const outgoing = useInfiniteQuery(followRequestsQuery(followClient, OUTGOING));
   const respond = useRequestWrite(
     INCOMING,
-    (input: { requestId: string; approve: boolean }) => followClient().respondFollowRequest(input),
-    ({ approve }) => say(FRIENDS_ANSWERS, approve ? "requests.approved" : "requests.declined"),
+    ({ requestId, approve }: { requestId: string; from: string; approve: boolean }) =>
+      followClient().respondFollowRequest({ requestId, approve }),
+    ({ from, approve }) => {
+      requestAnswered("follow", from);
+      say(FRIENDS_ANSWERS, approve ? "requests.approved" : "requests.declined");
+    },
   );
   const cancel = useRequestWrite(
     OUTGOING,
@@ -111,7 +116,13 @@ export function FollowRequests() {
                       testID={`follow-approve-${request.from.handle}`}
                       icon={<Check size={16} color={colors["on-brand"]} />}
                       disabled={respond.isPending}
-                      onPress={() => respond.mutate({ requestId: request.id, approve: true })}
+                      onPress={() =>
+                        respond.mutate({
+                          requestId: request.id,
+                          from: request.from?.id ?? "",
+                          approve: true,
+                        })
+                      }
                     >
                       {t("requests.approve")}
                     </Button>
@@ -120,7 +131,13 @@ export function FollowRequests() {
                       variant="ghost"
                       testID={`follow-decline-${request.from.handle}`}
                       disabled={respond.isPending}
-                      onPress={() => respond.mutate({ requestId: request.id, approve: false })}
+                      onPress={() =>
+                        respond.mutate({
+                          requestId: request.id,
+                          from: request.from?.id ?? "",
+                          approve: false,
+                        })
+                      }
                     >
                       {t("requests.decline")}
                     </Button>
