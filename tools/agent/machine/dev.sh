@@ -277,7 +277,9 @@ run_shared() {
   ulimit -n 65536 2>/dev/null || true
   # One of before is still there when process-compose itself was killed, or when an older dev.sh started it.
   case "$1" in
-    infra) exec "$REPO/tools/dev/infra.sh" up ;;
+    # The media servers ask the shared API who may publish. On infra.sh's own port for it (8081) this box
+    # has a stranger that says 200 to everything, so that every key was let in.
+    infra) P_API=58081 exec "$REPO/tools/dev/infra.sh" up ;;
     memguard | diskguard) for from in $(guard_pids "$1"); do kill_tree "$from"; done; exec "$SERVERS_DIR/$1.sh" ;;
     api | web | metro) stop_one "$1"; record_pid "$1" $$
       # What it serves: pull-main.sh starts it again when the checkout has moved on from it.

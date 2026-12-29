@@ -4,7 +4,7 @@
  * state), accounts and channels, signing in the way a person does, and a
  * stream put on air from a real encoder.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { type APIRequestContext, test as base, expect, type Page } from "@playwright/test";
 
@@ -178,6 +178,30 @@ export async function signIn(page: Page, request: APIRequestContext, as: Account
 /** Whether this machine has ffmpeg, the encoder `goLive` uses (`test.skip` the test without it). */
 export const hasFfmpeg = () => spawnSync("ffmpeg", ["-version"]).status === 0;
 
+/** Sends to the stream as OBS does, with the key of `as`: ffmpeg's test pattern over RTMP. */
+export async function startEncoder(
+  request: APIRequestContext,
+  as: Account,
+  streamId: string,
+): Promise<ChildProcess> {
+  const { ingest } = await rpc<{ ingest: { rtmpUrl: string } }>(
+    request,
+    "tokuly.live.v1.LiveStreamService/GetIngestInfo",
+    { streamId },
+    as,
+  );
+  return spawn(
+    "ffmpeg",
+    [
+      ...["-loglevel", "quiet", "-re"],
+      ...["-f", "lavfi", "-i", "testsrc=size=640x360:rate=30"],
+      ...["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "60"],
+      ...["-f", "flv", ingest.rtmpUrl],
+    ],
+    { stdio: "ignore" },
+  );
+}
+
 /**
  * Makes a public stream of `as` and puts it on air from a real encoder
  * (ffmpeg's test pattern over RTMP). `stop` cuts the encoder and ends the
@@ -196,22 +220,7 @@ export async function goLive(
     as,
   );
   const streamId = created.stream.summary.id;
-  const ingest = await rpc<{ ingest: { rtmpUrl: string } }>(
-    request,
-    "tokuly.live.v1.LiveStreamService/GetIngestInfo",
-    { streamId },
-    as,
-  );
-  const encoder = spawn(
-    "ffmpeg",
-    [
-      ...["-loglevel", "quiet", "-re"],
-      ...["-f", "lavfi", "-i", "testsrc=size=640x360:rate=30"],
-      ...["-c:v", "libx264", "-preset", "ultrafast", "-tune", "zerolatency", "-g", "60"],
-      ...["-f", "flv", ingest.ingest.rtmpUrl],
-    ],
-    { stdio: "ignore" },
-  );
+  const encoder = await startEncoder(request, as, streamId);
   const stop = async () => {
     encoder.kill();
     await rpc(request, "tokuly.live.v1.LiveStreamService/EndStream", { streamId }, as).catch(
