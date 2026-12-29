@@ -190,10 +190,7 @@ function ControlRoom({
       </View>
       <View className={pane === "chat" ? "flex-1" : "hidden"}>
         {stream ? (
-          <>
-            <ChatHeader stream={stream} />
-            <LiveChat stream={stream} />
-          </>
+          <LiveChat stream={stream} headerActions={<ChatRules stream={stream} />} />
         ) : (
           notYet
         )}
@@ -213,23 +210,14 @@ function ControlRoom({
   );
 }
 
-/** Over the chat of the control room: slow mode while it is on, and the chat's rules. */
-function ChatHeader({ stream }: { stream: live.Stream }) {
+/** Beside the title of the control room's chat: the chat's rules. */
+function ChatRules({ stream }: { stream: live.Stream }) {
   const { t } = useTranslation("live");
   const { colors } = useTheme();
   const [ruling, setRuling] = useState(false);
-  const slow = stream.chat?.slowModeSeconds ?? 0;
   if (stream.summary?.status === StreamStatus.ENDED) return null;
   return (
-    <View className="flex-row items-center gap-2 border-b-2 border-line pr-2 pl-4">
-      <Text accessibilityRole="header" className="min-w-0 flex-1 font-black text-ink">
-        {t("chat.title")}
-      </Text>
-      {slow > 0 && (
-        <Text className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft">
-          {t("chat.slowBadge", { count: slow })}
-        </Text>
-      )}
+    <>
       <IconButton
         testID="chat-settings"
         look="bar"
@@ -238,7 +226,7 @@ function ChatHeader({ stream }: { stream: live.Stream }) {
         onPress={() => setRuling(true)}
       />
       {ruling && <ChatSettingsSheet stream={stream} onClose={() => setRuling(false)} />}
-    </View>
+    </>
   );
 }
 
