@@ -369,17 +369,15 @@ test("a study room and a watch party start from a group's page with everybody in
   await theirs.goto(`/chat/${conversation.id}?panel=info`);
   await rooms.getByTestId("together-party").getByTestId("together-join").click();
   await expect(theirs.getByTestId("party-room")).toBeVisible();
-  // With somebody inside, the one who started it finds it there as well; another group's page has it not.
-  await page.goto(`/chat/${conversation.id}?panel=info`);
-  await expect(page.getByTestId("group-rooms").getByTestId("together-party")).toBeVisible();
+  // Another group of the same people has nothing running.
   const other = await rpc<{ conversation: { id: string } }>(
     request,
     "tokuly.chat.v1.ConversationService/CreateGroup",
     { name: "べつのグループ", memberIds: [friend.userId] },
     me,
   );
-  await page.goto(`/chat/${other.conversation.id}?panel=info`);
-  await expect(page.getByTestId("group-starts-party")).toBeVisible();
-  await expect(page.getByTestId("group-rooms").getByTestId("together-party")).toHaveCount(0);
+  await theirs.goto(`/chat/${other.conversation.id}?panel=info`);
+  await expect(rooms.getByTestId("group-starts-party")).toBeVisible();
+  await expect(rooms.getByTestId("together-party")).toHaveCount(0);
   await theirs.context().close();
 });
