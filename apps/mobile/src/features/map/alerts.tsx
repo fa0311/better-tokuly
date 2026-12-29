@@ -16,6 +16,7 @@ import { BellPlus, MapPinned, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { ConfirmDialog } from "#/components/confirm";
@@ -91,9 +92,7 @@ function AlertForm({ fixed, onDone }: { fixed?: { id: string; name: string }; on
   return (
     <ScrollView className="shrink" contentContainerClassName="gap-4 px-3 pt-1 pb-2">
       <View className="gap-1">
-        <Text accessibilityRole="header" className="text-xl font-black text-ink">
-          {t("safety.createTitle")}
-        </Text>
+        <Heading>{t("safety.createTitle")}</Heading>
         {fixed && <Text className="text-sm font-bold text-ink">{fixed.name}</Text>}
         <Text className="text-sm text-ink-soft">{t("safety.createLead")}</Text>
       </View>

@@ -4,13 +4,12 @@ import { router } from "expo-router";
 import { Radio } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NewButton } from "#/components/new-button";
-import { NotRead } from "#/components/page";
+import { NotRead, Row } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { sticker, useTheme } from "#/lib/theme";
 import { AntennaEditor } from "./antenna-editor";
 import { useAntennaSummary } from "./antenna-summary";
 import { useAntennas } from "./data";
@@ -59,30 +58,24 @@ export function AntennasScreen() {
 
 /** One antenna as a row: its name, what it looks for, whose notes it reads and when it last found one. */
 function AntennaCard({ antenna }: { antenna: notes.Antenna }) {
-  const { colors } = useTheme();
   const line = useAntennaSummary()(antenna);
   return (
-    <Pressable
+    <Row
+      card
       testID={`antenna-${antenna.id}`}
-      accessibilityRole="button"
       onPress={() => router.push(`/notes/antenna/${antenna.id}`)}
-      className="flex-row items-center gap-3 rounded-card bg-surface p-3"
-      style={sticker(colors, "sm")}
-    >
-      <View className="size-11 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
-        <Radio size={20} color="#17122b" />
-      </View>
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={1} className="font-black text-ink">
-          {antenna.name}
-        </Text>
-        <Text numberOfLines={1} className="text-sm text-ink-soft">
-          {line.words}
-        </Text>
+      leading={
+        <View className="size-11 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
+          <Radio size={20} color="#17122b" />
+        </View>
+      }
+      title={antenna.name}
+      note={line.words}
+      below={
         <Text numberOfLines={1} className="text-xs text-ink-faint">
           {line.details}
         </Text>
-      </View>
-    </Pressable>
+      }
+    />
   );
 }

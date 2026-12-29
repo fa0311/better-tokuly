@@ -195,6 +195,7 @@ function SharingStatus({ width, onDetails }: { width: number; onDetails(): void 
   const { icon, title, body, action } = notice;
   const short = key === "undelivered";
   return (
+    // Drawn by hand: how the sharing stands, over the map.
     <Pressable
       testID={`sharing-status-${key}`}
       // A screen reader finds the button in it, not one card that hides it.

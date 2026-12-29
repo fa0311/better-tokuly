@@ -13,6 +13,7 @@ import {
 } from "@tokuly/core/spaces/rules";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { UserRow } from "#/components/identity";
@@ -73,7 +74,7 @@ function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
   return (
     <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
       <View className="gap-1">
-        <Text className="text-xl font-black text-ink">{t("pin.title")}</Text>
+        <Heading>{t("pin.title")}</Heading>
         <Text className="text-sm text-ink-soft">{t("pin.body")}</Text>
       </View>
       <SentFields sending={save.isPending}>
@@ -211,7 +212,7 @@ export function BansSheet({
   return (
     <Sheet visible={visible} onClose={onClose} testID="space-bans-sheet">
       <View className="gap-3 px-3 pt-1 pb-2">
-        <Text className="text-xl font-black text-ink">{t("bans.title")}</Text>
+        <Heading>{t("bans.title")}</Heading>
         {notRead(bans) ? (
           <NotRead query={bans} compact />
         ) : banned.length === 0 ? (

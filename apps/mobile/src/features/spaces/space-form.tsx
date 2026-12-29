@@ -20,6 +20,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
+import { Heading } from "#/components/block";
 import { reasonOf, SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { PeopleField } from "#/components/people-picker";
 import { PickerSheet } from "#/components/picker-sheet";
@@ -162,7 +163,7 @@ export function SpaceFields({
 
   return (
     <FormScrollView contentContainerClassName="gap-4 px-3 pt-1 pb-2">
-      {space && <Text className="text-xl font-black text-ink">{t("form.editTitle")}</Text>}
+      {space && <Heading>{t("form.editTitle")}</Heading>}
       <SentFields sending={submitting}>
         <form.AppField
           name="title"

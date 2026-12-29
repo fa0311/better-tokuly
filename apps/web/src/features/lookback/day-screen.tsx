@@ -7,6 +7,7 @@ import { planQueries } from "@tokuly/core/plans";
 import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import { ChevronLeft, ChevronRight, EllipsisVertical, Map as MapIcon, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -243,7 +244,7 @@ function Part({
   const name = t(`kind.${of}`);
   return (
     <section aria-label={name} data-testid={`day-${of}-part`}>
-      <h2 className="mb-2 text-lg font-black">{name}</h2>
+      <Heading className="mb-2">{name}</Heading>
       {unread ? <NotRead query={read} compact /> : children}
     </section>
   );

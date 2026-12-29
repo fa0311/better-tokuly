@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { OwnBackdrop } from "#/components/being-checked";
 import { useHandleOf } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
@@ -115,10 +116,13 @@ export function ChannelPage({ channelId }: { channelId: string }) {
             <OwnBackdrop image={data.banner} mine={manager} url={pictureUrl(data.banner, 960)} />
           </div>
           <div className="p-4">
-            <h2 className="flex items-center gap-2 text-xl font-black">
-              <ChannelDot color={data.color} className="size-3.5" />
-              <span className="min-w-0 truncate">{data.name}</span>
-            </h2>
+            <Heading
+              level={1}
+              oneLine
+              icon={<ChannelDot color={data.color} className="size-3.5" />}
+            >
+              {data.name}
+            </Heading>
             {data.description && (
               <p className="mt-1.5 whitespace-pre-wrap text-sm text-ink-soft">{data.description}</p>
             )}
@@ -168,10 +172,9 @@ export function ChannelPage({ channelId }: { channelId: string }) {
 
       {pinned.length > 0 && (
         <section className="mt-5" aria-label={t("pinned")}>
-          <h3 className="mb-2 flex items-center gap-1.5 text-sm font-black text-brand">
-            <Pin className="size-4 fill-current" />
+          <Heading level={4} className="mb-2 text-brand" icon={<Pin className="fill-current" />}>
             {t("pinned")}
-          </h3>
+          </Heading>
           <div className="flex flex-col gap-2.5">
             {pinned.map((note) => (
               <ChannelNote key={note.id} note={note} channel={data} manager={manager} pinned />

@@ -5,10 +5,12 @@ import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { BellOff } from "lucide-react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { groupPage } from "#/features/chat/opening";
 import { Nothing } from "#/features/create/nothing";
 import { EmojiText } from "#/features/emoji";
@@ -43,7 +45,7 @@ export function HangoutsTab() {
     <div className="flex flex-col gap-6">
       {invitations.length > 0 && (
         <section className="flex flex-col gap-3" data-testid="hangout-invitations">
-          <h2 className="text-lg font-black">{t("hangouts.invitations")}</h2>
+          <Heading>{t("hangouts.invitations")}</Heading>
           <div className="grid gap-4 md:grid-cols-2">
             {invitations.map((invitation) => (
               <Invitation key={invitation.conversationId} invitation={invitation} />
@@ -72,39 +74,35 @@ function HangoutCard({ hangout }: { hangout: spaces.GroupRoom }) {
   const inside = hangout.inside.flatMap(({ user }) => user ?? []);
   const open = inside.length > 0;
   return (
-    <Link
-      {...groupPage(hangout.groupId)}
-      className={cn(
-        "pressable sticker flex items-center gap-3 rounded-card p-4",
-        open ? "bg-lime text-[#17122b]" : "bg-surface",
-      )}
+    <Row
+      card
+      link={groupPage(hangout.groupId)}
+      className={cn(open && "bg-lime text-[#17122b]")}
       data-testid="hangout-card"
-      data-open={open || undefined}
-    >
-      <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-surface text-3xl leading-none">
-        {hangout.emoji || "🛋️"}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
-          <span className="truncate text-lg font-black">
-            <EmojiText text={hangout.name} />
-          </span>
-          {hangout.muted && (
-            <BellOff className="size-4 shrink-0 opacity-60" aria-label={t("hangout.mutedLabel")} />
-          )}
+      leading={
+        <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-surface text-3xl leading-none">
+          {hangout.emoji || "🛋️"}
         </span>
-        {open ? (
+      }
+      title={<EmojiText text={hangout.name} />}
+      badges={
+        hangout.muted && (
+          <BellOff className="size-4 shrink-0 opacity-60" aria-label={t("hangout.mutedLabel")} />
+        )
+      }
+      below={
+        open ? (
           <span className="mt-1 flex items-center gap-2 text-sm font-bold">
             <Faces users={inside.slice(0, 4)} size="xs" />
             {t("hangouts.inside", { count: inside.length })}
           </span>
         ) : (
-          <span className={cn("mt-1 block text-sm font-bold", !open && "text-ink-soft")}>
+          <span className="mt-1 text-sm font-bold text-ink-soft">
             {t("hangouts.nobody", { count: hangout.memberCount })}
           </span>
-        )}
-      </span>
-    </Link>
+        )
+      }
+    />
   );
 }
 

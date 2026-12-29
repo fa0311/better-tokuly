@@ -65,6 +65,7 @@ export function MapTitle({
   const subtitle = place?.region !== name ? place?.region : undefined;
   return (
     <View pointerEvents="none">
+      {/* Drawn by hand: the name of the place on the map itself. */}
       <Text
         accessibilityRole="header"
         accessibilityLabel={name}

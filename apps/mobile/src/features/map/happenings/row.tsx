@@ -5,10 +5,11 @@ import { Image } from "expo-image";
 import { EllipsisVertical, MapPinOff } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
+import { Row, type RowProps } from "#/components/row";
 import { useTakeOff } from "#/features/engagement/post-actions";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
@@ -63,10 +64,11 @@ function HappeningRow({
   const viewerId = useMe()?.user?.id ?? "";
   const kind = thing.called ?? t(`happenings.kinds.${thing.kind}`);
   return (
-    <View testID="happening-row" className="flex-row items-center">
-      <Pressable
+    <View testID="happening-row">
+      <HappeningFace
+        thing={thing}
+        unseen={unseen}
         testID={`happening-${thing.kind}`}
-        accessibilityRole="button"
         accessibilityLabel={[
           unseen && t("happenings.unseen"),
           ...about,
@@ -76,11 +78,9 @@ function HappeningRow({
           .filter(Boolean)
           .join(" · ")}
         onPress={() => open(thing)}
-        className="min-w-0 flex-1 rounded-2xl px-2 active:bg-surface-2"
       >
-        <HappeningFace thing={thing} unseen={unseen} />
-      </Pressable>
-      {!thing.post && mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
+        {!thing.post && mayTakeOff(thing, viewerId) && <OwnMenu thing={thing} />}
+      </HappeningFace>
     </View>
   );
 }
@@ -102,50 +102,56 @@ function useAbout(thing: Happening): (string | undefined)[] {
 }
 
 /** Who did what, when, with its picture. */
-export function HappeningFace({ thing, unseen = false }: { thing: Happening; unseen?: boolean }) {
+export function HappeningFace({
+  thing,
+  unseen = false,
+  ...row
+}: { thing: Happening; unseen?: boolean } & Partial<
+  Pick<RowProps, "onPress" | "children" | "accessibilityLabel" | "testID">
+>) {
   const { t } = useTranslation("map");
   const about = useAbout(thing);
   const picture = mediaUrl(thing.picture);
   return (
-    <View className="min-h-14 flex-row items-center gap-3 py-2">
-      <View>
-        {thing.user ? (
-          <>
-            <UserFace link={false} user={thing.user} size="md" />
-            <Text allowFontScaling={false} className="absolute -right-1.5 -bottom-1.5 text-base">
-              {thing.emoji}
-            </Text>
-          </>
-        ) : (
-          <View className="size-11 items-center justify-center rounded-2xl bg-surface-2">
-            <Text allowFontScaling={false} className="text-xl">
-              {thing.emoji}
-            </Text>
-          </View>
-        )}
-        {unseen && (
-          <View
-            testID="unseen"
-            className="absolute -top-1 -left-1 size-3.5 rounded-full border-2 border-surface bg-danger"
+    <Row
+      {...row}
+      leading={
+        <View>
+          {thing.user ? (
+            <>
+              <UserFace link={false} user={thing.user} size="md" />
+              <Text allowFontScaling={false} className="absolute -right-1.5 -bottom-1.5 text-base">
+                {thing.emoji}
+              </Text>
+            </>
+          ) : (
+            <View className="size-11 items-center justify-center rounded-2xl bg-surface-2">
+              <Text allowFontScaling={false} className="text-xl">
+                {thing.emoji}
+              </Text>
+            </View>
+          )}
+          {unseen && (
+            <View
+              testID="unseen"
+              className="absolute -top-1 -left-1 size-3.5 rounded-full border-2 border-surface bg-danger"
+            />
+          )}
+        </View>
+      }
+      title={(thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`)}
+      twoLines
+      note={about.filter(Boolean).join(" · ")}
+      trailing={
+        picture && (
+          <Image
+            source={picture}
+            contentFit="cover"
+            style={{ width: 44, height: 44, borderRadius: 12 }}
           />
-        )}
-      </View>
-      <View className="min-w-0 flex-1">
-        <Text numberOfLines={2} className="text-xs font-bold text-ink-soft">
-          {about.filter(Boolean).join(" · ")}
-        </Text>
-        <Text numberOfLines={2} className="text-sm font-black text-ink">
-          {(thing.title || thing.called) ?? t(`happenings.kinds.${thing.kind}`)}
-        </Text>
-      </View>
-      {picture && (
-        <Image
-          source={picture}
-          contentFit="cover"
-          style={{ width: 44, height: 44, borderRadius: 12 }}
-        />
-      )}
-    </View>
+        )
+      }
+    />
   );
 }
 

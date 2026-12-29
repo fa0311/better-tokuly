@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 
 /** One part of a panel under its title, with what is added to it beside the title. */
 export function PanelSection({
@@ -14,12 +15,9 @@ export function PanelSection({
   return (
     <View className="gap-2">
       <View className="flex-row items-center justify-between gap-2">
-        <Text
-          accessibilityRole="header"
-          className="min-w-0 flex-1 px-1 text-xs font-black text-ink-soft"
-        >
+        <Heading level={4} inLine="fills">
           {title}
-        </Text>
+        </Heading>
         {action}
       </View>
       {children}

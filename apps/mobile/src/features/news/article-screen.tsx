@@ -8,6 +8,7 @@ import { BookOpen, Dices, ExternalLink, type LucideIcon } from "lucide-react-nat
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { HashtagLink } from "#/components/named-links";
 import { Gone, NotRead, notRead, Page } from "#/components/page";
@@ -19,7 +20,8 @@ import {
   ShareAction,
 } from "#/features/engagement/content-actions";
 import { WEB_URL } from "#/lib/config";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { RelatedRow } from "./article-row";
 import { NS, newsClient, recordClick } from "./data";
 import { ArticlePicture, FeedbackButtons, newsHref, PublishedAt, SourceIcon } from "./parts";
 
@@ -177,41 +179,15 @@ function Counter({ Icon, text }: { Icon: LucideIcon; text: string }) {
 /** More articles carrying the article's first tag. */
 function Related({ article }: { article: feed.NewsArticle }) {
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const related = useQuery(newsQueries.related(newsClient, article.tags[0] ?? ""));
   const others = relatedArticles(article, related.data?.articles);
   if (others.length === 0 && !related.isLoadingError) return null;
   return (
     <View testID="news-related" className="mt-4 gap-2">
-      <Text className="px-1 text-lg font-black text-ink">{t("article.related")}</Text>
+      <Heading>{t("article.related")}</Heading>
       {related.isLoadingError && <NotRead compact query={related} namespace={NS} />}
       {others.map((other) => (
-        <Pressable
-          key={other.id}
-          testID={`news-related-${other.id}`}
-          accessibilityRole="link"
-          onPress={() => router.push(`/news/${other.id}`)}
-          className="flex-row items-center gap-3 rounded-2xl bg-surface p-3"
-          style={sticker(colors, "sm")}
-        >
-          <View className="min-w-0 flex-1 gap-1">
-            <Text
-              numberOfLines={2}
-              className={`leading-snug font-black ${other.clicked ? "text-ink-soft" : "text-ink"}`}
-            >
-              {other.title}
-            </Text>
-            <View className="min-w-0 flex-row items-center gap-1.5">
-              <SourceIcon source={other.source} />
-              <Text numberOfLines={1} className="shrink text-xs font-bold text-ink-soft">
-                {other.source?.name}
-              </Text>
-              <Text className="text-xs text-ink-soft">·</Text>
-              <PublishedAt at={other.publishedAt} />
-            </View>
-          </View>
-          <ArticlePicture url={other.imageUrl} className="size-16 rounded-xl" />
-        </Pressable>
+        <RelatedRow key={other.id} article={other} testID={`news-related-${other.id}`} />
       ))}
     </View>
   );

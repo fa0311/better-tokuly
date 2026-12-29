@@ -22,11 +22,13 @@ import {
   Trash2,
   UsersRound,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { UserRow, useNameOf, useNewest } from "#/components/identity";
 import { onDemand } from "#/components/on-demand";
+import { Heading } from "#/components/ui/block";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts, StatTile, StatTiles } from "#/components/ui/facts";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -358,32 +360,32 @@ function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title={t("stats.title")}>
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <Stat
+      <StatTiles>
+        <StatTile
           label={t("stats.views", { count: Number(counters?.viewCount ?? 0) })}
           value={number(counters?.viewCount)}
         />
-        <Stat
+        <StatTile
           label={t("stats.likes", { count: counters?.likeCount ?? 0 })}
           value={number(counters?.likeCount)}
         />
-        <Stat
+        <StatTile
           label={t("stats.renotes", { count: counters?.renoteCount ?? 0 })}
           value={number(counters?.renoteCount)}
         />
-        <Stat
+        <StatTile
           label={t("stats.quotes", { count: counters?.quoteCount ?? 0 })}
           value={number(counters?.quoteCount)}
         />
-        <Stat label={t("stats.replies")} value={number(counters?.replyCount)} />
-        <Stat label={t("stats.reactions")} value={known(data?.emojiTotal)} />
-        <Stat label={t("stats.saves")} value={known(data?.bookmarkCount)} />
-        <Stat label={t("stats.collections")} value={known(analytics.data?.collectionCount)} />
-        <Stat
+        <StatTile label={t("stats.replies")} value={number(counters?.replyCount)} />
+        <StatTile label={t("stats.reactions")} value={known(data?.emojiTotal)} />
+        <StatTile label={t("stats.saves")} value={known(data?.bookmarkCount)} />
+        <StatTile label={t("stats.collections")} value={known(analytics.data?.collectionCount)} />
+        <StatTile
           label={t("stats.shares")}
           value={known(shares.data?.shareCount ?? data?.shareCount)}
         />
-      </dl>
+      </StatTiles>
       {(engagementRead.isLoadingError || shares.isLoadingError) && (
         <div className="mt-4">
           <NotRead query={[engagementRead, shares]} compact />
@@ -392,32 +394,18 @@ function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
       <NoteAnalyticsPanel noteId={note.id} />
       {shares.data && shares.data.targets.length > 0 && (
         <div className="mt-4">
-          <h3 className="flex items-center gap-1.5 text-sm font-black text-ink-soft">
-            <UsersRound className="size-4" />
+          <Heading level={4} icon={<UsersRound />}>
             {t("stats.shareBreakdown")}
-          </h3>
-          <ul className="mt-2 flex flex-col gap-1.5">
+          </Heading>
+          <Facts className="mt-1">
             {shares.data.targets.map((entry) => (
-              <li
-                key={entry.target}
-                className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2 text-sm font-bold"
-              >
-                <span>{t(`stats.targets.${shareTargetKey(entry.target)}`)}</span>
-                <span className="tabular-nums">{number(entry.count)}</span>
-              </li>
+              <Fact key={entry.target} label={t(`stats.targets.${shareTargetKey(entry.target)}`)}>
+                {number(entry.count)}
+              </Fact>
             ))}
-          </ul>
+          </Facts>
         </div>
       )}
     </Dialog>
-  );
-}
-
-function Stat({ label, value }: { label: ReactNode; value: ReactNode }) {
-  return (
-    <div className="rounded-2xl bg-surface-2 px-3 py-2.5">
-      <dt className="text-xs font-bold text-ink-faint">{label}</dt>
-      <dd className="text-xl font-black tabular-nums">{value}</dd>
-    </div>
   );
 }

@@ -6,11 +6,13 @@ import { placeEmoji } from "@tokuly/core/places";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
+import { StatTile, StatTiles } from "#/components/facts";
 import { NotRead, notRead, Row, Section, Spinner } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { Nothing } from "#/features/create/nothing";
 import { useFormatDistance } from "#/features/settings/preferences";
-import { sticker, useTheme } from "#/lib/theme";
 import { NS, useMyPlaces, useStats } from "./data";
 import { openPath } from "./open";
 
@@ -70,14 +72,32 @@ export function StatsPanel({
               </Text>
             )}
           </Card>
-          <View className="flex-row flex-wrap gap-3">
-            <Tile emoji="📍" value={data.visitCount} label={t("stats.visits")} />
-            <Tile emoji="🏷️" value={data.placeCount} label={t("stats.places")} />
-            <Tile emoji="✨" value={Number(data.cellCount)} label={t("stats.cells")} />
-            <Tile emoji="🗾" value={data.regionCount} label={t("stats.regions")} />
-            <Tile emoji="🌙" value={data.nightsAway} label={t("stats.nightsAway")} />
-            <Tile emoji="🤜" value={data.bumpCount} label={t("stats.bumps")} />
-          </View>
+          <StatTiles>
+            <StatTile
+              label={`📍 ${t("stats.visits")}`}
+              value={formatNumber(i18n.language, data.visitCount)}
+            />
+            <StatTile
+              label={`🏷️ ${t("stats.places")}`}
+              value={formatNumber(i18n.language, data.placeCount)}
+            />
+            <StatTile
+              label={`✨ ${t("stats.cells")}`}
+              value={formatNumber(i18n.language, Number(data.cellCount))}
+            />
+            <StatTile
+              label={`🗾 ${t("stats.regions")}`}
+              value={formatNumber(i18n.language, data.regionCount)}
+            />
+            <StatTile
+              label={`🌙 ${t("stats.nightsAway")}`}
+              value={formatNumber(i18n.language, data.nightsAway)}
+            />
+            <StatTile
+              label={`🤜 ${t("stats.bumps")}`}
+              value={formatNumber(i18n.language, data.bumpCount)}
+            />
+          </StatTiles>
           {data.countryCodes.length > 0 && (
             <Card className="gap-2 p-5">
               <Text className="font-black text-ink">
@@ -88,7 +108,7 @@ export function StatsPanel({
           )}
           {moving.length > 0 && (
             <Card className="gap-3 p-5">
-              <Text className="font-black text-ink">{t("stats.byActivity")}</Text>
+              <Heading level={3}>{t("stats.byActivity")}</Heading>
               {moving.map((entry) => {
                 const meta = activityMeta(entry.activity);
                 return (
@@ -102,10 +122,12 @@ export function StatsPanel({
                         {compactDuration(i18n.language, Number(entry.durationSeconds) * 1000)}
                       </Text>
                     </View>
-                    <View className="h-3 overflow-hidden rounded-full bg-surface-3">
-                      <View
-                        className="h-full rounded-full bg-lime"
-                        style={{ width: `${Math.max(3, (entry.distanceMeters / longest) * 100)}%` }}
+                    <View className="flex-row">
+                      <ProgressBar
+                        thin
+                        tone="lime"
+                        label={t(`activity.${meta.key}`)}
+                        value={Math.max(0.03, entry.distanceMeters / longest)}
                       />
                     </View>
                   </View>
@@ -130,21 +152,6 @@ export function StatsPanel({
         </>
       )}
       {!stats.isPending && !places.isPending && children}
-    </View>
-  );
-}
-
-function Tile({ emoji, value, label }: { emoji: string; value: number; label: string }) {
-  const { i18n } = useTranslation();
-  const { colors } = useTheme();
-  return (
-    <View
-      className="min-w-[29%] flex-1 items-center rounded-2xl bg-surface p-3"
-      style={sticker(colors, "sm")}
-    >
-      <Text className="text-xl">{emoji}</Text>
-      <Text className="text-xl font-black text-ink">{formatNumber(i18n.language, value)}</Text>
-      <Text className="text-[11px] font-bold text-ink-faint">{label}</Text>
     </View>
   );
 }

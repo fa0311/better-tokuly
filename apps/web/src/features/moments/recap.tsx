@@ -4,6 +4,7 @@ import type { moments } from "@tokuly/api";
 import { formatDate, parseDay } from "@tokuly/core/format";
 import type { RecapPeriod } from "@tokuly/core/lookback";
 import { momentQueries, spreadDays } from "@tokuly/core/moments";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
@@ -38,26 +39,21 @@ export function MomentsRecap({ period }: { period: RecapPeriod }) {
 
   return (
     <div data-testid="recap-moments">
-      <dl
-        className={cn(
-          "sticker grid gap-2 rounded-card bg-surface p-4 text-center",
-          month ? "grid-cols-2" : "grid-cols-3",
-        )}
-      >
-        <Stat label={t("recap.posted")} value={posted} testId="recap-posted" />
-        <Stat
+      <StatTiles>
+        <StatTile label={t("recap.posted")} value={posted ?? "—"} data-testid="recap-posted" />
+        <StatTile
           label={t("recap.onTime")}
-          value={sum((one) => one.onTimeCount)}
-          testId="recap-on-time"
+          value={sum((one) => one.onTimeCount) ?? "—"}
+          data-testid="recap-on-time"
         />
         {!month && (
-          <Stat
+          <StatTile
             label={t("recap.activeMonths")}
-            value={sum((one) => Number(one.postedCount > 0))}
-            testId="recap-active-months"
+            value={sum((one) => Number(one.postedCount > 0)) ?? "—"}
+            data-testid="recap-active-months"
           />
         )}
-      </dl>
+      </StatTiles>
       {months.some((one) => one.isLoadingError) ? (
         <NotRead query={months} namespace="moments" />
       ) : (
@@ -111,17 +107,6 @@ function DayTile({ day }: { day: moments.CalendarDay }) {
         </span>
       </Link>
     </li>
-  );
-}
-
-function Stat({ label, value, testId }: { label: string; value?: number; testId: string }) {
-  return (
-    <div className="min-w-0 rounded-xl bg-surface-2 p-3">
-      <dd className="text-xl font-black" data-testid={testId}>
-        {value ?? "—"}
-      </dd>
-      <dt className="truncate text-xs font-bold text-ink-soft">{label}</dt>
-    </div>
   );
 }
 

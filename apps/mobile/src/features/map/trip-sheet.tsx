@@ -14,6 +14,7 @@ import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { SwitchRow } from "#/components/form-rows";
@@ -79,9 +80,7 @@ function WhereTo({ onPick }: { onPick(destination: TripDestination): void }) {
   const { t } = useTranslation("map");
   return (
     <View className="gap-3 px-3 pt-1 pb-2">
-      <Text accessibilityRole="header" className="text-xl font-black text-ink">
-        {t("trips.whereTo")}
-      </Text>
+      <Heading>{t("trips.whereTo")}</Heading>
       <PlaceFinder onPick={(place) => onPick(tripTo(place))} />
     </View>
   );

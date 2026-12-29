@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { type Middle, meetPlanPath, placesAround, proposals } from "@tokuly/core/meet";
-import { ChevronRight } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { useEffect } from "react";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { OfflineInstead } from "#/components/ui/offline-line";
-import { Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { linkTo } from "#/features/engagement";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { useTranslation } from "#/lib/use-translation";
@@ -14,7 +13,7 @@ import { useMe } from "#/stores/session";
 import { placeClient, useFriendsById, useFriendsKnown } from "../data";
 import { Mark } from "../linked-point";
 import { RouteLine } from "../map-view";
-import { MapSheet, SheetEmpty } from "../sheet";
+import { MapSheet } from "../sheet";
 import { useMapUi } from "../ui-store";
 
 /**
@@ -69,16 +68,21 @@ export function MeetSheet({ middle }: { middle: Middle }) {
         />
       ) : (
         <>
-          {places.length === 0 && <SheetEmpty emoji="🍃" title={t("meet.empty")} />}
+          {places.length === 0 && <EmptyState compact emoji="🍃" title={t("meet.empty")} />}
           <ul>
             {places.map((place) => (
               <li key={place.placeId}>
                 <Row
-                  testId="meet-place"
-                  to={meetPlanPath(middle.userIds, place)}
-                  emoji={place.emoji}
+                  data-testid="meet-place"
+                  link={linkTo(meetPlanPath(middle.userIds, place))}
+                  leads
+                  leading={
+                    <span className="text-xl" aria-hidden>
+                      {place.emoji}
+                    </span>
+                  }
                   title={place.name}
-                  line={[
+                  note={[
                     t("meet.fromMiddle", { distance: formatDistance(place.fromMiddle) }),
                     place.address,
                   ]
@@ -92,44 +96,18 @@ export function MeetSheet({ middle }: { middle: Middle }) {
       )}
       {!read.isPending && (
         <Row
-          testId="meet-without-place"
-          to={meetPlanPath(middle.userIds)}
-          emoji="🗓️"
+          data-testid="meet-without-place"
+          link={linkTo(meetPlanPath(middle.userIds))}
+          leads
+          leading={
+            <span className="text-xl" aria-hidden>
+              🗓️
+            </span>
+          }
           title={t("meet.withoutPlace")}
-          line={t("meet.withoutPlaceHint")}
+          note={t("meet.withoutPlaceHint")}
         />
       )}
     </MapSheet>
-  );
-}
-
-function Row({
-  to,
-  emoji,
-  title,
-  line,
-  testId,
-}: {
-  to: string;
-  emoji: ReactNode;
-  title: string;
-  line: string;
-  testId: string;
-}) {
-  return (
-    <Link
-      {...linkTo(to)}
-      data-testid={testId}
-      className="flex min-h-14 items-center gap-3 rounded-2xl px-3 py-2 hover:bg-surface-2"
-    >
-      <span className="text-xl" aria-hidden>
-        {emoji}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-bold">{title}</span>
-        <span className="block truncate text-xs text-ink-soft">{line}</span>
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-ink-faint" aria-hidden />
-    </Link>
   );
 }

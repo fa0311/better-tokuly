@@ -15,7 +15,9 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Fact, Facts, StatTile, StatTiles } from "#/components/facts";
 import { UserRow } from "#/components/identity";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -57,7 +59,9 @@ export function PeopleSheet({
   return (
     <Sheet visible onClose={onClose} testID={`note-${kind}`}>
       <View className="-mx-2" style={{ height: height * SHEET_HEIGHT }}>
-        <Text className="px-5 pb-2 text-lg font-black text-ink">{t(`people.${kind}`)}</Text>
+        <View className="px-5 pb-2">
+          <Heading>{t(`people.${kind}`)}</Heading>
+        </View>
         {notRead(query) ? (
           <NotRead query={query} loading={<Spinner />} compact namespace="notes" />
         ) : users.length === 0 ? (
@@ -159,38 +163,28 @@ export function StatsSheet({ note, onClose }: { note: notes.Note; onClose(): voi
       <View className="flex-shrink gap-3 px-2 pt-1">
         <Text className="text-center text-base font-black text-ink">{t("stats.title")}</Text>
         <ScrollView contentContainerClassName="gap-4 pb-4">
-          <View className="flex-row flex-wrap gap-2">
+          <StatTiles>
             {stats.map(([key, label, value]) => (
-              <View
-                key={key}
-                testID={`note-stat-${key}`}
-                accessible
-                accessibilityLabel={`${label} ${known(value)}`}
-                className="min-w-[30%] flex-1 rounded-2xl bg-surface-2 px-3 py-2.5"
-              >
-                <Text className="text-xs font-bold text-ink-faint">{label}</Text>
-                <Text className="text-xl font-black text-ink">{known(value)}</Text>
-              </View>
+              <StatTile key={key} testID={`note-stat-${key}`} label={label} value={known(value)} />
             ))}
-          </View>
+          </StatTiles>
           {(engagementRead.isLoadingError || shares.isLoadingError) && (
             <NotRead query={[engagementRead, shares]} compact />
           )}
           <Analytics noteId={note.id} />
           {shares.data && shares.data.targets.length > 0 && (
-            <View className="gap-1.5" testID="note-share-breakdown">
-              <Text className="text-sm font-black text-ink-soft">{t("stats.shareBreakdown")}</Text>
-              {shares.data.targets.map((entry) => (
-                <View
-                  key={entry.target}
-                  className="flex-row items-center justify-between rounded-xl bg-surface-2 px-3 py-2"
-                >
-                  <Text className="text-sm font-bold text-ink">
-                    {t(`stats.targets.${shareTargetKey(entry.target)}`)}
-                  </Text>
-                  <Text className="text-sm font-bold text-ink">{number(entry.count)}</Text>
-                </View>
-              ))}
+            <View testID="note-share-breakdown">
+              <Heading level={4}>{t("stats.shareBreakdown")}</Heading>
+              <Facts>
+                {shares.data.targets.map((entry) => (
+                  <Fact
+                    key={entry.target}
+                    label={t(`stats.targets.${shareTargetKey(entry.target)}`)}
+                  >
+                    {number(entry.count)}
+                  </Fact>
+                ))}
+              </Facts>
             </View>
           )}
         </ScrollView>

@@ -15,10 +15,13 @@ import { unreadBecause } from "@tokuly/core/query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
+import { StatTile, StatTiles } from "#/components/facts";
 import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { ProgressBar } from "#/components/progress-bar";
 import { type Circle, type RankedPerson, RankingList, RankingPicker } from "#/components/ranking";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -28,7 +31,6 @@ import { profileClient } from "#/lib/api";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { NS, useFootprintStats, useLeaderboard } from "./data";
 import { useNewLevels } from "./level-ups";
-import { Meter } from "./meter";
 import { FootprintsRecap } from "./recap";
 
 /** The parts of one's own numbers, a tab of the sheet each. */
@@ -153,12 +155,12 @@ function Hero({ stats }: { stats: geo.GetFootprintStatsResponse }) {
   return (
     <View testID="footprints-hero" className="gap-4">
       {top?.region && (
-        <Text className="text-2xl font-black text-ink">
+        <Heading level={1}>
           {t("hero.headline", {
             region: regionName(top.region, i18n.language),
             percent: formatPercent(top.percent),
           })}
-        </Text>
+        </Heading>
       )}
       <View className="flex-row items-center gap-4">
         <View
@@ -177,31 +179,22 @@ function Hero({ stats }: { stats: geo.GetFootprintStatsResponse }) {
           <Text numberOfLines={1} className="font-black text-ink">
             {t(`titles.${explorer.title}`)}
           </Text>
-          <Meter value={explorer.progress} label={t("hero.levelProgress")} />
+          <View className="flex-row">
+            <ProgressBar tone="lime" value={explorer.progress} label={t("hero.levelProgress")} />
+          </View>
           <Text className="text-xs font-bold text-ink-soft">
             {t("hero.toNext", { count: explorer.next - total, level: explorer.level + 1 })}
           </Text>
         </View>
       </View>
-      <View className="flex-row gap-2">
-        <Fact label={t("hero.cells")} value={formatNumber(i18n.language, total)} />
-        <Fact
+      <StatTiles>
+        <StatTile label={t("hero.cells")} value={formatNumber(i18n.language, total)} />
+        <StatTile
           label={t("hero.countries", { count: stats.countryCount })}
           value={String(stats.countryCount)}
         />
-        <Fact label={t("hero.area")} value={`${km2.toFixed(km2 < 100 ? 1 : 0)} km²`} />
-      </View>
-    </View>
-  );
-}
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <View className="flex-1 items-center rounded-2xl bg-surface-2 px-2 py-2.5">
-      <Text numberOfLines={1} className="text-lg font-black text-ink">
-        {value}
-      </Text>
-      <Text className="text-[11px] font-bold text-ink-faint">{label}</Text>
+        <StatTile label={t("hero.area")} value={`${km2.toFixed(km2 < 100 ? 1 : 0)} km²`} />
+      </StatTiles>
     </View>
   );
 }
@@ -263,6 +256,7 @@ function RegionList({
                     })}
                   </Text>
                 </View>
+                {/* Drawn by hand: a region's share over its level, at the end of its card. */}
                 <View className="items-end">
                   <Text className="text-xl font-black text-ink">{formatPercent(stat.percent)}</Text>
                   <Text className="overflow-hidden rounded-full bg-brand-soft px-2 text-xs font-black text-brand-strong">
@@ -270,10 +264,13 @@ function RegionList({
                   </Text>
                 </View>
               </View>
-              <Meter
-                value={level.progress}
-                label={t("regions.progressLabel", { region: regionName(region, i18n.language) })}
-              />
+              <View className="flex-row">
+                <ProgressBar
+                  tone="lime"
+                  value={level.progress}
+                  label={t("regions.progressLabel", { region: regionName(region, i18n.language) })}
+                />
+              </View>
               <Text className="text-xs font-bold text-ink-soft">
                 {level.progress >= 1 && level.nextPercent === 100
                   ? t("regions.complete")
