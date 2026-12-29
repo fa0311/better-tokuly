@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { engagement, errorReason, toMillis } from "@tokuly/api";
-import { type CatalogEmoji, findEmoji } from "@tokuly/core/emoji";
+import { describedEmoji, findEmoji } from "@tokuly/core/emoji";
 import {
   compactCount,
   type Engagement,
@@ -9,6 +9,7 @@ import {
   engagementKeys,
   isCustomEmoji,
   type ReactionPicture,
+  reactionLabel,
   type Subject,
   sameReaction,
   toPicture,
@@ -39,34 +40,6 @@ const VISIBLE_CHIPS = 8;
 /** How much of the window's height a sheet with a list takes. */
 const SHEET_HEIGHT = 0.6;
 
-/** The picture the server described, in the shape the emoji feature draws. */
-function asCatalogEmoji(picture: ReactionPicture): CatalogEmoji {
-  const stills =
-    picture.stills.length > 0
-      ? picture.stills
-      : picture.staticUrl
-        ? [{ size: Number.MAX_SAFE_INTEGER, url: picture.staticUrl }]
-        : [];
-  return {
-    id: picture.name,
-    name: picture.name,
-    url: picture.url,
-    stills,
-    ratio: picture.ratio,
-    animated: picture.animated,
-    category: "",
-    aliases: [],
-    sensitive: picture.sensitive,
-    localOnly: false,
-    addedAt: 0,
-  };
-}
-
-/** How an emoji of a reaction is read out: the shortcode for a custom one. */
-export function reactionLabel(emoji: string, custom?: ReactionPicture): string {
-  return custom ? `:${custom.name}:` : emoji;
-}
-
 /**
  * One emoji of a reaction, as the web's `ReactionEmoji`: a custom one drawn
  * from what the server sent; one that left the catalogue as its shortcode,
@@ -86,7 +59,7 @@ export function ReactionEmoji({
   if (custom && !custom.available)
     return <Text className="text-xs font-bold text-ink-faint line-through">:{custom.name}:</Text>;
   const entry = custom
-    ? asCatalogEmoji(custom)
+    ? describedEmoji(custom)
     : isCustomEmoji(emoji)
       ? findEmoji(catalog, emoji)
       : undefined;

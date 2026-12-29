@@ -4,6 +4,7 @@ import {
   emojiReaction,
   isCustomEmoji,
   type ReactionPicture,
+  reactionLabel,
   type Subject,
   sameReaction,
   toPicture,
@@ -25,7 +26,7 @@ import { ActionButton, LikeAction } from "./content-actions";
 import { EmojiPicker } from "./emoji-picker";
 import { useSubjectLive } from "./live";
 import { useReactionPops } from "./pops";
-import { ReactionEmoji, reactionLabel } from "./reaction-emoji";
+import { ReactionEmoji } from "./reaction-emoji";
 
 /** Chips beyond this many are folded into the "who reacted" button. */
 const VISIBLE_CHIPS = 8;

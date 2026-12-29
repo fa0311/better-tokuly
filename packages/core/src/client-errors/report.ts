@@ -4,6 +4,7 @@
  * the system and the kind of device. Never who it happened to: no account, no text a person
  * wrote, no address of a page, no position. The server cleans the same again.
  */
+import { admin } from "@tokuly/api";
 import type { ClientErrorKind } from "./kinds";
 import { scrubMessage, scrubName, scrubOs, scrubStack } from "./scrub";
 
@@ -18,6 +19,14 @@ export interface ClientErrorReport {
   os: string;
   deviceClass: string;
 }
+
+/** Each kind as the request names it. */
+export const CLIENT_ERROR_KIND: Record<ClientErrorKind, admin.ClientErrorKind> = {
+  uncaught: admin.ClientErrorKind.UNCAUGHT,
+  unhandledRejection: admin.ClientErrorKind.UNHANDLED_REJECTION,
+  render: admin.ClientErrorKind.RENDER,
+  nativeCrash: admin.ClientErrorKind.NATIVE_CRASH,
+};
 
 /** What the client knows of itself when an error happens. */
 export interface ClientErrorContext {

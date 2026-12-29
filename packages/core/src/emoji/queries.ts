@@ -8,6 +8,12 @@ type Emoji = ClientSource<typeof emoji.EmojiService>;
 /** The most emoji a deck holds. */
 export const DECK_MAX = 100;
 
+/** The person as a submitter: whether their emoji skip review, how many wait, and the limits. */
+export const submitterQuery = (client: ClientSource<typeof emoji.EmojiSubmissionService>) => ({
+  queryKey: emojiKeys.submitter,
+  queryFn: async () => (await client().getSubmitterProfile({})).profile ?? null,
+});
+
 /** Query options of the emoji domain. Each app adds `enabled` and its hooks around them. */
 export const emojiQueries = {
   /** The caller's reaction deck: the emoji they pinned, in their order (the server's default until they save one). */

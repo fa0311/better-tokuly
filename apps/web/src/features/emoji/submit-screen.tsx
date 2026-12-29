@@ -2,9 +2,9 @@ import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { emoji as emojiApi } from "@tokuly/api";
-import { emojiKeys, emojiPageParam, shortcode } from "@tokuly/core/emoji";
+import { emojiKeys, emojiPageParam, shortcode, submitterQuery } from "@tokuly/core/emoji";
 import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
-import { EMOJI_FIELD_OF_REASON } from "@tokuly/core/emoji/rules";
+import { draftOf, EMOJI_FIELD_OF_REASON, EMPTY_DRAFT } from "@tokuly/core/emoji/rules";
 import { BadgeCheck, Send } from "lucide-react";
 import { useLeaveGuard } from "#/components/leave-guard";
 import { showRefusal, useAppForm, useHeld } from "#/components/ui/form";
@@ -15,15 +15,10 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { submissionClient, useEmojiDetail } from "./api";
 import { syncCatalog } from "./catalog";
-import { draftOf, EMPTY_DRAFT, EmojiFields } from "./emoji-form";
+import { EmojiFields } from "./emoji-form";
 
 /** The caller as a submitter: whether their emoji skip review, how many wait, and the limits. */
-export function useSubmitterProfile() {
-  return useQuery({
-    queryKey: emojiKeys.submitter,
-    queryFn: async () => (await submissionClient().getSubmitterProfile({})).profile ?? null,
-  });
-}
+export const useSubmitterProfile = () => useQuery(submitterQuery(submissionClient));
 
 /** "Make an emoji": upload a picture, name it, describe it, send it to the moderators. */
 export function SubmitScreen() {

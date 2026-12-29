@@ -1,3 +1,6 @@
+import { type realtime, toMillis } from "@tokuly/api";
+import type { TopicFrame } from "../query";
+
 /**
  * The server's clock, as far as this device can tell. What ends at a time the
  * server set (a message that disappears, a ghost rule, the wait for the next
@@ -20,6 +23,15 @@ export function noteServerTime(serverMs: number, deviceMs: number = Date.now()):
   const moved = Math.abs(serverMs - deviceMs - offsetMs) >= NOTICEABLE_MS;
   offsetMs = serverMs - deviceMs;
   if (moved) for (const listener of [...listeners]) listener();
+}
+
+/**
+ * Takes the time a frame of the realtime connection tells: its welcome and every pong. It listens first of all:
+ * whoever reacts to a welcome asks what time it is.
+ */
+export function noteFrameTime({ body }: Pick<TopicFrame, "body">): void {
+  if (body.case !== "welcome" && body.case !== "pong") return;
+  noteServerTime(toMillis((body.value as realtime.Welcome | realtime.Pong).serverTime));
 }
 
 /** Now, by the server's clock, in milliseconds. */

@@ -2,45 +2,6 @@
   {
     "reason": "Not yet looked at (#3205): what is a rule or a table goes to packages/core and leaves this list; a hook with nothing in it but the client's own gets a reason of its own.",
     "copies": {
-      "emoji": [
-        "EmojiBackground",
-        "EMPTY_DRAFT",
-        "loadUnicodeTable",
-        "useEmojiSuggest",
-        "useSubmitterProfile",
-        "useUnicodeTable"
-      ],
-      "engagement": [
-        "asCatalogEmoji",
-        "useCardTopic",
-        "useJustMade",
-        "useLinkCardLive",
-        "useNextStep",
-        "usePublicCollections",
-        "useReactionChange",
-        "useReason"
-      ],
-      "lib": [
-        "assetState",
-        "copyAndSay",
-        "KIND",
-        "realtime",
-        "reasonText",
-        "say",
-        "sentState",
-        "useBeingChecked",
-        "useJoinAsked",
-        "useNowUntil",
-        "useOwnPicture",
-        "useRemainingText",
-        "useStreakEnds",
-        "useTakesLong",
-        "useUploadState",
-        "useWatchedAsset"
-      ],
-      "lookback": ["CLIENTS"],
-      "media": ["aspectShape", "useLimitsText"],
-      "miniapps": ["EMOJI", "localized"],
       "news": ["recordClick", "useFeedback"],
       "notifications": ["useInbox", "useNow", "usePreferences"],
       "plans": [
@@ -254,7 +215,19 @@
         "usePeopleSuggestions"
       ],
       "decisions": ["useMoment"],
-      "friends": ["useCircleName", "useCircles", "useFollowSummary", "useNewFriend", "useStar"]
+      "emoji": ["EmojiBackground", "useEmojiSuggest", "useUnicodeTable"],
+      "engagement": ["useCardTopic", "useJustMade", "useLinkCardLive"],
+      "friends": ["useCircleName", "useCircles", "useFollowSummary", "useNewFriend", "useStar"],
+      "lib": [
+        "useJoinAsked",
+        "useNowUntil",
+        "useOwnPicture",
+        "useRemainingText",
+        "useStreakEnds",
+        "useTakesLong",
+        "useUploadState",
+        "useWatchedAsset"
+      ]
     }
   },
   {
@@ -280,7 +253,10 @@
   {
     "reason": "A hook with nothing in it but the client's own queries and clients: what it makes of them is in packages/core.",
     "copies": {
+      "emoji": ["useSubmitterProfile"],
+      "engagement": ["usePublicCollections", "useReactionChange"],
       "here": ["useHerePlace"],
+      "lib": ["useBeingChecked"],
       "map": [
         "clients",
         "findPostHere",
@@ -314,7 +290,17 @@
     "reason": "The client's own store or register of its own components: only names stand in it.",
     "copies": {
       "components": ["hook"],
-      "create": ["useCreate"]
+      "create": ["useCreate"],
+      "lookback": ["CLIENTS"]
+    }
+  },
+  {
+    "reason": "The platform's own around what packages/core decides: its toast, clipboard, connection, links and loaded words.",
+    "copies": {
+      "engagement": ["useNextStep", "useReason"],
+      "lib": ["copyAndSay", "realtime", "reasonText", "say"],
+      "media": ["useLimitsText"],
+      "miniapps": ["localized"]
     }
   }
 ]

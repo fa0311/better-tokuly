@@ -1,4 +1,5 @@
 import type { media } from "@tokuly/api";
+import { assetState, sentState, UPLOAD_START, type UploadProgress } from "@tokuly/core/media";
 import { useEffect, useRef, useState } from "react";
 import { UploadVeil } from "#/components/being-checked";
 import { toast } from "#/components/toast";
@@ -6,7 +7,6 @@ import { type LocalFile, uploadPicked } from "#/features/media/upload";
 import { type Account, isActive } from "#/features/session/account";
 import { fitToFrame, type ProfileFrame } from "#/features/settings/profile-image";
 import { errorMessage } from "#/lib/errors";
-import { assetState, sentState, UPLOAD_START, type UploadState } from "./upload-stage";
 
 /** A picture as the pickers give it, or a file of the phone. */
 type Picked = { uri: string; name: string; contentType?: string; width?: number; height?: number };
@@ -37,7 +37,7 @@ export function usePictureUpload({
   /** Is told why it failed, where a toast of its own is not right. */
   onRefused?(message: string): void;
 }) {
-  const [upload, setUpload] = useState<{ uri: string; state: UploadState }>();
+  const [upload, setUpload] = useState<{ uri: string; state: UploadProgress }>();
   const running = useRef<AbortController>(undefined);
   useEffect(() => () => running.current?.abort(), []);
 
@@ -49,7 +49,7 @@ export function usePictureUpload({
     const controller = new AbortController();
     running.current = controller;
     const { signal } = controller;
-    const show = (state: UploadState) => {
+    const show = (state: UploadProgress) => {
       if (!signal.aborted) setUpload({ uri: picked.uri, state });
     };
     show(UPLOAD_START);

@@ -6,6 +6,7 @@ import {
   DEFAULT_MAX_IMAGE_BYTES,
   EMOJI_LICENSE_MAX,
   EMOJI_NAME_MAX,
+  EMPTY_DRAFT,
   type EmojiPicture,
   emojiLicenseRule,
   emojiNameInput,
@@ -39,27 +40,6 @@ import { emojiPicture } from "./emoji-picture";
 const NO_CATEGORY = "";
 /** A name wrong as typed: said once there is enough of it to be one. */
 const NAME_LONG_ENOUGH = 2;
-
-/** What the form edits. */
-export interface EmojiDraft {
-  name: string;
-  picture: EmojiPicture;
-  category: string;
-  aliases: string[];
-  license: string;
-  sensitive: boolean;
-  adultsOnly: boolean;
-}
-
-export const EMPTY_DRAFT: EmojiDraft = {
-  name: "",
-  picture: {},
-  category: "",
-  aliases: [],
-  license: "",
-  sensitive: false,
-  adultsOnly: false,
-};
 
 /**
  * The fields of an emoji, as the web's form: its picture (sent as soon as it is chosen, seen at

@@ -3,6 +3,7 @@ import { errorReason } from "@tokuly/api";
 import {
   asksAnother,
   isOver,
+  OUTCOME_EMOJI,
   outcomeOf,
   type PaymentOutcome,
   paymentQuery,
@@ -121,13 +122,6 @@ function Request({ id }: { id: string }) {
   );
 }
 
-const EMOJI: Record<PaymentOutcome, string> = {
-  paid: "🎉",
-  declined: "🙅",
-  expired: "⌛",
-  refunded: "↩️",
-};
-
 /** How it ended, now or before this visit, and the way back to the application. */
 function Outcome({
   outcome,
@@ -144,7 +138,7 @@ function Outcome({
   return (
     <div data-testid={`pay-${outcome}`}>
       <EmptyState
-        emoji={EMOJI[outcome]}
+        emoji={OUTCOME_EMOJI[outcome]}
         title={t(`appPayment.page.outcome.${outcome}`)}
         body={
           leaving

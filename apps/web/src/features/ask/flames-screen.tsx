@@ -4,6 +4,7 @@ import { type ask, errorReason, toMillis } from "@tokuly/api";
 import { askKeys, flameWeek, hintOnOffer, knownFlame } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { unreadBecause } from "@tokuly/core/query";
+import { localized } from "@tokuly/core/quest";
 import { rankingDates } from "@tokuly/core/ranking";
 import { Lightbulb, MoreHorizontal, ShieldBan } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -36,7 +37,6 @@ import {
   useFlames,
   useTopFlames,
 } from "./api";
-import { localized } from "./model";
 import { toastError } from "./parts";
 
 /** The flames inbox: compliments the viewer received (never from whom), hints for coins, and this week's ranking among friends. */

@@ -11,6 +11,7 @@ import {
   stillCooling,
 } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
+import { localized } from "@tokuly/core/quest";
 import { serverNow } from "@tokuly/core/server/clock";
 import { Flame, Shuffle, SkipForward } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -28,7 +29,6 @@ import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { complimentClient } from "./api";
-import { localized } from "./model";
 import { toastError } from "./parts";
 
 /** Tile colours of the four choices, in order. */
