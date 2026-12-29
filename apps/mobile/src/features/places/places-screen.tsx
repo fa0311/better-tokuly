@@ -14,6 +14,7 @@ import { router } from "expo-router";
 import { FileUp, Plus } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
@@ -82,7 +83,7 @@ function MyPlaces() {
       <Suggestions />
       <View className="gap-3">
         <View className="px-1">
-          <Text className="text-lg font-black text-ink">{t("mine.usual")}</Text>
+          <Heading>{t("mine.usual")}</Heading>
           <Text className="text-sm text-ink-soft">{t("mine.usualBody")}</Text>
         </View>
         {([geo.PlaceLabel.HOME, geo.PlaceLabel.SCHOOL, geo.PlaceLabel.WORK] as const).map(
@@ -110,7 +111,7 @@ function MyPlaces() {
         )}
       </View>
       <View className="gap-3">
-        <Text className="px-1 text-lg font-black text-ink">{t("mine.custom")}</Text>
+        <Heading>{t("mine.custom")}</Heading>
         {custom.length === 0 ? (
           <Nothing of="myPlaces" />
         ) : (
@@ -157,7 +158,7 @@ function Suggestions() {
   if (shown.length === 0 && imported === 0) return null;
   return (
     <View className="gap-3">
-      <Text className="px-1 text-lg font-black text-ink">{t("suggestions.title")}</Text>
+      <Heading>{t("suggestions.title")}</Heading>
       {imported > 0 && (
         <Pressable
           accessibilityRole="link"

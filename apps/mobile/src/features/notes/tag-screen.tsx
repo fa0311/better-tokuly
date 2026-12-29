@@ -31,6 +31,7 @@ function TagTimeline({ tag }: { tag: string }) {
         source={source}
         empty={<EmptyState emoji="🏷️" title={t("tag.empty", { tag })} body={t("tag.emptyBody")} />}
         header={
+          // Drawn by hand: the tag the screen is about, large.
           <View className="flex-row items-center gap-3 px-4 py-3">
             <View className="flex-1">
               <Text className="text-xl font-black text-ink">#{tag}</Text>

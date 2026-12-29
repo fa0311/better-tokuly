@@ -17,7 +17,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { UserName } from "#/components/identity";
+import { UserRow } from "#/components/identity";
 import { NotRead, Page } from "#/components/page";
 import { toast } from "#/components/toast";
 import { CommentThread } from "#/features/comments";
@@ -249,16 +249,19 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
           </Text>
           {regulars.map((regular) =>
             regular.user ? (
-              <View key={regular.user.id} className="flex-row items-center gap-3 py-1">
-                <Text className="w-6 text-center font-black text-ink">{regular.rank}</Text>
-                <Faces users={[regular.user]} />
-                <View className="min-w-0 flex-1">
-                  <UserName user={regular.user} className="font-bold text-ink" />
-                </View>
+              <UserRow
+                key={regular.user.id}
+                user={regular.user}
+                size="sm"
+                hideHandle
+                leading={
+                  <Text className="w-6 text-center font-black text-ink">{regular.rank}</Text>
+                }
+              >
                 <Text className="text-sm text-ink-soft">
                   {t("row.visits", { count: regular.visitCount })}
                 </Text>
-              </View>
+              </UserRow>
             ) : null,
           )}
           {friendsVisited.length > 0 && (

@@ -4,6 +4,8 @@ import { Bell, Headphones } from "lucide-react";
 import type { ReactNode } from "react";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
+import { Notice } from "#/components/ui/notice";
 import { EmojiText } from "#/features/emoji";
 import { useAccountTimeZone, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
@@ -62,7 +64,7 @@ export function SpaceCard({
           </span>
         )}
       </div>
-      <h3 className="mt-2.5 line-clamp-2 text-lg leading-snug font-black">
+      <Heading className="mt-2.5 line-clamp-2">
         {/* The whole card is the link; controls inside stay above it. */}
         <Link
           to="/spaces/$spaceId"
@@ -71,7 +73,7 @@ export function SpaceCard({
         >
           <EmojiText text={space.title} />
         </Link>
-      </h3>
+      </Heading>
       <TagList tags={space.tags} className="mt-2" />
       <div className="mt-3 flex items-center gap-2">
         <Avatar user={space.host} size="sm" outlined />
@@ -81,15 +83,16 @@ export function SpaceCard({
         <Faces users={others.slice(0, 3)} more={Math.max(0, others.length - 3)} size="xs" />
       </div>
       {space.friendsInside.length > 0 && (
-        <p className="mt-3 flex items-center gap-2 rounded-2xl bg-brand-soft px-3 py-2 text-xs font-bold">
-          <Faces users={space.friendsInside.slice(0, 3)} size="xs" />
-          <span className="min-w-0 truncate">
-            {t(space.friendsInside.length > 1 ? "card.friendsInside" : "card.friendInside", {
-              name: nameOf({ user: space.friendsInside[0] }),
-              count: space.friendsInside.length,
-            })}
-          </span>
-        </p>
+        <Notice
+          tone="good"
+          className="mt-3"
+          icon={<Faces users={space.friendsInside.slice(0, 3)} size="xs" />}
+        >
+          {t(space.friendsInside.length > 1 ? "card.friendsInside" : "card.friendInside", {
+            name: nameOf({ user: space.friendsInside[0] }),
+            count: space.friendsInside.length,
+          })}
+        </Notice>
       )}
       {action && <div className="relative z-10 mt-3 flex flex-wrap gap-2">{action}</div>}
     </article>

@@ -2,8 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { trendingQueries } from "@tokuly/core/notes";
 import { TrendingUp } from "lucide-react";
+import { Heading } from "#/components/ui/block";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { noteClient, useTrendingHashtags } from "./api";
@@ -52,10 +54,7 @@ export function TrendingHashtags({ layout }: { layout: "panel" | "strip" }) {
       aria-label={t("trending.title")}
       data-testid="trending"
     >
-      <h2 className="flex items-center gap-2 text-lg font-black">
-        <TrendingUp className="size-5 text-coral" />
-        {t("trending.title")}
-      </h2>
+      <Heading icon={<TrendingUp className="text-coral" />}>{t("trending.title")}</Heading>
       {notRead(trending) ? (
         <NotRead
           query={trending}
@@ -74,26 +73,22 @@ export function TrendingHashtags({ layout }: { layout: "panel" | "strip" }) {
         <ol className="mt-2 flex flex-col">
           {hashtags.map((entry, index) => (
             <li key={entry.hashtag.tag}>
-              <Link
-                to="/tag/$tag"
-                params={{ tag: entry.hashtag.tag }}
-                className="-mx-2 flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-surface-2"
-              >
-                <span
-                  className={cn(
-                    "grid size-7 shrink-0 place-items-center rounded-lg border-2 border-ink text-xs font-black text-[#17122b]",
-                    RANK_TINT[index] ?? "bg-surface-2 text-ink",
-                  )}
-                >
-                  {entry.rank || index + 1}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-black">#{entry.hashtag.tag}</span>
-                  <span className="block text-xs font-bold text-ink-faint">
-                    {t("trending.count", { count: Number(entry.recentNoteCount) })}
+              <Row
+                className="-mx-2"
+                link={{ to: "/tag/$tag", params: { tag: entry.hashtag.tag } }}
+                leading={
+                  <span
+                    className={cn(
+                      "grid size-7 shrink-0 place-items-center rounded-lg border-2 border-ink text-xs font-black text-[#17122b]",
+                      RANK_TINT[index] ?? "bg-surface-2 text-ink",
+                    )}
+                  >
+                    {entry.rank || index + 1}
                   </span>
-                </span>
-              </Link>
+                }
+                title={`#${entry.hashtag.tag}`}
+                note={t("trending.count", { count: Number(entry.recentNoteCount) })}
+              />
             </li>
           ))}
         </ol>
@@ -109,10 +104,9 @@ export function TrendingNotes() {
   if (trending.length === 0) return null;
   return (
     <section aria-label={t("trending.notes")} className="mb-3" data-testid="trending-notes">
-      <h2 className="mb-2 flex items-center gap-2 text-sm font-black text-coral">
-        <TrendingUp className="size-4" />
+      <Heading level={4} className="mb-2 text-coral" icon={<TrendingUp />}>
         {t("trending.notes")}
-      </h2>
+      </Heading>
       <div className="flex flex-col gap-2.5">
         {trending.map((note) => (
           <NoteCard key={note.id} note={note} />

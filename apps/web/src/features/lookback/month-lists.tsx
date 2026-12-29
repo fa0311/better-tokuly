@@ -11,10 +11,12 @@ import {
 import type { FirstRead } from "@tokuly/core/query";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { Heading } from "#/components/ui/block";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { NightsList } from "#/features/history/nights-list";
@@ -125,9 +127,9 @@ function Days({
 function DayName({ date }: { date: string }) {
   const { i18n } = useTranslation("lookback");
   return (
-    <h2 className="mb-1.5 px-1 text-sm font-black text-ink-soft">
+    <Heading level={4} className="mb-1.5 px-1">
       {formatDate(i18n.language, parseDay(date), "dayLongWeekday")}
-    </h2>
+    </Heading>
   );
 }
 
@@ -137,42 +139,39 @@ function DayRow({ day, kind }: { day: PastDay; kind: LookbackKind | undefined })
   const date = parseDay(day.date);
   const picture = pastPicture(day, kind);
   return (
-    <Link
-      to="/lookback/$date"
-      params={{ date: day.date }}
-      className="pressable sticker flex items-center gap-3 rounded-card bg-surface p-3"
+    <Row
+      card
+      link={{ to: "/lookback/$date", params: { date: day.date } }}
       data-testid="lookback-day-row"
-    >
-      <span className="grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-center leading-none text-[#17122b]">
-        <span>
-          <span className="block text-xl font-black">{date?.getDate()}</span>
-          <span className="block text-[10px] font-black">
-            {formatDate(i18n.language, date, "weekday")}
+      leading={
+        <span className="grid size-14 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-center leading-none text-[#17122b]">
+          <span>
+            <span className="block text-xl font-black">{date?.getDate()}</span>
+            <span className="block text-[10px] font-black">
+              {formatDate(i18n.language, date, "weekday")}
+            </span>
           </span>
         </span>
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-black">{pastTitle(i18n, day)}</span>
-        <span className="line-clamp-2 block text-sm text-ink-soft">
-          {pastFacts(i18n, day, formatDistance)}
-        </span>
-      </span>
-      {picture?.url ? (
-        <img
-          src={pictureUrl(picture, 48)}
-          alt=""
-          className="size-12 shrink-0 rounded-xl object-cover"
-          style={{ backgroundColor: picture.dominantColor || undefined }}
-        />
-      ) : (
-        day.outing?.hasMemo && (
-          <span className="shrink-0 text-xl" aria-hidden>
-            📝
-          </span>
+      }
+      title={pastTitle(i18n, day)}
+      below={<span className="text-sm text-ink-soft">{pastFacts(i18n, day, formatDistance)}</span>}
+      trailing={
+        picture?.url ? (
+          <img
+            src={pictureUrl(picture, 48)}
+            alt=""
+            className="size-12 shrink-0 rounded-xl object-cover"
+            style={{ backgroundColor: picture.dominantColor || undefined }}
+          />
+        ) : (
+          day.outing?.hasMemo && (
+            <span className="shrink-0 text-xl" aria-hidden>
+              📝
+            </span>
+          )
         )
-      )}
-      <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-    </Link>
+      }
+    />
   );
 }
 
@@ -249,7 +248,7 @@ export function KeptStories() {
   const stories = archive.data?.pages.flatMap((page) => page.stories) ?? [];
   return (
     <section aria-label={t("archive.all")}>
-      <h2 className="mb-2.5 text-lg font-black">{t("archive.all")}</h2>
+      <Heading className="mb-2.5">{t("archive.all")}</Heading>
       {notRead(archive) ? (
         <NotRead
           query={archive}

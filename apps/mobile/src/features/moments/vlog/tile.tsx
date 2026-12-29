@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { UserFace, useNameOf } from "#/components/identity";
 import { useAccountToday } from "#/features/history/data";
 import { useTheme } from "#/lib/theme";
@@ -15,9 +16,7 @@ export function HourBlock({ hour, dated = false }: { hour: VlogHour; dated?: boo
   const today = useAccountToday();
   return (
     <View className="gap-2">
-      <Text accessibilityRole="header" className="text-sm font-black text-ink-soft">
-        {vlogHourLabel(i18n, hour, dated ? today : undefined)}
-      </Text>
+      <Heading level={4}>{vlogHourLabel(i18n, hour, dated ? today : undefined)}</Heading>
       <View className="-m-1 flex-row flex-wrap">
         {hour.vlogs.map((vlog) => (
           <View key={vlog.id} className="w-1/3 p-1">

@@ -4,6 +4,7 @@ import { Gift, Share2 } from "lucide-react-native";
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { useHandleOf } from "#/components/identity";
@@ -58,6 +59,7 @@ export function FootprintsRecap({ always = false }: { always?: boolean }) {
             onPress={() => setOpen(true)}
             className="active:opacity-70"
           >
+            {/* Drawn by hand: a present in its own colour, not a thing of a list. */}
             <Card tone="sun" className="flex-row items-center gap-3 p-4">
               <Text className="text-4xl">🎁</Text>
               <View className="min-w-0 flex-1">
@@ -82,9 +84,7 @@ export function FootprintsRecap({ always = false }: { always?: boolean }) {
         }}
       >
         <View className="gap-3 p-4">
-          <Text accessibilityRole="header" className="text-xl font-black text-ink">
-            {t("recap.title")}
-          </Text>
+          <Heading>{t("recap.title")}</Heading>
           {notRead(read) ? (
             <NotRead compact query={read} namespace={NS} />
           ) : count === 0 ? (

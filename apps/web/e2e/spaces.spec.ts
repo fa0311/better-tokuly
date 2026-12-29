@@ -731,7 +731,6 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
   await expect(page.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "true");
   await expect(card).toContainText("今1人いるよ");
-  await expect(card).toHaveAttribute("data-open", "true");
 
   // On the group's page the friend sees who it is, and on the discover tab too.
   await card.click();

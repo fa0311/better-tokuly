@@ -21,7 +21,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { LoadFailed } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { OfflineInstead } from "#/components/ui/offline-line";
-import { Skeleton } from "#/components/ui/page";
+import { EmptyState, Skeleton } from "#/components/ui/page";
 import { ReportButton } from "#/features/engagement";
 import { ImageViewer } from "#/features/notes";
 import { StampImage } from "#/features/stamps";
@@ -33,7 +33,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { dropClient, useNow } from "../data";
 import { reportFreshFix, useSharingState } from "../own-location";
-import { MapSheet, SheetEmpty, SheetSection } from "../sheet";
+import { MapSheet, SheetSection } from "../sheet";
 import { useMapUi } from "../ui-store";
 import { GiftNote, OwnGift } from "./gift";
 
@@ -225,7 +225,13 @@ function Openers({ drop }: { drop: geo.Drop }) {
   else if (read.isLoadingError)
     list = <LoadFailed error={read.error} retry={() => void read.refetch()} namespace="map" />;
   else if (openings.length === 0)
-    list = <SheetEmpty emoji="👀" title={t(drop.mine ? "drops.nobodyYet" : "drops.noFriendYet")} />;
+    list = (
+      <EmptyState
+        compact
+        emoji="👀"
+        title={t(drop.mine ? "drops.nobodyYet" : "drops.noFriendYet")}
+      />
+    );
   else
     list = (
       <ul className="flex flex-col gap-1">

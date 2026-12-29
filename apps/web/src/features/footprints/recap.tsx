@@ -10,6 +10,7 @@ import { useHandleOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { NotRead } from "#/components/ui/not-read";
+import { Row } from "#/components/ui/row";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/places";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -32,20 +33,19 @@ export function RecapTeaser({ recap, onOpen }: { recap: geo.GetRecapResponse; on
   const count = Number(recap.newCellCount);
   if (count === 0) return null;
   return (
-    <button
-      type="button"
+    <Row
+      card
       onClick={onOpen}
-      className="pressable sticker flex w-full animate-pop-in items-center gap-3 rounded-card bg-sun p-4 text-left text-[#17122b]"
-    >
-      <span className="animate-wiggle text-4xl" aria-hidden>
-        🎁
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-black">{t("recap.teaser", { count })}</span>
-        <span className="block text-sm font-bold opacity-75">{t("recap.teaserBody")}</span>
-      </span>
-      <Sparkles className="size-6 shrink-0" />
-    </button>
+      className="animate-pop-in bg-sun text-[#17122b]"
+      leading={
+        <span className="animate-wiggle text-4xl" aria-hidden>
+          🎁
+        </span>
+      }
+      title={t("recap.teaser", { count })}
+      below={<span className="text-sm font-bold opacity-75">{t("recap.teaserBody")}</span>}
+      trailing={<Sparkles className="size-6 shrink-0" />}
+    />
   );
 }
 

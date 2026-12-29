@@ -2,15 +2,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { feed } from "@tokuly/api";
 import { formatNumber } from "@tokuly/core/format";
 import { newsKeys } from "@tokuly/core/news";
-import { CircleAlert, MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Fact, Facts } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
 import { Menu } from "#/components/ui/menu";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { useStaffAccess } from "#/features/admin";
 import { cn } from "#/lib/cn";
@@ -263,41 +265,30 @@ function Sources({
                   ]}
                 />
               </div>
-              <dl className="flex flex-wrap gap-x-5 gap-y-1 pl-[3.25rem] text-xs text-ink-soft">
-                <div className="flex gap-1.5">
-                  <dt className="font-bold text-ink-faint">{t("staff.sources.articles")}</dt>
-                  <dd className="font-bold tabular-nums">
-                    {formatNumber(i18n.language, source.articleCount)}
-                  </dd>
-                </div>
-                <div className="flex gap-1.5">
-                  <dt className="font-bold text-ink-faint">{t("staff.sources.lastSuccess")}</dt>
-                  <dd>{formatDateTime(source.lastSuccessAt)}</dd>
-                </div>
+              <Facts className="pl-[3.25rem] text-sm">
+                <Fact label={t("staff.sources.articles")}>
+                  {formatNumber(i18n.language, source.articleCount)}
+                </Fact>
+                <Fact label={t("staff.sources.lastSuccess")}>
+                  {formatDateTime(source.lastSuccessAt)}
+                </Fact>
                 {source.enabled && (
-                  <div className="flex gap-1.5">
-                    <dt className="font-bold text-ink-faint">{t("staff.sources.nextFetch")}</dt>
-                    <dd>{formatDateTime(source.nextFetchAt)}</dd>
-                  </div>
+                  <Fact label={t("staff.sources.nextFetch")}>
+                    {formatDateTime(source.nextFetchAt)}
+                  </Fact>
                 )}
                 {source.defaultTags.length > 0 && (
-                  <div className="flex min-w-0 gap-1.5">
-                    <dt className="font-bold text-ink-faint">{t("staff.sources.tags")}</dt>
-                    <dd className="truncate">
-                      {source.defaultTags.map((tag) => `#${tag}`).join(" ")}
-                    </dd>
-                  </div>
+                  <Fact label={t("staff.sources.tags")}>
+                    {source.defaultTags.map((tag) => `#${tag}`).join(" ")}
+                  </Fact>
                 )}
-              </dl>
+              </Facts>
               {source.lastError && (
-                <p className="ml-[3.25rem] flex items-start gap-1.5 rounded-xl bg-danger/10 px-2.5 py-1.5 text-xs font-bold break-words text-danger">
-                  <CircleAlert className="mt-px size-3.5 shrink-0" />
-                  <span className="min-w-0">
-                    {source.lastError}
-                    {source.consecutiveFailures > 1 &&
-                      ` (${t("staff.sources.failures", { count: source.consecutiveFailures })})`}
-                  </span>
-                </p>
+                <Notice tone="danger" className="ml-[3.25rem]">
+                  {source.lastError}
+                  {source.consecutiveFailures > 1 &&
+                    ` (${t("staff.sources.failures", { count: source.consecutiveFailures })})`}
+                </Notice>
               )}
             </li>
           ))}

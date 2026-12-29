@@ -1,6 +1,7 @@
 import { toMillis } from "@tokuly/api";
 import { groupByDay } from "@tokuly/core/format";
 import { PROFILE_NOTES } from "@tokuly/core/notes";
+import { Heading } from "#/components/ui/block";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -83,9 +84,9 @@ function ProfileActivity({ userId }: { userId: string }) {
     <div className="flex flex-col gap-4">
       {groupByDay(activities, (activity) => new Date(toMillis(activity.occurredAt))).map((day) => (
         <section key={day.day}>
-          <h3 className="mb-1.5 px-1 text-sm font-black text-ink-soft">
+          <Heading level={4} className="mb-1.5 px-1">
             {dayLabel(day.date, i18n.language, t)}
-          </h3>
+          </Heading>
           <div className="flex flex-col gap-1.5">
             {day.items.map((activity) => (
               <ActivityRow key={activity.id} activity={activity} />

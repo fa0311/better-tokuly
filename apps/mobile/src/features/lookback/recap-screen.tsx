@@ -104,6 +104,7 @@ export function RecapScreen(asked: { p?: string; chapter?: string }) {
           disabled={Boolean(span)}
           onPress={() => show(shiftRecap(period, -1))}
         />
+        {/* Drawn by hand: the period between its two arrows, said when it changes. */}
         <Text
           testID="recap-period"
           accessibilityRole="header"

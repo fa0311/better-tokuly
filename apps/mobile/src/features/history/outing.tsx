@@ -13,6 +13,7 @@ import { serverNow } from "@tokuly/core/server/clock";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { sticker, useTheme } from "#/lib/theme";
@@ -122,7 +123,7 @@ export function OutingStory({ outing }: { outing: Outing }) {
         </View>
       )}
       <View className="gap-3">
-        <Text className="px-1 text-lg font-black text-ink">{t("day.timeline")}</Text>
+        <Heading>{t("day.timeline")}</Heading>
         {visits.length === 0 ? (
           <Text className="px-1 text-sm text-ink-soft">{t("day.noVisits")}</Text>
         ) : (

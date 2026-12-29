@@ -3,6 +3,7 @@ import { Hash } from "lucide-react";
 import { useRef } from "react";
 import { Button } from "#/components/ui/button";
 import { EmptyState } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 import { useTimeline } from "./api";
 import { openCompose } from "./compose-store";
@@ -40,17 +41,17 @@ export function TagScreen({ tag: raw }: { tag: string }) {
         </div>
       }
     >
-      <div className="sticker mb-3 flex items-center gap-3 rounded-card bg-surface p-4">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
-          <Hash className="size-6" strokeWidth={3} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-black">#{tag}</p>
-          <p className="text-sm font-bold text-ink-soft">
-            {!query.data ? "\u00a0" : t("tag.count", { count })}
-          </p>
-        </div>
-      </div>
+      <Row
+        card
+        className="mb-3"
+        leading={
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sun text-[#17122b]">
+            <Hash className="size-6" strokeWidth={3} />
+          </span>
+        }
+        title={`#${tag}`}
+        note={!query.data ? "\u00a0" : t("tag.count", { count })}
+      />
       <Timeline
         ref={timeline}
         source={{ kind: "hashtag", tag }}

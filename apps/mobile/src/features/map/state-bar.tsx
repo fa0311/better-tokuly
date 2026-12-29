@@ -61,6 +61,7 @@ export function MapStateBar({
       >
         <Icon size={20} color={colors.brand} />
         <View className="min-w-0 flex-1">
+          {/* Drawn by hand: the name of the place on the map itself. */}
           <Text
             accessibilityRole="header"
             numberOfLines={1}

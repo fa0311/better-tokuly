@@ -10,11 +10,10 @@ import { Pressable, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { LoadMore } from "#/components/load-more";
-import { EmptyState, NotRead, notRead, Section, Spinner } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Section, Spinner } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { FieldRow } from "#/components/text-field";
 import { Nothing } from "#/features/create/nothing";
-import { sticker, useTheme } from "#/lib/theme";
 import { NS, useAccountTimeZone, useAccountToday, useMyPlaces, useNights, useVisits } from "./data";
 import { dayTitle, Faces, GazetteerCredit, VisitCard } from "./parts";
 
@@ -188,7 +187,6 @@ export function VisitsList() {
 /** Where the person slept, night by night; the switch keeps only the nights away from home. */
 export function NightsList() {
   const { t, i18n } = useTranslation(NS);
-  const { colors } = useTheme();
   const zone = useAccountTimeZone();
   const [awayOnly, setAwayOnly] = useState(false);
   const query = useNights();
@@ -217,35 +215,24 @@ export function NightsList() {
       ) : (
         <>
           {nights.map((night) => (
-            <Pressable
+            <Row
               key={`${night.date}-${toMillis(night.from)}`}
+              card
               testID={`night-${night.date}`}
-              accessibilityRole="button"
               onPress={() => router.push(lookbackDay(night.date))}
-              className={`flex-row items-center gap-3 rounded-card p-4 ${night.atHome ? "bg-surface" : "bg-sky"}`}
-              style={sticker(colors)}
-            >
-              <Text className="text-2xl">{night.atHome ? "🏠" : "🌙"}</Text>
-              <View className="min-w-0 flex-1 gap-0.5">
-                <Text
-                  numberOfLines={1}
-                  className={`font-black ${night.atHome ? "text-ink" : "text-[#17122b]"}`}
-                >
-                  {night.place?.name ||
-                    night.name ||
-                    (night.atHome ? t("nights.home") : t("nights.somewhere"))}
-                </Text>
-                <Text
-                  className={`text-sm font-bold ${night.atHome ? "text-ink-soft" : "text-[#17122b]"}`}
-                >
-                  {formatDate(i18n.language, new Date(`${night.date}T12:00:00`), "dayWeekday")}{" "}
-                  {clock(toDate(night.from))}〜{clock(toDate(night.to))}
-                </Text>
-              </View>
-              {night.withFriends.length > 0 && (
-                <Faces users={night.withFriends.slice(0, 3)} size="xs" />
-              )}
-            </Pressable>
+              leading={<Text className="text-2xl">{night.atHome ? "🏠" : "🌙"}</Text>}
+              title={
+                night.place?.name ||
+                night.name ||
+                (night.atHome ? t("nights.home") : t("nights.somewhere"))
+              }
+              note={`${formatDate(i18n.language, new Date(`${night.date}T12:00:00`), "dayWeekday")} ${clock(toDate(night.from))}〜${clock(toDate(night.to))}`}
+              trailing={
+                night.withFriends.length > 0 && (
+                  <Faces users={night.withFriends.slice(0, 3)} size="xs" />
+                )
+              }
+            />
           ))}
           <LoadMore button query={query} />
           <GazetteerCredit />

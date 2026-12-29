@@ -4,10 +4,10 @@ import { Trophy } from "lucide-react";
 import { useState } from "react";
 import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { regionName } from "./api";
-import { Meter } from "./meter";
 
 type Kind = "admin1" | "country";
 
@@ -72,7 +72,8 @@ export function RegionList({
                   <Chip className="bg-brand-soft text-brand-strong">Lv.{level.level}</Chip>
                 </div>
               </div>
-              <Meter
+              <ProgressBar
+                tone="lime"
                 className="mt-3"
                 value={level.progress}
                 label={t("regions.progressLabel", { region: regionName(region, i18n.language) })}

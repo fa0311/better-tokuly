@@ -13,14 +13,14 @@ import { router, Stack } from "expo-router";
 import { Settings } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
 import { IconButton } from "#/components/icon-button";
 import { useHandleOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
-import { EmptyState, Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
+import { EmptyState, Gone, NotRead, notRead, Page, Row, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
 import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
@@ -104,29 +104,22 @@ export function ChannelsScreen() {
         ) : (
           <>
             {rows.map((channel) => (
-              <Pressable
+              <Row
                 key={channel.id}
+                card
                 testID={`channel-${channel.id}`}
-                accessibilityRole="button"
                 onPress={() => router.push(`/notes/channels/${channel.id}`)}
-                className="flex-row items-center gap-3 rounded-card bg-surface p-3"
-                style={sticker(colors, "sm")}
-              >
-                <View
-                  className="size-12 items-center justify-center rounded-2xl border-2 border-ink"
-                  style={{ backgroundColor: channel.color || colors.brand }}
-                >
-                  <Text className="text-xl">📺</Text>
-                </View>
-                <View className="flex-1 gap-0.5">
-                  <Text numberOfLines={1} className="font-black text-ink">
-                    {channel.name}
-                  </Text>
-                  {channel.description ? (
-                    <Text numberOfLines={1} className="text-sm text-ink-soft">
-                      {channel.description}
-                    </Text>
-                  ) : null}
+                leading={
+                  <View
+                    className="size-12 items-center justify-center rounded-2xl border-2 border-ink"
+                    style={{ backgroundColor: channel.color || colors.brand }}
+                  >
+                    <Text className="text-xl">📺</Text>
+                  </View>
+                }
+                title={channel.name}
+                note={channel.description}
+                below={
                   <Text className="text-xs font-bold text-ink-faint">
                     {[
                       t("followers", { count: Number(channel.followerCount) }),
@@ -136,8 +129,8 @@ export function ChannelsScreen() {
                       .filter(Boolean)
                       .join(" · ")}
                   </Text>
-                </View>
-              </Pressable>
+                }
+              />
             ))}
             <LoadMore button query={list} />
           </>

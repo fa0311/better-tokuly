@@ -8,6 +8,7 @@ import { BookOpen, Dices, ExternalLink, MoreHorizontal, Trash2 } from "lucide-re
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { HashtagLink } from "#/components/named-links";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Gone } from "#/components/ui/load-failed";
@@ -23,12 +24,12 @@ import {
   SaveAction,
   ShareAction,
 } from "#/features/engagement";
-import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { newsAdminClient, newsClient, recordClick } from "./api";
+import { ArticleRow } from "./article-card";
 import { ArticlePicture, FeedbackButtons, PublishedAt, SourceIcon } from "./parts";
 
 /**
@@ -107,7 +108,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
           <span aria-hidden>·</span>
           <PublishedAt at={article.publishedAt} />
         </div>
-        <h2 className="text-2xl leading-snug font-black break-words">{article.title}</h2>
+        <Heading level={1}>{article.title}</Heading>
         {article.randomPick && (
           <p className="flex items-start gap-2.5 rounded-2xl border-2 border-ink bg-sun p-3 text-sm leading-relaxed font-bold text-[#17122b]">
             <Dices className="mt-0.5 size-5 shrink-0" />
@@ -139,7 +140,7 @@ export function ArticleScreen({ articleId }: { articleId: string }) {
         )}
 
         <section aria-label={t("feedback.title")} className="rounded-card bg-surface p-4">
-          <h3 className="font-black">{t("feedback.title")}</h3>
+          <Heading level={3}>{t("feedback.title")}</Heading>
           <p className="mt-0.5 mb-3 text-sm text-ink-soft">{t("feedback.lead")}</p>
           <FeedbackButtons article={article} />
           {article.feedback !== feed.NewsFeedback.UNSPECIFIED && (
@@ -200,39 +201,14 @@ function Related({ article }: { article: feed.NewsArticle }) {
   if (others.length === 0 && !related.isLoadingError) return null;
   return (
     <section aria-label={t("article.related")} className="mt-8">
-      <h3 className="mb-2 px-1 text-lg font-black">{t("article.related")}</h3>
+      <Heading className="mb-2 px-1">{t("article.related")}</Heading>
       {notRead(related) ? (
         <NotRead compact query={related} namespace="news" />
       ) : (
         <ul className="flex flex-col gap-2">
           {others.map((other) => (
             <li key={other.id}>
-              <Link
-                to="/news/$articleId"
-                params={{ articleId: other.id }}
-                className="flex min-w-0 items-center gap-3 rounded-2xl border-2 border-line bg-surface p-3 transition-colors hover:border-ink-faint"
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span
-                    className={cn(
-                      "line-clamp-2 leading-snug font-black break-words",
-                      other.clicked && "text-ink-soft",
-                    )}
-                  >
-                    {other.title}
-                  </span>
-                  <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-soft">
-                    <SourceIcon source={other.source} />
-                    <span className="truncate font-bold">{other.source?.name}</span>
-                    <span aria-hidden>·</span>
-                    <PublishedAt at={other.publishedAt} className="shrink-0" />
-                  </span>
-                </span>
-                <ArticlePicture
-                  url={other.imageUrl}
-                  className="size-16 shrink-0 rounded-xl bg-surface-3 object-cover"
-                />
-              </Link>
+              <ArticleRow article={other} />
             </li>
           ))}
         </ul>

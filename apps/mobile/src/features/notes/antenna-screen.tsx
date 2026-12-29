@@ -7,9 +7,9 @@ import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { Gone, NotRead, notRead } from "#/components/page";
+import { Gone, NotRead, notRead, Row } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
-import { sticker, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { useDeleteAntenna } from "./antenna-actions";
 import { AntennaEditor } from "./antenna-editor";
 import { useAntennaSummary } from "./antenna-summary";
@@ -38,30 +38,30 @@ export function AntennaScreen({ antennaId }: { antennaId: string }) {
 
 /** The antenna's card: its name, what it listens for, and its menu. */
 function AntennaHeader({ antenna }: { antenna: notes.Antenna }) {
-  const { colors } = useTheme();
   const line = useAntennaSummary()(antenna);
   return (
     <View className="px-4 pt-3 pb-2">
-      <View
-        className="flex-row items-center gap-3 rounded-card bg-surface p-4"
-        style={sticker(colors, "md")}
+      <Row
+        card
+        leading={
+          <View className="size-12 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
+            <Radio size={22} color="#17122b" />
+          </View>
+        }
+        title={antenna.name}
+        below={
+          <>
+            <Text testID="antenna-words" numberOfLines={1} className="text-sm font-bold text-ink">
+              {line.words}
+            </Text>
+            <Text numberOfLines={1} className="text-xs text-ink-soft">
+              {line.details}
+            </Text>
+          </>
+        }
       >
-        <View className="size-12 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
-          <Radio size={22} color="#17122b" />
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text numberOfLines={1} className="text-lg font-black text-ink">
-            {antenna.name}
-          </Text>
-          <Text testID="antenna-words" numberOfLines={1} className="text-sm font-bold text-ink">
-            {line.words}
-          </Text>
-          <Text numberOfLines={1} className="text-xs text-ink-soft">
-            {line.details}
-          </Text>
-        </View>
         <AntennaMenu antenna={antenna} />
-      </View>
+      </Row>
     </View>
   );
 }

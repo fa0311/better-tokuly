@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { Heading } from "#/components/ui/block";
 import { BackButton } from "#/components/ui/page";
 import { Sheet, SheetContent } from "#/components/ui/sheet";
 import { cn } from "#/lib/cn";
@@ -325,11 +326,12 @@ function SheetHeader({
 }: Pick<MapSheetProps, "title" | "subtitle" | "leading" | "onBack" | "onClose">) {
   const { t } = useTranslation("common");
   return (
+    // Drawn by hand: the head of the map's sheet, with its way back and its cross.
     <header className="flex items-center gap-2 px-4 pt-2 pb-2 md:pt-4">
       {onBack && <BackButton onBack={onBack} className="-ms-2" />}
       {leading}
       <div className="min-w-0 flex-1">
-        <h2 className="truncate text-lg leading-tight font-black">{title}</h2>
+        <Heading oneLine>{title}</Heading>
         {subtitle && <p className="truncate text-xs font-bold text-ink-soft">{subtitle}</p>}
       </div>
       {onClose && (
@@ -362,9 +364,9 @@ export function SheetSection({
     <section className={cn("mt-4 first:mt-1", className)}>
       {(title || action) && (
         <div className="mb-1.5 flex items-center gap-2">
-          <h3 className="min-w-0 flex-1 truncate text-xs font-black tracking-wide text-ink-soft">
+          <Heading level={4} oneLine className="flex-1">
             {title}
-          </h3>
+          </Heading>
           {action}
         </div>
       )}
@@ -394,28 +396,5 @@ export function Fact({
     >
       {children}
     </li>
-  );
-}
-
-/** "Nothing here yet", sized for a sheet. */
-export function SheetEmpty({
-  emoji,
-  title,
-  body,
-}: {
-  emoji: string;
-  title: string;
-  body?: string;
-}) {
-  return (
-    <div className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-line px-4 py-3">
-      <span className="text-3xl" aria-hidden>
-        {emoji}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-black">{title}</p>
-        {body && <p className="text-xs leading-relaxed text-ink-soft">{body}</p>}
-      </div>
-    </div>
   );
 }
