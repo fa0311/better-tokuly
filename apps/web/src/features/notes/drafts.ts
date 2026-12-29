@@ -12,6 +12,8 @@ export interface Draft {
   audience?: Audience;
   contentWarning?: boolean;
   adultsOnly?: boolean;
+  /** What the words become, of the form for "I'm here". */
+  kinds?: string[];
   /** When the draft was last changed (epoch ms): the oldest ones make room for new ones. */
   savedAt: number;
 }
@@ -48,6 +50,7 @@ const DraftSchema: v.GenericSchema<unknown, Draft> = v.object({
   ),
   contentWarning: v.fallback(v.optional(v.boolean()), undefined),
   adultsOnly: v.fallback(v.optional(v.boolean()), undefined),
+  kinds: v.fallback(v.optional(v.array(v.string())), undefined),
   savedAt: v.fallback(v.number(), 0),
 });
 

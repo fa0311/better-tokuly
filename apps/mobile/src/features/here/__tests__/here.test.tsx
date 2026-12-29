@@ -7,7 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { clearDrafts, loadDraft } from "#/features/chat/drafts";
 import { useSessionStore } from "#/features/session/store";
 import { positionSoon } from "#/platform/location";
-import { said } from "#/testing/overlays";
+import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { hereHref, hereOf } from "../here-href";
 import { HereScreen } from "../screen";
@@ -312,6 +312,71 @@ describe("a note", () => {
     await write(WORDS);
     expect(mockLeaveGuard).toBeDefined();
     expect(loadDraft("note:here")).toBe(WORDS);
+  });
+});
+
+describe("left before it is sent", () => {
+  const rulesNotAgreed = () =>
+    (mockAnswers.getNoteRules = jest.fn(async () => ({
+      version: 1,
+      agreed: false,
+      agreedVersion: 0,
+      rules: [{ title: "やさしく", body: "" }],
+    })));
+  const leave = async () => {
+    const repeat = jest.fn();
+    await act(async () => (mockLeaveGuard as (event: unknown) => void)({ repeat }));
+    return repeat;
+  };
+
+  it("does not ask over words, which come back as what they were to become", async () => {
+    rulesNotAgreed();
+    await show({ kind: "checkIn", spot: CAFE });
+    await fireEvent.press(screen.getByTestId("here-kind-note"));
+    await write(WORDS);
+    expect(await screen.findByTestId("note-rules")).toBeOnTheScreen();
+    expect(mockLeaveGuard).toBeUndefined();
+    await screen.unmount();
+
+    await show({ kind: "checkIn", spot: CAFE });
+    expect(screen.getByTestId("here-text")).toHaveDisplayValue(WORDS);
+    expect(screen.getByTestId("here-kind-note")).toBeChecked();
+    // Thrown away, it is the form it was opened as.
+    await fireEvent.press(screen.getByTestId("here-restored-discard"));
+    expect(screen.getByTestId("here-kind-note")).not.toBeChecked();
+    expect(screen.getByTestId("here-kind-checkIn")).toBeChecked();
+  });
+
+  it("asks over people who were picked, with the rules not agreed to or for no note at all", async () => {
+    rulesNotAgreed();
+    await show({ kind: "note", spot: CAFE });
+    expect(await screen.findByTestId("note-rules")).toBeOnTheScreen();
+    await write(WORDS);
+    await fireEvent.press(screen.getByTestId("here-with-open"));
+    await fireEvent.press(await screen.findByTestId("here-with-mio"));
+    await fireEvent.press(screen.getByTestId("here-with-confirm"));
+    const stayed = await leave();
+    expect(pendingConfirms()).toHaveLength(1);
+    await answerNextConfirm(false);
+    expect(stayed).not.toHaveBeenCalled();
+    expect(loadDraft("note:here")).toBe(WORDS);
+    const left = await leave();
+    await answerNextConfirm(true);
+    await waitFor(() => expect(left).toHaveBeenCalled());
+    expect(loadDraft("note:here")).toBe("");
+  });
+
+  it("asks over the words of what was refused, once something else was made", async () => {
+    mockAnswers.createDrop = jest.fn(async () => {
+      throw refused("TOO_MANY_DROPS");
+    });
+    await show({ kind: "checkIn", spot: CAFE });
+    await fireEvent.press(screen.getByTestId("here-kind-drop"));
+    await write(WORDS);
+    expect(mockLeaveGuard).toBeUndefined();
+    await submit();
+    expect(await screen.findByTestId("here-checkIn-made")).toBeOnTheScreen();
+    expect(mockLeaveGuard).toBeDefined();
   });
 });
 

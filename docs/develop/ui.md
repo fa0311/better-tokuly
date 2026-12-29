@@ -495,6 +495,10 @@ written in a screen.
   chosen, the pictures which kinds carry them.
 - **Each is made by its own call and is a thing of its own**, in its own list and deleted by itself. When one fails,
   the form stays with what was made and what was not, and offers the failed one again; it takes nothing back.
+- **Its words are kept, the rest is asked about** (`losesOnLeaving`): left unsent, the words come back at the next
+  opening with the kinds chosen for them, in place of the kind it is opened with. Pictures, a stamp, people, a place
+  that was looked for, a poll and a time are kept nowhere, so leaving over one of them asks, whichever kinds are
+  chosen and whether or not the rules of notes are agreed to.
 - **A check-in has the brand's colour**, on the tile, the button and the badge.
 
 ## Wide windows

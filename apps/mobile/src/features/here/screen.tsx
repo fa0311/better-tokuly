@@ -20,8 +20,10 @@ import {
   type HereKind,
   type HereOutcome,
   isMade,
+  keptKinds,
   kindsAt,
   leftToMake,
+  losesOnLeaving,
   makeHere,
   notePlaceAt,
   textMaxOf,
@@ -49,6 +51,7 @@ import { AudienceField } from "#/components/audience-field";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { FilterChip } from "#/components/choice-chips";
+import { discardsUnsent } from "#/components/confirm";
 import { KeyboardFormWithBar } from "#/components/keyboard";
 import { LeaveQuestion, useLeaveGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
@@ -135,7 +138,9 @@ export function HereScreen({ context }: { context: HereContext }) {
   const place = useHerePlace(context.spot);
   const spot = place.current?.spot;
 
-  const [wanted, setWanted] = useState<HereKind[]>([context.kind]);
+  const [wanted, setWanted] = useState<HereKind[]>(
+    () => keptKinds(setBefore.kinds) ?? [context.kind],
+  );
   const offered = kindsAt(spot);
   const kinds = wanted.filter((kind) => offered.includes(kind));
   const [outcome, setOutcome] = useState<HereOutcome>({});
@@ -143,6 +148,7 @@ export function HereScreen({ context }: { context: HereContext }) {
   const made = useRef<Made>({});
   const left = leftToMake(kinds, outcome);
   const chosen = (kind: HereKind) => kinds.includes(kind);
+  const [rechosen, setRechosen] = useState(false);
 
   // What the note has of its own.
   const options = useNoteOptions({
@@ -186,8 +192,8 @@ export function HereScreen({ context }: { context: HereContext }) {
   // The words are kept on the device as they are typed, until something is made of them.
   const { chosen: audience, warning, warningText, adultsOnly } = options;
   useEffect(() => {
-    if (touched) keepUnsent(UNSENT, text, options.kept);
-  }, [touched, text, audience, warning, warningText, adultsOnly]);
+    if (touched || rechosen) keepUnsent(UNSENT, text, { ...options.kept, kinds: wanted });
+  }, [touched, rechosen, text, audience, warning, warningText, adultsOnly, wanted]);
 
   const written = {
     text,
@@ -346,11 +352,28 @@ export function HereScreen({ context }: { context: HereContext }) {
 
   // A note not posted is asked about, as in the composer; the words of the others wait here.
   const [leaving, setLeaving] = useState<{ leave(): void }>();
-  const unsaved =
-    touched && left.includes("note") && !mustAgree && noteHasSomething && !sending && !done.current;
-  useLeaveGuard(unsaved, (goOn) => {
+  const noteAsks = touched && left.includes("note") && !mustAgree && noteHasSomething;
+  // Whatever is not kept is asked about, whatever it was to become.
+  const loses = losesOnLeaving(
+    {
+      pictures: photos.photos.length,
+      stamp,
+      people: people.length + dropPeople.length,
+      placeFound: place.found || notePlaceSet?.place !== undefined,
+      poll: options.poll,
+      scheduleAt: options.scheduleAt,
+    },
+    { text, kept: left.length === kinds.length },
+  );
+  useLeaveGuard((noteAsks || loses) && !sending && !done.current, (goOn) => {
     if (done.current) goOn();
-    else setLeaving({ leave: goOn });
+    else if (noteAsks) setLeaving({ leave: goOn });
+    else
+      void discardsUnsent().then((yes) => {
+        if (!yes) return;
+        keepUnsent(UNSENT, "");
+        goOn();
+      });
   });
 
   const refused = left.find((kind) => outcome[kind]);
@@ -427,6 +450,7 @@ export function HereScreen({ context }: { context: HereContext }) {
                   words.clear();
                   options.forget();
                   setRestored(false);
+                  setWanted([context.kind]);
                   keepUnsent(UNSENT, "");
                 }}
                 className="min-h-11 justify-center self-start"
@@ -515,7 +539,10 @@ export function HereScreen({ context }: { context: HereContext }) {
                   </View>
                 }
                 label={t(`here.kinds.${kind}`)}
-                onPress={() => setWanted(withKind(wanted, kind))}
+                onPress={() => {
+                  setWanted(withKind(wanted, kind));
+                  setRechosen(true);
+                }}
               />
             ))}
           </View>

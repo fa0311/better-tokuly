@@ -1,3 +1,4 @@
+import type { HereKind } from "@tokuly/core/here";
 import type { Audience } from "@tokuly/core/notes";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
 import { useEffect } from "react";
@@ -26,6 +27,8 @@ export interface NoteChoices {
   contentWarning?: boolean;
   contentWarningText?: string;
   adultsOnly?: boolean;
+  /** What the words become, of the form for "I'm here". */
+  kinds?: HereKind[];
 }
 
 interface Drafts {

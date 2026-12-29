@@ -50,6 +50,8 @@ export function useHerePlace(given: HereSpot | undefined) {
     around,
     current,
     choose,
+    /** One was looked for, and is lost when the form is left. */
+    found: found !== undefined,
     take: (place: FoundPlace) => {
       setFound(place);
       choose(FOUND);
