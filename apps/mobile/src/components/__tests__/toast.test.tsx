@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react-n
 import { useRef } from "react";
 import { AccessibilityInfo, type HostInstance, Platform, Text, View } from "react-native";
 import { Sheet } from "../sheet";
-import { staysFor, Toaster, Urgent, useStandsOnBottom } from "../toast";
+import { A_TOAST } from "../stands-on-top";
+import { staysFor, Toaster, Urgent, useStandsOnBottom, useToastEnd } from "../toast";
 
 jest.mock("sonner-native", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
@@ -17,9 +18,18 @@ jest.mock("sonner-native", () => {
   });
   return {
     toast,
-    Toaster: ({ offset, enableStacking }: { offset?: number; enableStacking?: boolean }) =>
+    Toaster: ({
+      offset,
+      enableStacking,
+      onEnd,
+    }: {
+      offset?: number;
+      enableStacking?: boolean;
+      onEnd?: (end: number) => void;
+    }) =>
       createElement(View, {
         testID: "toasts",
+        onEnd,
         accessibilityValue: { now: offset, text: enableStacking ? "behind" : "under" },
       }),
   };
@@ -108,6 +118,26 @@ describe("where toasts are drawn", () => {
     expect(stand()).toBe("behind");
     await rerender(page(false));
     expect(stand()).toBe("under");
+  });
+
+  it("reaches down to the last of them and one more, of the three that show at most", async () => {
+    const End = () => <Text testID="end">{useToastEnd()}</Text>;
+    await render(
+      <>
+        <Toaster />
+        <End />
+      </>,
+    );
+    const end = () => Number(screen.getByTestId("end").props.children);
+    const reach = (px: number) => act(async () => screen.getByTestId("toasts").props.onEnd(px));
+    await reach(0);
+    const alone = end();
+    await reach(140);
+    expect(end()).toBe(alone + 140);
+    await reach(210);
+    expect(end()).toBe(alone + 2 * A_TOAST);
+    await reach(0);
+    expect(end()).toBe(alone);
   });
 
   it("is always the app's own place on iOS, which is over sheets", async () => {

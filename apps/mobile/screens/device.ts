@@ -171,8 +171,15 @@ export function setNight(on: boolean): void {
  */
 export function restart(devClientUrl?: string): void {
   shell(`am force-stop ${APP_ID}`);
-  if (devClientUrl) openLink(devClientUrl);
-  else shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p ${APP_ID}`);
+  if (devClientUrl) {
+    openLink(devClientUrl);
+    return;
+  }
+  const said = shell(
+    `am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${APP_ID}/.MainActivity`,
+  );
+  if (!said.startsWith("Starting") || said.includes("Error"))
+    throw new Error(`the app did not start: ${said}`);
 }
 
 /** Waits until one of `ids` is on screen; returns it, or `null` after `timeout`. */

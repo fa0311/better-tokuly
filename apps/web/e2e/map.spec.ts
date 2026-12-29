@@ -757,6 +757,72 @@ test("a friend's stamp is called by its name, and flies under what the map says"
   expect(highest).toBeGreaterThanOrEqual(0);
 });
 
+test("a friend's stamp stays over the toasts of a phone", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "on wide screens they stand in a corner");
+  const pack = await publishedPack(request, { stamps: 1 });
+  await befriend(request, me, pack.creator);
+  const asking = await Promise.all(
+    ["Aoi", "Hina", "Ren"].map((name) => createAccount(request, name)),
+  );
+  await openMap(page);
+  const said = page.getByTestId("effect-reaction");
+  const flying = page.locator('span[style*="will-change"]');
+  const throwOne = () =>
+    rpc(
+      request,
+      "tokuly.social.v1.InteractionService/SendMapReaction",
+      {
+        userIds: [me.userId],
+        kind: "MAP_REACTION_KIND_STAMP",
+        stampId: pack.stampIds[0],
+        intensity: 5,
+      },
+      pack.creator,
+    );
+  // The realtime connection may still be coming up: send until one arrives live.
+  await expect(async () => {
+    await throwOne();
+    await expect(said.first()).toBeVisible({ timeout: 4000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(flying).toHaveCount(0);
+
+  for (const one of asking)
+    await rpc(
+      request,
+      "tokuly.social.v1.FriendService/SendFriendRequest",
+      { userId: me.userId },
+      one,
+    );
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(3);
+  // How far over the highest toast each frame's lowest one is, by its middle.
+  const over = await page.evaluateHandle(() => {
+    const seen = { least: Number.POSITIVE_INFINITY };
+    const look = () => {
+      const tops = [...document.querySelectorAll("[data-sonner-toast]")].map(
+        (toast) => toast.getBoundingClientRect().top,
+      );
+      for (const glyph of document.querySelectorAll('span[style*="will-change"]')) {
+        const { top, height } = glyph.getBoundingClientRect();
+        if (tops.length > 0 && Number(getComputedStyle(glyph).opacity) > 0.5)
+          seen.least = Math.min(seen.least, Math.min(...tops) - (top + height / 2));
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+    return seen;
+  });
+  await throwOne();
+  await expect(flying.first()).toBeAttached();
+  await expect(flying).toHaveCount(0);
+  const { least } = await over.jsonValue();
+  expect(least).toBeLessThan(Number.POSITIVE_INFINITY);
+  expect(least).toBeGreaterThanOrEqual(0);
+});
+
 test("a knock is said once: by the open map, and by a toast on another page", async ({
   page,
   me,
