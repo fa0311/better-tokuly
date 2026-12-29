@@ -11,6 +11,7 @@ import {
   PROFILE_FIELD_OF_REASON,
   schoolNameRule,
 } from "@tokuly/core/profile/rules";
+import { type ProfileValues, profileChanges } from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
@@ -42,7 +43,7 @@ export function ProfileForm({ me }: { me: identity.Me }) {
   const handle = useHandleValidators(currentHandle);
 
   const save = useMutation({
-    mutationFn: (changes: ProfileChanges) => accountClient().updateProfile(changes),
+    mutationFn: (changes: Partial<ProfileValues>) => accountClient().updateProfile(changes),
     onSuccess: (response, changes) => {
       const saved = response.me;
       adoptMe(saved);
@@ -83,7 +84,7 @@ export function ProfileForm({ me }: { me: identity.Me }) {
       // The school counts as changed only once edited: it may have arrived after the form was touched.
       const schoolEdited = formApi.getFieldMeta("schoolName")?.isDirty === true;
       try {
-        await save.mutateAsync(changesOf(value, me, savedSchool, schoolEdited));
+        await save.mutateAsync(profileChanges(value, me, savedSchool, schoolEdited));
       } catch (error) {
         const text = refuseFields(form, error, PROFILE_FIELD_OF_REASON, "settings");
         if (text) toast.error(text);
@@ -91,7 +92,7 @@ export function ProfileForm({ me }: { me: identity.Me }) {
     },
   });
   const changed = useStore(form.store, (state) => {
-    const changes = changesOf(
+    const changes = profileChanges(
       state.values,
       me,
       savedSchool,
@@ -194,27 +195,4 @@ export function ProfileForm({ me }: { me: identity.Me }) {
       </form.AppForm>
     </Group>
   );
-}
-
-type ProfileChanges = {
-  displayName?: string;
-  handle?: string;
-  bio?: string;
-  schoolName?: string;
-};
-
-/** What differs from the saved profile, trimmed as the server stores it. */
-function changesOf(
-  value: { displayName: string; handle: string; bio: string; schoolName: string },
-  me: identity.Me,
-  savedSchool: string,
-  schoolEdited: boolean,
-): ProfileChanges {
-  const differs = (text: string, saved: string) => (text !== saved ? text : undefined);
-  return {
-    displayName: differs(value.displayName.trim(), me.user?.displayName ?? ""),
-    handle: differs(value.handle, me.user?.handle ?? ""),
-    bio: differs(value.bio.trim(), me.bio),
-    schoolName: schoolEdited ? differs(value.schoolName.trim(), savedSchool) : undefined,
-  };
 }

@@ -10,7 +10,7 @@ import {
   PROFILE_FIELD_OF_REASON,
   schoolNameRule,
 } from "@tokuly/core/profile/rules";
-import { PICTURE_SAID } from "@tokuly/core/settings";
+import { PICTURE_SAID, type ProfileValues, profileChanges } from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -234,30 +234,6 @@ export function ProfileImages({ me }: { me: identity.Me }) {
   );
 }
 
-/** What is typed in the form of the profile. */
-interface ProfileValues {
-  displayName: string;
-  handle: string;
-  bio: string;
-  schoolName: string;
-}
-
-/** What differs from the saved profile, trimmed as the server stores it. */
-function changesOf(
-  value: ProfileValues,
-  me: identity.Me,
-  savedSchool: string,
-  schoolEdited: boolean,
-): Partial<ProfileValues> {
-  const differs = (text: string, saved: string) => (text !== saved ? text : undefined);
-  return {
-    displayName: differs(value.displayName.trim(), me.user?.displayName ?? ""),
-    handle: differs(value.handle, me.user?.handle ?? ""),
-    bio: differs(value.bio.trim(), me.bio),
-    schoolName: schoolEdited ? differs(value.schoolName.trim(), savedSchool) : undefined,
-  };
-}
-
 /** Name, handle, bio and school: the text on the profile. */
 function ProfileForm({ me }: { me: identity.Me }) {
   const { t, i18n } = useTranslation(["settings", "common"]);
@@ -307,16 +283,16 @@ function ProfileForm({ me }: { me: identity.Me }) {
       // The school counts as changed only once edited: it may have arrived after the form was touched.
       const schoolEdited = formApi.getFieldMeta("schoolName")?.isDirty === true;
       try {
-        await save.mutateAsync(changesOf(value, me, savedSchool, schoolEdited));
+        await save.mutateAsync(profileChanges(value, me, savedSchool, schoolEdited));
       } catch (error) {
         showRefusal(formApi, error, PROFILE_FIELD_OF_REASON, "settings");
       }
     },
   });
   const changed = useStore(form.store, ({ values, fieldMeta }) =>
-    Object.values(changesOf(values, me, savedSchool, fieldMeta.schoolName?.isDirty === true)).some(
-      (value) => value !== undefined,
-    ),
+    Object.values(
+      profileChanges(values, me, savedSchool, fieldMeta.schoolName?.isDirty === true),
+    ).some((value) => value !== undefined),
   );
   const bio = useStore(form.store, ({ values }) => graphemes(values.bio.trim()).length);
   const birthdateText = me.birthdate

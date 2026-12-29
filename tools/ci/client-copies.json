@@ -69,7 +69,6 @@
         "useRequestList",
         "useStar"
       ],
-      "here": ["useHerePlace"],
       "lib": [
         "assetState",
         "copyAndSay",
@@ -140,7 +139,6 @@
       "school": ["FILTERS", "PERIODS", "STYLE", "useAssignments", "useTerm"],
       "seams": ["forgetUser"],
       "search": ["useHistoryActions", "useInApp"],
-      "settings": ["changesOf", "useBirthdate", "useFormatDistance", "useOnTheMap"],
       "spaces": [
         "newBurstNonce",
         "SpacesBackground",
@@ -322,7 +320,9 @@
         "useQuotes",
         "useRemoteFile",
         "useThread"
-      ]
+      ],
+      "here": ["useHerePlace"],
+      "settings": ["useFormatDistance", "useOnTheMap"]
     }
   }
 ]

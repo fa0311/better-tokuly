@@ -5,9 +5,10 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { type Api, create, identity, social } from "@tokuly/api";
+import { type Api, identity, social } from "@tokuly/api";
 import { birthdateKey } from "@tokuly/core/session";
 import {
+  birthdateQuery,
   type SettingsChange,
   type SettingsGroup,
   settingsKey,
@@ -76,13 +77,7 @@ export async function unblockUser(query: QueryClient, userId: string): Promise<b
 }
 
 /** The date on record, what waits, and what may still be changed. */
-export function useBirthdate() {
-  return useQuery({
-    queryKey: settingsKeys.birthdate,
-    queryFn: async () =>
-      (await accountService(api()).getBirthdate({})).state ?? create(identity.BirthdateStateSchema),
-  });
-}
+export const useBirthdate = () => useQuery(birthdateQuery(() => accountService(api())));
 
 /** The account's privacy and appearance settings. */
 export function useSettings() {

@@ -36,6 +36,14 @@ export const placeQueries = {
     staleTime: 10 * 60_000,
     retry: false,
   }),
+  /** The places around a spot, nearest first; nothing is asked while there is no spot. */
+  around: (client: Places, position: Position | undefined) => ({
+    queryKey: keys.search("", position ?? null),
+    queryFn: () => client().searchPlaces({ query: "", near: position, limit: 10 }),
+    enabled: position !== undefined,
+    staleTime: 60_000,
+    retry: false,
+  }),
   /** A place card; a place the caller may not see is PLACE_NOT_FOUND, so it is not asked twice. */
   place: (client: Places, placeId: string) => ({
     queryKey: keys.place(placeId),

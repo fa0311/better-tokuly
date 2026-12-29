@@ -1,23 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
-import type { HereSpot } from "@tokuly/core/here";
-import { type FoundPlace, mayNamePlace, nearbyPlaces, placeEmoji } from "@tokuly/core/places";
+import { FOUND, type HereSpot, placeChoices } from "@tokuly/core/here";
+import { type FoundPlace, placeQueries } from "@tokuly/core/places";
 import { MapPinned } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { NotRead } from "#/components/ui/not-read";
 import { Spinner } from "#/components/ui/spinner";
-import { currentPosition, placeClient, placeKeys, refusedPosition } from "#/features/places/api";
+import { currentPosition, placeClient, refusedPosition } from "#/features/places/api";
 import { GazetteerCredit } from "#/features/places/credit";
 import { PickPlaceDialog } from "#/features/places/find-place";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
-
-interface PlaceChoice {
-  key: string;
-  label: string;
-  spot: HereSpot;
-}
 
 /**
  * Where it is: the spot the form was opened at, or without one where the device is and the places
@@ -36,60 +30,20 @@ export function useHerePlace(given: HereSpot | undefined) {
     staleTime: 30_000,
     retry: false,
   });
-  const position = given ? undefined : here.data;
+  const position = given ? undefined : (here.data ?? undefined);
   // Unread is quiet: only the name beside "here" is missing.
-  const area = useQuery({
-    queryKey: position ? placeKeys.reverse(position, i18n.language) : ["geo", "reverse", "none"],
-    queryFn: () => placeClient().reverseGeocode({ position: position!, language: i18n.language }),
-    enabled: Boolean(position),
-    staleTime: 10 * 60_000,
-    retry: false,
-  });
-  const around = useQuery({
-    queryKey: placeKeys.search("", position ?? null),
-    queryFn: () => placeClient().searchPlaces({ query: "", near: position!, limit: 10 }),
-    enabled: Boolean(position),
-    staleTime: 60_000,
-    retry: false,
-  });
+  const area = useQuery(placeQueries.spotName(placeClient, position, i18n.language));
+  const around = useQuery(placeQueries.around(placeClient, position));
   const areaName = area.data?.result?.name;
 
-  const choices: PlaceChoice[] = [
-    ...(given ? [{ key: "given", label: `📍 ${given.name ?? t("here.point")}`, spot: given }] : []),
-    ...(position
-      ? [
-          {
-            key: "here",
-            label: `📍 ${areaName ? t("checkIn.hereNamed", { name: areaName }) : t("checkIn.here")}`,
-            spot: position,
-          },
-        ]
-      : []),
-    ...(position ? nearbyPlaces(around.data?.results ?? [], position) : [])
-      .filter(({ id }) => id !== found?.placeId)
-      .map((place) => ({
-        key: place.id,
-        label: `${placeEmoji(place)} ${place.name}`,
-        spot: {
-          placeId: place.id,
-          name: place.name,
-          lat: place.center?.lat ?? 0,
-          lng: place.center?.lng ?? 0,
-          named: mayNamePlace(place, myId),
-        },
-      })),
-  ];
-  if (found)
-    choices.unshift({
-      key: "found",
-      label: `${found.emoji} ${found.name}`,
-      spot: {
-        placeId: found.placeId || undefined,
-        name: found.name,
-        ...found.location,
-        named: found.named,
-      },
-    });
+  const choices = placeChoices(t, {
+    found,
+    given,
+    position,
+    areaName,
+    around: around.data?.results,
+    viewerId: myId,
+  });
   // Until somebody chooses, the first of what does not wait for a search.
   const current = choices.find(({ key }) => key === chosen) ?? choices[0];
   return {
@@ -100,7 +54,7 @@ export function useHerePlace(given: HereSpot | undefined) {
     choose,
     take: (place: FoundPlace) => {
       setFound(place);
-      choose("found");
+      choose(FOUND);
     },
     /** The name of the area is the gazetteer's. */
     credited: Boolean(areaName),

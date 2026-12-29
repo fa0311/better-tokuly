@@ -10,7 +10,8 @@ export {
   mapStyleOf,
   vibrates,
 } from "./preferences";
-export { settingsKey, settingsQuery } from "./query";
+export { type ProfileValues, profileChanges } from "./profile";
+export { birthdateQuery, settingsKey, settingsQuery } from "./query";
 
 /**
  * Changing the account's settings: a save names the settings the person
