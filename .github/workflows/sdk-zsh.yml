@@ -23,7 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install zsh and jq
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zsh jq
+        run: tools/ci/apt-install.sh zsh jq
       # The generated wrappers are committed (like the TypeScript SDK's gen output):
       # regenerate and fail on any drift.
       - name: Regenerate and fail on drift
