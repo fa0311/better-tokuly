@@ -487,7 +487,11 @@ test("an account its own server suspended says so, can be left, and is whole aga
   };
   const rows = page.getByTestId("remote-account");
   const row = rows.filter({ hasText: "bob" });
-  const height = async () => (await row.boundingBox())?.height;
+  /** The row without its line of words, which is as long as the address: the rest is the same for everybody. */
+  const around = () =>
+    row.evaluate(
+      (it) => it.getBoundingClientRect().height - (it.querySelector("p")?.offsetHeight ?? 0),
+    );
   const why = "このアカウントは、元のサーバーで停止されているよ";
   try {
     await signInAs(page, me);
@@ -497,13 +501,13 @@ test("an account its own server suspended says so, can be left, and is whole aga
     }
     await page.goto("/settings/federation");
     await expect(rows).toHaveCount(2);
-    const before = await height();
+    const before = await around();
 
     await tell(true);
     await page.reload();
     await expect(row).toContainText("元のサーバーで停止中");
     await expect(row).toContainText(`@bob@${fediverse.host}`);
-    expect(await height()).toBe(before);
+    expect(await around()).toBe(before);
     await row.getByRole("link").click();
     await expect(page.getByTestId("remote-closed")).toHaveText(why);
     await expect(rows).not.toContainText("こんにちは");

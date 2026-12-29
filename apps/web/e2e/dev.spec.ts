@@ -914,7 +914,12 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
       visible: !limited,
     });
     await below.scrollIntoViewIfNeeded();
-    const before = await below.boundingBox();
+    // Seen from its section: to press a button under a toast, Playwright scrolls the page.
+    const place = async () => {
+      const [section, heading] = [await where.boundingBox(), await below.boundingBox()];
+      return section && heading && { ...heading, y: heading.y - section.y };
+    };
+    const before = await place();
     const check = where.getByRole("button", { name: "確認する" });
     const dialog = page.getByRole("dialog");
     const again = dialog.getByRole("button", { name: "もう一度確認する" });
@@ -941,7 +946,7 @@ test("a host is confirmed with the answer to a challenge, for a webhook and for 
     await dialog.getByRole("button", { name: "閉じる" }).last().click();
     await expect(dialog).toBeHidden();
     await expect(where.getByText("確認ずみ", { exact: true })).toBeVisible();
-    expect(await below.boundingBox(), "what is below stays where it was").toEqual(before);
+    expect(await place(), "what is below stays where it was").toEqual(before);
     secret = "";
   };
 
