@@ -342,8 +342,8 @@ const MAY_STAY_QUIET =
   (/Firefox\//.test(self.navigator.userAgent) && !/Android/.test(self.navigator.userAgent));
 
 /**
- * Whether a page in front says what a push is about by itself: its toast, the map, the talk being read. An SOS is shown
- * all the same, since a page makes no sound.
+ * Whether a page in front says what a push is about by itself: its toast, the map, the talk being
+ * read. An SOS is shown all the same, since a page makes no sound.
  */
 async function saidByPage(data: unknown): Promise<boolean> {
   const { id, kind, path } = (data ?? {}) as { id?: unknown; kind?: unknown; path?: unknown };

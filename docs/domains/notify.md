@@ -229,7 +229,7 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
   when `silent` is set, which it is when the producer asked for no push (`NotificationRequest::inbox_only`).
   The push of what is said on screen shows nothing of the system's, by one rule for both apps
   (`packages/core/src/notifications/heard.ts`): an entry said in a toast (known by the push's `notification_id`), a kind
-  that what is open says, a message of the talk being read. The app keeps the banner and the sound
+  that what is open says, a message of the talk being read. The app withholds the banner and the sound
   (`whileOpen` of `features/notifications/sync.ts`), except that an SOS is heard. On the web the service worker asks the
   pages in front (`saidByPage` of `apps/web/sw/sw.ts`) and shows an SOS all the same, since a page makes no sound.
   Without the connection, and for a push that has no entry (a message, a call, the test), the push is all there is, and

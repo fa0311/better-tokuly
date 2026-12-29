@@ -44,9 +44,10 @@ const HIDDEN = "notification";
 
 /**
  * Whether the app that is being looked at says itself what a push is about, so that the system need not:
- * what it is about is being read (`readsHere`), what is open says the kind (`saysItself`), or the connection brings the inbox entry and the app says it
- * in a toast (`announce.ts`). Without the connection the last two say nothing, nor is there a toast of what
- * has no entry (a message, a call, a test).
+ * what it is about is being read (`readsHere`), what is open says the kind (`saysItself`), or the
+ * connection brings the inbox entry and the app says it in a toast (`announce.ts`). Without the
+ * connection the last two say nothing, nor is there a toast of what has no entry (a message, a call,
+ * a test).
  */
 export async function saysPush(
   { kind, path, notificationId }: { kind: string; path: string; notificationId: string },
