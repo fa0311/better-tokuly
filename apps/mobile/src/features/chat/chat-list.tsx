@@ -21,6 +21,7 @@ import { ListRow } from "#/components/list-row";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SearchField } from "#/components/search-field";
+import { StandsOnTop, useStandsStill } from "#/components/stands-on-top";
 import { type SwipeAction, SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
@@ -145,7 +146,9 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
   // It opens where the same list was left (`list-view.ts`), and says where it is each time it stands still.
   const rows = useRef<FlashListRef<Item>>(null);
   const [opensAt] = useState(() => (query ? undefined : placeOf(filter)));
+  const standsStill = useStandsStill();
   const keep = () => {
+    standsStill();
     const at = rows.current;
     if (!at || query) return;
     const scrolled = at.getAbsoluteLastScrollOffset() - at.getFirstItemOffset();
@@ -234,8 +237,15 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
         keyboardShouldPersistTaps="handled"
-        // It scrolls away with the list, and makes room for what a search finds.
-        ListHeaderComponent={filter === "inbox" && !query ? <NowRow /> : null}
+        // It scrolls away with the list, and makes room for what a search finds. While it is there a toast hangs
+        // under it, as under the tabs.
+        ListHeaderComponent={
+          filter === "inbox" && !query ? (
+            <StandsOnTop leading>
+              <NowRow />
+            </StandsOnTop>
+          ) : null
+        }
         ListFooterComponent={
           query ? (
             <ListSearchFooter search={search} empty={items.length === 0} />

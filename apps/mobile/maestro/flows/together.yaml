@@ -93,11 +93,10 @@ env:
 - assertNotVisible: { id: "now-threads" }
 - tapOn: { id: "tab-notes" }
 - runScript: ../scripts/together-reply.js
-# It is announced over the page, on what the chats have their chips under: put away, as a person would.
+# The news of it shows meanwhile, and hangs under the chips: they are pressed as if it were not there.
 - extendedWaitUntil:
     visible: { id: "announcement-close" }
     timeout: 15000
-- tapOn: { id: "announcement-close" }
 - tapOn: { id: "tab-chats" }
 - extendedWaitUntil:
     visible: { id: "now-threads" }

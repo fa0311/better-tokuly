@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
@@ -8,7 +8,7 @@ import { Page } from "../page";
 import { ScreenTop } from "../screen-top";
 import { SearchField } from "../search-field";
 import { Sheet } from "../sheet";
-import { endOf, StandsOnTop } from "../stands-on-top";
+import { endOf, StandsOnTop, useStandsStill } from "../stands-on-top";
 import { Tabs } from "../tabs";
 import { Toaster } from "../toast";
 
@@ -162,4 +162,23 @@ describe("toasts", () => {
     await at(chips("chips"), 300);
     expect(toasts().now).toBeLessThan(100);
   });
+});
+
+it("hangs them under the row a list begins with, for as long as that is in view", async () => {
+  const List = () => {
+    const standsStill = useStandsStill();
+    return (
+      <ScrollView testID="list" onMomentumScrollEnd={standsStill}>
+        <StandsOnTop leading testID="chips" />
+      </ScrollView>
+    );
+  };
+  await at(<List />);
+  const under = toasts().now;
+  const [x, y, height] = places.chips!;
+  places.chips = [x, y - 200, height];
+  await fireEvent(screen.getByTestId("list"), "momentumScrollEnd");
+  const scrolled = toasts().now;
+  places.chips = [x, y, height];
+  expect(under - scrolled).toBe(y + height);
 });

@@ -63,20 +63,22 @@ export const TitlesItself = createContext(false);
 
 /**
  * For a control that may stand at the top of a screen: give what comes back to the `onLayout` of the
- * view in `ref`. In what scrolls it stands nowhere: it can be scrolled out from under a toast.
+ * view in `ref`. In what scrolls it stands nowhere: it can be scrolled out from under a toast. Only the row a
+ * list begins with stands there as well, `leading`, for as much of it as is in view (`useStandsStill`).
  * `as` a page's title it does stand there where no header has it (`TitlesItself`), and nowhere else.
  */
 export function useStandsOnTop(
   ref: Ref,
   {
     beside = false,
+    leading = false,
     as = "control",
-  }: { beside?: boolean; as?: "control" | "title" | "nothing" } = {},
+  }: { beside?: boolean; leading?: boolean; as?: "control" | "title" | "nothing" } = {},
 ): () => void {
   const frame = useContext(InFrame);
   const scrolls = useContext(ScrollView.Context) !== null;
   const titles = useContext(TitlesItself);
-  const there = { control: !scrolls, title: titles, nothing: false }[as];
+  const there = { control: leading || !scrolls, title: titles, nothing: false }[as];
   const stands = there ? frame : null;
   useEffect(() => {
     if (!stands) return;
@@ -90,15 +92,22 @@ export function useStandsOnTop(
   return () => stands?.measure();
 }
 
+/** For a list that begins with a `leading` row: call it each time the list has come to a stand. */
+export function useStandsStill(): () => void {
+  const frame = useContext(InFrame);
+  return () => frame?.measure();
+}
+
 /**
  * Around other controls that stand at the top of a screen. `beside`: they run down its right side, and
- * the toasts keep to the left of them.
+ * the toasts keep to the left of them. `leading`: they are the row a list begins with.
  */
 export function StandsOnTop({
   beside,
+  leading,
   ...view
-}: Omit<ViewProps, "onLayout"> & { beside?: boolean }) {
+}: Omit<ViewProps, "onLayout"> & { beside?: boolean; leading?: boolean }) {
   const ref = useRef<HostInstance>(null);
-  const onLayout = useStandsOnTop(ref, { beside });
+  const onLayout = useStandsOnTop(ref, { beside, leading });
   return <View ref={ref} collapsable={false} {...view} onLayout={onLayout} />;
 }
