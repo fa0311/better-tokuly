@@ -17,6 +17,7 @@ export {
   postIn,
   postListing,
 } from "./find";
+export { mapFlights } from "./flights";
 export { glowData, glowLayers, type HotSpot, hotSpots } from "./glow";
 export { AROUND_METERS, happenedAt, happenedQuery, type Spot } from "./here";
 export { IDLE_MOTION_MS, stirredBy } from "./idle";
@@ -65,7 +66,6 @@ export {
   pinnedChanged,
   type Sight,
   sightOf,
-  takeOff,
   type Way,
 } from "./model";
 export { stillThere } from "./posted";
@@ -105,9 +105,7 @@ export {
   showsDay,
 } from "./replay-state";
 export {
-  bumpFlight,
   callHappenings,
-  giftFlight,
   listedHappenings,
   merged,
   musicHappenings,

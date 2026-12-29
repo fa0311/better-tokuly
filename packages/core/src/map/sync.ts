@@ -34,7 +34,7 @@ export interface MapConnection {
 /**
  * What a pushed frame does to the friends on the map, the same in every app: one appears or moves,
  * one leaves (unfriended, blocked, banned, hidden), one comes online or goes offline, somebody
- * became a friend, somebody looked at the map. A friend who stops sharing is a pin like any other,
+ * became a friend, somebody bumped with the viewer, somebody looked at the map. A friend who stops sharing is a pin like any other,
  * which says so; one who freezes keeps the pin they had, and nothing is pushed about it.
  */
 export function friendsTold(
@@ -58,6 +58,7 @@ export function friendsTold(
     const { event } = body.value;
     // Their pin, if they have one, is pushed on its own.
     if (event.case === "friendRequestAccepted") void reread(queryClient, [mapKeys.friends]);
+    else if (event.case === "bump") void reread(queryClient, [mapKeys.everyBumps]);
     else if (event.case === "mapView") {
       const { viewerCount24h } = event.value;
       queryClient.setQueryData<social.GetMapViewsResponse>(
