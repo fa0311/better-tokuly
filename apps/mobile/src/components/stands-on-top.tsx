@@ -1,24 +1,19 @@
-import { useIsFocused } from "expo-router";
-import { HeaderHeightContext } from "expo-router/react-navigation";
 import {
   createContext,
   type ReactNode,
   type RefObject,
   useContext,
   useEffect,
-  useId,
   useRef,
-  useState,
 } from "react";
 import { type HostInstance, Platform, ScrollView, View, type ViewProps } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { create } from "zustand";
 
 /**
  * What stands at the top of the screen in front: its header and, under it, the tabs, the search field
  * and the chips that do not scroll away. The toasts hang under all of it (`Toaster`), so that they lie
  * on none of it, on every screen, without the screen's doing: the navigators put each screen in
- * a `ScreenTop`, and those controls tell it where they stand.
+ * a `ScreenTop` (`screen-top.tsx`), and those controls tell it where they stand.
  */
 
 /** A header's height, also kept free where a screen draws its own or lays its controls over a picture. */
@@ -27,7 +22,7 @@ export const BAR = Platform.OS === "ios" ? 44 : 56;
 /** Less than this between two of them holds no toast. */
 const A_TOAST = 80;
 
-interface Part {
+export interface Part {
   top: number;
   bottom: number;
   /** It runs down a side of the screen, this wide, and leaves the rest free. */
@@ -43,7 +38,7 @@ export function endOf(start: number, parts: readonly Part[]): number {
 }
 
 /** Down to where each screen in front has controls, and how wide a column of them is on its right. */
-const useTops = create<{ tops: Record<string, { end: number; side: number }> }>(() => ({
+export const useTops = create<{ tops: Record<string, { end: number; side: number }> }>(() => ({
   tops: {},
 }));
 export const useTopEnd = () => useTops(({ tops }) => Math.max(0, ...each(tops, "end")));
@@ -52,73 +47,16 @@ const each = (tops: Record<string, { end: number; side: number }>, key: "end" | 
   Object.values(tops).map((top) => top[key]);
 
 type Ref = RefObject<HostInstance | null>;
-interface Frame {
+export interface Frame {
   parts: Map<Ref, { beside: boolean }>;
   measure(): void;
 }
-const InFrame = createContext<Frame | null>(null);
+export const InFrame = createContext<Frame | null>(null);
 
 /** What is in a window of its own (a sheet, a full-screen modal) stands on no screen. */
 export const OnNoScreen = ({ children }: { children: ReactNode }) => (
   <InFrame.Provider value={null}>{children}</InFrame.Provider>
 );
-
-/** One screen of a navigator, its native header included. */
-export function ScreenTop({ children }: { children: ReactNode }) {
-  const id = useId();
-  const box = useRef<HostInstance>(null);
-  const focused = useIsFocused();
-  const header = useContext(HeaderHeightContext) ?? 0;
-  const { top } = useSafeAreaInsets();
-  const width = useRef(0);
-  const now = useRef({ focused, header, start: 0 });
-  now.current = { focused, header, start: Math.max(header, top + BAR) };
-  const [frame] = useState<Frame>(() => {
-    const held: Frame["parts"] = new Map();
-    const measure = () => {
-      const { focused, header, start } = now.current;
-      const around = box.current;
-      if (!around || !focused) return;
-      const parts: Part[] = [];
-      // Within the screen, not in the window: where it stands once a screen that slides in has.
-      for (const [ref, { beside }] of held)
-        ref.current?.measureLayout(around, (x, y, _width, height) => {
-          if (height > 0)
-            parts.push({
-              top: header + y,
-              bottom: header + y + height,
-              side: beside ? width.current - x : undefined,
-            });
-        });
-      const end = endOf(start, parts);
-      const side = Math.max(0, ...parts.map((part) => part.side ?? 0));
-      const before = useTops.getState().tops[id];
-      if (before?.end !== end || before.side !== side)
-        useTops.setState(({ tops }) => ({ tops: { ...tops, [id]: { end, side } } }));
-    };
-    return { parts: held, measure };
-  });
-  useEffect(() => {
-    if (!focused) return;
-    frame.measure();
-    return () => useTops.setState(({ tops: { [id]: _gone, ...tops } }) => ({ tops }));
-  }, [id, frame, focused, header, top]);
-  return (
-    <InFrame.Provider value={frame}>
-      <View
-        ref={box}
-        collapsable={false}
-        style={{ flex: 1 }}
-        onLayout={({ nativeEvent }) => {
-          width.current = nativeEvent.layout.width;
-          frame.measure();
-        }}
-      >
-        {children}
-      </View>
-    </InFrame.Provider>
-  );
-}
 
 /**
  * For a control that may stand at the top of a screen: give what comes back to the `onLayout` of the

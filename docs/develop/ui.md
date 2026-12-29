@@ -650,8 +650,8 @@ an icon, a description or a third choice.
   header (its room is kept free where a screen draws its own, or lays its controls over a picture), then the tabs,
   the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing
   stands at the top: there they are above the sheet, not on what it asks. No screen does anything for it: every
-  screen of a navigator is in a `ScreenTop` (`components/stands-on-top.tsx`), and `Tabs`, `SectionRail`, `SearchField`
-  and `ChoiceChips` say where they stand. Other controls that stand there are put in `StandsOnTop` (the map's;
+  screen of a navigator is in a `ScreenTop` (`components/screen-top.tsx`), and `Tabs`, `SectionRail`, `SearchField`
+  and `ChoiceChips` say where they stand. Other controls that stand there are put in `StandsOnTop` of `components/stands-on-top.tsx` (the map's;
   `beside` for a column of them down the right side, which the toasts keep to the left of). What scrolls can be
   scrolled out from under a toast. Several lie behind each other and spread when tapped, in both apps.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the

@@ -3,9 +3,10 @@ import { HeaderHeightContext } from "expo-router/react-navigation";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { ChoiceChips } from "../choice-chips";
+import { ScreenTop } from "../screen-top";
 import { SearchField } from "../search-field";
 import { Sheet } from "../sheet";
-import { endOf, ScreenTop, StandsOnTop } from "../stands-on-top";
+import { endOf, StandsOnTop } from "../stands-on-top";
 import { Tabs } from "../tabs";
 import { Toaster } from "../toast";
 

@@ -1,7 +1,7 @@
 import { Tabs } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { HeaderTitle } from "#/components/offline-note";
-import { ScreenTop } from "#/components/stands-on-top";
+import { ScreenTop } from "#/components/screen-top";
 import { AboveTabBar } from "#/components/tab-bar";
 import { Column } from "#/lib/layout";
 import { useTheme } from "#/lib/theme";
