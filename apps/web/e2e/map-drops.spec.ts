@@ -9,6 +9,7 @@ import {
   make,
   mapAtRest,
   rpc,
+  shareHere,
   shareLocation,
   test,
 } from "./support";
@@ -35,11 +36,7 @@ async function leave(request: APIRequestContext, who: Account, position = HERE):
 /** The map, sharing where this browser is. */
 async function openMap(page: Page) {
   await page.goto("/map");
-  const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
-  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
-  if (await turnOn.isVisible()) await turnOn.click();
-  await expect(pin).toBeVisible({ timeout: 30_000 });
+  await shareHere(page);
 }
 
 test.beforeEach(({ request, me }) => shareLocation(request, me));

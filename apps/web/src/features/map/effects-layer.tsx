@@ -11,6 +11,7 @@ import {
   type Flying,
   fliesAsPicture,
   flightEdge,
+  flightLanding,
   flightTop,
   giftFlying,
   type MapEffect,
@@ -148,7 +149,7 @@ export function EffectsLayer() {
       const midX = (from.x + to.x) / 2 + (Math.random() - 0.5) * what.apart;
       const midY = flightTop(what, from, to, Math.random() * what.apart * (2 / 3), under);
       const endX = to.x + ((Math.random() - 0.5) * what.apart) / 3;
-      const endY = to.y + ((Math.random() - 0.5) * what.apart) / 3;
+      const endY = flightLanding(what, to, ((Math.random() - 0.5) * what.apart) / 3, under);
       const spin = (Math.random() - 0.5) * 80;
       const animation = particle.animate(
         [

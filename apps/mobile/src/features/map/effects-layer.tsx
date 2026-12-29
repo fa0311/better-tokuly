@@ -7,6 +7,7 @@ import {
   type Flying,
   fliesAsPicture,
   flightEdge,
+  flightLanding,
   flightTop,
   giftFlying,
   type MapEffect,
@@ -269,7 +270,7 @@ function Particle({
   index: number;
   from: Point;
   to: Point;
-  /** Down to where the toasts reach: the arc stays under it. */
+  /** Down to where the toasts reach: it flies and lands under it. */
   clear: number;
   clock: SharedValue<number>;
 }) {
@@ -281,7 +282,10 @@ function Particle({
     x: (from.x + to.x) / 2 + aside * apart,
     y: flightTop(what, from, to, ((index % 3) / 2) * apart * (2 / 3), clear),
   };
-  const end = { x: to.x + (aside * apart) / 3, y: to.y + (((index % 4) / 3 - 0.5) * apart) / 3 };
+  const end = {
+    x: to.x + (aside * apart) / 3,
+    y: flightLanding(what, to, (((index % 4) / 3 - 0.5) * apart) / 3, clear),
+  };
   const style = useAnimatedStyle(() => {
     const t = flies(Math.min(1, Math.max(0, (clock.value - index * everyMs) / lastsMs)));
     const x = (1 - t) ** 2 * from.x + 2 * (1 - t) * t * middle.x + t * t * end.x;

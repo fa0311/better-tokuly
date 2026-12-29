@@ -1,16 +1,12 @@
 import type { Page } from "@playwright/test";
-import { befriend, createSharingAccount, expect, test } from "./support";
+import { befriend, createSharingAccount, expect, shareHere, test } from "./support";
 import { travel } from "./trips";
 
 // A trip that is over: the map draws the way, and what was posted on it stands where it was.
 
 async function openMap(page: Page) {
   await page.goto("/map");
-  const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
-  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
-  if (await turnOn.isVisible()) await turnOn.click();
-  await expect(pin).toBeVisible({ timeout: 30_000 });
+  await shareHere(page);
 }
 
 test("a friend's trip opens as its way with what they posted on it, and back leads to it again", async ({

@@ -7,6 +7,7 @@ import {
   createSharingAccount,
   expect,
   rpc,
+  shareHere,
   shareLocation,
   test,
 } from "./support";
@@ -19,11 +20,7 @@ const NOTES = "tokuly.notes.v1.NoteService";
 
 async function openMap(page: Page, path = "/map") {
   await page.goto(path);
-  const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
-  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
-  if (await turnOn.isVisible()) await turnOn.click();
-  await expect(pin).toBeVisible({ timeout: 30_000 });
+  await shareHere(page);
   // A first visit is brought to the device's position, and for four seconds more kept in the middle
   // of what the bars and cards around it leave free (`Camera`): until then it only looks at rest.
   if (path === "/map") {

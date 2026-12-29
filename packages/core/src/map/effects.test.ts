@@ -8,6 +8,8 @@ import {
   effectShake,
   effectVibration,
   effectWords,
+  flightEdge,
+  flightLanding,
   flightTop,
   type MapEffect,
   reactionFlying,
@@ -91,6 +93,12 @@ describe("where an effect is told", () => {
 it("flies in an arc over both ends, under what is said at the top of the map", () => {
   const what = { size: 30, pictureSize: 60 };
   expect(flightTop(what, { y: 500 }, { y: 400 }, 20, 100)).toBe(320);
-  // The largest that flies is free of it whole, turned as it is.
-  expect(flightTop(what, { y: 150 }, { y: 400 }, 20, 100)).toBe(142);
+  // The largest that flies is free of it whole: 78 across when swollen, and turned onto its corner.
+  const edge = 100 + Math.hypot(78, 78) / 2;
+  expect(flightEdge(what, 100)).toBeCloseTo(edge);
+  expect(flightTop(what, { y: 150 }, { y: 400 }, 20, 100)).toBeCloseTo(edge);
+  // So is where it lands, unless the person it goes to stands higher.
+  expect(flightLanding(what, { y: 400 }, -50, 100)).toBe(350);
+  expect(flightLanding(what, { y: edge }, -50, 100)).toBeCloseTo(edge);
+  expect(flightLanding(what, { y: 120 }, -50, 100)).toBe(120);
 });

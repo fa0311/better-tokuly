@@ -84,36 +84,62 @@ describe("what is said of a pushed event", () => {
     expect(told(visit, queryClient)?.text).toBe("visit.arrived あーちゃん place.school");
   });
 
-  it("is one arrival once, where a place alert said it before the visit did", () => {
-    const MINUTE = 60_000;
+  describe("of a move that a place alert and the visit both tell", () => {
     const { HOME, SCHOOL } = geo.PlaceLabel;
-    const queryClient = new QueryClient();
-    queryClient.setQueryData(mapKeys.friends, [create(social.FriendSchema, { user: AOI })]);
-    const visit = (init: { arrived?: boolean; placeLabel?: geo.PlaceLabel; minute?: number }) =>
-      told(
-        {
-          case: "visit",
-          value: create(geo.VisitEventSchema, {
-            userId: "aoi",
-            arrived: init.arrived ?? true,
-            placeLabel: init.placeLabel ?? HOME,
-            at: timestampFromMs((init.minute ?? 0) * MINUTE),
-          }),
-        },
-        queryClient,
-      )?.text;
-    expect(visit({})).toBe("visit.arrived Aoi place.home");
-    const fired = create(geo.PlaceAlertFiredSchema, {
-      alert: { subject: AOI, trigger: geo.AlertTrigger.ARRIVE, subjectPlaceLabel: HOME },
-      firedAt: timestampFromMs(0),
+    const tellers = () => {
+      const queryClient = new QueryClient();
+      queryClient.setQueryData(mapKeys.friends, [create(social.FriendSchema, { user: AOI })]);
+      const at = (minute: number) => timestampFromMs(minute * 60_000);
+      const visit = (minute: number, { arrived = true, placeLabel = HOME } = {}) => {
+        const value = create(geo.VisitEventSchema, {
+          userId: "aoi",
+          arrived,
+          placeLabel,
+          at: at(minute),
+        });
+        return told({ case: "visit", value }, queryClient)?.text;
+      };
+      const alert = (minute: number, { arrived = true } = {}) => {
+        const { ARRIVE, LEAVE } = geo.AlertTrigger;
+        const value = create(geo.PlaceAlertFiredSchema, {
+          alert: {
+            subject: AOI,
+            trigger: arrived ? ARRIVE : LEAVE,
+            subjectPlaceLabel: HOME,
+          },
+          firedAt: at(minute),
+        });
+        return told({ case: "placeAlertFired", value }, queryClient)?.text;
+      };
+      return { visit, alert };
+    };
+
+    it("is whichever comes first, once", () => {
+      const alertFirst = tellers();
+      expect(alertFirst.alert(0)).toBe("safety.firedArrived Aoi place.home");
+      expect(alertFirst.visit(1)).toBeUndefined();
+      const visitFirst = tellers();
+      expect(visitFirst.visit(0, { arrived: false })).toBe("visit.left Aoi place.home");
+      expect(visitFirst.alert(1, { arrived: false })).toBeUndefined();
     });
-    expect(told({ case: "placeAlertFired", value: fired }, queryClient)?.text).toBe(
-      "safety.firedArrived Aoi place.home",
-    );
-    expect(visit({ minute: 1 })).toBeUndefined();
-    // Another place, the way out and the next time are news of their own.
-    expect(visit({ placeLabel: SCHOOL })).toBe("visit.arrived Aoi place.school");
-    expect(visit({ arrived: false })).toBe("visit.left Aoi place.home");
-    expect(visit({ minute: 60 })).toBe("visit.arrived Aoi place.home");
+
+    it("is both for another place, the way back and another time", () => {
+      const { visit, alert } = tellers();
+      expect(alert(0)).toBeDefined();
+      expect(visit(1, { placeLabel: SCHOOL })).toBe("visit.arrived Aoi place.school");
+      expect(visit(1, { arrived: false })).toBe("visit.left Aoi place.home");
+      expect(visit(60)).toBe("visit.arrived Aoi place.home");
+    });
+
+    it("is said again when the friend soon comes back, and by each teller of what only it tells", () => {
+      const { visit, alert } = tellers();
+      expect(alert(0)).toBeDefined();
+      expect(visit(0)).toBeUndefined();
+      expect(visit(10)).toBeDefined();
+      expect(visit(12)).toBeDefined();
+      const alerts = tellers();
+      expect(alerts.alert(0)).toBeDefined();
+      expect(alerts.alert(5)).toBeDefined();
+    });
   });
 });

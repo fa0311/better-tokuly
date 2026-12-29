@@ -9,6 +9,7 @@ import {
   PASSWORD,
   pressInToast,
   rpc,
+  shareHere,
   test,
 } from "./support";
 
@@ -64,13 +65,9 @@ async function pageAt(
 }
 
 /** Turns sharing on (once per fresh account) and waits until the own position is known. */
-async function shareHere(page: Page, path = "/map") {
+async function openMap(page: Page, path = "/map") {
   await page.goto(path);
-  const pin = page.getByTestId("own-pin");
-  const turnOn = page.getByTestId("sharing-notice").getByRole("button", { name: "オンにする" });
-  await expect(pin.or(turnOn)).toBeVisible({ timeout: 30_000 });
-  if (await turnOn.isVisible()) await turnOn.click();
-  await expect(pin).toBeVisible({ timeout: 30_000 });
+  await shareHere(page);
 }
 
 /** The friends screen's "find" tab, where nearby discovery is. */
@@ -118,7 +115,7 @@ test("two people with the add-friend screen open find each other", async ({
   const [aoi, ren] = [await findableAccount(request, "Aoi"), await findableAccount(request, "Ren")];
   const aoiPage = await pageAt(browser, baseURL, aoi, spot);
   const renPage = await pageAt(browser, baseURL, ren, { lat: spot.lat + 0.00005, lng: spot.lng });
-  await Promise.all([shareHere(aoiPage), shareHere(renPage)]);
+  await Promise.all([openMap(aoiPage), openMap(renPage)]);
   await Promise.all([openNearby(aoiPage), openNearby(renPage)]);
 
   await expect(aoiPage.getByText("あなたから50m以内にいるユーザーを検索中だよ")).toBeVisible();
@@ -140,7 +137,7 @@ test("a position another app makes up is explained, and retrying with a fresh fi
   const spot = somewhere();
   const yui = await findableAccount(request, "Yui");
   const page = await pageAt(browser, baseURL, yui, spot);
-  await shareHere(page);
+  await openMap(page);
   // The page sends where it is once as it loads: the mock location below has to come after that.
   const sent = page.waitForResponse((response) => response.url().endsWith("/ReportLocations"));
   await findTab(page);
@@ -192,7 +189,7 @@ test("someone nearby discovery is off for is told so in the card, which does not
   // Off is what an account starts with.
   const sora = await createAccount(request, "Sora");
   const page = await pageAt(browser, baseURL, sora, somewhere());
-  await shareHere(page);
+  await openMap(page);
   await findTab(page);
   const start = page.getByRole("button", { name: "近くの人をさがす" });
   await expect(start).toBeEnabled({ timeout: 30_000 });
@@ -226,7 +223,7 @@ test("a search the network cuts off stops saying it searches", async ({
 }) => {
   const rei = await findableAccount(request, "Rei");
   const page = await pageAt(browser, baseURL, rei, somewhere());
-  await shareHere(page);
+  await openMap(page);
   await findTab(page);
   await expect(page.getByRole("button", { name: "近くの人をさがす" })).toBeEnabled({
     timeout: 30_000,
@@ -256,7 +253,7 @@ test("a bump from a friend's sheet sends a fresh fix and bumps a friend shaking 
     recordedAt: new Date().toISOString(),
   });
   const page = await pageAt(browser, baseURL, me, spot);
-  await shareHere(page, `/map?friend=${aoi.userId}`);
+  await openMap(page, `/map?friend=${aoi.userId}`);
 
   await page.getByTestId("friend-sheet").getByTestId("nudge-bump").click();
   // Aoi shakes too, over the API, until the two shakes meet.
@@ -295,7 +292,7 @@ test("a bump from a friend's profile is answered on that page", async ({
     recordedAt: new Date().toISOString(),
   });
   const page = await pageAt(browser, baseURL, me, spot);
-  await shareHere(page);
+  await openMap(page);
   await page.goto(`/u/${aoi.handle}`);
   await page.getByTestId("profile-more").click();
   await page.getByRole("menuitem", { name: "バンプ" }).click();
@@ -328,7 +325,7 @@ test("approximate location is called out before asking the server", async ({
   const spot = somewhere();
   const mio = await createAccount(request, "Mio");
   const page = await pageAt(browser, baseURL, mio, spot, 1500);
-  await shareHere(page);
+  await openMap(page);
   await openNearby(page);
   const notice = page.locator("[data-sonner-toast]").filter({ hasText: "正確な位置情報" });
   await expect(notice).toContainText("正確な位置情報をオンにしてね！");
