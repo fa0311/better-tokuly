@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { type live, toMillis } from "@tokuly/api";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { liveQueries } from "@tokuly/core/live";
 import { formatClock, formatCount } from "@tokuly/core/video";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { LoadFailed } from "#/components/load-failed";
+import { useAccountTimeZone } from "#/lib/account";
 import { analyticsClient } from "#/lib/api";
 
 /**
@@ -109,6 +111,7 @@ function Figure({
 /** Viewers over the stream as an area, with its peak and the times at its two ends written out. */
 function ViewerChart({ samples, label }: { samples: live.ViewerSample[]; label: string }) {
   const { t, i18n } = useTranslation("live");
+  const timeZone = useAccountTimeZone();
   const values = samples.map((sample) => Number(sample.viewers));
   const peak = Math.max(1, ...values);
   const width = 600;
@@ -121,18 +124,13 @@ function ViewerChart({ samples, label }: { samples: live.ViewerSample[]; label: 
     )
     .join(" ");
   const time = (sample: live.ViewerSample | undefined) =>
-    sample?.at
-      ? new Date(toMillis(sample.at)).toLocaleTimeString(i18n.language, {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      : "";
+    sample?.at ? formatDate(i18n.language, toMillis(sample.at), "time", timeZone) : "";
   return (
     <figure data-testid="viewer-chart">
       <figcaption className="mb-1 flex justify-between text-xs font-bold text-ink-faint">
         <span>{label}</span>
         <span className="tabular-nums">
-          {t("analytics.peakMark", { formatted: peak.toLocaleString(i18n.language) })}
+          {t("analytics.peakMark", { formatted: formatNumber(i18n.language, peak) })}
         </span>
       </figcaption>
       <svg

@@ -1,4 +1,5 @@
 import { common } from "@tokuly/api";
+import { deviceTimeZone } from "@tokuly/core/format";
 import { ownName } from "@tokuly/core/hosts";
 import { Copy, ExternalLink, LogIn, Radio, Server } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -43,7 +44,7 @@ export function SignInScreen({ onChangeServer }: { onChangeServer(): void }) {
           appVersion: APP_VERSION,
           deviceId: deviceId(),
           locale: navigator.language,
-          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          timeZone: deviceTimeZone(),
         },
         onCode: (code) => {
           setPhase({ kind: "waiting", code });

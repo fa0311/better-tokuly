@@ -35,7 +35,7 @@ test("a streamer makes a stream, sees its key and moderates the chat", async ({
   const line = page.getByTestId("chat-line").filter({ hasText: "こんばんは！" });
   await expect(line).toBeVisible();
   await line.hover();
-  await line.getByRole("button", { name: "いちばん上に固定する" }).click();
+  await line.getByRole("button", { name: "ピン留めする" }).click();
   await expect(page.getByTestId("pinned-line")).toContainText("こんばんは！");
   await line.hover();
   await line.getByRole("button", { name: "メッセージを削除" }).click();

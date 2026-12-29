@@ -9,7 +9,7 @@ import { Button } from "#/components/button";
 import { ConfirmDialog, Dialog } from "#/components/dialog";
 import { LoadFailed } from "#/components/load-failed";
 import { RECORDING_BOX, Recording } from "#/components/recording";
-import { useAccountTimeZone, useMe } from "#/lib/account";
+import { useFormatMoment, useMe } from "#/lib/account";
 import { clipClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { clipUrl, copyClipLink } from "#/lib/copy-link";
@@ -45,8 +45,8 @@ function Loaded({ clipId, onClose }: { clipId: string; onClose(): void }) {
 }
 
 function ClipDetails({ clip, onDeleted }: { clip: live.Clip; onDeleted(): void }) {
-  const { t, i18n } = useTranslation("live");
-  const timeZone = useAccountTimeZone();
+  const { t } = useTranslation("live");
+  const moment = useFormatMoment();
   const me = useMe();
   // The server names the creator to themselves also on a clip that speaks as the channel.
   const mine = Boolean(clip.creator && clip.creator.id === me?.user?.id);
@@ -86,12 +86,7 @@ function ClipDetails({ clip, onDeleted }: { clip: live.Clip; onDeleted(): void }
         {[
           clip.creator && t("clip.by", { name: clip.creator.displayName }),
           t("clip.seconds", { seconds: clip.durationSeconds.toFixed(1) }),
-          clip.createdAt &&
-            new Date(toMillis(clip.createdAt)).toLocaleString(i18n.language, {
-              dateStyle: "medium",
-              timeStyle: "short",
-              timeZone,
-            }),
+          clip.createdAt && moment(toMillis(clip.createdAt)),
         ]
           .filter(Boolean)
           .join(" · ")}

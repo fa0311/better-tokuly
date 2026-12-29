@@ -201,6 +201,8 @@
         "apps/mobile/src/**",
         "apps/mobile/app/**",
         "apps/web/src/**",
+        "apps/studio/src/**",
+        "!apps/studio/src/**/*.test.ts",
         "packages/core/src/**",
         // Where the shapes are written.
         "!packages/core/src/format/**",
