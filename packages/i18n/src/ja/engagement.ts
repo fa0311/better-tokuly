@@ -23,6 +23,7 @@ export default {
     sensitiveHint: "センシティブ指定されたカスタム絵文字。見たくない人にはぼかして表示されるよ",
   },
   bookmarks: {
+    toSaved: "保存したものへ",
     tabs: { saved: "保存したもの", reactions: "リアクションしたもの" },
     save: "保存する",
     savedLabel: "保存済み (コレクションをえらぶ)",

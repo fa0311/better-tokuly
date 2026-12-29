@@ -1,5 +1,6 @@
 export default {
   title: "いまの瞬間",
+  toMoments: "いまの瞬間へ",
   composer: {
     loading: "今日の合図を確認中…",
     retry: "もう一度",

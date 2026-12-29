@@ -64,9 +64,17 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
       if (navigation?.isFocused() ?? true) router.dismissTo("/watch/library");
     },
   });
-  if (notRead(playlist)) return <NotRead query={playlist} />;
+  const onward = (
+    <Button onPress={() => router.replace("/watch/library")}>{t("playlist.toList")}</Button>
+  );
   const found = playlist.data;
-  if (!found) return <Gone />;
+  if (notRead(playlist) || !found)
+    return (
+      <>
+        <Stack.Screen options={{ title: t("playlist.title") }} />
+        {notRead(playlist) ? <NotRead query={playlist} gone={onward} /> : <Gone action={onward} />}
+      </>
+    );
   const name = playlistTitle(found, t);
   const list = found.shortId || found.id;
   const rows = items.data?.pages.flatMap((page) => page.items.filter((item) => item.video)) ?? [];

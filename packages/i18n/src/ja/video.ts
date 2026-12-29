@@ -156,6 +156,7 @@ export default {
     removedWatchLater: "「あとで見る」から外したよ",
   },
   playlist: {
+    toList: "再生リスト一覧へ",
     title: "再生リスト",
     libraryTitle: "再生リスト",
     libraryHint: "動画の「保存」から、好きな動画をまとめた再生リストを作れるよ！",

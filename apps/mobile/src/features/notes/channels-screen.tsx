@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDebounce } from "use-debounce";
+import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
 import { useHandleOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
@@ -174,9 +175,12 @@ export function ChannelScreen({ channelId }: { channelId: string }) {
   useCreateSubject(() =>
     signedIn && channel.data && !channel.data.archived ? { note: { channel: channelId } } : {},
   );
-  if (notRead(channel)) return <NotRead query={channel} namespace="channels" />;
+  const onward = (
+    <Button onPress={() => router.replace("/notes/channels")}>{t("backToList")}</Button>
+  );
+  if (notRead(channel)) return <NotRead query={channel} namespace="channels" gone={onward} />;
   const data = channel.data;
-  if (!data) return <Gone />;
+  if (!data) return <Gone action={onward} />;
   const manager = data.isOwner || data.isModerator;
   const pages = timeline.data?.pages ?? [];
   const pinned = pages[0]?.pinned ?? [];

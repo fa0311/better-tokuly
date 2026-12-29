@@ -49,7 +49,18 @@ export function ClipScreen({ clipId }: { clipId: string }) {
       {query.data ? (
         <ClipView clip={query.data} readAgain={playbackAgain(query)} />
       ) : (
-        <NotRead query={query} namespace="live" />
+        <NotRead
+          query={query}
+          namespace="live"
+          gone={
+            <Link
+              to="/live"
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
+            >
+              {t("back")}
+            </Link>
+          }
+        />
       )}
     </Page>
   );
