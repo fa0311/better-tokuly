@@ -106,7 +106,7 @@ import { useWho } from "./people";
 import { PovRequestDialog } from "./pov";
 import { PovCamera } from "./pov-camera";
 import { showConversation } from "./presence";
-import { attachmentsText, closedText, contentText, reportedText } from "./preview";
+import { useChatSentences } from "./preview";
 import { reportedFiles } from "./secret/evidence";
 import { SecretLightbox } from "./secret/files";
 import {
@@ -194,6 +194,7 @@ function OpenConversation({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
+  const { attachmentsText, closedText, contentText, reportedText } = useChatSentences();
   const who = useWho(conversation.id);
   const me = viewerShown(conversation, account, who);
   const reader = { myId: me.id, who };

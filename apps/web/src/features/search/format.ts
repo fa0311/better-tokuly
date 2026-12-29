@@ -1,9 +1,9 @@
 import { type Timestamp, toMillis } from "@tokuly/api";
 import { ageOrDay, compactNumber, durationClock } from "@tokuly/core/format";
-import i18n from "#/lib/i18n";
+import type { i18n as I18n } from "i18next";
 
 /** "3時間前" for the last week, a date ("11月3日", with the year once it differs) before that. */
-export function ageLabel(timestamp: Timestamp | undefined, nowMs = Date.now()): string {
+export function ageLabel(i18n: I18n, timestamp: Timestamp | undefined, nowMs = Date.now()): string {
   const at = toMillis(timestamp);
   if (!at) return "";
   return ageOrDay(i18n, at, nowMs);
@@ -15,6 +15,6 @@ export function formatDuration(totalSeconds: number): string {
 }
 
 /** 1284 → "1,284", 12,900 → "1.3万" / "12.9K": counters next to results. */
-export function formatCount(value: number | bigint): string {
-  return compactNumber(i18n.language, value);
+export function formatCount(language: string, value: number | bigint): string {
+  return compactNumber(language, value);
 }

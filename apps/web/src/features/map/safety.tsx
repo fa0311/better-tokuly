@@ -27,7 +27,7 @@ import { compactAge } from "#/lib/format";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useFlyToUser } from "./camera";
-import { safetyClient, useActiveSos, usePlaceAlerts, useServerNow, words } from "./data";
+import { safetyClient, useActiveSos, useMapWords, usePlaceAlerts, useServerNow } from "./data";
 import { MapSheet, SheetSection } from "./sheet";
 import { startSosCountdown } from "./sos-countdown";
 import { STATUS_CARD } from "./status-chip";
@@ -42,7 +42,8 @@ const CreateAlertDialog = onDemand(
 
 function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
+  const words = useMapWords();
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
   const refresh = () => alertsChanged(queryClient);
@@ -89,7 +90,9 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
             </span>
             <span>{alert.recurring ? t("safety.everyTime") : t("safety.once")}</span>
             {toMillis(alert.lastFiredAt) > 0 && (
-              <span>{t("safety.lastFired", { age: compactAge(toMillis(alert.lastFiredAt)) })}</span>
+              <span>
+                {t("safety.lastFired", { age: compactAge(i18n, toMillis(alert.lastFiredAt)) })}
+              </span>
             )}
           </p>
         </div>
@@ -223,7 +226,7 @@ function useResolveSos() {
 /** My own running SOS, and friends who need help. */
 export function SosStatus() {
   const nameOf = useNameOf();
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   // Unread is quiet: the status line says it (`UnreadStatus`).
   const { data } = useActiveSos();
   const resolve = useResolveSos();
@@ -272,7 +275,8 @@ export function SosStatus() {
           <span className="min-w-0 flex-1 text-sm leading-snug font-black">
             {t("sos.friendActive", { name: nameOf({ user: sos.user }) })}
             <span className="block truncate text-xs font-bold opacity-90">
-              {sos.message || t("sos.since", { age: compactAge(toMillis(sos.startedAt), now) })}
+              {sos.message ||
+                t("sos.since", { age: compactAge(i18n, toMillis(sos.startedAt), now) })}
             </span>
           </span>
           <Siren className="size-5 shrink-0" />

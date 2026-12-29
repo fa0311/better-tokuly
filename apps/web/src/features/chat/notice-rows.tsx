@@ -9,13 +9,14 @@ import { useFeature } from "./api";
 import { CallAgain } from "./calls/call-again";
 import { joinCall, useActiveCallId } from "./calls/session";
 import { useConversationContext } from "./conversation-context";
-import { callText, systemText } from "./preview";
-import { clock } from "./text";
+import { useChatSentences } from "./preview";
+import { useChatTimes } from "./text";
 
 /** Rows that are not anybody's bubble: what happened to the conversation, and its calls. */
 
 /** "Aoi added Ren", centred between the bubbles. A notice about a message (pinned, a screenshot of it) leads to it. */
 export function SystemLine({ message }: { message: chat.Message }) {
+  const { systemText } = useChatSentences();
   const { reader, jumpTo } = useConversationContext();
   // A secret talk's own notices (a device came or went) are made on this device, in words already.
   const text = message.system ? systemText(message.system, reader) : message.text;
@@ -42,6 +43,8 @@ export function SystemLine({ message }: { message: chat.Message }) {
 /** One call in the conversation: how it went, and the way back in (join while it runs, call back afterwards). */
 export function CallCard({ message }: { message: chat.Message }) {
   const { t } = useTranslation("chat");
+  const { clock } = useChatTimes();
+  const { callText } = useChatSentences();
   const queryClient = useQueryClient();
   const { conversation, me, writable, accepted } = useConversationContext();
   const inCall = useActiveCallId();

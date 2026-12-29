@@ -17,7 +17,7 @@ export function ChannelRow({
   notificationLevel?: video.NotificationLevel;
   trailing?: ReactNode;
 }) {
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
   const channel = useHeldChannel(given);
   return (
     <div className="@container">
@@ -28,7 +28,7 @@ export function ChannelRow({
         // On a line of its own: after a long handle it would be cut.
         note={t("channel.subscribers", {
           count: Number(channel.subscriberCount),
-          formatted: formatCount(channel.subscriberCount),
+          formatted: formatCount(i18n.language, channel.subscriberCount),
         })}
         className="flex-wrap gap-y-2 rounded-2xl px-3 py-2.5"
       >

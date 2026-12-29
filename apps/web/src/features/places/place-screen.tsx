@@ -252,7 +252,8 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
               ) : (
                 <>
                   {t("place.visitCount", { count: place.myVisitCount })}
-                  {lastVisit > 0 && ` · ${t("row.lastVisit", { age: compactAge(lastVisit) })}`}
+                  {lastVisit > 0 &&
+                    ` · ${t("row.lastVisit", { age: compactAge(i18n, lastVisit) })}`}
                 </>
               )
             }
@@ -279,7 +280,10 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                           trailing={
                             <span className="shrink-0 text-sm text-ink-soft">
                               {visit.departedAt
-                                ? compactDuration(Number(visit.durationSeconds) * 1000)
+                                ? compactDuration(
+                                    i18n.language,
+                                    Number(visit.durationSeconds) * 1000,
+                                  )
                                 : visit.checkIn && Number(visit.durationSeconds) === 0
                                   ? t("place.checkedIn")
                                   : t("place.now")}

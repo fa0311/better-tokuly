@@ -62,9 +62,9 @@ function ReportView({
   }));
   const format = (value: number) =>
     metric === "watchTime"
-      ? formatWatchTime(value)
+      ? formatWatchTime(i18n, value)
       : value >= 10_000
-        ? formatCount(value)
+        ? formatCount(i18n.language, value)
         : number(Math.round(value));
   const totalViews = report.trafficSources.reduce((sum, source) => sum + Number(source.views), 0);
 
@@ -73,15 +73,15 @@ function ReportView({
       <StatTiles>
         <StatTile
           label={t("studio.analytics.views")}
-          value={formatCount(totals?.views ?? 0n)}
+          value={formatCount(i18n.language, totals?.views ?? 0n)}
           detail={t("studio.analytics.uniqueViewers", {
             count: Number(totals?.uniqueViewers ?? 0n),
-            formatted: formatCount(totals?.uniqueViewers ?? 0n),
+            formatted: formatCount(i18n.language, totals?.uniqueViewers ?? 0n),
           })}
         />
         <StatTile
           label={t("studio.analytics.watchTime")}
-          value={formatWatchTime(totals?.watchTimeSeconds ?? 0)}
+          value={formatWatchTime(i18n, totals?.watchTimeSeconds ?? 0)}
           detail={t("studio.analytics.averageView", {
             time: formatClock(totals?.averageViewDurationSeconds ?? 0),
           })}
@@ -102,10 +102,10 @@ function ReportView({
         />
         <StatTile
           label={t("studio.analytics.likes")}
-          value={formatCount(totals?.likes ?? 0n)}
+          value={formatCount(i18n.language, totals?.likes ?? 0n)}
           detail={t("studio.analytics.dislikes", {
             count: Number(totals?.dislikes ?? 0n),
-            formatted: formatCount(totals?.dislikes ?? 0n),
+            formatted: formatCount(i18n.language, totals?.dislikes ?? 0n),
           })}
         />
       </StatTiles>
@@ -203,7 +203,7 @@ function TopVideo({
   entry: video.VideoStats;
   language: string;
 }) {
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
   const summary = entry.video;
   if (!summary) return null;
   return (
@@ -219,7 +219,7 @@ function TopVideo({
         }
         title={summary.title}
         twoLines
-        note={`${t("card.views", { count: Number(entry.views), formatted: writtenViews(language, entry.views, "analytics") })}・${formatWatchTime(entry.watchTimeSeconds)}`}
+        note={`${t("card.views", { count: Number(entry.views), formatted: writtenViews(language, entry.views, "analytics") })}・${formatWatchTime(i18n, entry.watchTimeSeconds)}`}
         link={{
           to: "/studio/videos/$videoId",
           params: { videoId: summary.shortId },
@@ -358,7 +358,9 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
     >
       <div className="grid gap-6 md:grid-cols-2" data-testid="realtime-analytics">
         <div>
-          <p className="text-3xl leading-tight font-black">{formatCount(data.viewsLast48Hours)}</p>
+          <p className="text-3xl leading-tight font-black">
+            {formatCount(i18n.language, data.viewsLast48Hours)}
+          </p>
           <p className="mb-2 text-xs font-bold text-ink-soft">
             {t("studio.analytics.last48Hours")}
           </p>
@@ -374,7 +376,7 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
         </div>
         <div>
           <p className="text-3xl leading-tight font-black">
-            {formatCount(data.viewsLast60Minutes)}
+            {formatCount(i18n.language, data.viewsLast60Minutes)}
           </p>
           <p className="mb-2 text-xs font-bold text-ink-soft">
             {t("studio.analytics.last60Minutes")}

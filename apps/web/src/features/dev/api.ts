@@ -1,7 +1,6 @@
 import type { common } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
 import { api } from "#/lib/api";
-import i18n from "#/lib/i18n";
 
 /** The generated messages and services of the developer platform (`tokuly.dev.v1`). */
 export { dev };
@@ -63,9 +62,9 @@ export const nextCursorOf = (page: { page?: common.PageInfo }) =>
   page.page?.nextCursor || undefined;
 
 /** A text the server sends in both languages, in the one the app is showing. */
-export function localized(text: common.LocalizedText | undefined): string {
+export function localized(text: common.LocalizedText | undefined, language: string): string {
   if (!text) return "";
-  return i18n.language.startsWith("ja") ? text.ja || text.en : text.en || text.ja;
+  return language.startsWith("ja") ? text.ja || text.en : text.en || text.ja;
 }
 
 /** The scope catalogue rarely changes: one request per visit is plenty. */

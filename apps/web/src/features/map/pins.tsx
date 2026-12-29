@@ -99,14 +99,14 @@ export function usePinCaption(
   location: geo.FriendLocation,
   now: number,
 ): { text: string; tone: "live" | "calm" | "stale" | "blurred" } {
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const state = pinState(location, now);
   const recordedAt = toMillis(location.recordedAt);
   // A blurred pin keeps its dashed look whatever its age: it never turns into a point.
   const blurred = isBlurred(location);
   if (state === "paused") return { text: t("pin.paused"), tone: blurred ? "blurred" : "stale" };
   if (state === "stale")
-    return { text: compactAge(recordedAt, now), tone: blurred ? "blurred" : "stale" };
+    return { text: compactAge(i18n, recordedAt, now), tone: blurred ? "blurred" : "stale" };
   if (blurred) return { text: t("pin.around"), tone: "blurred" };
   if (isMoving(location, now))
     return {
@@ -114,8 +114,8 @@ export function usePinCaption(
       tone: "live",
     };
   const stay = stayMillis(location, now);
-  if (stay !== null) return { text: compactDuration(stay), tone: "calm" };
-  return { text: pinAge(recordedAt, now), tone: "live" };
+  if (stay !== null) return { text: compactDuration(i18n.language, stay), tone: "calm" };
+  return { text: pinAge(i18n, recordedAt, now), tone: "live" };
 }
 
 /** On the face of whoever is picked to meet halfway. */

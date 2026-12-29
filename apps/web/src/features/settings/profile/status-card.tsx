@@ -29,7 +29,7 @@ import { Group } from "../shell/settings-page";
 
 /** The mood shown on the profile and next to the map pin, with its editor. */
 export function StatusCard({ me }: { me: identity.Me }) {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
   const [editing, setEditing] = useState(false);
   const status = currentStatus(me);
 
@@ -48,7 +48,10 @@ export function StatusCard({ me }: { me: identity.Me }) {
             <p className="mt-1.5 px-1 text-xs font-bold text-ink-faint">
               {status.expiresAt
                 ? t("profile.status.remaining", {
-                    duration: compactDuration(toMillis(status.expiresAt) - Date.now()),
+                    duration: compactDuration(
+                      i18n.language,
+                      toMillis(status.expiresAt) - Date.now(),
+                    ),
                   })
                 : t("profile.status.untilCleared")}
             </p>

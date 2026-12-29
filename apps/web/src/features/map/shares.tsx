@@ -35,7 +35,7 @@ export function shareLink(share: geo.LiveShare): string {
 
 /** Live shares: my position for someone outside Tokuly, by link, for a set time. */
 export function SharesPart() {
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const queryClient = useQueryClient();
   const shares = useLiveShares();
   const sharing = useSharingState();
@@ -144,7 +144,9 @@ export function SharesPart() {
                 <p className="truncate text-sm font-black">{share.label || t("shares.untitled")}</p>
                 <p className="mt-0.5 flex items-center gap-2 text-[11px] font-bold text-ink-soft">
                   <span>
-                    {t("shares.endsIn", { time: compactDuration(toMillis(share.expiresAt) - now) })}
+                    {t("shares.endsIn", {
+                      time: compactDuration(i18n.language, toMillis(share.expiresAt) - now),
+                    })}
                   </span>
                   <span className="flex items-center gap-0.5">
                     <Eye className="size-3" /> {t("shares.views", { count: share.viewCount })}

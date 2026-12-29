@@ -129,7 +129,7 @@ export function InboxScreen({
 
 /** A question waiting for an answer (or set aside, or held by the filter). */
 function QuestionRow({ question }: { question: ask.Question }) {
-  const { t } = useTranslation("ask");
+  const { t, i18n } = useTranslation("ask");
   const actions = useQuestionActions(question);
   const archived = question.folder === ask.QuestionFolder.ARCHIVED;
   const filtered = question.folder === ask.QuestionFolder.FILTERED;
@@ -174,7 +174,7 @@ function QuestionRow({ question }: { question: ask.Question }) {
             )}
             <span className="flex-1" />
             <time className="text-xs font-bold text-ink-faint">
-              {compactAge(toMillis(question.createdAt))}
+              {compactAge(i18n, toMillis(question.createdAt))}
             </time>
           </div>
           <p className="mt-2 text-lg leading-snug font-black break-words whitespace-pre-wrap">

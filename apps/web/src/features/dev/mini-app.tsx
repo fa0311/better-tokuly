@@ -105,7 +105,7 @@ function DraftLink({ appId, draft }: { appId: string; draft: dev.MiniAppManifest
 }
 
 function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppReview | undefined }) {
-  const { t } = useTranslation("dev");
+  const { t, i18n } = useTranslation("dev");
   const queryClient = useQueryClient();
   const [sharing, setSharing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -332,7 +332,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
                         <span className="min-w-0">
                           <span className="block font-mono text-xs font-bold">{scope.scope}</span>
                           <span className="block text-sm text-ink-soft">
-                            {localized(scope.description)}
+                            {localized(scope.description, i18n.language)}
                           </span>
                         </span>
                       </label>

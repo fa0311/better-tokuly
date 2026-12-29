@@ -16,7 +16,7 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead } from "#/components/ui/not-read";
 import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { userAdminClient } from "../api";
 import { roleKey } from "../labels";
@@ -275,6 +275,7 @@ function CorrectionEffects({ effects }: { effects: admin.PreviewUserBirthdateRes
 export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogProps) {
   const handle = useHandle(account);
   const { t } = useTranslation(["admin", "common"]);
+  const errorWords = useErrorWords();
   const form = useAppForm({
     defaultValues: { birthdate: account.birthdate, note: "" },
     onSubmit: async ({ value, formApi }) => {
@@ -360,7 +361,9 @@ export function BirthdateDialog({ account, open, onOpenChange, onDone }: DialogP
         </div>
         <FormError
           error={
-            changed && refused ? errorMessage(preview.error, { namespace: "admin" }) : undefined
+            changed && refused
+              ? errorWords.message(preview.error, { namespace: "admin" })
+              : undefined
           }
         />
       </FormDialog>

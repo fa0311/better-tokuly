@@ -4,11 +4,12 @@ import { Timer } from "lucide-react";
 import { SelectField } from "#/components/ui/select";
 import { useTranslation } from "#/lib/use-translation";
 import { useConversationActions } from "./actions";
-import { disappearingTimeText } from "./preview";
+import { useChatSentences } from "./preview";
 
 /** Beside the conversation's name while its messages disappear. */
 export function DisappearingMark({ conversation }: { conversation: chat.Conversation }) {
   const { t } = useTranslation("chat");
+  const { disappearingTimeText } = useChatSentences();
   const seconds = conversation.disappearAfterSeconds;
   if (seconds === 0) return null;
   return (
@@ -27,6 +28,7 @@ export function DisappearingMark({ conversation }: { conversation: chat.Conversa
  */
 export function DisappearingField({ conversation }: { conversation: chat.Conversation }) {
   const { t } = useTranslation("chat");
+  const { disappearingTimeText } = useChatSentences();
   const actions = useConversationActions();
   const seconds = conversation.disappearAfterSeconds;
   if (isSecret(conversation)) return null;

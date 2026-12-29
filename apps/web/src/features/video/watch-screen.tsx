@@ -70,7 +70,7 @@ function useCurrentTime(player: RefObject<PlayerHandle | null>): number {
  * and its comments.
  */
 export function WatchScreen({ videoId, search }: { videoId: string; search: WatchSearch }) {
-  const { t } = useTranslation("video");
+  const { t, i18n } = useTranslation("video");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const player = useRef<PlayerHandle>(null);
@@ -244,7 +244,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
                     <span className="block truncate text-sm text-ink-soft">
                       {t("channel.subscribers", {
                         count: Number(channel.subscriberCount),
-                        formatted: formatCount(channel.subscriberCount),
+                        formatted: formatCount(i18n.language, channel.subscriberCount),
                       })}
                     </span>
                   </div>

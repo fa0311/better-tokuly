@@ -44,7 +44,7 @@ import { CallCard, SystemLine } from "./notice-rows";
 import { discard, retry, send, useOutgoing } from "./outbox";
 import { MessagePoll } from "./poll";
 import { PovReplyFooter, PovRequestCard } from "./pov";
-import { clock } from "./text";
+import { useChatTimes } from "./text";
 import { OnceCard } from "./view-once";
 
 type MessageRowData = Extract<Row, { type: "message" }>;
@@ -446,6 +446,7 @@ function Meta({
   show: boolean;
 }) {
   const { t } = useTranslation("chat");
+  const { clock } = useChatTimes();
   const { showReceipts } = useConversationContext();
   const read = group ? t("message.readCount", { count: Math.max(readers, 1) }) : t("message.read");
   if (pending) {
@@ -518,6 +519,7 @@ function Meta({
  */
 function AnswerMeta({ message }: { message: chat.Message }) {
   const { t } = useTranslation("chat");
+  const { clock } = useChatTimes();
   const { me } = useConversationContext();
   const cutShort =
     message.answerState === chat.AnswerState.STOPPED

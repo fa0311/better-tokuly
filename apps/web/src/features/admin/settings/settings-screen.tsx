@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { admin } from "@tokuly/api";
+import type { i18n as I18n } from "i18next";
 import { Download, ExternalLink, History, Lock, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -13,7 +14,6 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
 import { serverSettingsClient } from "../api";
 import { ConsolePage, Section } from "../ui/console-page";
@@ -41,7 +41,12 @@ const SOURCE_TONE: Record<admin.ServerSettingSource, Tone> = {
 
 const editable = (setting: admin.ServerSetting) => setting.lock === admin.ServerSettingLock.NONE;
 
-function matches(setting: admin.ServerSetting, query: string | undefined, show: Filter): boolean {
+function matches(
+  setting: admin.ServerSetting,
+  query: string | undefined,
+  show: Filter,
+  i18n: I18n,
+): boolean {
   if (show === "console" && setting.consoleValue === undefined && !setting.consoleSecretSet)
     return false;
   if (show === "locked" && editable(setting)) return false;
@@ -54,14 +59,14 @@ function matches(setting: admin.ServerSetting, query: string | undefined, show: 
     setting.key,
     setting.env,
     setting.description,
-    sectionName(setting.section),
+    sectionName(setting.section, i18n),
   ]
     .join(" ")
     .toLowerCase()
     .includes(needle);
 }
 
-const sectionName = (section: string) =>
+const sectionName = (section: string, i18n: I18n) =>
   i18n.exists(`admin:settings.sections.${section}`)
     ? i18n.t(`admin:settings.sections.${section}`)
     : section;
@@ -72,7 +77,7 @@ const sectionName = (section: string) =>
  * change opens in a dialog; the rest says why it is locked.
  */
 export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
   const show = search.show ?? "all";
   const typed = useSearchText(search.q, (q) =>
@@ -103,7 +108,7 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
   const sections = useMemo(() => {
     const groups = new Map<string, admin.ServerSetting[]>();
     for (const setting of listing.data?.settings ?? []) {
-      if (!matches(setting, typed.query, show)) continue;
+      if (!matches(setting, typed.query, show, i18n)) continue;
       const group = groups.get(setting.section) ?? [];
       group.push(setting);
       groups.set(setting.section, group);
@@ -192,14 +197,14 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
               {/* Drawn by hand: the fold over a section of settings. */}
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2">
                 <Heading level={4} oneLine className="flex-1">
-                  {sectionName(section)}{" "}
+                  {sectionName(section, i18n)}{" "}
                   <code className="font-mono text-ink-faint">[{section}]</code>
                 </Heading>
                 <span className="text-xs font-bold text-ink-soft">
                   {t("settings.count", { count: settings.length })}
                 </span>
               </summary>
-              <ul aria-label={sectionName(section)}>
+              <ul aria-label={sectionName(section, i18n)}>
                 {settings.map((setting) => (
                   <SettingRow
                     key={setting.key}
@@ -249,7 +254,7 @@ function SettingRow({
     setting.lock === admin.ServerSettingLock.FILE_ONLY
       ? t("settings.lock.fileOnly")
       : setting.lock === admin.ServerSettingLock.OVERRIDDEN
-        ? t("settings.lock.overridden", { source: sourceLabel(setting.source) })
+        ? t("settings.lock.overridden", { source: sourceLabel(setting.source, t) })
         : setting.lock === admin.ServerSettingLock.MANAGED_ELSEWHERE
           ? t("settings.lock.managed")
           : undefined;
@@ -261,7 +266,7 @@ function SettingRow({
     <li aria-label={name} className="flex flex-col gap-2 border-t-2 border-line px-4 py-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <code className="min-w-0 font-mono font-bold [overflow-wrap:anywhere]">{setting.key}</code>
-        <ToneChip tone={SOURCE_TONE[setting.source]}>{sourceLabel(setting.source)}</ToneChip>
+        <ToneChip tone={SOURCE_TONE[setting.source]}>{sourceLabel(setting.source, t)}</ToneChip>
         {setting.secret && <ToneChip icon={<Lock />}>{t("settings.secret")}</ToneChip>}
         {setting.restartPending ? (
           <ToneChip tone="warn">
@@ -275,13 +280,13 @@ function SettingRow({
       <Facts>
         <Fact label={t("settings.value")}>
           <span className="font-mono font-bold [overflow-wrap:anywhere]">
-            {setting.secret ? secretText(setting) : valueText(setting, setting.value)}
+            {setting.secret ? secretText(setting, t) : valueText(setting, setting.value, t)}
           </span>
         </Fact>
         {!setting.secret && (
           <Fact label={t("settings.defaultValue")}>
             <span className="font-mono [overflow-wrap:anywhere]">
-              {valueText(setting, setting.defaultValue)}
+              {valueText(setting, setting.defaultValue, t)}
             </span>
           </Fact>
         )}
@@ -309,7 +314,7 @@ function SettingRow({
         <p className="text-xs text-ink-faint">
           {setting.secret
             ? t("settings.shadowedSecret")
-            : t("settings.shadowed", { value: valueText(setting, setting.consoleValue) })}
+            : t("settings.shadowed", { value: valueText(setting, setting.consoleValue, t) })}
         </p>
       )}
       <div className="flex flex-wrap gap-2">

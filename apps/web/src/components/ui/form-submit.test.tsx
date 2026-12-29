@@ -5,7 +5,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { showRefusal, useAppForm } from "./form";
 
-vi.mock("#/lib/use-translation", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("#/lib/use-translation", async () => {
+  const { default: i18n } = await import("#/lib/i18n");
+  return { useTranslation: () => ({ t: (key: string) => key, i18n }) };
+});
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 

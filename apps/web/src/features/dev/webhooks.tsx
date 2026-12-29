@@ -114,6 +114,7 @@ const WebhookFields = withForm({
 
 /** The events a webhook can receive, as check boxes of the `eventTypes` field in context. */
 function EventTypeChoices() {
+  const { i18n } = useTranslation();
   const field = useFieldContext<string[]>();
   const chosen = useStore(field.store, (state) => state.value);
   const catalogue = useQuery(eventTypesQuery);
@@ -149,7 +150,7 @@ function EventTypeChoices() {
               <span className="min-w-0">
                 <span className="block font-mono text-sm font-bold">{event.type}</span>
                 <span className="block text-xs leading-relaxed text-ink-soft">
-                  {localized(event.description)}
+                  {localized(event.description, i18n.language)}
                 </span>
               </span>
             </label>

@@ -46,13 +46,13 @@ export function ChannelAbout({ channel }: { channel: video.Channel }) {
       <Block card title={t("channel.about.stats")} className="self-start">
         <Facts>
           <Fact icon={<Users />} label={t("channel.about.subscribers")}>
-            {formatCount(summary?.subscriberCount ?? 0n)}
+            {formatCount(i18n.language, summary?.subscriberCount ?? 0n)}
           </Fact>
           <Fact icon={<Film />} label={t("channel.about.videos")}>
-            {formatCount(channel.videoCount)}
+            {formatCount(i18n.language, channel.videoCount)}
           </Fact>
           <Fact icon={<Eye />} label={t("channel.about.views")}>
-            {formatCount(channel.viewCount)}
+            {formatCount(i18n.language, channel.viewCount)}
           </Fact>
           {created && (
             <Fact icon={<CalendarDays />} label={t("channel.about.joined")}>

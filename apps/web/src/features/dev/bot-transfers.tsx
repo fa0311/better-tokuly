@@ -60,7 +60,7 @@ function useCancel(done: string) {
  */
 export function BotTransferInbox() {
   const nameOf = useNameOf();
-  const { t } = useTranslation("dev");
+  const { t, i18n } = useTranslation("dev");
   const navigate = useNavigate();
   const zone = useAccountTimeZone();
   const refresh = useRefresh();
@@ -89,7 +89,9 @@ export function BotTransferInbox() {
         leading={<Avatar user={transfer.bot} />}
         title={text}
         twoLines
-        note={t("bots.transfer.until", { date: formatDateTime(transfer.expiresAt, zone) })}
+        note={t("bots.transfer.until", {
+          date: formatDateTime(i18n.language, transfer.expiresAt, zone),
+        })}
       >
         {actions}
       </Row>

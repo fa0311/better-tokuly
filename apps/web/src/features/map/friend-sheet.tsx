@@ -184,7 +184,7 @@ export function FriendSheet({ userId }: { userId: string }) {
               )}
               {state === "stale" && (
                 <p className="mt-1 text-xs leading-relaxed font-bold text-ink-soft">
-                  {t("friend.stale", { age: compactAge(toMillis(location.recordedAt), now) })}
+                  {t("friend.stale", { age: compactAge(i18n, toMillis(location.recordedAt), now) })}
                 </p>
               )}
               {state === "paused" && (
@@ -456,7 +456,7 @@ function NudgeTile({
 }
 
 function BumpHistory({ userId }: { userId: string }) {
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const bumps = useQuery(bumpsQuery(interactionClient, userId));
   if (notRead(bumps)) return <NotRead compact query={bumps} namespace="map" loading={<Held />} />;
   const { data } = bumps;
@@ -471,7 +471,7 @@ function BumpHistory({ userId }: { userId: string }) {
               title={bump.placeName || t("bump.somewhere")}
               trailing={
                 <span className="text-sm text-ink-soft">
-                  {compactAge(toMillis(bump.createdAt))}
+                  {compactAge(i18n, toMillis(bump.createdAt))}
                 </span>
               }
             />

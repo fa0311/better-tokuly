@@ -5,7 +5,7 @@ import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import { Notice } from "#/components/ui/notice";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { safetyClient } from "./data";
 import { sosWaits } from "./sos-host";
@@ -16,6 +16,7 @@ export const startSosCountdown = () => sosWaits(SosCountdown);
 /** The seconds in which an SOS can be taken back, then the SOS itself. */
 function SosCountdown() {
   const { t } = useTranslation("map");
+  const errorWords = useErrorWords();
   const queryClient = useQueryClient();
   const [left, setLeft] = useState(SOS_COUNTDOWN_SECONDS);
   const [message, setMessage] = useState("");
@@ -66,7 +67,7 @@ function SosCountdown() {
     >
       {trigger.error ? (
         <Notice role="alert" tone="danger" data-testid="sos-failed" title={t("sos.failedBody")}>
-          {errorMessage(trigger.error, { namespace: "map" })}
+          {errorWords.message(trigger.error, { namespace: "map" })}
         </Notice>
       ) : (
         <p

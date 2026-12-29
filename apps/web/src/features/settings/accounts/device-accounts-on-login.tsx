@@ -5,7 +5,7 @@ import { UserRow } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
 import { FormError } from "#/components/ui/form";
 import { authClient } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { enterAccount } from "./enter-account";
 import { SwitchCodeForm } from "./switch-code-form";
@@ -17,6 +17,7 @@ import { SwitchCodeForm } from "./switch-code-form";
  */
 export function DeviceAccountsOnLogin({ to }: { to?: string }) {
   const { t } = useTranslation("accounts");
+  const errorWords = useErrorWords();
   // Unread is quiet: it is a shortcut under the sign-in form, which works without it.
   const onDevice = useQuery({ ...deviceAccountsQuery(authClient), retry: false });
   const [asking, setAsking] = useState<string | null>(null);
@@ -59,7 +60,7 @@ export function DeviceAccountsOnLogin({ to }: { to?: string }) {
       </ul>
       <div className="mt-2">
         <FormError
-          error={switchTo.error && errorMessage(switchTo.error, { namespace: "accounts" })}
+          error={switchTo.error && errorWords.message(switchTo.error, { namespace: "accounts" })}
         />
       </div>
     </section>

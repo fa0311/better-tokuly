@@ -44,9 +44,9 @@ import { NewChatDialog } from "./new-chat-dialog";
 import { NowRow } from "./now-row";
 import { useOutgoing } from "./outbox";
 import { matchesQuery, useTitleOf, useWho } from "./people";
-import { previewText } from "./preview";
+import { useChatSentences } from "./preview";
 import { useCalled } from "./secret/held";
-import { listTime } from "./text";
+import { useChatTimes } from "./text";
 
 /** Those of the lists nothing is missing from. */
 const EMPTY_EMOJI = { requests: "📮", archived: "🗄️" } as const;
@@ -201,6 +201,8 @@ function ConversationRow({
 }) {
   const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
+  const { listTime } = useChatTimes();
+  const { previewText } = useChatSentences();
   const actions = useConversationActions();
   const menu = useConversationMenu(conversation, onDialog, { inList: true });
   const myId = viewerIdIn(conversation, accountId);

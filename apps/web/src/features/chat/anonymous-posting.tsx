@@ -2,12 +2,13 @@ import type { chat } from "@tokuly/api";
 import { Hourglass } from "lucide-react";
 import { useTranslation } from "#/lib/use-translation";
 import { useCountdown } from "./pov";
-import { slowModeText } from "./preview";
+import { useChatSentences } from "./preview";
 import { playTime } from "./text";
 
 /** Above the text field, for who waits between two messages. */
 export function SlowModeLine({ conversation }: { conversation: chat.Conversation }) {
   const { t } = useTranslation("chat");
+  const { slowModeText } = useChatSentences();
   return (
     <p
       className="flex items-center gap-1 px-4 pt-2 text-xs font-bold text-ink-soft"

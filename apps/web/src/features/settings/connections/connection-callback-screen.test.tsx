@@ -16,11 +16,10 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock("#/lib/api", () => ({ accountClient: () => api, authClient: () => api }));
-vi.mock("#/lib/errors", () => ({ errorMessage: () => "failed" }));
+vi.mock("#/lib/errors", () => ({ useErrorWords: () => ({ message: () => "failed" }) }));
 vi.mock("#/lib/use-translation", () => ({
   useTranslation: () => ({
     t: (key: string, values?: { handle?: string }) => `${key}:${values?.handle ?? ""}`,
-    i18n: { getFixedT: () => (key: string) => key },
   }),
 }));
 vi.mock("#/stores/session", () => ({ useMe: () => ({ user: { id: "other" } }) }));

@@ -1,0 +1,25 @@
+// `errorMessage` and `reasonText` speak with the page's own i18n instance, once (a toast). Drawn by a component,
+// their text would stay as it was first drawn (`no-global-words.grit`). Named where it shows for certain: straight
+// in the markup, or in a component's own body, outside any function in it.
+language js
+
+or {
+  `errorMessage($...)`,
+  `reasonText($...)`
+} as $call where {
+  // The shorts have a `reasonText` of their own (`@tokuly/core/shorts`).
+  $program <: contains `import { $names } from "#/lib/errors"` where {
+    $names <: contains or {
+      `errorMessage`,
+      `reasonText`
+    }
+  },
+  $call <: not within or {
+    JsArrowFunctionExpression(),
+    JsFunctionExpression(),
+    JsMethodObjectMember(),
+    `function $name($...) { $... }` where { $name <: r"[a-z].*" }
+  },
+  $call <: within `function $component($...) { $... }` where { $component <: r"[A-Z].*" },
+  register_diagnostic(span=$call, message="An error a component draws is put into words by `useErrorWords()` (`message`, `reason`): `errorMessage` and `reasonText` speak once, and their text would stay as it was when words arrive or the language changes.", severity="error")
+}

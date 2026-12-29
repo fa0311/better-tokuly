@@ -13,7 +13,7 @@ import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { type BalanceState, useBalance } from "#/features/wallet";
 import { useArmed } from "#/lib/armed";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import type { dev } from "./api";
 import { Asker, type Asking } from "./sheets";
@@ -61,6 +61,7 @@ export function PaymentQuestion({
   frame(parts: PaymentParts & { close(): void }): ReactNode;
 }) {
   const { t } = useTranslation(NS);
+  const errorWords = useErrorWords();
   const balance = useCurrentBalance(shown, error);
   const { coins } = balance;
   const { trial } = payment;
@@ -72,7 +73,7 @@ export function PaymentQuestion({
   const problem = short
     ? t("appPayment.short", { count: Number(missing), coins: formatCoins(missing) })
     : error
-      ? errorMessage(error, { namespace: NS })
+      ? errorWords.message(error, { namespace: NS })
       : undefined;
   return frame({
     close,

@@ -49,12 +49,13 @@ export function useDurationLabel(): (seconds: number) => string {
 
 /** A compact age that keeps itself current ("3分前"). */
 export function Age({ ms }: { ms: number }) {
+  const { i18n } = useTranslation();
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = window.setInterval(() => tick((n) => n + 1), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  return <time dateTime={new Date(ms).toISOString()}>{compactAge(ms)}</time>;
+  return <time dateTime={new Date(ms).toISOString()}>{compactAge(i18n, ms)}</time>;
 }
 
 // ───────────── Communities ─────────────

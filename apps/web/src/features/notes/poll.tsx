@@ -22,7 +22,7 @@ export function NotePoll({
   poll: notes.Poll;
   disabled?: boolean;
 }) {
-  const { t } = useTranslation("polls");
+  const { t, i18n } = useTranslation("polls");
   const queryClient = useQueryClient();
   const me = useMe();
   useClock();
@@ -44,7 +44,9 @@ export function NotePoll({
       }
       terms={note.remote ? t("card.toAuthor") : undefined}
       facts={
-        poll.countedAt ? [t("card.countedAt", { age: compactAge(toMillis(poll.countedAt)) })] : []
+        poll.countedAt
+          ? [t("card.countedAt", { age: compactAge(i18n, toMillis(poll.countedAt)) })]
+          : []
       }
       problem={poll.voteUndelivered ? t("card.undelivered") : undefined}
     />

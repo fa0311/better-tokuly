@@ -4,7 +4,7 @@ import { noteQueries, notesKeys } from "@tokuly/core/notes";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { EmptyState, Skeleton } from "#/components/ui/page";
-import { errorMessage } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { noteClient } from "./api";
 
@@ -33,6 +33,7 @@ export function RulesAgreement({
   onCancel(): void;
 }) {
   const { t } = useTranslation("notes");
+  const errorWords = useErrorWords();
   const queryClient = useQueryClient();
   const agree = useMutation({
     mutationFn: () => noteClient().agreeToNoteRules({ version: rules!.version }),
@@ -59,7 +60,7 @@ export function RulesAgreement({
     return (
       <EmptyState
         emoji="🌧️"
-        title={errorMessage(error, { namespace: "notes" })}
+        title={errorWords.message(error, { namespace: "notes" })}
         action={<Button onClick={onRetry}>{t("timeline.retry")}</Button>}
       />
     );

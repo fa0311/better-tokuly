@@ -4,6 +4,7 @@ import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
 import { footprintMoments, LANDED_GLYPHS } from "@tokuly/core/footprints/live";
 import { footprintsOf } from "@tokuly/core/map";
 import { useEffect } from "react";
+import i18n from "#/lib/i18n";
 import { personBusy } from "#/lib/page-held";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
@@ -19,7 +20,8 @@ import { CelebrationLayer, celebrate } from "./celebrate";
 export default function FootprintsBackground() {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { i18n } = useTranslation("footprints");
+  // Its words, for what the effect says.
+  useTranslation("footprints");
 
   useEffect(() => {
     const moments = footprintMoments({
@@ -42,7 +44,7 @@ export default function FootprintsBackground() {
       off();
       moments.stop();
     };
-  }, [queryClient, router, i18n]);
+  }, [queryClient, router]);
 
   return <CelebrationLayer />;
 }

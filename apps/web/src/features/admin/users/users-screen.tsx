@@ -22,7 +22,7 @@ import type { UsersSearch } from "./users-search";
 
 /** `/admin/users`: find an account by handle, name, email or ID; without a query, the newest accounts. */
 export function UsersScreen({ search }: { search: UsersSearch }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
   // The list follows the typing; the address takes the search over once the typing is done.
   const typed = useSearchText(search.q, (q) =>
@@ -70,7 +70,9 @@ export function UsersScreen({ search }: { search: UsersSearch }) {
       key: "created",
       header: t("users.columns.created"),
       className: "whitespace-nowrap",
-      cell: (row) => <span className="text-ink-soft">{formatDate(row.createdAt)}</span>,
+      cell: (row) => (
+        <span className="text-ink-soft">{formatDate(i18n.language, row.createdAt)}</span>
+      ),
     },
   ];
 

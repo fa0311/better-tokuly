@@ -26,7 +26,7 @@ import { CreateBlockDialog } from "./create-block-dialog";
 
 /** `/admin/blocks`: which addresses and mail domains may not sign up (or in), and what each stopped. */
 export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const ended = search.ended ?? false;
@@ -106,7 +106,7 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
         <span className="flex min-w-0 flex-col items-start gap-1">
           <UserCell user={row.createdBy} fallback={t("common.deletedUser")} />
           <span className="text-xs whitespace-nowrap text-ink-soft">
-            {formatDateTime(row.createdAt)}
+            {formatDateTime(i18n.language, row.createdAt)}
           </span>
         </span>
       ),
@@ -119,12 +119,14 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
           <span className="flex min-w-0 flex-col items-start gap-1">
             <UserCell user={row.liftedBy} fallback={t("accessBlocks.liftedFromServer")} />
             <span className="text-xs whitespace-nowrap text-ink-soft">
-              {t("accessBlocks.liftedAt", { time: formatDateTime(row.liftedAt) })}
+              {t("accessBlocks.liftedAt", { time: formatDateTime(i18n.language, row.liftedAt) })}
             </span>
           </span>
         ) : (
           <span>
-            {row.expiresAt ? formatDateTime(row.expiresAt) : t("accessBlocks.untilLifted")}
+            {row.expiresAt
+              ? formatDateTime(i18n.language, row.expiresAt)
+              : t("accessBlocks.untilLifted")}
           </span>
         ),
     },
@@ -211,7 +213,7 @@ export function AccessBlocksScreen({ search }: { search: AccessBlocksSearch }) {
 
 /** How many attempts a block met, by what was tried; what was typed is not kept. */
 function Stopped({ block }: { block: admin.AccessBlock }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const counts = [
     ["accessBlocks.stopped.signUps", block.signUpsStopped],
     ["accessBlocks.stopped.signIns", block.signInsStopped],
@@ -224,12 +226,12 @@ function Stopped({ block }: { block: admin.AccessBlock }) {
     <span className="flex flex-col text-xs">
       {some.map(([key, count]) => (
         <span key={key} className="font-bold tabular-nums">
-          {t(key, { count: Number(count), shown: formatCount(count) })}
+          {t(key, { count: Number(count), shown: formatCount(i18n.language, count) })}
         </span>
       ))}
       {block.lastStoppedAt && (
-        <span title={formatDateTime(block.lastStoppedAt)} className="text-ink-soft">
-          {t("accessBlocks.stopped.last", { age: compactAge(toMillis(block.lastStoppedAt)) })}
+        <span title={formatDateTime(i18n.language, block.lastStoppedAt)} className="text-ink-soft">
+          {t("accessBlocks.stopped.last", { age: compactAge(i18n, toMillis(block.lastStoppedAt)) })}
         </span>
       )}
     </span>

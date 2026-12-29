@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { admin, toDate } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
+import type { i18n as I18n } from "i18next";
 import { CircleAlert, CircleArrowUp, CircleCheck, RefreshCw } from "lucide-react";
 import { Fragment } from "react";
 import { Heading } from "#/components/ui/block";
@@ -27,7 +28,7 @@ export function DashboardScreen() {
 }
 
 function Dashboard() {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const stats = useQuery({
     queryKey: ["admin", "stats"],
     queryFn: () => systemClient().getServerStats({}),
@@ -42,7 +43,9 @@ function Dashboard() {
         <>
           {data?.generatedAt && (
             <span className="hidden text-xs text-ink-faint sm:inline">
-              {t("dashboard.generatedAt", { time: formatDateTime(data.generatedAt) })}
+              {t("dashboard.generatedAt", {
+                time: formatDateTime(i18n.language, data.generatedAt),
+              })}
             </span>
           )}
           <Button
@@ -108,7 +111,7 @@ function DashboardSkeleton() {
 }
 
 function UsersBlock({ users }: { users?: admin.UserStats }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   if (!users) return null;
   const total = Number(users.total);
   const activity: BarDatum[] = [
@@ -117,7 +120,7 @@ function UsersBlock({ users }: { users?: admin.UserStats }) {
     { key: "30d", label: t("dashboard.users.active30d"), value: Number(users.active30d) },
   ].map((row) => ({
     ...row,
-    display: formatCount(row.value),
+    display: formatCount(i18n.language, row.value),
     detail: t("dashboard.users.shareOfAccounts", {
       share: total > 0 ? Math.round((row.value / total) * 100) : 0,
     }),
@@ -128,17 +131,34 @@ function UsersBlock({ users }: { users?: admin.UserStats }) {
       <StatTiles>
         <StatTile
           label={t("dashboard.users.total")}
-          value={formatCompact(users.total)}
-          detail={t("dashboard.users.totalDetail", { total: formatCount(users.total) })}
+          value={formatCompact(i18n.language, users.total)}
+          detail={t("dashboard.users.totalDetail", {
+            total: formatCount(i18n.language, users.total),
+          })}
         />
-        <StatTile label={t("dashboard.users.newToday")} value={formatCount(users.newToday)} />
-        <StatTile label={t("dashboard.users.new7d")} value={formatCount(users.new7d)} />
-        <StatTile label={t("dashboard.users.sessions")} value={formatCount(users.activeSessions)} />
-        <StatTile label={t("dashboard.users.verified")} value={formatCount(users.verified)} />
-        <StatTile label={t("dashboard.users.suspended")} value={formatCount(users.suspended)} />
+        <StatTile
+          label={t("dashboard.users.newToday")}
+          value={formatCount(i18n.language, users.newToday)}
+        />
+        <StatTile
+          label={t("dashboard.users.new7d")}
+          value={formatCount(i18n.language, users.new7d)}
+        />
+        <StatTile
+          label={t("dashboard.users.sessions")}
+          value={formatCount(i18n.language, users.activeSessions)}
+        />
+        <StatTile
+          label={t("dashboard.users.verified")}
+          value={formatCount(i18n.language, users.verified)}
+        />
+        <StatTile
+          label={t("dashboard.users.suspended")}
+          value={formatCount(i18n.language, users.suspended)}
+        />
         <StatTile
           label={t("dashboard.users.deletionScheduled")}
-          value={formatCount(users.deletionScheduled)}
+          value={formatCount(i18n.language, users.deletionScheduled)}
         />
       </StatTiles>
       <Section
@@ -218,12 +238,12 @@ function NewerReleaseBlock({
 
 /** Sign-ups of the last fourteen days with how many confirmed their address, newest first. */
 function SignupsBlock({ days }: { days: admin.SignupDay[] }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   if (days.length === 0) return null;
   const data: BarDatum[] = days
     .map((day) => {
-      const signedUp = formatCount(day.signedUp);
-      const confirmed = formatCount(day.confirmed);
+      const signedUp = formatCount(i18n.language, day.signedUp);
+      const confirmed = formatCount(i18n.language, day.confirmed);
       const [, month, date] = day.day.split("-");
       return {
         key: day.day,
@@ -247,7 +267,7 @@ function SignupsBlock({ days }: { days: admin.SignupDay[] }) {
 }
 
 function ModerationBlock({ moderation }: { moderation?: admin.ModerationStats }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const open = moderation?.openCases ?? 0n;
   const appeals = Number(moderation?.openAppeals ?? 0n);
   const oldest = toDate(moderation?.oldestOpenCaseAt);
@@ -263,26 +283,26 @@ function ModerationBlock({ moderation }: { moderation?: admin.ModerationStats })
       <StatTiles className="p-3">
         <StatTile
           label={t("dashboard.moderation.openCases")}
-          value={formatCount(open)}
+          value={formatCount(i18n.language, open)}
           alert={open > 0n}
         />
         <StatTile
           label={t("dashboard.moderation.unassigned")}
-          value={formatCount(moderation?.unassignedCases ?? 0n)}
+          value={formatCount(i18n.language, moderation?.unassignedCases ?? 0n)}
         />
         <StatTile
           label={t("dashboard.moderation.reports24h")}
-          value={formatCount(moderation?.reports24h ?? 0n)}
+          value={formatCount(i18n.language, moderation?.reports24h ?? 0n)}
         />
         <StatTile
           label={t("dashboard.moderation.resolved7d")}
-          value={formatCount(moderation?.resolved7d ?? 0n)}
+          value={formatCount(i18n.language, moderation?.resolved7d ?? 0n)}
         />
       </StatTiles>
       <p className="border-t-2 border-line px-4 py-2.5 text-sm text-ink-soft">
         {oldest
           ? t("dashboard.moderation.oldest", {
-              age: compactDuration(Date.now() - oldest.getTime()),
+              age: compactDuration(i18n.language, Date.now() - oldest.getTime()),
             })
           : t("dashboard.moderation.queueEmpty")}
         {appeals > 0 && (
@@ -306,7 +326,7 @@ function AlertsBlock({
   source: admin.AlertSource;
   alerts: admin.ServerAlert[];
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   if (source !== admin.AlertSource.REACHABLE && source !== admin.AlertSource.UNREACHABLE) {
     return null;
   }
@@ -355,7 +375,7 @@ function AlertsBlock({
                   {started && (
                     <span className="block tabular-nums">
                       {t("dashboard.alerts.since", {
-                        age: compactDuration(Date.now() - started.getTime()),
+                        age: compactDuration(i18n.language, Date.now() - started.getTime()),
                       })}
                     </span>
                   )}
@@ -370,7 +390,7 @@ function AlertsBlock({
 }
 
 function DependenciesBlock({ dependencies }: { dependencies: admin.DependencyStatus[] }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const down = dependencies.filter((dependency) => !dependency.reachable).length;
   return (
     <Section
@@ -407,7 +427,9 @@ function DependenciesBlock({ dependencies }: { dependencies: admin.DependencySta
                       : t("dashboard.dependencies.down")}
                   </span>
                   <span className="w-16 text-right text-sm tabular-nums text-ink-soft">
-                    {t("dashboard.dependencies.latency", { ms: formatCount(dependency.latencyMs) })}
+                    {t("dashboard.dependencies.latency", {
+                      ms: formatCount(i18n.language, dependency.latencyMs),
+                    })}
                   </span>
                 </>
               }
@@ -450,7 +472,7 @@ function StorageBlock({ storage }: { storage: admin.StorageUsage[] }) {
       detail: t("dashboard.storage.detail", {
         name,
         count: Number(row.objects),
-        formatted: formatCount(row.objects),
+        formatted: formatCount(i18n.language, row.objects),
       }),
     };
   });
@@ -466,7 +488,7 @@ function StorageBlock({ storage }: { storage: admin.StorageUsage[] }) {
                 growth: perDay(growth),
               })}
           {storage[0]?.measuredAt &&
-            ` · ${t("dashboard.storage.measuredAt", { time: formatDateTime(storage[0].measuredAt) })}`}
+            ` · ${t("dashboard.storage.measuredAt", { time: formatDateTime(i18n.language, storage[0].measuredAt) })}`}
         </span>
       }
     >
@@ -487,7 +509,7 @@ function ContentBlock({ content }: { content: admin.ContentCount[] }) {
         ? t(`dashboard.content.names.${entry.name}`)
         : entry.name,
       value: Number(entry.count),
-      display: `${entry.approximate ? "≈" : ""}${formatCount(entry.count)}`,
+      display: `${entry.approximate ? "≈" : ""}${formatCount(i18n.language, entry.count)}`,
       detail: entry.approximate ? t("dashboard.content.approximate") : entry.name,
     }));
   return (
@@ -503,7 +525,7 @@ function ContentBlock({ content }: { content: admin.ContentCount[] }) {
 }
 
 function QueuesBlock({ queues }: { queues?: admin.QueueStats }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   if (!queues) return null;
   const outboxAge = Number(queues.outboxOldestAgeSeconds);
   return (
@@ -511,12 +533,12 @@ function QueuesBlock({ queues }: { queues?: admin.QueueStats }) {
       <StatTiles className="p-3">
         <StatTile
           label={t("dashboard.queues.outboxPending")}
-          value={formatCount(queues.outboxPending)}
+          value={formatCount(i18n.language, queues.outboxPending)}
           alert={queues.outboxPending > 100n}
         />
         <StatTile
           label={t("dashboard.queues.outboxOldest")}
-          value={queues.outboxPending > 0n ? compactDuration(outboxAge * 1000) : "—"}
+          value={queues.outboxPending > 0n ? compactDuration(i18n.language, outboxAge * 1000) : "—"}
         />
       </StatTiles>
       <div className="flex flex-col">
@@ -529,14 +551,14 @@ function QueuesBlock({ queues }: { queues?: admin.QueueStats }) {
 }
 
 /** How long ago an event was published, or a dash when there is none. */
-function waited(since: Parameters<typeof toDate>[0]): string {
+function waited(since: Parameters<typeof toDate>[0], i18n: I18n): string {
   const at = toDate(since);
-  return at ? compactDuration(Date.now() - at.getTime()) : "—";
+  return at ? compactDuration(i18n.language, Date.now() - at.getTime()) : "—";
 }
 
 /** One event stream and how far each of its consumers is behind. */
 function StreamTable({ stream }: { stream: admin.StreamStats }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const lag = stream.consumers.reduce((sum, consumer) => sum + consumer.pending, 0n);
   return (
     <div className="border-t-2 border-line">
@@ -545,14 +567,14 @@ function StreamTable({ stream }: { stream: admin.StreamStats }) {
         <span className="text-xs text-ink-soft">
           {t("dashboard.queues.streamSize", {
             count: Number(stream.messages),
-            messages: formatCount(stream.messages),
+            messages: formatCount(i18n.language, stream.messages),
             bytes: byteSize(stream.bytes),
           })}
         </span>
         <span className="flex-1" />
         <ToneChip tone={lag > 0n ? "warn" : "neutral"}>
           {lag > 0n
-            ? t("dashboard.queues.lagging", { lag: formatCount(lag) })
+            ? t("dashboard.queues.lagging", { lag: formatCount(i18n.language, lag) })
             : t("dashboard.queues.caughtUp")}
         </ToneChip>
       </div>
@@ -599,10 +621,10 @@ function StreamTable({ stream }: { stream: admin.StreamStats }) {
                         consumer.pending > 0n && "font-black",
                       )}
                     >
-                      {formatCount(consumer.pending)}
+                      {formatCount(i18n.language, consumer.pending)}
                     </td>
                     <td className="px-2 py-1 text-right tabular-nums">
-                      {formatCount(consumer.ackPending)}
+                      {formatCount(i18n.language, consumer.ackPending)}
                     </td>
                     <td
                       className={cn(
@@ -610,10 +632,10 @@ function StreamTable({ stream }: { stream: admin.StreamStats }) {
                         consumer.redelivered > 0n && "font-black text-danger",
                       )}
                     >
-                      {formatCount(consumer.redelivered)}
+                      {formatCount(i18n.language, consumer.redelivered)}
                     </td>
                     <td className="py-1 pr-4 pl-2 text-right tabular-nums">
-                      {waited(consumer.oldestAt)}
+                      {waited(consumer.oldestAt, i18n)}
                     </td>
                   </tr>
                   {consumer.blocked.map((blocked) => (
@@ -623,7 +645,7 @@ function StreamTable({ stream }: { stream: admin.StreamStats }) {
                           partition: blocked.partition,
                           event: blocked.eventId,
                           topic: blocked.topic,
-                          age: waited(blocked.since),
+                          age: waited(blocked.since, i18n),
                         })}
                       </td>
                     </tr>

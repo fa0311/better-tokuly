@@ -12,7 +12,10 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useNavigate: () => () => {},
 }));
 vi.mock("sonner", () => ({ toast: { success: () => {}, error: () => {} } }));
-vi.mock("#/lib/use-translation", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock("#/lib/use-translation", async () => {
+  const { default: i18n } = await import("#/lib/i18n");
+  return { useTranslation: () => ({ t: (key: string) => key, i18n }) };
+});
 vi.mock("./lists-api", () => ({
   antennaClient: () => ({ createAntenna }),
   useLists: () => ({ data: [] }),

@@ -26,7 +26,7 @@ import { TakedownDialog } from "./takedown-dialog";
 
 /** `/admin/moderation/log`: every action staff (or the system) took, newest first. */
 export function ModerationLogScreen({ search }: { search: LogSearch }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
   const [takedownOpen, setTakedownOpen] = useState(false);
   const log = useInfiniteQuery({
@@ -53,7 +53,7 @@ export function ModerationLogScreen({ search }: { search: LogSearch }) {
       className: "whitespace-nowrap",
       cell: (row) => {
         const format = row.dayOnly ? formatDate : formatDateTime;
-        return <span className="text-ink-soft">{format(row.createdAt)}</span>;
+        return <span className="text-ink-soft">{format(i18n.language, row.createdAt)}</span>;
       },
     },
     {
@@ -118,7 +118,7 @@ export function ModerationLogScreen({ search }: { search: LogSearch }) {
           )}
           {row.expiresAt && (
             <span className="text-xs text-ink-soft">
-              {t("moderation.log.until", { time: formatDateTime(row.expiresAt) })}
+              {t("moderation.log.until", { time: formatDateTime(i18n.language, row.expiresAt) })}
             </span>
           )}
           {!row.reason && !row.note && !row.expiresAt && <span className="text-ink-faint">—</span>}

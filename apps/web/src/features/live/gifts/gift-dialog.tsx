@@ -29,7 +29,7 @@ import { FormError, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { useBalance } from "#/features/wallet";
 import { cn } from "#/lib/cn";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -58,6 +58,7 @@ export function GiftDialog({
 }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("live");
+  const errorWords = useErrorWords();
   const queryClient = useQueryClient();
   const me = useMe();
   // Unread is quiet: the dialog sends a gift without the shades of its amounts.
@@ -295,7 +296,7 @@ export function GiftDialog({
                       onChange={(event) => field.handleChange(event.target.value)}
                       onBlur={field.handleBlur}
                       label={t("gift.message")}
-                      error={tooLong ? reasonText("GIFT_MESSAGE_TOO_LONG") : undefined}
+                      error={tooLong ? errorWords.reason("GIFT_MESSAGE_TOO_LONG") : undefined}
                       hint={t("gift.messageHint", { count: length, max: maxLength })}
                     />
                   )}

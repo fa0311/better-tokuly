@@ -71,7 +71,7 @@ import { RulesAgreement, useNoteRules } from "#/features/notes/rules";
 import { UploadTile, useUploads } from "#/features/notes/uploads";
 import { placeClient } from "#/features/places/api";
 import { StampImage, StampPicker } from "#/features/stamps";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { HerePlaceField, useHerePlace } from "./place";
@@ -103,6 +103,7 @@ const ADD =
  */
 export function HereForm({ context, user }: { context: HereContext; user: common.UserSummary }) {
   const { t } = useTranslation(["places", "map", "notes"]);
+  const errorWords = useErrorWords();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
@@ -356,7 +357,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
       return {
         failed: true,
         first: again === kind,
-        words: errorMessage(result.why, {
+        words: errorWords.message(result.why, {
           namespace: kind === "note" ? "notes" : kind === "drop" ? "map" : "places",
         }),
       };

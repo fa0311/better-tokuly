@@ -11,7 +11,6 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
-import i18n from "#/lib/i18n";
 import { browserFamily } from "#/lib/permissions";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
@@ -26,7 +25,7 @@ const CHANNEL_NAMES: Record<number, string> = {
 
 /** Push on this browser (on / off / why not), and every device of the account that receives pushes. */
 export function PushCard() {
-  const { t } = useTranslation(["notifications", "permissions"]);
+  const { t, i18n } = useTranslation(["notifications", "permissions"]);
   const push = usePush();
   const now = useNow();
   const [removing, setRemoving] = useState<notify.PushDevice | null>(null);

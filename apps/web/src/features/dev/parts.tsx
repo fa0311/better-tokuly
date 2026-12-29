@@ -13,7 +13,6 @@ import { copyText } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
-import i18n from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
 import { dev } from "./api";
 
@@ -173,21 +172,27 @@ export function Section({
 }
 
 /** A date and time in the account's time zone. */
-export function formatDateTime(at: Timestamp | undefined, zone: string): string {
+export function formatDateTime(language: string, at: Timestamp | undefined, zone: string): string {
   if (!at) return "";
-  return formatDate(i18n.language, toMillis(at), "dateTime", zone);
+  return formatDate(language, toMillis(at), "dateTime", zone);
 }
 
 /** A moment as the account's clock shows it, with how long ago it was as the tooltip. */
 export function When({ at }: { at: Timestamp | undefined }) {
+  const { i18n } = useTranslation();
   const zone = useAccountTimeZone();
   if (!at) return null;
-  return <time title={compactAge(toMillis(at))}>{formatDateTime(at, zone)}</time>;
+  return (
+    <time title={compactAge(i18n, toMillis(at))}>{formatDateTime(i18n.language, at, zone)}</time>
+  );
 }
 
 /** How long ago something happened ("3時間前"), with the exact time as the tooltip. */
 export function Ago({ at }: { at: Timestamp | undefined }) {
+  const { i18n } = useTranslation();
   const zone = useAccountTimeZone();
   if (!at) return null;
-  return <time title={formatDateTime(at, zone)}>{compactAge(toMillis(at))}</time>;
+  return (
+    <time title={formatDateTime(i18n.language, at, zone)}>{compactAge(i18n, toMillis(at))}</time>
+  );
 }

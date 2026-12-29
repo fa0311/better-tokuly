@@ -35,11 +35,12 @@ import { useConversationActions } from "./actions";
 import { conversationClient } from "./api";
 import { putAnswer } from "./conversations";
 import { EmojiDialog } from "./emoji-picker";
-import { slowModeText } from "./preview";
+import { useChatSentences } from "./preview";
 
 /** How an anonymous group is run: who posts, how often, and whether its members see who is in it. */
 export function AnonymousGroupSettings({ conversation }: { conversation: chat.Conversation }) {
   const { t } = useTranslation("chat");
+  const { slowModeText } = useChatSentences();
   const actions = useConversationActions();
   if (!isAnonymous(conversation) || !manages(conversation.viewer?.role)) return null;
   const seconds = conversation.slowModeSeconds;

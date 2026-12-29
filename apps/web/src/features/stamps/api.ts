@@ -13,7 +13,6 @@ import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
-import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 
 export const storeClient = () => api().service(stamp.StampStoreService);
@@ -89,6 +88,6 @@ export function useToggleFavorite() {
 // ───────────────────────────── Formatting ─────────────────────────────
 
 /** A count for humans: "1.2万" / "12K". */
-export function formatCount(value: bigint | number): string {
-  return compactNumber(i18n.language, value);
+export function formatCount(language: string, value: bigint | number): string {
+  return compactNumber(language, value);
 }

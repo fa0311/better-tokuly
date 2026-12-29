@@ -37,7 +37,7 @@ import { StudioPage } from "#/features/creator-studio/studio-page";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
 import { cn } from "#/lib/cn";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { waitForAsset } from "#/lib/upload";
 import { useTranslation } from "#/lib/use-translation";
@@ -214,6 +214,7 @@ export function MyShortsScreen() {
 
 function MyShortRow({ short }: { short: shorts.Short }) {
   const { t, i18n } = useTranslation(["shorts", "media"]);
+  const errorWords = useErrorWords();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [deleting, setDeleting] = useState(false);
@@ -307,7 +308,7 @@ function MyShortRow({ short }: { short: shorts.Short }) {
         </div>
         {short.status === ShortStatus.FAILED && (
           <p className="text-sm text-danger">
-            {reasonText(short.studio?.processingError ?? "", { namespace: "shorts" }) ??
+            {errorWords.reason(short.studio?.processingError ?? "", { namespace: "shorts" }) ??
               t("errors:PROCESSING_FAILED")}
           </p>
         )}

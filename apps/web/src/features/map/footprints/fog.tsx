@@ -15,7 +15,7 @@ import { footprintClient } from "#/features/footprints/api";
 import { useNewLevels } from "#/features/footprints/level-ups";
 import { useRecap } from "#/features/footprints/recap";
 import { profileClient } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useOnline } from "#/lib/online";
 import { useTranslation } from "#/lib/use-translation";
 import { useFlyTo } from "../camera";
@@ -31,6 +31,7 @@ import { useViewAtRest } from "./view";
  */
 export function FogLayer({ userId }: { userId: string }) {
   const { i18n } = useTranslation("footprints");
+  const errorWords = useErrorWords();
   const nameOf = useNameOf();
   const dark = useIsDark();
   const online = useOnline();
@@ -113,7 +114,9 @@ export function FogLayer({ userId }: { userId: string }) {
           count,
           name: nameOf({ user: person.data?.profile?.user }),
           here,
-          failed: cells.error ? errorMessage(cells.error, { namespace: "footprints" }) : undefined,
+          failed: cells.error
+            ? errorWords.message(cells.error, { namespace: "footprints" })
+            : undefined,
         })}
         cells={count}
         retry={() => void cells.refetch()}

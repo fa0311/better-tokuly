@@ -46,7 +46,7 @@ function named(who: Parameters<NameOf>[0]) {
     const handleOf = useHandleOf();
     return `${nameOf(who)}|${handleOf(who)}`;
   }
-  [said.name = "", said.handle = ""] = renderToStaticMarkup(<Reads />).split("|");
+  [said.name = "", said.handle = ""] = html(<Reads />).split("|");
   return said;
 }
 

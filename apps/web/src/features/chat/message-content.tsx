@@ -17,7 +17,7 @@ import { useConversationContext } from "./conversation-context";
 import { FileRow, isVisual, VisualTile, VoicePlayer } from "./media-parts";
 
 import { useNamedLink } from "./named-link";
-import { replyText } from "./preview";
+import { useChatSentences } from "./preview";
 import { SecretFile, SecretTile, SecretVoice } from "./secret/files";
 import { tokenize, tokenizeMessage } from "./text";
 
@@ -98,6 +98,7 @@ export function ReplyQuote({ reply, tone }: { reply: chat.ReplyReference; tone: 
   const nameOf = useNameOf();
   const { who, reader, conversation, jumpTo } = useConversationContext();
   const { t } = useTranslation("chat");
+  const { replyText } = useChatSentences();
   const link = useNamedLink(reply.text, conversation);
   return (
     // Drawn by hand: the message that is answered, quoted in the bubble.

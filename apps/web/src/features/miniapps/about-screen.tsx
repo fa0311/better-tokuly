@@ -89,7 +89,7 @@ function About({
   granted: string[];
   mine: boolean;
 }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   const queryClient = useQueryClient();
   const [sharing, setSharing] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -151,7 +151,7 @@ function About({
                   key={scope}
                   className="flex items-start justify-between gap-3 rounded-2xl bg-surface-2 px-3.5 py-3 text-sm font-bold"
                 >
-                  {localized(description)}
+                  {localized(description, i18n.language)}
                   <span className="flex shrink-0 flex-col items-end gap-1">
                     {sensitive && <Sensitive />}
                     {grantOf(scope, granted) && (

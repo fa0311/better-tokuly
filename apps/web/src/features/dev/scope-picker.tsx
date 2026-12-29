@@ -97,7 +97,7 @@ function ScopeRow({
   /** Inside a box of its own: no "sensitive" label (the box says why). */
   bare?: boolean;
 }) {
-  const { t } = useTranslation("dev");
+  const { t, i18n } = useTranslation("dev");
   const levels: ScopeLevel[] = [
     "none",
     ...(group.read ? (["read"] as const) : []),
@@ -142,7 +142,7 @@ function ScopeRow({
           level === "none" ? "text-ink-faint" : "font-bold text-ink-soft",
         )}
       >
-        {localized(described?.description)}
+        {localized(described?.description, i18n.language)}
       </p>
     </div>
   );
@@ -158,7 +158,7 @@ function PowerRow({
   chosen: boolean;
   onChange(chosen: boolean): void;
 }) {
-  const { t } = useTranslation("dev");
+  const { t, i18n } = useTranslation("dev");
   return (
     <div className="-mx-3 pb-1">
       <SwitchRow
@@ -171,7 +171,9 @@ function PowerRow({
           </span>
         }
         hint={
-          <span className="mt-1 block text-xs leading-relaxed">{localized(power.description)}</span>
+          <span className="mt-1 block text-xs leading-relaxed">
+            {localized(power.description, i18n.language)}
+          </span>
         }
         checked={chosen}
         onChange={onChange}
@@ -182,7 +184,7 @@ function PowerRow({
 
 /** What granted scopes mean, in the catalogue's words: sensitive ones set apart. */
 export function ScopeMeanings({ scopes }: { scopes: dev.ScopeInfo[] }) {
-  const { t } = useTranslation("connectedApps");
+  const { t, i18n } = useTranslation("connectedApps");
   return (
     <ul className="flex flex-col gap-2">
       {scopes.map((scope) => (
@@ -194,7 +196,9 @@ export function ScopeMeanings({ scopes }: { scopes: dev.ScopeInfo[] }) {
             scope.sensitive ? "border-2 border-ink bg-sun/25" : "bg-surface-2",
           )}
         >
-          <p className="text-[15px] font-bold leading-relaxed">{localized(scope.description)}</p>
+          <p className="text-[15px] font-bold leading-relaxed">
+            {localized(scope.description, i18n.language)}
+          </p>
           <p className="mt-1 flex flex-wrap items-center gap-1.5">
             <Chip className="bg-surface font-mono">{scope.scope}</Chip>
             {scope.includes.length > 0 && <Chip className="bg-surface">{t("includesRead")}</Chip>}

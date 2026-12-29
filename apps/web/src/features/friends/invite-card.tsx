@@ -11,7 +11,7 @@ import { Card } from "#/components/ui/card";
 import { Skeleton } from "#/components/ui/page";
 import { api } from "#/lib/api";
 import { copyAndSay } from "#/lib/clipboard";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 
 const friendClient = () => api().service(social.FriendService);
@@ -19,6 +19,7 @@ const friendClient = () => api().service(social.FriendService);
 /** My invite: its link as a QR code, to copy or share. The friends page and the first run. */
 export function InviteCard() {
   const { t } = useTranslation(["friends", "common"]);
+  const errorWords = useErrorWords();
   const { data, error, refetch, isRefetching } = useQuery(friendQueries.invite(friendClient));
   const [qr, setQr] = useState<string | null>(null);
   const url = data?.invite?.url;
@@ -55,7 +56,7 @@ export function InviteCard() {
     return (
       <Card className="flex flex-col items-center gap-3 text-center">
         <Heading>{t("friends:invite.title")}</Heading>
-        <p className="text-sm text-ink-soft">{errorMessage(error)}</p>
+        <p className="text-sm text-ink-soft">{errorWords.message(error)}</p>
         <Button variant="secondary" loading={isRefetching} onClick={() => void refetch()}>
           {t("common:actions.retry")}
         </Button>

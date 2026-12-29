@@ -8,7 +8,7 @@ import { useTranslation } from "#/lib/use-translation";
 
 /** "あと3時間" while a prompt takes responses, "しめきり" afterwards. */
 export function PromptState({ prompt, className }: { prompt: ask.Prompt; className?: string }) {
-  const { t } = useTranslation("ask");
+  const { t, i18n } = useTranslation("ask");
   const left = toMillis(prompt.closesAt) - Date.now();
   return prompt.open && left > 0 ? (
     <span
@@ -17,7 +17,7 @@ export function PromptState({ prompt, className }: { prompt: ask.Prompt; classNa
         className,
       )}
     >
-      {t("prompts.closesIn", { time: compactDuration(left) })}
+      {t("prompts.closesIn", { time: compactDuration(i18n.language, left) })}
     </span>
   ) : (
     <span

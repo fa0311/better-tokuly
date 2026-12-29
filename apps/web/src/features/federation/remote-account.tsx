@@ -4,7 +4,6 @@ import { common, create, errorReason, federation } from "@tokuly/api";
 import { hostOfAddress } from "@tokuly/core/federation";
 import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
-import type { TFunction } from "i18next";
 import { ArrowRight, Bot, ExternalLink, EyeOff, Globe, UserMinus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -14,7 +13,7 @@ import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Fact, Facts } from "#/components/ui/facts";
 import { ReportDialog } from "#/features/engagement";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { federationClient, federationKeys } from "./data";
@@ -259,8 +258,6 @@ export function RemoteRow({
   );
 }
 
-type Translate = TFunction<"federation">;
-
 type AccountActions = ReturnType<typeof useAccountActions>;
 
 const isBusy = (actions: AccountActions) =>
@@ -270,12 +267,14 @@ const isFollowing = (account: federation.RemoteAccount) =>
   account.followState !== federation.RemoteFollowState.UNSPECIFIED;
 
 /** What keeps an account elsewhere from being shown or followed. */
-function standing(account: federation.RemoteAccount, t: Translate) {
+function useStanding(account: federation.RemoteAccount) {
+  const { t } = useTranslation("federation");
+  const errorWords = useErrorWords();
   const refusal = account.followRefusal;
   const suspended = refusal === RemoteFollowRefusal.ACCOUNT_SUSPENDED;
   /** That its own server hides it or no longer has it: said on its profile, followed or not. */
   const closedThere = suspended
-    ? reasonText("REMOTE_ACCOUNT_SUSPENDED")
+    ? errorWords.reason("REMOTE_ACCOUNT_SUSPENDED")
     : refusal === RemoteFollowRefusal.ACCOUNT_GONE
       ? t("account.gone")
       : undefined;
@@ -283,7 +282,7 @@ function standing(account: federation.RemoteAccount, t: Translate) {
   const refused = isFollowing(account)
     ? undefined
     : refusal === RemoteFollowRefusal.SERVER_LIMITED
-      ? reasonText("REMOTE_SERVER_LIMITED")
+      ? errorWords.reason("REMOTE_SERVER_LIMITED")
       : closedThere;
   return { suspended, closedThere, refused };
 }
@@ -297,7 +296,7 @@ function FollowOrWhy({
   actions: AccountActions;
 }) {
   const { t } = useTranslation("federation");
-  const { refused } = standing(account, t);
+  const { refused } = useStanding(account);
   const state = account.followState;
   const following = isFollowing(account);
   const busy = isBusy(actions);
@@ -368,7 +367,7 @@ export function RemoteAccountCard({
   const [reporting, setReporting] = useState(false);
   const busy = isBusy(actions);
 
-  const { suspended, closedThere, refused } = standing(account, t);
+  const { suspended, closedThere, refused } = useStanding(account);
   const followButton = <FollowOrWhy account={account} actions={actions} />;
 
   if (compact) {

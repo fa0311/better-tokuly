@@ -12,7 +12,7 @@ const STATE_TONES: Partial<Record<admin.AccountState, Tone>> = {
 
 /** Whether the account is usable, with the end of a timed suspension when there is one. */
 export function AccountStateChip({ account }: { account: admin.AdminUser }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const suspension =
     account.state === admin.AccountState.SUSPENDED ? account.suspension : undefined;
   return (
@@ -23,7 +23,10 @@ export function AccountStateChip({ account }: { account: admin.AdminUser }) {
       {suspension && !suspension.permanent && suspension.expiresAt && (
         <span className="text-xs whitespace-nowrap text-ink-soft">
           {t("users.until", {
-            time: (suspension.dayWithheld ? formatDate : formatDateTime)(suspension.expiresAt),
+            time: (suspension.dayWithheld ? formatDate : formatDateTime)(
+              i18n.language,
+              suspension.expiresAt,
+            ),
           })}
         </span>
       )}

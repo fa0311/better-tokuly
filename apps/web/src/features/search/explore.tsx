@@ -46,7 +46,7 @@ export function Explore() {
 
 /** Hashtags many people are using in notes right now. */
 function TrendingHashtags() {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   // Unread is quiet: an extra beside the search, which is whole without it.
   const trending = useQuery({
     queryKey: ["notes", "hashtags", "trending", 12],
@@ -73,7 +73,7 @@ function TrendingHashtags() {
               </span>
               <span className="truncate">{hashtag.tag}</span>
               <span className="shrink-0 text-xs text-ink-faint tabular-nums">
-                {formatCount(hashtag.noteCount)}
+                {formatCount(i18n.language, hashtag.noteCount)}
               </span>
             </AppLink>
           </li>

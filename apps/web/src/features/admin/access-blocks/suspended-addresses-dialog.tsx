@@ -80,7 +80,7 @@ function ChooseAddresses({
   open: boolean;
   onOpenChange(open: boolean): void;
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const queryClient = useQueryClient();
   const form = useAppForm({
     defaultValues: {
@@ -162,7 +162,7 @@ function ChooseAddresses({
                       </code>
                       <span className="text-xs text-ink-soft">
                         {t("accessBlocks.offer.last", {
-                          time: formatDateTime(entry.lastSignedInAt),
+                          time: formatDateTime(i18n.language, entry.lastSignedInAt),
                         })}
                       </span>
                       <span className="flex flex-wrap gap-1.5">

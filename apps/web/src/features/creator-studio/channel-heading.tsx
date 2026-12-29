@@ -43,7 +43,7 @@ export function ChannelHeading({
           <span>
             {t("channel.subscribers", {
               count: Number(summary.subscriberCount),
-              formatted: formatCount(summary.subscriberCount),
+              formatted: formatCount(i18n.language, summary.subscriberCount),
             })}
           </span>
           <span>

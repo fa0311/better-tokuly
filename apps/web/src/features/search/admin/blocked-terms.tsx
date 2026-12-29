@@ -26,7 +26,7 @@ import { formatDateTime, Pane, staffErrorMessage } from "./parts";
  * domain (or, for the moment, under "documents").
  */
 export function BlockedTerms() {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   const queryClient = useQueryClient();
   const list = useInfiniteQuery({
     queryKey: searchKeys.admin.blockedTerms,
@@ -153,7 +153,9 @@ export function BlockedTerms() {
                             <span aria-hidden>·</span>
                           </>
                         )}
-                        <span className="shrink-0">{formatDateTime(entry.createdAt)}</span>
+                        <span className="shrink-0">
+                          {formatDateTime(i18n.language, entry.createdAt)}
+                        </span>
                       </span>
                     }
                   >

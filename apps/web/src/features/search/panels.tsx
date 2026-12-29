@@ -24,7 +24,7 @@ const RECENT_PREVIEW = 6;
  * searches stop counting towards trends).
  */
 export function RecentPanel({ className }: { className?: string }) {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   const queryClient = useQueryClient();
   const recent = useRecentSearches();
   const { forget, clear, setPaused } = useHistoryActions();
@@ -107,7 +107,7 @@ export function RecentPanel({ className }: { className?: string }) {
                       </span>
                     )}
                     <span className="shrink-0 text-xs text-ink-faint">
-                      {ageLabel(item.searchedAt)}
+                      {ageLabel(i18n, item.searchedAt)}
                     </span>
                   </>
                 }

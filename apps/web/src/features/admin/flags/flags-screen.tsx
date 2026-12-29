@@ -36,7 +36,7 @@ type FlagPages = InfiniteData<admin.ListFlagsResponse>;
 
 /** `/admin/flags`: the feature flags, and a preview of what one account gets. */
 export function FlagsScreen({ search }: { search: FlagsSearch }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const wide = useIsWide();
@@ -184,8 +184,8 @@ export function FlagsScreen({ search }: { search: FlagsSearch }) {
       header: t("flags.columns.updated"),
       className: "whitespace-nowrap",
       cell: (row) => (
-        <span title={formatDateTime(row.updatedAt)} className="text-ink-soft">
-          {compactAge(toMillis(row.updatedAt))}
+        <span title={formatDateTime(i18n.language, row.updatedAt)} className="text-ink-soft">
+          {compactAge(i18n, toMillis(row.updatedAt))}
         </span>
       ),
     },

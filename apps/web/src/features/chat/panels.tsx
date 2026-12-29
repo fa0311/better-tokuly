@@ -24,7 +24,7 @@ import { Lightbox, type LightboxItem } from "./lightbox";
 import { FileRow, VisualTile, VoicePlayer } from "./media-parts";
 import { MessageSummary } from "./message-result";
 import { useMessageActions } from "./messages";
-import { dateTime } from "./text";
+import { useChatTimes } from "./text";
 
 /**
  * A panel that goes with the open conversation (details, search, pins,
@@ -232,6 +232,7 @@ export function PinnedPanel({ onOpen }: { onOpen(messageId: string): void }) {
 export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
+  const { dateTime } = useChatTimes();
   const { conversation, me, who } = useConversationContext();
   const [tab, setTab] = useState<MediaTab>("visual");
   const [viewing, setViewing] = useState<number | null>(null);

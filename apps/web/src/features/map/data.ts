@@ -25,6 +25,7 @@ import { useCallback, useEffect } from "react";
 import { nameAsGiven, useNameOf } from "#/components/identity";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
+import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import {
@@ -122,8 +123,18 @@ export const useMapReads = () => [
   useActiveTrips(),
 ];
 
-/** What core needs to put the map's things into words. */
-export const words: MapWords = { t, nameOf: (user) => nameAsGiven({ user }) };
+/** What core needs to put an event into words, said once as it arrives. */
+const words: MapWords = { t, nameOf: (user) => nameAsGiven({ user }) };
+
+/** What core needs to put the map's things into words on the screen. */
+export function useMapWords(): MapWords {
+  const { t } = useTranslation("map");
+  const nameOf = useNameOf();
+  return {
+    t: (key, options) => String(t(key as never, options as never)),
+    nameOf: (user) => nameOf({ user }),
+  };
+}
 
 /** Brings the map's cached queries in line with a pushed `GeoEvent`, and says what is worth saying. */
 export function applyGeoEvent(

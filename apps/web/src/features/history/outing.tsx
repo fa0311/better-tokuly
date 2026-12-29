@@ -121,7 +121,7 @@ export function OutingMap({ outing, className }: { outing: Outing; className?: s
 /** The day in facts, whom the caller met, and the visits with the ways between them. */
 export function OutingStory({ outing }: { outing: Outing }) {
   const formatDistance = useFormatDistance();
-  const { t } = useTranslation("history");
+  const { t, i18n } = useTranslation("history");
   const { day, visits } = outing;
   const summary = day.data?.summary;
   const timeline = buildTimeline(visits, outing.track);
@@ -185,7 +185,7 @@ export function OutingStory({ outing }: { outing: Outing }) {
                     <span aria-hidden>{meta.emoji}</span>
                     <span>
                       {t(`activity.${meta.key}`)}・{formatDistance(item.distanceMeters)}・
-                      {compactDuration(item.to - item.from)}
+                      {compactDuration(i18n.language, item.to - item.from)}
                     </span>
                   </li>
                 );

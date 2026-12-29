@@ -188,7 +188,7 @@ function KindTabs({
   kind: search.SearchKind;
   counts: Map<search.SearchKind, number>;
 }) {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   const kinds = KINDS.filter((candidate) => counts.has(candidate) || candidate === kind);
   const tab = (value: search.SearchKind, label: string, count?: number) => (
     <BaseTabs.Tab
@@ -212,7 +212,7 @@ function KindTabs({
       {label}
       {count !== undefined && (
         <span className="text-xs text-ink-faint tabular-nums group-data-[active]:text-ink-soft">
-          {formatCount(count)}
+          {formatCount(i18n.language, count)}
         </span>
       )}
     </BaseTabs.Tab>
@@ -335,7 +335,7 @@ function Sections({
   hits: search.SearchHit[];
   counts: Map<search.SearchKind, number>;
 }) {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   const { sections, elsewhere } = resultSections(hits, counts);
   return (
     <div className="flex flex-col gap-6">
@@ -360,7 +360,7 @@ function Sections({
             >
               {name}{" "}
               <span className="text-sm font-bold text-ink-faint tabular-nums">
-                {formatCount(count)}
+                {formatCount(i18n.language, count)}
               </span>
             </Heading>
             <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
@@ -394,7 +394,7 @@ function KindLinks({
   kinds: Kind[];
   counts: Map<search.SearchKind, number>;
 }) {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   return (
     <ul className="flex flex-wrap gap-2">
       {kinds.map((kind) => (
@@ -406,7 +406,7 @@ function KindLinks({
           >
             {t(`kinds.${kindSlug(kind)}`)}
             <span className="text-xs text-ink-faint tabular-nums">
-              {formatCount(counts.get(kind) ?? 0)}
+              {formatCount(i18n.language, counts.get(kind) ?? 0)}
             </span>
           </Link>
         </li>

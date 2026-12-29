@@ -19,7 +19,7 @@ import { useMe } from "#/stores/session";
 import { callClient, chatKeys } from "../api";
 import { readConversation } from "../conversations";
 import { useTitleOf } from "../people";
-import { dateTime, playTime } from "../text";
+import { playTime, useChatTimes } from "../text";
 import { CallAgain } from "./call-again";
 import { joinCall } from "./session";
 
@@ -90,6 +90,7 @@ function CallRow({ call, myId }: { call: chat.Call; myId: string }) {
   const titleOf = useTitleOf();
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
+  const { dateTime } = useChatTimes();
   const queryClient = useQueryClient();
   const outgoing = call.startedBy?.id === myId;
   const missed = missedBy(call, myId);

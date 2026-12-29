@@ -134,8 +134,14 @@ export function PackScreen({ packId }: { packId: string }) {
             </p>
           )}
           <StatTiles>
-            <StatTile label={t("pack.installs")} value={formatCount(summary.installCount)} />
-            <StatTile label={t("pack.sends")} value={formatCount(summary.sendCount)} />
+            <StatTile
+              label={t("pack.installs")}
+              value={formatCount(i18n.language, summary.installCount)}
+            />
+            <StatTile
+              label={t("pack.sends")}
+              value={formatCount(i18n.language, summary.sendCount)}
+            />
           </StatTiles>
           {published && (
             <p className="text-center text-xs text-ink-faint">

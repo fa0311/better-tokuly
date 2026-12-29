@@ -25,7 +25,7 @@ const ITEM_MS = 6000;
 /** One person's reel: each item in turn, with the map flying to where it happened. */
 export function StoryPanel({ userId }: { userId: string }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id ?? "";
   const flyTo = useFlyTo();
@@ -156,7 +156,7 @@ export function StoryPanel({ userId }: { userId: string }) {
               <span className="rounded-full bg-brand-soft px-2 py-0.5 text-brand">
                 {activity.kindLabel}
               </span>
-              <span>{compactAge(toMillis(activity.occurredAt))}</span>
+              <span>{compactAge(i18n, toMillis(activity.occurredAt))}</span>
               <span className="ml-auto tabular-nums">
                 {current + 1} / {items.length}
               </span>

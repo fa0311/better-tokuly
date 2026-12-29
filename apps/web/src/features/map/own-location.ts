@@ -310,11 +310,11 @@ export function useAwaitsOwn(): boolean {
 
 /** What friends see while the positions do not reach the server: when the last one did, if any. */
 export function useUndeliveredBody(): string {
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const now = useServerNow(30_000);
   const acceptedAt = useSharing((state) => state.delivery.acceptedAt);
   if (acceptedAt === null) return t("sharing.undelivered.never");
-  return t("sharing.undelivered.body", { when: compactAge(acceptedAt, now) });
+  return t("sharing.undelivered.body", { when: compactAge(i18n, acceptedAt, now) });
 }
 
 interface BatteryManager {

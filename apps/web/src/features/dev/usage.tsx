@@ -6,7 +6,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, keys, type UsageSubject, usageClient } from "./api";
 
@@ -29,6 +29,7 @@ export function fillDays(days: dev.UsageDay[], count: number, nowMs = Date.now()
 /** Requests and errors of one token, application or bot over the last 30 days. */
 export function UsagePanel({ subject }: { subject: UsageSubject }) {
   const { t, i18n } = useTranslation("dev");
+  const errorWords = useErrorWords();
   const usage = useQuery({
     queryKey: keys.usage(subject.kind, subject.id, DAYS),
     queryFn: () =>
@@ -39,7 +40,7 @@ export function UsagePanel({ subject }: { subject: UsageSubject }) {
   });
 
   if (errorReason(usage.error) === "ANALYTICS_UNAVAILABLE")
-    return <Notice>{errorMessage(usage.error, { namespace: "dev" })}</Notice>;
+    return <Notice>{errorWords.message(usage.error, { namespace: "dev" })}</Notice>;
   if (notRead(usage))
     return (
       <NotRead compact query={usage} namespace="dev" loading={<Skeleton className="h-40" />} />

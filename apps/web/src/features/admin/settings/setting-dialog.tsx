@@ -144,7 +144,7 @@ export function SettingDialog({
             ? t("settings.live")
             : t("settings.restart", { processes: processNames(setting) })}
           {!setting.secret &&
-            ` · ${t("settings.defaultValue")}: ${valueText(setting, setting.defaultValue)}`}
+            ` · ${t("settings.defaultValue")}: ${valueText(setting, setting.defaultValue, t)}`}
         </p>
       </FormDialog>
     </form.AppForm>
@@ -162,7 +162,7 @@ export function SettingHistoryDialog({
   onOpenChange(open: boolean): void;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const changes = useQuery({
     queryKey: [...settingsKey, "changes", setting.section, setting.key],
     queryFn: () =>
@@ -173,7 +173,7 @@ export function SettingHistoryDialog({
       }),
   });
   const shown = (value: string | undefined) =>
-    value === undefined ? t("settings.historyNone") : valueText(setting, value);
+    value === undefined ? t("settings.historyNone") : valueText(setting, value, t);
   return (
     <Dialog
       open={open}
@@ -200,7 +200,7 @@ export function SettingHistoryDialog({
                   {change.actor &&
                     t("settings.historyBy", { name: nameOf({ user: change.actor }) })}
                   {" · "}
-                  {formatDateTime(change.changedAt)}
+                  {formatDateTime(i18n.language, change.changedAt)}
                 </span>
               </span>
             </li>

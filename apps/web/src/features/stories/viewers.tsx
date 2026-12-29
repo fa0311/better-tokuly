@@ -11,7 +11,7 @@ import { closeStoryViewer } from "./viewer-store";
 
 /** Who watched one of the viewer's own stories and how they reacted, most recent first. */
 export function ViewersDialog({ storyId, onClose }: { storyId: string; onClose(): void }) {
-  const { t } = useTranslation("stories");
+  const { t, i18n } = useTranslation("stories");
   const query = useStoryViewers(storyId);
   const viewers = query.data?.pages.flatMap((page) => page.viewers) ?? [];
   const totals = query.data?.pages[0];
@@ -56,7 +56,7 @@ export function ViewersDialog({ storyId, onClose }: { storyId: string; onClose()
                     <UserRow
                       user={viewer.user}
                       link={false}
-                      detail={compactAge(toMillis(viewer.viewedAt))}
+                      detail={compactAge(i18n, toMillis(viewer.viewedAt))}
                       className="flex-1"
                     />
                     {viewer.reaction && (

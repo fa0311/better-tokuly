@@ -9,7 +9,7 @@ import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { LogoMark } from "#/components/ui/logo";
 import { PaneSpinner } from "#/components/ui/spinner";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
 import { compactAge, compactDuration, kmh, pinAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStatus } from "#/stores/session";
@@ -34,6 +34,7 @@ export function ShareScreen({ token }: { token: string }) {
   const nameOf = useNameOf();
   const signedIn = useSessionStatus() === "signedIn";
   const { t, i18n } = useTranslation("map");
+  const errorWords = useErrorWords();
   const queryClient = useQueryClient();
   const now = useServerNow(10_000);
   const queryKey = ["geo", "liveShare", token];
@@ -115,7 +116,7 @@ export function ShareScreen({ token }: { token: string }) {
           </span>
           <h1 className="text-2xl font-black">{t("public.errorTitle")}</h1>
           <p className="text-sm leading-relaxed text-ink-soft">
-            {errorMessage(share.error, { namespace: "map" })}
+            {errorWords.message(share.error, { namespace: "map" })}
           </p>
           <Button onClick={() => void share.refetch()} loading={share.isFetching}>
             {t("public.retry")}
@@ -189,7 +190,7 @@ export function ShareScreen({ token }: { token: string }) {
                 <span className="rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-black whitespace-nowrap text-surface">
                   {moving
                     ? `${ACTIVITY_EMOJI[location?.activity ?? 0] ?? ""} ${kmh(location?.speedMps ?? 0)} km/h`.trim()
-                    : pinAge(recordedAt, now)}
+                    : pinAge(i18n, recordedAt, now)}
                 </span>
               </div>
             </MapPin>
@@ -208,7 +209,8 @@ export function ShareScreen({ token }: { token: string }) {
             <h1 className="truncate font-black">{t("public.title", { name: nameOf({ user }) })}</h1>
             <p className="truncate text-xs font-bold text-ink-soft">
               {share.data?.label ? `${share.data.label} · ` : ""}
-              {expiresAt > 0 && t("public.endsIn", { time: compactDuration(expiresAt - now) })}
+              {expiresAt > 0 &&
+                t("public.endsIn", { time: compactDuration(i18n.language, expiresAt - now) })}
             </p>
             <p className="truncate text-xs font-bold text-ink-soft" data-testid="share-status">
               {!position
@@ -216,7 +218,7 @@ export function ShareScreen({ token }: { token: string }) {
                 : location?.sharingPaused
                   ? t("public.paused")
                   : stale
-                    ? t("public.stale", { age: compactAge(recordedAt, now) })
+                    ? t("public.stale", { age: compactAge(i18n, recordedAt, now) })
                     : [localized(location?.locality, i18n.language), t("public.live")]
                         .filter(Boolean)
                         .join(" · ")}

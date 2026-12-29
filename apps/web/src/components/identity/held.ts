@@ -20,6 +20,7 @@ import {
 } from "@tokuly/core/identity/held";
 import { useCallback, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import i18n from "#/lib/i18n";
+import { useTranslation } from "#/lib/use-translation";
 
 /**
  * Who is on screen, as they are now: a row carries the account or the channel as it was when its
@@ -91,8 +92,9 @@ export const nameAsGiven: NameOf = (who) => nameText(i18n, who && identityOf(who
  * somebody it named has another name.
  */
 export function useNameOf(): NameOf {
+  const { i18n } = useTranslation();
   const newest = useNewest();
-  return useCallback((who) => nameText(i18n, who && identityOf(newest(who))), [newest]);
+  return useCallback((who) => nameText(i18n, who && identityOf(newest(who))), [i18n, newest]);
 }
 
 /**

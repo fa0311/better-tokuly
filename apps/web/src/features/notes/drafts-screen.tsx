@@ -12,7 +12,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Nothing } from "#/features/create/nothing";
 import { useNextStep } from "#/features/engagement/next-step";
-import { errorMessage, reasonText } from "#/lib/errors";
+import { errorMessage, useErrorWords } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { draftClient } from "./api";
@@ -22,6 +22,7 @@ import { noteDateTime } from "./time";
 /** The person's drafts kept on the server, and the notes they scheduled. */
 export function DraftsScreen() {
   const { t, i18n } = useTranslation("notes");
+  const errorWords = useErrorWords();
   const [scheduledOnly, setScheduledOnly] = useState(false);
   const queryClient = useQueryClient();
   const query = useInfiniteQuery({
@@ -98,7 +99,8 @@ export function DraftsScreen() {
               <p className="mt-1.5 text-sm font-bold text-danger">
                 {t("drafts.failed", {
                   reason:
-                    reasonText(draft.failureReason, { namespace: "notes" }) ?? draft.failureReason,
+                    errorWords.reason(draft.failureReason, { namespace: "notes" }) ??
+                    draft.failureReason,
                 })}
               </p>
             )}

@@ -9,7 +9,9 @@ import { NotRead } from "./not-read";
 vi.mock("#/lib/use-translation", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock("#/lib/errors", () => ({ errorMessage: () => "what went wrong" }));
+vi.mock("#/lib/errors", () => ({
+  useErrorWords: () => ({ message: () => "what went wrong" }),
+}));
 vi.mock("#/components/adults-rating", () => ({ AdultsRating: () => null }));
 
 let root: Root;

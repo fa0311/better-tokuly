@@ -187,7 +187,7 @@ function CreatorCardSkeleton() {
 }
 
 function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
-  const { t } = useTranslation("stamps");
+  const { t, i18n } = useTranslation("stamps");
   return (
     <section
       aria-label={t("studio.profile")}
@@ -214,9 +214,12 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
           value={`${profile.packCount} / ${profile.maxPacks}`}
           detail={t("studio.figures.published", { count: profile.publishedPackCount })}
         />
-        <StatTile label={t("stats.installs")} value={formatCount(profile.installCount)} />
-        <StatTile label={t("stats.sends")} value={formatCount(profile.sendCount)} />
-        <StatTile label={t("stats.sales")} value={formatCount(profile.saleCount)} />
+        <StatTile
+          label={t("stats.installs")}
+          value={formatCount(i18n.language, profile.installCount)}
+        />
+        <StatTile label={t("stats.sends")} value={formatCount(i18n.language, profile.sendCount)} />
+        <StatTile label={t("stats.sales")} value={formatCount(i18n.language, profile.saleCount)} />
         <StatTile
           label={t("stats.earnings")}
           value={<Coins amount={profile.earnings} />}
@@ -237,7 +240,7 @@ function CreatorCard({ profile }: { profile: stamp.CreatorProfile }) {
 }
 
 function MyPackCard({ pack }: { pack: stamp.PackSummary }) {
-  const { t } = useTranslation("stamps");
+  const { t, i18n } = useTranslation("stamps");
   return (
     <Row
       card
@@ -257,8 +260,8 @@ function MyPackCard({ pack }: { pack: stamp.PackSummary }) {
           {pack.status === stamp.PackStatus.PUBLISHED && (
             <span className="mt-1 text-xs text-ink-faint">
               {t("studio.packNumbers", {
-                installs: formatCount(pack.installCount),
-                sends: formatCount(pack.sendCount),
+                installs: formatCount(i18n.language, pack.installCount),
+                sends: formatCount(i18n.language, pack.sendCount),
               })}
             </span>
           )}

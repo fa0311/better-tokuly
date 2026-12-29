@@ -31,7 +31,7 @@ type Target =
 
 /** Devices signed in to the account, with the current one marked; any other can be signed out. */
 export function SessionsCard() {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
   const queryClient = useQueryClient();
   const read = useQuery({
     queryKey: keys.sessions,
@@ -111,7 +111,7 @@ export function SessionsCard() {
                         {session.current
                           ? t("security.sessions.activeNow")
                           : t("security.sessions.lastActive", {
-                              age: compactAge(toMillis(session.lastActiveAt)),
+                              age: compactAge(i18n, toMillis(session.lastActiveAt)),
                             })}
                       </span>
                     </>

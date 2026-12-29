@@ -27,7 +27,7 @@ import { ScreeningChips } from "./uploads";
 
 /** `/admin/moderation`: the reports queue. */
 export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
   const [takedownOpen, setTakedownOpen] = useState(false);
   const queue = useCaseQueue(search);
@@ -97,7 +97,9 @@ export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
           cell: (row) => (
             <span className="flex flex-col items-start gap-1">
               <CaseStateChip moderationCase={row} />
-              <span className="text-xs text-ink-soft">{formatDateTime(row.resolvedAt)}</span>
+              <span className="text-xs text-ink-soft">
+                {formatDateTime(i18n.language, row.resolvedAt)}
+              </span>
             </span>
           ),
         }
@@ -106,10 +108,10 @@ export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
           header: t("moderation.columns.lastReported"),
           cell: (row) => (
             <span
-              title={formatDateTime(row.lastReportedAt)}
+              title={formatDateTime(i18n.language, row.lastReportedAt)}
               className="whitespace-nowrap text-ink-soft"
             >
-              {compactAge(toMillis(row.lastReportedAt))}
+              {compactAge(i18n, toMillis(row.lastReportedAt))}
             </span>
           ),
         },
@@ -177,7 +179,7 @@ export function ModerationQueueScreen({ search }: { search: QueueSearch }) {
           className="mb-3 rounded-xl border-2 border-danger bg-surface-2 px-4 py-3 text-sm"
         >
           {t("moderation.uploads.stalled", {
-            time: formatDateTime(queue.data.pages[0].screeningStalledSince),
+            time: formatDateTime(i18n.language, queue.data.pages[0].screeningStalledSince),
           })}
         </p>
       )}

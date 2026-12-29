@@ -1,22 +1,24 @@
 import { admin } from "@tokuly/api";
-import i18n from "#/lib/i18n";
+import type { TFunction } from "i18next";
+
+type Words = TFunction<"admin">;
 
 /** What the settings page and its dialogs share. */
 export const settingsKey = ["admin", "server-settings"];
 
 /** The name of where a value comes from, as the page shows it. */
-export function sourceLabel(source: admin.ServerSettingSource): string {
+export function sourceLabel(source: admin.ServerSettingSource, t: Words): string {
   switch (source) {
     case admin.ServerSettingSource.CONSOLE:
-      return i18n.t("admin:settings.sources.console");
+      return t("settings.sources.console");
     case admin.ServerSettingSource.FILE:
-      return i18n.t("admin:settings.sources.file");
+      return t("settings.sources.file");
     case admin.ServerSettingSource.ENVIRONMENT:
-      return i18n.t("admin:settings.sources.environment");
+      return t("settings.sources.environment");
     case admin.ServerSettingSource.COMMAND_LINE:
-      return i18n.t("admin:settings.sources.commandLine");
+      return t("settings.sources.commandLine");
     default:
-      return i18n.t("admin:settings.sources.default");
+      return t("settings.sources.default");
   }
 }
 
@@ -33,16 +35,20 @@ export function processNames(setting: admin.ServerSetting): string {
 }
 
 /** A value as text: on/off for switches, a placeholder for empty or unset values. */
-export function valueText(setting: admin.ServerSetting, value: string | undefined): string {
-  if (value === undefined) return i18n.t("admin:settings.unset");
+export function valueText(
+  setting: admin.ServerSetting,
+  value: string | undefined,
+  t: Words,
+): string {
+  if (value === undefined) return t("settings.unset");
   if (setting.kind === admin.ServerSettingKind.BOOL)
-    return i18n.t(value === "true" ? "admin:settings.on" : "admin:settings.off");
-  return value === "" ? i18n.t("admin:settings.emptyText") : value;
+    return t(value === "true" ? "settings.on" : "settings.off");
+  return value === "" ? t("settings.emptyText") : value;
 }
 
-export function secretText(setting: admin.ServerSetting): string {
-  if (!setting.secretSet) return i18n.t("admin:settings.secretUnset");
+export function secretText(setting: admin.ServerSetting, t: Words): string {
+  if (!setting.secretSet) return t("settings.secretUnset");
   return setting.secretLast4
-    ? i18n.t("admin:settings.secretSetLast4", { last4: setting.secretLast4 })
-    : i18n.t("admin:settings.secretSet");
+    ? t("settings.secretSetLast4", { last4: setting.secretLast4 })
+    : t("settings.secretSet");
 }

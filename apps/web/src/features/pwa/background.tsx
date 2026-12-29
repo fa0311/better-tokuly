@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { onDemand } from "#/components/on-demand";
+import i18n from "#/lib/i18n";
 import { onLateSent } from "#/lib/late-writes";
 import { useTranslation } from "#/lib/use-translation";
 import { useAppBadge } from "./app-badge";
@@ -26,7 +27,7 @@ const InstallGuide = onDemand(
  * hears when the connection goes, and the offer to install.
  */
 export default function PwaBackground() {
-  const { i18n } = useTranslation("pwa");
+  const { i18n: shown } = useTranslation("pwa");
   // The guide loads the first time it opens, and stays mounted so it can animate out.
   const guideOpen = useInstall((state) => state.guideOpen);
   const [guideOpened, setGuideOpened] = useState(false);
@@ -34,7 +35,7 @@ export default function PwaBackground() {
 
   useEffect(startServiceWorker, []);
   const running = useWorker((state) => state.status === "active");
-  const language = i18n.language;
+  const language = shown.language;
   useEffect(() => (running ? keepAppForOffline(language) : undefined), [running, language]);
   useAppBadge();
   useThemeColor();
@@ -51,7 +52,7 @@ export default function PwaBackground() {
       if (state.justInstalled && !previous.justInstalled)
         toast.success(t("install.installedToast"));
     });
-  }, [i18n]);
+  }, []);
 
   return (
     <>

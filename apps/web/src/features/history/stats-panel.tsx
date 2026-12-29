@@ -137,7 +137,7 @@ export function StatsPanel({
                           </span>
                           <span className="text-ink-soft tabular-nums">
                             {formatDistance(entry.distanceMeters)}・
-                            {compactDuration(Number(entry.durationSeconds) * 1000)}
+                            {compactDuration(i18n.language, Number(entry.durationSeconds) * 1000)}
                           </span>
                         </div>
                         <div

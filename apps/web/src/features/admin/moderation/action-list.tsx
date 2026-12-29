@@ -21,7 +21,7 @@ export function ActionList({
   showCase?: boolean;
   empty: string;
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   if (actions.length === 0) return <p className="px-4 py-4 text-sm text-ink-faint">{empty}</p>;
   return (
     <ol className="divide-y divide-line">
@@ -31,7 +31,7 @@ export function ActionList({
             <ActionChip kind={action.kind} />
             <ActionAftermath action={action} />
             <span className="text-xs text-ink-soft">
-              {(action.dayOnly ? formatDate : formatDateTime)(action.createdAt)}
+              {(action.dayOnly ? formatDate : formatDateTime)(i18n.language, action.createdAt)}
             </span>
             {showCase && action.caseId && (
               <Link
@@ -70,7 +70,7 @@ export function ActionList({
           )}
           {action.expiresAt && (
             <p className="text-xs text-ink-soft">
-              {t("moderation.log.until", { time: formatDateTime(action.expiresAt) })}
+              {t("moderation.log.until", { time: formatDateTime(i18n.language, action.expiresAt) })}
             </p>
           )}
         </li>

@@ -4,8 +4,8 @@ import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useNamedLink } from "./named-link";
 import { useWho } from "./people";
-import { contentText } from "./preview";
-import { dateTime } from "./text";
+import { useChatSentences } from "./preview";
+import { useChatTimes } from "./text";
 
 /** What a row of a result list says of a message: who, when, and the start of what they said. */
 export function MessageSummary({
@@ -18,6 +18,8 @@ export function MessageSummary({
   /** The viewer's account, or who they are in the conversation. */
   myId: string;
 }) {
+  const { dateTime } = useChatTimes();
+  const { contentText } = useChatSentences();
   const link = useNamedLink(message.text, conversation);
   const who = useWho(conversation.id);
   const sender = who(shownSender(message, conversation));

@@ -71,7 +71,7 @@ export function ConsentSheet({
   onAllow(): void;
   onDeny(): void;
 }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   return (
     <Dialog
       open={open}
@@ -94,7 +94,7 @@ export function ConsentSheet({
             >
               <Check className="mt-0.5 size-4 shrink-0 text-brand" strokeWidth={3} />
               <span className="min-w-0 flex-1 text-sm font-bold leading-relaxed">
-                {localized(scope.description)}
+                {localized(scope.description, i18n.language)}
               </span>
               {scope.sensitive && <Sensitive />}
             </li>

@@ -6,7 +6,6 @@ import { Chip } from "#/components/ui/card";
 import { Row } from "#/components/ui/row";
 import { SwipeableRow } from "#/components/ui/swipeable-row";
 import { cn } from "#/lib/cn";
-import i18n from "#/lib/i18n";
 import { useTranslation } from "#/lib/use-translation";
 import { EntryText } from "./entry-text";
 import { NotificationFace } from "./notification-face";
@@ -27,7 +26,7 @@ export function NotificationRow({
   onRead(): void;
   onDelete(): void;
 }) {
-  const { t } = useTranslation("notifications");
+  const { t, i18n } = useTranslation("notifications");
   const target = resolveTargetPath(entry.path);
   const more = entry.groupCount - 1;
 

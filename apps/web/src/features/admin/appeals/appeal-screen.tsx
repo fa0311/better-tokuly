@@ -27,7 +27,7 @@ const BLOCKS: Partial<Record<admin.AppealBlock, string>> = {
 
 /** `/admin/appeals/:appealId`: the decision, what the person says about it, and the answer. */
 export function AppealScreen({ appealId, answered }: { appealId: string; answered: boolean }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const queryClient = useQueryClient();
   const key = ["admin", "appeal", appealId];
   const detail = useQuery({
@@ -105,7 +105,9 @@ export function AppealScreen({ appealId, answered }: { appealId: string; answere
                     user={appeal.appellant}
                     fallback={action.targetWithheld ? t("moderation.targetWithheld") : undefined}
                   />
-                  <span className="text-xs text-ink-soft">{formatDateTime(appeal.createdAt)}</span>
+                  <span className="text-xs text-ink-soft">
+                    {formatDateTime(i18n.language, appeal.createdAt)}
+                  </span>
                 </div>
                 <p data-testid="appeal-text" className="whitespace-pre-wrap break-words">
                   {appeal.text || (
@@ -166,7 +168,7 @@ function DecisionCard({
   appeal: admin.Appeal;
   action: admin.ModerationAction;
 }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   return (
     <Section title={t("appeals.decision")}>
       <Facts className="px-4 py-1">
@@ -196,9 +198,13 @@ function DecisionCard({
         <Fact label={t("appeals.columns.decidedBy")}>
           <UserCell user={action.moderator} fallback={t("common.system")} />
         </Fact>
-        <Fact label={t("moderation.log.columns.time")}>{formatDateTime(action.createdAt)}</Fact>
+        <Fact label={t("moderation.log.columns.time")}>
+          {formatDateTime(i18n.language, action.createdAt)}
+        </Fact>
         {action.expiresAt && (
-          <Fact label={t("users.suspension.ends")}>{formatDateTime(action.expiresAt)}</Fact>
+          <Fact label={t("users.suspension.ends")}>
+            {formatDateTime(i18n.language, action.expiresAt)}
+          </Fact>
         )}
         {action.caseId && !appeal.block && (
           <Fact label={t("moderation.log.columns.case")}>
@@ -217,7 +223,7 @@ function DecisionCard({
 }
 
 function AnswerCard({ appeal }: { appeal: admin.Appeal }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const { replacement } = appeal;
   const content = contentReturnKey(appeal);
   return (
@@ -231,7 +237,9 @@ function AnswerCard({ appeal }: { appeal: admin.Appeal }) {
             <span className="flex flex-wrap items-center gap-2">
               <ActionChip kind={replacement.kind} />
               {replacement.expiresAt &&
-                t("moderation.log.until", { time: formatDateTime(replacement.expiresAt) })}
+                t("moderation.log.until", {
+                  time: formatDateTime(i18n.language, replacement.expiresAt),
+                })}
             </span>
           </Fact>
         )}
@@ -253,7 +261,9 @@ function AnswerCard({ appeal }: { appeal: admin.Appeal }) {
         <Fact label={t("moderation.resolution.by")}>
           <UserCell user={appeal.answeredBy} fallback={t("common.system")} />
         </Fact>
-        <Fact label={t("appeals.answer.at")}>{formatDateTime(appeal.answeredAt)}</Fact>
+        <Fact label={t("appeals.answer.at")}>
+          {formatDateTime(i18n.language, appeal.answeredAt)}
+        </Fact>
       </Facts>
     </Section>
   );

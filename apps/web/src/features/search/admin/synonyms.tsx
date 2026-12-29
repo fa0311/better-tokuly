@@ -18,7 +18,7 @@ import { formatDateTime, Pane, staffErrorMessage } from "./parts";
 
 /** Groups of words that find each other's documents ("スタンプ", "ステッカー", "sticker"). */
 export function Synonyms() {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   const queryClient = useQueryClient();
   /** The group being edited; `{}` for a new one. */
   const [editing, setEditing] = useState<{ group?: search.SynonymGroup }>();
@@ -85,7 +85,9 @@ export function Synonyms() {
                   ))}
                 </ul>
                 <p className="mt-1 text-xs text-ink-faint">
-                  {t("staff.synonyms.updated", { when: formatDateTime(group.updatedAt) })}
+                  {t("staff.synonyms.updated", {
+                    when: formatDateTime(i18n.language, group.updatedAt),
+                  })}
                 </p>
               </div>
               <Button

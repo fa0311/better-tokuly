@@ -270,11 +270,11 @@ function Sources({
                   {formatNumber(i18n.language, source.articleCount)}
                 </Fact>
                 <Fact label={t("staff.sources.lastSuccess")}>
-                  {formatDateTime(source.lastSuccessAt)}
+                  {formatDateTime(i18n.language, source.lastSuccessAt)}
                 </Fact>
                 {source.enabled && (
                   <Fact label={t("staff.sources.nextFetch")}>
-                    {formatDateTime(source.nextFetchAt)}
+                    {formatDateTime(i18n.language, source.nextFetchAt)}
                   </Fact>
                 )}
                 {source.defaultTags.length > 0 && (

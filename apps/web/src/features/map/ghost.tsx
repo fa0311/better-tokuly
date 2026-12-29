@@ -37,7 +37,7 @@ import { useMapUi } from "./ui-store";
 
 /** What ghost mode hides, from whom and for how much longer; `null` while it is off. */
 export function useGhostText(): { mode: string; text: string } | null {
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const { data } = useGhostSettings();
   const now = useServerNow(30_000);
   const summary = ghostSummary(data, now);
@@ -49,7 +49,7 @@ export function useGhostText(): { mode: string; text: string } | null {
       ? t("ghost.scopeEveryone")
       : t("ghost.scopeSome", { count: summary.hiddenCount }),
     summary.until && summary.until > now
-      ? t("ghost.timeLeft", { time: compactDuration(summary.until - now) })
+      ? t("ghost.timeLeft", { time: compactDuration(i18n.language, summary.until - now) })
       : "",
   ];
   return { mode, text: text.filter(Boolean).join(" · ") };
@@ -75,7 +75,7 @@ export function GhostStatus() {
 /** Ghost mode: how precisely friends see me — everyone, or one by one, with a timer. */
 export function GhostPart() {
   const friendName = useFriendName();
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const queryClient = useQueryClient();
   const read = useGhostSettings();
   const settings = read.data;
@@ -116,7 +116,7 @@ export function GhostPart() {
               {t(`ghost.explain.${ghostModeKey(everyone)}`)}
               {everyone !== geo.GhostMode.PRECISE && everyoneUntil > now && (
                 <span className="mt-1 block text-ink">
-                  {t("ghost.backIn", { time: compactDuration(everyoneUntil - now) })}
+                  {t("ghost.backIn", { time: compactDuration(i18n.language, everyoneUntil - now) })}
                 </span>
               )}
             </p>
@@ -165,7 +165,7 @@ export function GhostPart() {
                           <span className="block truncate text-[11px] font-bold text-brand">
                             {t("ghost.exception")}
                             {until > now &&
-                              ` · ${t("ghost.timeLeft", { time: compactDuration(until - now) })}`}
+                              ` · ${t("ghost.timeLeft", { time: compactDuration(i18n.language, until - now) })}`}
                           </span>
                         )
                       }

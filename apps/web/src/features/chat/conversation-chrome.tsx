@@ -53,7 +53,7 @@ import { useLive, useLiveCall, usePresent, useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { useOnline, useTitleOf } from "./people";
 import { useCountdown } from "./pov";
-import { contentText } from "./preview";
+import { useChatSentences } from "./preview";
 import { SecretBanner } from "./secret/banner";
 import { playTime } from "./text";
 
@@ -409,6 +409,7 @@ function PovBanner({ onOpen }: { onOpen(messageId: string): void }) {
 
 /** The most recently pinned message; opens the list of pins. */
 function PinnedBar({ onOpen }: { onOpen(): void }) {
+  const { contentText } = useChatSentences();
   const { conversation, who, reader } = useConversationContext();
   // Unread is quiet: the bar is a shortcut to the list of pins, which says it.
   const pinned = useInfiniteQuery(pinnedQuery(messageClient, conversation.id));

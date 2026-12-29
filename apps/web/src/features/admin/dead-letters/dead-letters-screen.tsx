@@ -22,7 +22,7 @@ import type { DeadLettersSearch } from "./dead-letters-search";
 
 /** `/admin/dead-letters`: what the event consumers and job workers gave up on, and sending it again. */
 export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
-  const { t } = useTranslation("admin");
+  const { t, i18n } = useTranslation("admin");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const typed = useSearchText(search.consumer, (consumer) =>
@@ -65,7 +65,7 @@ export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
           <code className="font-mono font-bold [overflow-wrap:anywhere]">{row.subject}</code>
           {row.occurredAt && (
             <span className="text-xs font-normal text-ink-soft">
-              {t("deadLetters.occurredAt", { time: formatDateTime(row.occurredAt) })}
+              {t("deadLetters.occurredAt", { time: formatDateTime(i18n.language, row.occurredAt) })}
             </span>
           )}
         </span>
@@ -106,8 +106,8 @@ export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
       header: t("deadLetters.columns.diedAt"),
       className: "whitespace-nowrap",
       cell: (row) => (
-        <span title={formatDateTime(row.diedAt)} className="text-ink-soft">
-          {compactAge(toMillis(row.diedAt))}
+        <span title={formatDateTime(i18n.language, row.diedAt)} className="text-ink-soft">
+          {compactAge(i18n, toMillis(row.diedAt))}
         </span>
       ),
     },

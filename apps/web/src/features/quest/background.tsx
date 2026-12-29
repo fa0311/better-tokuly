@@ -4,6 +4,7 @@ import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { questKeys } from "@tokuly/core/quest/keys";
 import { useEffect } from "react";
+import i18n from "#/lib/i18n";
 import { onFramesLoading, realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
 import { useSessionStore } from "#/stores/session";
@@ -21,7 +22,8 @@ type QuestCelebrations = typeof import("./frames").questCelebrations;
 export default function QuestBackground() {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const { i18n } = useTranslation("quest");
+  // Its words, for what the effect says.
+  useTranslation("quest");
 
   useEffect(() => saysItself(SAID_BY.quest), []);
 
@@ -56,7 +58,7 @@ export default function QuestBackground() {
       offEvents();
       offSession();
     };
-  }, [queryClient, router, i18n]);
+  }, [queryClient, router]);
 
   return <RevealLayer />;
 }

@@ -11,7 +11,7 @@ import { createStore, type StoreApi, useStore as useHolds } from "zustand";
 import { UnsentChoices } from "#/components/unsent-choices";
 import { cn } from "#/lib/cn";
 import { formIsLive } from "#/lib/early-submit";
-import { detailText, errorMessage, reasonText } from "#/lib/errors";
+import { detailText, errorMessage, useErrorWords } from "#/lib/errors";
 import { useHydrating } from "#/lib/use-hydrating";
 import { useTranslation } from "#/lib/use-translation";
 import { Button, type ButtonProps } from "./button";
@@ -64,12 +64,13 @@ type Namespaced = { namespace?: string };
 
 /** The first error of the field in context, once it is time to show it (see above). */
 function useFieldError(live: boolean, namespace: string | undefined): string | undefined {
+  const errorWords = useErrorWords();
   const field = useFieldContext<unknown>();
   const tried = useStore(field.form.store, (state) => state.submissionAttempts > 0);
   // Subscribed, not read off `field.state`: a render must follow every change of the field.
   const meta: AnyFieldMeta = useStore(field.store, (state) => state.meta);
   const problem = shownProblem(meta, { live, tried });
-  return problem && (reasonText(problem, { namespace }) ?? problem);
+  return problem && (errorWords.reason(problem, { namespace }) ?? problem);
 }
 
 /**

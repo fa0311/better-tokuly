@@ -9,7 +9,8 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { Spinner } from "#/components/ui/spinner";
 import { accountClient, authClient } from "#/lib/api";
-import { errorMessage } from "#/lib/errors";
+import { useErrorWords } from "#/lib/errors";
+import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
@@ -35,7 +36,8 @@ export function ConnectionCallbackScreen({
   state: string | undefined;
   error: string | undefined;
 }) {
-  const { t, i18n } = useTranslation("settings");
+  const { t } = useTranslation("settings");
+  const errorWords = useErrorWords();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const known = (PROVIDERS as readonly string[]).includes(provider);
@@ -62,7 +64,7 @@ export function ConnectionCallbackScreen({
     });
     void queryClient.invalidateQueries({ queryKey: keys.connections });
     void navigate({ to: "/settings/connections", replace: true });
-  }, [connected, provider, navigate, queryClient, i18n]);
+  }, [connected, provider, navigate, queryClient]);
 
   const back = (
     <Link
@@ -90,7 +92,7 @@ export function ConnectionCallbackScreen({
         <EmptyState
           emoji="😢"
           title={t("connections.callback.failed")}
-          body={errorMessage(finish.error, { namespace: "settings" })}
+          body={errorWords.message(finish.error, { namespace: "settings" })}
           action={back}
         />
       ) : (
