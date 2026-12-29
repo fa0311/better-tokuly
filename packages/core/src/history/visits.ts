@@ -27,7 +27,8 @@ export function visitTimes(i18n: I18n, visit: geo.Visit, zone: string): string {
     arrivedAt &&
     departed &&
     zonedDate(arrivedAt.getTime(), zone) !== zonedDate(departed.getTime(), zone);
-  const arrived = `${overnight ? `${formatDate(language, arrivedAt, "dayNumeric", zone)} ` : ""}${clock(arrivedAt, language, zone)}`;
+  const arrived =
+    formatDate(language, arrivedAt, overnight ? "dayNumericTime" : "time", zone) ?? "";
   const seconds = Number(visit.durationSeconds);
   if (departed)
     return seconds >= 60

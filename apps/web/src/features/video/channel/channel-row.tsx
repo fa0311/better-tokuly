@@ -20,24 +20,30 @@ export function ChannelRow({
   const { t } = useTranslation("video");
   const channel = useHeldChannel(given);
   return (
-    <UserRow
-      data-testid="channel-row"
-      channel={channel}
-      outlined
-      detail={t("channel.subscribers", {
-        count: Number(channel.subscriberCount),
-        formatted: formatCount(channel.subscriberCount),
-      })}
-      className="rounded-2xl px-3 py-2.5"
-    >
-      {trailing ?? (
-        <SubscribeButton
-          channel={channel}
-          subscribed={subscribed}
-          notificationLevel={notificationLevel}
-          size="sm"
-        />
-      )}
-    </UserRow>
+    <div className="@container">
+      <UserRow
+        data-testid="channel-row"
+        channel={channel}
+        outlined
+        // On a line of its own: after a long handle it would be cut.
+        note={t("channel.subscribers", {
+          count: Number(channel.subscriberCount),
+          formatted: formatCount(channel.subscriberCount),
+        })}
+        className="flex-wrap gap-y-2 rounded-2xl px-3 py-2.5"
+      >
+        {/* Under the name where the two do not fit side by side: a phone. */}
+        <div className="shrink-0 @max-sm:w-full @max-sm:pl-14">
+          {trailing ?? (
+            <SubscribeButton
+              channel={channel}
+              subscribed={subscribed}
+              notificationLevel={notificationLevel}
+              size="sm"
+            />
+          )}
+        </div>
+      </UserRow>
+    </div>
   );
 }

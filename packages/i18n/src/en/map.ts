@@ -210,7 +210,7 @@ export default {
     hide: "Hide turf",
     title: "Everyone's turf",
     note: {
-      shown: "Colored by who knows it best!",
+      shown: "Coloured by who knows it best!",
       empty: "No friends have been here yet!",
       truncated: "Zoom in to see all of it",
       loading: "Loading…",

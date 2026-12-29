@@ -10,6 +10,7 @@ import {
 } from "date-fns";
 import { durationClock, minuteClock } from "../format/clock";
 import { formatDate, formatMinute } from "../format/dates";
+import { dayWithTime } from "../format/day-time";
 import { zonedMoment, zonedTime } from "../format/zoned";
 
 /**
@@ -94,7 +95,11 @@ export function dayLabel(value: string, language: string): string {
 /** A moment as "5/12(火) 17:00" / "Tue, May 12, 5:00 PM", on the clock of `zone` (the account's). */
 export function momentLabel(date: Date, language: string, zone: string): string {
   const shown = zonedTime(date.getTime(), zone);
-  return `${dayLabel(shown.date, language)} ${formatMinute(language, shown.minute)}`;
+  return dayWithTime(
+    language,
+    dayLabel(shown.date, language),
+    formatMinute(language, shown.minute),
+  );
 }
 
 /** A moment as the value of a `datetime-local` input, read on the clock of `zone` (the account's), and back. */

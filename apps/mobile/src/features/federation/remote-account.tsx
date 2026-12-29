@@ -357,9 +357,8 @@ export function RemoteAccountView({
         <UserFace link={false} user={asUser(account)} size="lg" />
         <View className="min-w-0 flex-1">
           <RemoteName account={account} />
-          <Text className="text-sm text-ink-soft" numberOfLines={1}>
-            🌐 {address}
-          </Text>
+          {/* Whole, on as many lines as it takes: its end says which server. */}
+          <Text className="text-sm text-ink-soft">🌐 {address}</Text>
         </View>
       </View>
       {account.summary ? (

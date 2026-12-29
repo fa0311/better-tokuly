@@ -26,7 +26,8 @@ export function ChannelRow({
     <UserRow
       testID={testID}
       channel={channel}
-      detail={t("channel.subscribers", {
+      // On a line of its own: after a long handle it would be cut.
+      note={t("channel.subscribers", {
         count: Number(channel.subscriberCount),
         formatted: formatCount(i18n.language, channel.subscriberCount),
       })}

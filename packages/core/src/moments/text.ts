@@ -1,6 +1,6 @@
 import { moments, toMillis } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
-import { durationClock, formatDate } from "../format";
+import { dayWithTime, durationClock, formatDate } from "../format";
 import { parseDay, shiftDay } from "../format/days";
 import type { VlogHour } from "./vlog";
 
@@ -47,9 +47,7 @@ export function vlogHourLabel(
   today?: string,
 ): string {
   const time = formatDate(i18n.language, hour * 3_600_000, "hour", "UTC");
-  return today
-    ? i18n.t("moments:vlog.dayHour", { day: vlogDayLabel(i18n, date, today), time })
-    : time;
+  return today ? dayWithTime(i18n.language, vlogDayLabel(i18n, date, today), time) : time;
 }
 
 const VLOG_AUDIENCES = {
@@ -65,7 +63,8 @@ export function vlogWhen(
   i18n: I18n,
   vlog: Pick<moments.Vlog, "date" | "postedAt" | "mine" | "audience">,
 ): string {
-  const when = `${momentDayLabel(vlog.date, i18n.language)} ${vlogTime(vlog, i18n.language)}`;
+  const { language } = i18n;
+  const when = dayWithTime(language, momentDayLabel(vlog.date, language), vlogTime(vlog, language));
   const audience = vlog.mine && VLOG_AUDIENCES[vlog.audience];
   return audience ? `${when} · ${i18n.t(audience)}` : when;
 }

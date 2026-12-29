@@ -112,7 +112,6 @@ export function FinalizeSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
                 className={`flex-row items-center gap-2 rounded-2xl border-2 px-3 py-2.5 ${active ? "border-ink bg-lime" : "border-line bg-surface"}`}
               >
                 <Text
-                  numberOfLines={1}
                   className="flex-1 font-black"
                   style={{ color: active ? INK_ON_BRIGHT : colors.ink }}
                 >
@@ -267,7 +266,6 @@ export function EditPollSheet({ poll, onClose }: { poll: plans.Poll; onClose(): 
                 className="flex-row items-center gap-2 rounded-2xl bg-surface-2 px-3 py-2"
               >
                 <Text
-                  numberOfLines={1}
                   className={`flex-1 font-bold ${out ? "text-ink-faint line-through" : "text-ink"}`}
                 >
                   {slotText(slot, i18n.language, zone)}

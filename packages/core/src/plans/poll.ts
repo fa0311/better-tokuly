@@ -1,4 +1,5 @@
 import { type common, fromDate, type MessageInitShape, plans, toDate } from "@tokuly/api";
+import { dayWithTime } from "../format/day-time";
 import { rangeMark } from "../format/range";
 import { combine, formatDay, formatTime, todayYmd, ymd } from "./dates";
 
@@ -73,7 +74,7 @@ export function slotText(
   now: Date = new Date(),
 ): string {
   const label = slotLabel(slot, language, zone, now);
-  return label.time ? `${label.day} ${label.time}` : label.day;
+  return label.time ? dayWithTime(language, label.day, label.time) : label.day;
 }
 
 /** When a poll stops taking answers: "12月24日(火) 18:00". */
@@ -84,7 +85,7 @@ export function deadlineText(
   now: Date = new Date(),
 ): string {
   const day = formatDay(ymd(deadline, zone), language, todayYmd(zone, now));
-  return `${day} ${formatTime(deadline, language, zone)}`;
+  return dayWithTime(language, day, formatTime(deadline, language, zone));
 }
 
 export const ANSWER_MARK: Record<number, string> = {

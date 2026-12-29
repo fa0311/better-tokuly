@@ -5,6 +5,7 @@ import { fromDate, plans, toDate } from "@tokuly/api";
 import {
   ANSWER_MARK,
   buildSlots,
+  deadlineText,
   slotDay,
   slotLabel,
   slotText,
@@ -67,14 +68,7 @@ import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { answerPoll, keys, pollClient, rememberPlan, usePoll } from "../api";
-import {
-  formatDay,
-  formatTime,
-  fromDateTimeInput,
-  planTimeZone,
-  toDateTimeInput,
-  ymd,
-} from "../dates";
+import { fromDateTimeInput, planTimeZone, toDateTimeInput } from "../dates";
 import { DatePicker } from "./date-picker";
 import { PollStatusChip } from "./poll-card";
 
@@ -313,7 +307,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
               <p className="mt-1 text-sm font-bold text-ink-soft">
                 ⏰{" "}
                 {t("poll.deadline", {
-                  time: `${formatDay(ymd(deadline), i18n.language)} ${formatTime(deadline, i18n.language)}`,
+                  time: deadlineText(deadline, i18n.language, planTimeZone()),
                 })}
               </p>
             )}
@@ -584,7 +578,7 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
                       aria-label={t("poll.bestTitle")}
                     />
                   )}
-                  <span className="truncate">{label.day}</span>
+                  <span className="min-w-0">{label.day}</span>
                 </p>
                 {label.time && <p className="text-sm font-bold text-ink-soft">{label.time}</p>}
                 <p className="text-xs font-bold text-ink-faint">
@@ -848,7 +842,7 @@ function FinalizeDialog({
                 )
               }
             >
-              <span className="min-w-0 flex-1 truncate font-black">
+              <span className="min-w-0 flex-1 font-black">
                 {slot.id === poll.bestSlotId && "👑 "}
                 {slotText(slot, i18n.language, planTimeZone())}
               </span>
@@ -1017,7 +1011,7 @@ function EditPollDialog({
                 >
                   <span
                     className={cn(
-                      "min-w-0 flex-1 truncate font-bold",
+                      "min-w-0 flex-1 font-bold",
                       removed && "text-ink-faint line-through",
                     )}
                   >

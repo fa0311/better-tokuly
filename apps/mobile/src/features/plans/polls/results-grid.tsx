@@ -32,7 +32,7 @@ export function ResultsGrid({ poll, zone }: { poll: plans.Poll; zone: string }) 
         </Text>
       ) : (
         <View testID="poll-grid" className="flex-row overflow-hidden rounded-card bg-surface">
-          <View className="w-32">
+          <View className="min-w-32 shrink-0">
             <View className={`${ROW} justify-center px-3`}>
               <Text className="text-xs font-black text-ink-faint">{t("poll.gridSlot")}</Text>
             </View>
@@ -45,7 +45,7 @@ export function ResultsGrid({ poll, zone }: { poll: plans.Poll; zone: string }) 
                 >
                   <View className="flex-row items-center gap-1">
                     {slot.id === top && <Crown size={12} color={colors.coral} />}
-                    <Text numberOfLines={1} className="shrink text-sm font-bold text-ink">
+                    <Text numberOfLines={1} className="text-sm font-bold text-ink">
                       {label.day}
                     </Text>
                   </View>

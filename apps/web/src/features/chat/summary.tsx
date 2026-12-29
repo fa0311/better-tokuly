@@ -6,6 +6,7 @@ import {
   SUMMARY_BEGUN,
   type SummaryInHand,
 } from "@tokuly/core/chat";
+import { dayWithTime } from "@tokuly/core/format";
 import { Sparkles } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "#/components/ui/button";
@@ -88,7 +89,7 @@ function SummaryText({
   afterSeq,
   agree,
 }: Parameters<typeof SummarySheet>[0]) {
-  const { t } = useTranslation("chat");
+  const { t, i18n } = useTranslation("chat");
   const { t: tc } = useTranslation("common");
   const [summary, setSummary] = useState(SUMMARY_BEGUN);
   const [attempt, setAttempt] = useState(0);
@@ -115,7 +116,9 @@ function SummaryText({
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="summary-body">
         {begins !== undefined && (
           <p className="mb-2 text-sm text-ink-soft">
-            {t("bot.summary.beginsAt", { at: `${dayLabel(begins)} ${clock(begins)}` })}
+            {t("bot.summary.beginsAt", {
+              at: dayWithTime(i18n.language, dayLabel(begins), clock(begins)),
+            })}
           </p>
         )}
         {leftOut && (

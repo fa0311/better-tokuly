@@ -262,7 +262,12 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                         <Row
                           link={{ to: "/lookback/$date", params: { date: localDate(arrived) } }}
                           leading={<span aria-hidden>{visit.checkIn ? "✅" : "👣"}</span>}
-                          title={`${formatDate(i18n.language, arrived, "dayWeekday", accountTimeZone())} ${formatDate(i18n.language, arrived, "time", accountTimeZone())}`}
+                          title={formatDate(
+                            i18n.language,
+                            arrived,
+                            "dayWeekdayTime",
+                            accountTimeZone(),
+                          )}
                           trailing={
                             <span className="shrink-0 text-sm text-ink-soft">
                               {visit.departedAt
