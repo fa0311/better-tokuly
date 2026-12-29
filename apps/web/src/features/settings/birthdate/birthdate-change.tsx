@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { create, identity, maxLength, toDate } from "@tokuly/api";
+import { identity, maxLength, toDate } from "@tokuly/api";
 import { birthdateEffects, moderatedAges } from "@tokuly/core/session";
 import {
   BIRTHDATE_CHANGE_FIELD_OF_REASON,
@@ -7,6 +7,7 @@ import {
   birthdateReasonRule,
   birthdateRule,
 } from "@tokuly/core/session/rules";
+import { birthdateQuery } from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
 import { showRefusal, useAppForm } from "#/components/ui/form";
@@ -22,13 +23,7 @@ import { Group } from "../shell/settings-page";
 const REASON_MAX = maxLength(identity.ChangeBirthdateRequestSchema, "reason");
 
 /** The date on record, what waits, and what may still be changed. */
-export function useBirthdate() {
-  return useQuery({
-    queryKey: keys.birthdate,
-    queryFn: async () =>
-      (await accountClient().getBirthdate({})).state ?? create(identity.BirthdateStateSchema),
-  });
-}
+export const useBirthdate = () => useQuery(birthdateQuery(accountClient));
 
 /** A day (`YYYY-MM-DD`), in words. */
 function useDay(): (day: string) => string {
