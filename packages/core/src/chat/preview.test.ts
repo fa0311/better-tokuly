@@ -140,7 +140,7 @@ describe("what a direct talk is called", () => {
 
   it("is the other person, or an account that is gone", () => {
     expect(title([account("aoi", "あおい"), account(ME, "わたし")])).toBe("あおい");
-    expect(title([account(ME, "わたし")])).toMatch(/削除|退会/);
+    expect(title([])).toBe("退会したユーザー");
   });
 });
 
