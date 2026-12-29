@@ -1,5 +1,12 @@
-import { type chat, common, create, media } from "@tokuly/api";
-import type { MediaItem } from "@tokuly/secret-talk/client";
+import { type chat, media } from "@tokuly/api";
+import {
+  type DrawnFile,
+  drawnFile,
+  fileOf,
+  itemOf,
+  previewOf,
+  withPicture,
+} from "@tokuly/secret-talk/drawn";
 import { type ReactNode, useEffect, useState } from "react";
 import { Spinner } from "#/components/ui/spinner";
 import { useTranslation } from "#/lib/use-translation";
@@ -17,20 +24,7 @@ import { secretTalks, useSecret } from "./talk";
 
 type Tone = "own" | "other";
 
-/** What a message says of the file that is `attachment`. */
-function useItem(message: chat.Message, attachment: media.Attachment): MediaItem | undefined {
-  return useSecret((state) => {
-    const said = state.plain[message.conversationId]?.[message.id];
-    return said?.kind === "message" && said.payload.t === "media"
-      ? said.payload.items.find((item) => item.file.url === attachment.assetId)
-      : undefined;
-  });
-}
-
-interface Opened {
-  /** Where this browser has the file; "" until then. */
-  address: string;
-  busy: boolean;
+interface Opened extends Pick<DrawnFile, "address" | "busy"> {
   /** What is said in place of a file that is not there. */
   problem?: string;
   /** Only where trying again may help. */
@@ -42,51 +36,20 @@ function useSecretFile(message: chat.Message, assetId: string | undefined): Open
   const { t } = useTranslation("chat");
   const { me } = useConversationContext();
   const { conversationId, id: messageId } = message;
-  const file = useSecret((state) => (assetId ? state.files[`${messageId}/${assetId}`] : undefined));
+  const file = useSecret((state) => fileOf(state, message, assetId));
   useEffect(() => {
     if (!assetId) return;
     const ref = { conversationId, messageId, assetId };
     void secretTalks.showFile(ref, me.id).catch(() => {});
     return () => secretTalks.hideFile(ref);
   }, [conversationId, messageId, assetId, me.id]);
-  const failed = file?.state === "failed";
-  return {
-    address: file?.state === "shown" ? file.address : "",
-    busy: assetId !== undefined && (!file || file.state === "loading"),
-    problem: failed
-      ? t("secret.fileFailed")
-      : file?.state === "damaged"
-        ? t("secret.damaged")
-        : file?.state === "gone"
-          ? t("secret.cannotShow")
-          : undefined,
-    retry:
-      failed && assetId
-        ? () =>
-            void secretTalks
-              .retryFile({ conversationId, messageId, assetId }, me.id)
-              .catch(() => {})
-        : undefined,
+  const { address, busy, problem, mayRetry } = drawnFile(file, assetId !== undefined);
+  const again = () => {
+    if (!assetId) return;
+    const ref = { conversationId, messageId, assetId };
+    void secretTalks.retryFile(ref, me.id).catch(() => {});
   };
-}
-
-/** The upload a photo or a video is shown by before it is opened: its preview, or a photo itself. */
-const previewOf = (item: MediaItem | undefined) =>
-  item?.preview?.url ?? (item?.kind === "image" ? item.file.url : undefined);
-
-/** `attachment` with its picture at an address of this browser. */
-function withPicture(attachment: media.Attachment, url: string): media.Attachment {
-  if (attachment.image) return { ...attachment, image: { ...attachment.image, url } };
-  const { video } = attachment;
-  if (!video || !url) return attachment;
-  const { width, height } = video;
-  return {
-    ...attachment,
-    video: {
-      ...video,
-      poster: create(common.ImageSchema, { url, width, height }),
-    },
-  };
+  return { address, busy, problem: problem && t(problem), retry: mayRetry ? again : undefined };
 }
 
 /** A photo or a video as a tile. */
@@ -99,7 +62,7 @@ export function SecretTile({
   Parameters<typeof VisualTile>[0],
   "attachment" | "problem" | "busy"
 >) {
-  const item = useItem(message, attachment);
+  const item = useSecret((state) => itemOf(state, message, attachment.assetId));
   const picture = useSecretFile(message, previewOf(item));
   return (
     <VisualTile

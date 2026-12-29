@@ -1,11 +1,12 @@
 import { media } from "@tokuly/api";
+import type { SealedIn } from "@tokuly/secret-talk/drawn";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import type { MediaSaid } from "#/features/media/viewer-actions";
 import { PhotoViewer, VideoModal } from "#/features/notes/media";
 import { FileRow, isVideo, type TileProps, VisualTile, VoicePlayer } from "./attachment-parts";
-import { type SealedIn, SecretFile, SecretTile, SecretViewer, SecretVoice } from "./secret/files";
+import { SecretFile, SecretTile, SecretViewer, SecretVoice } from "./secret/files";
 
 /** How a message's attachments are drawn: pictures and videos as tiles, a voice message, files. */
 

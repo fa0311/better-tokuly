@@ -4,7 +4,6 @@
     "copies": {
       "announcements": ["safeHref"],
       "ask": ["EMPTY_EMOJI", "FOLDERS"],
-      "chat": ["useItem", "useSecretFile", "withPicture"],
       "comments": ["STATUS_FILTERS", "useHeldCount"],
       "community": [
         "CommunityBackground",
@@ -299,6 +298,7 @@
         "useOpened",
         "usePovActions",
         "usePresent",
+        "useSecretFile",
         "useSecretPeople",
         "useTitleOf",
         "useTyping",
