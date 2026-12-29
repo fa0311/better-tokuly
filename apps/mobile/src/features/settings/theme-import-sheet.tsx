@@ -3,7 +3,8 @@ import type { ThemeColors } from "@tokuly/core/theme";
 import { parseThemeFile } from "@tokuly/core/theme/file";
 import { FileUp } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { submitForm, useAppForm } from "#/components/form";
 import { FormScrollView } from "#/components/reveal";
@@ -57,10 +58,7 @@ export function ThemeImportSheet({
       <form.AppForm>
         <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
           <View className="gap-1">
-            <Text accessibilityRole="header" className="text-lg font-black text-ink">
-              {t("import.title")}
-            </Text>
-            <Text className="text-sm text-ink-soft">{t("import.description")}</Text>
+            <Heading lead={t("import.description")}>{t("import.title")}</Heading>
           </View>
           <form.AppField
             name="json"

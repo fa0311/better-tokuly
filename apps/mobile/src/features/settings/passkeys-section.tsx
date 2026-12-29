@@ -7,12 +7,14 @@ import { Fingerprint, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
+import { Row } from "#/components/row";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -76,25 +78,20 @@ export function PasskeysSection() {
         </Text>
       ) : (
         passkeys.data.passkeys.map((passkey) => (
-          <View
+          <Row
             key={passkey.id}
             testID="passkey"
-            className="flex-row items-center gap-3 border-b border-line px-4 py-3"
+            leading={<Fingerprint size={20} color={colors.ink} />}
+            title={passkey.name}
+            note={
+              passkey.lastUsedAt
+                ? t("settings:security.passkeys.addedAndUsed", {
+                    added: date(passkey.createdAt),
+                    used: date(passkey.lastUsedAt),
+                  })
+                : t("settings:security.passkeys.added", { added: date(passkey.createdAt) })
+            }
           >
-            <Fingerprint size={20} color={colors.ink} />
-            <View className="min-w-0 flex-1">
-              <Text numberOfLines={1} className="font-bold text-ink">
-                {passkey.name}
-              </Text>
-              <Text className="text-xs text-ink-soft">
-                {passkey.lastUsedAt
-                  ? t("settings:security.passkeys.addedAndUsed", {
-                      added: date(passkey.createdAt),
-                      used: date(passkey.lastUsedAt),
-                    })
-                  : t("settings:security.passkeys.added", { added: date(passkey.createdAt) })}
-              </Text>
-            </View>
             <IconButton
               testID={`passkey-remove-${passkey.id}`}
               label={t("settings:security.passkeys.remove", { name: passkey.name })}
@@ -110,7 +107,7 @@ export function PasskeysSection() {
                 })
               }
             />
-          </View>
+          </Row>
         ))
       )}
       <View className="gap-2 p-4">
@@ -193,10 +190,9 @@ function AddPasskey({ onClose, onAdded }: { onClose(): void; onAdded(): void }) 
       <form.AppForm>
         <FormScrollView contentContainerClassName="gap-4 px-2 pb-2">
           <View className="gap-1">
-            <Text className="text-lg font-black text-ink">
+            <Heading lead={t("settings:security.passkeys.addLead")}>
               {t("settings:security.passkeys.addTitle")}
-            </Text>
-            <Text className="text-sm text-ink-soft">{t("settings:security.passkeys.addLead")}</Text>
+            </Heading>
           </View>
           <form.AppField name="name">
             {(field) => (

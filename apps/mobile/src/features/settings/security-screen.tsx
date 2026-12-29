@@ -227,20 +227,19 @@ function SessionsSection() {
           ? t("settings:security.sessions.activeNow")
           : compactAge(i18n, toMillis(session.lastActiveAt));
         return (
-          <View
+          <Row
             key={session.id}
             testID="session-row"
-            className="flex-row items-center gap-3 border-b border-line px-4 py-3"
-          >
-            <PlatformIcon
-              platform={session.client?.platform ?? common.Platform.UNSPECIFIED}
-              color={colors.ink}
-            />
-            <View className="flex-1">
-              <Text numberOfLines={1} className="font-bold text-ink">
-                {name}
-              </Text>
-              {(session.addedBySwitch || session.parked) && (
+            leading={
+              <PlatformIcon
+                platform={session.client?.platform ?? common.Platform.UNSPECIFIED}
+                color={colors.ink}
+              />
+            }
+            title={name}
+            note={place ? `${place} ・ ${when}` : when}
+            below={
+              (session.addedBySwitch || session.parked) && (
                 <Text className="text-xs font-bold text-ink-faint">
                   {[
                     session.addedBySwitch && t("settings:security.sessions.addedBySwitch"),
@@ -249,9 +248,9 @@ function SessionsSection() {
                     .filter(Boolean)
                     .join(" ・ ")}
                 </Text>
-              )}
-              <Text className="text-xs text-ink-soft">{place ? `${place} ・ ${when}` : when}</Text>
-            </View>
+              )
+            }
+          >
             {session.current ? (
               <View className="rounded-full bg-mint px-3 py-1">
                 <Text className="text-xs font-black text-ink">
@@ -271,7 +270,7 @@ function SessionsSection() {
                 {t("settings:security.sessions.revoke")}
               </Button>
             )}
-          </View>
+          </Row>
         );
       })}
       {others.length > 1 && (

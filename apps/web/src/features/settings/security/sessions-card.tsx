@@ -9,6 +9,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
@@ -91,52 +92,61 @@ export function SessionsCard() {
             const name = session.client?.deviceName || t("security.unknownDevice");
             const place = session.location || session.ip;
             return (
-              <li
-                key={session.id}
-                data-testid="session-row"
-                className="flex items-center gap-3 rounded-2xl px-3 py-2.5"
-              >
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-sky text-[#17122b]">
-                  <PlatformIcon
-                    platform={session.client?.platform ?? common.Platform.UNSPECIFIED}
-                  />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold">{name}</p>
-                  {(session.addedBySwitch || session.parked) && (
-                    <p className="mt-0.5 flex flex-wrap gap-1">
-                      {session.addedBySwitch && (
-                        <StateChip tone="off">{t("security.sessions.addedBySwitch")}</StateChip>
-                      )}
-                      {session.parked && (
-                        <StateChip tone="warn">{t("security.sessions.parked")}</StateChip>
-                      )}
-                    </p>
-                  )}
-                  {/* Where it signed in from, then when it was last used; a line break only falls between the two. */}
-                  <p className="text-sm leading-snug text-ink-soft">
-                    {place && <span className="whitespace-nowrap">{place} ・ </span>}
-                    <span className="whitespace-nowrap">
-                      {session.current
-                        ? t("security.sessions.activeNow")
-                        : t("security.sessions.lastActive", {
-                            age: compactAge(toMillis(session.lastActiveAt)),
-                          })}
+              <li key={session.id}>
+                <Row
+                  data-testid="session-row"
+                  leading={
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl border-2 border-ink bg-sky text-[#17122b]">
+                      <PlatformIcon
+                        platform={session.client?.platform ?? common.Platform.UNSPECIFIED}
+                      />
                     </span>
-                  </p>
-                </div>
-                {session.current ? (
-                  <StateChip tone="good">{t("security.sessions.current")}</StateChip>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="shrink-0"
-                    onClick={() => setConfirming({ target: { kind: "one", session }, open: true })}
-                  >
-                    {t("security.sessions.revoke")}
-                  </Button>
-                )}
+                  }
+                  title={name}
+                  // Where it signed in from, then when it was last used; a line break only falls between the two.
+                  note={
+                    <>
+                      {place && <span className="whitespace-nowrap">{place} ・ </span>}
+                      <span className="whitespace-nowrap">
+                        {session.current
+                          ? t("security.sessions.activeNow")
+                          : t("security.sessions.lastActive", {
+                              age: compactAge(toMillis(session.lastActiveAt)),
+                            })}
+                      </span>
+                    </>
+                  }
+                  below={
+                    (session.addedBySwitch || session.parked) && (
+                      <span className="mt-0.5 flex flex-wrap gap-1">
+                        {session.addedBySwitch && (
+                          <StateChip tone="off">{t("security.sessions.addedBySwitch")}</StateChip>
+                        )}
+                        {session.parked && (
+                          <StateChip tone="warn">{t("security.sessions.parked")}</StateChip>
+                        )}
+                      </span>
+                    )
+                  }
+                  trailing={
+                    session.current && (
+                      <StateChip tone="good">{t("security.sessions.current")}</StateChip>
+                    )
+                  }
+                >
+                  {!session.current && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="shrink-0"
+                      onClick={() =>
+                        setConfirming({ target: { kind: "one", session }, open: true })
+                      }
+                    >
+                      {t("security.sessions.revoke")}
+                    </Button>
+                  )}
+                </Row>
               </li>
             );
           })}

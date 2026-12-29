@@ -1,8 +1,9 @@
 import { asksForBirthdateNow } from "@tokuly/core/session";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text } from "react-native";
+import { View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Page } from "#/components/page";
 import { useMe } from "#/features/session/store";
 import { BirthdateQuestion } from "./birthdate-question";
@@ -30,8 +31,11 @@ function BirthdatePrompt({ onLater }: { onLater: () => void }) {
     // No header above it: the gate stands in for the whole stack.
     <SafeAreaView edges={["top"]} className="flex-1 bg-bg">
       <Page testID="birthdate-screen">
-        <Text className="pt-4 text-2xl font-black text-ink">{t("birthdate.title")}</Text>
-        <Text className="text-sm leading-relaxed text-ink-soft">{t("birthdate.lead")}</Text>
+        <View className="pt-4">
+          <Heading level={1} lead={t("birthdate.lead")}>
+            {t("birthdate.title")}
+          </Heading>
+        </View>
         <BirthdateQuestion onLater={onLater} />
       </Page>
     </SafeAreaView>

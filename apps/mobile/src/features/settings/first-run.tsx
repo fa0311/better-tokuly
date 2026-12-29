@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import * as v from "valibot";
 import { create } from "zustand";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { showRefusal, useAppForm } from "#/components/form";
 import { Page } from "#/components/page";
@@ -120,10 +121,9 @@ function FirstRun({ userId, step }: { userId: string; step: FirstRunStep }) {
       <Text className="text-sm font-black text-ink-soft">
         {t("firstRun.step", { current: index + 1, total: FIRST_RUN_STEPS.length })}
       </Text>
-      <Text className="text-2xl font-black text-ink">{t(`firstRun.steps.${step}.title`)}</Text>
-      <Text className="text-sm leading-relaxed text-ink-soft">
-        {t(`firstRun.steps.${step}.lead`)}
-      </Text>
+      <Heading level={1} lead={t(`firstRun.steps.${step}.lead`)}>
+        {t(`firstRun.steps.${step}.title`)}
+      </Heading>
 
       {step === "profile" && me && (
         <>
