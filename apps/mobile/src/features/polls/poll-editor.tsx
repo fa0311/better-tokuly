@@ -9,10 +9,11 @@ import {
 import { Plus, Trash2, X } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Switch, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
+import { Switch } from "#/components/switch";
 import { Field, FieldMessage, TextField } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";
 

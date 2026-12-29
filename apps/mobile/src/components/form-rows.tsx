@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from "lucide-react-native";
 import { type Ref, useState } from "react";
-import { Keyboard, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, Text, View } from "react-native";
+import { Switch } from "#/components/switch";
 import { useTheme } from "#/lib/theme";
 import type { Part } from "./reveal";
 import { Sheet } from "./sheet";
@@ -22,7 +23,6 @@ export function SwitchRow({
   onChange(value: boolean): void;
   testID?: string;
 }) {
-  const { colors } = useTheme();
   return (
     // Drawn by hand: the one line with a switch.
     <View
@@ -38,8 +38,6 @@ export function SwitchRow({
         value={value}
         disabled={disabled}
         onValueChange={onChange}
-        trackColor={{ true: colors.brand, false: colors["surface-3"] }}
-        thumbColor="#ffffff"
       />
     </View>
   );

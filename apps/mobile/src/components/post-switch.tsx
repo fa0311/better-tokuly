@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
-import { Switch, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { SteadyText } from "#/components/steady-text";
+import { Switch } from "#/components/switch";
 import { useTheme } from "#/lib/theme";
 
 /** A line above the button that posts, with a switch: the same in every composer. */
@@ -52,8 +53,6 @@ export function PostSwitch({
         value={value}
         disabled={disabled}
         onValueChange={onChange}
-        trackColor={{ true: colors.brand, false: colors["surface-3"] }}
-        thumbColor="#ffffff"
       />
     </View>
   );

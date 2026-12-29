@@ -27,7 +27,7 @@ export function HandleField({
   availableHint,
   available,
   ...props
-}: Omit<ComponentProps<typeof FormTextField>, "otherHints" | "input" | "live"> & {
+}: Omit<ComponentProps<typeof FormTextField>, "otherHints" | "hintGood" | "input" | "live"> & {
   hint: string;
   /** Said instead of `hint` when the handle is free. */
   availableHint: string;
@@ -36,11 +36,13 @@ export function HandleField({
 }) {
   const field = useFieldContext<string>();
   const value = useStore(field.store, (state) => state.value);
+  const free = value === available;
   return (
     <FormTextField
       live
       input={handleInput}
-      hint={value === available ? availableHint : hint}
+      hint={free ? availableHint : hint}
+      hintGood={free}
       otherHints={[availableHint, hint]}
       autoCapitalize="none"
       autoCorrect={false}
