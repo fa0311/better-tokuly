@@ -12,17 +12,22 @@ function formatOf(language: string, options: Intl.NumberFormatOptions): Intl.Num
   return format;
 }
 
+/** Hermes' `Intl.NumberFormat` throws at a BigInt, which the API's 64-bit counts are. */
+function write(format: Intl.NumberFormat, value: number | bigint): string {
+  return format.format(Number(value));
+}
+
 /** 12345 → "12,345", with up to three decimals or as many as `decimals` allows. */
 export function formatNumber(
   language: string,
   value: number | bigint,
   { decimals }: { decimals?: number } = {},
 ): string {
-  return formatOf(language, { maximumFractionDigits: decimals }).format(value);
+  return write(formatOf(language, { maximumFractionDigits: decimals }), value);
 }
 
 /** 1234 → "1,234"; from ten thousand on "1.2万" (ja) / "12K" (en): counts in cards and on axes stay short. */
 export function compactNumber(language: string, value: number | bigint): string {
   if (value < 10_000) return formatNumber(language, value);
-  return formatOf(language, { notation: "compact", maximumFractionDigits: 1 }).format(value);
+  return write(formatOf(language, { notation: "compact", maximumFractionDigits: 1 }), value);
 }
