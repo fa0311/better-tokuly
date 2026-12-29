@@ -212,16 +212,19 @@ a web build (2.3 GB) does not fit beside a run of the app's tests (6.3 GB), 3 em
 emulator fits"
   # The jobs by what they are called with, and only ours.
   mkdir -p "$D/x/vite/bin" "$D/x/jest/bin" "$T/elsewhere/vite/bin" "$D/run/playwright-slots"
-  for file in "$D/x/vite/bin/vite.js" "$D/x/jest/bin/jest.js" "$T/elsewhere/vite/bin/vite.js"; do echo 'setTimeout(() => 0, 3e5)' >"$file"; done
+  for file in "$D/x/vite/bin/vite.js" "$D/x/jest/bin/jest.js" "$D/x/jest/bin/other.js" "$T/elsewhere/vite/bin/vite.js"; do echo 'setTimeout(() => 0, 3e5)' >"$file"; done
   visible=()
-  for one in "$D/x/vite/bin/vite.js build" "$D/x/vite/bin/vite.js dev --port 1" "$D/x/jest/bin/jest.js src" "$T/elsewhere/vite/bin/vite.js build"; do
+  for one in "$D/x/vite/bin/vite.js build" "$D/x/vite/bin/vite.js dev --port 1" "$D/x/jest/bin/jest.js src" "$D/x/jest/bin/other.js org.gradle.launcher.daemon.bootstrap.GradleDaemon 9" "$T/elsewhere/vite/bin/vite.js build"; do
     # shellcheck disable=SC2086 # a command line
     pid=$(cd "$T/elsewhere" && { node $one >/dev/null 2>&1 & echo $!; }); made+=("$pid"); visible+=("$pid")
   done
   echo "pid=${visible[0]} since=now" >"$D/run/playwright-slots/1.holder"; echo "pid=999999 since=now" >"$D/run/playwright-slots/2.holder"
   sleep 1
   real_list() { printf '%s\n' "${visible[@]}" >"$T/visible"; (ps() { case " $* " in *" -p "*) command ps "$@" ;; *) command ps "$@" | awk 'NR==FNR {ok[$1]=1; next} $1 in ok' "$T/visible" - ;; esac; }; jobs_running | sort | tr '\n' ' '); }
-  is "what runs is known by its command, a stranger's build left out" "$(real_list)" "app-tests browser-tests vite web-build "
+  is "what runs is known by its command, a stranger's build left out" "$(real_list)" "app-tests browser-tests idle-gradle vite web-build "
+  echo "pid=${visible[3]} since=now" >"$D/run/android-build.holder"
+  is "a daemon that builds is a build, not an idle one" "$(real_list)" "android-build app-tests browser-tests vite web-build "
+  rm "$D/run/android-build.holder"
   rm "$D"/run/playwright-slots/*.holder
   # One waits until there is room, saying so once, and leaves word that room is wanted.
   waits() { # what runs for two seconds, kind
