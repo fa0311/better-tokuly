@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { NotRead, notRead, Page, Section } from "#/components/page";
@@ -250,9 +251,7 @@ function ImportCard({ item }: { item: geo.Import }) {
             </Text>
           )}
         </View>
-        <Text className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-black text-ink">
-          {t(`import.status.${importStatusKey(item.status)}`)}
-        </Text>
+        <Chip>{t(`import.status.${importStatusKey(item.status)}`)}</Chip>
       </View>
 
       {running && (

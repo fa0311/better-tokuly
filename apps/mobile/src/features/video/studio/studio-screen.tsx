@@ -12,6 +12,7 @@ import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { UserFace, UserName, useHandleOf, useHeldChannel } from "#/components/identity";
@@ -90,13 +91,7 @@ function ChannelCard({ channel }: { channel: video.Channel }) {
         <View className="flex-1 gap-0.5">
           <View className="flex-row flex-wrap items-center gap-2">
             <UserName link={false} channel={summary} size="xl" />
-            {channel.viewer?.isDefault && (
-              <View className="h-6 justify-center rounded-full bg-sun px-2.5">
-                <Text className="text-xs font-black text-[#17122b]">
-                  {t("studio.defaultChannel")}
-                </Text>
-              </View>
-            )}
+            {channel.viewer?.isDefault && <Chip tone="sun">{t("studio.defaultChannel")}</Chip>}
           </View>
           <Text className="text-sm font-bold text-ink-soft">{handleOf({ channel: summary })}</Text>
           <Text className="text-xs font-bold text-ink-soft">

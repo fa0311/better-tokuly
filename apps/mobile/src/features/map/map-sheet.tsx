@@ -1,4 +1,4 @@
-import { ChevronLeft, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import {
   createContext,
   type RefObject,
@@ -23,6 +23,7 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
+import { BackMark } from "#/components/screen-header";
 import { sticker, useTheme } from "#/lib/theme";
 
 /** How long a sheet takes to its next height once it is let go. */
@@ -209,7 +210,7 @@ export function MapSheet({
               <IconButton
                 testID="map-sheet-back"
                 label={t("actions.back")}
-                icon={<ChevronLeft size={20} color={colors.ink} />}
+                icon={<BackMark size={20} />}
                 onPress={onBack}
               />
             )}

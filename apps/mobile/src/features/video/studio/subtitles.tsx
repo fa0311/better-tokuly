@@ -21,6 +21,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
@@ -128,12 +129,9 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
             title={track.label || track.language}
             badges={
               track.isDefault && (
-                <View className="h-6 flex-row items-center gap-1 rounded-full bg-sun px-2.5">
-                  <Star size={12} color="#17122b" fill="#17122b" />
-                  <Text className="text-xs font-black text-[#17122b]">
-                    {t("studio.subtitles.default")}
-                  </Text>
-                </View>
+                <Chip tone="sun" icon={<Star size={12} color="#17122b" fill="#17122b" />}>
+                  {t("studio.subtitles.default")}
+                </Chip>
               )
             }
             note={`${track.language}・${t("studio.subtitles.cues", { count: track.cueCount })}`}

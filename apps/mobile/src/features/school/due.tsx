@@ -16,6 +16,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { Chip, type ChipTone } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Skeleton } from "#/components/page";
@@ -34,16 +35,12 @@ import {
 } from "./data";
 import { SubjectPill } from "./parts";
 
-const URGENCY_CLASS: Partial<Record<school.AssignmentUrgency, string>> = {
-  [school.AssignmentUrgency.OVERDUE]: "bg-danger",
-  [school.AssignmentUrgency.TODAY]: "bg-coral",
-  [school.AssignmentUrgency.TOMORROW]: "bg-sun",
-  [school.AssignmentUrgency.THIS_WEEK]: "bg-sky",
+const URGENCY_TONE: Partial<Record<school.AssignmentUrgency, ChipTone>> = {
+  [school.AssignmentUrgency.OVERDUE]: "danger",
+  [school.AssignmentUrgency.TODAY]: "coral",
+  [school.AssignmentUrgency.TOMORROW]: "sun",
+  [school.AssignmentUrgency.THIS_WEEK]: "sky",
 };
-const BRIGHT_URGENCY = new Set([
-  school.AssignmentUrgency.TOMORROW,
-  school.AssignmentUrgency.THIS_WEEK,
-]);
 
 const complain = (error: unknown) => toast.error(errorMessage(error, { namespace: NS }));
 
@@ -127,12 +124,9 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
         <View className="flex-row flex-wrap items-center gap-1.5">
           <SubjectPill subject={assignment.subject} />
           {!done && urgency && (
-            <Text
-              className={`overflow-hidden rounded-full px-2 py-0.5 text-[11px] font-black ${URGENCY_CLASS[assignment.urgency] ?? ""}`}
-              style={{ color: BRIGHT_URGENCY.has(assignment.urgency) ? INK_ON_BRIGHT : "#ffffff" }}
-            >
+            <Chip tone={URGENCY_TONE[assignment.urgency]}>
               {t(`assignments.urgency.${urgency}`)}
-            </Text>
+            </Chip>
           )}
           {due && (
             <Text className="text-xs font-bold text-ink-soft">
@@ -228,11 +222,9 @@ export function DueList({ limit }: { limit?: number }) {
               title={item.exam.name}
               note={examDays(item.exam, i18n.language)}
               trailing={
-                <Text
-                  className={`overflow-hidden rounded-full px-2.5 py-1 text-xs font-black ${item.exam.status === school.ExamStatus.ONGOING ? "bg-live text-white" : "bg-ink text-surface"}`}
-                >
+                <Chip tone={item.exam.status === school.ExamStatus.ONGOING ? "live" : "ink"}>
                   {examCountdown(i18n, item.exam)}
-                </Text>
+                </Chip>
               }
             />
           ),

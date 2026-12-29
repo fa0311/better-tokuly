@@ -9,6 +9,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserFace, useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
@@ -122,9 +123,7 @@ export function ReelPanel({
       </View>
       <View testID="reel-item" accessibilityLiveRegion="polite" className="gap-2">
         <View className="flex-row items-center gap-2">
-          <Text className="shrink rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-black text-brand">
-            {activity.kindLabel}
-          </Text>
+          <Chip tone="brandSoft">{activity.kindLabel}</Chip>
           <Text className="flex-1 text-[11px] font-black text-ink-soft">
             {compactAge(i18n, toMillis(activity.occurredAt), now)}
           </Text>

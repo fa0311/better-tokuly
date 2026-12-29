@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Share, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { confirm } from "#/components/confirm";
@@ -288,9 +289,9 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
       <ResultsGrid poll={poll} zone={zone} />
 
       <View className="gap-2">
-        <Text className="px-1 text-base font-black text-ink">
-          {t("plans:poll.people", { count: poll.participants.length })}
-        </Text>
+        <View className="px-1">
+          <Heading level={3}>{t("plans:poll.people", { count: poll.participants.length })}</Heading>
+        </View>
         <View className="rounded-card bg-surface p-1.5">
           {poll.participants.map((participant) => (
             <UserRow

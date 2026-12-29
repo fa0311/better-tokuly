@@ -5,7 +5,7 @@ import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { formatDate } from "@tokuly/core/format";
 import { peopleOf } from "@tokuly/secret-talk/client";
 import { talkDevicesQuery } from "@tokuly/secret-talk/devices";
-import { ChevronLeft, Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
+import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, useWindowDimensions, View } from "react-native";
@@ -15,6 +15,7 @@ import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { LoadFailed, NotRead, notRead, Row, Spinner } from "#/components/page";
+import { BackMark } from "#/components/screen-header";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -164,7 +165,7 @@ export function SecretDevicesSheet({
             <IconButton
               testID="safety-back"
               label={t("mobile:safety.done")}
-              icon={<ChevronLeft size={22} color={colors.ink} />}
+              icon={<BackMark size={22} />}
               onPress={() => setComparing(undefined)}
             />
             <Heading oneLine inLine="fills">

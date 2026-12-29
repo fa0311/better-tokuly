@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { LoadMore, loadMore } from "#/components/load-more";
@@ -259,14 +259,9 @@ function ShortRow({
                 {t(processing && checking ? "media:check.short" : `status.${status.key}`)}
               </SteadyText>
             </View>
-            <Text className="overflow-hidden rounded-full bg-surface-2 px-2 py-0.5 text-xs font-black text-ink-soft">
-              {t(`audience:who.${audienceOf(PUBLISHED_FOR, short.visibility)}.label`)}
-            </Text>
+            <Chip>{t(`audience:who.${audienceOf(PUBLISHED_FOR, short.visibility)}.label`)}</Chip>
             {short.pinned && (
-              <View className="flex-row items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5">
-                <Pin size={12} color={colors["ink-soft"]} />
-                <Text className="text-xs font-black text-ink-soft">{t("tile.pinned")}</Text>
-              </View>
+              <Chip icon={<Pin size={12} color={colors["ink-soft"]} />}>{t("tile.pinned")}</Chip>
             )}
           </View>
           {short.status === ShortStatus.FAILED && (

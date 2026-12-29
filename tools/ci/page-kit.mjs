@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Fails on a part of a page that is drawn by hand where both clients have one for it (docs/develop/ui.md,
-// "The inside of a page"): a row of a list, a heading, a notice, a number with its caption, a progress bar.
+// "The inside of a page"): a row of a list, a heading, a label with its value, a notice, a number with
+// its caption, a progress bar, a chip.
 //
 //   tools/ci/page-kit.mjs            the web and the app
 //   tools/ci/page-kit.mjs <file…>    these files only
@@ -13,7 +14,9 @@
 //   - a notice: a box in one of the tones that say how something is meant (`bg-danger/10`), with text in it;
 //   - a number with its caption: a box of nothing but a large black number (`text-xl font-black`) and one or
 //     two small lines over or under it, at least one of them its caption. A name or words as large are none;
-//   - a progress bar: whatever has that role.
+//   - a progress bar: whatever has that role;
+//   - a label with its value: a `<dt>` of the web;
+//   - a chip: small words of the app on a round paper (`rounded-full px-2 text-xs`).
 // Something that looks like one of them and is not (a card of its own content, a control, a stage's
 // name) says so in a comment right above it:
 //       // Drawn by hand: <what it is>
@@ -35,7 +38,7 @@ import { API } from "typescript/sync";
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const APPS = ["apps/web/src", "apps/mobile/src"];
 /** The kit itself. */
-const KIT = /src\/components\/(ui\/)?(row|block|facts|notice|progress-bar|shelf)\.tsx$/;
+const KIT = /src\/components\/(ui\/)?(row|block|card|facts|notice|progress-bar|shelf)\.tsx$/;
 
 const BY_HAND = /\bDrawn by hand: \S/;
 const TONE = /(^|[\s:"'`])bg-(danger|warn|sun|brand|mint|lime|coral|pink|sky)(-soft|\/\d+)(\s|$)/;
@@ -102,9 +105,10 @@ function headingIn(node, app) {
   if (attribute(node, "accessibilityRole")?.initializer?.getText() === '"header"') return true;
   // Words as large as a heading, that nobody is told are one.
   return (
-    /^\{t\(/.test(insideOf(node)) &&
+    /^\{(t\(|title\})/.test(insideOf(node)) &&
     !attribute(node, "style") &&
-    / text-(lg|xl|2xl) /.test(classesOf(node)) &&
+    / text-(base|lg|xl|2xl) /.test(classesOf(node)) &&
+    has(classesOf(node), "text-ink") &&
     has(classesOf(node), "font-black")
   );
 }
@@ -148,6 +152,19 @@ function numberIn(node) {
 const progressIn = (node, app) =>
   attribute(node, app ? "accessibilityRole" : "role")?.initializer?.getText() === '"progressbar"';
 
+/** A label with its value outside the kit's list: only the web has an element for it. */
+const factIn = (node, app) => !app && tagOf(node) === "dt";
+
+/** A word on a colour. The app alone: the web's `Chip` takes its colours as classes. */
+const chipIn = (node, app) =>
+  app &&
+  tagOf(node) === "Text" &&
+  has(classesOf(node), "rounded-full") &&
+  / px-\d/.test(classesOf(node)) &&
+  // Over a picture or a video a word belongs to the picture.
+  !/ bg-(black|white)\//.test(classesOf(node)) &&
+  / text-(xs|\[1\dpx\]) /.test(classesOf(node));
+
 /** Whether the comment right above it says that it is none of these. */
 function byHand(node) {
   const { text } = node.getSourceFile();
@@ -166,6 +183,8 @@ const PARTS = [
   ["notice", noticeIn, "Notice"],
   ["number with its caption", numberIn, "StatTile"],
   ["progress bar", progressIn, "ProgressBar"],
+  ["label with its value", factIn, "Fact"],
+  ["chip", chipIn, "Chip"],
 ];
 
 /** What `sources` (`{ name, text }`) draw by hand, one line each. */

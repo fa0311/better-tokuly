@@ -4,8 +4,9 @@ import { accountKeys } from "@tokuly/core/session";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { LogOut, ShieldCheck } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { confirm } from "#/components/confirm";
 import { UserRow, useNewest } from "#/components/identity";
 import { toast } from "#/components/toast";
@@ -48,9 +49,7 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
       {accounts.map((account) => (
         <UserRow key={account.sessionId} testID="device-account" user={account.user} link={false}>
           {account.active ? (
-            <Text className="rounded-full bg-mint/20 px-3 py-1 text-xs font-black text-success">
-              {t("active")}
-            </Text>
+            <Chip tone="mint">{t("active")}</Chip>
           ) : (
             <>
               {account.mfaRequired && (

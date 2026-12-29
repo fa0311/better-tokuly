@@ -39,7 +39,7 @@ import {
   Video,
   XCircle,
 } from "lucide-react";
-import { Suspense, useState } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, UserName } from "#/components/identity";
 import { PlaceLink } from "#/components/named-links";
@@ -68,6 +68,7 @@ import { useCommunityTopic } from "#/features/community/topic";
 import { EmojiText } from "#/features/emoji";
 import { ActionTiles, ReactionBar, ReportDialog, TextLinkCard } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -355,18 +356,18 @@ function LoadedPlan({
 
             <dl className="mt-4 flex flex-col gap-2.5">
               <div className="flex items-start gap-3">
-                <dt className="grid size-9 shrink-0 place-items-center rounded-xl bg-sun text-[#17122b]">
+                <FactIcon look="bg-sun text-[#17122b]">
                   <CalendarClock className="size-5" aria-label={t("plan.when")} />
-                </dt>
+                </FactIcon>
                 <dd className="min-w-0 flex-1 self-center font-bold" data-testid="plan-time">
                   {planTimeText(i18n, plan.time, planTimeZone())}
                 </dd>
               </div>
               {plan.online && (
                 <div className="flex items-start gap-3">
-                  <dt className="grid size-9 shrink-0 place-items-center rounded-xl bg-sky text-[#17122b]">
+                  <FactIcon look="bg-sky text-[#17122b]">
                     <Video className="size-5" aria-label={t("plan.where")} />
-                  </dt>
+                  </FactIcon>
                   <dd className="min-w-0 flex-1 self-center">
                     <span className="block font-bold">{t("plan.online")}</span>
                     {/^https?:\/\//.test(plan.onlineUrl) ? (
@@ -393,9 +394,9 @@ function LoadedPlan({
               )}
               {plan.place?.name && (
                 <div className="flex items-start gap-3">
-                  <dt className="grid size-9 shrink-0 place-items-center rounded-xl bg-sky text-[#17122b]">
+                  <FactIcon look="bg-sky text-[#17122b]">
                     <MapPin className="size-5" aria-label={t("plan.where")} />
-                  </dt>
+                  </FactIcon>
                   <dd className="min-w-0 flex-1 self-center">
                     <PlaceLink
                       placeId={plan.place.placeId}
@@ -426,9 +427,9 @@ function LoadedPlan({
                 hasDay &&
                 (plan.remindDayBefore || plan.remindMinutesBefore > 0) && (
                   <div className="flex items-start gap-3">
-                    <dt className="grid size-9 shrink-0 place-items-center rounded-xl bg-pink text-white">
+                    <FactIcon look="bg-pink text-white">
                       <BellRing className="size-5" aria-label={t("plan.reminders")} />
-                    </dt>
+                    </FactIcon>
                     <dd className="min-w-0 flex-1 self-center text-sm font-bold text-ink-soft">
                       {[
                         plan.remindDayBefore ? t("plan.remindDayBefore") : "",
@@ -634,5 +635,13 @@ function PlanEditDialog({
         </form.Form>
       </Dialog>
     </form.AppForm>
+  );
+}
+
+/** What a line of the plan is about, as an icon whose name says it. */
+function FactIcon({ look, children }: { look: string; children: ReactNode }) {
+  return (
+    // Drawn by hand: an icon in the place of the label.
+    <dt className={cn("grid size-9 shrink-0 place-items-center rounded-xl", look)}>{children}</dt>
   );
 }

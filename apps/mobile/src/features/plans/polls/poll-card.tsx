@@ -3,18 +3,18 @@ import { deadlineText, slotText } from "@tokuly/core/plans";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { useNameOf } from "#/components/identity";
-import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
-import { Chip } from "../parts";
+import { sticker, useTheme } from "#/lib/theme";
 
 /** Where a poll is: taking answers, closed, or decided. */
 export function PollStatusChip({ poll }: { poll: plans.Poll }) {
   const { t } = useTranslation("plans");
   if (poll.status === plans.PollStatus.FINALIZED)
-    return <Chip label={t("poll.status.finalized")} box="bg-lime" ink={INK_ON_BRIGHT} />;
+    return <Chip tone="lime">{t("poll.status.finalized")}</Chip>;
   if (poll.status === plans.PollStatus.CLOSED)
-    return <Chip label={t("poll.status.closed")} box="bg-surface-3" />;
-  return <Chip label={t("poll.status.open")} box="bg-sky" ink={INK_ON_BRIGHT} />;
+    return <Chip tone="gray">{t("poll.status.closed")}</Chip>;
+  return <Chip tone="sky">{t("poll.status.open")}</Chip>;
 }
 
 /** A date poll in a list: how far along it is, its best day, and whether the viewer still has to answer. */
@@ -42,7 +42,7 @@ export function PollCard({ poll, zone }: { poll: plans.Poll; zone: string }) {
             {poll.title}
           </Text>
           {open && !poll.answeredByMe ? (
-            <Chip label={t("poll.needsAnswer")} box="bg-pink" ink="#ffffff" />
+            <Chip tone="pink">{t("poll.needsAnswer")}</Chip>
           ) : (
             <PollStatusChip poll={poll} />
           )}

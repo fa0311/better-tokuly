@@ -38,7 +38,7 @@ type Tab = (typeof TABS)[number];
 const LANGUAGES = ["", "ja", "en"] as const;
 
 /** A heading over a group of cards, what narrows it, and what stands there while it is empty. */
-function Shelf({
+function Group({
   title,
   filters,
   children,
@@ -57,7 +57,7 @@ function Shelf({
   if (children.length === 0 && !empty) return null;
   return (
     <View testID={testID} className="gap-3 pb-6">
-      <Text className="text-lg font-black text-ink">{title}</Text>
+      <Heading>{title}</Heading>
       {filters}
       {children.length === 0 ? empty : children}
       {more}
@@ -211,7 +211,7 @@ function Discover({
         </View>
       )}
       <TogetherList kind={kind} onKind={onKind} />
-      <Shelf
+      <Group
         title={t("discover.trending")}
         testID="spaces-trending"
         filters={
@@ -256,8 +256,8 @@ function Discover({
         {publicRooms.map((space) => (
           <SpaceCard key={space.id} space={space} />
         ))}
-      </Shelf>
-      <Shelf
+      </Group>
+      <Group
         title={t("discover.upcoming")}
         testID="spaces-upcoming"
         filters={
@@ -290,7 +290,7 @@ function Discover({
             }
           />
         ))}
-      </Shelf>
+      </Group>
     </ScrollView>
   );
 }

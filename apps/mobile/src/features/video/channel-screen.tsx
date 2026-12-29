@@ -5,7 +5,7 @@ import { formatDate } from "@tokuly/core/format";
 import { shownAddress } from "@tokuly/core/hosts";
 import { channelStreamOrder } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,7 +13,7 @@ import { Linking, Text, View } from "react-native";
 import { BeingChecked, OwnFace } from "#/components/being-checked";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
-import { UserName, UserRow, useHandleOf, useHeldChannel, useNameOf } from "#/components/identity";
+import { UserName, UserRow, useHandleOf, useHeldChannel } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { ProfileCount, ProfileCounts, ProfileHandle, ProfileHeader } from "#/components/profile";
@@ -70,7 +70,6 @@ type Row =
  * playlists and about tab; its owner also who subscribes. The owner edits it in the studio.
  */
 export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: string }) {
-  const nameOf = useNameOf();
   const handleOf = useHandleOf();
   const { t, i18n } = useTranslation("video");
   const { t: tLive } = useTranslation("live");
@@ -138,7 +137,6 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
 
   return (
     <View className="flex-1 bg-bg" testID="channel-screen">
-      <Stack.Screen options={{ title: nameOf({ channel: summary }) }} />
       <FlashList
         data={rows}
         keyExtractor={(row, index) =>

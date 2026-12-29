@@ -6,6 +6,7 @@ import { Check } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNewest } from "#/components/identity";
 import { PeoplePicker } from "#/components/people-picker";
@@ -45,7 +46,7 @@ export function MiniAppSheet({
   return (
     <Sheet visible={visible} onClose={close} dismissible={!busy} testID={testID}>
       <View className="max-h-[680px] flex-shrink gap-3 px-3 pt-1">
-        <Text className="text-xl font-black text-ink">{title}</Text>
+        <Heading level={1}>{title}</Heading>
         <Text className="-mt-1 text-sm leading-5 text-ink-soft">{lead}</Text>
         {children}
         {/* Mounted with the sheet: the buttons' arming counts from when they appear. */}

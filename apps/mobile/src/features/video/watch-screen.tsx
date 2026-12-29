@@ -23,6 +23,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useHeldChannel, useNameOf } from "#/components/identity";
 import { Notice } from "#/components/notice";
@@ -288,7 +289,9 @@ function Watch({
         ) : null}
 
         <View className="-mx-4 gap-1">
-          <Text className="px-4 text-base font-black text-ink">{t("watch.related")}</Text>
+          <View className="px-4">
+            <Heading level={3}>{t("watch.related")}</Heading>
+          </View>
           {notRead(related) ? (
             <NotRead query={related} />
           ) : related.data && related.data.length > 0 ? (

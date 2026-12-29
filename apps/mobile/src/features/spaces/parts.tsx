@@ -8,6 +8,7 @@ import { BellOff, Headphones, Radio } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Chip } from "#/components/card";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { Row } from "#/components/page";
 import { useAccountTimeZone, useAccountToday } from "#/features/history/data";
@@ -81,9 +82,9 @@ export function SpaceCard({
         ) : space.state === spaces.SpaceState.SCHEDULED ? (
           <Text className="text-xs font-black text-brand">{when(toMillis(space.scheduledAt))}</Text>
         ) : (
-          <Text className="rounded-full bg-surface-2 px-2.5 py-1 text-[11px] font-black text-ink-soft">
+          <Chip>
             {t(space.state === spaces.SpaceState.CANCELLED ? "state.cancelled" : "state.ended")}
-          </Text>
+          </Chip>
         )}
         <Text className="text-xs font-bold text-ink-soft">
           {t(`audience:who.${audienceOf(SPACE_FOR, space.audience)}.label`)}
@@ -114,14 +115,14 @@ export function SpaceCard({
         ) : null}
       </View>
       {friend && (
-        <Text className="rounded-full bg-lime/40 px-3 py-1 text-xs font-black text-ink self-start">
+        <Chip tone="lime">
           {space.friendsInside.length > 1
             ? t("card.friendsInside", {
                 name: nameOf({ user: friend }),
                 count: space.friendsInside.length,
               })
             : t("card.friendInside", { name: nameOf({ user: friend }) })}
-        </Text>
+        </Chip>
       )}
       {action && <View className="flex-row flex-wrap gap-2">{action}</View>}
     </Pressable>

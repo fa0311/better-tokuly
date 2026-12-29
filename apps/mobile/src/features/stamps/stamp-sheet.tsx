@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { Gone, LoadFailed, NotRead, notRead, Row, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
@@ -214,12 +215,7 @@ function OthersStamp({
       {item && (item.emoji !== "" || item.keywords.length > 0) && (
         <View className="flex-row flex-wrap justify-center gap-1.5">
           {[item.emoji, ...item.keywords].filter(Boolean).map((word) => (
-            <Text
-              key={word}
-              className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft"
-            >
-              {word}
-            </Text>
+            <Chip key={word}>{word}</Chip>
           ))}
         </View>
       )}

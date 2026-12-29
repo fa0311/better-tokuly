@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type Api, common, engagement, errorReason, federation } from "@tokuly/api";
-import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
+import { type Api, common, errorReason, federation } from "@tokuly/api";
 import { federationKeys, hostOfAddress } from "@tokuly/core/federation";
 import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
@@ -9,18 +8,16 @@ import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Pressable, Text, View } from "react-native";
-import { ActionSheet } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { Fact, Facts } from "#/components/facts";
 import { UserFace, UserName } from "#/components/identity";
 import { RelationButton } from "#/components/relation-button";
 import { toast } from "#/components/toast";
-import { viewMyReports } from "#/features/engagement/report-sheet";
+import { ReportSheet } from "#/features/engagement/report-sheet";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage, reasonText } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { askToForward } from "./forward";
 import { remoteEmojiText } from "./remote-emoji-text";
 
 const service = (from: Api) => from.service(federation.FederationService);
@@ -29,18 +26,6 @@ const { RemoteFollowRefusal } = federation;
 
 /** Why a follow is refused that the profile says itself when it is read again. */
 const STALE = ["REMOTE_ACCOUNT_MOVED", "REMOTE_SERVER_LIMITED", "REMOTE_ACCOUNT_SUSPENDED"];
-
-const { ReportCategory } = engagement;
-/** The categories offered for an account elsewhere; their names are `federation:report.categories.<key>`. */
-const REPORT_CATEGORIES = [
-  ["SPAM", ReportCategory.SPAM],
-  ["HARASSMENT", ReportCategory.HARASSMENT],
-  ["HATE", ReportCategory.HATE],
-  ["SEXUAL", ReportCategory.SEXUAL],
-  ["VIOLENCE", ReportCategory.VIOLENCE],
-  ["ILLEGAL", ReportCategory.ILLEGAL],
-  ["OTHER", ReportCategory.OTHER],
-] as const;
 
 /** The profile of an account elsewhere (`/fediverse/<address>`). */
 export const openRemoteProfile = (address: string) =>
@@ -285,23 +270,6 @@ export function RemoteAccountView({
       { host: shownName(host) },
     );
   const [reporting, setReporting] = useState(false);
-  /** Reports the account to the moderation team, as the account that pressed. */
-  const report = async (category: engagement.ReportCategory) => {
-    const signedIn = currentAccount();
-    if (!signedIn) return;
-    const forwardToRemote = await askToForward(t);
-    try {
-      await signedIn.api.service(engagement.ReportService).createReport({
-        subject: { type: common.SubjectType.REMOTE_ACCOUNT, id: account.id },
-        category,
-        text: "",
-        forwardToRemote,
-      });
-      if (isActive(signedIn)) say(ENGAGEMENT_ANSWERS, "report.sent", {}, { step: viewMyReports });
-    } catch (error) {
-      if (isActive(signedIn)) toast.error(errorMessage(error, { namespace: "federation" }));
-    }
-  };
   const block = () =>
     void confirm({
       title: t("account.blockTitle", { address: shownAccount(account.address) }),
@@ -438,15 +406,10 @@ export function RemoteAccountView({
           <Text className="text-sm font-bold text-ink-faint">⚑ {t("account.report")}</Text>
         </Pressable>
       ) : null}
-      <ActionSheet
-        visible={reporting}
-        title={t("report.title")}
+      <ReportSheet
+        subject={reporting ? { type: common.SubjectType.REMOTE_ACCOUNT, id: account.id } : null}
+        remote
         onClose={() => setReporting(false)}
-        actions={REPORT_CATEGORIES.map(([key, category]) => ({
-          key,
-          label: t(`report.categories.${key}`),
-          onPress: () => void report(category),
-        }))}
       />
       {account.profileUrl ? (
         <Pressable

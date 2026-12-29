@@ -16,6 +16,7 @@ import { Flag, MapPin, PackageOpen, Trash2 } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { UserRow, useNameOf } from "#/components/identity";
@@ -132,7 +133,9 @@ function Sealed({ drop, onSharing }: { drop: geo.Drop; onSharing(): void }) {
       <Text allowFontScaling={false} accessibilityElementsHidden className="text-5xl">
         📦
       </Text>
-      <Text className="text-base font-black text-ink">{t("drops.sealed")}</Text>
+      <Heading level={3} centered>
+        {t("drops.sealed")}
+      </Heading>
       <View className="min-h-10 justify-center">
         <Text
           testID="drop-says"

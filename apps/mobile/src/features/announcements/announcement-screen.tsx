@@ -1,10 +1,10 @@
 import { router } from "expo-router";
-import { ChevronLeft } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { NotRead, Page, Skeleton } from "#/components/page";
+import { BackMark } from "#/components/screen-header";
 import { useTheme } from "#/lib/theme";
 import { NS, useAnnouncement } from "./data";
 import { Markdown } from "./markdown";
@@ -59,7 +59,7 @@ export function AnnouncementScreen({ announcementId }: { announcementId: string 
             onPress={toList}
             className="mt-6 flex-row items-center gap-1 self-start py-1"
           >
-            <ChevronLeft size={16} color={colors.brand} />
+            <BackMark size={16} color={colors.brand} />
             <Text className="text-sm font-bold text-brand">{t("backToList")}</Text>
           </Pressable>
         </View>

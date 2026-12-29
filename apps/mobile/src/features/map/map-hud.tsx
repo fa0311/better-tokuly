@@ -162,6 +162,7 @@ export function FriendCarousel({
                 outlined
                 online={Boolean(online[userId])}
               />
+              {/* Drawn by hand: how far they are, under their face. */}
               <Text
                 numberOfLines={1}
                 className="w-full rounded-full bg-surface/90 px-1.5 text-center text-[10px] font-black text-ink"

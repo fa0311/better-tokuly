@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
-import { Card } from "#/components/card";
+import { Card, Chip } from "#/components/card";
 import { UserRow } from "#/components/identity";
 import { NotRead, notRead, Page } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
@@ -73,13 +73,7 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
           {name}
         </Heading>
         <View className="flex-row flex-wrap items-center justify-center gap-2">
-          {tier && (
-            <View className="rounded-full bg-surface-2 px-2.5 py-0.5">
-              <Text className="text-xs font-black text-ink-soft">
-                {t("badge.tier", { tier: t(`tiers.${tier}`) })}
-              </Text>
-            </View>
-          )}
+          {tier && <Chip>{t("badge.tier", { tier: t(`tiers.${tier}`) })}</Chip>}
           <RarityChip rarity={badge.rarity} />
           {badge.ownerShare > 0 && (
             <Text className="text-xs font-bold text-ink-soft">

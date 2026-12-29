@@ -8,6 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { IconButton } from "#/components/icon-button";
 import { UserRow, useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
@@ -15,7 +16,7 @@ import { Section } from "#/components/row";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { useTheme } from "#/lib/theme";
 import { asAccount, NS, studyClient, useAccountNow, useStudyingFriends } from "./data";
 import { SubjectPill } from "./parts";
 
@@ -60,12 +61,9 @@ export function StudyingFriends() {
             hideHandle
             note={
               <View className="flex-row flex-wrap items-center gap-1.5">
-                <Text
-                  className={`overflow-hidden rounded-full px-2 py-0.5 text-[11px] font-black ${running ? "bg-brand text-on-brand" : "bg-sky"}`}
-                  style={running ? undefined : { color: INK_ON_BRIGHT }}
-                >
+                <Chip tone={running ? "brand" : "sky"}>
                   {running ? t("study.studying") : t("study.resting")}
-                </Text>
+                </Chip>
                 <SubjectPill subject={friend.subject} />
                 <Text className="text-xs font-bold text-ink-soft">
                   {studyTime(seconds, i18n.language)}

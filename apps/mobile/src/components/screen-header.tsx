@@ -1,10 +1,12 @@
 import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
 import { type Href, router } from "expo-router";
-import { ChevronLeft } from "lucide-react-native";
+import { ArrowLeft, ChevronLeft } from "lucide-react-native";
 import { createContext, type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
-import { useWindowDimensions, View } from "react-native";
+import { Platform, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton } from "#/components/icon-button";
+import { OfflineLine } from "#/components/offline-note";
 import { useTheme } from "#/lib/theme";
 
 /**
@@ -14,6 +16,21 @@ import { useTheme } from "#/lib/theme";
 export function goBack(fallback: Href = "/"): void {
   if (router.canGoBack()) router.back();
   else router.replace(fallback);
+}
+
+/** The one mark of a way back: the arrow the phone's own headers have, pointing where one came from. */
+export function BackMark({ size = 24, color }: { size?: number; color?: string }) {
+  const { i18n } = useTranslation();
+  const { colors } = useTheme();
+  const Arrow = Platform.OS === "ios" ? ChevronLeft : ArrowLeft;
+  const mirrored = languageDirection(normalizeLanguage(i18n.language)) === "rtl";
+  return (
+    <Arrow
+      size={size}
+      color={color ?? colors.ink}
+      style={{ transform: [{ scaleX: mirrored ? -1 : 1 }] }}
+    />
+  );
 }
 
 /**
@@ -34,22 +51,14 @@ export function BackButton({
   onMedia?: boolean;
   testID?: string;
 }) {
-  const { t, i18n } = useTranslation("common");
-  const { colors } = useTheme();
-  const direction = languageDirection(normalizeLanguage(i18n.language));
+  const { t } = useTranslation("common");
   return (
     <IconButton
       testID={testID}
       look={onMedia ? "glass" : "bar"}
       label={t("actions.back")}
       onPress={onPress ?? (() => goBack(fallback))}
-      icon={
-        <ChevronLeft
-          size={26}
-          color={onMedia ? "#ffffff" : colors.ink}
-          style={{ transform: [{ scaleX: direction === "rtl" ? -1 : 1 }] }}
-        />
-      }
+      icon={<BackMark color={onMedia ? "#ffffff" : undefined} />}
     />
   );
 }
@@ -94,6 +103,26 @@ export function FloatingBack({ fallback, testID }: { fallback?: Href; testID?: s
   return (
     <View className="absolute top-2 left-1.5">
       <BackButton onMedia fallback={fallback} testID={testID} />
+    </View>
+  );
+}
+
+/**
+ * The frame of a page without a bar: its banner starts at the top, and the way back stays over the
+ * corner where a header has it while the page scrolls under it (a profile, a channel, a community).
+ * Its screen's entry has `headerShown: false`.
+ */
+export function BannerPage({ fallback, children }: { fallback?: Href; children: ReactNode }) {
+  const { top } = useSafeAreaInsets();
+  return (
+    <View className="flex-1 bg-bg" style={{ paddingTop: top }}>
+      <View className="flex-1">
+        {children}
+        <View className="absolute top-1.5 left-1.5 flex-row items-center gap-2">
+          <BackButton onMedia fallback={fallback} testID="banner-back" />
+          <OfflineLine className="h-6 rounded-full bg-surface px-2" />
+        </View>
+      </View>
     </View>
   );
 }

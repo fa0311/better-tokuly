@@ -297,19 +297,6 @@ export default {
   ask: {
     actions: "What you can do with this question",
     keepsAttachment: "The picture or stamp on it stays as it is",
-    report: {
-      title: "Why are you reporting this?",
-      categories: {
-        SPAM: "Spam or advertising",
-        HARASSMENT: "Harassment or bullying",
-        HATE: "Hate or discrimination",
-        SEXUAL: "Sexual content",
-        VIOLENCE: "Violent content",
-        SELF_HARM: "Self-harm or suicide",
-        ILLEGAL: "Illegal content",
-        OTHER: "Something else",
-      },
-    },
   },
   school: {
     subject: "Subject",

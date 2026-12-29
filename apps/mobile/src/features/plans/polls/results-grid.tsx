@@ -3,6 +3,7 @@ import { ANSWER_MARK, slotLabel } from "@tokuly/core/plans";
 import { Crown } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { UserFace, UserName } from "#/components/identity";
 import { useTheme } from "#/lib/theme";
 import { CHOICES } from "./answer-panel";
@@ -22,7 +23,9 @@ export function ResultsGrid({ poll, zone }: { poll: plans.Poll; zone: string }) 
 
   return (
     <View className="gap-2">
-      <Text className="px-1 text-base font-black text-ink">{t("poll.everyone")}</Text>
+      <View className="px-1">
+        <Heading level={3}>{t("poll.everyone")}</Heading>
+      </View>
       {answered.length === 0 ? (
         <Text className="rounded-card border-2 border-dashed border-line px-4 py-6 text-center text-sm font-bold text-ink-soft">
           {t("poll.gridEmpty")}

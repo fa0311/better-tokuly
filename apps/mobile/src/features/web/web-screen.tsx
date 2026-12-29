@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, BackHandler, Linking, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewNavigation } from "react-native-webview";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { BackButton, goBack } from "#/components/screen-header";
 import { AccountChanged, currentAccount } from "#/features/session/account";
@@ -227,7 +228,9 @@ export function WebScreen({ path }: { path: string }) {
   if (opening.status === "failed")
     return (
       <View testID="web-failed" className="flex-1 items-center justify-center gap-3 bg-bg px-6">
-        <Text className="text-base font-black text-ink">{t("web.failed")}</Text>
+        <Heading level={3} centered>
+          {t("web.failed")}
+        </Heading>
         <Text className="text-center text-sm text-ink-soft">{opening.message}</Text>
         {/* A button starts at the row's edge: in a row of its own it is as wide as its label, centred. */}
         <View className="flex-row">

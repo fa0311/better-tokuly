@@ -33,6 +33,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
 import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
@@ -342,12 +343,9 @@ export function TimetableScreen() {
             {dayLabel(term.endDate, i18n.language)}
           </Text>
           {notes.map((note) => (
-            <Text
-              key={note}
-              className="overflow-hidden rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-ink-soft"
-            >
+            <Chip key={note} tone="quiet">
               {note}
-            </Text>
+            </Chip>
           ))}
         </View>
         {editing && subjects.isLoadingError && <NotRead query={subjects} namespace={NS} compact />}

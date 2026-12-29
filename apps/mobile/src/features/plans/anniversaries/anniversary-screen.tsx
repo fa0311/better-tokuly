@@ -18,6 +18,7 @@ import { Check, HeartCrack, X } from "lucide-react-native";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
@@ -226,9 +227,9 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         <>
           {anniversary.upcoming.length > 0 && (
             <View className="gap-2">
-              <Text className="px-1 text-base font-black text-ink">
-                {t("plans:anniv.milestones")}
-              </Text>
+              <View className="px-1">
+                <Heading level={3}>{t("plans:anniv.milestones")}</Heading>
+              </View>
               <View className="rounded-card bg-surface p-1.5">
                 {anniversary.upcoming.map((milestone) => (
                   <Row
@@ -254,7 +255,9 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
           )}
 
           <View className="gap-2">
-            <Text className="px-1 text-base font-black text-ink">{t("plans:anniv.settings")}</Text>
+            <View className="px-1">
+              <Heading level={3}>{t("plans:anniv.settings")}</Heading>
+            </View>
             <View className="gap-3 rounded-card bg-surface p-4">
               <View className="flex-row flex-wrap gap-2">
                 {EMOJI.map((emoji) => {

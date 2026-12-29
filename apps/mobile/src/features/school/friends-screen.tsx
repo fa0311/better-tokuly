@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { FlatList, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Chip } from "#/components/card";
 import { UserFace, UserName } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { Row } from "#/components/row";
@@ -79,9 +80,7 @@ function FriendTimetables() {
                 ) : (
                   <>
                     {shown.kind === "current" ? (
-                      <Text className="overflow-hidden rounded-full bg-live px-2 py-0.5 text-[11px] font-black text-white">
-                        {t("now.current")}
-                      </Text>
+                      <Chip tone="live">{t("now.current")}</Chip>
                     ) : (
                       <Text className="text-xs font-bold text-ink-soft">{t("now.next")}</Text>
                     )}

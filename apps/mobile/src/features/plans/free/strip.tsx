@@ -12,6 +12,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { Heading } from "#/components/block";
+import { Chip } from "#/components/card";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead } from "#/components/page";
 import { useNow } from "#/lib/clock";
@@ -108,9 +109,7 @@ export function FreeRow({ children }: { children?: ReactNode }) {
         </>
       )}
       {mine && mine.answerCount > 0 && (
-        <Text className="rounded-full bg-pink px-2 py-0.5 text-xs font-black text-white">
-          {t("free.strip.answers", { count: mine.answerCount })}
-        </Text>
+        <Chip tone="pink">{t("free.strip.answers", { count: mine.answerCount })}</Chip>
       )}
     </Pressable>
   );
@@ -241,9 +240,7 @@ export function FreeStrip() {
                 {mine.note || freeExpiry(i18n, mine, now)}
               </Text>
               {mine.answerCount > 0 && (
-                <Text className="rounded-full bg-pink px-2 py-0.5 text-xs font-black text-white">
-                  {t("free.strip.answers", { count: mine.answerCount })}
-                </Text>
+                <Chip tone="pink">{t("free.strip.answers", { count: mine.answerCount })}</Chip>
               )}
             </>
           ) : (
@@ -274,12 +271,11 @@ export function FreeStrip() {
               >
                 <UserFace user={status.user} size="md" link={false} />
                 <UserName user={status.user} size="sm" />
-                <Text
-                  numberOfLines={1}
-                  className={`rounded-full px-2 text-[11px] font-black ${isFreeRunning(status, now) ? "bg-lime text-[#17122b]" : "text-ink-soft"}`}
-                >
-                  {freeBadge(i18n, status, zone, now)}
-                </Text>
+                <View className="items-center">
+                  <Chip tone={isFreeRunning(status, now) ? "lime" : "paper"}>
+                    {freeBadge(i18n, status, zone, now)}
+                  </Chip>
+                </View>
               </Pressable>
               <View className="mt-auto">
                 <Asobo status={status} free={free} />
