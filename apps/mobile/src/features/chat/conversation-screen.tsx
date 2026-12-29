@@ -20,6 +20,7 @@ import {
   whyNotWrite,
 } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
+import { readsHere } from "@tokuly/core/notifications/said-here";
 import { router } from "expo-router";
 import {
   Camera,
@@ -635,7 +636,11 @@ function Open({
   useEffect(() => {
     if (!reading) return;
     useLive.getState().startReading(id);
-    return () => useLive.getState().stopReading(id);
+    const read = readsHere(`/chat/${id}`);
+    return () => {
+      useLive.getState().stopReading(id);
+      read();
+    };
   }, [reading, id]);
   const newest = window.newest;
   const { readSeq } = useUnreadOf(conversation);

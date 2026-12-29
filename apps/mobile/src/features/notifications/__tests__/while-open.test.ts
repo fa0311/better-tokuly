@@ -1,7 +1,6 @@
 import { SAID_AS_NEWS, SAID_WITH_EFFECTS } from "@tokuly/core/map";
-import { saysItself } from "@tokuly/core/notifications/said-here";
-import { useLive } from "#/features/chat/live";
-import { noteHeard } from "../heard";
+import { noteHeard } from "@tokuly/core/notifications/heard";
+import { readsHere, saysItself } from "@tokuly/core/notifications/said-here";
 import { whileOpen } from "../sync";
 
 const mockConnection = { connectionStatus: "connected" };
@@ -20,7 +19,6 @@ const QUIET = { banner: false, sound: false };
 beforeEach(() => {
   jest.useFakeTimers();
   mockConnection.connectionStatus = "connected";
-  useLive.setState({ readingIds: [] });
 });
 afterEach(() => jest.useRealTimers());
 
@@ -48,9 +46,11 @@ it("still sounds for an SOS the map says", async () => {
 });
 
 it("is quiet about the talk being read", async () => {
-  useLive.setState({ readingIds: ["c1"] });
+  const off = readsHere("/chat/c1");
   expect(await push("chat.message", "/chat/c1")).toEqual(QUIET);
   expect(await push("chat.message", "/chat/c2")).toEqual(SHOWN);
+  off();
+  expect(await push("chat.message", "/chat/c1")).toEqual(SHOWN);
 });
 
 describe("an inbox entry, which the app says in a toast", () => {

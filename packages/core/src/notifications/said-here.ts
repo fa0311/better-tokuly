@@ -14,3 +14,17 @@ export function saysItself(kinds: readonly string[]): () => void {
 
 /** Whether what is open says this kind itself. */
 export const isSaidHere = (kind: string): boolean => (saidHere.get(kind) ?? 0) > 0;
+
+const readHere: string[] = [];
+
+/**
+ * What is at `path` is read on screen as it arrives (a talk at its newest message): a push of it says
+ * nothing new until the returned function is called. Several may be on screen, and two may show the same.
+ */
+export function readsHere(path: string): () => void {
+  readHere.push(path);
+  return () => void readHere.splice(readHere.indexOf(path), 1);
+}
+
+/** `path` may point at one of its messages (`?message=`). */
+export const isReadHere = (path: string): boolean => readHere.includes(path.split("?")[0] ?? "");

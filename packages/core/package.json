@@ -89,6 +89,7 @@
     "./notifications": "./src/notifications/index.ts",
     "./notifications/announce": "./src/notifications/announce.ts",
     "./notifications/ended": "./src/notifications/ended.ts",
+    "./notifications/heard": "./src/notifications/heard.ts",
     "./notifications/looks": "./src/notifications/looks.ts",
     "./notifications/said-here": "./src/notifications/said-here.ts",
     "./pages/published.json": "./src/pages/published.json",

@@ -227,10 +227,13 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
   Both apps say it in a toast while somebody looks at them, by one rule (`packages/core/src/notifications/announce.ts`):
   not on the inbox itself, not for a kind that its area celebrates or that what is open says (`saysItself`), and not
   when `silent` is set, which it is when the producer asked for no push (`NotificationRequest::inbox_only`).
-  The push of an entry the app has said shows no banner and makes no sound while the app is open, except that an SOS
-  is heard (`whileOpen` of the app's `features/notifications/sync.ts`, which knows the entry by the push's
-  `notification_id`). Without the connection, and for a push that has no entry (a message, a call, the test), the
-  banner is all there is, and it shows. A browser shows every push it takes: it may not keep one to itself.
+  The push of what is said on screen shows nothing of the system's, by one rule for both apps
+  (`packages/core/src/notifications/heard.ts`): an entry said in a toast (known by the push's `notification_id`), a kind
+  that what is open says, a message of the talk being read. The app keeps the banner and the sound
+  (`whileOpen` of `features/notifications/sync.ts`), except that an SOS is heard. On the web the service worker asks the
+  pages in front (`saidByPage` of `apps/web/sw/sw.ts`) and shows an SOS all the same, since a page makes no sound.
+  Without the connection, and for a push that has no entry (a message, a call, the test), the push is all there is, and
+  it shows. Safari, and Firefox on Android, count a push that shows nothing against the site: there every push shows.
 - `read` / `removed` — entries were marked read / deleted, possibly on another device; lists the IDs, or sets `bulk`
   when more than 200 changed. `removed` is also how withdrawn content leaves the inbox.
 

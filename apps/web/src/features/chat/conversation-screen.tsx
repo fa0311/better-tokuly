@@ -21,6 +21,7 @@ import {
   viewerShown,
   whyNotWrite,
 } from "@tokuly/core/chat";
+import { readsHere } from "@tokuly/core/notifications/said-here";
 import { showSecret } from "@tokuly/secret-talk/view";
 import {
   type DragEvent,
@@ -383,7 +384,11 @@ function OpenConversation({
   useEffect(() => {
     if (!reading) return;
     useLive.getState().startReading(conversationId);
-    return () => useLive.getState().stopReading(conversationId);
+    const read = readsHere(`/chat/${conversationId}`);
+    return () => {
+      useLive.getState().stopReading(conversationId);
+      read();
+    };
   }, [reading, conversationId]);
 
   // ── New messages while scrolled away ──

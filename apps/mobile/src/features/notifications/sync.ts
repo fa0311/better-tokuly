@@ -11,13 +11,12 @@ import {
   withRemoved,
 } from "@tokuly/core/notifications";
 import { shouldAnnounce } from "@tokuly/core/notifications/announce";
-import { isSaidHere } from "@tokuly/core/notifications/said-here";
+import { noteHeard, saysPush } from "@tokuly/core/notifications/heard";
 import { reread } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { usePathname } from "expo-router";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
-import { useLive } from "#/features/chat/live";
 import { openHref } from "#/features/navigation/tabs-under";
 import { dismissAnnounced } from "#/lib/announced";
 import { useAppActive } from "#/lib/app-state";
@@ -33,12 +32,8 @@ import {
 } from "#/platform/notifications";
 import { announce } from "./announcement";
 import { markRead, useUnread } from "./data";
-import { noteHeard, saidByApp } from "./heard";
 import { usePushRegistration } from "./push";
 import { pushRoute } from "./target";
-
-/** The kind of a push whose account hides what its pushes say: it names no entry. */
-const HIDDEN = "notification";
 
 /**
  * What a push does while the app is open. One about the conversation being read, or of a kind that what is
@@ -55,13 +50,10 @@ export async function whileOpen({
   path: string;
   notificationId: string;
 }) {
-  const route = pushRoute(path);
-  if (useLive.getState().readingIds.some((id) => route === `/chat/${id}`))
-    return { banner: false, sound: false };
-  const said =
-    realtime().connectionStatus === "connected" &&
-    (isSaidHere(kind) ||
-      ((notificationId !== "" || kind === HIDDEN) && (await saidByApp(notificationId))));
+  const said = await saysPush(
+    { kind, path: pushRoute(path), notificationId },
+    { connected: realtime().connectionStatus === "connected" },
+  );
   return { banner: !said, sound: !said || kind === "geo.sos" };
 }
 

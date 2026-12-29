@@ -8,6 +8,7 @@ import {
   announcementId,
   shouldAnnounce,
 } from "@tokuly/core/notifications/announce";
+import { noteHeard, saysPush } from "@tokuly/core/notifications/heard";
 import { reread } from "@tokuly/core/query";
 import { X } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
@@ -108,6 +109,7 @@ export default function NotificationsBackground() {
           applyInboxChange(queryClient, (pages, filter) => withReceived(pages, entry, filter));
           if (entry.kind === "friend.added") pushMomentArrived("friend");
           const looking = document.visibilityState === "visible";
+          if (looking) noteHeard(entry.id);
           if (shouldAnnounce(event.value, { path: router.state.location.pathname, looking }))
             announce(entry);
           break;
@@ -157,6 +159,7 @@ export default function NotificationsBackground() {
       const message = event.data as {
         type?: string;
         id?: string;
+        kind?: string;
         path?: string;
       } | null;
       if (message?.type === "tokuly:notification-click") {
@@ -165,6 +168,19 @@ export default function NotificationsBackground() {
           id: message.id ?? "",
           path: message.path || INBOX_PATH,
         });
+      } else if (message?.type === "tokuly:push") {
+        // Asked of a page in front before the system shows it: what is said here is said once.
+        const said =
+          document.visibilityState === "visible" &&
+          saysPush(
+            {
+              kind: message.kind ?? "",
+              path: message.path ?? "",
+              notificationId: message.id ?? "",
+            },
+            { connected: realtime().connectionStatus === "connected" },
+          );
+        void Promise.resolve(said).then((quiet) => event.ports[0]?.postMessage(quiet));
       } else if (message?.type === "tokuly:push-subscription-change" && userId) {
         void refreshPushRegistration({ userId, sessionId });
       }
