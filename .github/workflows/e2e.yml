@@ -42,7 +42,7 @@ env:
   # How many jobs the browser tests and the phone flows are split across, each with its own
   # stack (and, for the flows, its own emulator).
   PLAYWRIGHT_SHARDS: 12
-  MAESTRO_SHARDS: 4
+  MAESTRO_SHARDS: 5
   REGISTRY: ghcr.io/${{ github.repository }}
 
 jobs:
@@ -239,6 +239,8 @@ jobs:
           echo 'TOKULY_RATE_LIMITS=false' >> .env
           # No badge for the day or the hour: its card would lie over the screens on some dates.
           echo 'TOKULY_QUEST_CLOCK_BADGES=false' >> .env
+          # Off by default, and the tests of secret talks need them.
+          echo 'TOKULY_CHAT_E2EE_ENABLED=true' >> .env
           # Uploads are not screened here: no download of a model stands between a test and its picture.
           echo 'TOKULY_MEDIA_SCREENING_DEVICE=off' >> .env
       - name: Start the stack
@@ -416,6 +418,8 @@ jobs:
           echo 'TOKULY_RATE_LIMITS=false' >> .env
           # No badge for the day or the hour: its card would lie over the screens on some dates.
           echo 'TOKULY_QUEST_CLOCK_BADGES=false' >> .env
+          # Off by default, and the tests of secret talks need them.
+          echo 'TOKULY_CHAT_E2EE_ENABLED=true' >> .env
           # Uploads are not screened here: no download of a model stands between a test and its picture.
           echo 'TOKULY_MEDIA_SCREENING_DEVICE=off' >> .env
       - name: Start the stack

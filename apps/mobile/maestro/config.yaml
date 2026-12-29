@@ -9,5 +9,9 @@
 # accounts through the API.
 flows:
   - flows/*.yaml
+# These need a server beside the stack on the host, and the address of it by --env: each is run by
+# itself, as its header says, and fails with what is missing where it is not given.
+excludeTags:
+  - stand-in
 executionOrder:
   continueOnFailure: true

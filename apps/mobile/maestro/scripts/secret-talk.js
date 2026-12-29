@@ -45,27 +45,23 @@ function friendOf(me) {
 // `me` (who the app signs in as) with two friends: one has a direct conversation with me, from
 // which I start a secret talk; the other started one with me, which waits to be accepted.
 const me = signUp("me");
-output.enabled = call(`${CONVERSATIONS}/GetCapabilities`, {}, me.token).capabilities
-  .secretTalkEnabled
-  ? "yes"
-  : "no";
-if (output.enabled === "yes") {
-  const friend = friendOf(me);
-  const direct = call(`${CONVERSATIONS}/OpenDirect`, { userId: me.id }, friend.token);
-  call(
-    "tokuly.chat.v1.MessageService/SendMessage",
-    {
-      conversationId: direct.conversation.id,
-      clientId: `maestro-${Date.now()}`,
-      text: "やっほー！あそぼ",
-    },
-    friend.token,
-  );
-  const other = friendOf(me);
-  const invited = call(`${SECRET}/StartSecretTalk`, { userId: me.id }, other.token);
-  output.me = me.handle;
-  output.meId = me.id;
-  output.friendToken = friend.token;
-  output.direct = direct.conversation.id;
-  output.invited = invited.conversation.id;
-}
+if (!call(`${CONVERSATIONS}/GetCapabilities`, {}, me.token).capabilities.secretTalkEnabled)
+  throw new Error("This server has secret talks off: start it with TOKULY_CHAT_E2EE_ENABLED=true.");
+const friend = friendOf(me);
+const direct = call(`${CONVERSATIONS}/OpenDirect`, { userId: me.id }, friend.token);
+call(
+  "tokuly.chat.v1.MessageService/SendMessage",
+  {
+    conversationId: direct.conversation.id,
+    clientId: `maestro-${Date.now()}`,
+    text: "やっほー！あそぼ",
+  },
+  friend.token,
+);
+const other = friendOf(me);
+const invited = call(`${SECRET}/StartSecretTalk`, { userId: me.id }, other.token);
+output.me = me.handle;
+output.meId = me.id;
+output.friendToken = friend.token;
+output.direct = direct.conversation.id;
+output.invited = invited.conversation.id;

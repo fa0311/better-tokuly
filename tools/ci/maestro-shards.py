@@ -8,6 +8,7 @@ simulator jobs of .github/workflows/ios-e2e.yml.
 
 The shards are balanced by how long each flow took on CI (maestro-durations.txt): the longest
 flow goes to the shard with the least so far. A flow not measured yet counts as the average.
+A flow tagged `stand-in` is in no shard, as config.yaml leaves it out of a run of them all.
 """
 import sys
 import xml.etree.ElementTree as ET
@@ -43,10 +44,15 @@ def check_names():
                 break
 
 
+def needs_stand_in(path):
+    """Whether the flow needs a stand-in server on the host, which CI does not start (`tags:`)."""
+    return "\n  - stand-in\n" in path.read_text().split("\n---\n")[0] + "\n"
+
+
 def plan(count, shard):
     check_names()
     seconds = measured()
-    flows = sorted(path.name for path in FLOWS.glob("*.yaml"))
+    flows = sorted(path.name for path in FLOWS.glob("*.yaml") if not needs_stand_in(path))
     average = sum(seconds.values()) / len(seconds) if seconds else 60
     cost = {flow: seconds.get(flow, average) for flow in flows}
     shards = [[] for _ in range(count)]

@@ -1,0 +1,41 @@
+appId: app.tokuly.mobile
+name: Open the news, its sources and its interests, ask for the training, and start over
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+# Whatever the server's news hold; with articles to read it is `news.yaml`.
+- runScript: ../scripts/web-account.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.handle}
+- runFlow:
+    file: ../subflows/open-section.yaml
+    env: { TAB: tab-shorts, SECTION: news }
+- extendedWaitUntil:
+    visible: { id: "news" }
+    timeout: 15000
+- tapOn: { id: "news-sources" }
+- extendedWaitUntil:
+    visible: { id: "news-sources" }
+    timeout: 15000
+- runFlow: ../subflows/back.yaml
+
+- extendedWaitUntil:
+    visible: { id: "news" }
+    timeout: 15000
+- tapOn: { id: "news-interests" }
+- extendedWaitUntil:
+    visible: { id: "news-interests" }
+    timeout: 15000
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: news-training }
+- assertVisible: { id: news-training, checked: true }
+- runFlow:
+    file: ../subflows/tap-in-view.yaml
+    env: { ID: news-reset-history }
+- tapOn: { id: news-reset }
+- tapOn: "RESET|Reset|リセットする"

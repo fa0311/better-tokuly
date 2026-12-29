@@ -43,13 +43,9 @@ function friendOf(me) {
 
 // `me` (who the app signs in as) with three friends: two for a secret group I make, one who comes later.
 const me = signUp("me");
-output.enabled = call(`${CONVERSATIONS}/GetCapabilities`, {}, me.token).capabilities
-  .secretTalkEnabled
-  ? "yes"
-  : "no";
-if (output.enabled === "yes") {
-  output.me = me.handle;
-  output.first = friendOf(me).handle;
-  output.second = friendOf(me).handle;
-  output.later = friendOf(me).handle;
-}
+if (!call(`${CONVERSATIONS}/GetCapabilities`, {}, me.token).capabilities.secretTalkEnabled)
+  throw new Error("This server has secret talks off: start it with TOKULY_CHAT_E2EE_ENABLED=true.");
+output.me = me.handle;
+output.first = friendOf(me).handle;
+output.second = friendOf(me).handle;
+output.later = friendOf(me).handle;
