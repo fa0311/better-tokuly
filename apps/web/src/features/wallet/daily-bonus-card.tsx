@@ -10,6 +10,7 @@ import {
 import { Check, Flame, Gift } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { CoinIcon, Coins } from "#/components/ui/coins";
@@ -71,7 +72,7 @@ export function DailyBonusCard() {
         <div className="flex items-center gap-3">
           <Skeleton className="size-12 shrink-0" />
           <div className="min-w-0 flex-1">
-            <h2 className="font-black">{t("bonus.title")}</h2>
+            <Heading level={3}>{t("bonus.title")}</Heading>
             {daily.isPending ? (
               <Skeleton className="text-sm leading-snug">{t("bonus.leadClaimable")}</Skeleton>
             ) : (
@@ -116,7 +117,7 @@ export function DailyBonusCard() {
           <Gift className="size-6" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="font-black">{t("bonus.title")}</h2>
+          <Heading level={3}>{t("bonus.title")}</Heading>
           <p className="text-sm leading-snug text-ink-soft">
             {bonus.claimable ? t("bonus.leadClaimable") : t("bonus.leadClaimed")}
           </p>

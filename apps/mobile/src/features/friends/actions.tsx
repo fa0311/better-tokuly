@@ -12,7 +12,7 @@ import { IconButton } from "#/components/icon-button";
 import { useNameOf } from "#/components/identity";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
-import { startCall, useCallSession } from "#/features/chat/calls/session";
+import { startCall } from "#/features/chat/calls/session";
 import { useOpenDirect } from "#/features/chat/open-direct";
 import { startTogether } from "#/features/create/store";
 import { ActionButtons, type ActionRuns, useSlotActions } from "#/features/engagement/action-tiles";
@@ -29,6 +29,7 @@ import { TripSheet } from "#/features/map/trip-sheet";
 import { useMe } from "#/features/session/store";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
+import { useStar } from "./data";
 import { messageFriend } from "./message";
 
 export interface FriendAbout {
@@ -64,10 +65,10 @@ export function useFriendActions(
   const myId = useMe()?.user?.id;
   const location = useLocations((state) => state.friends[user.id]);
   const position = useLocations((state) => state.own);
-  const inCall = useCallSession((state) => state.active !== null);
   const isFriend = relationship === identity.Relationship.FRIENDS;
   const { data: ghost } = useGhostSettings(isFriend);
   const { data: tray } = useReelTray(isFriend && surface !== "row");
+  const [starred, star] = useStar(user.id, name, isFriend);
   const now = useNow();
   const call = useOpenDirect((id) => void startCall(queryClient, id, false));
   const subject = { type: common.SubjectType.USER, id: user.id };
@@ -83,11 +84,11 @@ export function useFriendActions(
       {
         relationship,
         reach,
-        inCall,
         location,
         own: position,
         ghost,
         reel: tray ? tray.entries.some((entry) => entry.user?.id === user.id) : "unknown",
+        starred,
         now,
       },
       { surface, client: "app" },
@@ -104,6 +105,7 @@ export function useFriendActions(
       reel: () => router.navigate(reelPath(user.id) as Href),
       share: share.open,
       alert: ask("alert"),
+      star: () => star(!starred),
       ghost: ask("ghost"),
       report: ask("report"),
       ...own,

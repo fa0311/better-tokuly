@@ -90,7 +90,7 @@ export function FriendsScreen({ tab, onTab }: { tab: FriendsTab; onTab(tab: Frie
 }
 
 function FriendList({ onFind }: { onFind(name: string): void }) {
-  const { t } = useTranslation("friends");
+  const { t } = useTranslation(["friends", "profile"]);
   const [filter, setFilter] = useState("");
   const { data, error, isLoadingError, refetch } = useQuery(
     friendQueries.list(friendClient, filter),
@@ -141,8 +141,8 @@ function FriendList({ onFind }: { onFind(name: string): void }) {
                   className="rounded-2xl px-3 py-2.5"
                 >
                   <span className="flex items-center gap-2 text-lg">
-                    {friend.bestFriendRank > 0 && <span title="best friend">💜</span>}
-                    {friend.favorite && <span title="favorite">⭐</span>}
+                    {friend.bestFriendRank > 0 && <span title={t("profile:bestFriend")}>💜</span>}
+                    {friend.favorite && <span aria-hidden>⭐</span>}
                     {online[friend.user.id] && (
                       <span className="size-2.5 rounded-full bg-success" />
                     )}

@@ -214,6 +214,7 @@ async fn a_timed_rule_that_ends_with_nothing_to_show_takes_the_pin_away() {
     .unwrap();
     ctx.app.core.cache.del(&format!("geo:ctx:{}", aoi.id.simple())).await.unwrap();
     assert!(ctx.geo.expire_ghost_rules().await.unwrap() >= 1);
+    ctx.told_about(aoi.id).await;
     assert!(ctx.seen_by(&ren, &aoi).await.is_none());
     let removed = |told: Vec<Push>| told.iter().filter(|push| matches!(push, Push::LocationRemovedUserId(_))).count();
     assert_eq!(removed(pushes(&mut rens, QUIET).await), 1);
@@ -333,6 +334,7 @@ async fn a_timed_rule_that_ends_takes_the_trip_away() {
         ctx.app.core.cache.del(&format!("geo:ctx:{}", aoi.id.simple())).await.unwrap();
         if sweep {
             assert!(ctx.geo.expire_ghost_rules().await.unwrap() >= 1);
+            ctx.told_about(aoi.id).await;
         } else {
             ctx.at(&aoi, offset(home, 90.0, 3_000.0)).await;
         }

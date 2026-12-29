@@ -155,7 +155,7 @@ test("circles: make a list, add a friend, take them out again", async ({ page, r
   await editor.getByLabel("名前").fill("部活のなかま");
   await editor.getByRole("button", { name: "ミント" }).click();
   await editor.getByRole("button", { name: "つくる！" }).click();
-  await expect(page.getByText("リストをつくったよ！")).toBeVisible();
+  await expect(page.getByText("シェア先をつくったよ！")).toBeVisible();
 
   await page
     .getByTestId("circle-row")
@@ -174,9 +174,31 @@ test("circles: make a list, add a friend, take them out again", async ({ page, r
   const member = page.getByTestId("circle-member").filter({ hasText: yui.displayName });
   await expect(member).toBeVisible();
   await expect(page.getByTestId("circle-member-count")).toHaveText("1人");
-  await member.getByRole("button", { name: `${yui.displayName}さんをリストから外す` }).click();
+  await member.getByRole("button", { name: `${yui.displayName}さんをシェア先から外す` }).click();
   await expect(member).toBeHidden();
   await expect(page.getByTestId("circle-member-count")).toHaveText("0人");
+});
+
+test("a star puts a friend among the 親友, and comes off again", async ({ page, request, me }) => {
+  const yui = await createAccount(request, "Yui");
+  await befriend(request, me, yui);
+  const star = page.getByRole("menuitemcheckbox", { name: "★をつける" });
+  const more = () => page.getByTestId("friend-row-more").click();
+
+  await page.goto("/circles?kind=bestFriends");
+  await expect(page.getByText("親友はまだいないよ")).toBeVisible();
+  await page.goto("/friends");
+  await more();
+  await expect(star).toHaveAttribute("aria-checked", "false");
+  await star.click();
+  await expect(page.getByText(`${yui.displayName}さんに★をつけたよ！`)).toBeVisible();
+
+  await page.goto("/circles?kind=bestFriends");
+  await expect(page.getByTestId("best-friends")).toContainText(yui.displayName);
+  await more();
+  await expect(star).toHaveAttribute("aria-checked", "true");
+  await star.click();
+  await expect(page.getByText("親友はまだいないよ")).toBeVisible();
 });
 
 interface SummaryResponse {

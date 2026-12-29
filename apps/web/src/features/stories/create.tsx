@@ -186,6 +186,7 @@ export function CreateStoryDialog({
                 className="flex flex-col gap-2"
               >
                 {({ key, upload }, { grip }) => (
+                  // Drawn by hand: a picture being composed, with the field of its caption beside it.
                   <div className="flex items-center gap-2 rounded-2xl bg-surface-2 p-2">
                     <button
                       type="button"

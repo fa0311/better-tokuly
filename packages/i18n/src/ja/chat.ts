@@ -9,7 +9,7 @@ export default {
   },
   home: {
     title: "トークをえらんでね",
-    body: "左のリストからトークをひらくか、新しいチャットをはじめよう！",
+    body: "左の一覧からトークをひらくか、新しいチャットをはじめよう！",
   },
   list: {
     title: "チャット",
@@ -200,7 +200,7 @@ export default {
   },
   hide: {
     title: "{{name}}を非表示にする？",
-    lead: "つぎのメッセージが届くと、またリストに戻ってくるよ。",
+    lead: "つぎのメッセージが届くと、また一覧に戻ってくるよ。",
     clear: "これまでの履歴も消す",
     clearHint: "あなたの画面からだけ消えるよ。元には戻せないよ。",
     confirm: "非表示にする",
@@ -447,11 +447,11 @@ export default {
     pins: "ピン留めしたメッセージ",
     media: "メディア",
     pinned: "トークを上に固定",
-    pinnedHint: "リストのいちばん上から動かなくなるよ",
+    pinnedHint: "一覧のいちばん上から動かなくなるよ",
     muted: "通知オフ",
     mutedHint: "未読はつくけど、お知らせは来なくなるよ",
     archived: "アーカイブ",
-    archivedHint: "トークをリストからしまっておくよ",
+    archivedHint: "トークを一覧からしまっておくよ",
   },
   search: {
     placeholder: "メッセージをさがす",
@@ -535,7 +535,6 @@ export default {
     saved: "保存済み",
   },
   call: {
-    cameraWhy: "ビデオ通話で、あなたの顔を相手に見せるのに使うよ。",
     startVoice: "音声通話",
     startVideo: "ビデオ通話",
     title: "{{name}}との通話",
@@ -584,11 +583,8 @@ export default {
       failed: "通話できなかったよ",
     },
     toast: {
-      busy: "いまは別の通話中だよ",
       unknown: "通話できるかまだ確認できてないよ。通信を確認して、少し待ってからためしてね",
       ended: "通話が終了したよ",
-      noMicrophone: "マイクを使えなかったよ。ブラウザの設定を確認してね",
-      noCamera: "カメラを使えなかったよ。ブラウザの設定を確認してね",
     },
   },
   calls: {

@@ -145,7 +145,7 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "ともだち・ともだちリクエスト・フォロー・フォロワー・リスト（親しいともだちを含む）・ブロックリスト・招待リンクを見る",
+            "ともだち・ともだちリクエスト・フォロー・フォロワー・シェア先（親しいともだちを含む）・ブロックした人・招待リンクを見る",
             "See your friends, friend requests, follows and followers, your circles (close friends included), block list and invite link",
         ),
     },
@@ -155,7 +155,7 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "ともだちリクエストやフォローの送信・承認、ともだちやフォロワーの削除、鍵アカウントの切り替え、リストの編集、ブロック、バンプやノックの送信",
+            "ともだちリクエストやフォローの送信・承認、ともだちやフォロワーの削除、鍵アカウントの切り替え、シェア先の編集、ブロック、バンプやノックの送信",
             "Send and answer friend and follow requests, remove friends and followers, lock your account, edit your circles, block people, send bumps and knocks",
         ),
     },
@@ -271,7 +271,7 @@ const SCOPES: &[Scope] = &[
         sensitive: true,
         bots: Bots::Yes,
         words: (
-            "ライブ配信・チャット・アンケート・クリップと、あなたの配信の視聴者リストや分析を見る（配信キーの取得や限定公開の配信の再生はできないよ。ギフトの履歴にはコインの許可も必要だよ）",
+            "ライブ配信・チャット・アンケート・クリップと、あなたの配信の視聴者や分析を見る（配信キーの取得や限定公開の配信の再生はできないよ。ギフトの履歴にはコインの許可も必要だよ）",
             "See live streams, their chat, polls and clips, and who is watching your own streams and how they did (never your stream key, and it cannot play a restricted stream; gift history also takes the coin permission)",
         ),
     },
@@ -637,7 +637,7 @@ const BRIDGE: &[(&str, &str, &str)] = &[
     ),
     (
         FRIENDS,
-        "あなたがその都度選んだともだちの表示名とアイコンを見る（ともだちリストは見えないよ）",
+        "あなたがその都度選んだともだちの表示名とアイコンを見る（ともだちの一覧は見えないよ）",
         "See the display name and picture of the friends you pick each time (never your friend list)",
     ),
     (

@@ -50,7 +50,7 @@ export function GroupsScreen({ own }: { own: GroupKind }) {
       <ChoiceChips<GroupKind>
         testID="group-kind"
         rail
-        label={t("circles:title")}
+        label={t("circles:kinds")}
         value={kind}
         onChange={(next) => router.setParams({ kind: next })}
         options={GROUP_KINDS.map((value) => ({ value, label: t(GROUP_LABELS[value]) }))}

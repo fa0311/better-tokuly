@@ -43,7 +43,7 @@ export function Shelf<Item>({
       <FlatList
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerClassName="gap-3 px-4 pb-1"
+        contentContainerClassName="gap-3 px-4 py-1"
         data={items}
         keyExtractor={keyOf}
         renderItem={({ item, index }) => <>{children(item, index)}</>}

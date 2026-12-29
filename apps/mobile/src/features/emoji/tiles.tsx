@@ -2,6 +2,7 @@ import type { CatalogEmoji } from "@tokuly/core/emoji";
 import { router } from "expo-router";
 import { type ReactElement, useMemo } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { EmojiImage } from "./emoji-image";
@@ -63,9 +64,9 @@ export function EmojiTiles({
       renderItem={({ item: line }) =>
         "title" in line ? (
           <View className="flex-row items-baseline gap-2 px-1 pt-3 pb-1">
-            <Text accessibilityRole="header" className="shrink font-black text-ink">
+            <Heading level={3} inLine="shrinks">
               {line.title}
-            </Text>
+            </Heading>
             <Text className="text-xs font-bold text-ink-faint">{line.count}</Text>
           </View>
         ) : (

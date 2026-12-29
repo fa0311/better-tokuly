@@ -77,8 +77,8 @@ export function StatTile({
   );
   return (
     <div className={box}>
-      {detail && <dd className="truncate text-xs font-bold text-ink-faint">{detail}</dd>}
-      <dt className="truncate text-xs font-bold text-ink-soft">
+      {detail && <dd className="text-xs font-bold break-words text-ink-faint">{detail}</dd>}
+      <dt className="text-xs font-bold break-words text-ink-soft">
         {/* The link's room is the whole tile: a list of terms holds no link around one. */}
         {link ? (
           <Link {...link} className="after:absolute after:inset-0 after:rounded-2xl">

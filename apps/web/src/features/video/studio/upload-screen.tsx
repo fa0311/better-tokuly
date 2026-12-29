@@ -18,11 +18,13 @@ import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { useAccountLocked } from "#/components/audience-field";
 import { useNameOf } from "#/components/identity";
+import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextArea, TextField } from "#/components/ui/field";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { ChannelPicker } from "#/features/creator-studio/channel-picker";
 import { useStudioChannel } from "#/features/creator-studio/channel-selection";
 import { type MediaRules, useAddMedia, videoLimitOf } from "#/features/media";
@@ -34,7 +36,6 @@ import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { playbackAgain, useVideo } from "../api";
 import { AudienceFields } from "./audience-fields";
-import { FormSection } from "./shared";
 import { ThumbnailField } from "./thumbnail-field";
 import {
   discardUpload,
@@ -307,25 +308,20 @@ function Upload({ job }: { job: UploadJob }) {
             <X className="size-5" />
           </Button>
         </div>
-        <div
-          className="mt-3 h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-          role="progressbar"
-          aria-label={t("studio.upload.progress")}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent}
-        >
-          <div
-            className={cn(
-              "h-full transition-[width] duration-200",
-              wrong ? "bg-danger" : "bg-lime",
-            )}
-            style={{ width: `${percent}%` }}
-          />
-        </div>
+        <ProgressBar
+          value={percent / 100}
+          label={t("studio.upload.progress")}
+          tone={wrong ? "danger" : "lime"}
+          className="mt-3"
+        />
       </section>
 
-      <FormSection title={t("studio.upload.detailsTitle")} lead={t("studio.upload.detailsLead")}>
+      <Block
+        card
+        className="gap-4"
+        title={t("studio.upload.detailsTitle")}
+        lead={t("studio.upload.detailsLead")}
+      >
         <div className="flex flex-col gap-2">
           <TextField
             ref={titleField}
@@ -367,11 +363,16 @@ function Upload({ job }: { job: UploadJob }) {
           checked={details.adultsOnly}
           onChange={(adultsOnly) => edit({ adultsOnly })}
         />
-      </FormSection>
+      </Block>
 
-      <FormSection title={t("studio.thumbnail.title")} lead={t("studio.thumbnail.lead")}>
+      <Block
+        card
+        className="gap-4"
+        title={t("studio.thumbnail.title")}
+        lead={t("studio.thumbnail.lead")}
+      >
         <ThumbnailField video={item} videoKey={shortId} readAgain={playbackAgain(query)} />
-      </FormSection>
+      </Block>
 
       <div
         ref={foot}

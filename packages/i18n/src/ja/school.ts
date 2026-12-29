@@ -435,7 +435,7 @@ export default {
     end: "おわる日（1日だけなら空で）",
     memo: "メモ",
     showOnProfile: "テスト期間をプロフィールに出す",
-    showOnProfileHint: "2週間前から最終日まで、ともだちにカウントダウンが見えるよ",
+    showOnProfileHint: "2週間前から最終日まで、ともだちにあと何日かが見えるよ",
     empty: "テストの予定はまだないよ",
     emptyBody: "テストを追加すると、カウントダウンがはじまるよ！",
     subjectCount: "{{count}}教科",

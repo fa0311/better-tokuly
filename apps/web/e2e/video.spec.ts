@@ -563,10 +563,13 @@ test("a video narrowed while it is open: trying again plays it on for a friend, 
     { videoId: video.id, visibility: "VISIBILITY_FRIENDS" },
     owner,
   );
-  // The files leave the address everyone had, and the open players run into it.
+  // The files leave the address everyone had, and the open players run into it. (404 at the edge,
+  // which `tools/ci/smoke.sh` checks; a development server without it passes on the store's 403.)
   await expect
-    .poll(async () => (await request.get(before)).status(), { timeout: 60_000 })
-    .toBe(404);
+    .poll(async () => [403, 404].includes((await request.get(before)).status()), {
+      timeout: 60_000,
+    })
+    .toBe(true);
   expect(await address()).not.toBe(before);
   for (const release of releases) release();
   for (const viewer of [page, stranger])
@@ -729,6 +732,15 @@ test("chapters, a thumbnail and subtitles set in the studio show up for viewers"
   await expect(page.getByText("字幕を追加したよ！")).toBeVisible();
   await expect(page.getByTestId("subtitle-track")).toContainText("日本語");
   await expect(page.getByTestId("subtitle-track")).toContainText("デフォルト");
+  // What can be done with it is behind its ⋯: it stops being the default, and is it again.
+  const track = page.getByTestId("subtitle-track");
+  await track.getByRole("button").click();
+  await page.getByRole("menuitem", { name: "デフォルトを外す" }).click();
+  await expect(page.getByText("デフォルトを外したよ")).toBeVisible();
+  await expect(track).not.toContainText("デフォルト");
+  await track.getByRole("button").click();
+  await page.getByRole("menuitem", { name: "デフォルトにする" }).click();
+  await expect(track).toContainText("デフォルト");
 
   // On the watch page the default track is on, the tag is listed and the chapter is named.
   await page.goto(`/watch/${video.shortId}`);

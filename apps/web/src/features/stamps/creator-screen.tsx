@@ -38,6 +38,7 @@ export function CreatorScreen({ userId }: { userId: string }) {
         />
       ) : (
         <>
+          {/* Drawn by hand: the person whose packs these are, over them. */}
           <UserLink
             user={creator}
             className="pressable sticker mb-5 flex items-center gap-4 rounded-card bg-surface p-4"

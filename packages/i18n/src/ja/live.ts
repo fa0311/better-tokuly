@@ -200,7 +200,7 @@ export default {
     stamps: "スタンプを許可する",
   },
   viewersList: {
-    open: "視聴者リスト",
+    open: "視聴者",
     title: "いま見ている人",
     total: "{{formatted}}人が視聴中（ログイン中 {{signedIn}}人）",
     emptyTitle: "まだだれも来ていないみたい",
@@ -454,7 +454,7 @@ export default {
     schedule: "スタート",
     scheduleLead: "いますぐ始めることも、日時を決めて告知することもできるよ。",
     scheduled: "日時を決めて予約する",
-    scheduledHint: "配信予定に並んで、カウントダウンと通知の受付がはじまるよ",
+    scheduledHint: "配信予定に並んで、あと何日かの表示と通知の受付がはじまるよ",
     date: "日付",
     time: "時刻",
     timeZoneHint: "タイムゾーン：{{zone}}",

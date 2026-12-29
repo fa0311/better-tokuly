@@ -7,7 +7,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { answerConfirm, pendingConfirms } from "#/components/confirm";
 import { currentAccount } from "#/features/session/account";
 import { useSessionStore } from "#/features/session/store";
+import { flipCamera as flip, useCamera } from "#/features/voice/camera";
 import lifecycle from "#/features/voice/lifecycle";
+import { useVoice, voice } from "#/features/voice/session";
 import { api } from "#/lib/api";
 import { type PermissionKind, requestPermission } from "#/platform/permissions";
 import { said } from "#/testing/overlays";
@@ -15,7 +17,7 @@ import { buttonsIn } from "#/testing/places";
 import { testQueryClient } from "#/testing/query";
 import { CallHistoryScreen } from "../calls/call-history-screen";
 import { CallHost } from "../calls/call-host";
-import { callEnded, flipCamera, startCall, toggleCamera, useCallSession } from "../calls/session";
+import { callEnded, startCall } from "../calls/session";
 import { useLive } from "../live";
 import { MessageBubble } from "../message-bubble";
 
@@ -61,10 +63,13 @@ const mockRooms: {
 jest.mock("#/lib/livekit", () => ({
   openRoom: async (_owner: unknown, output: string) => {
     mockOpened(output);
-    const mic = jest.fn(async () => {});
+    const mic = jest.fn(async (on: boolean) => {
+      localParticipant.isMicrophoneEnabled = on;
+    });
     const restartCamera = jest.fn(async () => {});
     let cameraTrack: { restartTrack: jest.Mock } | undefined;
     const camera = jest.fn(async (enabled: boolean) => {
+      localParticipant.isCameraEnabled = enabled;
       if (enabled) cameraTrack ??= { restartTrack: restartCamera };
     });
     const stopShare = jest.fn();
@@ -72,10 +77,12 @@ jest.mock("#/lib/livekit", () => ({
       identity,
       isMicrophoneEnabled: true,
       isSpeaking: false,
+      isCameraEnabled: false,
       isScreenShareEnabled: false,
     });
     const localParticipant = {
       ...person("me"),
+      audioTrackPublications: new Map(),
       setMicrophoneEnabled: mic,
       setCameraEnabled: camera,
       setScreenShareEnabled: jest.fn(async (on: boolean) => {
@@ -105,6 +112,9 @@ jest.mock("#/lib/livekit", () => ({
   },
   closeRoom: async (room: { disconnect(): Promise<void> }) => room.disconnect(),
 }));
+
+const flipCamera = () => flip(voice.connection());
+const toggleCamera = () => voice.toggleCamera();
 
 /** The connection the call opened. */
 function firstRoom() {
@@ -210,7 +220,7 @@ describe("calls", () => {
     mockRooms.length = 0;
     delete mockAllowed.microphone;
     delete mockAllowed.camera;
-    useCallSession.setState({ active: null });
+    useVoice.setState({ active: null });
     useLive.getState().reset();
   });
 
@@ -220,8 +230,8 @@ describe("calls", () => {
     const queryClient = await host();
     await act(() => startCall(queryClient, "c1", false));
     expect(me.calls).toEqual(["startCall:c1:false"]);
-    expect(useCallSession.getState().active).toMatchObject({
-      callId: "call-1",
+    expect(useVoice.getState().active).toMatchObject({
+      id: "call-1",
       phase: "connected",
     });
     expect(firstRoom().connect).toHaveBeenCalledWith("ws://livekit", "token");
@@ -247,7 +257,8 @@ describe("calls", () => {
       }),
       expect.objectContaining({ simulcast: true, videoSimulcastLayers: expect.any(Array) }),
     );
-    expect(useCallSession.getState().active).toMatchObject({ cameraOn: true, frontCamera: true });
+    expect(useVoice.getState().active).toMatchObject({ cameraOn: true });
+    expect(useCamera.getState().front).toBe(true);
     expect(screen.getByTestId("call-flip")).toBeOnTheScreen();
 
     // The first flip goes to the back camera, the next one back to the front.
@@ -255,12 +266,12 @@ describe("calls", () => {
     expect(firstRoom().restartCamera).toHaveBeenLastCalledWith(
       expect.objectContaining({ facingMode: "environment" }),
     );
-    expect(useCallSession.getState().active?.frontCamera).toBe(false);
+    expect(useCamera.getState().front).toBe(false);
     await act(() => flipCamera());
     expect(firstRoom().restartCamera).toHaveBeenLastCalledWith(
       expect.objectContaining({ facingMode: "user" }),
     );
-    expect(useCallSession.getState().active?.frontCamera).toBe(true);
+    expect(useCamera.getState().front).toBe(true);
     await act(() => callEnded("call-1"));
   });
 
@@ -272,7 +283,7 @@ describe("calls", () => {
     await act(() => flipCamera());
     await act(() => toggleCamera());
     expect(firstRoom().camera).toHaveBeenLastCalledWith(false);
-    expect(useCallSession.getState().active).toMatchObject({ cameraOn: false });
+    expect(useVoice.getState().active).toMatchObject({ cameraOn: false });
 
     firstRoom().restartCamera.mockClear();
     await act(() => toggleCamera());
@@ -285,7 +296,8 @@ describe("calls", () => {
     expect(firstRoom().restartCamera).toHaveBeenCalledWith(
       expect.objectContaining({ facingMode: "user" }),
     );
-    expect(useCallSession.getState().active).toMatchObject({ cameraOn: true, frontCamera: true });
+    expect(useVoice.getState().active).toMatchObject({ cameraOn: true });
+    expect(useCamera.getState().front).toBe(true);
     await act(() => callEnded("call-1"));
   });
 
@@ -429,8 +441,8 @@ describe("calls", () => {
     // Answered is not yet heard.
     expect(screen.getByTestId("call-status")).toHaveTextContent("接続中…");
     await act(() => {
-      const { active } = useCallSession.getState();
-      if (active) useCallSession.setState({ active: { ...active, met: true } });
+      const { active } = useVoice.getState();
+      if (active) useVoice.setState({ active: { ...active, met: true } });
     });
     expect(screen.getByTestId("call-status")).toHaveTextContent(/^1:0\d$/);
     await act(() => callEnded("call-1"));
@@ -513,7 +525,7 @@ describe("calls", () => {
     if (!leaving) throw new Error("not signed in");
     await act(async () => lifecycle.beforeLeave());
     expect(me.calls).toContain("leaveCall:call-1");
-    expect(useCallSession.getState().active).toBeNull();
+    expect(useVoice.getState().active).toBeNull();
   });
 
   it("lists the calls, missed ones apart, and calls back", async () => {
@@ -534,7 +546,7 @@ describe("calls", () => {
     if (!back) throw new Error("no call-back button on the second row");
     await act(() => fireEvent.press(back));
     expect(me.calls).toContain("startCall:c1:true");
-    await act(() => useCallSession.getState().active && callEnded("call-1"));
+    await act(() => useVoice.getState().active && callEnded("call-1"));
   });
   it("shows a call in the timeline and calls back from it", async () => {
     const me = account();

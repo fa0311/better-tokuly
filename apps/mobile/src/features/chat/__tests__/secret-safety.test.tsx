@@ -210,7 +210,7 @@ describe("scanning the other phone", () => {
     await open();
     await scan("theirs");
     expect(screen.getByText("おなじじゃなかったよ")).toBeOnTheScreen();
-    expect(screen.getByText(/端末のリストをくらべてみてね/)).toBeOnTheScreen();
+    expect(screen.getByText(/端末の一覧をくらべてみてね/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId("safety-again"));
     await screen.findByTestId("safety-scan-screen");
     mockCompare.mockResolvedValue({ same: "aoi" });

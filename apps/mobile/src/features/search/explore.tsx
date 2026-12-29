@@ -14,7 +14,7 @@ import { ArticleRow } from "#/features/news/article-row";
 import { newsClient } from "#/features/news/data";
 import { useTrendingHashtags } from "#/features/notes/data";
 import { useStoreHome } from "#/features/stamps/data";
-import { Shelf } from "#/features/stamps/parts";
+import { PackShelf } from "#/features/stamps/parts";
 import { sticker, useTheme } from "#/lib/theme";
 import { Pill } from "./pill";
 
@@ -173,7 +173,7 @@ function FreshNews() {
 function PopularStamps() {
   const { t } = useTranslation("search");
   return (
-    <Shelf
+    <PackShelf
       title={t("explore.packs")}
       packs={useStoreHome().data?.popular ?? []}
       onMore={() => router.push("/stamps")}

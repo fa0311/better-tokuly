@@ -19,8 +19,9 @@ describe("footprintMoments", () => {
   function start() {
     const say = vi.fn();
     const refresh = vi.fn();
-    const moments = footprintMoments({ i18n, refresh, say });
-    return { moments, say, refresh };
+    const person = { busy: false };
+    const moments = footprintMoments({ i18n, busy: () => person.busy, refresh, say });
+    return { moments, say, refresh, person };
   }
 
   it("tells new cells at once, then what gathered after a while", () => {
@@ -41,6 +42,25 @@ describe("footprintMoments", () => {
     moments.apply(progress(1, "東京都"));
     vi.advanceTimersByTime(400);
     expect(say.mock.calls).toEqual([["live.newRegion", { region: "日本と東京都" }]]);
+  });
+
+  it("waits while the person types, and tells all of it once they are done", () => {
+    const { moments, say, person } = start();
+    person.busy = true;
+    moments.apply(progress(2));
+    moments.apply(progress(3));
+    moments.apply(progress(0, "日本"));
+    vi.advanceTimersByTime(10_000);
+    expect(say).not.toHaveBeenCalled();
+    person.busy = false;
+    vi.advanceTimersByTime(500);
+    expect(say.mock.calls).toEqual(
+      expect.arrayContaining([
+        ["live.newCells", { count: 5 }],
+        ["live.newRegion", { region: "日本" }],
+      ]),
+    );
+    expect(say).toHaveBeenCalledTimes(2);
   });
 
   it("reads the numbers again once for many cells, and not after it stopped", () => {

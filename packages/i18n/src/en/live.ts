@@ -204,7 +204,7 @@ export default {
     stamps: "Allow stamps",
   },
   viewersList: {
-    open: "Viewer list",
+    open: "Viewers",
     title: "Watching now",
     total: "{{formatted}} watching ({{signedIn}} signed in)",
     emptyTitle: "Nobody is here yet",
@@ -463,7 +463,7 @@ export default {
     schedule: "Start",
     scheduleLead: "Go live right away, or pick a time and announce it.",
     scheduled: "Schedule for a date and time",
-    scheduledHint: "Listed under scheduled with a countdown, and people can ask for a reminder",
+    scheduledHint: "Listed under scheduled with the time left, and people can ask for a reminder",
     date: "Date",
     time: "Time",
     timeZoneHint: "Time zone: {{zone}}",

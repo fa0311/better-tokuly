@@ -137,7 +137,11 @@ function Moderators({ channel, onLeft }: { channel: notes.NoteChannel; onLeft():
         </form.AppForm>
       )}
       {notRead(moderators) ? (
-        <NotRead query={moderators} loading={<Skeleton className="h-14 rounded-2xl" />} />
+        <NotRead
+          query={moderators}
+          namespace="channels"
+          loading={<Skeleton className="h-14 rounded-2xl" />}
+        />
       ) : moderators.data?.length ? (
         <ul className="flex flex-col gap-1" aria-label={t("manage.tabs.moderators")}>
           {moderators.data.map((user) => (

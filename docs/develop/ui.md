@@ -9,6 +9,34 @@ A rule here is kept by a shared component, and by a lint rule or a test wherever
 that needs something a shared component cannot do extends the component; it never writes its own version, since
 two versions drift apart and the difference is what people notice.
 
+## One word, one thing
+
+A word of the product names one thing in the web, the app, `packages/i18n`, the search, notifications and these
+docs; another thing has a word of its own. A new feature takes its word from this table or adds a row. The names in
+the code (addresses, RPCs, enums, keys) are older and stay.
+
+| Word | English | What it names |
+|---|---|---|
+| シェア先 | Circle | People one shows things to (`/circles`); 親しいともだち (Close friends) is the one everybody has |
+| リスト | List | Accounts whose notes one reads (`/notes/lists`) |
+| 再生リスト | Playlist | Videos in an order |
+| チャンネル | Channel | Somebody's videos and streams (`/c/<handle>`) |
+| トピック | Topic | A subject notes are posted into (`/notes/channels`) |
+| 板 | Board | A part of a community's 掲示板 (Boards) |
+| クリップ | Clip | A cut from a stream or a video |
+| コレクション | Collection | What one saved, sorted |
+| 親友 | Best friend | Friends the server ranks, and those one put a ★ on |
+| カウントダウン | Countdown | A day one made to count down to |
+| あと◯日 | Days to go | Everything counted down to: countdowns, exams, anniversaries |
+| 持ち物・やること | Checklist | What a plan needs |
+| サークル | Club | A club at school, as a kind of community; nothing in Tokuly is called so |
+
+- What merely stands on the screen one under the other is an 一覧, or is named by what is in it (視聴者, BANした人). In
+  English the plain word "list" with a small letter may stay there, never for a circle or a playlist.
+- 許可リスト and 既知のリスト are fixed terms of the staff pages, always as one compound.
+- **The search still finds a thing by the word it had** (`packages/core/src/navigation`: リスト for シェア先,
+  チャンネル for トピック).
+
 ## People and other named things
 
 - **One component shows a person.** Name, picture, handle, verified mark and bot mark come from the app's
@@ -288,8 +316,8 @@ profile and their conversation alike, and never asks again who is meant.
 - **A person is the same everywhere.** Their card on the map, their profile, the head of a conversation with
   them and their row in a list ask one hook, `useFriendActions` of `features/friends/actions` in either app: it gives
   the slots, what each does with this person filled in, and the dialogs or sheets they open. A surface with a
-  menu of its own keeps sharing, ghost mode and reporting in it. The bar of a conversation starts a
-  voice call at once; a video call is the first entry of its menu.
+  menu of its own keeps sharing, ghost mode and reporting in it. The bar of a conversation, with
+  one person or a group, starts a voice call at once; a video call is the first entry of its menu.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
   page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan
@@ -416,7 +444,7 @@ written in a screen.
   strings. A value a place does not offer is shown as its narrowest choice, never as a wider one.
 - **What differs in a place stands under the field**, as its `note`: that the invited come into a room too, that an
   answer goes on the Q&A page. The explanation of the choice stays the same.
-- **親しいともだち is the list kept in ともだち**, everywhere. One's other lists are リスト, and which one is asked
+- **親しいともだち is the group kept in ともだち**, everywhere. One's other groups are シェア先, and which one is asked
   under the field; people named for one thing are えらんだともだち, and their picker is the field's `people`.
 - **Where a thing says who it is for**, on a card, a chip or a button, it uses the same name and icon
   (`audienceOf`, `AUDIENCE_ICONS`).
@@ -428,11 +456,11 @@ written in a screen.
 ## Groups of people
 
 - **A person's own groups of people are managed on one page, with the kinds as chips** (`GroupsScreen` in both apps):
-  the lists that decide who sees a thing (親しいともだち among them), the lists whose notes one reads, and 親友, whom
-  the server ranks. `/circles` opens it in ともだち and `/notes/lists` in ノート, each on its own kind; the chips change
+  the シェア先 that decide who sees a thing (親しいともだち among them), the リスト whose notes one reads, and 親友, whom
+  the server ranks and to whom one adds with a ★ (the action `star` of a friend). `/circles` opens it in ともだち and `/notes/lists` in ノート, each on its own kind; the chips change
   the kind and leave the section. None is another: each keeps what it does, and its storage.
 - **A group has one name wherever it is named or chosen**: the kinds are `GROUP_LABELS` of `@tokuly/core/friends`, the
-  audiences those of `AUDIENCES`, a list one chooses from a field is its emoji and name (`circleLabel`). A place that
+  audiences those of `AUDIENCES`, a circle one chooses from a field is its emoji and name (`circleLabel`). A place that
   asks "who" offers the groups its thing can take, and no copy of them.
 
 ## Leaving something at a place
@@ -654,7 +682,7 @@ an icon, a description or a third choice.
 ## Messages
 
 - **What was done, or failed, is a toast**: `toast` (said), `toast.success` (done) and `toast.error`
-  (what went wrong, in the server's words), on top of the screen, gone by itself, by a swipe
+  (what went wrong, in the server's words), over the page, gone by itself, by a swipe
   or as its step is taken. A toast never asks anything; a question is a `ConfirmDialog`. The app leaves one with a
   button up no shorter than the person asked of Android ("Time to take action").
 - **The same action has the same answer in both apps.** What is said after an action (saved, sent, joined, copied),
@@ -668,18 +696,25 @@ an icon, a description or a third choice.
   that has a table says something past it. When a pushed event is worth telling is a rule in `packages/core` as well
   (`quest/live.ts`, `footprints/live.ts`); an app only draws it.
 - **A celebration is a card, falling glyphs or a toast, in that order of what it is worth.** It never takes a tap from
-  the page but on its own buttons, waits while the person types or has a sheet open, and with reduced motion is a
-  toast.
+  the page but on its own buttons, waits while the person types or has a sheet open (`personBusy` of each app; new cells of the あしあと wait the
+  same way), and with reduced motion is a toast.
 - **A toast leaves by its time and lies on no button.** On a phone it stops above what stands on the bottom:
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
   One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
-  In the app they stand at the top of the screen, over an open sheet too: above the sheet, not on what it asks.
+  In the app they hang under what stands at the top of the window in front, and lie on none of it: the screen's
+  header (its room is kept free where a screen draws its own, or lays its controls over a picture), then the tabs,
+  the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing
+  stands at the top: there they are above the sheet, not on what it asks. No screen does anything for it: every
+  screen of a navigator is in a `ScreenTop` (`components/screen-top.tsx`), and `Tabs`, `SectionRail`, `SearchField`
+  and `ChoiceChips` say where they stand. Other controls that stand there are put in `StandsOnTop` of `components/stands-on-top.tsx` (the map's;
+  `beside` for a column of them down the right side, which the toasts keep to the left of). What scrolls can be
+  scrolled out from under a toast. Several lie behind each other and spread when tapped, in both apps.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
-  `#/lib/toast-room` on the web, `Urgent` of `#/components/toast` in the app), and the toasts hang under it and open
-  away from it. Whoever needs that button cannot wait four seconds for it.
+  `#/lib/toast-room` on the web, `Urgent` of `#/components/toast` in the app), and the toasts hang under it as under
+  the header and open away from it. Whoever needs that button cannot wait four seconds for it.
 - **A card that floats over a page takes nothing from it**: while it is up the page scrolls further by its height
   (`FloatingOffer` on the web).
 - An error that belongs to a field, a form or a screen is shown there (`TextField`, `FormError`, `ErrorNote`), not as a
@@ -727,7 +762,7 @@ an icon, a description or a third choice.
   other refusals are said; nothing is sent later, unasked. The few that do wait show that they wait and can be
   taken back (`apps/mobile/README.md`, "What waits for the network").
 - Android draws a sheet and a full-screen modal in windows over the app's own: the toasts are drawn in the window
-  in front (`WindowToaster` in the app's `components/toast.tsx`), at the top of the screen, so a screen need not know. The swipe and the button of
+  in front (`WindowToaster` in the app's `components/toast.tsx`), by the same rule, so a screen need not know. The swipe and the button of
   a toast work there too: a touch that begins on it is the toast's, not the sheet's (`ToastArea`). A form in a sheet
   still puts what it can answer above its button.
 
@@ -1027,14 +1062,17 @@ app (`apps/mobile/scripts/cutout-page.js`) and has no network, and the controls 
 ## Talking by voice
 
 **One voice session per client** (`@tokuly/core/voice`): a person is in one voice room at a time, whichever kind it
-is. The session holds the one connection, the microphone and the sound; a feature that has a voice room gives it a
-`VoiceDoor` (what the room is called, how the server lets somebody in and out, whether the microphone opens by
-itself) and opens no connection of its own. Each app says how it connects and asks in `features/voice`.
+is: a call, a hangout, a room. The session holds the one connection, the microphone, the camera, the shared screen
+and the sound; a feature that has a voice room gives it a `VoiceDoor` (what the room is called, how the server lets
+somebody in and out, what opens by itself) and opens no connection of its own. Each app says how it connects, asks
+and plays in `features/voice`. A connection that is lost comes back by itself, in every kind of room.
 
 - **From one room to another is one step.** Whoever is in a room and enters another, or takes or places a call, is
-  asked once: the question names what they leave and, for a host, what becomes of the room. Yes leaves the one and
-  enters the other; no changes nothing, and a call rings on while the question is open. A feature asks through
-  `voice.mayLeaveFor`, before it asks for a permission or tells the server.
+  asked once, from one call to another too: the question names what they leave and, for a host, what becomes of the
+  room. Yes leaves the one and enters the other; no changes nothing, and a call rings on while the question is open. A
+  feature asks through `voice.mayLeaveFor`, before it asks for a permission or tells the server.
+- **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the
+  web's `DevicesDialog`, which has the microphones too.
 - **After a call that was taken from a room, a toast offers the way back** into it, in one tap.
 
 ## Permissions and the first run
@@ -1044,7 +1082,7 @@ itself) and opens no connection of its own. Each app says how it connects and as
 - **Nobody else waits for the answer.** What a call needs is asked before the server hears of it: an incoming call
   rings on, for the caller too, until the microphone is allowed; without it the call is not taken, and can still be
   declined. What only one device needs (Bluetooth for a headset) is asked from where that device is chosen, while
-  it is connected (the app's `HeadsetButton` in a room, the sound output of a call), never on the way in.
+  it is connected (the app's `AudioButton`, in every voice room), never on the way in.
 - **A refusal is a state, not an error**: the screen says how to allow it later (the app opens the system
   settings; the web names the steps for the browser) and offers what works without it.
 - **After signing up, a short first run** sets the picture and name, offers location sharing, notifications

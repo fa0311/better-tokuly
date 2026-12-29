@@ -1,8 +1,8 @@
 /** Note lists and antennas: timelines of chosen people, and saved searches. */
 export default {
-  tile: "Note lists",
+  tile: "Lists",
   lists: {
-    title: "Note lists",
+    title: "Lists",
     lead: "Group the people you want to read and get a timeline of just them! You don't have to follow them.",
     tabs: { mine: "My lists", followed: "Following", containing: "Lists I'm on" },
     create: "Make a list!",

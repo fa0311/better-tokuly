@@ -7,6 +7,7 @@ import { Plus, RotateCcw, Trash2, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
 import { Sortable } from "#/components/sortable";
@@ -184,9 +185,9 @@ export function Deck() {
 
       <View className="gap-2">
         <View className="min-h-9 flex-row items-center justify-between gap-2">
-          <Text accessibilityRole="header" className="shrink font-black text-ink">
+          <Heading level={3} inLine="shrinks">
             {t("deck.recent")}
-          </Text>
+          </Heading>
           {used.length > 0 && (
             <Button
               testID="recent-clear"

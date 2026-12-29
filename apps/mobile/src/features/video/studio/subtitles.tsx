@@ -19,13 +19,14 @@ import { FileUp, Pencil, Plus, Star, Trash2, X } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { KeyboardAvoidingView } from "#/components/keyboard";
-import { EmptyState, NotRead, notRead, Section } from "#/components/page";
+import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { toast } from "#/components/toast";
 import { pickFile } from "#/features/media/files";
@@ -120,64 +121,47 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
         />
       ) : (
         tracks.data.map((track) => (
-          <View
+          <Row
             key={track.id}
-            testID="subtitle-track"
-            className="gap-3 rounded-card bg-surface p-4"
-          >
-            <View className="gap-0.5">
-              <View className="flex-row flex-wrap items-center gap-2">
-                <Text className="font-black text-ink">{track.label || track.language}</Text>
-                {track.isDefault && (
-                  <View className="h-6 flex-row items-center gap-1 rounded-full bg-sun px-2.5">
-                    <Star size={12} color="#17122b" fill="#17122b" />
-                    <Text className="text-xs font-black text-[#17122b]">
-                      {t("studio.subtitles.default")}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              <Text className="text-sm text-ink-soft">
-                {track.language}・{t("studio.subtitles.cues", { count: track.cueCount })}
-              </Text>
-            </View>
-            <View className="flex-row flex-wrap items-center gap-2">
-              <Button
-                testID={`subtitle-default-${track.language}`}
-                size="sm"
-                variant="secondary"
-                icon={<Star size={16} color={colors.ink} />}
-                loading={busy === track.id}
-                onPress={() => void setDefault(track)}
-                labels={[t("studio.subtitles.clearDefault"), t("studio.subtitles.makeDefault")]}
-              >
-                {track.isDefault
+            card
+            testID={`subtitle-track-${track.language}`}
+            title={track.label || track.language}
+            badges={
+              track.isDefault && (
+                <View className="h-6 flex-row items-center gap-1 rounded-full bg-sun px-2.5">
+                  <Star size={12} color="#17122b" fill="#17122b" />
+                  <Text className="text-xs font-black text-[#17122b]">
+                    {t("studio.subtitles.default")}
+                  </Text>
+                </View>
+              )
+            }
+            note={`${track.language}・${t("studio.subtitles.cues", { count: track.cueCount })}`}
+            menuBusy={busy === track.id}
+            menu={[
+              {
+                key: "default",
+                label: track.isDefault
                   ? t("studio.subtitles.clearDefault")
-                  : t("studio.subtitles.makeDefault")}
-              </Button>
-              <Button
-                testID={`subtitle-edit-${track.language}`}
-                size="sm"
-                variant="secondary"
-                icon={<Pencil size={16} color={colors.ink} />}
-                onPress={() => setEditing({ track })}
-              >
-                {t("actions.edit")}
-              </Button>
-              <Pressable
-                testID={`subtitle-delete-${track.language}`}
-                accessibilityRole="button"
-                accessibilityLabel={t("studio.subtitles.delete", {
-                  label: track.label || track.language,
-                })}
-                hitSlop={6}
-                onPress={() => remove(track)}
-                className="size-9 items-center justify-center rounded-full active:bg-surface-2"
-              >
-                <Trash2 size={18} color={colors.danger} />
-              </Pressable>
-            </View>
-          </View>
+                  : t("studio.subtitles.makeDefault"),
+                icon: <Star size={20} color={colors.ink} />,
+                onPress: () => void setDefault(track),
+              },
+              {
+                key: "edit",
+                label: t("actions.edit"),
+                icon: <Pencil size={20} color={colors.ink} />,
+                onPress: () => setEditing({ track }),
+              },
+              {
+                key: "delete",
+                label: t("actions.delete"),
+                icon: <Trash2 size={20} color={colors.danger} />,
+                destructive: true,
+                onPress: () => remove(track),
+              },
+            ]}
+          />
         ))
       )}
       {editing && (
@@ -289,10 +273,13 @@ function SubtitleForm({
   return (
     <FullScreenModal visible onClose={onCancel}>
       <KeyboardAvoidingView className="flex-1 bg-bg" style={{ paddingTop: insets.top }}>
+        {/* Drawn by hand: the header of a form that fills the screen. */}
         <View className="flex-row items-center gap-2 px-4 py-2">
-          <Text accessibilityRole="header" className="flex-1 text-xl font-black text-ink">
-            {track ? t("studio.subtitles.editTitle") : t("studio.subtitles.addTitle")}
-          </Text>
+          <View className="flex-1">
+            <Heading>
+              {track ? t("studio.subtitles.editTitle") : t("studio.subtitles.addTitle")}
+            </Heading>
+          </View>
           <Pressable
             testID="subtitle-form-close"
             accessibilityRole="button"

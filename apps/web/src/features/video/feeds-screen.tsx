@@ -15,6 +15,7 @@ import { Ban, Clapperboard, ThumbsDown, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserLink, UserName, useNameOf } from "#/components/identity";
+import { Block } from "#/components/ui/block";
 import { Button, buttonLook } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
@@ -319,13 +320,12 @@ export function RecommendedChannels({ limit = 12 }: { limit?: number }) {
   const channels = recommended.data?.channels ?? [];
   if (channels.length === 0) return null;
   return (
-    <section className="mx-auto mt-2 max-w-2xl">
-      <h2 className="px-1 text-lg font-black">{t("subscriptions.recommended")}</h2>
-      <div className="sticker mt-3 rounded-card bg-surface p-2">
+    <Block title={t("subscriptions.recommended")} className="mx-auto mt-2 max-w-2xl">
+      <div className="sticker rounded-card bg-surface p-2">
         {channels.map((channel) => (
           <ChannelRow key={channel.id} channel={channel} subscribed={false} />
         ))}
       </div>
-    </section>
+    </Block>
   );
 }

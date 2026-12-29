@@ -45,10 +45,7 @@ env:
 - extendedWaitUntil:
     notVisible: { id: "${'assignment-' + output.homework}" }
     timeout: 15000
-# The toast lies over the header, and with it over the button, until it goes by itself.
-- extendedWaitUntil:
-    notVisible: "(おわった！ えらい！|Done! Well played!)"
-    timeout: 10000
+# The toast that says so hangs under the header and the tabs: the button can be pressed at once.
 - tapOn: { id: "assignment-add" }
 - extendedWaitUntil:
     visible: { id: "new-assignment" }

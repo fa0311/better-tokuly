@@ -22,13 +22,15 @@ import {
   Smile,
   Trash2,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Fact, Facts } from "#/components/ui/facts";
 import { TextArea } from "#/components/ui/field";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
@@ -147,7 +149,7 @@ export function DetailScreen({ name }: { name: string }) {
 
       {approved && <Playground code={code} />}
 
-      <dl className="mt-4 divide-y-2 divide-line rounded-card bg-surface">
+      <Facts className="mt-4 rounded-card bg-surface px-4 py-1">
         <Fact label={t("fields.category")}>
           {entry.category ? (
             <Link
@@ -214,7 +216,7 @@ export function DetailScreen({ name }: { name: string }) {
             {t("detail.useCount", { count: Number(data.useCount) })}
           </Fact>
         )}
-      </dl>
+      </Facts>
 
       {approved && (
         <div className="mt-3 flex justify-center">
@@ -225,15 +227,6 @@ export function DetailScreen({ name }: { name: string }) {
         </div>
       )}
     </Page>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline gap-3 px-4 py-3 text-[15px]">
-      <dt className="w-24 shrink-0 text-xs font-black text-ink-faint">{label}</dt>
-      <dd className="min-w-0 flex-1">{children}</dd>
-    </div>
   );
 }
 
@@ -365,10 +358,9 @@ function Playground({ code }: { code: string }) {
 
   return (
     <section aria-label={t("detail.try")} className="mt-4 rounded-card bg-surface p-4">
-      <h2 className="flex items-center gap-2 font-black">
-        <Smile className="size-5 text-brand" />
+      <Heading level={3} icon={<Smile className="text-brand" />}>
         {t("detail.try")}
-      </h2>
+      </Heading>
       <p className="mt-0.5 text-sm text-ink-soft">{t("detail.tryBody")}</p>
       <div className="relative mt-3">
         <TextArea

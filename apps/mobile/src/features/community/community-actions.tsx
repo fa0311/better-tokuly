@@ -76,7 +76,7 @@ export function CommunityActions({
         }}
       />
       {share.sheet}
-      <InviteSheet room={room} view={inviting} onView={setInviting} />
+      <InviteSheet room={room} at={inviting} onClose={() => setInviting(undefined)} />
       <ReportSheet subject={reporting ? subject : null} onClose={() => setReporting(false)} />
     </>
   );

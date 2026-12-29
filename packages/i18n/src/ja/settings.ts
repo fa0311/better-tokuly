@@ -359,7 +359,7 @@ export default {
       },
     },
     friendListVisibleTo: {
-      what: "ともだちリスト",
+      what: "ともだち一覧",
       hint: "あなたのともだちがだれかを見られる範囲だよ",
     },
     footprintsVisibleTo: {

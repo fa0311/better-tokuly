@@ -7,6 +7,7 @@ import { Crown, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { showRefusal, useAppForm, useSubmitting } from "#/components/form";
@@ -118,9 +119,9 @@ export function StampEditor({
   return (
     <Sheet visible onClose={onClose} dismissible={!busy} testID="stamp-editor">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {t("studio.pack.editStamp")}
-        </Text>
+        </Heading>
         {ref && (
           <View className="items-center rounded-card bg-surface-2 py-4">
             <StampImage stamp={ref} size={136} />

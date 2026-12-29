@@ -407,7 +407,7 @@ export default {
     INVALID_SCHEDULE: "Schedule 5 minutes to 90 days ahead",
     TOO_MANY_MUTED_WORDS: "Up to 100 muted words",
     INVALID_LANGUAGE: "No trends for that language",
-    CHANNEL_NOT_FOUND: "This channel can't be found",
+    CHANNEL_NOT_FOUND: "This topic can't be found",
     NOTE_TOO_LONG: "A note is at most 3000 characters",
     TOO_MANY_ATTACHMENTS: "Up to 10 photos",
     TOO_MANY_RECIPIENTS: "Up to 20 people",

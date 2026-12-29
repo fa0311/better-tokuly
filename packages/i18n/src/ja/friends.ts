@@ -123,7 +123,10 @@ export default {
       action: "ブロックする",
     },
   },
+  star: "★をつける",
   toast: {
+    starred: "{{name}}さんに★をつけたよ！",
+    unstarred: "{{name}}さんの★を外したよ",
     sent: "リクエストを送ったよ！",
     accepted: "ともだちになったよ！",
     removed: "削除したよ",

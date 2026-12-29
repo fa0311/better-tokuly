@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { useNameOf } from "#/components/identity";
 import { NotRead } from "#/components/page";
+import { Row } from "#/components/row";
 import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { TextField } from "#/components/text-field";
@@ -84,14 +85,13 @@ export function SoundField({
       )}
       {value.kind === "existing" &&
         (picked ? (
-          <View
+          <Row
+            card
+            selected
             testID="short-picked-sound"
-            className="flex-row items-center gap-3 rounded-2xl bg-brand-soft px-3 py-2.5"
+            leading={<Music2 color={colors.ink} size={20} />}
+            title={soundTitle(picked, original, nameOf)}
           >
-            <Music2 color={colors.ink} size={20} />
-            <Text className="flex-1 font-bold text-ink" numberOfLines={1}>
-              {soundTitle(picked, original, nameOf)}
-            </Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t("form.sound.change")}
@@ -100,7 +100,7 @@ export function SoundField({
             >
               <X color={colors.ink} size={20} />
             </Pressable>
-          </View>
+          </Row>
         ) : (
           <>
             <SearchField
@@ -113,27 +113,20 @@ export function SoundField({
             {(suggestions.data ?? [])
               .filter((sound) => sound.reusable)
               .map((sound) => (
-                <Pressable
+                <Row
                   key={sound.id}
                   testID={`short-sound-${sound.id}`}
-                  accessibilityRole="button"
+                  leading={
+                    <View className="size-10 items-center justify-center rounded-2xl bg-pink">
+                      <Music2 color="white" size={20} />
+                    </View>
+                  }
+                  title={soundTitle(sound, original, nameOf)}
+                  note={t("sound.uses", {
+                    count: compactCount(Number(sound.useCount), i18n.language),
+                  })}
                   onPress={() => onChange({ kind: "existing", sound })}
-                  className="flex-row items-center gap-3 py-1.5"
-                >
-                  <View className="size-10 items-center justify-center rounded-2xl bg-pink">
-                    <Music2 color="white" size={20} />
-                  </View>
-                  <View className="flex-1">
-                    <Text className="font-bold text-ink" numberOfLines={1}>
-                      {soundTitle(sound, original, nameOf)}
-                    </Text>
-                    <Text className="text-xs text-ink-soft">
-                      {t("sound.uses", {
-                        count: compactCount(Number(sound.useCount), i18n.language),
-                      })}
-                    </Text>
-                  </View>
-                </Pressable>
+                />
               ))}
             {suggestions.isLoadingError && (
               <NotRead compact query={suggestions} namespace="shorts" />

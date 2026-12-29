@@ -3,7 +3,7 @@ use std::{collections::HashMap, time::Duration};
 
 use connectrpc::{RequestContext, ServiceRequest, ServiceResult};
 use serde::{Deserialize, Serialize};
-use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*};
+use tokuly_core::{analytics::AnalyticsEvent, db, events, prelude::*};
 use tokuly_proto::{
     common::Visibility,
     live::{live_event::Event, *},
@@ -367,6 +367,7 @@ impl LiveStreamService for Live {
             let viewer = Viewer::load(core, ctx.maybe_user_id()?).await?;
             let category = video_validate::category(request.category)?;
             let game = request.game.split_whitespace().collect::<Vec<_>>().join(" ");
+            let game = (!game.is_empty()).then(|| db::like_contains(&game));
             let page = Page::from_view(request.page.as_option(), 100);
             let after: Option<LiveCursor> = page.decode()?;
             let mut rows: Vec<StreamRow> = viewer
@@ -376,12 +377,12 @@ impl LiveStreamService for Live {
                     " FROM live_streams s
                   WHERE s.status = 2 AND ",
                     public_stream!(),
-                    " AND ($7 = 0 OR s.category = $7) AND ($8 = '' OR lower(s.game) = lower($8))
+                    " AND ($7 = 0 OR s.category = $7) AND ($8::text IS NULL OR s.game ILIKE $8)
                     AND ($9::bigint IS NULL OR (s.ranked_viewer_count, s.id) < ($9, $10))
                   ORDER BY s.ranked_viewer_count DESC, s.id DESC LIMIT $11"
                 ))
                 .bind(category)
-                .bind(&game)
+                .bind(game)
                 .bind(after.as_ref().map(|cursor| cursor.viewers))
                 .bind(after.as_ref().map(|cursor| cursor.id))
                 .bind(page.fetch())

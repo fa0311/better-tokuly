@@ -2,6 +2,7 @@ import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { Clapperboard, Footprints, MapPinned, MessageCircleHeart } from "lucide-react";
 import type { ReactNode } from "react";
 import { Backdrop } from "#/components/auth-layout";
+import { Heading } from "#/components/ui/block";
 import { Logo } from "#/components/ui/logo";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -106,8 +107,7 @@ function Feature({
       >
         {icon}
       </div>
-      <h2 className="text-lg font-black">{title}</h2>
-      <p className="mt-1.5 text-sm leading-relaxed text-ink-soft">{body}</p>
+      <Heading lead={body}>{title}</Heading>
     </article>
   );
 }

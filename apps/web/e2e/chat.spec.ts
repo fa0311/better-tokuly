@@ -1703,11 +1703,14 @@ test("calling again keeps its place, and says why, while nobody knows whether th
   // What else hangs on the same answer is there too, and says why.
   await page.getByRole("button", { name: "トークのメニュー" }).click();
   const secret = page.getByRole("menuitem", { name: "シークレットトークをはじめる" });
-  await secret.scrollIntoViewIfNeeded();
-  // On a phone the menu slides up, and a forced press does not wait for it to be there.
-  await expect(secret).toBeInViewport({ ratio: 1 });
-  await secret.click({ force: true });
-  await expect(page.getByText("使えるかまだ確認できてないよ").first()).toBeVisible();
+  // On a phone the menu slides up and then goes to its first entry; a forced press waits for neither.
+  await expect(async () => {
+    await secret.scrollIntoViewIfNeeded();
+    await secret.click({ force: true, timeout: 1_000 });
+    await expect(page.getByText("使えるかまだ確認できてないよ").first()).toBeVisible({
+      timeout: 1_000,
+    });
+  }).toPass();
 
   await page.unroute(capabilities);
   await page.goto(`/chat/${conversationId}`);
@@ -1759,6 +1762,17 @@ test("a call rings on the other person's screen wherever they are, and declining
   await theirs.context().close();
 });
 
+/** The ID of the call that runs in a conversation. */
+async function runningIn(request: APIRequestContext, as: Account, conversationId: string) {
+  const { conversation } = await rpc<{ conversation: { activeCallId?: string } }>(
+    request,
+    `${CONVERSATIONS}/GetConversation`,
+    { conversationId },
+    as,
+  );
+  return conversation.activeCallId ?? "";
+}
+
 test("an answered call connects both sides and ends for both when one hangs up", async ({
   page,
   request,
@@ -1780,11 +1794,25 @@ test("an answered call connects both sides and ends for both when one hangs up",
   await expect(page.getByTestId("call-tile")).toHaveCount(2);
   await expect(theirs.getByTestId("call-tile")).toHaveCount(2);
 
+  // Another speaker, from inside the call: its dialog is over the call, and the choice stays.
+  const devices = page.getByRole("button", { name: "マイクとスピーカー" });
+  const speaker = page.getByRole("combobox", { name: "スピーカー" });
+  await devices.click();
+  await speaker.click();
+  const other = page.getByRole("option").last();
+  const chosen = (await other.textContent()) ?? "";
+  await other.click();
+  await expect(speaker).toContainText(chosen);
+  await page.keyboard.press("Escape");
+  await expect(speaker).toHaveCount(0);
+  await expect(page.getByTestId("call-screen")).toBeVisible();
+
   // Muting is a tap, and the call can be put aside while using the app.
   await page.getByRole("button", { name: "マイクをオフ" }).click();
   await expect(page.getByRole("button", { name: "マイクをオン" })).toBeVisible();
   await page.getByRole("button", { name: "小さくする" }).click();
   await expect(page.getByTestId("call-pill")).toBeVisible();
+  await expect(page.getByTestId("mini-player")).toHaveCount(0);
   await page.getByRole("button", { name: "通話画面にもどる" }).click();
 
   await page.getByRole("button", { name: "通話を終了" }).click();
@@ -1808,6 +1836,63 @@ test("an answered call connects both sides and ends for both when one hangs up",
     friend,
   );
   expect(history.calls).toHaveLength(1);
+  await theirs.context().close();
+});
+
+test("from one call to another: one step says so, and the first ends", async ({
+  page,
+  request,
+  me,
+  browser,
+}, testInfo) => {
+  const { friend, conversationId } = await withFriend(request, me);
+  const ren = await createAccount(request, "ren");
+  await befriend(request, me, ren);
+  const { conversation: group } = await rpc<{ conversation: { id: string } }>(
+    request,
+    `${CONVERSATIONS}/CreateGroup`,
+    { name: "うみべ", memberIds: [friend.userId, ren.userId] },
+    me,
+  );
+  const theirs = await browserOf(browser, testInfo, friend);
+  await theirs.goto("/chat");
+  await openConversation(page, conversationId);
+  await page.getByRole("button", { name: "音声通話" }).click();
+  await theirs.getByTestId("incoming-call").getByRole("button", { name: "応答する" }).click();
+  await expect(page.getByTestId("call-status")).toHaveText(/^\d+:\d\d$/, { timeout: 40_000 });
+
+  // Somebody else calls the group meanwhile, with video. The call's screen steps aside for the question.
+  await rpc(request, `${CALLS}/StartCall`, { conversationId: group.id, video: true }, ren);
+  const ringing = page.getByTestId("incoming-call");
+  await ringing.getByRole("button", { name: "応答する" }).click();
+  const ask = page.getByRole("dialog", { name: "いまの通話からぬける？" });
+  await ask.getByRole("button", { name: "キャンセル" }).click();
+  await expect(page.getByTestId("call-screen")).toBeVisible();
+  await expect(ringing).toBeVisible();
+
+  await ringing.getByRole("button", { name: "応答する" }).click();
+  await ask.getByRole("button", { name: "ぬけて通話する" }).click();
+  await expect(page.getByTestId("call-screen")).toContainText("うみべ");
+  await expect(ringing).toHaveCount(0);
+  await expect(theirs.getByTestId("call-screen")).toHaveCount(0);
+  await page.getByRole("button", { name: "通話を終了" }).click();
+  await expect(page.getByTestId("call-screen")).toHaveCount(0);
+
+  // A group's own video call begins where one person's does: first in the menu.
+  await rpc(
+    request,
+    `${CALLS}/LeaveCall`,
+    { callId: await runningIn(request, ren, group.id) },
+    ren,
+  );
+  await openConversation(page, group.id);
+  await expect(page.getByRole("button", { name: "音声通話" })).toBeVisible();
+  await page.getByRole("button", { name: "トークのメニュー" }).click();
+  const first = page.getByRole("menuitem").first();
+  await expect(first).toHaveText("ビデオ通話");
+  await first.click();
+  await expect(page.getByRole("button", { name: "カメラをオフ" })).toBeVisible({ timeout: 40_000 });
+  await page.getByRole("button", { name: "通話を終了" }).click();
   await theirs.context().close();
 });
 

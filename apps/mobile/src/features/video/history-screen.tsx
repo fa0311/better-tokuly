@@ -1,10 +1,11 @@
 import { FlashList } from "@shopify/flash-list";
 import { video } from "@tokuly/api";
 import { useTranslation } from "react-i18next";
-import { Switch, Text, View } from "react-native";
+import { Switch, View } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { Row } from "#/components/row";
 import { Nothing } from "#/features/create/nothing";
 import { useForget, useHistory, useHistorySettings } from "./data";
 import { VideoCard } from "./video-card";
@@ -39,19 +40,18 @@ export function HistoryScreen() {
         onEndReached={() => history.hasNextPage && void history.fetchNextPage()}
         ListHeaderComponent={
           <View className="gap-3 px-4 pt-4 pb-3">
-            <View className="flex-row items-center gap-3 rounded-card bg-surface px-4 py-3">
-              <View className="flex-1">
-                <Text className="font-black text-ink">{t("history.pause")}</Text>
-                <Text className="text-xs text-ink-soft">
-                  {paused ? t("history.pausedHint") : t("history.pauseHint")}
-                </Text>
-              </View>
+            <Row
+              card
+              title={t("history.pause")}
+              note={paused ? t("history.pausedHint") : t("history.pauseHint")}
+            >
               <Switch
                 testID="history-pause"
+                accessibilityLabel={t("history.pause")}
                 value={paused}
                 onValueChange={(value) => void settings.setPaused(value)}
               />
-            </View>
+            </Row>
             {items.length > 0 ? (
               <Button size="sm" variant="secondary" onPress={clear}>
                 {t("history.clear")}

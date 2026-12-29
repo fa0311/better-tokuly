@@ -12,7 +12,7 @@ pub fn parse(registry: &Registry, text: &str, origin: &str) -> anyhow::Result<Ha
 }
 
 /// [`parse`], and what to tell the operator: keys of settings that were renamed, which are read
-/// as the setting they are now.
+/// as the setting they are now, and keys of settings that are gone, which are left out.
 pub fn parse_with_warnings(
     registry: &Registry,
     text: &str,
@@ -27,7 +27,9 @@ pub fn parse_with_warnings(
                 "{origin}: `{section}` must be a section such as [core] or [media], with the setting inside it"
             );
         };
-        if registry.section(&section).is_none() && !registry.renamed().iter().any(|r| r.section == section) {
+        let once_known = registry.renamed().iter().any(|r| r.section == section)
+            || registry.retired().iter().any(|r| r.section == section);
+        if registry.section(&section).is_none() && !once_known {
             let known: Vec<&str> = registry.sections().iter().map(|s| s.name).collect();
             anyhow::bail!("{origin}: unknown section [{section}]{}", suggestion(&section, known.iter().copied()));
         }
@@ -44,6 +46,12 @@ pub fn parse_with_warnings(
                         continue;
                     }
                     def
+                }
+                (None, None) if registry.is_retired(&section, key) => {
+                    warnings.push(format!(
+                        "{origin}: [{section}] {key} is no longer a setting: it is ignored (delete the line)"
+                    ));
+                    continue;
                 }
                 (None, None) => anyhow::bail!(
                     "{origin}: unknown setting [{section}] {key}{}",
@@ -287,6 +295,22 @@ mod tests {
         assert_eq!(values["limit"], "3");
         // Other keys of the old section are still unknown.
         assert!(parse(&r, "[old]\nleast = 1\n", "t.toml").is_err());
+    }
+
+    #[test]
+    fn a_retired_key_is_left_out_with_a_warning() {
+        let gone = |section, key, env| crate::settings::Retired { section, key, env };
+        let r = registry()
+            .with_retired(&[gone("demo", "most", "TOKULY_DEMO_MOST"), gone("old", "least", "TOKULY_OLD_LEAST")])
+            .unwrap();
+        let (values, warnings) =
+            parse_with_warnings(&r, "[demo]\nmost = 7\nlimit = 3\n[old]\nleast = 1\n", "t.toml").unwrap();
+        assert_eq!((values.len(), values["limit"].as_str()), (1, "3"));
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        assert!(warnings[0].contains("[demo] most is no longer a setting"), "{warnings:?}");
+        assert!(parse(&r, "[old]\nmost = 1\n", "t.toml").is_err());
+        // One that is a setting again is not retired.
+        assert!(registry().with_retired(&[gone("demo", "limit", "TOKULY_DEMO_LIMIT")]).is_err());
     }
 
     #[test]

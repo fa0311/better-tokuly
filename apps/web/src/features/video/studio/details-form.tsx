@@ -17,6 +17,7 @@ import { Clock, Plus, X } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useState } from "react";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
+import { Block } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FieldRow } from "#/components/ui/field";
 import { type FormTextField, reasonOf, withForm } from "#/components/ui/form";
@@ -26,7 +27,6 @@ import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
 import { videoClient, videoKeys } from "../api";
 import { CATEGORIES } from "../labels";
-import { FormSection } from "./shared";
 
 const NO_CATEGORY = "0";
 
@@ -62,7 +62,7 @@ export const DetailsForm = withForm({
 
     return (
       <div className="flex flex-col gap-5">
-        <FormSection title={t("studio.editor.basics")}>
+        <Block card className="gap-4" title={t("studio.editor.basics")}>
           <form.AppField
             name="title"
             validators={{
@@ -109,9 +109,14 @@ export const DetailsForm = withForm({
               {(field) => <GameField game={field.state.value} field={field} />}
             </form.AppField>
           </FieldRow>
-        </FormSection>
+        </Block>
 
-        <FormSection title={t("studio.chapters.title")} lead={t("studio.chapters.lead")}>
+        <Block
+          card
+          className="gap-4"
+          title={t("studio.chapters.title")}
+          lead={t("studio.chapters.lead")}
+        >
           <form.AppField name="chapters" mode="array">
             {(list) => (
               <>
@@ -181,9 +186,14 @@ export const DetailsForm = withForm({
               </>
             )}
           </form.AppField>
-        </FormSection>
+        </Block>
 
-        <FormSection title={t("studio.editor.audience")} lead={t("studio.editor.audienceLead")}>
+        <Block
+          card
+          className="gap-4"
+          title={t("studio.editor.audience")}
+          lead={t("studio.editor.audienceLead")}
+        >
           <AudienceField
             open
             offer={PUBLISHED_FOR}
@@ -203,9 +213,9 @@ export const DetailsForm = withForm({
               onChange={(value) => form.setFieldValue("allowLink", value)}
             />
           )}
-        </FormSection>
+        </Block>
 
-        <FormSection title={t("studio.editor.options")}>
+        <Block card className="gap-4" title={t("studio.editor.options")}>
           <div className="-mx-2 -my-2">
             <SwitchRow
               label={t("studio.editor.comments")}
@@ -224,7 +234,7 @@ export const DetailsForm = withForm({
               onChange={(value) => form.setFieldValue("adultsOnly", value)}
             />
           </div>
-        </FormSection>
+        </Block>
       </div>
     );
   },

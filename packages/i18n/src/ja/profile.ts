@@ -5,7 +5,7 @@ export default {
   distance: "フレンドの君へ！{{distance}}先で待っているよ。",
   mutual: "共通のともだち {{count}}人",
   friendsSince: "{{date}}からともだち",
-  bestFriend: "ベストフレンド",
+  bestFriend: "親友",
   stats: {
     friends: "ともだち",
     intros: "招待",

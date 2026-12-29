@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import {
+  type HostInstance,
   Pressable,
   type PressableProps,
   ScrollView,
@@ -7,6 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useStandsOnTop } from "#/components/stands-on-top";
 
 /**
  * One chip: outlined, in the brand's colour while it is on. By itself it is a filter pressed on
@@ -79,7 +81,9 @@ export function ChoiceChips<T extends string | number>({
   /** One row that scrolls sideways instead of wrapping. */
   rail?: boolean;
 }) {
+  const box = useRef<HostInstance>(null);
   const row = useRef<ScrollViewInstance>(null);
+  const onLayout = useStandsOnTop(rail ? row : box);
   const places = useRef(new Map<T, number>());
   useEffect(() => {
     const at = value === undefined ? undefined : places.current.get(value);
@@ -116,6 +120,7 @@ export function ChoiceChips<T extends string | number>({
         ref={row}
         horizontal
         showsHorizontalScrollIndicator={false}
+        onLayout={onLayout}
         testID={testID}
         accessibilityRole="radiogroup"
         accessibilityLabel={label}
@@ -128,6 +133,8 @@ export function ChoiceChips<T extends string | number>({
   }
   return (
     <View
+      ref={box}
+      onLayout={onLayout}
       testID={testID}
       accessibilityRole="radiogroup"
       accessibilityLabel={label}

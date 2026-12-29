@@ -11,6 +11,7 @@ import {
   MonitorUp,
   PhoneOff,
   RectangleHorizontal,
+  Settings2,
   SwitchCamera,
   Video,
   VideoOff,
@@ -22,9 +23,18 @@ import { PermissionHost } from "#/components/permission-host";
 import { Avatar } from "#/components/ui/avatar";
 import { Menu } from "#/components/ui/menu";
 import { Sheet } from "#/components/ui/sheet";
+import {
+  canShareScreen,
+  chooseCamera,
+  DevicesDialog,
+  flipCamera,
+  turnsCameras,
+  unblockAudio,
+  useCamera,
+  voice,
+} from "#/features/voice";
 import { cn } from "#/lib/cn";
 import { useStandsOnBottom } from "#/lib/toast-room";
-import { useHoldPage } from "#/lib/use-hold-page";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useConversation } from "../conversations";
@@ -32,59 +42,9 @@ import { useLiveCall } from "../live";
 import { useTitleOf } from "../people";
 import { playTime } from "../text";
 import { ring } from "./ringtone";
-import {
-  type ActiveCall,
-  canShareScreen,
-  chooseCamera,
-  currentRoom,
-  flipCamera,
-  hangUp,
-  setMinimized,
-  toggleCamera,
-  toggleMicrophone,
-  toggleScreenShare,
-  turnsCameras,
-  unblockAudio,
-  useCallSession,
-} from "./session";
-
-// LiveKit's track source, by value: the client library itself is only loaded when a call starts.
-const MICROPHONE = "microphone" as Track.Source;
+import type { ActiveCall } from "./session";
 
 type Tile = CallTile<Track>;
-
-/** Remote sound, one element per microphone track. */
-function RemoteAudio() {
-  // The LiveKit room is a mutable object outside React: read it afresh on every render (see `CallScreen`).
-  "use no memo";
-  useCallSession((state) => state.active?.revision);
-  const room = currentRoom();
-  const tracks = room
-    ? [...room.remoteParticipants.values()].flatMap(
-        (participant) => participant.getTrackPublication(MICROPHONE)?.track ?? [],
-      )
-    : [];
-  return (
-    <>
-      {tracks.map((track) => (
-        <AudioView key={track.sid} track={track} />
-      ))}
-    </>
-  );
-}
-
-function AudioView({ track }: { track: Track }) {
-  const element = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    const audio = element.current;
-    if (!audio) return;
-    track.attach(audio);
-    return () => {
-      track.detach(audio);
-    };
-  }, [track]);
-  return <audio ref={element} autoPlay />;
-}
 
 function VideoView({
   track,
@@ -205,23 +165,31 @@ function useElapsed(sinceMs: number): number {
 }
 
 /** The call this browser is in: full screen, or shrunk to a pill while the app is used. */
-export function CallScreen({ active }: { active: ActiveCall }) {
+export function CallScreen({
+  active,
+  incoming,
+}: {
+  active: ActiveCall;
+  /** Another call that rings meanwhile. */
+  incoming: ReactNode;
+}) {
   // The LiveKit room changes in place (participants, tracks, who speaks) and `active.revision` says when.
   // The compiler would cache what was read from it, so this component is rendered without memoization.
   "use no memo";
   const titleOf = useTitleOf();
-  useHoldPage(true);
   const { t } = useTranslation("chat");
   const me = useMe()?.user;
-  const call = useLiveCall(active.callId);
-  const conversation = useConversation(active.conversationId).data;
+  const call = useLiveCall(active.id);
+  const conversation = useConversation(active.call.conversationId).data;
+  const camera = useCamera();
+  const [choosing, setChoosing] = useState(false);
   const [view, setView] = useState<"speaker" | "grid">("speaker");
   const screen = useRef<HTMLDivElement>(null);
   const pill = useStandsOnBottom<HTMLDivElement>();
   const nameOf = useNameOf();
-  const line = callLine(active, call);
+  const line = callLine({ ...active, ...active.call }, call);
   const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
-  const waitingForAnswer = active.startedByMe && call?.state !== chat.CallState.ACTIVE;
+  const waitingForAnswer = active.call.startedByMe && call?.state !== chat.CallState.ACTIVE;
 
   // The caller hears a soft tone until somebody answers.
   useEffect(() => (waitingForAnswer ? ring("outgoing") : undefined), [waitingForAnswer]);
@@ -229,10 +197,10 @@ export function CallScreen({ active }: { active: ActiveCall }) {
   if (!me) return null;
   const connected = active.phase === "connected" || active.phase === "reconnecting";
   const tiles: Tile[] = callTiles<Track>({
-    room: (connected && currentRoom()) || undefined,
+    room: (connected && voice.connection()) || undefined,
     call,
     me,
-    frontCamera: active.frontCamera,
+    frontCamera: camera.front,
     nameOf: (user) => nameOf({ user }),
   });
   const title = conversation ? titleOf(conversation, me.id) : "";
@@ -247,7 +215,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
       >
         <button
           type="button"
-          onClick={() => setMinimized(false)}
+          onClick={() => voice.setMinimized(false)}
           className="flex items-center gap-2 text-sm font-black"
           aria-label={t("call.expand")}
         >
@@ -257,13 +225,12 @@ export function CallScreen({ active }: { active: ActiveCall }) {
         </button>
         <button
           type="button"
-          onClick={() => void hangUp()}
+          onClick={() => void voice.leave()}
           aria-label={t("call.leave")}
           className="grid size-9 place-items-center rounded-full bg-danger"
         >
           <PhoneOff className="size-4" />
         </button>
-        <RemoteAudio />
       </div>
     );
   }
@@ -278,7 +245,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
     // down) makes it small again (the call goes on in the pill).
     <Sheet
       open
-      onOpenChange={(open) => !open && setMinimized(true)}
+      onOpenChange={(open) => !open && voice.setMinimized(true)}
       fullScreen
       title={t("call.title", { name: title })}
       viewportClassName="z-[60]"
@@ -290,7 +257,7 @@ export function CallScreen({ active }: { active: ActiveCall }) {
       <header className="flex shrink-0 items-center gap-3 px-4 pt-safe pb-2">
         <button
           type="button"
-          onClick={() => setMinimized(true)}
+          onClick={() => voice.setMinimized(true)}
           aria-label={t("call.minimize")}
           title={t("call.minimize")}
           className="grid size-10 place-items-center rounded-full bg-white/15"
@@ -361,32 +328,36 @@ export function CallScreen({ active }: { active: ActiveCall }) {
         <RoundButton
           label={active.micOn ? t("call.mute") : t("call.unmute")}
           active={!active.micOn}
-          onClick={() => void toggleMicrophone()}
+          onClick={() => void voice.toggleMicrophone()}
         >
           {active.micOn ? <Mic /> : <MicOff />}
         </RoundButton>
         <RoundButton
           label={active.cameraOn ? t("call.cameraOff") : t("call.cameraOn")}
           active={!active.cameraOn}
-          onClick={() => void toggleCamera()}
+          onClick={() => void voice.toggleCamera()}
         >
           {active.cameraOn ? <Video /> : <VideoOff />}
         </RoundButton>
-        {active.cameraOn && active.cameras.length > 1 && <CameraSwitch active={active} />}
+        <RoundButton label={t("voice:devices.title")} onClick={() => setChoosing(true)}>
+          <Settings2 />
+        </RoundButton>
+        {active.cameraOn && camera.cameras.length > 1 && <CameraSwitch />}
         {canShareScreen() && (
           <RoundButton
             label={active.screenOn ? t("call.stopSharing") : t("call.shareScreen")}
             active={active.screenOn}
-            onClick={() => void toggleScreenShare()}
+            onClick={() => void voice.toggleScreen()}
           >
             <MonitorUp />
           </RoundButton>
         )}
-        <RoundButton label={t("call.leave")} danger onClick={() => void hangUp()}>
+        <RoundButton label={t("call.leave")} danger onClick={() => void voice.leave()}>
           <PhoneOff />
         </RoundButton>
       </footer>
-      <RemoteAudio />
+      {incoming}
+      <DevicesDialog open={choosing} onOpenChange={setChoosing} layer="z-[70]" />
     </Sheet>
   );
 }
@@ -395,12 +366,13 @@ export function CallScreen({ active }: { active: ActiveCall }) {
  * Another camera: on a phone a tap turns it around (front, back); on a computer a list of its
  * cameras. Shown only when the device has more than one.
  */
-function CameraSwitch({ active }: { active: ActiveCall }) {
+function CameraSwitch() {
+  const { cameras, cameraId } = useCamera();
   const { t } = useTranslation("chat");
   const label = t("call.switchCamera");
   if (turnsCameras())
     return (
-      <RoundButton label={label} onClick={() => void flipCamera()}>
+      <RoundButton label={label} onClick={() => void flipCamera(voice.connection())}>
         <SwitchCamera />
       </RoundButton>
     );
@@ -420,10 +392,10 @@ function CameraSwitch({ active }: { active: ActiveCall }) {
           <SwitchCamera />
         </button>
       }
-      actions={active.cameras.map((camera, index) => ({
+      actions={cameras.map((camera, index) => ({
         label: camera.label || t("call.cameraNumber", { number: index + 1 }),
-        icon: camera.deviceId === active.cameraId ? <Check /> : <span />,
-        onSelect: () => void chooseCamera(camera.deviceId),
+        icon: camera.deviceId === cameraId ? <Check /> : <span />,
+        onSelect: () => void chooseCamera(voice.connection(), camera.deviceId),
       }))}
     />
   );

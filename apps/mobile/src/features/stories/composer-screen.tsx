@@ -161,6 +161,7 @@ export function StoryComposerScreen({ thing }: { thing?: string }) {
           onReorder={setItems}
         >
           {(item, index) => (
+            // Drawn by hand: a picture being composed, with the field of its caption beside it.
             <View className="flex-row items-center gap-2 rounded-card bg-surface py-2 pr-2">
               <SortableGrip label={t("create.move")} />
               {"media" in item.content && <Picked media={item.content.media} />}

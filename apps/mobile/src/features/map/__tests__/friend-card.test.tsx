@@ -30,7 +30,7 @@ jest.mock("../data", () => ({
 jest.mock("#/features/friends/message", () => ({ messageFriend: jest.fn() }));
 jest.mock("#/features/chat/calls/session", () => ({
   startCall: jest.fn(),
-  useCallSession: (pick: (state: { active: null }) => unknown) => pick({ active: null }),
+  useActiveCallId: () => undefined,
 }));
 jest.mock("#/features/chat/open-direct", () => ({
   useOpenDirect: (go: (id: string) => void) => ({

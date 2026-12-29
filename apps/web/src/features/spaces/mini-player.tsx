@@ -14,12 +14,13 @@ function pathOf(venue: Pick<VoiceSession, "kind" | "id">): string {
 /**
  * The room the person is inside, as a pill that follows them around the app:
  * what is playing, whether someone talks, mute and leave. On the room's own
- * page the page itself is the player.
+ * page the page itself is the player. A call is made small by its own screen.
  */
 export function MiniPlayer() {
   const active = useVoice((state) => state.active);
   const pathname = useLocation({ select: (location) => location.pathname });
-  if (!active || pathname.replace(/\/+$/, "") === pathOf(active)) return null;
+  if (!active || active.kind === "call" || pathname.replace(/\/+$/, "") === pathOf(active))
+    return null;
   return (
     <Suspense fallback={null}>
       <Pill active={active} />

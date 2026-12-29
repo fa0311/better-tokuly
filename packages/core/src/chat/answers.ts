@@ -10,7 +10,6 @@ export const CHAT_ANSWERS = answers("chat", {
   "bot.memory.saved": "done",
   "bot.invited": "done",
   "call.toast.ended": "told",
-  "call.toast.busy": "failed",
   "secret.fileTooLarge": "failed",
   "composer.tooManyFiles": "failed",
   "assist.rewritten": { tone: "done", step: "assist.undo", staysMs: 10000 },
@@ -45,17 +44,10 @@ export const CHAT_ANSWERS = answers("chat", {
   "aiSettings.saved": "done",
   "aiSettings.keyRemoved": "done",
   ...onlyOn("web", "it sends people to the browser's settings", {
-    "call.toast.noMicrophone": "failed",
-    "call.toast.noCamera": "failed",
     "voice.noMicrophone": "failed",
   }),
   ...onlyOn("app", "it sends people to the phone's settings, or to its photo library", {
-    "mobile:chat.call.noMicrophone": "failed",
-    "mobile:chat.call.noCamera": "failed",
     "mobile:chat.photoFromLibrary": "failed",
-  }),
-  ...onlyOn("app", "the browser says itself why it shares no screen", {
-    "mobile:chat.call.noScreen": "failed",
   }),
   ...onlyOn("app", "the safety number is compared from phone to phone", {
     "mobile:safety.noted": "done",

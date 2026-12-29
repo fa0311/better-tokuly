@@ -14,6 +14,7 @@ import { loadNow } from "#/lib/load-module";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import type { AskedAction } from "./dialogs";
+import { useStar } from "./star";
 
 const FriendDialog = onDemand(
   () => import("./dialogs").then((module) => module.default),
@@ -43,7 +44,7 @@ export interface FriendAbout {
 export function useFriendActions(
   { user, relationship, reach, name: called }: FriendAbout,
   surface: Surface,
-  { mode, inCall, runs: own }: { mode?: geo.TravelMode; inCall?: boolean; runs?: ActionRuns } = {},
+  { mode, runs: own }: { mode?: geo.TravelMode; runs?: ActionRuns } = {},
 ): { offers: Offers; runs: ActionRuns; dialogs: ReactNode } {
   const handleOf = useHandleOf();
   const nameOf = useNameOf();
@@ -58,6 +59,7 @@ export function useFriendActions(
   useFriendPositions(isFriend && surface !== "mapCard");
   const { data: ghost } = useGhostSettings(isFriend);
   const { data: tray } = useStoryTray(isFriend && surface !== "row");
+  const [starred, star] = useStar(user.id, name, isFriend);
   const now = useNow(10_000);
   const subject = { type: common.SubjectType.USER, id: user.id };
   const share = useShareEntries(subject, { title: name });
@@ -77,11 +79,11 @@ export function useFriendActions(
       {
         relationship,
         reach,
-        inCall,
         location,
         own: position,
         ghost,
         reel: tray ? tray.entries.some((entry) => entry.user?.id === user.id) : "unknown",
+        starred,
         now,
       },
       { surface, client: "web" },
@@ -98,6 +100,7 @@ export function useFriendActions(
       reel: () => void navigate({ to: "/map", search: { reel: user.id } }),
       alert: ask("alert"),
       share: share.actions,
+      star: () => star(!starred),
       ghost: ask("ghost"),
       report: () => setReport(true),
       ...own,

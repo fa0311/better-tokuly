@@ -22,6 +22,6 @@ env:
     visible: { id: "flame-row" }
     timeout: 15000
 - assertVisible: { id: "flame-summary" }
-- assertVisible: { id: "flame-ranking" }
+- assertVisible: { id: "ranking-me" }
 - assertVisible: "NEW"
 - takeScreenshot: 53-ask-flames

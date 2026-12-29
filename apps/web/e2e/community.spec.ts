@@ -635,10 +635,10 @@ test("the staff adds an anonymous channel, sets slow mode and a muted word; a he
   await join(request, community, me, member);
 
   await page.goto(`/g/${community.handle}/manage/channels`);
-  await page.getByRole("button", { name: "チャンネルを追加" }).click();
+  await page.getByRole("button", { name: "板を追加" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("チャンネル名").fill("ないしょ話");
-  await dialog.getByRole("switch", { name: /匿名チャンネルにする/ }).click();
+  await dialog.getByLabel("板の名前").fill("ないしょ話");
+  await dialog.getByRole("switch", { name: /匿名の板にする/ }).click();
   await dialog.getByRole("button", { name: "追加する" }).click();
   await expect(page.getByText("ないしょ話")).toBeVisible();
   await expect(page.getByText("匿名", { exact: true })).toBeVisible();

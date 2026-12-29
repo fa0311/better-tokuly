@@ -8,6 +8,7 @@ import { router } from "expo-router";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
+import { useStandsOnTop } from "#/components/stands-on-top";
 import { sticker, useTheme } from "#/lib/theme";
 import { hrefOf, isNative, pageOf, sectionOfPage, tabOf } from "./destinations";
 import { openTab } from "./tabs-under";
@@ -81,6 +82,7 @@ export function SectionRail({
 }) {
   const { colors } = useTheme();
   const rail = useRef<ScrollViewInstance>(null);
+  const stands = useStandsOnTop(rail);
   const width = useRef(0);
   const places = useRef(new Map<string, { x: number; width: number }>());
   // The open name in the middle of the row, once both have been measured and when another opens.
@@ -106,6 +108,7 @@ export function SectionRail({
       onLayout={({ nativeEvent }) => {
         width.current = nativeEvent.layout.width;
         centre();
+        stands();
       }}
     >
       {items.map((item) => {

@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { create } from "zustand";
+import { Heading } from "#/components/block";
 import { NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
@@ -75,7 +76,9 @@ function SaveSheet({ summary, onDone }: { summary: video.VideoSummary; onDone():
 
   return (
     <View className="flex-shrink gap-1">
-      <Text className="px-4 pb-2 text-lg font-black text-ink">{t("save.title")}</Text>
+      <View className="px-4 pb-2">
+        <Heading>{t("save.title")}</Heading>
+      </View>
       {/* The rows scroll, so the new playlist's field stays in view when the keyboard leaves less room. */}
       <ScrollView contentContainerClassName="gap-1" keyboardShouldPersistTaps="handled">
         {notRead(playlists) ? (

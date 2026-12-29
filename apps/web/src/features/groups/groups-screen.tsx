@@ -38,7 +38,7 @@ export function GroupsScreen({
       <ChoiceChips<GroupKind>
         className="mb-4"
         rail
-        label={t("circles:title")}
+        label={t("circles:kinds")}
         value={kind}
         onChange={onKind}
         options={GROUP_KINDS.map((value) => ({ value, label: t(GROUP_LABELS[value]) }))}

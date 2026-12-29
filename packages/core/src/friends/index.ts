@@ -44,3 +44,4 @@ export { followRequestCount, friendQueries } from "./queries";
 export { friendRequestRefused } from "./reach";
 export { mutualFriendsOf, requestNote } from "./requests";
 export { scannedFriendPath } from "./scan";
+export { isStarred } from "./star";
