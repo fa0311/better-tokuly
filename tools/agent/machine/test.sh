@@ -420,6 +420,31 @@ is "somebody does: it makes way at the next look, and it says so" \
 rm -f "$D/run/emulator.pid" "$D/run/room.wanted" "$D/android/platform-tools/adb"
 [ ! -e "$T/adb.before" ] || mv "$T/adb.before" "$D/android/platform-tools/adb"
 
+# --- emulator-state.sh: what a run left behind is put back, and what is right is not touched
+# The device's programs, which keep what they are told in files of a folder.
+V=$T/device; mkdir -p "$V/bin" "$V/state"
+device() { printf '#!/bin/bash\ncd "%s/state"\n%s\n' "$V" "$2" >"$V/bin/$1"; chmod +x "$V/bin/$1"; }
+device settings 'case $1 in get) cat "$3" 2>/dev/null || echo null ;; put) echo "$4" >"$3"; echo "$3" >>../touched ;; delete) rm -f "$3"; echo "$3" >>../touched ;; esac'
+device am 'l=$(cat persist.sys.locale 2>/dev/null || echo en-US); echo "config: mcc310-${l%-*}-r${l#*-}-ldltr-v34"'
+device sleep :
+device su 'shift 2; echo "$2" >"$1"'
+device svc 'echo "$*" >>../touched'
+device wm '[ "$2" != reset ] || { rm -f "$1"; exit; }; echo "Physical $1: 1"; [ ! -e "$1" ] || echo "Override $1: 2"'
+device cmd 'case "$*" in
+  "uimode night") echo "Night mode: $(cat night 2>/dev/null || echo no)" ;; "uimode night no") rm night ;;
+  "overlay enable-exclusive"*gestural) echo 2 >navigation_mode ;;
+  *get-app-locales*) echo "Locales for the app are [$(cat app 2>/dev/null)]" ;; *set-app-locales*) rm app ;;
+  "connectivity airplane-mode disable") rm airplane_mode_on ;; esac'
+state() { rm -f "$V/touched"; PATH=$V/bin:$PATH bash "$here/emulator-state.sh" "$@" | tr '\n' ';'; }
+is "an emulator that is as it should be is left alone" "$(state en-US; cat "$V/touched" 2>/dev/null)" ""
+(cd "$V/state"; echo 1.3 >font_scale; echo yes >night; echo 0 >navigation_mode; echo ja-JP >persist.sys.locale; echo ja >app
+  echo 1 >airplane_mode_on; echo 0 >animator_duration_scale; touch density; echo talkback >enabled_accessibility_services)
+is "what a run changed is put back, each said" "$(state en-US)" \
+  "font_scale was 1.3;animator_duration_scale was 0;enabled_accessibility_services was talkback;airplane mode was on;the theme was dark;the navigation was by buttons;the display had another density;the app had a language of its own;the language was ja-JP;language;"
+is "and then it is right" "$(state en-US)" ""
+echo 1.3 >"$V/state/font_scale"
+is "a run that asks for a language gets it, in the middle of the run that alone" "$(state ja-JP only; cat "$V/state/font_scale")" "the language was en-US;language;1.3"
+
 # --- android.sh: stopped with a signal it ends all of its command, a script called by the script too
 { echo 'set -euo pipefail'; sed -n '/^end() {/,/^}/p; /^run() {/,/^}/p' "$here/../android.sh"; echo 'run "$@"'; } >"$T/run.sh"
 printf '#!/bin/bash\necho $$ >"%s/inner"\nfor _ in 1 2 3; do sleep 20; done\n' "$T" >"$T/inner.sh"

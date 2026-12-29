@@ -103,6 +103,7 @@ with it by themselves ([`linux.md`](linux.md#after-the-container-is-recreated)).
   and 36 GB. Measured there with flows running on two while a third was in use as well: each emulator takes 0.9 cores on average
   and 2.4 at its peak; the Maestro run beside it another 0.1. Its memory grows with use, to 6.3 GB, so all three run only
   while little else does ([what fits together](#what-fits-together)). From a stop to a command that runs takes a minute.
+  Every run finds one [in the same state](linux.md#the-state-of-an-emulator), whatever the run before did.
 - **An emulator** runs arm64 images on the Hypervisor framework and draws on the Mac's GPU. The debug build is
   made as [`linux.md`](linux.md#emulator-vm-gpu) says, with `-PreactNativeArchitectures=arm64-v8a`. Gradle's home and
   Maestro are in `$TOKULY_DEV_HOME`, apart from the owner's own (Maestro still writes its logs to `~/.maestro`): run `eval "$(tools/agent/android.sh env)"` before

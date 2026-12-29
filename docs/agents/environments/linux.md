@@ -311,9 +311,8 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
 - **Android** (needs `/dev/kvm`; with a card the emulator renders with `-gpu host`, 0.1 cores idle against 0.5 in SwiftShader, and
   `TOKULY_EMULATOR_GPU=swiftshader_indirect` goes back to software): `setup-android.sh` installs the JDK, SDK, CI's system image, the AVDs and
   Maestro under `$TOKULY_DEV_HOME`. `tools/agent/android.sh start`, then `android.sh use <command…>`; `small` and
-  `fold` run a command on a small phone or a foldable instead; `status` lists the emulators and who holds them. Nothing
-  carries over between two `use`s. The device is en-US by default, as in CI; switch with
-  `android.sh locale ja-JP` only after signing in, since ja-JP's keyboard turns typed text into kana. Against the
+  `fold` run a command on a small phone or a foldable instead; `status` lists the emulators and who holds them. Every
+  run finds the emulator in [the same state](#the-state-of-an-emulator). Against the
   local stack, build with `EXPO_PUBLIC_TOKULY_URL=http://localhost:<web port>` and `adb reverse` that port plus
   the realtime, media and LiveKit ports the API hands out.
 - **The app's debug build** is a development client built for the local stack
@@ -388,3 +387,18 @@ Each emulator has its own virtual device, app and data. `android.sh use` takes o
 when there is none, forwards the shared servers' ports (and no others) to one that another checkout used before, and
 installs the newest shared debug build where the app is missing, older, or another checkout's own build. When all are in use, commands wait in line. One Metro serves
 all of them.
+
+### The state of an emulator
+
+Every `android.sh use`, `small` and `fold` begins with the system and its keyboard in English (en-US, as on CI), the light theme,
+navigation by gestures, fonts, display and animations at their normal size and speed, turning with the device, the
+network on, no accessibility service or colours, and the app in the system's language
+([`emulator-state.sh`](../../../tools/agent/machine/emulator-state.sh)). What the command changes of it is put back as it ends; a
+command that was killed is made up for by the next `use`, and either says what it put back. Looking takes half a second,
+another language about ten, since the system starts again for it.
+
+- A run in Japanese asks for it: `android.sh use --language ja-JP <command…>`. The keyboard is Japanese too, and what a flow
+  types becomes kana: to sign in first, begin in English and call `android.sh locale ja-JP` within the command. The first time
+  it is shown on an emulator it asks for its layout (`スキップ` leaves the twelve keys).
+- The app and what it keeps stay as the last run left them: a flow that needs a fresh app says so (`clearState`, which
+  `maestro/subflows/launch.yaml` does).

@@ -8,9 +8,13 @@
 #                               Everything the command needs happens inside it: the next `use` may get
 #                               another emulator. One that somebody else used before comes with the shared
 #                               servers' ports forwarded and no others, and with the newest shared debug build
-#                               of the app. A build this checkout installed itself stays for its next `use` of
+#                               of the app, in the language, theme and settings machine/emulator-state.sh lists;
+#                               what the command changes of them is put back when it ends, or by the next `use`
+#                               when it was killed. A build this checkout installed itself stays for its next `use` of
 #                               the same emulator, until a newer shared one is made. Stopped with a signal it
 #                               stops the command; a flow the command left running ends before the next `use`.
+#   android.sh use --language <ja-JP> <command…>   the same with the system and its keyboard in that language
+#                               (typed text becomes kana); `small` and `fold` take it too
 #   android.sh small <command…> the same on a small phone (AVD `tokuly-small`: 320x640 mdpi, the
 #                               smallest screen the app is laid out for), in the place of an emulator that
 #                               is stopped, or else of one that makes way and comes back after. The app and
@@ -94,7 +98,30 @@ sign() {
   end_flow # of a holder that was killed before it could
 }
 # The hold ends: whoever reads the lock finds nobody in it.
-let_go() { end_flow; cp "$LOCK" "$LOCK.last" && : >"$LOCK"; }
+let_go() { end_flow; [ -z "$STATE_IS_KNOWN" ] || known_state en-US || true; cp "$LOCK" "$LOCK.last" && : >"$LOCK"; }
+# Puts the emulator into the state every run finds it in (machine/emulator-state.sh). Not once it was
+# stopped by the command itself; the next `use` starts it and looks again.
+STATE_IS_KNOWN=
+state() { adb shell sh -s "$@" <"${SELF%/*}/machine/emulator-state.sh" 2>/dev/null | tr -d '\r'; }
+known_state() { # <language>
+  local said
+  running || return 0
+  said=$(state "$1") || return 0
+  STATE_IS_KNOWN=1
+  [ -n "$said" ] || return 0
+  echo "$ANDROID_SERIAL is as every run finds it, in $1: $(grep -vx language <<<"$said" | paste -sd, - | sed 's/,/, /g')" >&2
+  ! grep -qx language <<<"$said" || restart_system
+}
+# The language is read when the system starts. The kernel and adb go on, with every forward.
+restart_system() {
+  adb shell su 0 setprop sys.boot_completed 0
+  adb shell su 0 setprop ctl.restart zygote
+  (booted)
+}
+# Changes the language alone, in the middle of a run.
+speak() { # <language>
+  ! state "$1" only | grep -qx language || restart_system
+}
 # Ends the flow that still drives the emulator, by the PID machine/emulator-lock wrote down (with its start,
 # since a PID is used again): whoever started it can be gone, stopped in the middle.
 end_flow() {
@@ -381,6 +408,11 @@ clean_media() {
     content delete --uri content://media/external/file \
       --where \"_display_name LIKE 'story%.jpg' OR _display_name LIKE 'short%.mp4'\"" >/dev/null 2>&1 || true
 }
+# The language a run asks for, and how many words that took.
+language() {
+  LANGUAGE=en-US TAKEN=0
+  [ "${1:-}" != --language ] || { LANGUAGE=${2:?a language, such as ja-JP} TAKEN=2; }
+}
 case "${1:-status}" in
   env)
     printf 'export ANDROID_HOME=%s ANDROID_SDK_ROOT=%s ANDROID_AVD_HOME=%s/avd JAVA_HOME=%s\n' "$A" "$A" "$A" "$JAVA_HOME"
@@ -412,22 +444,24 @@ case "${1:-status}" in
       holder | sed 's/^/  /'
     done ;;
   locale)
-    # en-US (default, same as CI) for Maestro flows: with ja-JP, Gboard turns typed handles into kana.
-    # For Japanese screenshots: sign in under en-US, then `locale ja-JP`; the app keeps its session.
-    hold locale "${2:-}"
-    adb root >/dev/null 2>&1; sleep 2
-    adb shell "setprop persist.sys.locale ${2:?ja-JP|en-US}; setprop ctl.restart zygote"
-    sleep 20; booted
-    echo "locale $(adb shell getprop persist.sys.locale | tr -d '\r')" ;;
+    # Within `use`, in the middle of a run: en-US (what a run begins with, as on CI) for Maestro flows, since with ja-JP
+    # Gboard turns typed handles into kana; for Japanese screenshots sign in, then `locale ja-JP`: the app keeps its
+    # session. Outside of `use` it stays until the next one.
+    hold locale "${2:?ja-JP|en-US}"
+    speak "$2"
+    echo "locale $2" ;;
   use)
-    shift; [ $# -gt 0 ] || { echo "usage: android.sh use <command…>" >&2; exit 2; }
+    shift; language "$@"; shift "$TAKEN"
+    [ $# -gt 0 ] || { echo "usage: android.sh use [--language <tag>] <command…>" >&2; exit 2; }
     hold_any ready use "$@"
     if running; then watch_idle; answers; else boot "$AVD"; fi
+    $NESTED || known_state "$LANGUAGE"
     clean_media
     prepare
     run "$ACCOUNTS" "$@" ;;
   small|fold)
-    avd=tokuly-$1; shift; [ $# -gt 0 ] || { echo "usage: android.sh small|fold <command…>" >&2; exit 2; }
+    avd=tokuly-$1; shift; language "$@"; shift "$TAKEN"
+    [ $# -gt 0 ] || { echo "usage: android.sh small|fold [--language <tag>] <command…>" >&2; exit 2; }
     # A virtual device runs once: its next user waits before taking an emulator's place.
     exec 7<>"$D/run/$avd.lock"
     flock -n 7 || { echo "$avd in use by another agent; waiting…" >&2; flock 7; }
@@ -436,6 +470,7 @@ case "${1:-status}" in
     trap 'halt; if $was_running; then boot "$AVD"; fi; let_go' EXIT
     halt; boot "$avd"
     PREVIOUS= # of the emulator that made way: who used this phone last is not known
+    known_state "$LANGUAGE"
     clean_media
     prepare
     run "$ACCOUNTS" "$@" 7>&- ;;
