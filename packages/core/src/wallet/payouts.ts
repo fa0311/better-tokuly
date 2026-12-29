@@ -4,6 +4,8 @@ import { formatDay, parseDay } from "../format";
 import { reread } from "../query";
 import { type SpanOfAYear, spanStart } from "../span";
 import { rememberBalance, rememberPayout } from "./cache";
+import type { StateTone } from "./checkout";
+import { coinValues, type WalletLine } from "./format";
 import { walletKeys } from "./keys";
 
 /** The creator's side of the wallet as every app has it: the periods of the earnings, and a payout from the request to the money. */
@@ -21,32 +23,78 @@ export function earningsPeriod(
   };
 }
 
+/** How the points of a period's chart are named, on the axis and in full. */
+export const earningsDates = (span: SpanOfAYear) =>
+  span === "12m"
+    ? ({ short: "month", long: "yearMonth" } as const)
+    : ({ short: "dayNumeric", long: "dayLongWeekday" } as const);
+
 /**
  * What stands between the person and a payout: their age (which no coins and no waiting for a
- * request change), a request still open, too few coins, or nothing.
+ * request change), a request still open, too few coins, or nothing. `payouts` are `undefined` while
+ * they are being read: one of them could be open.
  */
 export function payoutBlock(
   summary: Pick<
     wallet.GetEarningsSummaryResponse,
-    "available" | "payoutTerms" | "payoutAgeRestricted"
+    "available" | "pendingPayout" | "payoutTerms" | "payoutAgeRestricted"
   >,
-  payouts: readonly wallet.PayoutRequest[],
-): { underAge: boolean; open: boolean; short: bigint; canRequest: boolean } {
+  payouts: readonly wallet.PayoutRequest[] | undefined,
+): {
+  underAge: boolean;
+  open: boolean;
+  short: bigint;
+  /** How far the earnings are on the way to the least that is paid out, 0 to 1. */
+  share: number;
+  canRequest: boolean;
+} {
   const underAge = summary.payoutAgeRestricted;
-  const open = payouts.some(isOpenPayout);
+  // The coins held say it too, and may be read again before the list is.
+  const open = summary.pendingPayout > 0n || (payouts?.some(isOpenPayout) ?? false);
   const minimum = summary.payoutTerms?.minCoins ?? 0n;
   const short = minimum > summary.available ? minimum - summary.available : 0n;
   return {
     underAge,
     open,
     short,
+    share: minimum > 0n ? Math.min(1, Number(summary.available) / Number(minimum)) : 0,
     canRequest:
+      payouts !== undefined &&
       summary.payoutTerms !== undefined &&
       !underAge &&
       short === 0n &&
       summary.available > 0n &&
       !open,
   };
+}
+
+/** Why nothing can be asked for now, in words; `undefined` when nothing is in the way. */
+export function payoutBlockLine(
+  { underAge, open, short }: Pick<ReturnType<typeof payoutBlock>, "underAge" | "open" | "short">,
+  person: { minAge: number | undefined; birthdateKnown: boolean },
+): WalletLine | undefined {
+  if (underAge)
+    return {
+      key: person.birthdateKnown ? "earnings.blockedAge" : "earnings.blockedBirthdate",
+      values: { age: person.minAge },
+    };
+  if (open) return { key: "earnings.blockedOpen", values: {} };
+  if (short > 0n) return { key: "earnings.blockedMinimum", values: coinValues(short) };
+  return undefined;
+}
+
+/** The form's words for a refusal of `payoutAmountRule`, with the numbers in them. */
+export function payoutAmountLine(
+  reason: string | undefined,
+  available: bigint,
+  minimum: bigint,
+): WalletLine | undefined {
+  if (!reason) return undefined;
+  if (reason === "PAYOUT_BELOW_MINIMUM")
+    return { key: "payout.form.belowMinimum", values: coinValues(minimum) };
+  if (reason === "INSUFFICIENT_EARNINGS")
+    return { key: "payout.form.aboveAvailable", values: coinValues(available) };
+  return { key: "payout.form.amountInvalid", values: {} };
 }
 
 /** True while a request still holds the person's earnings (waiting for review or for the money). */
@@ -65,6 +113,21 @@ const STATUS_NAMES: Partial<Record<wallet.PayoutStatus, string>> = {
 /** The i18n key (in the `wallet` namespace) of a payout's state. */
 export const payoutStatusKey = (status: wallet.PayoutStatus): string =>
   `payout.status.${STATUS_NAMES[status] ?? "unknown"}`;
+
+const STATUS_TONES: Partial<Record<wallet.PayoutStatus, StateTone>> = {
+  [S.PENDING]: "wait",
+  [S.APPROVED]: "info",
+  [S.REJECTED]: "bad",
+  [S.PAID]: "good",
+};
+
+/** The colour of a payout's state. */
+export const payoutTone = (status: wallet.PayoutStatus): StateTone =>
+  STATUS_TONES[status] ?? "neutral";
+
+/** What stands before the team's word on a request: a rejection gives its reason. */
+export const reviewNoteKey = (status: wallet.PayoutStatus) =>
+  status === S.REJECTED ? "payout.rejectedReason" : "payout.reviewNote";
 
 /** The ways a payout is received, in the order they are offered. */
 export const PAYOUT_METHODS = {
@@ -198,4 +261,12 @@ export function payoutAnswered(
   rememberBalance(queryClient, answer.balance);
   rememberPayout(queryClient, answer.payout);
   void reread(queryClient, [walletKeys.ledgers]);
+}
+
+/**
+ * A request or its withdrawal failed. It may have been an answer lost after it went through, or a
+ * review a moment ago: what the server has is read again.
+ */
+export function payoutUnclear(queryClient: QueryClient): void {
+  void reread(queryClient, [walletKeys.payouts, walletKeys.earnings]);
 }

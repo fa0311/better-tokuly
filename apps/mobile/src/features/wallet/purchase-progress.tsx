@@ -1,5 +1,12 @@
-import { toMillis, type wallet } from "@tokuly/api";
-import { type CheckoutStep, checkoutStep, countdown, safeCheckoutUrl } from "@tokuly/core/wallet";
+import type { wallet } from "@tokuly/api";
+import {
+  checkoutStep,
+  DEVELOPMENT_PROVIDER,
+  providerName,
+  purchaseState,
+  purchaseTimeLeft,
+  safeCheckoutUrl,
+} from "@tokuly/core/wallet";
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import * as WebBrowser from "expo-web-browser";
 import { CircleCheck, CircleX, Clock3, FlaskConical, Hourglass } from "lucide-react-native";
@@ -14,46 +21,20 @@ import { useNow } from "#/lib/clock";
 import { say } from "#/lib/say";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { usePurchaseActions } from "./actions";
-import { coinText } from "./parts";
+import { coinText, StatusChip } from "./parts";
 
-/** Name of the built-in provider that hands out coins without taking money. */
-export const DEVELOPMENT_PROVIDER = "development";
-
-/** A provider's name for people; the development provider says what it is. */
-export function providerName(provider: string, t: (key: string) => string): string {
-  if (provider === DEVELOPMENT_PROVIDER) return t("provider.development");
-  return provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : t("provider.unknown");
-}
-
-/** The `wallet:purchase.status.*` word of a step; waiting on a page or on the provider reads the same. */
-const STATUS_WORD: Record<CheckoutStep, string> = {
-  completed: "completed",
-  redirect: "pending",
-  waiting: "pending",
-  failed: "failed",
-  cancelled: "cancelled",
-  expired: "expired",
-};
-
-/** A purchase's state as a small pill (lime when paid, sun while waiting, grey once it is over). */
-export function PurchaseStatusChip({ purchase }: { purchase: wallet.Purchase }) {
+/** A purchase's state as a small label. */
+export function PurchaseStatusChip({
+  purchase,
+}: {
+  purchase: Pick<wallet.Purchase, "status" | "checkoutUrl">;
+}) {
   const { t } = useTranslation("wallet");
-  const { colors } = useTheme();
-  const step = checkoutStep(purchase);
-  const word = STATUS_WORD[step];
-  const done = step === "completed";
-  const waiting = word === "pending";
+  const { name, tone } = purchaseState(purchase);
   return (
-    <Text
-      testID={`wallet-purchase-${word}`}
-      className="overflow-hidden rounded-full px-2.5 py-1 text-xs font-black"
-      style={{
-        backgroundColor: done ? colors.lime : waiting ? colors.sun : colors["surface-2"],
-        color: done || waiting ? INK_ON_BRIGHT : colors["ink-soft"],
-      }}
-    >
-      {t(`purchase.status.${word}`)}
-    </Text>
+    <StatusChip testID={`wallet-purchase-${name}`} tone={tone}>
+      {t(`purchase.status.${name}`)}
+    </StatusChip>
   );
 }
 
@@ -234,15 +215,8 @@ export function PurchaseProgress({
 /** How long an unpaid purchase can still be paid. */
 function ExpiryNote({ purchase }: { purchase: wallet.Purchase }) {
   const { t } = useTranslation("wallet");
-  const now = useNow(30_000);
-  const expiresAt = toMillis(purchase.expiresAt);
-  if (!expiresAt || expiresAt <= now) return null;
-  const left = countdown(expiresAt, now);
-  return (
-    <Text className="text-sm font-bold text-ink-soft">
-      {left.hours > 0
-        ? t("purchase.expiresInHours", { hours: left.hours, minutes: left.minutes })
-        : t("purchase.expiresInMinutes", { minutes: left.minutes })}
-    </Text>
-  );
+  const left = purchaseTimeLeft(purchase, useNow(30_000));
+  return left ? (
+    <Text className="text-sm font-bold text-ink-soft">{t(left.key, left.values)}</Text>
+  ) : null;
 }

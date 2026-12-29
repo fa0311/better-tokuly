@@ -164,6 +164,40 @@ export function rememberPayout(
   void reread(queryClient, [...(known ? [] : [walletKeys.payouts]), walletKeys.earnings]);
 }
 
+/** Puts the answer to starting, confirming or giving up a purchase where the wallet is shown. */
+export function purchaseAnswered(
+  queryClient: QueryClient,
+  answer: { purchase?: wallet.Purchase; balance?: wallet.Balance },
+): void {
+  rememberBalance(queryClient, answer.balance);
+  rememberPurchase(queryClient, answer.purchase);
+}
+
+/** Puts the answer to a claim of the daily bonus where the wallet is shown. */
+export function bonusClaimed(
+  queryClient: QueryClient,
+  answer: { bonus?: wallet.DailyBonus; balance?: wallet.Balance },
+): void {
+  if (answer.bonus) queryClient.setQueryData(walletKeys.dailyBonus, answer.bonus);
+  rememberBalance(queryClient, answer.balance);
+}
+
+/**
+ * A claim failed. It may have been claimed elsewhere a moment ago, or here with the answer lost: the
+ * bonus and the balance are read again, and nothing is shown as won.
+ */
+export function bonusUnclear(queryClient: QueryClient): void {
+  void reread(queryClient, [walletKeys.dailyBonus, walletKeys.balance]);
+}
+
+/** Puts the limit the server answers with where it is shown; never the one asked for. */
+export function limitAnswered(
+  queryClient: QueryClient,
+  answer: { limit?: wallet.SpendingLimit },
+): void {
+  if (answer.limit) queryClient.setQueryData(walletKeys.spendingLimit, answer.limit);
+}
+
 /**
  * Applies one realtime wallet event to the query cache. A movement goes into the history in
  * `language`, the app's, as the entries the app asked for are.

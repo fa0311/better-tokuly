@@ -5,6 +5,8 @@ import {
   formatMoney,
   payoutAnswered,
   payoutStatusKey,
+  payoutTone,
+  payoutUnclear,
   walletKeys,
 } from "@tokuly/core/wallet";
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
@@ -15,30 +17,16 @@ import { confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { asAccount } from "./data";
-import { coinText } from "./parts";
+import { coinText, StatusChip } from "./parts";
 
-/** A payout's state as a small pill: lime when paid, sun while waiting, sky once approved, grey when it is over. */
+/** A payout's state as a small label. */
 export function PayoutStatusChip({ status }: { status: wallet.PayoutStatus }) {
   const { t } = useTranslation("wallet");
-  const { colors } = useTheme();
-  const tint = {
-    [wallet.PayoutStatus.PENDING]: colors.sun,
-    [wallet.PayoutStatus.APPROVED]: colors.sky,
-    [wallet.PayoutStatus.PAID]: colors.lime,
-  }[status as number];
   return (
-    <Text
-      testID="payout-status"
-      className="overflow-hidden rounded-full px-2.5 py-1 text-xs font-black"
-      style={{
-        backgroundColor: tint ?? colors["surface-2"],
-        color: tint ? INK_ON_BRIGHT : colors["ink-soft"],
-      }}
-    >
+    <StatusChip testID="payout-status" tone={payoutTone(status)}>
       {t(payoutStatusKey(status))}
-    </Text>
+    </StatusChip>
   );
 }
 
@@ -86,9 +74,7 @@ export function useCancelPayout(payout: wallet.PayoutRequest | null | undefined)
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "wallet" }));
-      // Reviewed a moment ago, or withdrawn and the answer lost: show what it became.
-      void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
-      void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
+      payoutUnclear(queryClient);
     },
   });
   const ask = async () => {

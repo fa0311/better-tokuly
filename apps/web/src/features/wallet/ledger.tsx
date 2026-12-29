@@ -1,9 +1,17 @@
-import { Link } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
 import { toDate, toMillis, type wallet } from "@tokuly/api";
 import { dayHeading, formatDate, groupByDay } from "@tokuly/core/format";
 import { drawn } from "@tokuly/core/icons";
 import { TINT_CLASS } from "@tokuly/core/tokens/tints";
-import { ENTRY_ICON_SHAPES, entryKindKey, entryLook, parseMemo } from "@tokuly/core/wallet";
+import {
+  ENTRY_ICON_SHAPES,
+  type EntryLink,
+  entryFacts,
+  entryKindKey,
+  entryLinks,
+  entryLook,
+  entryTitle,
+} from "@tokuly/core/wallet";
 import { createLucideIcon } from "lucide-react";
 import { useState } from "react";
 import { UserLink, UserName } from "#/components/identity";
@@ -65,7 +73,7 @@ export function LedgerRow({
       }
       title={
         <span className={cn(entry.refunded && "text-ink-soft line-through")}>
-          {entry.description || t(entryKindKey(entry))}
+          {entryTitle(entry, t)}
         </span>
       }
       twoLines
@@ -104,8 +112,13 @@ export function LedgerRow({
   );
 }
 
-/** Memo fields holding an ID are for deep links (see below), not for reading. */
-const isReference = (key: string) => key === "id" || key.endsWith("_id");
+/** Where a movement leads (`entryLinks`). */
+const LINK_TO: Record<EntryLink["to"], (id: string) => LinkProps> = {
+  purchase: (purchaseId) => ({ to: "/wallet/purchases/$purchaseId", params: { purchaseId } }),
+  payout: (payoutId) => ({ to: "/wallet/payouts/$payoutId", params: { payoutId } }),
+  pack: (packId) => ({ to: "/stamps/$packId", params: { packId } }),
+  app: (appId) => ({ to: "/miniapps/$appId/about", params: { appId } }),
+};
 
 /** Everything about one movement. */
 function EntryDialog({
@@ -120,40 +133,15 @@ function EntryDialog({
   links: boolean;
 }) {
   const { t, i18n } = useTranslation("wallet");
-  const memo = parseMemo(entry.memoJson);
-  const created = toDate(entry.createdAt);
-  const details = Object.entries(memo).filter(([key]) => !isReference(key));
-  // The platform fee comes out of what the recipient gets; the payer simply paid the amount.
-  const showFee = entry.fee > 0n && entry.earningsDelta !== 0n;
 
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={entry.description || t(entryKindKey(entry))}
+      title={entryTitle(entry, t)}
       description={t(entryKindKey(entry))}
     >
       <Facts>
-        {entry.coinsDelta !== 0n && (
-          <Fact label={t("entry.coins")}>
-            <Coins amount={entry.coinsDelta} signed />
-          </Fact>
-        )}
-        {entry.earningsDelta !== 0n && (
-          <Fact label={t("entry.earnings")}>
-            <Coins amount={entry.earningsDelta} signed />
-          </Fact>
-        )}
-        {showFee && (
-          <>
-            <Fact label={t("entry.amount")}>
-              <Coins amount={entry.amount} />
-            </Fact>
-            <Fact label={t("entry.fee")}>
-              <Coins amount={entry.fee} />
-            </Fact>
-          </>
-        )}
         {entry.counterpart && (
           <Fact label={t("entry.with")}>
             <UserLink
@@ -167,65 +155,34 @@ function EntryDialog({
             </UserLink>
           </Fact>
         )}
-        {created && (
-          <Fact label={t("entry.when")}>
-            {formatDate(i18n.language, created, "dateTimeSeconds")}
-          </Fact>
-        )}
-        {entry.refunded && <Fact label={t("entry.state")}>{t("ledger.refunded")}</Fact>}
-        {details.map(([key, value]) => (
-          <Fact key={key} label={i18n.exists(`wallet:memo.${key}`) ? t(`memo.${key}`) : key}>
-            <span className="break-all">{value}</span>
+        {entryFacts(entry, { t, exists: (key) => i18n.exists(key) }).map((fact) => (
+          <Fact key={fact.label} label={fact.label} stack={fact.kind === "id"}>
+            {fact.kind === "coins" ? (
+              <Coins amount={fact.coins} signed={fact.signed} />
+            ) : fact.kind === "time" ? (
+              formatDate(i18n.language, toDate(fact.at), "dateTimeSeconds")
+            ) : fact.kind === "id" ? (
+              <span className="break-all font-mono text-xs font-normal text-ink-soft">
+                {fact.text}
+              </span>
+            ) : (
+              <span className="break-all">{fact.text}</span>
+            )}
           </Fact>
         ))}
-        <Fact stack label={t("entry.id")}>
-          <span className="break-all font-mono text-xs font-normal text-ink-soft">{entry.id}</span>
-        </Fact>
-        {entry.refundOfEntryId && (
-          <Fact stack label={t("entry.refundOf")}>
-            <span className="break-all font-mono text-xs font-normal text-ink-soft">
-              {entry.refundOfEntryId}
-            </span>
-          </Fact>
-        )}
       </Facts>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 empty:hidden">
-        {links && memo.purchase_id && (
-          <Link
-            to="/wallet/purchases/$purchaseId"
-            params={{ purchaseId: memo.purchase_id }}
-            className="font-bold text-brand underline decoration-2 underline-offset-2"
-          >
-            {t("entry.openPurchase")}
-          </Link>
-        )}
-        {links && memo.payout_id && (
-          <Link
-            to="/wallet/payouts/$payoutId"
-            params={{ payoutId: memo.payout_id }}
-            className="font-bold text-brand underline decoration-2 underline-offset-2"
-          >
-            {t("entry.openPayout")}
-          </Link>
-        )}
-        {memo.pack_id && (
-          <Link
-            to="/stamps/$packId"
-            params={{ packId: memo.pack_id }}
-            className="font-bold text-brand underline decoration-2 underline-offset-2"
-          >
-            {t("entry.openPack")}
-          </Link>
-        )}
-        {memo.app_id && (
-          <Link
-            to="/miniapps/$appId/about"
-            params={{ appId: memo.app_id }}
-            className="font-bold text-brand underline decoration-2 underline-offset-2"
-          >
-            {t("entry.openApp")}
-          </Link>
-        )}
+        {entryLinks(entry)
+          .filter(({ to }) => links || (to !== "purchase" && to !== "payout"))
+          .map(({ to, id, label }) => (
+            <Link
+              key={to}
+              {...LINK_TO[to](id)}
+              className="font-bold text-brand underline decoration-2 underline-offset-2"
+            >
+              {t(label)}
+            </Link>
+          ))}
       </div>
     </Dialog>
   );

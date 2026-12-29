@@ -1,11 +1,5 @@
 [
   {
-    "reason": "Not yet looked at (#3205): what is a rule or a table goes to packages/core and leaves this list; a hook with nothing in it but the client's own gets a reason of its own.",
-    "copies": {
-      "wallet": ["ACCOUNTS", "providerName", "useNow"]
-    }
-  },
-  {
     "reason": "Hooks with nothing in them but their client's own around what packages/core does: its connection, its account, when its screen closes.",
     "copies": {
       "live": ["useLiveRoom"],
@@ -142,7 +136,7 @@
         "VideoBackground",
         "VideoStateChips"
       ],
-      "wallet": ["ExpiryNote", "SpendingLimitScreen"]
+      "wallet": ["ChooseLimit", "ExpiryNote", "SpendingLimitScreen"]
     }
   },
   {
@@ -196,6 +190,7 @@
       "engagement": ["useCardTopic", "useJustMade", "useLinkCardLive"],
       "friends": ["useCircleName", "useCircles", "useFollowSummary", "useNewFriend", "useStar"],
       "lib": [
+        "useNow",
         "useJoinAsked",
         "useNowUntil",
         "useOwnPicture",
