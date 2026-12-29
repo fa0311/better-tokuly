@@ -78,6 +78,9 @@ that `live` and `shorts` build on.
   (`playlists::counts`); a channel's page leaves out a playlist without one for
   them. A list is full by all it holds. Watch later, liked videos and
   watch history are built-in lists; history can be paused and cleared.
+- An invitation to a watch party is kept until the party or the account is gone
+  (`watch_party_invites`), so the party is in the list of who is together
+  ([spaces](spaces.md#who-is-together-right-now)) for whoever was invited.
 - Watch parties: host-controlled synchronized playback with party chat, a
   seat limit and guests by link. A party ends when its video's audience
   narrows, when the host is gone, or after its lifetime.

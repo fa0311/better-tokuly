@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { identity, type quest, toMillis } from "@tokuly/api";
-import { messageTo } from "@tokuly/core/actions";
 import { DEFAULT_TIME_ZONE, zonedDate } from "@tokuly/core/format";
 import { profileQuery } from "@tokuly/core/profile";
-import { formatDay, questQueries, streakRuns, streakStatus } from "@tokuly/core/quest";
+import { formatDay, questQueries, streakRuns } from "@tokuly/core/quest";
 import { router, Stack } from "expo-router";
-import { EyeOff, MessageCircle } from "lucide-react-native";
+import { EyeOff } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
@@ -16,8 +15,8 @@ import { useMe } from "#/features/session/store";
 import { profileClient } from "#/lib/api";
 import { useNow } from "#/lib/clock";
 import { useTheme } from "#/lib/theme";
-import { chatWith } from "./actions";
 import { questClient, useLocalized, useUserBadges } from "./data";
+import { FriendStreak } from "./friend-streak";
 import { BadgeMedal, LevelPill, SectionTitle, TitlePill, useBadgeName } from "./parts";
 
 /**
@@ -64,7 +63,6 @@ export function PersonScreen({ handle }: { handle: string }) {
   const name = nameOf({ user });
   const title = text(shown.title?.text);
   const streak = shown.streak;
-  const status = streak ? streakStatus(streak, now, zone) : "none";
   const inShowcase = new Set(shown.showcase.map((badge) => badge.key));
   const others =
     isSelf || isFriend
@@ -115,28 +113,7 @@ export function PersonScreen({ handle }: { handle: string }) {
         )}
       </Card>
 
-      {streak && streakRuns(streak) && (
-        <Card testID="quest-person-streak" className="flex-row items-center gap-3 p-4">
-          <Text className="text-4xl leading-[48px]">{status === "expiring" ? "⌛" : "🔥"}</Text>
-          <View className="min-w-0 flex-1">
-            <Text className="font-black text-ink">
-              {t("person.streakDays", { count: streak.days })}
-            </Text>
-            <Text className="text-sm font-bold text-ink-soft">
-              {t(`streaks.status.${status === "expiring" ? "expiringSoon" : status}`, { name })}
-            </Text>
-          </View>
-          {messageTo(user, streak.reach, "app") && (
-            <Button
-              size="sm"
-              icon={<MessageCircle size={16} color={colors["on-brand"]} />}
-              onPress={() => void chatWith(user.id)}
-            >
-              {t("streaks.message")}
-            </Button>
-          )}
-        </Card>
-      )}
+      {streakRuns(streak) && <FriendStreak streak={streak} now={now} />}
 
       {!shown.hidden && (
         <View className="gap-3">

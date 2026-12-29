@@ -152,6 +152,15 @@ channel and a community.
   have by its nature says so (`only`), and tests hold each client to all the others. In the app a setting is a
   screen of the app, never the web's page; the web-only pages of [`product.md`](../product.md#web-only) carry
   the mark of what leaves the app. What waits for its reader in a page is said on its row and on its group.
+- **Being together right now is one list, one card and one form**, whatever the kind of place (a room, a hangout, a
+  study room, a watch party, a group's call). ルーム lists what is open with somebody the person knows inside, one card
+  for every kind (what it is, who is in it, one button to join), with the kinds as chips; the conversations have the
+  same kinds as chips over them, and a chip leads to its cards. "はじめる" opens one form that asks what to do first
+  (話す, たまる, 勉強する, 見る) and then what that kind needs; every entry that starts one kind opens it with that kind
+  chosen (`startTogether` of `features/create`). A group's call is started in the group, with one press. A new kind
+  joins both lists (`TogetherSource` on the server, `TOGETHER_KINDS` and `START_IDS` of `@tokuly/core/spaces/kinds`)
+  and gets no strip, card or start dialog of its own. The timer, the stage and the player stay inside each room, and
+  each kind keeps its page for finding new ones.
 - **Every destination has one way in.** An entry is not repeated in the hub, the settings and a header. This is
   about destinations, not about what a person does with a thing (below).
 - **What has a name is found by it.** The search finds every area, sub-page and setting by its name and by the
@@ -238,6 +247,15 @@ channel and a community.
   line of chips that opens on 30日間. A page offers those its server gives, and none where the server counts without a
   span. A period of the calendar (a recap's month and year, `before`) stands before them on the same line. No screen
   words a span itself.
+- **People are ranked in one list** (`RankingList` in both apps, `@tokuly/core/ranking`): the place, `UserRow`, the
+  number and its unit. The first ten places are shown and one's own with them wherever it is; the rest at a press.
+  Which period and among whom is chosen above it with `RankingPicker`, the days counted are said in the card's head,
+  and while another period is read the people stay without their numbers. A domain hands over who, what they have and
+  what a press opens; it draws no row and words no period.
+- **Days in a row are one card** (`StreakCard` in both apps, `@tokuly/core/streak`), with a friend or by oneself: how
+  many, what keeps it or that today's part is done, when it ends (`useStreakEnds`), the best, and what can be done.
+  The last four hours look the same everywhere. A place with no room for the card says only the days
+  (`common:streak.days`).
 - A page never moves sideways: what is wider than the page is cut, and a rail that scrolls (tabs, a section's
   sub-pages) brings its open item into view by itself, without moving the page.
 - No page is wider than a phone of 320 px: nothing is cut at the right but text that ends in "…". A grid with columns

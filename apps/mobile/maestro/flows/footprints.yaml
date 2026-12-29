@@ -58,7 +58,7 @@ env:
 - takeScreenshot: 52-footprints-regions
 - tapOn: { id: "footprints-region-JP-13" }
 - scrollUntilVisible:
-    element: { id: "${'footprints-rank-' + output.meId}" }
+    element: { id: "ranking-me" }
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: 53-footprints-ranking

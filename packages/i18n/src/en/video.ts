@@ -279,9 +279,12 @@ export default {
   party: {
     title: "Watch party",
     start: "Watch together",
-    startTitle: "Start a watch party",
     startLead:
       "Everyone you send the link to watches in step with you! You control play and pause.",
+    pickVideo: "What will you watch?",
+    pickSearch: "Search videos",
+    pickOther: "Pick another video",
+    pickNone: "Nothing found. Try other words",
     startAction: "Start the party",
     allowGuests: "Let guests join",
     allowGuestsHint: "People without an account can join from the link with just a name",

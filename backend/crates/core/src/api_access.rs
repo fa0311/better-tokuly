@@ -1682,8 +1682,9 @@ const TABLE: &[(&str, &[(&str, Rule, Caller)])] = &[
         ("ListUpcomingSpaces", Read, Guest),
         ("ListMySpaces", Read, SignedIn),
         ("ListPopularTags", Read, Guest),
-        // Which friends are in a room right now, across the friend list.
-        ("ListFriendsInRooms", With(&["spaces:read", "social:read"]), SignedIn),
+        // Which friends are together right now, across the friend list. Another
+        // domain's places take that domain's scope too (`core.together`).
+        ("ListTogether", With(&["spaces:read", "social:read"]), SignedIn),
     ]),
     // A friend's moment carries where it was taken (shown by the ghost
     // rules of the map), so reading friends' moments takes the location
@@ -1863,7 +1864,7 @@ mod tests {
             assert_eq!(scopes(&format!("/tokuly.chat.v1.CallService/{rpc}")), ["chat:write"], "{rpc}");
         }
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListParticipants"), ["spaces:read"]);
-        assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListFriendsInRooms"), ["spaces:read", "social:read"]);
+        assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ListTogether"), ["spaces:read", "social:read"]);
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/RemoveParticipant"), ["spaces:write"]);
         assert_eq!(scopes("/tokuly.spaces.v1.SpaceService/ScheduleSpace"), ["spaces:schedule"]);
         assert_eq!(scopes("/tokuly.shorts.v1.ShortFeedService/ReportPlayback"), ["shorts:write"]);

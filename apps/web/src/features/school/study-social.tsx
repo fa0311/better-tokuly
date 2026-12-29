@@ -1,24 +1,26 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type common, school, toMillis } from "@tokuly/api";
+import { rankingDates } from "@tokuly/core/ranking";
 import {
   addDays,
-  dayLabel,
   lastCheerStillCounts,
+  mondayOf,
   refreshSchool,
   schoolKeys,
+  schoolQueries,
   studyTime,
 } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
-import { ChevronLeft, ChevronRight, DoorOpen, Megaphone } from "lucide-react";
+import { DoorOpen, Megaphone } from "lucide-react";
 import { useState } from "react";
-import { UserLink, UserName, useNameOf } from "#/components/identity";
+import { UserLink, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { Skeleton } from "#/components/ui/page";
+import { RankingList } from "#/components/ui/ranking";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
@@ -153,8 +155,6 @@ export function StudyingFriends() {
   );
 }
 
-const MEDALS = ["🥇", "🥈", "🥉"];
-
 /**
  * The week's ranking among friends who joined it. Only time the server
  * timed counts (the timer and study rooms); hand-logged time does not.
@@ -163,12 +163,13 @@ export function Ranking() {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("school");
   const queryClient = useQueryClient();
-  const [anchor, setAnchor] = useState("");
+  // No week picked means this one, so the list moves on with the date.
+  const [picked, setPicked] = useState("");
   const today = useAccountToday();
-  const [viewing, setViewing] = useState<common.UserSummary | undefined>(undefined);
+  const [viewing, setViewing] = useState<common.UserSummary>();
   const week = useQuery({
-    queryKey: schoolKeys.ranking(anchor),
-    queryFn: () => studyClient().getStudyRanking({ anchorDate: anchor }),
+    ...schoolQueries.ranking(studyClient, picked),
+    placeholderData: keepPreviousData,
   });
   const { data } = week;
   const join = useMutation({
@@ -179,21 +180,8 @@ export function Ranking() {
     },
     onError: toastError,
   });
-  if (notRead(week) || !data)
-    return (
-      <NotRead
-        query={week}
-        namespace="school"
-        loading={
-          <Held>
-            <Skeleton className="h-32" />
-          </Held>
-        }
-        compact
-      />
-    );
 
-  if (!data.joined) {
+  if (data && !data.joined) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-card bg-surface-2 px-5 py-6 text-center">
         <span className="text-4xl">🏆</span>
@@ -206,71 +194,43 @@ export function Ranking() {
     );
   }
 
-  const thisWeek = data.endDate >= today;
+  const thisMonday = mondayOf(today);
+  const monday = picked || thisMonday;
+  const go = (weeks: number) => {
+    const next = addDays(monday, 7 * weeks);
+    setPicked(next >= thisMonday ? "" : next);
+  };
+  const dates = t("common:ranking.dates", rankingDates(monday, addDays(monday, 6), i18n.language));
   return (
-    <div className="rounded-card bg-surface p-4">
-      <div className="mb-2 flex items-center gap-1">
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={t("ranking.previousWeek")}
-          onClick={() => setAnchor(addDays(data.startDate, -7))}
-        >
-          <ChevronLeft className="size-5" />
-        </Button>
-        <p className="min-w-0 flex-1 text-center text-sm font-black">
-          {thisWeek
-            ? t("ranking.thisWeek")
-            : `${dayLabel(data.startDate, i18n.language)} 〜 ${dayLabel(data.endDate, i18n.language)}`}
-        </p>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={t("ranking.nextWeek")}
-          disabled={thisWeek}
-          onClick={() =>
-            setAnchor(addDays(data.startDate, 7) >= today ? "" : addDays(data.startDate, 7))
-          }
-        >
-          <ChevronRight className="size-5" />
-        </Button>
-      </div>
-      {data.entries.length === 0 ? (
-        <p className="py-4 text-center text-sm text-ink-soft">{t("ranking.empty")}</p>
-      ) : (
-        <ol className="flex flex-col gap-1" aria-label={t("ranking.title")}>
-          {data.entries.map((entry) => (
-            <li
-              key={entry.user?.id}
-              className={cn(
-                "flex items-center gap-3 rounded-2xl px-2 py-2",
-                entry.me && "sticker-sm bg-lime text-[#17122b]",
-              )}
-            >
-              <span className="w-8 shrink-0 text-center text-lg font-black">
-                {MEDALS[entry.rank - 1] ?? entry.rank}
-              </span>
-              <Avatar user={entry.user} size="sm" />
-              {entry.me ? (
-                <span className="min-w-0 flex-1 truncate font-bold">{t("ranking.me")}</span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setViewing(entry.user)}
-                  className="min-w-0 flex-1 truncate text-left font-bold hover:underline"
-                  aria-label={t("heatmap.of", { name: nameOf({ user: entry.user }) })}
-                >
-                  <UserName user={entry.user} link={false} />
-                </button>
-              )}
-              <span className="shrink-0 text-sm font-black">
-                {studyTime(entry.seconds, i18n.language)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-      <p className="mt-3 text-xs text-ink-faint">{t("ranking.rule")}</p>
+    <>
+      <RankingList
+        label={t("ranking.title")}
+        read={week}
+        namespace="school"
+        entries={data?.entries.map(({ user, rank, me, seconds }) => ({
+          user,
+          rank,
+          me,
+          value: studyTime(seconds, i18n.language),
+          ...(me
+            ? {}
+            : {
+                onOpen: () => setViewing(user),
+                opens: t("heatmap.of", { name: nameOf({ user }) }),
+              }),
+        }))}
+        waiting={week.isPlaceholderData}
+        dates={{
+          text:
+            monday === thisMonday
+              ? t("common:ranking.datesOf", { period: t("common:ranking.periods.week"), dates })
+              : dates,
+          earlier: () => go(-1),
+          later: monday === thisMonday ? undefined : () => go(1),
+        }}
+        empty={<p className="py-4 text-center text-sm text-ink-soft">{t("ranking.empty")}</p>}
+        foot={t("ranking.rule")}
+      />
       {viewing && (
         <Dialog
           open
@@ -280,6 +240,6 @@ export function Ranking() {
           <Heatmap userId={viewing.id} />
         </Dialog>
       )}
-    </div>
+    </>
   );
 }

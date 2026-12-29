@@ -510,7 +510,7 @@ test("a streak starts when two friends write to each other, and the friend is on
   const xp = boards.getByRole("list", { name: "XP" });
   await expect(xp.getByRole("listitem")).toHaveCount(2);
   await expect(xp.getByRole("link", { name: new RegExp(friend.displayName) })).toBeVisible();
-  await expect(xp.getByRole("listitem").filter({ hasText: "じぶん" })).toContainText("XP");
+  await expect(xp.getByRole("listitem").filter({ hasText: "あなた" })).toContainText("XP");
   await boards.getByRole("tab", { name: /ストリーク/ }).click();
   const streaks = boards.getByRole("list", { name: "ストリーク" });
   await expect(streaks.getByRole("link", { name: new RegExp(friend.displayName) })).toContainText(

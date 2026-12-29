@@ -5,7 +5,7 @@ import { ActionSheet } from "#/components/action-sheet";
 import { useSlotActions } from "#/features/engagement/action-tiles";
 import { useMomentToday } from "#/features/moments/data";
 import { useHangouts, useSpacesConfig } from "#/features/spaces/data";
-import { HangoutForm } from "#/features/spaces/hangout-form";
+import { StartTogether } from "./start-together";
 import { making, useCreate } from "./store";
 
 /**
@@ -13,16 +13,25 @@ import { making, useCreate } from "./store";
  * before the first press.
  */
 export function CreateHost() {
-  const open = useCreate((state) => state.open || state.form !== undefined);
+  const open = useCreate((state) => state.open);
+  const starting = useCreate((state) => state.starting);
   const [pressed, setPressed] = useState(open);
   if (open && !pressed) setPressed(true);
-  return pressed && <CreateSheet />;
+  return (
+    <>
+      {pressed && <CreateSheet />}
+      <StartTogether
+        starting={starting}
+        onClose={() => useCreate.setState({ starting: undefined })}
+      />
+    </>
+  );
 }
 
 /** Everything the viewer can make now: `me` of `@tokuly/core/actions`, as on the web. */
 function CreateSheet() {
   const { t } = useTranslation("common");
-  const { open, form, subject } = useCreate();
+  const { open, subject } = useCreate();
   const { here, friend, community } = subject;
   const today = useMomentToday().data;
   const hangouts = useHangouts().data?.hangouts;
@@ -43,16 +52,12 @@ function CreateSheet() {
     front,
     making(() => subject),
   );
-  const done = () => useCreate.setState({ form: undefined });
   return (
-    <>
-      <ActionSheet
-        visible={open}
-        title={t("actions.create")}
-        actions={actions}
-        onClose={() => useCreate.setState({ open: false })}
-      />
-      <HangoutForm visible={form === "hangout"} invited={friend && [friend]} onClose={done} />
-    </>
+    <ActionSheet
+      visible={open}
+      title={t("actions.create")}
+      actions={actions}
+      onClose={() => useCreate.setState({ open: false })}
+    />
   );
 }

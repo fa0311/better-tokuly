@@ -1,40 +1,11 @@
 import type { quest } from "@tokuly/api";
-import { isHiddenSecret, type RarityKey, rarityKey, remaining, tierKey } from "@tokuly/core/quest";
+import { isHiddenSecret, type RarityKey, rarityKey, tierKey } from "@tokuly/core/quest";
 import { Lock } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { type ColorName, INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useLocalized } from "./data";
-
-/** A filled bar for progress towards something, 0–1. It fills the rest of a row. */
-export function ProgressBar({
-  value,
-  label,
-  tone = "brand",
-  thin,
-}: {
-  value: number;
-  /** What the bar measures, for screen readers. */
-  label: string;
-  tone?: "brand" | "lime";
-  thin?: boolean;
-}) {
-  const percent = Math.round(Math.min(1, Math.max(0, value)) * 100);
-  return (
-    <View
-      accessibilityRole="progressbar"
-      accessibilityLabel={label}
-      accessibilityValue={{ min: 0, max: 100, now: percent }}
-      className={`flex-1 overflow-hidden rounded-full bg-surface-2 ${thin ? "h-2" : "h-3.5 border-2 border-ink"}`}
-    >
-      <View
-        className={`h-full rounded-full ${tone === "lime" ? "bg-lime" : "bg-brand"}`}
-        style={{ width: `${percent}%` }}
-      />
-    </View>
-  );
-}
 
 const MEDAL_SIZES = { sm: 40, md: 64, lg: 96, xl: 128 } as const;
 const TIER_FILL: Record<"bronze" | "silver" | "gold", ColorName> = {
@@ -202,13 +173,4 @@ export function RewardLine({ reward }: { reward: quest.Reward | undefined }) {
       )}
     </View>
   );
-}
-
-/** "あと5時間" until `untilMs`. */
-export function useRemainingText(): (untilMs: number, nowMs: number) => string {
-  const { t } = useTranslation("quest");
-  return (untilMs, nowMs) => {
-    const { unit, count } = remaining(untilMs, nowMs);
-    return t(`remaining.${unit}`, { count });
-  };
 }

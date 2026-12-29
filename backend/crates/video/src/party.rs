@@ -286,12 +286,17 @@ pub(crate) async fn member_in(tx: &mut Tx<'_>, party_id: Uuid, member_id: Uuid) 
 
 /// Everyone present, host first, then co-hosts, then by arrival.
 pub async fn members(core: &Core, party_id: Uuid) -> AppResult<Vec<MemberRow>> {
+    members_of(core, &[party_id]).await
+}
+
+/// [`members`] of several parties at once.
+pub(crate) async fn members_of(core: &Core, party_ids: &[Uuid]) -> AppResult<Vec<MemberRow>> {
     Ok(sqlx::query_as(concat!(
         "SELECT ",
         member_columns!(),
-        " FROM watch_party_members m WHERE m.party_id = $1 ORDER BY m.role, m.joined_at, m.id"
+        " FROM watch_party_members m WHERE m.party_id = ANY($1) ORDER BY m.role, m.joined_at, m.id"
     ))
-    .bind(party_id)
+    .bind(party_ids)
     .fetch_all(&core.db)
     .await?)
 }

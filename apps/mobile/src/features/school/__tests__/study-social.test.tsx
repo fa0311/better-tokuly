@@ -132,12 +132,12 @@ describe("the ranking", () => {
   it("keeps its weeks to choose from when one cannot be read, and reads it again", async () => {
     const { weeks } = signIn({ failWeek: true });
     await show(<Ranking />);
-    await fireEvent.press(await screen.findByTestId("ranking-previous"));
+    await fireEvent.press(await screen.findByTestId("ranking-earlier"));
     await fireEvent.press(await screen.findByTestId("ranking-failed-retry"));
-    expect(screen.getByTestId("ranking-previous")).toBeTruthy();
+    expect(screen.getByTestId("ranking-earlier")).toBeTruthy();
     expect(await screen.findByTestId("ranking-aoi")).toBeTruthy();
     expect(mondayOf(weeks[1] ?? "")).toBe(weeks[1]);
-    await fireEvent.press(screen.getByTestId("ranking-next"));
-    await waitFor(() => expect(screen.getByTestId("ranking-next")).toBeDisabled());
+    await fireEvent.press(screen.getByTestId("ranking-later"));
+    await waitFor(() => expect(screen.getByTestId("ranking-later")).toBeDisabled());
   });
 });

@@ -64,6 +64,7 @@ import { useMe } from "#/features/session/store";
 import { useAppActive } from "#/lib/app-state";
 import { useNowUntil } from "#/lib/clock";
 import { errorMessage } from "#/lib/errors";
+import { useJoinAsked } from "#/lib/join-asked";
 import { realtime } from "#/lib/realtime";
 import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -444,6 +445,9 @@ function CallButton({ conversation }: { conversation: chat.Conversation }) {
   const [choosing, setChoosing] = useState(false);
   const accepted = conversation.viewer?.requestState === chat.RequestState.ACCEPTED;
   const uncallable = isSecret(conversation) || isAnonymous(conversation);
+  useJoinAsked(running?.id ?? "", accepted && !inCall, () => {
+    if (running) void joinCall(queryClient, running);
+  });
   if (!calls || !canWrite(conversation) || !accepted || uncallable) return null;
   return (
     <>

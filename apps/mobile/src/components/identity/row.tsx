@@ -33,6 +33,8 @@ export interface UserRowProps extends IdentityProps {
   size?: FaceSize;
   /** `false`: the row leads nowhere (a room that a tap must not leave). */
   link?: boolean;
+  /** What a press does, for screen readers, where the row alone does not tell. */
+  hint?: string;
   /** What the row does instead of opening the profile (a choice in a picker, a conversation). */
   onPress?: () => void;
   onLongPress?: () => void;
@@ -78,6 +80,7 @@ export function UserRow({
   online,
   size = "md",
   link = true,
+  hint,
   onPress,
   onLongPress,
   onOpen,
@@ -108,6 +111,7 @@ export function UserRow({
       // A row that does nothing itself leaves its controls to be found one by one.
       accessible={Boolean(choice || onPress || href)}
       accessibilityRole={choice ?? (onPress ? "button" : href ? "link" : undefined)}
+      accessibilityHint={hint}
       accessibilityState={
         choice === "radio"
           ? { selected }
@@ -134,7 +138,8 @@ export function UserRow({
       {leading}
       <UserFace {...who} size={size} online={online} outlined={outlined} link={false} />
       <View className="min-w-0 flex-1">
-        <View className="min-w-0 flex-row items-center gap-1.5">
+        {/* One's own mark goes under a name it has no room beside, so that the name is not cut for it. */}
+        <View className={`min-w-0 flex-row items-center gap-x-1.5 ${you ? "flex-wrap" : ""}`}>
           <UserName {...who} nickname={nickname} link={false} />
           {you && <Text className="text-xs font-bold text-ink-faint">{t("people.you")}</Text>}
           <RoleChip personRole={personRole} />

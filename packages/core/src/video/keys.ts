@@ -40,6 +40,8 @@ export const videoKeys = {
   realtimeAnalytics: (kind: "channel" | "video", id: string) =>
     ["video", "studio", "analytics", "realtime", kind, id] as const,
   party: (code: string) => ["video", "party", code] as const,
+  /** The videos one may pick to watch together, for what is searched. */
+  pick: (query: string) => ["video", "pick", query] as const,
   partyPreview: (code: string) => ["video", "party", "preview", code] as const,
 };
 

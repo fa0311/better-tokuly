@@ -64,18 +64,23 @@ describe("a person leaves the lists on screen at once", () => {
     await forgotten;
   });
 
-  it("friends in rooms when a friendship ends, the people inside a room only on the viewer's block", async () => {
+  it("who is together when a friendship ends, the people inside a room only on the viewer's block", async () => {
     const queryClient = new QueryClient();
     const inside = spacesKeys.participants("s1", 0);
-    queryClient.setQueryData(spacesKeys.friendsInRooms, [row("ex"), row("ren")]);
+    queryClient.setQueryData(spacesKeys.together, [
+      { id: "s1", people: [row("ex"), row("ren")] },
+      { id: "s2", people: [row("ex")] },
+    ]);
     queryClient.setQueryData(inside, pages("participants", [row("ex"), row("ren")]));
     const participants = (data: { pages: { participants: [] }[] }) =>
       data.pages[0]?.participants ?? [];
 
-    onScreen(queryClient, spacesKeys.friendsInRooms);
+    onScreen(queryClient, spacesKeys.together);
     onScreen(queryClient, inside);
     void forgetUserSpaces(queryClient, "ex");
-    expect(idsAt(queryClient, spacesKeys.friendsInRooms, (data: []) => data)).toEqual(["ren"]);
+    expect(queryClient.getQueryData(spacesKeys.together)).toEqual([
+      { id: "s1", people: [row("ren")] },
+    ]);
     expect(idsAt(queryClient, inside, participants)).toEqual(["ex", "ren"]);
 
     void forgetBlockedUserSpaces(queryClient, "ex");
@@ -114,7 +119,7 @@ describe("the lists a person leaves at once are still forgotten", () => {
   const LISTS: [string, Forget, QueryKey, (ids: string[]) => unknown][] = [
     ["studying friends", forgetUserSchool, schoolKeys.studying, (ids) => ids.map(row)],
     ["the study ranking", forgetUserSchool, schoolKeys.ranking(), board],
-    ["friends in rooms", forgetUserSpaces, spacesKeys.friendsInRooms, (ids) => ids.map(row)],
+    ["who is together", forgetUserSpaces, spacesKeys.together, (ids) => [{ people: ids.map(row) }]],
     ["a quest leaderboard", forgetUserQuest, questKeys.leaderboard("xp", 1), board],
     [
       "the friends' footprint leaderboard",

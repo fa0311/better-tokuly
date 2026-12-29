@@ -489,7 +489,7 @@ export function TimerEntry() {
         ) : (
           <Text testID="school-timer-today" className="text-sm font-bold text-on-brand">
             {progress
-              ? `${t("study.today")} ${studyTime(progress.todaySeconds, i18n.language)} · 🔥 ${t("study.streakDays", { count: progress.streakDays })}`
+              ? `${t("study.today")} ${studyTime(progress.todaySeconds, i18n.language)} · 🔥 ${t("common:streak.days", { count: progress.streakDays })}`
               : " "}
           </Text>
         )}

@@ -1,35 +1,28 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type quest, toMillis } from "@tokuly/api";
 import {
-  boardRows,
   chosenBoard,
   formatDay,
   PERIOD_KEY,
   rankingQueries,
-  rankMark,
   seasonStanding,
 } from "@tokuly/core/quest";
-import { UserRow, useNameOf } from "#/components/identity";
-import { ChoiceChips } from "#/components/ui/choice-chips";
+import { rankingDates } from "@tokuly/core/ranking";
+import { useNameOf } from "#/components/identity";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { type RankedPerson, RankingList, RankingPicker } from "#/components/ui/ranking";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountNow } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
+import { useRemainingText } from "#/lib/remaining";
 import { useTranslation } from "#/lib/use-translation";
 import { leaderboardClient, useLocalized } from "./api";
-import {
-  BadgeMedal,
-  LevelPill,
-  SectionTitle,
-  TitlePill,
-  useBadgeName,
-  useRemainingText,
-} from "./parts";
+import { BadgeMedal, LevelPill, SectionTitle, TitlePill, useBadgeName } from "./parts";
 
 export interface RankingSearch {
   board?: string;
@@ -80,27 +73,23 @@ export function RankingScreen({
             <EmptyState emoji="🏝️" title={t("ranking.noBoards")} />
           ) : (
             <>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Tabs
-                  items={(boards.data ?? []).map((item) => ({
-                    value: item.key,
-                    label: `${item.emoji} ${text(item.name)}`,
-                  }))}
-                  value={board.key}
-                  onChange={(key) => onSearch({ board: key })}
-                />
-                {board.periods.length > 1 && (
-                  <ChoiceChips
-                    label={t("common:choose.period")}
-                    options={board.periods.map((item) => ({
-                      value: PERIOD_KEY[item],
-                      label: t(`ranking.periods.${PERIOD_KEY[item]}`),
-                    }))}
-                    value={PERIOD_KEY[period]}
-                    onChange={(value) => onSearch({ board: board.key, period: value })}
-                  />
-                )}
-              </div>
+              <Tabs
+                className="mt-3"
+                items={(boards.data ?? []).map((item) => ({
+                  value: item.key,
+                  label: `${item.emoji} ${text(item.name)}`,
+                }))}
+                value={board.key}
+                onChange={(key) => onSearch({ board: key })}
+              />
+              <RankingPicker
+                className="mt-2"
+                periods={{
+                  of: board.periods.map((item) => PERIOD_KEY[item]),
+                  value: PERIOD_KEY[period],
+                  onChange: (value) => onSearch({ board: board.key, period: value }),
+                }}
+              />
               <Board board={board} period={period} />
             </>
           )}
@@ -111,122 +100,60 @@ export function RankingScreen({
 }
 
 function Board({ board, period }: { board: quest.Leaderboard; period: quest.LeaderboardPeriod }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
-  const ranking = useQuery(rankingQueries.board(leaderboardClient, board.key, period));
-  const { data } = ranking;
-  const unit = text(board.unit);
-  // Alone on the board is not a ranking yet.
-  const { rows, gap, lonely } = boardRows(data);
-
-  return (
-    <div className="sticker mt-3 rounded-card bg-surface p-2">
-      {data?.periodStart && data.periodEnd && (
-        <p className="px-3 pt-1.5 pb-1 text-xs font-bold text-ink-faint">
-          {t("ranking.range", {
-            from: formatDay(data.periodStart, i18n.language),
-            to: formatDay(data.periodEnd, i18n.language),
-          })}
-        </p>
-      )}
-      {notRead(ranking) ? (
-        <NotRead
-          query={ranking}
-          namespace="quest"
-          compact
-          loading={
-            <Held>
-              <div className="flex flex-col gap-2 p-2">
-                <Skeleton className="h-12" />
-                <Skeleton className="h-12" />
-              </div>
-            </Held>
-          }
-        />
-      ) : rows.length === 0 ? (
-        <Nothing of="questRanking" />
-      ) : (
-        <ol aria-label={text(board.name)}>
-          {rows.map((entry, index) => (
-            <li key={entry.user?.id ?? entry.rank}>
-              {gap && index === rows.length - 1 && (
-                <span className="block px-4 py-1 text-center text-ink-faint" aria-hidden>
-                  ⋯
-                </span>
-              )}
-              <EntryRow entry={entry} unit={unit} />
-            </li>
-          ))}
-        </ol>
-      )}
-      {lonely && (
-        <div className="m-2 flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
-          <span className="text-2xl" aria-hidden>
-            👯
-          </span>
-          <p className="min-w-0 flex-1 text-sm font-bold text-ink-soft">{t("ranking.lonely")}</p>
-          <Link
-            to="/friends"
-            search={{ tab: "find" }}
-            className="pressable sticker-sm inline-flex h-9 shrink-0 items-center rounded-full bg-lime px-4 text-sm font-black text-[#17122b]"
-          >
-            {t("ranking.addFriends")}
-          </Link>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function EntryRow({ entry, unit }: { entry: quest.LeaderboardEntry; unit: string }) {
-  const nameOf = useNameOf();
-  const { t } = useTranslation("quest");
-  const text = useLocalized();
-  const title = text(entry.title?.text);
-  const ranked = entry.rank > 0;
-  return (
-    <Link
-      to="/quest/u/$handle"
-      params={{ handle: entry.user?.handle ?? "" }}
-      disabled={!entry.user || entry.user.deleted}
-      aria-label={t("ranking.rowLabel", {
-        name: nameOf({ user: entry.user }),
-        rank: entry.rank,
-        value: Number(entry.value).toLocaleString(),
-        unit,
-      })}
-      className={cn(
-        "block rounded-2xl px-3 py-2.5",
-        entry.me ? "bg-brand-soft" : "transition-colors hover:bg-surface-2",
-      )}
-    >
-      <UserRow
-        user={entry.user}
-        link={false}
-        hideHandle
-        leading={
-          <span className="w-8 shrink-0 text-center text-lg font-black tabular-nums">
-            {rankMark(entry.rank)}
-          </span>
-        }
-        note={
-          <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs font-bold text-ink-faint">
-            <LevelPill level={entry.level} />
-            {title && <TitlePill title={title} className="min-w-0 shrink" />}
-            {entry.me && (
-              <span className="rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-black text-on-brand">
-                {t("ranking.you")}
-              </span>
-            )}
-          </span>
-        }
-      >
-        <span className="shrink-0 text-right font-black tabular-nums">
-          {ranked ? Number(entry.value).toLocaleString() : t("ranking.unranked")}
-          {ranked && <span className="ml-0.5 text-xs font-bold text-ink-faint">{unit}</span>}
+  const read = useQuery({
+    ...rankingQueries.board(leaderboardClient, board.key, period),
+    placeholderData: keepPreviousData,
+  });
+  const { data } = read;
+  const person = (entry: quest.LeaderboardEntry): RankedPerson => {
+    const { user, rank, me } = entry;
+    const title = text(entry.title?.text);
+    return {
+      user,
+      rank,
+      me,
+      value: rank > 0 ? Number(entry.value).toLocaleString() : t("ranking.unranked"),
+      unit: rank > 0 ? text(board.unit) : undefined,
+      note: (
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+          <LevelPill level={entry.level} />
+          {title && <TitlePill title={title} className="min-w-0 shrink" />}
         </span>
-      </UserRow>
-    </Link>
+      ),
+      ...(user && !user.deleted
+        ? {
+            to: { to: "/quest/u/$handle", params: { handle: user.handle } },
+            opens: t("profile.open", { name: nameOf({ user }) }),
+          }
+        : {}),
+    };
+  };
+  return (
+    <div className="mt-3">
+      <RankingList
+        label={text(board.name)}
+        read={read}
+        namespace="quest"
+        entries={data?.entries.map(person)}
+        mine={data?.me && person(data.me)}
+        waiting={read.isPlaceholderData}
+        dates={
+          data?.periodStart && data.periodEnd
+            ? {
+                text: t(
+                  "common:ranking.dates",
+                  rankingDates(data.periodStart, data.periodEnd, i18n.language),
+                ),
+              }
+            : undefined
+        }
+        empty={<Nothing of="questRanking" />}
+        invite={t("ranking.lonely")}
+      />
+    </div>
   );
 }
 

@@ -6,13 +6,12 @@ import {
   formatDay,
   formatShare,
   fraction,
+  friendStreak,
   milestoneProgress,
   nextInLine,
-  remaining,
   restoreFailure,
   restoreState,
   streakRuns,
-  streakStatus,
 } from "./model";
 import { enqueue, loudness } from "./moments";
 
@@ -69,41 +68,44 @@ describe("badgeLines", () => {
   });
 });
 
-describe("streakStatus", () => {
+describe("friendStreak", () => {
   const zone = "Asia/Tokyo";
   // 2026-11-23 10:00 in Tokyo.
   const now = Date.parse("2026-11-23T01:00:00Z");
   const streak = (init: MessageInitShape<typeof quest.StreakSchema>) =>
     create(quest.StreakSchema, { days: 3, state: quest.StreakState.ACTIVE, ...init });
+  const { MINE, THEIRS, BOTH } = quest.StreakTurn;
 
-  it("says whose turn it is while today is open", () => {
+  it("says whose turn it is while today is open, and until when", () => {
     // Ends at tonight's midnight in Tokyo.
-    const tonight = stamp("2026-11-23T15:00:00Z");
-    expect(
-      streakStatus(streak({ waitingOn: quest.StreakTurn.MINE, expiresAt: tonight }), now, zone),
-    ).toBe("mine");
-    expect(
-      streakStatus(streak({ waitingOn: quest.StreakTurn.THEIRS, expiresAt: tonight }), now, zone),
-    ).toBe("theirs");
+    const expiresAt = stamp("2026-11-23T15:00:00Z");
+    expect(friendStreak(streak({ waitingOn: MINE, expiresAt }), now, zone)).toEqual({
+      look: "running",
+      turn: "mine",
+      tone: "todo",
+      endsAtMs: Date.parse("2026-11-23T15:00:00Z"),
+    });
+    expect(friendStreak(streak({ waitingOn: THEIRS, expiresAt }), now, zone)).toMatchObject({
+      turn: "theirs",
+      tone: "wait",
+    });
   });
 
   it("is done for today once the open day is tomorrow", () => {
-    const tomorrowNight = stamp("2026-11-24T15:00:00Z");
-    expect(
-      streakStatus(
-        streak({ waitingOn: quest.StreakTurn.BOTH, expiresAt: tomorrowNight }),
-        now,
-        zone,
-      ),
-    ).toBe("done");
+    const expiresAt = stamp("2026-11-24T15:00:00Z");
+    expect(friendStreak(streak({ waitingOn: BOTH, expiresAt }), now, zone).turn).toBe("done");
   });
 
-  it("follows the state for streaks that are about to end, ended or never started", () => {
-    expect(streakStatus(streak({ state: quest.StreakState.EXPIRING }), now, zone)).toBe("expiring");
-    expect(streakStatus(streak({ state: quest.StreakState.LOST }), now, zone)).toBe("lost");
-    expect(streakStatus(streak({ state: quest.StreakState.NONE, days: 0 }), now, zone)).toBe(
-      "none",
-    );
+  it("still says whose turn it is when it is about to end", () => {
+    const expiresAt = stamp("2026-11-23T03:00:00Z");
+    const soon = streak({ state: quest.StreakState.EXPIRING, waitingOn: MINE, expiresAt });
+    expect(friendStreak(soon, now, zone)).toMatchObject({ look: "soon", turn: "mine" });
+  });
+
+  it("follows the state of one that ended or never started", () => {
+    expect(friendStreak(streak({ state: quest.StreakState.LOST }), now, zone).look).toBe("lost");
+    const never = streak({ state: quest.StreakState.NONE, days: 0 });
+    expect(friendStreak(never, now, zone).look).toBe("none");
   });
 
   it("only calls a running streak running", () => {
@@ -111,16 +113,6 @@ describe("streakStatus", () => {
     expect(streakRuns(streak({ state: quest.StreakState.LOST }))).toBe(false);
     expect(streakRuns(streak({ days: 0 }))).toBe(false);
     expect(streakRuns(undefined)).toBe(false);
-  });
-});
-
-describe("remaining", () => {
-  const now = 1_000_000_000_000;
-  it("uses the unit a countdown is read in", () => {
-    expect(remaining(now + 3 * 24 * 3_600_000, now)).toEqual({ unit: "days", count: 3 });
-    expect(remaining(now + 30 * 3_600_000, now)).toEqual({ unit: "hours", count: 30 });
-    expect(remaining(now + 12 * 60_000 - 1, now)).toEqual({ unit: "minutes", count: 12 });
-    expect(remaining(now - 5, now)).toEqual({ unit: "minutes", count: 0 });
   });
 });
 

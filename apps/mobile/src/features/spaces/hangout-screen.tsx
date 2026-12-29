@@ -39,6 +39,7 @@ import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
 import { useVoice, useVoices, voice } from "#/features/voice/session";
 import { errorMessage } from "#/lib/errors";
+import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { hangoutClient, useHangout, useSpacesConfig } from "./data";
@@ -301,6 +302,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
     await enterHangout(queryClient, hangout);
     setEntering(false);
   };
+  useJoinAsked(hangout.id, !inside && viewer?.state === Member.MEMBER, () => void enter());
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1">

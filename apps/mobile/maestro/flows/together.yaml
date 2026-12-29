@@ -1,0 +1,95 @@
+appId: app.tokuly.mobile
+name: See where a friend is over the chats and in ルーム, join with one press, and start a study room from the one form
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/together-world.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+
+# The friend studies in their own room, then listens in a stranger's too: a chip for each over the
+# chats, once they are looked at again.
+- openLink: "tokuly://chat"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "now-study" }
+    timeout: 20000
+- tapOn: { id: "tab-notes" }
+- runScript:
+    file: ../scripts/together-room.js
+    env: { HIDE: "no" }
+- tapOn: { id: "tab-chats" }
+- extendedWaitUntil:
+    visible: { id: "now-room" }
+    timeout: 20000
+- assertVisible: { id: "now-study" }
+- tapOn: { id: "now-room" }
+- extendedWaitUntil:
+    visible: { id: "together-room" }
+    timeout: 15000
+- assertNotVisible: { id: "together-study" }
+- takeScreenshot: 120-together
+
+# Who hides being online leads nobody to a stranger's room; their own study room is open to friends.
+- runScript:
+    file: ../scripts/together-room.js
+    env: { HIDE: "yes" }
+- openLink: "tokuly://chat"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    notVisible: { id: "now-room" }
+    timeout: 15000
+- tapOn: { id: "now-study" }
+- extendedWaitUntil:
+    visible: { id: "together-study" }
+    timeout: 15000
+
+# One press on the card is being in it.
+- tapOn: { id: "together-join-study" }
+- extendedWaitUntil:
+    visible: { id: "room-leave" }
+    timeout: 20000
+- runFlow: ../subflows/back.yaml
+
+# The one form: what to do first, then what that kind needs.
+- tapOn: { id: "spaces-create" }
+- extendedWaitUntil:
+    visible: { id: "start-together" }
+    timeout: 10000
+- tapOn: { id: "start-study" }
+- tapOn: { id: "room-title" }
+- inputText: "mock exam"
+- runFlow: ../subflows/done-typing.yaml
+- scrollUntilVisible: { element: { id: "room-create" }, direction: DOWN }
+- tapOn: { id: "room-create" }
+- extendedWaitUntil:
+    visible: { id: "room-start" }
+    timeout: 20000
+- assertVisible: "mock exam"
+
+# A followed thread somebody answered in is over the chats too, and leads to the communities.
+- openLink: "tokuly://${output.threadPath}"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "thread-follow" }
+    timeout: 20000
+- tapOn: { id: "thread-follow" }
+- extendedWaitUntil:
+    visible: { id: "thread-follow", text: "フォロー中|Following" }
+    timeout: 10000
+- runScript: ../scripts/together-reply.js
+- openLink: "tokuly://chat"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    visible: { id: "now-threads" }
+    timeout: 20000
+- takeScreenshot: 121-threads
+- tapOn: { id: "now-threads" }
+- extendedWaitUntil:
+    visible: "e2e thread.*"
+    timeout: 15000

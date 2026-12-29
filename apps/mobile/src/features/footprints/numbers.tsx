@@ -11,15 +11,14 @@ import {
 } from "@tokuly/core/footprints";
 import { personQuery } from "@tokuly/core/profile";
 import { unreadBecause } from "@tokuly/core/query";
-import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
-import { UserFace, UserRow, useNameOf } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { type Circle, type RankedPerson, RankingList, RankingPicker } from "#/components/ranking";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { GazetteerCredit } from "#/features/history/parts";
@@ -30,8 +29,6 @@ import { NS, useFootprintStats, useLeaderboard } from "./data";
 import { useNewLevels } from "./level-ups";
 import { Meter } from "./meter";
 import { FootprintsRecap } from "./recap";
-
-const MEDALS = ["🥇", "🥈", "🥉"];
 
 /** The parts of one's own numbers, a tab of the sheet each. */
 export type NumbersPart = "record" | "regions" | "ranking";
@@ -292,8 +289,6 @@ function RegionList({
   );
 }
 
-type Scope = "friends" | "global";
-
 /** The ranking among friends or everyone who shows their footprints, by region. */
 function Leaderboard({
   regions,
@@ -306,107 +301,60 @@ function Leaderboard({
   onRegion(regionId: string): void;
   onPerson(userId: string): void;
 }) {
+  const nameOf = useNameOf();
   const { t, i18n } = useTranslation(NS);
   const me = useMe();
-  const [scope, setScope] = useState<Scope>("friends");
+  const [circle, setCircle] = useState<Circle>("friends");
   const board = useLeaderboard(
     regionId,
-    scope === "friends" ? geo.LeaderboardScope.FRIENDS : geo.LeaderboardScope.GLOBAL,
+    circle === "friends" ? geo.LeaderboardScope.FRIENDS : geo.LeaderboardScope.GLOBAL,
   );
-  const entries = board.data?.entries ?? [];
-  const mine = board.data?.me;
-  const mineListed = mine?.user && entries.some((entry) => entry.user?.id === mine.user?.id);
+  const { data } = board;
   const choices = [{ id: "world", name: t("leaderboard.world") }].concat(
     regions
       // The best known, and the one that was picked from the list of all.
       .filter(({ id }, index) => index < 6 || id === regionId)
       .map((region) => ({ id: region.id, name: regionName(region, i18n.language) })),
   );
+  const person = (entry: geo.LeaderboardEntry): RankedPerson => {
+    const { user, rank } = entry;
+    const self = user !== undefined && user.id === me?.user?.id;
+    return {
+      user,
+      rank,
+      me: self,
+      value: formatPercent(entry.percent),
+      note: t("leaderboard.cells", { count: Number(entry.cellCount) }),
+      ...(user && !self
+        ? {
+            onOpen: () => onPerson(user.id),
+            opens: t("leaderboard.open", { name: nameOf({ user }) }),
+          }
+        : {}),
+    };
+  };
   return (
     <View testID="footprints-leaderboard" className="gap-3">
-      <Tabs<Scope>
-        testID="footprints-scope"
-        items={[
-          { value: "friends", label: t("leaderboard.friends") },
-          { value: "global", label: t("leaderboard.global") },
-        ]}
-        value={scope}
-        onChange={setScope}
-      />
       <ChoiceChips
         testID="footprints-board"
-        label={t("leaderboard.title")}
+        label={t("leaderboard.region")}
         options={choices.map((choice) => ({ value: choice.id, label: choice.name }))}
         value={regionId}
         onChange={onRegion}
       />
-      <Card className="p-2">
-        {notRead(board) ? (
-          <NotRead compact query={board} namespace={NS} />
-        ) : entries.length === 0 ? (
+      <RankingPicker circle={{ value: circle, onChange: setCircle }} />
+      <RankingList
+        label={t("leaderboard.title")}
+        read={board}
+        namespace={NS}
+        entries={data?.entries.map(person)}
+        mine={data?.me && person(data.me)}
+        waiting={board.isPlaceholderData}
+        empty={
           <EmptyState emoji="🏝️" title={t("leaderboard.empty")} body={t("leaderboard.emptyBody")} />
-        ) : (
-          <>
-            {entries.map((entry) => (
-              <BoardRow
-                key={entry.user?.id ?? entry.rank}
-                entry={entry}
-                self={entry.user?.id === me?.user?.id}
-                onPerson={onPerson}
-              />
-            ))}
-            {mine?.user && !mineListed && (
-              <>
-                <Text className="text-center text-ink-faint">⋯</Text>
-                <BoardRow entry={mine} self onPerson={onPerson} />
-              </>
-            )}
-          </>
-        )}
-        {board.isSuccess && scope === "friends" && entries.length <= 1 && (
-          <View className="m-2 flex-row items-center gap-3 rounded-2xl bg-surface-2 p-3">
-            <Text className="text-2xl">👯</Text>
-            <Text className="flex-1 text-sm font-bold text-ink-soft">
-              {t("leaderboard.lonely")}
-            </Text>
-            <Button size="sm" variant="lime" onPress={() => router.push("/add-friend")}>
-              {t("leaderboard.addFriends")}
-            </Button>
-          </View>
-        )}
-      </Card>
+        }
+        invite={circle === "friends" ? t("leaderboard.lonely") : undefined}
+      />
     </View>
-  );
-}
-
-function BoardRow({
-  entry,
-  self,
-  onPerson,
-}: {
-  entry: geo.LeaderboardEntry;
-  self: boolean;
-  onPerson(userId: string): void;
-}) {
-  const { t } = useTranslation(NS);
-  const user = entry.user;
-  if (!user) return null;
-  return (
-    <UserRow
-      testID={`footprints-rank-${user.id}`}
-      user={user}
-      selected={self}
-      link={false}
-      onPress={self ? undefined : () => onPerson(user.id)}
-      detail={self ? t("leaderboard.you") : undefined}
-      note={t("leaderboard.cells", { count: Number(entry.cellCount) })}
-      leading={
-        <Text className="w-8 text-center text-lg font-black text-ink">
-          {MEDALS[entry.rank - 1] ?? entry.rank}
-        </Text>
-      }
-    >
-      <Text className="font-black text-ink">{formatPercent(entry.percent)}</Text>
-    </UserRow>
   );
 }

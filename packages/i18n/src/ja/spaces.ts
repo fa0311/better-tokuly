@@ -14,8 +14,42 @@ export default {
     friendInside: "{{name}}がいるよ",
     friendsInside: "{{name}}たち{{count}}人がいるよ",
   },
+  start: {
+    title: "いっしょに何する？",
+    kind: "何する？",
+    action: "はじめる",
+    kinds: {
+      room: "話す",
+      hangout: "たまる",
+      study: "勉強する",
+      party: "見る",
+    },
+  },
+  together: {
+    title: "今みんながいるところ",
+    now: "今のみんな",
+    filter: "どんなところ？",
+    all: "すべて",
+    kinds: {
+      room: "ルーム",
+      hangout: "たまり場",
+      study: "もくもく部屋",
+      party: "みんなで見る",
+      call: "グループ通話",
+    },
+    inside: "{{name}}がいるよ",
+    insideMore: "{{name}}と、ほか{{count}}人がいるよ",
+    join: "入る",
+    joinLabel: "「{{title}}」に入る",
+    open: "もどる",
+    openLabel: "「{{title}}」にもどる",
+    nobody: "今はだれも集まってないみたい",
+    chip: "{{kind}}: {{name}}がいるよ",
+    chipMore: "{{kind}}: {{name}}と、ほか{{count}}人がいるよ",
+    threads: "スレッド",
+    threadsNew: "新しい返信があるよ",
+  },
   discover: {
-    friends: "ともだちがいるルーム",
     trending: "盛り上がってるルーム",
     upcoming: "これからのルーム",
     filters: "絞り込み",
@@ -38,7 +72,6 @@ export default {
   },
   form: {
     audienceNote: "見られる人はだれでも入れるよ。招待した人はいつでも入れるよ",
-    createTitle: "ルームを開く",
     editTitle: "ルームの設定",
     title: "なにを話す？",
     titlePlaceholder: "例: テスト前のぐち大会",
@@ -236,7 +269,6 @@ export default {
     invitedBody: "メンバーになると、だれかいるときにふらっと入れるよ。",
   },
   hangoutForm: {
-    createTitle: "たまり場をつくる",
     editTitle: "たまり場の設定",
     body: "いつメンのための、いつでも開いてる通話部屋だよ。",
     name: "なまえ",
@@ -249,7 +281,6 @@ export default {
     create: "つくる！",
   },
   presence: {
-    title: "今ルームにいるともだち",
     label: "{{name}}は「{{title}}」にいるよ",
   },
   mini: {

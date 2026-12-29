@@ -22,7 +22,7 @@ jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   useNavigation: () => ({ setOptions: jest.fn() }),
 }));
-jest.mock("#/features/plans/free/strip", () => ({ FreeRow: () => null }));
+jest.mock("../now-row", () => ({ NowRow: () => null }));
 
 jest.mock("../data", () => ({
   ...jest.requireActual<object>("../data"),

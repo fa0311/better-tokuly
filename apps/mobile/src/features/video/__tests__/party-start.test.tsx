@@ -1,11 +1,12 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, video } from "@tokuly/api";
+import { videoChoice } from "@tokuly/core/video";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { testQueryClient } from "#/testing/query";
-import { StartPartySheet } from "../party/start-sheet";
+import { NewPartyFields, type PartyOf } from "../party/party-form";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
@@ -20,9 +21,10 @@ const summary = create(video.VideoSummarySchema, {
   durationSeconds: 60,
 });
 
-async function start() {
-  const createParty = jest.fn(async (_: { allowGuests: boolean }) => ({}));
-  jest.mocked(api).mockReturnValue({ service: () => ({ createParty }) } as never);
+async function start(of: PartyOf | undefined) {
+  const createParty = jest.fn(async (_: { allowGuests: boolean; videoId: string }) => ({}));
+  const getHomeFeed = async () => ({ videos: [summary], nextPageToken: "" });
+  jest.mocked(api).mockReturnValue({ service: () => ({ createParty, getHomeFeed }) } as never);
   useSessionStore.setState({
     state: { status: "signedIn", sessionId: "s1", me: {} } as never,
   });
@@ -34,16 +36,23 @@ async function start() {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <StartPartySheet visible onClose={() => {}} video={summary} position={() => 0} />
+        <NewPartyFields of={of} onDone={() => {}} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
   const guests = screen.queryByTestId("party-start-guests");
+  if (!of) await fireEvent.press(await screen.findByTestId("pick-video"));
   await fireEvent.press(await screen.findByTestId("party-start"));
   await waitFor(() => expect(createParty).toHaveBeenCalled());
-  return { offered: guests !== null, allowed: createParty.mock.calls[0]?.[0].allowGuests };
+  const { allowGuests: allowed, videoId } = createParty.mock.calls[0]?.[0] ?? {};
+  return { offered: guests !== null, allowed, videoId };
 }
 
 it("lets guests in unless the host turns it off", async () => {
-  expect(await start()).toEqual({ offered: true, allowed: true });
+  const of = { video: videoChoice(summary), position: () => 0 };
+  expect(await start(of)).toEqual({ offered: true, allowed: true, videoId: "v1" });
+});
+
+it("has the video picked first when it is not opened beside one", async () => {
+  expect(await start(undefined)).toEqual({ offered: true, allowed: true, videoId: "v1" });
 });

@@ -41,6 +41,7 @@ use crate::{
     subject::Subjects,
     takedown::{self, Takedowns},
     text_tables::TextTables,
+    together::TogetherSources,
     view_events::ViewEvents,
     wheres::Wheres,
 };
@@ -96,6 +97,8 @@ pub struct CoreInner {
     pub exporters: Exporters,
     /// What the domains have with a date, for the calendar.
     pub dated: DatedSources,
+    /// Where people are together right now, for the list of it.
+    pub together: TogetherSources,
     /// Where things happened, which the geo domain records and shows.
     pub wheres: Wheres,
     /// How many comments a subject has for one reader.
@@ -189,6 +192,7 @@ impl Core {
             view_events: ViewEvents::default(),
             exporters: Exporters::default(),
             dated: DatedSources::default(),
+            together: TogetherSources::default(),
             wheres: Wheres::default(),
             comment_counts: CommentCounts::default(),
             saves: Saves::default(),

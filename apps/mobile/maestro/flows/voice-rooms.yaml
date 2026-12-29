@@ -20,7 +20,7 @@ env:
     file: ../subflows/open-hub.yaml
     env: { ENTRY: spaces }
 - extendedWaitUntil:
-    visible: { id: "spaces-friends" }
+    visible: { id: "together-room" }
     timeout: 15000
 - tapOn: ${output.title}
 - extendedWaitUntil:
