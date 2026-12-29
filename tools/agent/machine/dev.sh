@@ -279,7 +279,9 @@ run_shared() {
   case "$1" in
     infra) exec "$REPO/tools/dev/infra.sh" up ;;
     memguard | diskguard) for from in $(guard_pids "$1"); do kill_tree "$from"; done; exec "$SERVERS_DIR/$1.sh" ;;
-    api | web | metro) stop_one "$1"; record_pid "$1" $$ ;;
+    api | web | metro) stop_one "$1"; record_pid "$1" $$
+      # What it serves: pull-main.sh starts it again when the checkout has moved on from it.
+      git -C "$REPO" rev-parse HEAD >"$RUN/$1.of" ;;
     *) echo "dev.sh run: no shared server $1" >&2; exit 2 ;;
   esac
   # Vite and Expo without pnpm between: the process that is waited for is the one that has the port.
