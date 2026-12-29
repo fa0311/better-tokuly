@@ -23,7 +23,7 @@ import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNewest } from "#/components/identity";
 import { KeyboardFormWithBar } from "#/components/keyboard";
-import { useLeaveGuard } from "#/components/leave-guard";
+import { LeaveQuestion, useLeaveGuard } from "#/components/leave-guard";
 import { Notice } from "#/components/notice";
 import { Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -553,28 +553,30 @@ function Composer({
         }}
         onClose={() => setPickingStamp(false)}
       />
-      <ActionSheet
-        visible={leaving !== null}
-        title={tm("notes.leaveTitle")}
-        actions={[
-          {
-            key: "discard",
-            label: t("compose.discardDraft"),
-            destructive: true,
-            onPress: () => {
-              forgetUnsent();
-              leaving?.leave();
+      <LeaveQuestion asked={leaving !== null}>
+        <ActionSheet
+          visible={leaving !== null}
+          title={tm("notes.leaveTitle")}
+          actions={[
+            {
+              key: "discard",
+              label: t("compose.discardDraft"),
+              destructive: true,
+              onPress: () => {
+                forgetUnsent();
+                leaving?.leave();
+              },
             },
-          },
-          {
-            key: "draft",
-            label: t(scheduleAt === undefined ? "compose.saveDraft" : "compose.schedule.submit"),
-            onPress: () => void keepAsDraft(),
-          },
-          { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
-        ]}
-        onClose={() => setLeaving(null)}
-      />
+            {
+              key: "draft",
+              label: t(scheduleAt === undefined ? "compose.saveDraft" : "compose.schedule.submit"),
+              onPress: () => void keepAsDraft(),
+            },
+            { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
+          ]}
+          onClose={() => setLeaving(null)}
+        />
+      </LeaveQuestion>
     </SafeAreaView>
   );
 }

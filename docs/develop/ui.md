@@ -700,6 +700,8 @@ a link that opens another screen puts it away, and it is back as it was with tha
 very page under it closes it, as the person would, and so does any link where the sheet is of no page (the create
 sheets, a question of `confirm()`): the page asked for shows. `followLink`, `openHref` and `openTab`
 (`features/navigation/tabs-under.ts`) tell every `Sheet` (`lib/followed-link.ts`); a sheet does nothing for it. A
+form with unsaved work that a link would close asks over whatever page is in front, its own or not: through
+`confirm()`, or a sheet of its own in `LeaveQuestion` (`components/leave-guard.tsx`). A
 system alert is not used: it looks like no other overlay of the app and cannot hold an icon, a description or a
 third choice.
 
