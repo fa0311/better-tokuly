@@ -79,7 +79,7 @@ the map says are two lists of `packages/core`, `SAID_WITH_EFFECTS` (a reaction, 
 map is looked at) and `SAID_AS_NEWS` (a friend's arrival, a place alert, an SOS and its end: in the app on every screen);
 a kind that joins what the map says joins its list, and whoever says a list tells so with `saysItself`
 (`packages/core/src/notifications/said-here.ts`). The app shows the banner all the same while its realtime connection is
-down, and an SOS keeps the push's sound. A place alert and the visit it was about are one message, the alert's
+down, and an SOS keeps the push's sound. A place alert and the visit it is about are one move, said once by whichever comes first
 (`geoEventTold`). One's own bump, answered on a page without the map, is a toast there.
 
 A stamp thrown at the viewer comes with its id only. What it is called is looked up before it is said, for a moment at
