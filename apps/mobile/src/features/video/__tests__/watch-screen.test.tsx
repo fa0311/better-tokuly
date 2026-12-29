@@ -175,19 +175,19 @@ describe("WatchScreen", () => {
     const next = create(video.VideoSummarySchema, { id: "v2", shortId: "next", title: "つぎ" });
     who.object.service = () => ({ ...client, listRelatedVideos: async () => ({ videos: [next] }) });
     use(who, "a");
-    let focused = true;
-    const told = new Set<() => void>();
+    const told = new Set<{ event: string; listener: () => void }>();
     const navigation = {
-      isFocused: () => focused,
-      addListener: (_: string, listener: () => void) => {
-        told.add(listener);
-        return () => told.delete(listener);
+      isFocused: () => true,
+      addListener: (event: string, listener: () => void) => {
+        const entry = { event, listener };
+        told.add(entry);
+        return () => told.delete(entry);
       },
     };
     const bring = (toFront: boolean) =>
       act(async () => {
-        focused = toFront;
-        for (const listener of told) listener();
+        for (const { event, listener } of told)
+          if (event === (toFront ? "focus" : "blur")) listener();
       });
     await open({}, (screen) => (
       <NavigationContext.Provider value={navigation as never}>{screen}</NavigationContext.Provider>

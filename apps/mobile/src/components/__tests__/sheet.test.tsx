@@ -158,20 +158,15 @@ describe("a sheet with words typed in it", () => {
 
 describe("a sheet of a screen another one opens over", () => {
   it("is put away, and is back with that screen; closed meanwhile, it stays away", async () => {
-    let focused = true;
-    const listeners = new Set<() => void>();
+    const listeners = new Map<string, () => void>();
     const navigation = {
-      isFocused: () => focused,
-      addListener: (_event: string, listener: () => void) => {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
+      isFocused: () => true,
+      addListener: (event: string, listener: () => void) => {
+        listeners.set(event, listener);
+        return () => listeners.delete(event);
       },
     } as unknown as ComponentProps<typeof NavigationContext.Provider>["value"];
-    const focus = (next: boolean) =>
-      act(async () => {
-        focused = next;
-        for (const listener of listeners) listener();
-      });
+    const focus = (next: boolean) => act(async () => listeners.get(next ? "focus" : "blur")?.());
     const closed = jest.fn();
     const dismissed = jest.fn();
     const app = (visible: boolean) => (

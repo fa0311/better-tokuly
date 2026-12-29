@@ -696,8 +696,12 @@ the trimmer, a photo viewer), whose sheets and questions are drawn inside it. `A
 answer is on its way. A sheet closed by the person over words typed in it and not sent asks before they are lost,
 and comes back with them on a no: its fields are `TextField` or the `TextInput` of `components/sheet-text.tsx`,
 which tell it (`passing` for a search or a code, closed over unasked). It is up only while its screen is in front:
-a link that opens another screen puts it away, and it is back as it was with that screen. A system alert is not used: it looks like no other overlay of the app and cannot hold
-an icon, a description or a third choice.
+a link that opens another screen puts it away, and it is back as it was with that screen. A link that leads to the
+very page under it closes it, as the person would, and so does any link where the sheet is of no page (the create
+sheets, a question of `confirm()`): the page asked for shows. `followLink`, `openHref` and `openTab`
+(`features/navigation/tabs-under.ts`) tell every `Sheet` (`lib/followed-link.ts`); a sheet does nothing for it. A
+system alert is not used: it looks like no other overlay of the app and cannot hold an icon, a description or a
+third choice.
 
 ## Messages
 

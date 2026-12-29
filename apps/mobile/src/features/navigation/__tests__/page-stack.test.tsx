@@ -1,7 +1,10 @@
-import { router, Stack } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Text } from "react-native";
+import { answerConfirm, pendingConfirms } from "#/components/confirm";
+import { Sheet } from "#/components/sheet";
+import { TextField } from "#/components/text-field";
 import { coversTabBar, SCREENS } from "#/seams/screens";
 import NotFound from "../../../../app/+not-found";
 import PagesLayout, * as pages from "../../../../app/(app)/(pages)/_layout";
@@ -10,7 +13,7 @@ import AuthLayout from "../../../../app/(auth)/_layout";
 import Start from "../../../../app/index";
 import { useSessionStore } from "../../session/store";
 import { PageStack } from "../page-stack";
-import { followLink, openTab, useTabsUnder } from "../tabs-under";
+import { followLink, openHref, openTab, TabsUnder } from "../tabs-under";
 
 jest.mock("#/features/session/store", () => ({
   ...jest.requireActual("#/features/session/store"),
@@ -21,8 +24,12 @@ jest.mock("#/features/session/store", () => ({
 const fs = require("node:fs") as { existsSync(path: string): boolean };
 
 function Outer() {
-  useTabsUnder();
-  return <PageStack first="(pages)" covering />;
+  return (
+    <>
+      <TabsUnder />
+      <PageStack first="(pages)" covering />
+    </>
+  );
 }
 
 const page = (name: string) => () => <Text>{name}</Text>;
@@ -214,6 +221,112 @@ describe("an address that is no route of the app, opened while it is up", () => 
     const app = await renderRouter(WHOLE, { initialUrl: "/chat" });
     expect(app.getPathname()).toBe("/chats");
     expect(setsOfTabs(app)).toBe(1);
+  });
+});
+
+/** A sheet with a field, open until it is closed. */
+function Open({ name, answering }: { name: string; answering?: boolean }) {
+  const [open, setOpen] = useState(true);
+  const [words, setWords] = useState("");
+  return (
+    <Sheet visible={open} dismissible={!answering} onClose={() => setOpen(false)}>
+      <Text>{name}</Text>
+      <TextField label="words" value={words} onChangeText={setWords} />
+    </Sheet>
+  );
+}
+
+describe("a link followed with a sheet open", () => {
+  /** The conversation's page with a sheet over it, and what its address opens (`?at=`). */
+  function Info() {
+    const { id, at } = useLocalSearchParams<{ id: string; at?: string }>();
+    const [opened, setOpened] = useState<string>();
+    useEffect(() => {
+      if (at) setOpened(at);
+    }, [at]);
+    return (
+      <>
+        <Text>{`the page of ${id}`}</Text>
+        <Open name={`a sheet of ${id}`} />
+        <Sheet visible={opened !== undefined} onClose={() => setOpened(undefined)}>
+          <Text>{`opened at ${opened}`}</Text>
+        </Sheet>
+      </>
+    );
+  }
+  const app = (over?: { answering: boolean }) => ({
+    ...APP,
+    "(app)/chat/[id]/info": Info,
+    "(app)/_layout": {
+      default: () => (
+        <>
+          <Outer />
+          {over && <Open name="a sheet of the app" {...over} />}
+        </>
+      ),
+      unstable_settings: { anchor: "(pages)" },
+    },
+  });
+  const follow = (link: string) => go(() => void followLink(link));
+
+  it("closes the one over the page it leads to, which stays as it is", async () => {
+    const { getPathname } = await renderRouter(app(), { initialUrl: "/chat/c1/info" });
+    expect(screen.getByText("a sheet of c1")).toBeOnTheScreen();
+    await follow("tokuly://chat/c1/info");
+    expect(getPathname()).toBe("/chat/c1/info");
+    expect(screen.getByText("the page of c1")).toBeOnTheScreen();
+    expect(screen.queryByText("a sheet of c1")).toBeNull();
+    // And no other one is stacked over it.
+    await go(() => router.back());
+    expect(getPathname()).toBe("/map");
+  });
+
+  it("puts one of another page away, which is back with it", async () => {
+    await renderRouter(app(), { initialUrl: "/chat/c1/info" });
+    await follow("tokuly://settings");
+    expect(screen.queryByText("a sheet of c1")).toBeNull();
+    await go(() => router.back());
+    expect(screen.getByText("a sheet of c1")).toBeOnTheScreen();
+  });
+
+  it.each([
+    ["another page", () => void followLink("tokuly://settings")],
+    ["the page in front", () => void followLink("tokuly://chat/c1/info")],
+    ["a page a text of the app names", () => openHref("/settings")],
+    ["a tab", () => openHref("/chats")],
+  ])("closes one that is of no page: %s", async (_to, open) => {
+    await renderRouter(app({ answering: false }), { initialUrl: "/chat/c1/info" });
+    expect(screen.getByText("a sheet of the app")).toBeOnTheScreen();
+    await go(open);
+    expect(screen.queryByText("a sheet of the app")).toBeNull();
+  });
+
+  it("leaves one whose answer is on its way", async () => {
+    await renderRouter(app({ answering: true }), { initialUrl: "/chat/c1/info" });
+    await follow("tokuly://chat/c1/info");
+    expect(screen.getByText("a sheet of the app")).toBeOnTheScreen();
+  });
+
+  it("leaves what its address opens, also where that was open already", async () => {
+    await renderRouter(app(), { initialUrl: "/chat/c1/info" });
+    await follow("tokuly://chat/c1/info?at=1");
+    expect(screen.queryByText("a sheet of c1")).toBeNull();
+    expect(screen.getByText("opened at 1")).toBeOnTheScreen();
+    await follow("tokuly://chat/c1/info?at=2");
+    expect(screen.getByText("opened at 2")).toBeOnTheScreen();
+  });
+
+  it("asks before words typed in it are lost", async () => {
+    await renderRouter(app(), { initialUrl: "/chat/c1/info" });
+    await fireEvent.changeText(screen.getByLabelText("words"), "a long letter");
+    await follow("tokuly://chat/c1/info");
+    expect(pendingConfirms()).toHaveLength(1);
+    expect(screen.queryByText("a sheet of c1")).toBeNull();
+    await act(async () => answerConfirm(false));
+    expect(screen.getByLabelText("words").props.value).toBe("a long letter");
+    await follow("tokuly://chat/c1/info");
+    await act(async () => answerConfirm(true));
+    expect(screen.queryByText("a sheet of c1")).toBeNull();
   });
 });
 
