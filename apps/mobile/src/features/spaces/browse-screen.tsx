@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import { isTogetherKind, spacesKeys, startOf, type TogetherKindId } from "@tokuly/core/spaces";
-import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
+import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -11,21 +11,17 @@ import { LoadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { CountBadge, EmptyState, NotRead, notRead } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { startTogether } from "#/features/create/store";
-import { asAccount } from "#/features/session/as-account";
-import { errorMessage } from "#/lib/errors";
 import { PullRefreshControl } from "#/lib/pull-refresh";
-import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import {
   useGroupRooms,
-  useHangoutCalls,
   useInvitations,
   useLiveSpaces,
   useMySpaces,
   usePopularTags,
+  useRespondToInvite,
   useSpacesConfig,
   useUpcomingSpaces,
 } from "./data";
@@ -324,21 +320,9 @@ function Hangouts() {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
   const { colors } = useTheme();
-  const calls = useHangoutCalls();
   const rooms = useGroupRooms();
   const asked = useInvitations();
-  const [answering, setAnswering] = useState("");
-  const respond = async (groupId: string, accept: boolean) => {
-    setAnswering(groupId);
-    try {
-      const answered = await asAccount(() => calls.answer(groupId, accept).then(() => true));
-      if (answered && accept) say(SPACES_ANSWERS, "toast.hangoutJoined");
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "spaces" }));
-    } finally {
-      setAnswering("");
-    }
-  };
+  const { respond, answering } = useRespondToInvite();
   const invitations = asked.data ?? [];
   const hangouts = rooms.data?.pages.flatMap((page) => page.rooms) ?? [];
   return (
@@ -362,15 +346,24 @@ function Hangouts() {
           className="gap-3 rounded-card bg-surface p-4"
           style={sticker(colors)}
         >
-          <Text className="text-base font-black text-ink">
-            {`${asking.emoji} ${asking.name}`.trim()}
-          </Text>
-          <Text className="text-xs font-bold text-ink-soft">
-            {t("hangouts.invitedBy", {
-              name: nameOf({ user: asking.owner }),
-              count: asking.memberCount,
-            })}
-          </Text>
+          <Pressable
+            testID="hangout-invitation-open"
+            accessibilityRole="link"
+            onPress={() =>
+              router.push({ pathname: "/chat/[id]/info", params: { id: asking.conversationId } })
+            }
+            className="gap-1"
+          >
+            <Text className="text-base font-black text-ink">
+              {`${asking.emoji} ${asking.name}`.trim()}
+            </Text>
+            <Text className="text-xs font-bold text-ink-soft">
+              {t("hangouts.invitedBy", {
+                name: nameOf({ user: asking.owner }),
+                count: asking.memberCount,
+              })}
+            </Text>
+          </Pressable>
           <View className="flex-row gap-2">
             <Button
               testID="hangout-accept"

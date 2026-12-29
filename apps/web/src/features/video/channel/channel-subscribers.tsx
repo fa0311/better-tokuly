@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { toDate, type video } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -50,7 +51,7 @@ export function ChannelSubscribers({ channel }: { channel: video.Channel }) {
                 className="rounded-2xl px-3 py-2.5"
               >
                 <span className="shrink-0 text-xs font-bold text-ink-faint">
-                  {toDate(subscriber.subscribedAt)?.toLocaleDateString(i18n.language)}
+                  {formatDate(i18n.language, toDate(subscriber.subscribedAt), "dateNumeric")}
                 </span>
               </UserRow>
             ),

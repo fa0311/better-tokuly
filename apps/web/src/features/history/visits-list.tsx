@@ -6,6 +6,7 @@ import { placeEmoji, placeQueries } from "@tokuly/core/places";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FieldRow, TextField } from "#/components/ui/field";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
@@ -36,6 +37,7 @@ export function VisitsList() {
   const [customFrom, setCustomFrom] = useState(today);
   const [customTo, setCustomTo] = useState(today);
 
+  // Unread is quiet: a choice less over the visits, which say themselves when they were not read.
   const places = useQuery(placeQueries.mine(placeClient));
 
   // Days begin at the account's midnight.
@@ -92,7 +94,9 @@ export function VisitsList() {
             />
           </FieldRow>
         )}
-        {(places.data?.places.length ?? 0) > 0 && (
+        {places.isLoading ? (
+          <Held />
+        ) : (places.data?.places.length ?? 0) > 0 ? (
           <SelectField
             label={t("visits.place")}
             value={placeId}
@@ -105,7 +109,7 @@ export function VisitsList() {
               })),
             ]}
           />
-        )}
+        ) : null}
       </div>
 
       <div className="mt-4">

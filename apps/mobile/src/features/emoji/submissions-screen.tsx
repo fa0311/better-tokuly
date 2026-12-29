@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { emoji, toDate } from "@tokuly/api";
 import { emojiKeys, emojiPageParam, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
+import { formatDate } from "@tokuly/core/format";
 import { nextCursor } from "@tokuly/core/query";
 import { router } from "expo-router";
 import { BadgeCheck } from "lucide-react-native";
@@ -153,7 +154,7 @@ function SubmissionCard({ detail }: { detail: emoji.EmojiDetail }) {
             <StateChip state={detail.state} />
             {date && (
               <Text className="text-xs text-ink-soft">
-                {date.toLocaleDateString(i18n.language, { month: "short", day: "numeric" })}
+                {formatDate(i18n.language, date, "day")}
               </Text>
             )}
           </View>

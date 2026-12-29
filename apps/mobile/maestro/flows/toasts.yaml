@@ -29,6 +29,11 @@ env:
     env: { HANDLE: "${output.beside}" }
 - assertVisible: "${SAID}"
 - takeScreenshot: toast-01-over-a-sheet
+# A tap on it is for what lies under it. Above the sheet's edge that is only what closes the sheet: it stays open.
+- tapOn: { point: "60%,8%" }
+- waitForAnimationToEnd: { timeout: 1000 }
+- assertVisible: "${SAID}"
+- assertVisible: { id: "action-sheet" }
 - tapOn: { id: "sheet-remove", waitToSettleTimeoutMs: 300 }
 - tapOn: { id: "confirm-cancel" }
 # Where toasts stay longer this one would still be there, saying the same as the next. The

@@ -1,7 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { common, type community } from "@tokuly/api";
 import type { ActionId } from "@tokuly/core/actions";
-import { communityOffers, isMember } from "@tokuly/core/community";
+import { isMember } from "@tokuly/core/community";
+import { communityOffers } from "@tokuly/core/community/boards";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { ActionTiles, ReportDialog, useShareEntries } from "#/features/engagement";

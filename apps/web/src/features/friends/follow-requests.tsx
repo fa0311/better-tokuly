@@ -1,8 +1,8 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { social } from "@tokuly/api";
-import { dropFollowRequest, followRequestsQuery } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
+import { dropFollowRequest, followRequestsQuery } from "@tokuly/core/friends/follow-lists";
 import { Check, Settings } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow } from "#/components/identity";

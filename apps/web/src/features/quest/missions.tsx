@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { quest, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { difficultyKey, fraction, rerollLine, showClaim, showReroll } from "@tokuly/core/quest";
 import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { ArrowRight, Check, Gift, Shuffle } from "lucide-react";
@@ -212,7 +213,7 @@ function MissionCard({
   /** Unset when the day's reroll is used. */
   onReroll?: () => void;
 }) {
-  const { t } = useTranslation("quest");
+  const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const openPath = useOpenPath();
   const left = useRemainingText();
@@ -225,8 +226,8 @@ function MissionCard({
   // A mission of an earlier period keeps its place in the list until it is claimed; it cannot be swapped.
   const current = mission.endsAt ? toMillis(mission.endsAt) > now : false;
   const progress = t("missions.progress", {
-    progress: Number(mission.progress).toLocaleString(),
-    target: Number(mission.target).toLocaleString(),
+    progress: formatNumber(i18n.language, Number(mission.progress)),
+    target: formatNumber(i18n.language, Number(mission.target)),
   });
 
   return (

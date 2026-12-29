@@ -1,5 +1,6 @@
 import { toMillis, video } from "@tokuly/api";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
+import { formatDate } from "@tokuly/core/format";
 import { publishesWhenReady } from "@tokuly/core/video";
 import { CircleAlert, Clock3, Loader } from "lucide-react";
 import type { ReactNode } from "react";
@@ -83,12 +84,7 @@ export function VideoStateChips({
             ? t("studio.state.whenReady")
             : summary.scheduledAt
               ? t("studio.state.scheduledAt", {
-                  date: new Date(toMillis(summary.scheduledAt)).toLocaleString(i18n.language, {
-                    month: "numeric",
-                    day: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  }),
+                  date: formatDate(i18n.language, toMillis(summary.scheduledAt), "dayNumericTime"),
                 })
               : t("studio.state.scheduled")}
         </Pill>

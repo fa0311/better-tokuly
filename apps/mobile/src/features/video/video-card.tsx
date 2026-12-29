@@ -1,4 +1,5 @@
 import { toMillis, video } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { formatAge, formatClock, formatCount } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Image } from "expo-image";
@@ -48,12 +49,7 @@ export function videoMeta(summary: video.VideoSummary, nameOf?: NameOf): string 
   const parts: string[] = [];
   if (nameOf && summary.channel) parts.push(nameOf({ channel: summary.channel }));
   if (summary.status === VideoStatus.SCHEDULED && summary.scheduledAt) {
-    const date = new Date(toMillis(summary.scheduledAt)).toLocaleString(i18n.language, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    const date = formatDate(i18n.language, toMillis(summary.scheduledAt), "dayTime");
     parts.push(i18n.t("video:card.scheduled", { date }));
     return parts.join(" · ");
   }

@@ -4,6 +4,7 @@ import type { AnswerKey } from "../answers";
 import type { ClientSource } from "../query";
 import type { CHAT_ANSWERS } from "./answers";
 import { dropConversation, putAnswer } from "./conversation-cache";
+import type { OwnersSwitch } from "./group-form";
 import { markRead, setMarkedUnread } from "./unread";
 
 /** How long a mute lasts; `null` = until the person unmutes. */
@@ -22,6 +23,11 @@ export const MUTE_CHOICES: { key: "hour" | "eightHours" | "day" | "forever"; for
 export interface ConversationActionsHost {
   queryClient: QueryClient;
   client: ClientSource<typeof chat.ConversationService>;
+  /** The ways out of a group, which its voice room hears of too (`groupCalls` of `../spaces`). */
+  group: {
+    leave(conversationId: string): Promise<void>;
+    close(conversationId: string): Promise<void>;
+  };
   /**
    * Does the work, then says it (`said`), and resolves to whether it worked;
    * a failure is told to the person. An app with several accounts runs it as
@@ -40,6 +46,7 @@ export interface ConversationActionsHost {
 export function conversationActions({
   queryClient,
   client,
+  group,
   attempt,
   say,
 }: ConversationActionsHost) {
@@ -98,10 +105,15 @@ export function conversationActions({
       change(conversation, () =>
         client().setDisappearing({ conversationId: conversation.id, afterSeconds }),
       ),
-    /** How an anonymous group is run (`UpdateGroup`). */
+    /** How a group is run (`UpdateGroup`). */
     updateGroup: (
       conversation: chat.Conversation,
-      wanted: { onlyManagersPost?: boolean; membersHidden?: boolean; slowModeSeconds?: number },
+      wanted: Partial<
+        Pick<
+          chat.Conversation,
+          "onlyManagersPost" | "membersHidden" | "slowModeSeconds" | "emoji" | OwnersSwitch
+        >
+      >,
     ) =>
       change(conversation, () =>
         client().updateGroup({ conversationId: conversation.id, ...wanted }),
@@ -117,10 +129,15 @@ export function conversationActions({
         () => say(clearHistory ? "toast.cleared" : "toast.hidden"),
       ),
     leave: (conversation: chat.Conversation) =>
-      goingAway(
-        conversation,
-        () => client().leaveConversation({ conversationId: conversation.id }),
+      attempt(
+        () => group.leave(conversation.id),
         () => say("common:people.left"),
+      ),
+    /** Closes a group for everyone in it: its messages go with it. */
+    close: (conversation: chat.Conversation) =>
+      attempt(
+        () => group.close(conversation.id),
+        () => say("group.closed"),
       ),
     /** Answers a message request. Declining is silent for the sender and drops the conversation. */
     respond: (conversation: chat.Conversation, accept: boolean) => {

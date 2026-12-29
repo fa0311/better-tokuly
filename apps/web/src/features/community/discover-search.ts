@@ -1,4 +1,4 @@
-import type { DirectorySortKey } from "@tokuly/core/community";
+import type { DirectorySortKey } from "@tokuly/core/community/boards";
 import { CATEGORY_KEYS } from "@tokuly/core/community/categories";
 
 export interface DiscoverSearch {

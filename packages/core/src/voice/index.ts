@@ -19,5 +19,5 @@ export {
   type VoiceState,
   voiceSession,
 } from "./session";
-export { hasPictures, type SmallLine, smallLine } from "./view";
+export { cameraQuestion, hasPictures, type SmallLine, smallLine } from "./view";
 export { micOf, SILENCE, SPEAKING_LINGER_MS, talkerOf, type Voices, voicesOf } from "./voices";

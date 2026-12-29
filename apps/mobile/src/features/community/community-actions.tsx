@@ -1,6 +1,7 @@
 import { common, type community } from "@tokuly/api";
 import type { ActionId } from "@tokuly/core/actions";
-import { communityOffers, isMember } from "@tokuly/core/community";
+import { isMember } from "@tokuly/core/community";
+import { communityOffers } from "@tokuly/core/community/boards";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActionTiles } from "#/features/engagement/action-tiles";

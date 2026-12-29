@@ -12,6 +12,9 @@ export const START_IDS = ["room", "hangout", "study", "party"] as const;
 
 export type StartKind = (typeof START_IDS)[number];
 
+/** What a group starts with everyone in it: its voice room is there already. */
+export const FROM_GROUP = ["party", "study"] as const satisfies readonly StartKind[];
+
 /** What to start where a list is narrowed to `kind`: that, or a room. */
 export const startOf = (kind: TogetherKindId | undefined): StartKind =>
   START_IDS.find((id) => id === kind) ?? "room";

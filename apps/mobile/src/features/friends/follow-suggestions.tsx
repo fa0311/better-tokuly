@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { social } from "@tokuly/api";
-import { followKeys, isKnownReason } from "@tokuly/core/friends";
+import { followKeys } from "@tokuly/core/friends";
+import { isKnownReason } from "@tokuly/core/friends/follow-lists";
 import { X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";

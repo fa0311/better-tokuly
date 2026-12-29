@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { stamp, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { contextKey, dropRecent, refreshRecents, usageDays } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { LIBRARY_TABS, type LibraryTab } from "@tokuly/core/stamps/tabs";
@@ -390,10 +391,7 @@ function Sent({ entry, onOpen }: { entry: stamp.UsageEntry; onOpen: OpenStamp })
       note={t("library.sentTo", { where: t(contextKey(entry.context)) })}
       trailing={
         <Text className="text-xs font-bold text-ink-faint">
-          {toDate(entry.sentAt)?.toLocaleTimeString(i18n.language, {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
+          {formatDate(i18n.language, toDate(entry.sentAt), "time")}
         </Text>
       }
     />

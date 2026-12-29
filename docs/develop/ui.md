@@ -101,6 +101,12 @@ the code (addresses, RPCs, enums, keys) are older and stay.
   leave. What a circle does together (its voice room たまり場, a watch party, a study room) starts from the group, with everybody
   in it asked, in one step; it has no members, roles, invites or mute of its own beside the group's. The one setting
   apart is whether one hears that somebody is in the voice room, since that is not a message.
+  - **The group's page is where its rooms are** (`GroupRooms` of `features/chat` in either client): the voice room
+    with who is inside, then what is started from the group. The way into the voice room stands at the foot of the
+    page, where the voice bar takes its place. Every group has them; an anonymous and a secret group have none.
+  - **Making a たまり場 is making a group**, with the one form of a group (`NewGroupFields`) and what a たまり場 is
+    set to chosen beforehand (`newGroupDraft`). The three settings of its owner are switches there and on the group's
+    page, from one list (`OWNERS_SWITCHES` of `@tokuly/core/chat/group-form`).
 - **One button for every tie**: becoming friends, following (a person, a note channel, an account
   elsewhere), subscribing to a channel and joining a community are `RelationButton`
   (`components/relation-button.tsx`), with one set of states and words wherever it appears (a profile, a
@@ -208,9 +214,9 @@ channel and a community.
   where they are from page to page.
 - **The primary items stay on screen** on every page a person scrolls or reads, and stay still while pages
   come and go; the keyboard covers them. Only a screen that needs the bottom edge for itself takes their place on
-  a phone: a conversation (its composer; beside its list too), a call, a voice room, a live stream and its control room, a
-  watch party, a camera (ログ's, the day's vlog, scanning a friend's code or a safety number), a short opened from elsewhere, a
-  mini app, a viewer (a story, a photo, a video full screen), and a form that opens over the page (a modal in the
+  a phone: a conversation (its composer; beside its list too), a call, a voice room, a group's page (the way into its
+  voice room, and the bar once inside), a live stream and its control room, a watch party, a camera (ログ's, the day's
+  vlog, scanning a friend's code or a safety number), a short opened from elsewhere, a mini app, a viewer (a story, a photo, a video full screen), and a form that opens over the page (a modal in the
   app). The shorts feed is a page of みる and keeps them. In the app a screen that covers them says so in its
   `ScreenEntry` (`covers`, or a modal presentation), and a test holds the list.
 - **One create button.** It belongs to the frame, not to a page: beside the primary items on a phone, on top of
@@ -521,8 +527,8 @@ phone, an unfolded phone is not. Only whether the app may be turned goes by the 
 
 Pages read alike because their insides are made of the same few parts, under the same names in both apps
 (`components/ui/` of the web, `components/` of the app). An area never draws one of them itself;
-[`tools/ci/page-kit.mjs`](../../tools/ci/page-kit.mjs) fails on a row, a heading, a notice or a progress bar
-drawn by hand. What only looks like one says what it is in a comment above it: `// Drawn by hand: <what it is>`.
+[`tools/ci/page-kit.mjs`](../../tools/ci/page-kit.mjs) fails on a row, a heading, a notice, a
+number with its caption or a progress bar drawn by hand. What only looks like one says what it is in a comment above it: `// Drawn by hand: <what it is>`.
 
 - **A thing in a list is a `Row`** when people find it by its name, one under the other: a setting, a badge, a
   track, a file, a result. A row is a link, a button or plain. It has what stands before the words (`leading`),
@@ -707,6 +713,11 @@ an icon, a description or a third choice.
   such a card or sheet of the web says so with `useStandsOnBottom`. What happened at once is one message, not one
   toast each; the toast of a request goes when the request is answered (`lib/announced.ts`).
   One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
+- **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own button: a tap
+  anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still
+  its own. So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each
+  app: `useGivesTapsOn` of the web's `Toaster`, and the area the app's toasts are laid out in
+  (`apps/mobile/modules/tokuly-toast-area`; Android).
   In the app they hang under what stands at the top of the window in front, and lie on none of it: the screen's
   header (its room is kept free where a screen draws its own, or lays its controls over a picture), then the tabs,
   the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing
@@ -714,7 +725,8 @@ an icon, a description or a third choice.
   screen of a navigator is in a `ScreenTop` (`components/screen-top.tsx`), and `Tabs`, `SectionRail`, `SearchField`
   and `ChoiceChips` say where they stand. Other controls that stand there are put in `StandsOnTop` of `components/stands-on-top.tsx` (the map's;
   `beside` for a column of them down the right side, which the toasts keep to the left of). What scrolls can be
-  scrolled out from under a toast. Several lie behind each other and spread when tapped, in both apps.
+  scrolled out from under a toast. Several lie
+  behind each other: in the app they spread when pulled down, on the web when a mouse rests on them.
 - **No toast ever covers what is urgent**, at any width, not while it comes or goes and not when a mouse opens the
   stack: the banner of a running SOS (one's own has the button that ends it), a ringing call, the notice that this
   device's stop has not reached the server. Such a surface says so where it is drawn (`useUrgent` of
@@ -769,7 +781,7 @@ an icon, a description or a third choice.
   taken back (`apps/mobile/README.md`, "What waits for the network").
 - Android draws a sheet and a full-screen modal in windows over the app's own: the toasts are drawn in the window
   in front (`WindowToaster` in the app's `components/toast.tsx`), by the same rule, so a screen need not know. The swipe and the button of
-  a toast work there too: a touch that begins on it is the toast's, not the sheet's (`ToastArea`). A form in a sheet
+  a toast work there too: a swipe that begins on it is the toast's, not the sheet's (`ToastArea`). A form in a sheet
   still puts what it can answer above its button.
 
 Both apps call the same API: `sonner` on the web, `sonner-native` in the app (`components/toast.tsx`). The app
@@ -1084,7 +1096,7 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   the connection is, and sound the browser holds back, are said over the bar.
 - **Who talks is a `VoiceTile`** in every room: the face or the picture, an outline while they are heard, the name with
   a muted microphone, the role as a mark. What only one kind of room has is around the tiles: a room's stage and
-  listeners, a hangout's members, a call's ringing and time.
+  listeners, a group's page, a call's ringing and time.
 - **One small player**, `SmallPlayer`, while somebody is elsewhere in the app: the way back, the microphone and
   leaving, the same for a call, a hangout and a room. It is not shown on the room's own screen.
 - **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the

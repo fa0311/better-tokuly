@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { stamp } from "@tokuly/api";
+import { compactNumber } from "@tokuly/core/format";
 import {
   markUninstalled,
   patchPack,
@@ -9,7 +10,6 @@ import {
   stampQueries,
 } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { toast } from "sonner";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -90,8 +90,5 @@ export function useToggleFavorite() {
 
 /** A count for humans: "1.2万" / "12K". */
 export function formatCount(value: bigint | number): string {
-  return new Intl.NumberFormat(formatterLocale(i18n.language, Intl.NumberFormat), {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(value);
+  return compactNumber(i18n.language, value);
 }

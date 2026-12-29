@@ -5,6 +5,7 @@ import {
   buildRows,
   goneRowsAfter,
   goneRowsNear,
+  hasRooms,
   isAnonymous,
   isGone,
   isGroup,
@@ -42,6 +43,7 @@ import { useCreateSubject } from "#/features/create/store";
 import { useQuickEmoji } from "#/features/emoji/quick";
 import { ReportDialog } from "#/features/engagement";
 import { useFriendsById } from "#/features/map/data";
+import { useInvitations } from "#/features/spaces/hangout/data";
 import { StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { useNowUntil } from "#/lib/use-now-until";
@@ -71,6 +73,8 @@ import { fetchConversation, useConversation, useOpened, useUnreadOf } from "./co
 import { EmojiDialog } from "./emoji-picker";
 import { errorMessage } from "./errors";
 import { ForwardDialog } from "./forward-dialog";
+import { GroupInvitation } from "./group-invitation";
+import { GroupRoomFoot } from "./group-room";
 import { InfoPanel, type PanelKind } from "./info-panel";
 import { Lightbox, type LightboxItem } from "./lightbox";
 import { useLive } from "./live";
@@ -140,6 +144,9 @@ export function ConversationScreen({
   const navigate = useNavigate();
   const me = useMe()?.user;
   const conversation = useConversation(conversationId);
+  // Asked into a group and not in it yet, the person sees who asks.
+  const invitations = useInvitations();
+  const invitation = invitations.data?.find((asked) => asked.conversationId === conversationId);
 
   // It may be no longer the viewer's (left, removed, hidden or declined meanwhile). The header keeps
   // its place while the conversation is read, and when it is not there.
@@ -147,12 +154,14 @@ export function ConversationScreen({
     return (
       <ScreenFrame>
         <FillPage width="full" back="/chat" beside className="min-w-0 flex-1">
-          {!me || conversation.isPending ? (
+          {!me || conversation.isPending || invitations.isPending ? (
             <PaneSpinner />
+          ) : invitation ? (
+            <GroupInvitation invitation={invitation} />
           ) : (
             <div className="grid min-h-0 flex-1 place-items-center">
               <NotRead
-                query={conversation}
+                query={[conversation, invitations]}
                 namespace="chat"
                 gone={
                   <Button onClick={() => void navigate({ to: "/chat", search: {} })}>
@@ -434,7 +443,8 @@ function OpenConversation({
   }, [opening.messageId, opening.askedAt, opening.settled]);
   useEffect(() => {
     if (opening.find) setPanel("search");
-  }, [opening.find, opening.askedAt]);
+    else if (opening.panel) setPanel(opening.panel);
+  }, [opening.find, opening.panel, opening.askedAt]);
 
   // The mark on a message that was jumped to fades by itself, once it is on screen.
   const drawn = loaded !== undefined;
@@ -676,7 +686,11 @@ function OpenConversation({
         </div>
 
         {panel && (
-          <SidePanel title={t(`panel.${panel}`)} onClose={() => setPanel(null)}>
+          <SidePanel
+            title={t(`panel.${panel}`)}
+            onClose={() => setPanel(null)}
+            foot={panel === "info" && accepted && hasRooms(conversation) && <GroupRoomFoot />}
+          >
             {panel === "info" && <InfoPanel onShow={setPanel} onDialog={setDialog} />}
             {panel === "search" && (
               <SearchPanel

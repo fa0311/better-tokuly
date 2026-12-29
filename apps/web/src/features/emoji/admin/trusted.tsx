@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { toDate } from "@tokuly/api";
 import { emojiKeys } from "@tokuly/core/emoji";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -44,11 +44,6 @@ export function TrustedSubmitters() {
     onError: (error) => toast.error(errorMessage(error, { namespace: "emoji" })),
   });
   const submitters = list.data?.pages.flatMap((page) => page.submitters) ?? [];
-  const format = new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 
   return (
     <div className="max-w-2xl">
@@ -94,7 +89,7 @@ export function TrustedSubmitters() {
                       note={
                         <>
                           {t("admin.trustedMeta", { count: entry.approvedCount })}
-                          {at && ` · ${format.format(at)}`}
+                          {at && ` · ${formatDate(i18n.language, at, "dateWords")}`}
                           {entry.trustedBy && ` · ${handleOf({ user: entry.trustedBy })}`}
                         </>
                       }

@@ -102,7 +102,8 @@ start. Try a change to one that way first, beside the ones that run.
   Maestro are in `$TOKULY_DEV_HOME`, apart from the owner's own (Maestro still writes its logs to `~/.maestro`): run `eval "$(tools/agent/android.sh env)"` before
   Gradle, or it builds without the machine's limits. That line also points `adb` at an emulator, so a phone on the
   cable is left alone.
-- **Browser tests** draw the map in software, as in CI.
+- **Browser tests** draw the map in software, as in CI. When a test of the map fails while the machine is
+  busy, a try on the GPU (`TOKULY_E2E_CHROME_FLAGS=--use-angle=metal`), about five times as fast, tells load from a fault.
 - **After a `brew` upgrade** of a library, a program built against the old one can fail to start (`Library not
   loaded`): `node`, or `ffmpeg`. `brew upgrade` that program.
 - **ffmpeg** is Homebrew's `ffmpeg-full`: the plain `ffmpeg` has no WebP encoder, and every upload of a video fails.

@@ -374,8 +374,12 @@ function PersonActions({
     {
       user,
       name: friend?.nickname || undefined,
-      // Until the friends are read the buttons of one keep their room, unseen.
-      relationship: friend || !known ? identity.Relationship.FRIENDS : identity.Relationship.NONE,
+      // Until the friends are read, what only one has keeps its place: unseen in the bar, dimmed in the menu.
+      relationship: friend
+        ? identity.Relationship.FRIENDS
+        : known
+          ? identity.Relationship.NONE
+          : "unknown",
       // Who takes no calls from the viewer still has theirs joined.
       reach: {
         messages: Boolean(conversation.viewer?.reach?.messages),
@@ -409,7 +413,7 @@ function PersonActions({
       />
       <ConversationMenu
         title={title}
-        entries={[...(calling ? [videoCall(calling)] : []), ...(known ? more : []), ...entries]}
+        entries={[...(calling ? [videoCall(calling)] : []), ...more, ...entries]}
       />
       {sheets}
     </>

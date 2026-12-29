@@ -18,6 +18,8 @@ writing assistant and Tokuly Bot.
 - **A group is the one lasting set of friends.** Its members, its owner and roles, its invites and its mute are the only
   ones: whatever such a circle does together (its [voice room](spaces.md), a watch party, a study room) asks the
   group and keeps no list of its own. A たまり場 is a group with its voice room and was a thing of its own before (`2901`).
+  The group's page offers these rooms (`/chat/<id>?panel=info` on the web, `/chat/<id>/info` in the app and in links),
+  and every address a たまり場 had leads there. Somebody who was asked and has not answered sees the invitation at the same address.
 - A group has a name, icon or emoji, an owner and admins, and a member cap. A group manager can remove only members below
   their role. When the owner's account goes, ownership passes to the longest-standing admin, else member.
 - Invites to a group (`invites.rs`, over the table [every room's links](invites.md) are in): a link, `/join/group/<code>`, and its QR code let people in who are nobody's

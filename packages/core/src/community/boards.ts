@@ -1,9 +1,11 @@
+/**
+ * What only a community's own pages go by, apart from the index that every signed-in page loads:
+ * the orders of its boards and of the directory, its handle, what it offers.
+ */
 import { community } from "@tokuly/api";
 import { offers } from "../actions";
 import type { HandleCheck } from "../profile/rules";
 import type { ClientSource } from "../query";
-import { uniqueById } from "./model";
-import type { ThreadPage } from "./queries";
 
 export type BoardSort = "hot" | "new" | "top";
 
@@ -20,26 +22,6 @@ export const DIRECTORY_SORTS: Record<DirectorySortKey, community.DirectorySort> 
   active: community.DirectorySort.ACTIVE,
   new: community.DirectorySort.NEW,
 };
-
-/** A board as it is read: its pinned threads, and the list. The hot order moves meanwhile: a later page may repeat a thread. */
-export const boardOf = (pages: readonly ThreadPage[] | undefined) => ({
-  pinned: pages?.[0]?.pinned,
-  threads: pages && uniqueById(pages.flatMap((page) => page.items)),
-});
-
-/**
- * What waits in the viewer's communities: one per community with something unread, and for its staff
- * the join requests and hidden posts to decide about.
- */
-export const waitingInCommunities = (mine: readonly community.Community[] | undefined): number =>
-  (mine ?? []).reduce(
-    (sum, { viewer }) =>
-      sum +
-      (viewer?.hasUnread ? 1 : 0) +
-      (viewer?.pendingRequestCount ?? 0) +
-      (viewer?.reviewQueueCount ?? 0),
-    0,
-  );
 
 /** Whether a community may take a handle (a namespace of its own): the reason it may not. */
 export const communityHandleCheck =

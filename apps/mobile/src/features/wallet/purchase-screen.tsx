@@ -1,4 +1,5 @@
 import { toDate, wallet } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { formatMoney } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useEffect, useRef } from "react";
@@ -52,8 +53,7 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
         .join(" ")
         .trim()
     : "";
-  const format = (value: Date | undefined) =>
-    value?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }) ?? "";
+  const format = (value: Date | undefined) => formatDate(i18n.language, value, "dateTime") ?? "";
   const toList = (
     <Button variant="secondary" onPress={() => router.replace("/wallet/purchases")}>
       {t("purchases.title")}

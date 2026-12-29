@@ -1,5 +1,6 @@
 import { community } from "@tokuly/api";
-import { type BoardSort, isMember, THREAD_SORTS } from "@tokuly/core/community";
+import { isMember } from "@tokuly/core/community";
+import { type BoardSort, THREAD_SORTS } from "@tokuly/core/community/boards";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";

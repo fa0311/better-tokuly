@@ -1,4 +1,4 @@
-import { followTabs } from "@tokuly/core/friends";
+import { followTabs } from "@tokuly/core/friends/follow-lists";
 import { useLocalSearchParams } from "expo-router";
 import { FollowListsScreen } from "#/features/friends/follows-screen";
 

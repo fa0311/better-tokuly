@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toDate, wallet } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import {
   formatCoins,
@@ -261,7 +262,7 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
         <div className="min-w-0">
           <PayoutAmount payout={payout} />
           <p className="mt-0.5 truncate text-sm text-ink-soft">
-            {toDate(payout.createdAt)?.toLocaleDateString(i18n.language, { dateStyle: "medium" })}
+            {formatDate(i18n.language, toDate(payout.createdAt), "date")}
             {" · "}
             {t(payoutMethodKey(payout.method))}
           </p>
@@ -335,7 +336,7 @@ function PeriodTotals({ summary }: { summary: wallet.GetEarningsSummaryResponse 
         />
         <StatTile
           label={t("earnings.totals.count")}
-          value={(totals?.count ?? 0).toLocaleString("en-US")}
+          value={formatCoins(BigInt(totals?.count ?? 0))}
         />
       </StatTiles>
     </Card>

@@ -1,5 +1,6 @@
 import { community } from "@tokuly/api";
-import { isMember, THREAD_SORTS } from "@tokuly/core/community";
+import { isMember } from "@tokuly/core/community";
+import { THREAD_SORTS } from "@tokuly/core/community/boards";
 import { Lock, VenetianMask, X } from "lucide-react";
 import { ChoiceChips, FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";

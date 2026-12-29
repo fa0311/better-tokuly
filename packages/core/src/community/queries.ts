@@ -3,6 +3,7 @@ import { READ_AS_OPENED } from "../invites";
 import { type ClientSource, journal } from "../query";
 import { TOGETHER_EVERY_MS } from "../spaces/together";
 import { type DirectoryOptions, communityKeys as keys, type ThreadListOptions } from "./keys";
+import { uniqueById } from "./model";
 
 type Communities = ClientSource<typeof community.CommunityService>;
 type Boards = ClientSource<typeof community.CommunityBoardService>;
@@ -21,6 +22,12 @@ export interface Paged<T> {
 export interface ThreadPage extends Paged<community.Thread> {
   pinned: community.Thread[];
 }
+
+/** A board as it is read: its pinned threads, and the list. The hot order moves meanwhile: a later page may repeat a thread. */
+export const boardOf = (pages: readonly ThreadPage[] | undefined) => ({
+  pinned: pages?.[0]?.pinned,
+  threads: pages && uniqueById(pages.flatMap((page) => page.items)),
+});
 
 /** One page of the caller's communities, with what the first page says about them. */
 export interface MyCommunitiesPage {

@@ -4,13 +4,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { community, plans } from "@tokuly/api";
 import {
   CATEGORIES,
-  DIRECTORY_SORTS,
   handleOfPath,
   inviteCodeOf,
   ROLE_KEYS,
   refreshMembership,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
+import { DIRECTORY_SORTS } from "@tokuly/core/community/boards";
 import { KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -21,6 +21,7 @@ import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -256,6 +257,7 @@ function MyCommunities() {
       </div>
       <div className="min-w-0">
         {/* The list is of every plan: a community's may come after the first page of it. */}
+        {planned.paging.isLoading && <Held />}
         {(upcoming.length > 0 || planned.paging.hasNextPage) && (
           <>
             <SectionTitle>{t("discover.myEvents")}</SectionTitle>

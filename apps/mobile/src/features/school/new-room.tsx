@@ -9,6 +9,7 @@ import { Text } from "react-native";
 import { showRefusal, useAppForm } from "#/components/form";
 import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
+import type { FromGroup } from "#/features/create/start-together";
 import { asAccount, NS, roomClient } from "./data";
 import { type RoomDraft, RoomFormFields } from "./room-form";
 import { takeSession } from "./session";
@@ -20,9 +21,12 @@ import { SubjectChoice } from "./subject-choice";
  */
 export function NewRoomFields({
   invited = [],
+  group,
   onDone,
 }: {
   invited?: common.UserSummary[];
+  /** Started from it: everyone in it is asked in. */
+  group?: FromGroup;
   onDone(): void;
 }) {
   const { t } = useTranslation(NS);
@@ -37,6 +41,7 @@ export function NewRoomFields({
               value,
               value.subjectId,
               value.invitees.map((user) => user.id),
+              group?.id,
             ),
           ),
         );
@@ -70,14 +75,16 @@ export function NewRoomFields({
           </field.Control>
         )}
       </form.AppField>
-      <PeopleField
-        testID="room-friend"
-        label={t("rooms.inviteFriends")}
-        addLabel={t("rooms.invite")}
-        title={t("rooms.inviteFriends")}
-        picked={invitees}
-        onChange={(users) => form.setFieldValue("invitees", users)}
-      />
+      {!group && (
+        <PeopleField
+          testID="room-friend"
+          label={t("rooms.inviteFriends")}
+          addLabel={t("rooms.invite")}
+          title={t("rooms.inviteFriends")}
+          picked={invitees}
+          onChange={(users) => form.setFieldValue("invitees", users)}
+        />
+      )}
       <form.AppForm>
         <form.SubmitButton testID="room-create" block size="lg">
           {t("rooms.createAction")}

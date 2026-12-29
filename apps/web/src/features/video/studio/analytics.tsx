@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
-import { relativeTime } from "@tokuly/core/format";
+import { formatDate, formatNumber, relativeTime } from "@tokuly/core/format";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import { trafficSourceKey } from "@tokuly/core/video";
 import { type ReactNode, useState } from "react";
@@ -49,7 +49,7 @@ function ReportView({
   const { t, i18n } = useTranslation("video");
   const [metric, setMetric] = useState<Metric>("views");
   const totals = report.totals;
-  const number = (value: number | bigint) => Number(value).toLocaleString(i18n.language);
+  const number = (value: number | bigint) => formatNumber(i18n.language, Number(value));
 
   const points: ChartPoint[] = report.daily.map((entry) => ({
     value:
@@ -221,7 +221,7 @@ function TopVideo({
         twoLines
         note={`${t("card.views", {
           count: Number(entry.views),
-          formatted: Number(entry.views).toLocaleString(language),
+          formatted: formatNumber(language, Number(entry.views)),
         })}・${formatWatchTime(entry.watchTimeSeconds)}`}
         link={{
           to: "/studio/videos/$videoId",
@@ -325,19 +325,14 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
   if (realtime.isLoadingError) return null;
   const data = realtime.data;
   const now = Date.now();
-  const time = (at: number) =>
-    new Date(at).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  const time = (at: number) => formatDate(i18n.language, at, "time");
   const hours: ChartPoint[] = data.viewsPerHour.map((views, index, all) => {
     const start = now - (all.length - 1 - index) * 3_600_000;
     const ago = all.length - 1 - index;
     return {
       value: Number(views),
       label: ago === 0 ? t("studio.analytics.now") : relativeTime(i18n.language, ago, "hour"),
-      longLabel: new Date(start).toLocaleString(i18n.language, {
-        month: "numeric",
-        day: "numeric",
-        hour: "2-digit",
-      }),
+      longLabel: formatDate(i18n.language, start, "dayNumericHour"),
     };
   });
   const minutes: ChartPoint[] = data.viewsPerMinute.map((views, index, all) => {
@@ -349,7 +344,7 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
     };
   });
   const count = (value: number) =>
-    t("card.views", { count: value, formatted: value.toLocaleString(i18n.language) });
+    t("card.views", { count: value, formatted: formatNumber(i18n.language, value) });
 
   return (
     <ChartCard

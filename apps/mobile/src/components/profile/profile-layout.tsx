@@ -1,4 +1,5 @@
 import { FlashList } from "@shopify/flash-list";
+import { formatNumber } from "@tokuly/core/format";
 import { Image } from "expo-image";
 import { ChevronRight, Lock, MoreHorizontal } from "lucide-react-native";
 import {
@@ -298,10 +299,11 @@ export function ProfileCount({
   onPress?(): void;
   testID?: string;
 }) {
+  const { i18n } = useTranslation();
   const content = (
     <Text className="text-sm">
       <Text className="font-black text-ink">
-        {typeof value === "number" ? value.toLocaleString() : value}
+        {typeof value === "number" ? formatNumber(i18n.language, value) : value}
       </Text>{" "}
       <Text className="font-bold text-ink-soft">{label}</Text>
     </Text>

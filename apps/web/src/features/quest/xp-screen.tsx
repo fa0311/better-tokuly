@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { quest } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { formatDay, questQueries } from "@tokuly/core/quest";
 import { Heading } from "#/components/ui/block";
 import { Coins } from "#/components/ui/coins";
@@ -40,7 +41,7 @@ export function XpScreen({ tab, onTab }: { tab: XpTab; onTab(tab: XpTab): void }
 }
 
 function Rules() {
-  const { t } = useTranslation("quest");
+  const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const progress = useProgress();
   const query = useQuery(questQueries.rules(questClient));
@@ -118,7 +119,7 @@ function Rules() {
                   )}
                 >
                   <span>{t("level.short", { level: reached })}</span>
-                  <span>{t("xp.amount", { xp: Number(xp).toLocaleString() })}</span>
+                  <span>{t("xp.amount", { xp: formatNumber(i18n.language, Number(xp)) })}</span>
                 </li>
               );
             })}

@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/query-core";
 import { chat, create } from "@tokuly/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { groupCalls } from "../spaces/group-calls";
 import { conversationActions, MUTE_CHOICES } from "./actions";
 import { type ListData, readConversation } from "./conversation-cache";
 import { chatKeys } from "./keys";
@@ -16,6 +17,7 @@ const service = {
   setDisappearing: vi.fn(async (_request: unknown) => answer),
   hideConversation: vi.fn(async (_request: unknown) => ({})),
   leaveConversation: vi.fn(async (_request: unknown) => ({})),
+  closeGroup: vi.fn(async (_request: unknown) => ({})),
   respondToRequest: vi.fn(async (_request: unknown) => answer),
 };
 const said: string[] = [];
@@ -33,6 +35,7 @@ beforeEach(() => {
   actions = conversationActions({
     queryClient,
     client: () => service as never,
+    group: groupCalls(queryClient, { group: () => service } as never),
     say: (key) => said.push(key),
     attempt: async (work, done) => {
       try {
@@ -73,10 +76,13 @@ describe("what is done with a conversation", () => {
     expect(said).toEqual([]);
   });
 
-  it("takes a conversation that was left out of the lists", async () => {
-    await actions.leave(conversation);
+  it.each([
+    ["leave", "common:people.left"],
+    ["close", "group.closed"],
+  ] as const)("takes a group out of the lists (%s)", async (way, says) => {
+    await actions[way](conversation);
     expect(held()).toBeUndefined();
-    expect(said).toEqual(["common:people.left"]);
+    expect(said).toEqual([says]);
   });
 
   it("keeps an accepted request and drops a declined one", async () => {

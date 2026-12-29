@@ -8,6 +8,7 @@
 
 // The cells as the map draws them are `@tokuly/core/footprints/hexes`: h3-js sets aside 32 MB
 // the moment it loads, which only a map should pay for.
+export { FOG_COLOURS } from "./colours";
 export type { FogShapes, FootprintView } from "./hexes";
 export {
   IMPORT_FILE_TYPES,

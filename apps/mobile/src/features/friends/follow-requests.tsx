@@ -1,12 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { social } from "@tokuly/api";
-import {
-  dropFollowRequest,
-  followRequestCount,
-  followRequestsQuery,
-  refreshFollows,
-} from "@tokuly/core/friends";
+import { followRequestCount, refreshFollows } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
+import { dropFollowRequest, followRequestsQuery } from "@tokuly/core/friends/follow-lists";
 import { router, Stack } from "expo-router";
 import { Check, Settings } from "lucide-react-native";
 import { useTranslation } from "react-i18next";

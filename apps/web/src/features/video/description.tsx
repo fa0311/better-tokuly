@@ -1,4 +1,5 @@
 import { type common, toMillis, type video } from "@tokuly/api";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import {
   audienceKey,
   categoryKey,
@@ -65,11 +66,7 @@ export function Description({
   const summary = item.summary;
   const published = summary?.publishedAt ? new Date(toMillis(summary.publishedAt)) : undefined;
   const replaced = item.replacedAt
-    ? new Date(toMillis(item.replacedAt)).toLocaleDateString(i18n.language, {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      })
+    ? formatDate(i18n.language, toMillis(item.replacedAt), "dateLong")
     : undefined;
   const category = summary ? categoryKey(summary.category) : undefined;
   const hasMore =
@@ -89,18 +86,10 @@ export function Description({
         <span>
           {t("card.views", {
             count: Number(summary?.viewCount ?? 0n),
-            formatted: Number(summary?.viewCount ?? 0n).toLocaleString(i18n.language),
+            formatted: formatNumber(i18n.language, Number(summary?.viewCount ?? 0n)),
           })}
         </span>
-        {published && (
-          <span>
-            {published.toLocaleDateString(i18n.language, {
-              year: "numeric",
-              month: "long",
-              day: "numeric",
-            })}
-          </span>
-        )}
+        {published && <span>{formatDate(i18n.language, published, "dateLong")}</span>}
         {replaced && (
           // What was said before the file changed may be about another video: say so, and when.
           <span

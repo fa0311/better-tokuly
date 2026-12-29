@@ -1,5 +1,5 @@
 import { type Timestamp, toMillis } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import { Check, Copy, TriangleAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -209,11 +209,7 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
 /** A date and time in the account's time zone. */
 export function formatDateTime(at: Timestamp | undefined, zone: string): string {
   if (!at) return "";
-  return new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-    timeZone: zone,
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(toMillis(at));
+  return formatDate(i18n.language, toMillis(at), "dateTime", zone);
 }
 
 /** A moment as the account's clock shows it, with how long ago it was as the tooltip. */

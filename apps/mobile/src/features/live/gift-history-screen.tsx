@@ -1,3 +1,4 @@
+import { formatNumber } from "@tokuly/core/format";
 import { router, Stack } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,7 +42,7 @@ function Balance() {
   const { t, i18n } = useTranslation("live");
   const coins = useCoins().data;
   if (coins === undefined) return null;
-  const amount = coins.toLocaleString(i18n.language);
+  const amount = formatNumber(i18n.language, coins);
   return (
     <Pressable
       testID="gift-history-balance"

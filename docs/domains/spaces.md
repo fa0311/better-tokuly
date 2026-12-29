@@ -30,7 +30,7 @@ Audio runs through `tokuly_core::livekit` (`core.livekit`, settings
   RPCs count against one limit of new rooms per host.
 - **The room of a group** (`group_rooms.rs`). The group chat is the one lasting set of friends, and its voice room is
   kept here under the group's ID. It is open whenever somebody is inside, everyone inside may talk, and it never rings;
-  who is inside shows on friends' lists and the map.
+  who is inside shows on friends' lists and the map. Its page is the [group's](chat.md#behaviour).
   - Who is in the group, who runs it, how it is called and who may enter is [chat](chat.md)'s, asked each time and never
     copied. This domain stores who is inside, who silenced the room and what a report needs. Whoever was asked into the
     group and has not answered may look at the room and not enter it.

@@ -7,8 +7,8 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { errorReason, identity, type social } from "@tokuly/api";
-import { FOLLOW_LISTS, type FollowListTab, followTabs } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
+import { FOLLOW_LISTS, type FollowListTab, followTabs } from "@tokuly/core/friends/follow-lists";
 import { profileQuery } from "@tokuly/core/profile";
 import { useState } from "react";
 import { toast } from "sonner";

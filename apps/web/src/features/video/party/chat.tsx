@@ -1,4 +1,5 @@
 import { common, video } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { PARTY_MESSAGE_MAX, partyChatEntries, partyPerson } from "@tokuly/core/video";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -69,8 +70,7 @@ export function PartyChat({
     }
   };
   const text = field.text.trim();
-  const time = (atMs: number) =>
-    new Date(atMs).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+  const time = (atMs: number) => formatDate(i18n.language, atMs, "time");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

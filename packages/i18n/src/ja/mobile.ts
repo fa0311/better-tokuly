@@ -146,7 +146,6 @@ export default {
       microphoneWhy: "通話で、あなたの声を相手に届けるのに使うよ。話しているときだけ！",
       withoutIncoming: "通話には出られないけど、断ってトークで返事できるよ。",
       withoutStarting: "通話はできないけど、トークで話せるよ。",
-      withoutCamera: "声だけで通話できるよ。",
       sharing: "画面を見せているよ",
       sharingBody: "通話の相手に、いまの画面が見えているよ",
       sharingChannel: "画面の共有",

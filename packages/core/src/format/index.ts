@@ -1,10 +1,13 @@
 import { formatterLocale } from "@tokuly/i18n/language";
 import distance from "@turf/distance";
 import type { i18n as I18n } from "i18next";
+import { formatNearDate } from "./dates";
 
 export { durationClock, minuteClock } from "./clock";
+export { type DateShape, deviceTimeZone, formatDate, formatNearDate } from "./dates";
 export { formatDay, groupByDay, parseDay, shiftDay } from "./days";
 export { formatMoment } from "./moment";
+export { compactNumber, formatNumber } from "./numbers";
 export { type Remaining, remaining } from "./remaining";
 export { formatUntil } from "./until";
 
@@ -50,6 +53,14 @@ export function compactAge(i18n: I18n, fromMs: number, nowMs = Date.now()): stri
 export function pinAge(i18n: I18n, fromMs: number, nowMs = Date.now()): string {
   if (nowMs - fromMs <= 10_000) return i18n.t("time.now");
   return compactAge(i18n, fromMs, nowMs);
+}
+
+const WEEK_MS = 7 * 86_400_000;
+
+/** How long ago for a week, then the day, with its year once it is not this one: for what was posted. */
+export function ageOrDay(i18n: I18n, fromMs: number, nowMs = Date.now()): string {
+  if (nowMs - fromMs < WEEK_MS) return compactAge(i18n, fromMs, nowMs);
+  return formatNearDate(i18n.language, fromMs, "day", { now: nowMs });
 }
 
 /** A duration like "45分" / "3時間" / "2日" (ja) or "45m" / "3h" / "2d" (en). */

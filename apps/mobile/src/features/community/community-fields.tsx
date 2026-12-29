@@ -4,11 +4,11 @@ import {
   type ArtDraft as ArtChange,
   CATEGORIES,
   COMMUNITY_VISIBILITIES,
-  communityHandleCheck,
   emptyDraft,
   usesSchool,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
+import { communityHandleCheck } from "@tokuly/core/community/boards";
 import {
   COMMUNITY_NAME_MAX,
   communityDescriptionRule,

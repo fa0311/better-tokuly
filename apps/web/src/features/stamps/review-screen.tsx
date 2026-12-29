@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, stamp, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { patchPack, stampKeys } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
 import { PACK_REJECTION_MAX, packRejectionRule } from "@tokuly/core/stamps/rules";
@@ -232,10 +233,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
             {submitted && (
               <span className="text-xs text-ink-faint">
                 {t("review.submitted", {
-                  date: submitted.toLocaleString(i18n.language, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  }),
+                  date: formatDate(i18n.language, submitted, "dateTime"),
                 })}
               </span>
             )}
@@ -310,7 +308,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
                     <p className="flex flex-wrap items-baseline gap-x-2 text-xs font-bold">
                       <span>{t(decisionKey(record.decision))}</span>
                       <span className="text-ink-faint">
-                        {toDate(record.decidedAt)?.toLocaleDateString(i18n.language)}
+                        {formatDate(i18n.language, toDate(record.decidedAt), "dateNumeric")}
                         {record.moderator && ` · ${handleOf({ user: record.moderator })}`}
                       </span>
                     </p>

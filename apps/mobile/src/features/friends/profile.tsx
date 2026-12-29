@@ -1,4 +1,5 @@
-import { type FollowListTab, summaryFromProfile } from "@tokuly/core/friends";
+import { summaryFromProfile } from "@tokuly/core/friends";
+import type { FollowListTab } from "@tokuly/core/friends/follow-lists";
 import { router } from "expo-router";
 import { Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";

@@ -63,33 +63,6 @@
         "useWatchedAsset"
       ],
       "lookback": ["CLIENTS"],
-      "map": [
-        "clearHappenings",
-        "clients",
-        "clockAt",
-        "EchoWatch",
-        "findPostHere",
-        "FOG",
-        "ICONS",
-        "markOpened",
-        "QUICK",
-        "startMeet",
-        "UnseenSync",
-        "useEta",
-        "useFriendName",
-        "useGhostExpiryRefetch",
-        "useGhostSettings",
-        "useGiftChoice",
-        "useHappenings",
-        "useHappeningSources",
-        "useMapReads",
-        "useMapViews",
-        "usePostNow",
-        "useRecapNow",
-        "useStanding",
-        "useUndeliveredBody",
-        "wereOpened"
-      ],
       "media": ["aspectShape", "useLimitsText"],
       "miniapps": ["EMOJI", "localized"],
       "news": ["recordClick", "useFeedback"],
@@ -114,13 +87,6 @@
       "school": ["FILTERS", "PERIODS", "STYLE", "useAssignments", "useTerm"],
       "seams": ["forgetUser"],
       "search": ["useHistoryActions", "useInApp"],
-      "spaces": [
-        "newBurstNonce",
-        "SpacesBackground",
-        "useParticipants",
-        "useSpaceTopic",
-        "useTogether"
-      ],
       "stories": [
         "refreshHighlights",
         "SUBJECTS",
@@ -146,14 +112,35 @@
         "useLike",
         "useRenote",
         "useSetVisibility"
-      ]
+      ],
+      "map": [
+        "clearHappenings",
+        "markOpened",
+        "startMeet",
+        "UnseenSync",
+        "useGhostExpiryRefetch",
+        "useHappenings",
+        "wereOpened"
+      ],
+      "spaces": ["useSpaceTopic"]
     }
   },
   {
     "reason": "Components: markup stays in each client. A rule inside one moves to packages/core as a function.",
     "copies": {
       "ask": ["AnswerShareSheet", "MutedWords", "PollsScreen", "SettingsScreen"],
-      "chat": ["AiMessageConsentSwitch", "ConversationDialogs", "DisappearingMark", "useSummary"],
+      "chat": [
+        "AiMessageConsentSwitch",
+        "AnonymousGroupSettings",
+        "ConversationDialogs",
+        "DisappearingMark",
+        "GroupInviteScreen",
+        "GroupSettings",
+        "NewTogetherGroup",
+        "Outside",
+        "useSummary",
+        "WhoComesIn"
+      ],
       "comments": ["AddWords"],
       "community": ["InvitesSection", "ThreadPoll"],
       "components": ["AdultsOnlySwitch", "HashtagLink", "RankingPicker", "SpanPicker"],
@@ -163,6 +150,7 @@
       "federation": ["MoveAway", "MoveHere"],
       "footprints": ["FootprintsBackground", "FootprintsLink", "FootprintStats"],
       "friends": ["FollowStats", "FollowSuggestions", "Reasons"],
+      "invites": ["LinkUses", "RoomInviteScreen"],
       "lib": ["tell"],
       "live": [
         "ChannelStreams",
@@ -179,8 +167,10 @@
       "lookback": ["Corner", "LookbackDayScreen", "Month", "NothingOf", "Part", "Summary"],
       "map": [
         "DayPlayer",
+        "EchoWatch",
         "GatheringActions",
         "GiftFields",
+        "ICONS",
         "MeetBar",
         "PlanTrips",
         "Played",
@@ -213,7 +203,7 @@
         "VerifyEmailGate"
       ],
       "shorts": ["ReportView", "SettingsFields", "ShortAnalytics", "ShortsAnalytics", "SoundField"],
-      "spaces": ["Player", "StageTile", "TogetherList"],
+      "spaces": ["Player", "SpacesBackground", "StageTile", "TogetherList"],
       "stamps": ["CreatorLink", "StampMetaFields"],
       "stories": ["SegmentThing", "StoryReply"],
       "video": [
@@ -272,16 +262,9 @@
   {
     "reason": "A client's way into core's voice session (#3168): it hands over its own account, device, permissions and words.",
     "copies": {
-      "chat": ["enter", "joinCall", "startCall"],
+      "chat": ["enter", "joinCall", "startCall", "useEnter"],
       "spaces": ["enterHangout", "enterSpace", "intoSpace", "roleChanged"],
       "voice": ["flipCamera", "trackOf", "useVoices"]
-    }
-  },
-  {
-    "reason": "Changing with groups and their rooms (#3201).",
-    "copies": {
-      "chat": ["AnonymousGroupSettings", "GroupInviteScreen", "WhoComesIn"],
-      "invites": ["LinkUses", "RoomInviteScreen"]
     }
   },
   {
@@ -299,7 +282,7 @@
   {
     "reason": "A hook with nothing in it but the client's own queries and clients: what it makes of them is in packages/core.",
     "copies": {
-      "spaces": ["useHangout", "useHangoutCalls"],
+      "spaces": ["useGroupCalls", "useParticipants", "useTogether"],
       "notes": [
         "useActivityPreferences",
         "useHashtagSearch",
@@ -311,7 +294,22 @@
         "useThread"
       ],
       "here": ["useHerePlace"],
-      "settings": ["useFormatDistance", "useOnTheMap"]
+      "settings": ["useFormatDistance", "useOnTheMap"],
+      "map": [
+        "clients",
+        "findPostHere",
+        "useEta",
+        "useFriendName",
+        "useGhostSettings",
+        "useGiftChoice",
+        "useHappeningSources",
+        "useMapReads",
+        "useMapViews",
+        "usePostNow",
+        "useRecapNow",
+        "useStanding",
+        "useUndeliveredBody"
+      ]
     }
   }
 ]

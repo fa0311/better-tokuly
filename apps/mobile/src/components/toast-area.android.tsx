@@ -12,8 +12,9 @@ const WindowArea = native?.overWindow
   : null;
 
 /**
- * Lies over the content of its window and holds its toasts: a touch that begins on a toast is the
- * toast's, whatever is under it (a sheet would take the drag), and one beside it passes through.
+ * Lies over the content of its window and holds its toasts: a swipe that begins on a toast is the
+ * toast's, whatever is under it (a sheet would take the drag), as is a press of its button. A tap on it
+ * is for what lies under it, and a touch beside it passes through.
  * In a sheet it lies over the sheet's whole window, not over the sheet, so that the toasts stand at
  * the top of the screen there too and not on what the sheet asks.
  */

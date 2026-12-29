@@ -1,13 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { community, plans } from "@tokuly/api";
-import {
-  CATEGORIES,
-  communityQueries,
-  DIRECTORY_SORTS,
-  type DirectorySortKey,
-  handleOfPath,
-  inviteCodeOf,
-} from "@tokuly/core/community";
+import { CATEGORIES, communityQueries, handleOfPath, inviteCodeOf } from "@tokuly/core/community";
+import { DIRECTORY_SORTS, type DirectorySortKey } from "@tokuly/core/community/boards";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

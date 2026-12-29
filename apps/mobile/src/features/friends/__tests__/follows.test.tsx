@@ -2,7 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, identity, social } from "@tokuly/api";
-import type { FollowListTab } from "@tokuly/core/friends";
+import type { FollowListTab } from "@tokuly/core/friends/follow-lists";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";

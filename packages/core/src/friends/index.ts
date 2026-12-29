@@ -17,16 +17,10 @@ export {
 } from "./contacts";
 export { findPeople, friendListView, idsAfterPick, peopleNamed, peopleQuery } from "./find";
 export {
-  dropFollowRequest,
   FOLLOW_CARD,
-  FOLLOW_LISTS,
   FOLLOW_MUTES,
-  type FollowListTab,
-  followRequestsQuery,
   followSummaryQuery,
-  followTabs,
   isCloseFriends,
-  isKnownReason,
   refreshFollows,
   summaryFromProfile,
   takesNoFollow,

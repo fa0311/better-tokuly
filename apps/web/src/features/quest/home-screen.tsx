@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { fraction, levelFraction, xpToNextLevel } from "@tokuly/core/quest";
 import { ChevronRight } from "lucide-react";
 import { Heading } from "#/components/ui/block";
@@ -42,7 +43,7 @@ export function QuestHomeScreen() {
 
 /** The player's level with the bar to the next one. */
 function LevelCard() {
-  const { t } = useTranslation("quest");
+  const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const read = useProgress();
   const progress = read.data;
@@ -62,8 +63,8 @@ function LevelCard() {
 
   const level = progress.level;
   const title = text(progress.title?.text);
-  const into = Number(level.xpIntoLevel).toLocaleString();
-  const needed = Number(level.xpForNextLevel).toLocaleString();
+  const into = formatNumber(i18n.language, Number(level.xpIntoLevel));
+  const needed = formatNumber(i18n.language, Number(level.xpForNextLevel));
   return (
     <section
       aria-label={t("home.level")}
@@ -92,11 +93,11 @@ function LevelCard() {
               </Link>
             )}
             <p className="mt-1.5 text-2xl leading-tight font-black tabular-nums">
-              {t("home.totalXp", { xp: Number(level.totalXp).toLocaleString() })}
+              {t("home.totalXp", { xp: formatNumber(i18n.language, Number(level.totalXp)) })}
             </p>
             <p className="text-sm font-bold">
               {t("home.toNext", {
-                xp: xpToNextLevel(level).toLocaleString(),
+                xp: formatNumber(i18n.language, xpToNextLevel(level)),
                 level: level.level + 1,
               })}
             </p>
@@ -119,7 +120,7 @@ function LevelCard() {
         <Stat label={t("home.today")} value={t("xp.amount", { xp: progress.xpToday })} />
         <Stat
           label={t("home.badges")}
-          value={progress.badgeCount.toLocaleString()}
+          value={formatNumber(i18n.language, progress.badgeCount)}
           to="/quest/badges"
         />
         <Stat label={t("home.activeDays")} value={t("home.days", { count: progress.activeDays })} />

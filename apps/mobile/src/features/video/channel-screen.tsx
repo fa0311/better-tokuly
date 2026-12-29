@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type live, type shorts, shorts as shortsApi, toDate, toMillis, video } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { shownAddress } from "@tokuly/core/hosts";
 import { channelStreamOrder } from "@tokuly/core/live";
 import { formatCount } from "@tokuly/core/video";
@@ -311,7 +312,7 @@ export function ChannelScreen({ handle, tab: initial }: { handle: string; tab?: 
           ) : item.kind === "subscriber" ? (
             <UserRow user={item.subscriber.user}>
               <Text className="text-xs font-bold text-ink-soft">
-                {toDate(item.subscriber.subscribedAt)?.toLocaleDateString(i18n.language)}
+                {formatDate(i18n.language, toDate(item.subscriber.subscribedAt), "dateNumeric")}
               </Text>
             </UserRow>
           ) : (
@@ -414,14 +415,7 @@ function About({ channel }: { channel: video.Channel }) {
         {stat(t("channel.about.videos"), formatCount(i18n.language, channel.videoCount))}
         {stat(t("channel.about.views"), formatCount(i18n.language, channel.viewCount))}
         {created
-          ? stat(
-              t("channel.about.joined"),
-              created.toLocaleDateString(i18n.language, {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              }),
-            )
+          ? stat(t("channel.about.joined"), formatDate(i18n.language, created, "dateLong"))
           : null}
       </View>
     </View>

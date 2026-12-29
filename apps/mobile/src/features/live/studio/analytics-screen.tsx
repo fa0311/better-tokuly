@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
+import { formatNumber } from "@tokuly/core/format";
 import { liveQueries } from "@tokuly/core/live";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -50,7 +51,7 @@ function Report({
   const { t, i18n } = useTranslation("live");
   const emojiText = useEmojiText();
   const count = (value: bigint | number) => compactCount(Number(value), i18n.language);
-  const coins = (value: bigint) => `🪙 ${value.toLocaleString(i18n.language)}`;
+  const coins = (value: bigint) => `🪙 ${formatNumber(i18n.language, value)}`;
   return (
     <>
       <View className="gap-0.5 px-1">

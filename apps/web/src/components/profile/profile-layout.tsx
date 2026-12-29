@@ -1,4 +1,5 @@
 import { Link, type LinkProps } from "@tanstack/react-router";
+import { formatNumber } from "@tokuly/core/format";
 import { type FirstRead, unreadBecause } from "@tokuly/core/query";
 import { ChevronRight, Lock, MoreHorizontal } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
@@ -220,10 +221,11 @@ export function ProfileCount({
   link?: LinkProps;
   testId?: string;
 }) {
+  const { i18n } = useTranslation();
   const content = (
     <>
       <span className="font-black text-ink">
-        {typeof value === "number" ? value.toLocaleString() : value}
+        {typeof value === "number" ? formatNumber(i18n.language, value) : value}
       </span>{" "}
       <span className="font-bold text-ink-soft">{label}</span>
     </>

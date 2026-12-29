@@ -1,5 +1,5 @@
 import { toDate, toMillis, type wallet } from "@tokuly/api";
-import { compactAge } from "@tokuly/core/format";
+import { compactAge, formatDate } from "@tokuly/core/format";
 import { drawn } from "@tokuly/core/icons";
 import {
   ENTRY_ICON_SHAPES,
@@ -60,10 +60,7 @@ export function EntryRow({
   const time =
     when === "age"
       ? compactAge(i18n, toMillis(entry.createdAt))
-      : toDate(entry.createdAt)?.toLocaleTimeString(i18n.language, {
-          hour: "2-digit",
-          minute: "2-digit",
-        });
+      : formatDate(i18n.language, toDate(entry.createdAt), "time");
   return (
     <Row
       testID={`wallet-entry-${entry.id}`}
@@ -158,7 +155,12 @@ export function EntrySheet({
       value,
     ]),
     ...(created
-      ? [[t("entry.when"), created.toLocaleString(i18n.language)] as [string, string]]
+      ? [
+          [t("entry.when"), formatDate(i18n.language, created, "dateTimeSeconds")] as [
+            string,
+            string,
+          ],
+        ]
       : []),
     ...(entry.refunded ? [[t("entry.state"), t("ledger.refunded")] as [string, string]] : []),
     [t("entry.id"), entry.id],

@@ -1,6 +1,6 @@
 import { type common, engagement } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { pictureRatio } from "../emoji/catalog";
+import { compactNumber } from "../format";
 
 /**
  * What every engagement control hangs off: the type of a piece of content and
@@ -373,9 +373,5 @@ export function withCounters(
 
 /** 1234 → "1,234", 12_345 → "1.2万" (ja) / "12K" (en): counts next to icons stay short. */
 export function compactCount(count: number, language: string): string {
-  if (count < 10_000) return count.toLocaleString(language);
-  return new Intl.NumberFormat(formatterLocale(language, Intl.NumberFormat), {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(count);
+  return compactNumber(language, count);
 }

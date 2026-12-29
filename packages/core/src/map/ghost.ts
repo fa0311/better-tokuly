@@ -1,4 +1,7 @@
+import type { QueryClient } from "@tanstack/query-core";
 import { geo, type social, toMillis } from "@tokuly/api";
+import type { ClientSource } from "../query";
+import { mapKeys } from "./keys";
 import { ghostRuleFor } from "./model";
 
 /** Ghost mode's switch, the same in both apps: what there is to choose, for everyone or for one friend. */
@@ -94,4 +97,32 @@ export function nextGhostEnd(
     .map((setting) => toMillis(setting?.until))
     .filter((until) => until > now);
   return ends.length ? Math.min(...ends) : 0;
+}
+
+/** Who sees the viewer how, and until when. */
+export const ghostSettingsQuery = (client: ClientSource<typeof geo.LocationService>) => ({
+  queryKey: mapKeys.ghost,
+  queryFn: () => client().getGhostSettings({}),
+  staleTime: 60_000,
+});
+
+/** A timer holds no longer than this. */
+const TIMER_MAX_MS = 2 ** 31 - 1;
+
+/**
+ * Reads the ghost settings again the moment the next timed rule ends, by the server's clock (`now`): what is shown is
+ * never a rule that is over, nor dropped early because the device's clock runs ahead. Until the returned function is
+ * called.
+ */
+export function rereadAtGhostEnd(
+  queryClient: QueryClient,
+  end: number,
+  now: () => number,
+): (() => void) | undefined {
+  if (!end) return undefined;
+  const timer = setTimeout(
+    () => void queryClient.invalidateQueries({ queryKey: mapKeys.ghost }),
+    Math.min(Math.max(0, end - now()) + 500, TIMER_MAX_MS),
+  );
+  return () => clearTimeout(timer);
 }

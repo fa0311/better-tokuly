@@ -1,6 +1,7 @@
 import type { common } from "@tokuly/api";
 import { social } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
+import { QUICK_REACTIONS } from "@tokuly/core/map";
 import { Smile, Sticker } from "lucide-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,12 +14,6 @@ import { StampPicker } from "#/features/stamps/picker";
 import { explain } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
 import { knock, throwReaction } from "./nudges";
-
-const QUICK = [
-  { key: "hearts", kind: social.MapReactionKind.HEARTS, glyph: "❤️" },
-  { key: "eyes", kind: social.MapReactionKind.EYES, glyph: "👀" },
-  { key: "drinks", kind: social.MapReactionKind.DRINKS, glyph: "🍻" },
-] as const;
 
 /** Holding a reaction charges it: one more level every this many milliseconds, up to 5. */
 const CHARGE_STEP_MS = 350;
@@ -43,7 +38,7 @@ export function ReactionBar({ userIds }: { userIds: string[] }) {
   return (
     <View className="gap-1.5">
       <View className="flex-row justify-between">
-        {QUICK.map(({ key, kind, glyph }) => {
+        {QUICK_REACTIONS.map(({ key, kind, glyph }) => {
           const level = charge?.key === key ? charge.level : 0;
           return (
             <RoundTile

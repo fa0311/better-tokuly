@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type live, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { liveQueries, tierByLevel } from "@tokuly/core/live";
 import { useState } from "react";
 import { UserByline, useNameOf } from "#/components/identity";
@@ -73,7 +74,7 @@ function GiftRow({
         </span>
         {received && gift.netCoins > 0n && (
           <span className="text-xs font-bold text-ink-faint">
-            {t("giftHistory.net", { coins: gift.netCoins.toLocaleString(i18n.language) })}
+            {t("giftHistory.net", { coins: formatNumber(i18n.language, gift.netCoins) })}
           </span>
         )}
       </div>
@@ -156,7 +157,7 @@ export function ReceivedGifts({
           <span className="text-sm font-bold text-ink-soft">
             {t("giftHistory.totalNet", {
               count: Number(first.totalNetCoins),
-              coins: first.totalNetCoins.toLocaleString(i18n.language),
+              coins: formatNumber(i18n.language, first.totalNetCoins),
             })}
           </span>
         </div>

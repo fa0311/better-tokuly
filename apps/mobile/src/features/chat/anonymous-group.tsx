@@ -43,7 +43,7 @@ export function AnonymousGroupSettings({ conversation }: { conversation: chat.Co
   const actions = useConversationActions();
   if (!isAnonymous(conversation) || !manages(conversation.viewer?.role)) return null;
   return (
-    <Section title={t("anonymous.settings")}>
+    <Section title={t("group.settings")}>
       <SwitchRow
         testID="group-only-managers"
         label={t("anonymous.onlyManagersPost")}

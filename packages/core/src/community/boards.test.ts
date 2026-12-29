@@ -1,6 +1,8 @@
 import { community, create } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { boardOf, communityHandleCheck, communityOffers, waitingInCommunities } from "./boards";
+import { communityHandleCheck, communityOffers } from "./boards";
+import { waitingInCommunities } from "./model";
+import { boardOf } from "./queries";
 
 const thread = (id: string) => create(community.ThreadSchema, { id });
 

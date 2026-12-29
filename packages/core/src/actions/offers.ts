@@ -62,8 +62,13 @@ export const SURFACES: Readonly<Record<Surface, SurfaceRule>> = {
   },
   profile: { front: 3, here: ["profile"], menu: IN_MENU },
   chatHeader: { front: 2, here: ["message"], menu: IN_MENU },
-  // One row of tiles; joining, answering and reacting are the page's own controls (`RelationButton`, the RSVP).
-  page: { front: 3, own: ["join", "joinCommunity", "react"], here: ["open", "message"] },
+  // One row of tiles; joining, answering and reacting are the page's own controls (`RelationButton`, the RSVP), and
+  // what a group starts stands with its rooms.
+  page: {
+    front: 3,
+    own: ["join", "joinCommunity", "react", "party", "studyRoom"],
+    here: ["open", "message"],
+  },
   placePage: { front: 7, own: ["happened", "showOnMap"] },
   postRow: { front: 4 },
   row: { front: 1, menu: IN_MENU },
@@ -196,7 +201,7 @@ export function chatAdds(
   return offers(
     "group",
     { conversationId },
-    { open, calls: "unknown", full: false, adds: true },
+    { open, calls: "unknown", full: false, adds: true, rooms: false },
     where,
   ).front;
 }
@@ -207,7 +212,7 @@ export function chatAdds(
  * goes by, `unknown` while the server has not said whether it has calls).
  */
 export function callAgain(conversationId: string, calls: Told, client: Client): Slot | undefined {
-  const said: Said["group"] = { open: true, calls, full: false, adds: true };
+  const said: Said["group"] = { open: true, calls, full: false, adds: true, rooms: false };
   return offers("group", { conversationId }, said, { surface: "callAgain", client }).front[0];
 }
 

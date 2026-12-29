@@ -30,6 +30,7 @@ export function Toaster() {
   );
   useLetsGoOfToasts(side);
   useLeavesPressesAlone();
+  useGivesTapsOn();
   const top = side === "top";
   const bottom = offset === null ? ABOVE_TAB_BAR : `max(${ABOVE_TAB_BAR}, ${offset}px)`;
   return (
@@ -68,7 +69,8 @@ function useIsPhone(): boolean {
 const TOASTS = "[data-sonner-toaster]";
 
 const onToast = (target: EventTarget | null): target is Element =>
-  target instanceof Element && target.closest(TOASTS) !== null;
+  target instanceof Element && isToast(target);
+const isToast = (element: Element) => element.closest(TOASTS) !== null;
 
 /** Tells the toasts that no pointer rests on them and none is pressed: their clocks run again. */
 function letGo(): void {
@@ -180,4 +182,76 @@ function useLeavesPressesAlone(): void {
       window.removeEventListener("pointermove", onMove, true);
     };
   }, []);
+}
+
+/** How far a finger may slip in a tap; from there on it swiped the toast, or marked its words. */
+const SLIP_PX = 10;
+/** What a modal layer puts between itself and the page (Base UI's backdrops and the viewport of a sheet). */
+const BACKDROP = "[role=presentation]";
+/** What takes the focus when it is pressed. */
+const TAKES_FOCUS = "input, textarea, select, button, a[href], [tabindex], [contenteditable]";
+
+/**
+ * A toast has nothing to tap but its button: a tap anywhere else on it is for what lies under it. It
+ * has the pointer until then, since it may be swiped away; the click that follows a still press is
+ * given to the page, with the toasts letting it through (`data-pressing`, as for a press they rose over).
+ */
+function useGivesTapsOn(): void {
+  useEffect(() => {
+    let began: { x: number; y: number } | undefined;
+    const onDown = ({ isTrusted, target, clientX, clientY }: PointerEvent) => {
+      if (isTrusted) began = onToast(target) ? { x: clientX, y: clientY } : undefined;
+    };
+    const onClick = (event: MouseEvent) => {
+      const { isTrusted, target, clientX, clientY } = event;
+      // No pointer made the click of a key or a screen reader: that one is meant for the toast.
+      if (!isTrusted || event.detail === 0 || !began || !onToast(target)) return;
+      const slipped = Math.hypot(clientX - began.x, clientY - began.y) > SLIP_PX;
+      if (slipped || target.closest("button, a, input")) return;
+      event.stopPropagation();
+      const page = document.documentElement;
+      page.toggleAttribute("data-pressing", true);
+      const under = document.elementFromPoint(clientX, clientY);
+      // Behind a dialog or a sheet is only what closes it, which nobody means who taps a toast.
+      if (under && !isToast(under) && !under.matches(BACKDROP)) giveTap(under, event);
+      else page.removeAttribute("data-pressing");
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("pointerdown", onDown, true);
+      window.removeEventListener("click", onClick, true);
+    };
+  }, []);
+}
+
+/** Taps `under` where `click` was, with the events a tap of its own would bring. */
+function giveTap(under: Element, click: MouseEvent): void {
+  const at = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    view: window,
+    detail: 1,
+    clientX: click.clientX,
+    clientY: click.clientY,
+    screenX: click.screenX,
+    screenY: click.screenY,
+    ctrlKey: click.ctrlKey,
+    metaKey: click.metaKey,
+    shiftKey: click.shiftKey,
+    altKey: click.altKey,
+  };
+  const { pointerId, pointerType } = click as PointerEvent;
+  const pointer = { ...at, pointerId, pointerType, isPrimary: true };
+  // The press gave the toast the focus. Losing it, sonner hands it back to what had it before: first,
+  // so that it does not take it from the field under the toast.
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && isToast(focused)) focused.blur();
+  under.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+  if (under.dispatchEvent(new MouseEvent("mousedown", { ...at, buttons: 1 })))
+    under.closest<HTMLElement>(TAKES_FOCUS)?.focus({ preventScroll: true });
+  under.dispatchEvent(new PointerEvent("pointerup", pointer));
+  under.dispatchEvent(new MouseEvent("mouseup", at));
+  under.dispatchEvent(new PointerEvent("click", pointer));
 }

@@ -88,13 +88,11 @@ env:
 - extendedWaitUntil:
     visible: { id: "hangout-card" }
     timeout: 10000
-# A toast may lie on the list's first row for a moment: pressed again once it is gone.
-- repeat:
-    while:
-      notVisible: { id: "hangout-join" }
-    times: 5
-    commands:
-      - tapOn: { text: "${output.hangout}", optional: true }
+# The toast that says they joined lies on the list's first row, which takes the tap all the same.
+- tapOn: ${output.hangout}
+- extendedWaitUntil:
+    visible: { id: "hangout-join" }
+    timeout: 15000
 - tapOn: { id: "hangout-join" }
 - extendedWaitUntil:
     visible: { id: "voice-leave" }

@@ -1,3 +1,4 @@
+import { formatCoins } from "@tokuly/core/wallet";
 import { cn } from "#/lib/cn";
 
 const SIZES = {
@@ -34,7 +35,7 @@ export function Coins({
   className?: string;
 }) {
   const value = typeof amount === "bigint" ? amount : BigInt(Math.trunc(amount));
-  const text = `${signed && value > 0n ? "+" : ""}${value.toLocaleString("en-US")}`;
+  const text = `${signed && value > 0n ? "+" : ""}${formatCoins(value)}`;
   return (
     <span
       className={cn(

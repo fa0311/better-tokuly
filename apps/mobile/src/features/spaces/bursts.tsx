@@ -9,7 +9,7 @@ import { QuickReactions } from "#/features/emoji/quick-reactions";
 import { useLiveliness } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { spaceClient } from "./data";
-import { emitBurst, newBurstNonce, onBurst } from "./reactions";
+import { bursts } from "./reactions";
 
 /** The emoji a tap away in a room. */
 /** A room takes any emoji, custom ones too (`:name:`). */
@@ -70,7 +70,7 @@ export function BurstLayer({ spaceId }: { spaceId: string }) {
   const next = useRef(0);
   useEffect(
     () =>
-      onBurst((burst) => {
+      bursts.listen((burst) => {
         if (burst.spaceId !== spaceId) return;
         const key = next.current++;
         setFloating((list) => [
@@ -96,9 +96,9 @@ export function BurstLayer({ spaceId }: { spaceId: string }) {
 
 /** Sends an emoji into the room; the person's own burst rises at once, the others get it over realtime. */
 export function sendBurst(spaceId: string, emoji: string): void {
-  emitBurst({ spaceId, emoji });
+  bursts.show({ spaceId, emoji });
   spaceClient()
-    .sendReaction({ spaceId, emoji, nonce: newBurstNonce() })
+    .sendReaction({ spaceId, emoji, nonce: bursts.newNonce() })
     .catch((error: unknown) => {
       // Sent faster than the room takes them: the burst simply does not travel.
       if (errorReason(error) !== "RATE_LIMITED")

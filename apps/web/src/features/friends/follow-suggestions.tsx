@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { social } from "@tokuly/api";
-import { isKnownReason } from "@tokuly/core/friends";
+import { isKnownReason } from "@tokuly/core/friends/follow-lists";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";

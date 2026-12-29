@@ -1,5 +1,5 @@
+import { formatDate } from "@tokuly/core/format";
 import { todayYmd, ymd } from "@tokuly/core/plans";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { CalendarDays } from "lucide-react-native";
 import { type Ref, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,10 +35,7 @@ export function BirthdateField(given: {
   const last = new Date(`${today}T00:00:00Z`);
   const chosen = value ? new Date(`${value}T00:00:00Z`) : null;
   const text = chosen
-    ? chosen.toLocaleDateString(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-        dateStyle: "long",
-        timeZone: "UTC",
-      })
+    ? formatDate(i18n.language, chosen, "dateLong", "UTC")
     : t("auth:signUp.birthdateChoose");
   return (
     <Field label={label} hint={hint} frame={frame} {...("error" in given && { error })}>
