@@ -20,6 +20,7 @@ import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewLink } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -262,6 +263,7 @@ function MyCommunities() {
       </div>
       <div className="min-w-0">
         {/* The list is of every plan: a community's may come after the first page of it. */}
+        {planned.paging.isLoading && <Held />}
         {(upcoming.length > 0 || planned.paging.hasNextPage) && (
           <>
             <SectionTitle>{t("discover.myEvents")}</SectionTitle>

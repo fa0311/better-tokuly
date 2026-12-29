@@ -213,7 +213,7 @@ export function ActionTiles({
       : []),
   ];
   return (
-    <View className="gap-2" testID="action-tiles">
+    <View className="min-h-16 gap-2" testID="action-tiles">
       {rowsOf(tiles).map((row) => (
         <View key={row[0]?.id} className="flex-row gap-2">
           {row.map((tile) => (

@@ -22,6 +22,7 @@ import {
   usePeopleSuggestions,
 } from "#/components/message";
 import { Avatar } from "#/components/ui/avatar";
+import { Held } from "#/components/ui/held";
 import { type MediaRules, useAddMedia } from "#/features/media";
 import { StampImage } from "#/features/stamps";
 import { errorMessage } from "#/lib/errors";
@@ -258,7 +259,10 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
           }
         }
         above={
-          channels.length > 0 && (
+          // Only people with channels have the choice: until that is known the field under it waits.
+          identities.isLoading ? (
+            <Held />
+          ) : channels.length > 0 ? (
             <SpeakerChoice
               title={t("composer.identity")}
               value={channel?.id ?? ""}
@@ -271,7 +275,7 @@ export function Composer({ replyTo, autoFocus, onCancel, onPosted }: ComposerPro
                 label: `${nameOf(speaker)} (${handleOf(speaker)})`,
               }))}
             />
-          )
+          ) : undefined
         }
         attached={
           (stamp || image || moment !== null) && (

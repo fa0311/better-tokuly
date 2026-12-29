@@ -75,6 +75,8 @@ export function usePlanRuns(
   };
 }
 
+const UNREAD: Offers = { front: [], more: [], own: [] };
+
 interface Drawn {
   plan: plans.Plan;
   surface: Surface;
@@ -82,13 +84,13 @@ interface Drawn {
 }
 
 /**
- * What can be done with a plan where it is not its own page, drawn by `children`; nothing while the
- * community whose plan it is, which decides it, is still read.
+ * What can be done with a plan where it is not its own page, drawn by `children`; while the
+ * community whose plan it is, which decides it, is still read, they draw their room with nothing in it.
  */
 export function PlanActions(drawn: Drawn) {
   const { data: c } = usePlanCommunity(drawn.plan);
   if (!drawn.plan.community) return <Actions {...drawn} />;
-  return c ? <InCommunity community={c} {...drawn} /> : null;
+  return c ? <InCommunity community={c} {...drawn} /> : drawn.children(UNREAD, {});
 }
 
 function InCommunity({ community: c, ...drawn }: Drawn & { community: community.Community }) {

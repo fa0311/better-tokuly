@@ -3,7 +3,9 @@ import {
   type ReactNode,
   use,
   useCallback,
+  useEffect,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -31,15 +33,19 @@ export function useMissingWords(missing: boolean): void {
 export function WithWords({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<"opening" | "waiting" | "shown">("opening");
   const missing = useRef(0);
+  const [, recount] = useReducer((times: number) => times + 1, 0);
   const count = useCallback(() => {
     missing.current += 1;
     return () => {
       missing.current -= 1;
-      if (missing.current === 0) setPhase("shown");
+      // One part may just give its place to another that has no words yet: decided once both are in.
+      if (missing.current === 0) recount();
     };
   }, []);
   useLayoutEffect(() => {
-    if (phase === "opening") setPhase(missing.current > 0 ? "waiting" : "shown");
+    if (phase !== "shown") setPhase(missing.current > 0 ? "waiting" : "shown");
+  });
+  useEffect(() => {
     if (phase !== "waiting") return;
     const timer = setTimeout(() => setPhase("shown"), LONGEST_MS);
     return () => clearTimeout(timer);
