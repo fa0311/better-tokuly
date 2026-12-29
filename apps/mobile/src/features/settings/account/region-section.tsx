@@ -1,3 +1,4 @@
+import { FlashList } from "@shopify/flash-list";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { identity } from "@tokuly/api";
 import { formatUtcOffset, searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
@@ -11,7 +12,7 @@ import {
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
@@ -26,7 +27,7 @@ import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { deviceZone } from "#/platform/device";
 import { adoptMe } from "../data";
-import { allZones, offsetOf } from "./time-zones";
+import { offsetOf, zoneNames } from "./time-zones";
 
 /** Most zones listed at once; typing narrows the rest down. */
 const MAX_ZONES_SHOWN = 60;
@@ -130,16 +131,7 @@ function TimeZoneSheet({
   onClose(): void;
 }) {
   const { t } = useTranslation("settings");
-  const { colors } = useTheme();
   const [query, setQuery] = useState("");
-  // Before anything is typed, the zones most likely wanted lead the list: the current one and this device's.
-  const likely = query.trim() ? [] : [...new Set([current, deviceZone()])];
-  const names = allZones().map((zone) => zone.name);
-  const matches = [
-    ...likely,
-    ...searchTimeZones(names, query).filter((name) => !likely.includes(name)),
-  ];
-  const shown = matches.slice(0, MAX_ZONES_SHOWN);
   return (
     <Sheet visible={visible} onClose={onClose} testID="account-time-zone-sheet">
       <View className="gap-3 px-2 pt-2">
@@ -152,38 +144,71 @@ function TimeZoneSheet({
           onChange={setQuery}
           placeholder={t("account.region.searchTimeZone")}
         />
-        <ScrollView className="h-80" keyboardShouldPersistTaps="handled">
-          {shown.map((zone) => (
-            <Pressable
-              key={zone}
-              testID={`account-zone-${zone}`}
-              accessibilityRole="button"
-              onPress={() => onPick(zone)}
-              className="min-h-12 flex-row items-center gap-3 rounded-control px-3 active:bg-surface-2"
-            >
-              <Text className="flex-1 font-bold text-ink">{zoneLabel(zone)}</Text>
-              <Text className="text-sm text-ink-soft">{offsetText(zone)}</Text>
-              {zone === current && (
-                <Check
-                  size={18}
-                  color={colors.brand}
-                  accessibilityLabel={t("account.region.currentTimeZone")}
-                />
-              )}
-            </Pressable>
-          ))}
-          {matches.length === 0 && (
-            <Text className="px-3 py-8 text-center text-sm font-bold text-ink-faint">
-              {t("account.region.noTimeZone")}
-            </Text>
-          )}
-          {matches.length > shown.length && (
+        <ZoneList query={query} current={current} onPick={onPick} />
+      </View>
+    </Sheet>
+  );
+}
+
+/**
+ * The zones `query` finds. A part of its own, so that they are looked up when the sheet opens and not with the
+ * page, and a list that draws the rows in view: each row's offset costs Hermes a formatter.
+ */
+function ZoneList({
+  query,
+  current,
+  onPick,
+}: {
+  query: string;
+  current: string;
+  onPick(zone: string): void;
+}) {
+  const { t } = useTranslation("settings");
+  const { colors } = useTheme();
+  // Before anything is typed, the zones most likely wanted lead the list: the current one and this device's.
+  const likely = query.trim() ? [] : [...new Set([current, deviceZone()])];
+  const matches = [
+    ...likely,
+    ...searchTimeZones(zoneNames(), query).filter((name) => !likely.includes(name)),
+  ];
+  const shown = matches.slice(0, MAX_ZONES_SHOWN);
+  return (
+    <View className="h-80">
+      <FlashList
+        data={shown}
+        keyExtractor={(zone) => zone}
+        keyboardShouldPersistTaps="handled"
+        renderItem={({ item: zone }) => (
+          <Pressable
+            testID={`account-zone-${zone}`}
+            accessibilityRole="button"
+            onPress={() => onPick(zone)}
+            className="min-h-12 flex-row items-center gap-3 rounded-control px-3 active:bg-surface-2"
+          >
+            <Text className="flex-1 font-bold text-ink">{zoneLabel(zone)}</Text>
+            <Text className="text-sm text-ink-soft">{offsetText(zone)}</Text>
+            {zone === current && (
+              <Check
+                size={18}
+                color={colors.brand}
+                accessibilityLabel={t("account.region.currentTimeZone")}
+              />
+            )}
+          </Pressable>
+        )}
+        ListEmptyComponent={
+          <Text className="px-3 py-8 text-center text-sm font-bold text-ink-faint">
+            {t("account.region.noTimeZone")}
+          </Text>
+        }
+        ListFooterComponent={
+          matches.length > shown.length ? (
             <Text className="px-3 py-3 text-center text-sm text-ink-faint">
               {t("account.region.moreTimeZones", { count: matches.length - shown.length })}
             </Text>
-          )}
-        </ScrollView>
-      </View>
-    </Sheet>
+          ) : null
+        }
+      />
+    </View>
   );
 }

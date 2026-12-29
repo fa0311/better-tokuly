@@ -1,29 +1,33 @@
-import { getTimeZones } from "@vvo/tzdb";
+import { zoneLabel } from "@tokuly/core/format/time-zone";
+import { rawTimeZones } from "@vvo/tzdb";
 
-/** A zone to pick: its IANA name and its offset from UTC now, in minutes. */
-export interface Zone {
-  name: string;
-  offsetMinutes: number;
+let names: string[] | undefined;
+
+/** `America/Port_of_Spain` before `America/Port-au-Prince`, as the names read; Hermes takes a second to do it by `localeCompare`. */
+const inOrder = (name: string) => zoneLabel(name).toLowerCase();
+
+/**
+ * The names of the IANA zones people pick from (`@vvo/tzdb`: Hermes has no `Intl.supportedValuesOf`), UTC
+ * included. Only the names: the package's `getTimeZones` also works out the offset of each of its zones, for
+ * which Hermes makes a formatter each, and the page that asked for them stood still for seconds.
+ */
+export function zoneNames(): string[] {
+  names ??= ["UTC", ...rawTimeZones.map(({ name }) => name)]
+    .map((name) => ({ name, key: inOrder(name) }))
+    .sort((a, b) => (a.key < b.key ? -1 : 1))
+    .map(({ name }) => name);
+  return names;
 }
 
-let zones: Zone[] | undefined;
+const offsets = new Map<string, number | undefined>();
 
-/** The IANA zones people pick from (`@vvo/tzdb`: Hermes has no `Intl.supportedValuesOf`), UTC included, by name. */
-export function allZones(): Zone[] {
-  zones ??= [
-    { name: "UTC", offsetMinutes: 0 },
-    ...getTimeZones().map(({ name, currentTimeOffsetInMinutes }) => ({
-      name,
-      offsetMinutes: currentTimeOffsetInMinutes,
-    })),
-  ].sort((a, b) => a.name.localeCompare(b.name));
-  return zones;
-}
-
-/** The offset of `name` now; a zone the list lacks (an alias) is looked up through the runtime. */
+/** The offset of `name` from UTC now, in minutes; undefined for a zone the phone does not know. */
 export function offsetOf(name: string): number | undefined {
-  const known = allZones().find((zone) => zone.name === name);
-  if (known) return known.offsetMinutes;
+  if (!offsets.has(name)) offsets.set(name, readOffset(name));
+  return offsets.get(name);
+}
+
+function readOffset(name: string): number | undefined {
   try {
     const part = new Intl.DateTimeFormat("en-US", { timeZone: name, timeZoneName: "longOffset" })
       .formatToParts(new Date())
