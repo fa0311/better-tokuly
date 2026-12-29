@@ -33,8 +33,8 @@ export function OldServer({ otherServer }: { otherServer: React.ReactNode }) {
     }
     versionGate.open();
     const { session } = api();
-    // A start it refused left nobody signed in, with the token kept.
-    if (session.state.status === "signedOut" && session.state.resumable) await session.refresh();
+    // A start it refused left it open who is signed in.
+    if (session.state.status === "unknown") await session.refresh();
     if (session.state.status === "signedIn") realtime().start();
     void queryClient.invalidateQueries();
   }

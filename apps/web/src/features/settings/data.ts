@@ -1,6 +1,7 @@
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, social } from "@tokuly/api";
 import { profileKeys } from "@tokuly/core/profile";
+import type { FirstRead } from "@tokuly/core/query";
 import { birthdateKey } from "@tokuly/core/session";
 import {
   type SettingsChange,
@@ -73,13 +74,12 @@ export function useRegistration(): identity.Registration {
 }
 
 /**
- * Whether someone without an account may open public pages on this server;
- * `undefined` until it has said so.
+ * Whether someone without an account may open public pages on this server; `allowed` is `undefined`
+ * until it has said so, and a server that does not answer has not (`read` says that it failed).
  */
-export function useGuestViewing(): boolean | undefined {
-  const { data, isLoadingError } = useAuthCapabilities();
-  // A server that does not answer shows the sign-in form, as before.
-  return isLoadingError ? false : data?.capabilities?.guestViewing;
+export function useGuestViewing(): { allowed: boolean | undefined; read: FirstRead } {
+  const read = useAuthCapabilities();
+  return { allowed: read.data?.capabilities?.guestViewing, read };
 }
 
 /** The account's privacy and appearance settings; someone without an account has none. */

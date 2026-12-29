@@ -167,6 +167,9 @@
  * A hangout is a group with its voice room (#3201): who is asked into a group and what becomes of its room is pushed to
  * every signed-in page, 1.1 kB on 224.4 kB. What only a hangout's page needs loads with it. The budget is 229 kB,
  * about 1.5 % above.
+ * A server that does not answer is no answer (#3050): the signed-in layout says so with `NotRead` where it cannot tell
+ * who is there, and that cannot wait for code from the same server. It adds 2.0 kB to 227.3 kB; it is at 229.3 kB,
+ * and the budget is 233 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
