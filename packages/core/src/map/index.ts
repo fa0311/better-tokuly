@@ -65,6 +65,8 @@ export {
   effectWords,
   type Flying,
   fliesAsPicture,
+  flightEdge,
+  flightTop,
   giftFlying,
   type MapEffect,
   reactionFlying,

@@ -1,8 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { notify } from "@tokuly/api";
 import { SAID_AS_NEWS, SAID_WITH_EFFECTS } from "@tokuly/core/map";
+import { saysItself } from "@tokuly/core/notifications/said-here";
 import { describe, expect, it } from "vitest";
-import { saysItself } from "#/lib/announced";
 import { shouldAnnounce } from "./background";
 
 const received = (kind: string, more: Partial<{ silent: boolean; read: boolean }> = {}) =>

@@ -18,7 +18,9 @@ import {
   placeAlertsQuery,
   positionsQuery,
   rereadAtGhostEnd,
+  SAID_AS_NEWS,
 } from "@tokuly/core/map";
+import { saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useCallback, useEffect } from "react";
@@ -149,6 +151,7 @@ export function useMapSync(): void {
   useGhostExpiryRefetch();
   // Unread is quiet: the map says it (`UnreadStatus`), and a friend's card.
   useFriendPositions();
+  useEffect(() => saysItself(SAID_AS_NEWS), []);
   useEffect(() => {
     const client = realtime();
 

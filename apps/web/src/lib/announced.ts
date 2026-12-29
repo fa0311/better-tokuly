@@ -26,20 +26,3 @@ export function requestAnswered(kind: "friend" | "follow", fromUserId: string | 
   announced.delete(key);
   toast.dismiss(id);
 }
-
-const saidHere = new Map<string, number>();
-
-/**
- * An open page says these kinds of notification itself, as they happen: no toast says them a second
- * time until the returned function is called.
- */
-export function saysItself(kinds: readonly string[]): () => void {
-  const count = (by: 1 | -1) => {
-    for (const kind of kinds) saidHere.set(kind, (saidHere.get(kind) ?? 0) + by);
-  };
-  count(1);
-  return () => count(-1);
-}
-
-/** Whether the open page says this kind itself. */
-export const isSaidHere = (kind: string): boolean => (saidHere.get(kind) ?? 0) > 0;

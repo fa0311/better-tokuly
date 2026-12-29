@@ -185,9 +185,19 @@ test("a place on the map opens its sheet: what friends did there, and what can b
   await expect(happened.getByTestId("happening-row")).toHaveCount(2);
   expect((await tiles.first().boundingBox())?.y).toBe(top);
 
-  // Only mine has a menu, and it takes mine off the map.
+  // Only mine has a menu, and it takes mine off the map; until it is off, its line stands back.
+  let removed = () => {};
+  const held = new Promise<void>((resolve) => {
+    removed = resolve;
+  });
+  await page.route("**/tokuly.geo.v1.WhereService/RemoveWhere", async (route) => {
+    await held;
+    await route.continue();
+  });
   await happened.getByRole("button", { name: /のメニュー$/ }).click();
   await page.getByRole("menuitem", { name: "地図から外す" }).click();
+  await expect(happened.getByTestId("happening-row").locator("button:disabled")).toHaveCount(1);
+  removed();
   await expect(page.getByText("地図から外したよ")).toBeVisible();
   await expect(happened.getByTestId("happening-row")).toHaveCount(1);
   await expect(happened).toContainText("Hina");

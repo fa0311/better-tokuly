@@ -3,13 +3,14 @@ import { type AnyRouter, useRouter, useRouterState } from "@tanstack/react-route
 import type { notify } from "@tokuly/api";
 import { personId } from "@tokuly/core/chat";
 import { entryReceived, withRead, withReceived, withRemoved } from "@tokuly/core/notifications";
+import { isSaidHere } from "@tokuly/core/notifications/said-here";
 import { reread } from "@tokuly/core/query";
 import { X } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { onDemand } from "#/components/on-demand";
-import { announcementId, dismissAnnounced, isSaidHere, noteAnnounced } from "#/lib/announced";
+import { announcementId, dismissAnnounced, noteAnnounced } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { loadNow } from "#/lib/load-module";
