@@ -5,6 +5,7 @@ import { fireGestureHandler, getByGestureTestId } from "react-native-gesture-han
 import { MapSheet } from "../map-sheet";
 
 jest.mock("react-native-gesture-handler", () => jest.requireActual("react-native-gesture-handler"));
+jest.mock("expo-router", () => ({ useIsFocused: () => true }));
 
 const HEIGHT = 400;
 const PEEK = 150;

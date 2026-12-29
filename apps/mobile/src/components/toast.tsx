@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useEffect, useId, useRef } from "react";
+import { type ReactNode, type RefObject, useContext, useEffect, useId, useRef } from "react";
 import {
   AccessibilityInfo,
   AppState,
@@ -73,6 +73,28 @@ export function Urgent({ on = true, ...view }: ViewProps & { on?: boolean }) {
   return <View ref={box} {...view} onLayout={on ? tell : undefined} />;
 }
 
+/** Where what stands on the bottom of the app's own window begins, by who says so. */
+const useBottoms = create<{ tops: Record<string, number> }>(() => ({ tops: {} }));
+
+/**
+ * For a card that stands on the bottom of a screen (the map's), `on` while its screen is in front: where it
+ * leaves no room for several toasts they lie behind each other. Give what comes back to the `onLayout` of
+ * the view in `ref`.
+ */
+export function useStandsOnBottom(ref: RefObject<HostInstance | null>, on: boolean): () => void {
+  const id = useId();
+  const tell = () =>
+    ref.current?.measureInWindow((_x, y, _width, height) => {
+      if (height > 0) useBottoms.setState(({ tops }) => ({ tops: { ...tops, [id]: y } }));
+    });
+  useEffect(() => {
+    if (!on) return;
+    tell();
+    return () => useBottoms.setState(({ tops: { [id]: _gone, ...tops } }) => ({ tops }));
+  }, [id, on]);
+  return () => on && tell();
+}
+
 /** How far down the window what is urgent reaches (0: nothing is): a card over the pages stands under it. */
 export const useUrgentEnd = () => useUrgent(({ ends }) => Math.max(0, ...Object.values(ends)));
 
@@ -99,12 +121,12 @@ export function Toaster() {
   return covered ? null : <ToastsOfApp />;
 }
 
-/** The toasts of a window of its own (`Sheet`, `FullScreenModal`), while it is the one in front. */
-export function WindowToaster({ shown, inSheet = true }: { shown: boolean; inSheet?: boolean }) {
-  return Platform.OS === "android" && shown ? <InWindow inSheet={inSheet} /> : null;
+/** The toasts of a window of its own (`Sheet`, `FullScreenModal`), while it is the one in front; `sheet`: how tall the sheet in it is. */
+export function WindowToaster({ shown, sheet }: { shown: boolean; sheet?: number }) {
+  return Platform.OS === "android" && shown ? <InWindow sheet={sheet} /> : null;
 }
 
-function InWindow({ inSheet }: { inSheet: boolean }) {
+function InWindow({ sheet }: { sheet?: number }) {
   const id = useId();
   useEffect(() => {
     useWindows.setState(({ open }) => ({ open: [...open, id] }));
@@ -113,7 +135,7 @@ function InWindow({ inSheet }: { inSheet: boolean }) {
   }, [id]);
   const inFront = useWindows(({ open }) => open.at(-1) === id);
   const bar = useBarEnd();
-  return inFront ? <Toasts inSheet={inSheet} under={inSheet ? undefined : bar} /> : null;
+  return inFront ? <Toasts sheet={sheet} under={sheet === undefined ? bar : undefined} /> : null;
 }
 
 /** Where a header ends, on a screen that has none too. */
@@ -123,7 +145,8 @@ function ToastsOfApp() {
   const bar = useBarEnd();
   const screen = useTopEnd();
   const urgent = useUrgentEnd();
-  return <Toasts under={Math.max(bar, screen, urgent)} beside={useTopSide()} />;
+  const floor = useBottoms(({ tops }) => Math.min(...Object.values(tops)));
+  return <Toasts under={Math.max(bar, screen, urgent)} floor={floor} beside={useTopSide()} />;
 }
 
 /**
@@ -138,33 +161,48 @@ function Above({ children }: { children?: ReactNode }) {
   );
 }
 
+/** Room for the three toasts that show at once, each with its button, and what is between them. */
+const THREE_TOASTS = 3 * 112;
+/** What a sheet has above its content: its handle. */
+const HANDLE = 48;
+
 /**
- * Swiped up, a toast goes. Several lie behind each other, as on the web, and spread when pulled down:
- * side by side three of them reach down over half a page, or onto a tall sheet. A tap is for what lies
- * under them (`ToastArea`).
+ * Swiped up, a toast goes. Several stand one under the other from the start, as on a phone's web: a finger
+ * cannot rest on them to open a stack, and each may have a button. Over a sheet or a card so tall that three
+ * of them would lie on it they stand behind each other instead, and spread when they are pulled down. Each
+ * keeps its place for as long as it shows (the patch of `sonner-native`, as of the web's `sonner`): one that
+ * comes takes the first free room, and nothing moves under a finger. A tap is for what lies under them
+ * (`ToastArea`).
  */
 function Toasts({
-  inSheet = false,
+  sheet,
   under,
+  floor = Number.POSITIVE_INFINITY,
   beside = 0,
 }: {
-  inSheet?: boolean;
+  /** How tall the sheet is that stands on the bottom of this window. */
+  sheet?: number;
   /** How far down the window they hang; the status bar's end unless said. */
   under?: number;
+  /** Where what stands on the bottom of the window begins. */
+  floor?: number;
   /** How wide a column of controls on the right is, which they keep off. */
   beside?: number;
 }) {
   const { colors, dark } = useTheme();
   const { height } = useWindowDimensions();
+  const statusBar = useContext(SafeAreaInsetsContext)?.top ?? 0;
+  const end = sheet === undefined ? Math.min(height, floor) : height - sheet - HANDLE;
+  const spread = end - (under ?? statusBar) - UNDER >= THREE_TOASTS;
   return (
-    <ToastArea inSheet={inSheet}>
+    <ToastArea inSheet={sheet !== undefined}>
       <SonnerToaster
         position="top-center"
         theme={dark ? "dark" : "light"}
         ToasterOverlayWrapper={Platform.OS === "ios" ? Above : undefined}
         swipeToDismissDirection="up"
         visibleToasts={3}
-        enableStacking
+        enableStacking={!spread}
         gap={8}
         duration={STAYS_MS}
         offset={under === undefined ? undefined : under + UNDER}

@@ -1,7 +1,8 @@
-import { act, render, screen, within } from "@testing-library/react-native";
-import { AccessibilityInfo, Platform, Text, View } from "react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { useRef } from "react";
+import { AccessibilityInfo, type HostInstance, Platform, Text, View } from "react-native";
 import { Sheet } from "../sheet";
-import { staysFor, Toaster, Urgent } from "../toast";
+import { staysFor, Toaster, Urgent, useStandsOnBottom } from "../toast";
 
 jest.mock("sonner-native", () => {
   const { createElement } = jest.requireActual<typeof import("react")>("react");
@@ -16,8 +17,11 @@ jest.mock("sonner-native", () => {
   });
   return {
     toast,
-    Toaster: ({ offset }: { offset?: number }) =>
-      createElement(View, { testID: "toasts", accessibilityValue: { now: offset } }),
+    Toaster: ({ offset, enableStacking }: { offset?: number; enableStacking?: boolean }) =>
+      createElement(View, {
+        testID: "toasts",
+        accessibilityValue: { now: offset, text: enableStacking ? "behind" : "under" },
+      }),
   };
 });
 
@@ -67,6 +71,45 @@ describe("where toasts are drawn", () => {
     expect(screen.getAllByTestId("toasts")).toHaveLength(1);
   });
 
+  it("is one under the other, so that each button is free, but over a tall sheet", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    const stand = () => screen.getByTestId("toasts").props.accessibilityValue.text;
+    const { rerender } = await render(app(false, false));
+    expect(stand()).toBe("under");
+    await rerender(app(true, false));
+    const tall = (height: number) =>
+      fireEvent(screen.getByTestId("first"), "layout", { nativeEvent: { layout: { height } } });
+    await tall(200);
+    expect(stand()).toBe("under");
+    await tall(1200);
+    expect(stand()).toBe("behind");
+  });
+
+  it("is behind each other over a card of the page that leaves no room for three", async () => {
+    let top = 1000;
+    jest
+      .spyOn(View.prototype as never as { measureInWindow: unknown }, "measureInWindow" as never)
+      .mockImplementation(((done: (...box: number[]) => void) => done(0, top, 300, 60)) as never);
+    function Card({ on }: { on: boolean }) {
+      const ref = useRef<HostInstance>(null);
+      return <View ref={ref} testID="card" onLayout={useStandsOnBottom(ref, on)} />;
+    }
+    const page = (on: boolean) => (
+      <>
+        <Toaster />
+        <Card on={on} />
+      </>
+    );
+    const stand = () => screen.getByTestId("toasts").props.accessibilityValue.text;
+    const { rerender } = await render(page(true));
+    expect(stand()).toBe("under");
+    top = 300;
+    await fireEvent(screen.getByTestId("card"), "layout");
+    expect(stand()).toBe("behind");
+    await rerender(page(false));
+    expect(stand()).toBe("under");
+  });
+
   it("is always the app's own place on iOS, which is over sheets", async () => {
     jest.replaceProperty(Platform, "OS", "ios");
     await render(app(true, false));
@@ -98,5 +141,38 @@ describe("where toasts are drawn", () => {
     expect(offset()).toBe(268);
     await rerender(page(null));
     expect(offset()).toBe(UNDER_THE_BAR);
+  });
+});
+
+describe("the place of a toast", () => {
+  const { keepPlaces } = jest.requireActual<{
+    keepPlaces(
+      places: Map<string, number>,
+      ids: string[],
+      heights: Record<string, number>,
+      gap: number,
+    ): number;
+  }>("../../../node_modules/sonner-native/lib/module/position-utils.js");
+
+  it("is kept while others come and go, and a new one takes the first room that is free", () => {
+    const places = new Map<string, number>();
+    const heights: Record<string, number> = { a: 90, b: 90, c: 90 };
+    const now = (...ids: string[]) => {
+      const next = keepPlaces(places, ids, heights, 10);
+      return [Object.fromEntries(places), next];
+    };
+    expect(now("a")).toEqual([{ a: 0 }, 100]);
+    // Not measured yet, it waits behind the others.
+    expect(now("a", "tall")).toEqual([{ a: 0 }, 100]);
+    expect(now("a", "b", "c")).toEqual([{ a: 0, b: 100, c: 200 }, 300]);
+    expect(now("a", "c")).toEqual([{ a: 0, c: 200 }, 300]);
+    // Too tall for the room between, then one that fits it.
+    heights.tall = 120;
+    heights.low = 50;
+    expect(now("a", "c", "tall")[0]).toEqual({ a: 0, c: 200, tall: 300 });
+    expect(now("a", "c", "tall", "low")[0]).toEqual({ a: 0, low: 100, c: 200, tall: 300 });
+    // One whose words change makes room under it.
+    heights.a = 120;
+    expect(now("a", "low", "c")[0]).toEqual({ a: 0, low: 130, c: 200 });
   });
 });

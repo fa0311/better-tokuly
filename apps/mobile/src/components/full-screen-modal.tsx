@@ -83,7 +83,7 @@ export function FullScreenModal({
               </OnNoScreen>
             </Room>
           </SafeAreaInsetsContext.Provider>
-          <WindowToaster shown={visible} inSheet={false} />
+          <WindowToaster shown={visible} />
         </GestureHandlerRootView>
       )}
     </Modal>

@@ -1,3 +1,4 @@
+import { useIsFocused } from "expo-router";
 import { X } from "lucide-react-native";
 import {
   createContext,
@@ -10,7 +11,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Text, View } from "react-native";
+import { type HostInstance, Keyboard, Text, View } from "react-native";
 import { Gesture, GestureDetector, type GestureType } from "react-native-gesture-handler";
 import Animated, {
   scrollTo,
@@ -24,6 +25,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Heading } from "#/components/block";
 import { IconButton } from "#/components/icon-button";
 import { BackMark } from "#/components/screen-header";
+import { useStandsOnBottom } from "#/components/toast";
 import { sticker, useTheme } from "#/lib/theme";
 
 /** How long a sheet takes to its next height once it is let go. */
@@ -179,15 +181,20 @@ export function MapSheet({
     return () => typing.remove();
   }, [lowered, resting]);
 
+  const card = useRef<HostInstance>(null);
+  // Beside the map it leaves the toasts their room.
+  const stands = useStandsOnBottom(card, useIsFocused() && peek !== undefined);
   const moved = useAnimatedStyle(() => ({ transform: [{ translateY: lowered.value }] }));
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
+        ref={card}
         className="shrink rounded-[32px] bg-surface/95"
         style={[sticker(colors), tall ? { height: maxHeight } : { maxHeight }, moved]}
         testID="map-sheet"
         onLayout={({ nativeEvent: { layout } }) => {
           height.value = layout.height;
+          stands();
           if (resting.value === "peek") lowered.value = lowerBy(layout.height);
         }}
       >
