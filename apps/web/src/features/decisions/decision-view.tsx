@@ -17,6 +17,8 @@ import {
 } from "@tokuly/core/decisions/rules";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
+import { Fact, Facts } from "#/components/ui/facts";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
@@ -55,17 +57,25 @@ export function DecisionView({
   return (
     <article data-testid="decision" className="flex flex-col gap-5">
       <header className="flex flex-col gap-1">
-        <h2 className="text-xl leading-snug font-black">{t(decisionTitleKey(decision))}</h2>
+        <Heading>{t(decisionTitleKey(decision))}</Heading>
         <p data-testid="decision-state" className="text-sm font-bold text-ink-soft">
           {t(`states.${state}`)}
         </p>
       </header>
-      <dl className="flex flex-col gap-3 rounded-card border-2 border-line p-4 text-sm">
-        {decision.subjectTitle && <Fact label={t("facts.subject")}>{decision.subjectTitle}</Fact>}
-        {decision.reason && <Fact label={t("facts.reason")}>{decision.reason}</Fact>}
+      <Facts className="rounded-card border-2 border-line px-4 py-2">
+        {decision.subjectTitle && (
+          <Fact stack label={t("facts.subject")}>
+            {decision.subjectTitle}
+          </Fact>
+        )}
+        {decision.reason && (
+          <Fact stack label={t("facts.reason")}>
+            <span className="whitespace-pre-wrap">{decision.reason}</span>
+          </Fact>
+        )}
         <Fact label={t("facts.decidedAt")}>{moment(decision.createdAt)}</Fact>
         {decision.expiresAt && <Fact label={t("facts.until")}>{moment(decision.expiresAt)}</Fact>}
-      </dl>
+      </Facts>
       {waitsForCheck(decision) && (
         <p className="text-sm leading-relaxed text-ink-soft">{t("held")}</p>
       )}
@@ -88,15 +98,6 @@ export function DecisionView({
         )
       )}
     </article>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-xs font-bold text-ink-faint">{label}</dt>
-      <dd className="whitespace-pre-wrap break-words leading-relaxed">{children}</dd>
-    </div>
   );
 }
 
@@ -129,7 +130,7 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
   });
   return (
     <section aria-label={t("appeal.title")} className="flex flex-col gap-3">
-      <h3 className="text-base font-black">{t("appeal.title")}</h3>
+      <Heading level={3}>{t("appeal.title")}</Heading>
       <p className="text-sm leading-relaxed text-ink-soft">
         {t("appeal.lead", { time: moment(decision.appealUntil) })}
       </p>
@@ -230,6 +231,7 @@ function Words({
   children: ReactNode;
 }) {
   return (
+    // Drawn by hand: somebody's words in the case, with when they were said.
     <div
       className={cn(
         "flex flex-col gap-2 rounded-card p-4 text-sm leading-relaxed",
@@ -237,7 +239,7 @@ function Words({
       )}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="font-black">{title}</h3>
+        <Heading level={3}>{title}</Heading>
         <span className="text-xs text-ink-soft">{at}</span>
       </div>
       {typeof children === "string" ? (

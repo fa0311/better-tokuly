@@ -16,6 +16,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
@@ -99,13 +100,9 @@ export function CollectionHeader({
     <View testID="collection-header" className="gap-1">
       <View className="flex-row items-center gap-2">
         <FolderOpen size={20} color={colors.brand} />
-        <Text
-          accessibilityRole="header"
-          numberOfLines={1}
-          className="min-w-0 flex-1 text-lg font-black text-ink"
-        >
+        <Heading oneLine inLine="fills">
           {name}
-        </Text>
+        </Heading>
         <IconButton
           testID="collection-menu"
           label={t("bookmarks.collectionMenu")}

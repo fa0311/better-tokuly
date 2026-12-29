@@ -109,6 +109,7 @@ export function TrimScreen({
     <DarkStage testID="trim-screen">
       <SafeAreaView className="flex-1">
         <View className="gap-1 px-4 pt-2">
+          {/* Drawn by hand: on the dark stage, whose colours are its own. */}
           <Text className="text-lg font-black text-white">{t("media.trimTitle")}</Text>
           <Text className="text-sm text-white/70">
             {t("media.trimLead", { limit: durationLimit(i18n, maxSeconds) })}

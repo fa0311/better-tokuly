@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, CircleMinus, X } from "lucide-react";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 import { flagClient } from "../api";
 import { decisionKey } from "../labels";
@@ -30,6 +31,7 @@ export function EvaluatePanel({
       <div className="flex flex-col gap-3 p-4">
         <p className="text-sm text-ink-soft">{t("flags.evaluate.lead")}</p>
         {userId ? (
+          // Drawn by hand: the person chosen, in the place of the field.
           <div className="flex items-center gap-2 rounded-control border-2 border-brand bg-brand-soft py-1.5 pr-1.5 pl-3 text-sm">
             <span className="min-w-0 flex-1">
               <UserName userId={userId} />
@@ -73,19 +75,19 @@ export function EvaluatePanel({
             className="divide-y divide-line border-t-2 border-line"
           >
             {evaluation.data.evaluations.map((entry) => (
-              <li key={entry.name} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-                <span className="min-w-0 flex-1">
-                  <code className="block truncate font-mono font-bold">{entry.name}</code>
-                  <span className="block text-xs text-ink-soft">
-                    {t(decisionKey(entry.decision))}
-                  </span>
-                </span>
-                <ToneChip
-                  tone={entry.on ? "good" : "neutral"}
-                  icon={entry.on ? <CircleCheck /> : <CircleMinus />}
-                >
-                  {t(entry.on ? "flags.on" : "flags.off")}
-                </ToneChip>
+              <li key={entry.name}>
+                <Row
+                  title={<code className="font-mono">{entry.name}</code>}
+                  note={t(decisionKey(entry.decision))}
+                  trailing={
+                    <ToneChip
+                      tone={entry.on ? "good" : "neutral"}
+                      icon={entry.on ? <CircleCheck /> : <CircleMinus />}
+                    >
+                      {t(entry.on ? "flags.on" : "flags.off")}
+                    </ToneChip>
+                  }
+                />
               </li>
             ))}
           </ul>

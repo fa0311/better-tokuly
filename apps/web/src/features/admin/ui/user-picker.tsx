@@ -174,6 +174,7 @@ export function UserPicker({
                 {accounts.map(
                   (account, index) =>
                     account.user && (
+                      // Drawn by hand: an answer of the field's own list.
                       <Autocomplete.Item
                         key={account.user.id}
                         value={account}

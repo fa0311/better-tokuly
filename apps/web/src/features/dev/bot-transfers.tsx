@@ -12,12 +12,14 @@ import { Card } from "#/components/ui/card";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
+import { Row } from "#/components/ui/row";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { botClient, type dev, keys } from "./api";
-import { formatDateTime, Notice, Section } from "./parts";
+import { formatDateTime, Section } from "./parts";
 
 const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "dev" }));
 
@@ -82,19 +84,15 @@ export function BotTransferInbox() {
   if (incoming.length === 0 && outgoing.length === 0) return null;
 
   const row = (transfer: dev.BotTransfer, text: string, actions: ReactNode) => (
-    <li
-      key={transfer.id}
-      className="flex flex-wrap items-center gap-3 p-3"
-      data-testid="bot-transfer"
-    >
-      <Avatar user={transfer.bot} />
-      <span className="min-w-0 flex-1 basis-40">
-        <span className="block truncate font-bold">{text}</span>
-        <span className="block text-xs text-ink-faint">
-          {t("bots.transfer.until", { date: formatDateTime(transfer.expiresAt, zone) })}
-        </span>
-      </span>
-      <span className="flex gap-2">{actions}</span>
+    <li key={transfer.id} data-testid="bot-transfer">
+      <Row
+        leading={<Avatar user={transfer.bot} />}
+        title={text}
+        twoLines
+        note={t("bots.transfer.until", { date: formatDateTime(transfer.expiresAt, zone) })}
+      >
+        {actions}
+      </Row>
     </li>
   );
   return (

@@ -20,6 +20,7 @@ import { type ReactNode, useState } from "react";
 import { useHandleOf, useHeldAccount, VerifiedMark } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
+import { Fact, Facts } from "#/components/ui/facts";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { compactAge } from "#/lib/format";
@@ -31,7 +32,7 @@ import { formatDate, formatDateTime } from "../format";
 import { ActionList } from "../moderation/action-list";
 import { ModerationRecord } from "../moderation/parts";
 import { useStaffAccess } from "../roles";
-import { ConsolePage, Fact, Section } from "../ui/console-page";
+import { ConsolePage, Section } from "../ui/console-page";
 import { CopyableId } from "../ui/copy";
 import { ToneChip } from "../ui/tone";
 import { UserCell } from "../ui/user";
@@ -155,7 +156,7 @@ export function UserScreen({ userId }: { userId: string }) {
           <div className="flex min-w-0 flex-col gap-4">
             <Actions account={account} onAction={setAction} />
             <Section title={t("users.facts.title")}>
-              <dl className="divide-y divide-line">
+              <Facts className="px-4 py-1">
                 <Fact label="ID">
                   <CopyableId value={user.id} />
                 </Fact>
@@ -199,7 +200,7 @@ export function UserScreen({ userId }: { userId: string }) {
                     {formatDateTime(account.deletedAt)}
                   </Fact>
                 )}
-              </dl>
+              </Facts>
             </Section>
           </div>
         </div>
@@ -236,6 +237,7 @@ function Identity({ account }: { account: admin.AdminUser }) {
   if (!user) return null;
   return (
     <Section label={t("users.columns.user")}>
+      {/* Drawn by hand: the person the page is about, at its head. */}
       <div className="flex flex-wrap items-center gap-4 p-4">
         <Avatar user={user} size="lg" outlined />
         <div className="min-w-0 flex-1">
@@ -287,10 +289,10 @@ function SuspensionCard({
           {t("users.suspension.dayWithheld")}
         </p>
       )}
-      <dl className="divide-y divide-line">
+      <Facts className="px-4 py-1">
         {!suspension.dayWithheld && (
           <>
-            <Fact label={t("common.reasonShort")}>
+            <Fact stack label={t("common.reasonShort")}>
               <span className="whitespace-pre-wrap">{suspension.reason || "—"}</span>
             </Fact>
             <Fact label={t("users.suspension.by")}>
@@ -315,7 +317,7 @@ function SuspensionCard({
             </Link>
           </Fact>
         )}
-      </dl>
+      </Facts>
       <div className="flex flex-wrap gap-2 border-t-2 border-line p-3">
         <Button size="sm" variant="lime" icon={<Undo2 className="size-4" />} onClick={onLift}>
           {t("users.unsuspend.open")}

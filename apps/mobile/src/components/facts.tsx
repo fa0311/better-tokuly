@@ -20,7 +20,7 @@ export function Fact({
   selectable,
   testID,
 }: {
-  label: string;
+  label: ReactNode;
   icon?: ReactNode;
   children: ReactNode;
   stack?: boolean;

@@ -3,8 +3,20 @@ import type { ReactNode } from "react";
 import { cn } from "#/lib/cn";
 
 /** Labels with their values, one under the other. */
-export function Facts({ children, className }: { children: ReactNode; className?: string }) {
-  return <dl className={cn("flex flex-col divide-y-2 divide-line", className)}>{children}</dl>;
+export function Facts({
+  children,
+  className,
+  ...list
+}: {
+  children: ReactNode;
+  className?: string;
+  "data-testid"?: string;
+}) {
+  return (
+    <dl {...list} className={cn("flex flex-col divide-y-2 divide-line", className)}>
+      {children}
+    </dl>
+  );
 }
 
 /** A label and its value, a line of `Facts`. `stack`: the value under it, for one that is long. */
@@ -33,7 +45,9 @@ export function Fact({
         {icon}
         {label}
       </dt>
-      <dd className={cn("min-w-0 font-bold break-words", !stack && "text-end")}>{children}</dd>
+      <dd className={cn("min-w-0 font-bold break-words", !stack && "text-end *:justify-end")}>
+        {children}
+      </dd>
     </div>
   );
 }

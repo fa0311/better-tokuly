@@ -1,11 +1,13 @@
 import { type Timestamp, toMillis } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
-import { Check, Copy, TriangleAlert } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button, type ButtonProps } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { Dialog } from "#/components/ui/dialog";
+import { Notice } from "#/components/ui/notice";
 import { useAccountTimeZone } from "#/lib/account-time";
 import { copyText } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
@@ -78,7 +80,7 @@ export function SecretDialog({
     >
       {revealed && (
         <div className="flex flex-col gap-3">
-          <Notice tone="warning">{t("secret.once")}</Notice>
+          <Notice tone="warn">{t("secret.once")}</Notice>
           <input
             readOnly
             aria-label={t("secret.label")}
@@ -117,32 +119,6 @@ export function useSecretAction<Args, Result>(
       }
     },
   };
-}
-
-/** A boxed remark: `warning` for things to be careful with, `danger` for what went wrong. */
-export function Notice({
-  tone = "info",
-  children,
-  className,
-}: {
-  tone?: "info" | "warning" | "danger";
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex gap-2 rounded-2xl px-3.5 py-3 text-sm font-bold leading-relaxed",
-        tone === "info" && "bg-surface-2 text-ink-soft",
-        tone === "warning" && "border-2 border-ink bg-sun text-[#17122b]",
-        tone === "danger" && "bg-danger/10 text-danger",
-        className,
-      )}
-    >
-      {tone !== "info" && <TriangleAlert className="mt-0.5 size-4 shrink-0" />}
-      <div className="min-w-0">{children}</div>
-    </div>
-  );
 }
 
 /** Scopes as small monospace labels. */
@@ -188,21 +164,11 @@ export function Section({
   return (
     <section className={cn("mt-7 first:mt-0", className)}>
       <div className="mb-2.5 flex min-h-9 items-center gap-3 px-1">
-        <h2 className="min-w-0 flex-1 text-lg font-black">{title}</h2>
+        <Heading className="flex-1">{title}</Heading>
         {action}
       </div>
       {children}
     </section>
-  );
-}
-
-/** A label and its value on one line of a facts list. */
-export function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5">
-      <dt className="w-32 shrink-0 text-sm font-bold text-ink-soft">{label}</dt>
-      <dd className="min-w-0 flex-1 break-words text-sm font-normal">{children}</dd>
-    </div>
   );
 }
 

@@ -1,15 +1,8 @@
-import { Link, type LinkProps } from "@tanstack/react-router";
-import {
-  BookOpenText,
-  Bot,
-  ChevronRight,
-  KeyRound,
-  Puzzle,
-  ShieldCheck,
-  Webhook,
-} from "lucide-react";
+import type { LinkProps } from "@tanstack/react-router";
+import { BookOpenText, Bot, KeyRound, Puzzle, ShieldCheck, Webhook } from "lucide-react";
 import type { ComponentType } from "react";
 import { Page } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -44,26 +37,27 @@ export function DevelopersScreen() {
       <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {AREAS.map((area) => (
           <li key={area.id}>
-            <Link
-              to={area.to}
-              className="pressable sticker flex h-full items-center gap-3 rounded-card bg-surface p-4"
-            >
-              <span
-                className={cn(
-                  "grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink",
-                  area.tint,
-                )}
-              >
-                <area.icon className="size-6" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-black">{t(`home.areas.${area.id}.title`)}</span>
-                <span className="block text-sm leading-snug text-ink-soft">
+            <Row
+              card
+              link={{ to: area.to }}
+              className="h-full"
+              leading={
+                <span
+                  className={cn(
+                    "grid size-12 shrink-0 place-items-center rounded-2xl border-2 border-ink",
+                    area.tint,
+                  )}
+                >
+                  <area.icon className="size-6" />
+                </span>
+              }
+              title={t(`home.areas.${area.id}.title`)}
+              below={
+                <span className="text-sm leading-snug text-ink-soft">
                   {t(`home.areas.${area.id}.body`)}
                 </span>
-              </span>
-              <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-            </Link>
+              }
+            />
           </li>
         ))}
       </ul>

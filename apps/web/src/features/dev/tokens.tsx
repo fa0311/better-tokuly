@@ -6,10 +6,12 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts } from "#/components/ui/facts";
 import { useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { EmojiText } from "#/features/emoji";
@@ -17,15 +19,7 @@ import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { dev, keys, nextCursorOf, PAGE_SIZE, tokenClient } from "./api";
 import { HeldWebhooks } from "./held-webhooks";
-import {
-  Ago,
-  Notice,
-  type RevealedSecret,
-  ScopeChips,
-  SecretDialog,
-  useSecretAction,
-  When,
-} from "./parts";
+import { Ago, type RevealedSecret, ScopeChips, SecretDialog, useSecretAction, When } from "./parts";
 import { scopesRule, TOKEN_NAME_MAX, tokenNameRule } from "./rules";
 import { ScopePicker } from "./scope-picker";
 import { UsagePanel } from "./usage";
@@ -108,7 +102,7 @@ export function TokenFormDialog({
                       }))}
                     />
                     {expiry === dev.TokenExpiry.TOKEN_EXPIRY_NEVER && (
-                      <Notice tone="warning">{t("tokens.neverWarning")}</Notice>
+                      <Notice tone="warn">{t("tokens.neverWarning")}</Notice>
                     )}
                   </>
                 )}
@@ -169,33 +163,26 @@ export function TokenCard({
         </div>
       </div>
       <ScopeChips scopes={token.scopes} className="mt-3" />
-      <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
-        <div>
-          <dt className="text-xs font-bold text-ink-faint">{t("tokens.created")}</dt>
-          <dd>
-            <When at={token.createdAt} />
-          </dd>
-        </div>
-        <div>
-          <dt className="text-xs font-bold text-ink-faint">{t("tokens.expires")}</dt>
-          <dd>{token.expiresAt ? <When at={token.expiresAt} /> : t("tokens.noExpiry")}</dd>
-        </div>
-        <div>
-          <dt className="text-xs font-bold text-ink-faint">{t("tokens.lastUsed")}</dt>
-          <dd>
-            {token.lastUsedAt ? (
-              <>
-                <Ago at={token.lastUsedAt} />
-                {token.lastUsedIp && (
-                  <span className="ml-1.5 font-mono text-xs text-ink-soft">{token.lastUsedIp}</span>
-                )}
-              </>
-            ) : (
-              t("tokens.neverUsed")
-            )}
-          </dd>
-        </div>
-      </dl>
+      <Facts className="mt-2">
+        <Fact label={t("tokens.created")}>
+          <When at={token.createdAt} />
+        </Fact>
+        <Fact label={t("tokens.expires")}>
+          {token.expiresAt ? <When at={token.expiresAt} /> : t("tokens.noExpiry")}
+        </Fact>
+        <Fact label={t("tokens.lastUsed")}>
+          {token.lastUsedAt ? (
+            <>
+              <Ago at={token.lastUsedAt} />
+              {token.lastUsedIp && (
+                <span className="ml-1.5 font-mono text-xs text-ink-soft">{token.lastUsedIp}</span>
+              )}
+            </>
+          ) : (
+            t("tokens.neverUsed")
+          )}
+        </Fact>
+      </Facts>
       <HeldWebhooks webhooks={token.webhooks} />
       <div className="mt-3 flex flex-wrap justify-end gap-2">
         {usage && (

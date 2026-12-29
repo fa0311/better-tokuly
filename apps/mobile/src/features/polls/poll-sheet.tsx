@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { checkPoll, newPoll, type PollDraft, type PollPlace } from "@tokuly/core/polls";
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
@@ -51,9 +52,9 @@ export function PollSheet({
     <Sheet visible onClose={onClose} dismissible={!busy} testID="poll-sheet">
       <FormScrollView contentContainerClassName="gap-4 px-4 pt-1 pb-4">
         <View className="gap-1">
-          <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+          <Heading level={3} centered>
             {title}
-          </Text>
+          </Heading>
           {lead && <Text className="text-center text-sm text-ink-soft">{lead}</Text>}
         </View>
         <SentFields sending={busy}>

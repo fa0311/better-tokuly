@@ -10,6 +10,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { SteadyText } from "#/components/ui/steady-text";
 import { useAccountTimeZone } from "#/lib/account-time";
@@ -17,7 +18,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { appClient, dev, keys, nextCursorOf, PAGE_SIZE, webhookClient } from "./api";
-import { formatDateTime, Notice } from "./parts";
+import { formatDateTime } from "./parts";
 import { CodeBlock } from "./reference/code-block";
 import { WEBHOOK_CHALLENGE_EXAMPLE } from "./reference/examples";
 

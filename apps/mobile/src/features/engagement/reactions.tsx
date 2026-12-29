@@ -18,6 +18,7 @@ import { SmilePlus, UsersRound } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Heading } from "#/components/block";
 import { FilterChip } from "#/components/choice-chips";
 import { UserRow } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
@@ -317,7 +318,9 @@ export function ReactorsSheet({ subject, onClose }: { subject: Subject; onClose(
   return (
     <Sheet visible onClose={onClose} testID="reactors-sheet">
       <View className="-mx-2" style={{ height: height * SHEET_HEIGHT }}>
-        <Text className="px-5 pb-2 text-lg font-black text-ink">{t("reactions.whoTitle")}</Text>
+        <View className="px-5 pb-2">
+          <Heading>{t("reactions.whoTitle")}</Heading>
+        </View>
         {data && data.emojiCounts.length > 1 && (
           <ScrollView
             horizontal

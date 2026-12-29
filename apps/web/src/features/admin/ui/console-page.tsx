@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Heading } from "#/components/ui/block";
 import { Page } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 
@@ -54,21 +55,13 @@ export function Section({
     >
       {(title || aside) && (
         <header className="flex min-h-11 items-center gap-2 border-b-2 border-line px-4 py-2">
-          <h2 className="min-w-0 flex-1 truncate text-sm font-black">{title}</h2>
+          <Heading level={4} oneLine className="flex-1">
+            {title}
+          </Heading>
           {aside}
         </header>
       )}
       {children}
     </section>
-  );
-}
-
-/** A label–value line for the fact sheets of cases and accounts. */
-export function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline gap-3 px-4 py-2 text-sm">
-      <dt className="w-28 shrink-0 text-xs font-bold text-ink-faint">{label}</dt>
-      <dd className="min-w-0 flex-1 break-words">{children}</dd>
-    </div>
   );
 }

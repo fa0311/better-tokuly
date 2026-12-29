@@ -1,3 +1,4 @@
+import { Heading } from "#/components/ui/block";
 import { Page } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
 import { CREDIT_GROUPS, type Credit, LICENSES } from "./credits";
@@ -10,7 +11,7 @@ export function LicensesScreen() {
       <p className="px-1 text-sm leading-relaxed text-ink-soft">{t("lead")}</p>
       {CREDIT_GROUPS.map((group) => (
         <section key={group.id} className="mt-7">
-          <h2 className="px-1 text-lg font-black">{t(`groups.${group.id}`)}</h2>
+          <Heading className="px-1">{t(`groups.${group.id}`)}</Heading>
           <ul className="sticker mt-3 divide-y-2 divide-line rounded-card bg-surface">
             {group.credits.map((credit) => (
               <CreditRow key={credit.name} credit={credit} />

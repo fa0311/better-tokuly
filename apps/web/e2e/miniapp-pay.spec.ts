@@ -96,7 +96,7 @@ test.describe("paying in a mini app", () => {
     await expect(people.getByRole("listitem")).toHaveCount(1);
     await expect(people).not.toContainText(me.handle);
     await expect(people).not.toContainText(me.displayName);
-    const known = await people.getByRole("paragraph").first().innerText();
+    const known = await people.getByTestId("app-user").innerText();
     await expect(payments).toContainText(known);
     await people.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("people.png") });
