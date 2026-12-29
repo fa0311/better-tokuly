@@ -503,11 +503,15 @@ written in a screen.
 
 - **One rule for the composer and for "I'm here"**, `losesOnLeaving` of `@tokuly/core/notes`, whichever kinds are chosen
   and whether or not the rules of notes are agreed to. Words, with the audience, the warning and its words and "for
-  grown-ups", are kept as a draft of the device: the form closes without a question and says so
-  (`compose.draftSaved`), and the next opening has them. 「すてる」 beside them takes back all of it.
-- **What that draft does not keep is asked about**: pictures, a stamp, a place, a poll, a time, and a warning's words
-  with none under them. The question has a third answer where a note can be kept on the server as it is, which holds all
-  of it (`keep` of `UnsentChoices`; in the app the sheet in `LeaveQuestion`). A yes to losing it takes the words too.
+  grown-ups", are kept as a draft of the device, one for a new note and one for each note answered or quoted and each
+  topic: the form closes without a question and says so (`compose.draftSaved`), and the next opening has them.
+  「すてる」 beside them takes back all of it.
+- **What that draft does not keep is asked about**: pictures, a stamp, a place, the name of one that is still being
+  typed, a poll, a time, and a warning's words with none under them. The question has a third answer where a note can be
+  kept on the server as it is, which holds all of it (`keep` of `UnsentChoices`; in the app the sheet in
+  `LeaveQuestion`); a name still being typed it cannot hold. A yes to losing it takes the words too.
+- **What another app shares into a note** follows the same rule, also when 「あとで」 puts the rules of notes off: its text
+  goes under the words that were there and is kept with them, a picture is asked about.
 - **A draft of the server that is edited** is kept nowhere else: any change asks.
 
 ## Wide windows

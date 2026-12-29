@@ -41,15 +41,19 @@ export function useNotePlace(start: () => NotePlace | undefined) {
  * of the directory can be picked instead.
  */
 export function PlaceForm({
+  name,
+  onName,
   onSave,
   onCancel,
 }: {
+  /** As it is typed; the form of the note holds it, since leaving loses it. */
+  name: string;
+  onName(name: string): void;
   onSave(place: NotePlace): void;
   onCancel(): void;
 }) {
   const { t } = useTranslation("notes");
   const { colors } = useTheme();
-  const [name, setName] = useState("");
   const [locating, setLocating] = useState(false);
   const [picking, setPicking] = useState(false);
   // Cancelled while the phone was looking: what it finds tags nothing.
@@ -85,7 +89,7 @@ export function PlaceForm({
         hint={t("compose.placeHint")}
         placeholder={t("compose.placePlaceholder")}
         value={name}
-        onChangeText={setName}
+        onChangeText={onName}
         maxLength={PLACE_NAME_MAX}
         autoFocus
         returnKeyType="done"

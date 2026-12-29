@@ -41,6 +41,8 @@ export interface AddMedia {
   openCamera(): void;
   /** Files from elsewhere (dropped, pasted): checked against the rules and edited like the rest. */
   add(files: Iterable<File>): void;
+  /** How many files wait for the editor: not added yet, and lost when the surface closes. */
+  waiting: number;
   /** The sheet, the camera, the editor and the file inputs: render it once, anywhere. */
   node: ReactNode;
 }
@@ -165,6 +167,7 @@ export function useAddMedia({
     open: () => setSheet(true),
     openCamera: () => setCamera(true),
     add: (files) => add(files),
+    waiting: editing?.files.length ?? 0,
     node,
   };
 }
