@@ -1342,7 +1342,9 @@ service WatchPartyService {
   // PARTY_CODE_UNAVAILABLE (no free join code was found: try again),
   // CONVERSATION_NOT_FOUND (`group_id`).
   rpc CreateParty(CreatePartyRequest) returns (CreatePartyResponse);
-  // What an invite link shows before joining. Public; by join code only.
+  // What an invite link shows before joining. Public; by join code only. Once
+  // the party is over the link says that (`ended`) until the party is deleted
+  // a day later.
   // Errors: PARTY_NOT_FOUND.
   rpc PreviewParty(PreviewPartyRequest) returns (PreviewPartyResponse);
   // Joins by join code — signed in, or as a guest with a display name.
@@ -1529,8 +1531,17 @@ message PreviewPartyRequest {
 }
 
 message PreviewPartyResponse {
+  // The party and its host while it runs.
   Party party = 1;
   PartyMember host = 2;
+  // Set once the party is over, in place of the two above.
+  EndedParty ended = 3;
+}
+
+// All that a link says of a party that is over.
+message EndedParty {
+  // Unset for whoever may not watch it.
+  VideoSummary video = 1;
 }
 
 message JoinPartyRequest {

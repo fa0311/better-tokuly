@@ -90,7 +90,7 @@ export function PartyScreen({ code }: { code: string }) {
   const preview = usePartyPreview(code);
   const invitation = usePartyInvitation();
   const partyId = preview.data?.party?.id ?? "";
-  const open = Boolean(preview.data?.party) && !preview.data?.party?.endedAt;
+  const open = preview.data?.party !== undefined;
 
   // Already seated (a reload, a second tab)? Then there is nothing to ask.
   // Unread is quiet: the person sees what is playing and joins, which gives them their seat again.
@@ -145,21 +145,20 @@ export function PartyScreen({ code }: { code: string }) {
       </div>
     );
   }
-  if (notRead(preview) || !preview.data.party)
+  if (notRead(preview))
     return (
       <div className="relative grid h-full place-items-center">
         <FloatingBack />
         <NotRead query={preview} namespace="video" />
       </div>
     );
-  if (!open) {
+  if (preview.data.ended)
     return (
       <div className="relative grid h-full place-items-center">
         <FloatingBack />
-        <PartyEnded videoId={preview.data.party.video?.shortId} />
+        <PartyEnded videoId={preview.data.ended.video?.shortId} />
       </div>
     );
-  }
   return (
     <Scroller className="relative grid place-items-center p-4 pb-32 md:pb-4">
       <FloatingBack />
