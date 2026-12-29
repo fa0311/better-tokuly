@@ -5,8 +5,9 @@ import { nextInQueue, playlistTitle } from "@tokuly/core/video";
 import { ListVideo, Play } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { UserName } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { LoadMore } from "#/components/ui/load-more";
-import { cn } from "#/lib/cn";
+import { Row } from "#/components/ui/row";
 import { useTranslation } from "#/lib/use-translation";
 import { nextCursor, playlistClient, videoKeys } from "../api";
 import { announceTrafficSource } from "../playback-session";
@@ -64,7 +65,7 @@ export function PlaylistQueue({
   queue: PlaylistQueueState;
 }) {
   const { t } = useTranslation("video");
-  const current = useRef<HTMLAnchorElement>(null);
+  const current = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const index = queue.items.findIndex((item) => item.id === currentId);
 
@@ -84,55 +85,52 @@ export function PlaylistQueue({
       className="sticker mb-6 overflow-hidden rounded-card bg-surface"
       aria-label={t("playlist.queue")}
     >
-      <header className="flex items-center gap-3 border-b-2 border-line px-4 py-3">
-        <ListVideo className="size-5 shrink-0 text-brand" />
-        <div className="min-w-0 flex-1">
-          <Link
-            to="/playlist/$playlistId"
-            params={{ playlistId }}
-            className="block truncate font-black hover:text-brand"
-          >
+      <header className="border-b-2 border-line px-4 py-3">
+        <Heading
+          level={3}
+          icon={<ListVideo className="text-brand" />}
+          oneLine
+          lead={
+            index >= 0
+              ? `${index + 1} / ${queue.playlist?.itemCount ?? queue.items.length}`
+              : t("playlist.items", { count: queue.playlist?.itemCount ?? queue.items.length })
+          }
+        >
+          <Link to="/playlist/$playlistId" params={{ playlistId }} className="hover:text-brand">
             {queue.playlist ? playlistTitle(queue.playlist, t) : t("playlist.queue")}
           </Link>
-          <p className="text-xs font-bold text-ink-soft tabular-nums">
-            {index >= 0
-              ? `${index + 1} / ${queue.playlist?.itemCount ?? queue.items.length}`
-              : t("playlist.items", { count: queue.playlist?.itemCount ?? queue.items.length })}
-          </p>
-        </div>
+        </Heading>
       </header>
       <div ref={list} className="relative max-h-80 overflow-y-auto p-1.5">
         {queue.items.map((item, position) => {
           const playing = item.id === currentId;
           return (
-            <Link
-              key={item.id}
-              ref={playing ? current : undefined}
-              to="/watch/$videoId"
-              params={{ videoId: item.shortId || item.id }}
-              search={{ list: playlistId }}
-              aria-current={playing ? "true" : undefined}
-              onClick={() => announceTrafficSource(video.TrafficSource.PLAYLIST)}
-              className={cn(
-                "flex items-center gap-2.5 rounded-xl p-1.5",
-                playing ? "bg-brand-soft" : "hover:bg-surface-2",
-              )}
-            >
-              <span className="grid w-5 shrink-0 place-items-center text-xs font-bold text-ink-faint tabular-nums">
-                {playing ? <Play className="size-3.5 fill-current text-brand" /> : position + 1}
-              </span>
-              <Thumbnail video={item} sizes={96} className="w-24 shrink-0 rounded-lg" />
-              <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 text-sm leading-snug font-bold">{item.title}</span>
-                {item.channel && (
-                  <UserName
-                    channel={item.channel}
-                    link={false}
-                    className="block truncate text-xs text-ink-soft"
-                  />
-                )}
-              </span>
-            </Link>
+            <div key={item.id} ref={playing ? current : undefined}>
+              <Row
+                leading={
+                  <>
+                    <span className="grid w-5 shrink-0 place-items-center text-xs font-bold text-ink-faint tabular-nums">
+                      {playing ? (
+                        <Play className="size-3.5 fill-current text-brand" />
+                      ) : (
+                        position + 1
+                      )}
+                    </span>
+                    <Thumbnail video={item} sizes={96} className="w-24 shrink-0 rounded-lg" />
+                  </>
+                }
+                title={item.title}
+                twoLines
+                note={item.channel && <UserName channel={item.channel} link={false} />}
+                link={{
+                  to: "/watch/$videoId",
+                  params: { videoId: item.shortId || item.id },
+                  search: { list: playlistId },
+                }}
+                selected={playing}
+                onClick={() => announceTrafficSource(video.TrafficSource.PLAYLIST)}
+              />
+            </div>
           );
         })}
         <LoadMore query={queue.query} />

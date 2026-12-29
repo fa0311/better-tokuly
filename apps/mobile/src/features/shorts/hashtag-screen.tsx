@@ -5,11 +5,12 @@ import { hashtagCounts, shortKeys } from "@tokuly/core/shorts";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, NotRead, notRead, Spinner } from "#/components/page";
+import { Row } from "#/components/row";
 import { Nothing } from "#/features/create/nothing";
 import { discoveryClient, useHashtag, useShortList } from "./data";
 import { ShortGrid, watch } from "./grid";
@@ -103,22 +104,17 @@ export function TrendingTagsScreen() {
       contentContainerClassName="py-2"
       ListEmptyComponent={<Nothing of="shortTags" />}
       renderItem={({ item, index }) => (
-        <Pressable
+        <Row
           testID={`shorts-tag-${item.tag}`}
-          accessibilityRole="link"
-          onPress={() => router.push({ pathname: "/shorts/tag/[tag]", params: { tag: item.tag } })}
-          className="min-h-16 flex-row items-center gap-3 px-4 py-2 active:bg-surface-2"
-        >
-          <View className="size-11 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
-            <Text className="font-black text-[#17122b]">{index + 1}</Text>
-          </View>
-          <View className="min-w-0 flex-1">
-            <Text numberOfLines={1} className="font-black text-ink">
-              #{item.tag}
-            </Text>
-            <Text className="text-sm text-ink-soft">{hashtagCounts(t, i18n.language, item)}</Text>
-          </View>
-        </Pressable>
+          leading={
+            <View className="size-11 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
+              <Text className="font-black text-[#17122b]">{index + 1}</Text>
+            </View>
+          }
+          title={`#${item.tag}`}
+          note={hashtagCounts(t, i18n.language, item)}
+          link={{ pathname: "/shorts/tag/[tag]", params: { tag: item.tag } }}
+        />
       )}
     />
   );

@@ -3,6 +3,7 @@ import { toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
+import { Heading } from "#/components/block";
 import { UserRow } from "#/components/identity";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Sheet } from "#/components/sheet";
@@ -27,12 +28,16 @@ export function ViewersSheet({
   return (
     <Sheet visible={visible} onClose={onClose} testID="story-viewers-sheet">
       <View className="-mx-2 flex-shrink" style={{ height: height * 0.6 }}>
-        <Text className="px-5 text-lg font-black text-ink">{t("viewers.title")}</Text>
-        {first && (
-          <Text className="px-5 pb-2 text-sm text-ink-soft">
-            {t("viewers.summary", { views: first.viewCount, reactions: first.reactionCount })}
-          </Text>
-        )}
+        <View className="px-5 pb-2">
+          <Heading
+            lead={
+              first &&
+              t("viewers.summary", { views: first.viewCount, reactions: first.reactionCount })
+            }
+          >
+            {t("viewers.title")}
+          </Heading>
+        </View>
         {notRead(viewers) ? (
           <NotRead query={viewers} compact />
         ) : rows.length === 0 ? (

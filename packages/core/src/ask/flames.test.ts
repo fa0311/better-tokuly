@@ -1,7 +1,8 @@
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClient } from "@tanstack/query-core";
 import { ask, create } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { hintOnOffer, hintShortfall, knownFlame, rememberFlame } from "./flames";
+import { flameWeek, hintOnOffer, hintShortfall, knownFlame, rememberFlame } from "./flames";
 import { askKeys } from "./keys";
 
 describe("flames", () => {
@@ -19,6 +20,15 @@ describe("flames", () => {
     expect(knownFlame(queryClient, "f3")).toBeUndefined();
     const data = queryClient.getQueryData<{ pages: ask.ListFlamesResponse[] }>(askKeys.flames);
     expect(data?.pages[0]?.flames).toEqual([hinted, other]);
+  });
+
+  it("count a week of Japan's days, wherever the reader is", () => {
+    // Monday 28 December, 00:00 in Japan.
+    const top = create(ask.GetTopFlamesResponseSchema, {
+      weekStart: timestampFromMs(Date.parse("2026-12-27T15:00:00Z")),
+    });
+    expect(flameWeek(top)).toEqual({ from: "2026-12-28", to: "2027-01-03" });
+    expect(flameWeek(create(ask.GetTopFlamesResponseSchema))).toBeUndefined();
   });
 
   it("sell the hint after the ones that were bought", () => {

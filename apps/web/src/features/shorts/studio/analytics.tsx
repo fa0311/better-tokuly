@@ -12,6 +12,7 @@ import { useState } from "react";
 import { ChartCard, RankedBars, StatTile, TrendChart } from "#/components/ui/charts";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { notRead } from "#/components/ui/not-read";
+import { Row } from "#/components/ui/row";
 import { NoReport, reportDay, TopCard, useSpanDays } from "#/features/creator-studio/report";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
@@ -197,27 +198,26 @@ function ReportView({
             ({ short, views }, index) =>
               short && (
                 <li key={short.id}>
-                  <Link
-                    to="/studio/analytics"
-                    search={{ kind: "shorts", short: short.shortId, span }}
-                    className="flex items-center gap-3 rounded-2xl p-1.5 hover:bg-surface-2"
-                  >
-                    <span className="w-5 shrink-0 text-center text-sm font-black text-ink-faint tabular-nums">
-                      {index + 1}
-                    </span>
-                    <Cover short={short} width={36} className="w-9 rounded-lg" />
-                    <span className="min-w-0 flex-1">
-                      <span className="line-clamp-2 text-sm leading-snug font-bold">
-                        <EmojiText text={short.caption || t("studio.noCaption")} />
-                      </span>
-                      <span className="block truncate text-xs text-ink-soft">
-                        {t("video:card.views", {
-                          count: Number(views),
-                          formatted: Number(views).toLocaleString(i18n.language),
-                        })}
-                      </span>
-                    </span>
-                  </Link>
+                  <Row
+                    leading={
+                      <>
+                        <span className="w-5 shrink-0 text-center text-sm font-black text-ink-faint tabular-nums">
+                          {index + 1}
+                        </span>
+                        <Cover short={short} width={36} className="w-9 rounded-lg" />
+                      </>
+                    }
+                    title={<EmojiText text={short.caption || t("studio.noCaption")} />}
+                    twoLines
+                    note={t("video:card.views", {
+                      count: Number(views),
+                      formatted: Number(views).toLocaleString(i18n.language),
+                    })}
+                    link={{
+                      to: "/studio/analytics",
+                      search: { kind: "shorts", short: short.shortId, span },
+                    }}
+                  />
                 </li>
               ),
           )}

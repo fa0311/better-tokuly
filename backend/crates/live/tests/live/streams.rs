@@ -291,6 +291,38 @@ async fn visibility_decides_who_sees_a_stream() {
 }
 
 #[tokio::test]
+async fn a_stream_is_found_by_part_of_its_games_title() {
+    let ctx = start().await;
+    let alice = ctx.app.user("alice").await;
+    let channel = ctx.channel(&alice, "さがすch").await;
+    let series = unique("Monster Hunt");
+    for (title, game) in [
+        ("数字", format!("{series} 100% wild_card")),
+        ("ただの文字", format!("{series} 100x wildXcard")),
+        ("ゲームなし", String::new()),
+    ] {
+        ctx.on_air_with(&alice, &channel, title, |r| r.game = game).await;
+    }
+    let found = async |game: String| {
+        let request = ListLiveStreamsRequest { game, ..Default::default() };
+        let listed: ListLiveStreamsResponse = ctx.call(STREAMS, "ListLiveStreams", None, &request).await.unwrap();
+        let mut titles: Vec<String> = titles(&listed.streams).into_iter().map(Into::into).collect();
+        titles.sort();
+        titles
+    };
+    let both = vec!["ただの文字".to_owned(), "数字".to_owned()];
+    // A part of it, in any case and with the spaces a person leaves; and the whole title.
+    let part: String = series.chars().skip(3).collect();
+    assert_eq!(found(format!("  {} ", part.to_uppercase())).await, both);
+    assert_eq!(found(format!("{series} 100% wild_card")).await, vec!["数字"]);
+    // `%` and `_` are what the person typed, not wildcards.
+    assert_eq!(found(format!("{series} 100%")).await, vec!["数字"]);
+    assert_eq!(found(format!("{series} 100x wild_")).await, Vec::<String>::new());
+    assert_eq!(found(format!("{series}%card")).await, Vec::<String>::new());
+    assert_eq!(found(format!("{series}\\")).await, Vec::<String>::new());
+}
+
+#[tokio::test]
 async fn the_directories_list_what_is_on_air_and_what_is_coming() {
     let ctx = start().await;
     let alice = ctx.app.user("alice").await;

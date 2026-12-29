@@ -18,7 +18,9 @@ import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } fro
 import { toast } from "sonner";
 import { AdultsRating } from "#/components/adults-rating";
 import { UserFace, UserName, useHeldChannel } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { BackRow, FloatingBack, Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { CommentThread } from "#/features/comments";
@@ -320,7 +322,7 @@ export function WatchScreen({ videoId, search }: { videoId: string; search: Watc
           {search.list && (
             <PlaylistQueue playlistId={search.list} currentId={summary.id} queue={queue} />
           )}
-          <h2 className="mb-3 text-lg font-black">{t("watch.related")}</h2>
+          <Heading className="mb-3">{t("watch.related")}</Heading>
           {notRead(related) ? (
             <NotRead
               query={related}
@@ -444,19 +446,23 @@ function OwnerNotice({ item }: { item: video.Video }) {
           : "";
   if (!text) return null;
   return (
-    <p
+    <Notice
+      tone="warn"
+      icon={null}
+      className="mb-3"
       data-testid="owner-notice"
-      className="sticker-sm mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-sun px-4 py-2.5 text-sm font-bold text-[#17122b]"
+      action={
+        <Link
+          to="/studio/videos/$videoId"
+          params={{ videoId: summary.shortId }}
+          className="font-black underline underline-offset-2"
+        >
+          {t("watch.owner.openStudio")}
+        </Link>
+      }
     >
-      <span className="min-w-0 flex-1">{text}</span>
-      <Link
-        to="/studio/videos/$videoId"
-        params={{ videoId: summary.shortId }}
-        className="font-black underline underline-offset-2"
-      >
-        {t("watch.owner.openStudio")}
-      </Link>
-    </p>
+      {text}
+    </Notice>
   );
 }
 
@@ -633,6 +639,7 @@ function UpNext({
           ? t("watch.upNextIn", { seconds: state.seconds })
           : t("watch.upNext")}
       </p>
+      {/* Drawn by hand: the next video, over the picture of the player. */}
       <button
         type="button"
         className="flex w-full items-center gap-3 rounded-2xl bg-white/10 p-2 text-left hover:bg-white/20 @max-lg:bg-transparent @max-lg:p-0 @max-lg:text-center"

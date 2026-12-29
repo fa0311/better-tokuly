@@ -14,6 +14,7 @@ import { GripVertical, ListVideo, ListX, Pencil, Play, Trash2 } from "lucide-rea
 import { useState } from "react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
@@ -178,9 +179,9 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
           )}
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <h2 className="text-xl leading-snug font-black break-words" data-testid="playlist-title">
+          <Heading level={1} data-testid="playlist-title">
             {name}
-          </h2>
+          </Heading>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold text-ink-soft">
             {playlist.channel ? (
               <UserName channel={playlist.channel} className="hover:text-ink" />

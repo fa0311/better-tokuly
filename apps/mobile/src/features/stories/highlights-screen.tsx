@@ -4,11 +4,12 @@ import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { Pencil, Trash2 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { EmptyState, NotRead, notRead, Page, Spinner } from "#/components/page";
+import { Row } from "#/components/row";
 import { Sortable, SortableGrip } from "#/components/sortable";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
@@ -72,24 +73,22 @@ export function HighlightsScreen() {
             items={list}
             getKey={(highlight) => highlight.id}
             grab="handle"
-            gap={6}
+            gap={10}
             onReorder={(next) => reorder.mutate(next)}
           >
             {(highlight) => (
-              <View
+              <Row
+                card
                 testID={`highlight-row-${highlight.id}`}
-                className="flex-row items-center gap-2 rounded-2xl bg-surface-2 p-2"
+                leading={
+                  <>
+                    <SortableGrip label={t("highlights.move", { title: highlight.title })} />
+                    <HighlightFace cover={highlight.cover} />
+                  </>
+                }
+                title={highlight.title}
+                note={t("highlights.count", { count: highlight.storyCount })}
               >
-                <SortableGrip label={t("highlights.move", { title: highlight.title })} />
-                <HighlightFace cover={highlight.cover} />
-                <View className="min-w-0 flex-1">
-                  <Text numberOfLines={1} className="font-black text-ink">
-                    {highlight.title}
-                  </Text>
-                  <Text className="text-sm text-ink-soft">
-                    {t("highlights.count", { count: highlight.storyCount })}
-                  </Text>
-                </View>
                 <IconButton
                   testID={`highlight-edit-${highlight.id}`}
                   label={t("highlights.edit", { title: highlight.title })}
@@ -116,7 +115,7 @@ export function HighlightsScreen() {
                     })
                   }
                 />
-              </View>
+              </Row>
             )}
           </Sortable>
           <Button testID="highlights-new" variant="secondary" onPress={create}>

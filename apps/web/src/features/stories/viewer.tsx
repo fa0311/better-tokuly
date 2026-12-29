@@ -514,6 +514,7 @@ export function StoryViewer({
             holding && "opacity-0",
           )}
         >
+          {/* Drawn by hand: a story's segments over its picture, each filling as it plays. */}
           <div
             className="flex gap-1"
             role="progressbar"

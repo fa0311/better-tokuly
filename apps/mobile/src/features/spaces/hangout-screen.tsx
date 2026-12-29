@@ -466,8 +466,8 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
       </View>
       <ActionSheet visible={sheet === "menu"} actions={menu} onClose={() => setSheet(null)} />
       <InviteSheet
-        view={sheet === "invite" ? "invite" : undefined}
-        onView={(view) => !view && setSheet(null)}
+        at={sheet === "invite" ? "invite" : undefined}
+        onClose={() => setSheet(null)}
         room={{
           name: hangout.name,
           namespace: "spaces",

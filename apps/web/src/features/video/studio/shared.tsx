@@ -4,6 +4,7 @@ import { publishesWhenReady } from "@tokuly/core/video";
 import { CircleAlert, Clock3, Loader } from "lucide-react";
 import type { ReactNode } from "react";
 import { AUDIENCE_ICONS } from "#/components/audience-icons";
+import { ProgressBar } from "#/components/ui/progress-bar";
 import { SteadyText } from "#/components/ui/steady-text";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -136,50 +137,12 @@ export function ProcessingProgress({
           {long ? t("check.leave") : checking ? t("check.hidden") : lead}
         </SteadyText>
       </p>
-      <ProgressBar value={checking ? undefined : progress} label={title} />
-    </>
-  );
-}
-
-/** A bar of 0..100; without a value it breathes: something goes on, and nobody knows how long. */
-export function ProgressBar({ value, label }: { value: number | undefined; label: string }) {
-  return (
-    <div
-      className="mt-3 h-3 overflow-hidden rounded-full border-2 border-ink bg-surface-3"
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={value === undefined ? undefined : Math.round(value)}
-    >
-      <div
-        className={cn(
-          "h-full bg-lime transition-[width] duration-300",
-          value === undefined && "animate-pulse",
-        )}
-        style={{ width: `${Math.max(4, value ?? 100)}%` }}
+      <ProgressBar
+        value={checking ? undefined : progress / 100}
+        label={title}
+        tone="lime"
+        className="mt-3"
       />
-    </div>
-  );
-}
-
-/** A titled block of a studio form. */
-export function FormSection({
-  title,
-  lead,
-  children,
-  className,
-}: {
-  title: string;
-  lead?: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={cn("sticker rounded-card bg-surface p-4 sm:p-5", className)}>
-      <h2 className="text-lg font-black">{title}</h2>
-      {lead && <p className="mt-0.5 text-sm leading-relaxed text-ink-soft">{lead}</p>}
-      <div className="mt-4 flex flex-col gap-4">{children}</div>
-    </section>
+    </>
   );
 }

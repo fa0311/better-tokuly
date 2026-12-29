@@ -91,7 +91,7 @@ export function RankingList({
   label: string;
   read: FirstRead;
   /** Of the words for what went wrong. */
-  namespace: "quest" | "footprints" | "school";
+  namespace: "quest" | "footprints" | "school" | "ask";
   entries?: readonly RankedPerson[];
   /** The reader's own place, when `entries` may be without it. */
   mine?: RankedPerson;

@@ -44,6 +44,10 @@ pub async fn load(db: &PgPool, registry: &Registry, keys: &Keys) -> anyhow::Resu
     let mut values = HashMap::new();
     for row in rows {
         let Some(def) = registry.get(&row.section, &row.key) else {
+            // Nobody can take it out in the console, so nobody is told at every read.
+            if registry.is_retired(&row.section, &row.key) {
+                continue;
+            }
             tracing::warn!(
                 section = row.section,
                 key = row.key,

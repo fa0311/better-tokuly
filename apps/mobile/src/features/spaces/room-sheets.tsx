@@ -153,8 +153,8 @@ export function InvitesSheet({
   });
   return (
     <InviteSheet
-      view={visible ? "invite" : undefined}
-      onView={(view) => !view && onClose()}
+      at={visible ? "invite" : undefined}
+      onClose={onClose}
       room={{
         name: space.title,
         namespace: "spaces",

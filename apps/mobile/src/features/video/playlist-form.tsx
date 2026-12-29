@@ -9,8 +9,9 @@ import {
   playlistTitleRule,
 } from "@tokuly/core/video/rules";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
+import { Heading } from "#/components/block";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SelectField } from "#/components/form-rows";
 import { useHandleOf, useNameOf } from "#/components/identity";
@@ -97,9 +98,9 @@ export function PlaylistForm({
   return (
     <Sheet visible onClose={onClose} dismissible={!submitting} testID="playlist-form">
       <FormScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-        <Text accessibilityRole="header" className="text-center text-base font-black text-ink">
+        <Heading level={3} centered>
           {playlist ? t("playlist.form.editTitle") : t("playlist.form.newTitle")}
-        </Text>
+        </Heading>
         <SentFields sending={submitting}>
           <form.AppField name="title" validators={{ onChange: playlistTitleRule }}>
             {(field) => (

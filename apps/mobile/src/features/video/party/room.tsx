@@ -258,8 +258,8 @@ export function PartyRoomView({
 
       <ActionSheet visible={menu} actions={actions} onClose={() => setMenu(false)} />
       <InviteSheet
-        view={inviting ? "invite" : undefined}
-        onView={(view) => setInviting(view !== undefined)}
+        at={inviting ? "invite" : undefined}
+        onClose={() => setInviting(false)}
         room={{
           name: party.video?.title || t("party.title"),
           lead: party.allowGuests ? t("party.invite.leadGuests") : t("party.invite.leadMembers"),

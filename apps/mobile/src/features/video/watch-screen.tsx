@@ -24,6 +24,7 @@ import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "reac
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useHeldChannel, useNameOf } from "#/components/identity";
+import { Notice } from "#/components/notice";
 import { Gone, NotRead, notRead } from "#/components/page";
 import { VideoStage } from "#/components/video-stage";
 import { CommentsSheet } from "#/features/comments";
@@ -386,17 +387,25 @@ function OwnerNotice({ summary }: { summary: video.VideoSummary }) {
           : "";
   if (!text) return null;
   return (
-    <Pressable
+    <Notice
+      tone="warn"
+      icon={null}
       testID="owner-notice"
-      accessibilityRole="link"
-      onPress={() => openEditor(summary.shortId)}
-      className="gap-1 rounded-2xl bg-sun px-4 py-3"
+      action={
+        <Pressable
+          testID="owner-notice-open"
+          accessibilityRole="link"
+          hitSlop={12}
+          onPress={() => openEditor(summary.shortId)}
+        >
+          <Text className="text-sm font-black text-[#17122b] underline">
+            {t("watch.owner.openStudio")}
+          </Text>
+        </Pressable>
+      }
     >
-      <Text className="text-sm font-bold text-[#17122b]">{text}</Text>
-      <Text className="text-sm font-black text-[#17122b] underline">
-        {t("watch.owner.openStudio")}
-      </Text>
-    </Pressable>
+      {text}
+    </Notice>
   );
 }
 
