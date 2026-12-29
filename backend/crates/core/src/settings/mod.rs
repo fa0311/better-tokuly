@@ -29,7 +29,7 @@ use std::{
 
 use clap::{ArgMatches, Command, parser::ValueSource};
 use parking_lot::{Mutex, RwLock};
-pub use schema::{Check, Def, Kind, Process, Registry, Renamed, SectionSpec};
+pub use schema::{Check, Def, Kind, Process, Registry, Renamed, Retired, SectionSpec};
 
 /// Where a setting's value comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -127,6 +127,14 @@ impl Layers {
             ));
             self.env.insert(def.id.clone(), value.clone());
             self.renamed_env.insert(def.id.clone(), value);
+        }
+        for retired in registry.retired() {
+            if lookup(retired.env).is_some_and(|v| !v.is_empty()) {
+                self.renamed.push(format!(
+                    "environment: {} is no longer a setting: it is ignored (delete the variable)",
+                    retired.env
+                ));
+            }
         }
     }
 

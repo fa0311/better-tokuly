@@ -1,0 +1,539 @@
+# Every setting v0.3.0-rc.11 had, at its default then: what an operator's `tokuly.toml` may hold when
+# they update. `settings::tests::a_file_of_an_earlier_release_still_starts` reads it. Written once from
+# that release's tokuly.example.toml; do not edit it when a setting changes (docs/develop/backend/settings.md).
+
+[core]
+public_url = "http://localhost:8080"
+api_path_prefix = "/api"
+secret_previous = ""
+env = "development"
+rate_limits = true
+rate_limit_account_per_minute = 900
+rate_limit_address_per_minute = 1800
+rate_limit_network_per_minute = 18000
+trusted_proxies = ["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]
+database_url = "postgres://tokuly:tokuly@localhost:5432/tokuly"
+database_max_connections = 20
+valkey_url = "redis://localhost:6379"
+nats_url = "nats://localhost:4222"
+nats_prefix = ""
+dead_letter_retention_days = 7
+s3_endpoint = "http://localhost:9000"
+s3_region = "us-east-1"
+s3_access_key = "tokuly"
+s3_secret_key = "tokuly-secret"
+s3_media_bucket = "tokuly-media"
+s3_private_bucket = "tokuly-private"
+clickhouse_url = "http://localhost:8123"
+clickhouse_user = "tokuly"
+clickhouse_password = "tokuly"
+clickhouse_database = "tokuly"
+meili_url = "http://localhost:7700"
+meili_key = "tokuly-meili-key"
+smtp_url = ""
+mail_from = "Tokuly <no-reply@tokuly.localhost>"
+livekit_url = ""
+livekit_public_url = ""
+livekit_api_key = ""
+livekit_api_secret = ""
+models_url = "http://127.0.0.1:8084"
+model_idle_seconds = 300
+model_keep_loaded = false
+otlp_endpoint = ""
+otlp_metrics_endpoint = ""
+log_format = "pretty"
+
+[api]
+listen = "0.0.0.0:8081"
+cors_origins = []
+request_timeout_seconds = 120
+
+[worker]
+health_listen = "0.0.0.0:8083"
+
+[models]
+listen = "0.0.0.0:8084"
+
+[realtime]
+wt_listen = "0.0.0.0:4433"
+ws_listen = "0.0.0.0:8082"
+cert_validity = "13d"
+allowed_origins = []
+max_connections = 100000
+max_connections_per_ip = 1024
+trusted_proxies = ["127.0.0.0/8", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"]
+hello_timeout = "10s"
+ping_interval = "25s"
+idle_timeout = "60s"
+auth_grace = "60s"
+revocation_check = "10s"
+shutdown_grace = "5s"
+max_frame_bytes = 65536
+max_topics = 64
+queue_frames = 1024
+queue_bytes = 4194304
+queue_droppable_frames = 128
+write_timeout = "15s"
+location_burst = 60
+location_rate = 2
+moving_interval = "5s"
+stationary_interval = "60s"
+presence_heartbeat = "25s"
+presence_lease = "75s"
+audience_refresh = "30s"
+topic_stats_interval = "2s"
+recheck_interval = "5m"
+recheck_batch = 8
+recheck_rate = 200
+stats_interval = "60s"
+
+[identity]
+registration_open = true
+registration_invite_only = false
+guest_viewing = "auto"
+require_verified_email = "auto"
+challenge = "off"
+challenge_work = 200000
+min_age = 13
+session_days = 60
+deletion_grace_days = 30
+spotify_client_id = ""
+spotify_client_secret = ""
+spotify_api_url = "https://api.spotify.com"
+spotify_accounts_url = "https://accounts.spotify.com"
+device_account_limit = 5
+account_switch_mfa_hours = 12
+terms_version = 0
+profile_links_allow_loopback = false
+
+[media]
+max_avatar_mb = 10
+max_image_mb = 50
+max_comment_image_mb = 10
+max_emoji_mb = 2
+max_clip_mb = 1024
+max_video_mb = 20480
+max_short_mb = 2048
+max_audio_mb = 25
+max_file_mb = 100
+max_location_import_mb = 512
+multipart_threshold_mb = 16
+part_size_mb = 16
+upload_ttl_hours = 24
+unattached_ttl_hours = 48
+max_unused_gb = 200
+daily_upload_gb = 100
+max_photo_edge = 3072
+photo_quality = 88
+image_concurrency = 4
+video_concurrency = 2
+long_transcodes = 1
+ffmpeg_threads = 0
+video_encoder = "auto"
+gpu_encode_sessions = 8
+vaapi_device = "/dev/dri/renderD128"
+max_clip_resolution = 1080
+max_video_resolution = 2160
+max_cpu_video_resolution = 1080
+video_crf = 22
+video_max_kbps = 10000
+x264_preset = "medium"
+av1 = true
+av1_above = 1080
+max_video_hours = 3
+transcodes_per_account = 2
+daily_transcode_minutes = 720
+ffmpeg_path = "ffmpeg"
+ffprobe_path = "ffprobe"
+cutout_device = "gpu"
+cutout_onnxruntime = "libonnxruntime.so"
+cutout_models = "models/cutout"
+cutout_gpu_memory_mib = 3584
+screening_device = "auto"
+screening_onnxruntime = "libonnxruntime.so"
+screening_models = "models/screening"
+screening_sexual_review = 0.8
+screening_sexual_hold = 0.9
+screening_violence_review = 0.6
+screening_violence_hold = 0.9
+
+[social]
+max_friends = 1000
+max_following = 5000
+best_friend_count = 8
+ranking_interval_seconds = 300
+nearby_radius_meters = 50
+bump_radius_meters = 30
+bump_window_ms = 4000
+bump_cooldown_seconds = 30
+buzz_radius_meters = 200
+
+[geo]
+geocoder_url = ""
+routing_url = ""
+weather_url = ""
+stay_radius_meters = 80
+stay_seconds = 300
+gathering_radius_meters = 30
+gathering_seconds = 120
+moving_interval_seconds = 5
+stationary_interval_seconds = 300
+max_sample_age_hours = 168
+home_nights = 3
+one_time_alert_hours = 24
+pending_alert_days = 7
+sos_max_hours = 24
+max_cells = 20000
+pipeline_lanes = 16
+import_concurrency = 1
+
+[stamp]
+fee_percent = 30
+max_packs = 100
+max_personal = 300
+ranking_interval_seconds = 300
+usage_retention_days = 180
+seed_official = true
+
+[wallet]
+platform_fee_percent = 30
+daily_bonus_coins = "10,10,15,15,20,20,50"
+payout_min_coins = 1000
+payout_min_age = 18
+payout_currency = "JPY"
+payout_minor_per_100_coins = 100
+purchase_ttl_minutes = 60
+minor_monthly_limit_yen = 5000
+
+[monetization]
+enabled = false
+rpm_note = 10
+rpm_short = 20
+rpm_video = 50
+rpm_live = 30
+min_viewer_account_age_hours = 24
+max_viewer_impressions_per_day = 500
+max_viewer_creator_impressions_per_day = 20
+settle_interval_seconds = 3600
+
+[notify]
+vapid_private_key = ""
+vapid_subject = ""
+webpush_allowed_hosts = "fcm.googleapis.com,updates.push.services.mozilla.com,notify.windows.com,push.apple.com"
+webpush_allow_insecure = false
+fcm_service_account_json = ""
+apns_key_p8 = ""
+apns_key_id = ""
+apns_team_id = ""
+apns_topic = ""
+push_ttl_seconds = 86400
+push_rate_per_minute = 30
+push_rate_per_sender_per_minute = 10
+retention_days = 90
+
+[admin]
+user = ""
+stats_time_zone = "Asia/Tokyo"
+announcement_notify_active_days = 30
+announcement_notify_chunk = 100
+moderator_sanctions_per_hour = 120
+moderator_reveals_per_hour = 30
+moderation_evidence_days = 90
+moderation_appeal_days = 30
+storage_usage_interval_minutes = 60
+alertmanager_url = ""
+client_error_reports = true
+error_tracker_dsn = ""
+releases_url = "https://api.github.com/repos/fa0311/better-tokuly/releases"
+running_version = ""
+
+[feed]
+activity_retention_days = 400
+map_story_hours = 48
+burst_minutes = 60
+recap_cache_seconds = 300
+recap_min_activities = 5
+news_feeds = ""
+news_fetch_interval_seconds = 900
+news_fetch_timeout_seconds = 15
+news_max_feed_bytes = 5242880
+news_allow_loopback = false
+news_retention_days = 30
+news_random_share_percent = 20
+news_affinity_half_life_days = 30
+news_tag_keywords = ""
+news_ranker_onnxruntime = "libonnxruntime.so"
+
+[chat]
+livekit_url = ""
+livekit_public_url = ""
+livekit_api_key = ""
+livekit_api_secret = ""
+ring_seconds = 45
+anthropic_api_key = ""
+anthropic_base_url = "https://api.anthropic.com"
+anthropic_version = "2023-06-01"
+ai_model = "claude-opus-5-5"
+openai_api_key = ""
+openai_base_url = "https://api.openai.com/v1"
+openai_model = "gpt-5-mini"
+openai_reasoning_effort = "low"
+openai_compat_base_url = ""
+openai_compat_api_key = ""
+openai_compat_model = ""
+openai_compat_allow_private_host = false
+ai_default_provider = ""
+ai_allow_loopback = false
+ai_effort = "low"
+ai_refusal_fallback = true
+ai_hourly_limit = 60
+ai_timeout_seconds = 45
+bot_enabled = true
+bot_hourly_limit = 30
+bot_conversation_hourly_limit = 60
+max_group_members = 100
+disappear_test_seconds = 0
+edit_window_seconds = 900
+request_message_limit = 3
+messages_per_minute = 120
+pov_answer_seconds = 7200
+pov_reply_seconds = 86400
+e2ee_enabled = false
+e2ee_max_devices = 10
+
+[notes]
+story_ttl_hours = 24
+posts_per_minute = 30
+stories_per_hour = 30
+view_window_hours = 6
+trend_interval_seconds = 300
+trend_window_hours = 24
+trend_min_authors = 2
+trend_min_account_age_hours = 72
+trend_new_account_days = 30
+schedule_interval_seconds = 30
+story_expiry_interval_seconds = 60
+remote_retention_days = 90
+
+[video]
+max_channels = 5
+min_view_seconds = 10
+view_dedupe_seconds = 21600
+report_interval_seconds = 10
+publish_interval_seconds = 15
+trending_interval_seconds = 300
+trending_half_life_hours = 24
+max_playlists = 200
+max_playlist_items = 5000
+announce_batch_size = 100
+party_max_members = 100
+party_max_hosted = 3
+party_max_hours = 12
+party_member_timeout_seconds = 60
+analytics_min_audience = 5
+
+[search]
+index_prefix = "tokuly"
+index_batch = 1000
+index_interval_ms = 500
+rate_per_minute = 120
+anonymous_rate_per_minute = 40
+suggest_rate_per_minute = 300
+trending_min_users = 5
+trending_window_hours = 24
+trending_half_life_hours = 6
+trending_refresh_seconds = 60
+trending_size = 20
+
+[emoji]
+max_pending = 10
+max_image_kb = 1024
+reserved_names = []
+default_deck = ["👍", "❤️", "😆", "🤔", "😮", "🎉", "💢", "😥", "😇", "🍮"]
+usage_flush_seconds = 60
+popular_days = 7
+removal_retention_days = 90
+import_max_mb = 100
+import_max_entries = 5000
+export_ttl_hours = 168
+
+[ask]
+filter_words = "死ね,死んで,氏ね,タヒね,殺す,殺して,ころすぞ,消えろ,きえろ,自殺しろ,くたばれ,きもい,キモい,キモイ,気持ち悪い,うざい,ウザい,ウザイ,ブス,デブ,ガイジ,クズ,嫌われてる,住所教えて,裸,下着,エッチ,やらせて,kys,kill yourself,go die,slut,whore,fag,retard,ugly,nudes,loser,nobody likes you"
+sends_per_hour = 30
+pair_sends_per_day = 10
+box_receives_per_hour = 120
+round_polls = 12
+round_cooldown_seconds = 3600
+round_reward_coins = 12
+shuffles_per_poll = 3
+hint_prices = "30,60"
+retention_days = 180
+
+[plans]
+max_participants = 100
+free_now_hours = 3
+worker_interval_seconds = 30
+day_before_hour = 18
+morning_hour = 8
+
+[school]
+session_idle_seconds = 900
+heartbeat_interval_seconds = 60
+session_max_pause_seconds = 10800
+session_max_seconds = 43200
+room_empty_close_seconds = 600
+room_default_member_cap = 20
+assignment_evening_hour = 19
+sweep_interval_seconds = 5
+
+[quest]
+flush_delay_ms = 3000
+level_up_coins = 20
+milestone_level_coins = 100
+streak_restore_coins = 100
+streak_grace_minutes = 10
+streak_reminder_min_days = 3
+live_rule_days = 14
+clock_badges = true
+rarity_interval_seconds = 3600
+keyspace = ""
+
+[live]
+mediamtx_api_url = ""
+hook_secret = ""
+mediamtx_api_secret = ""
+rtmp_url = "rtmp://localhost:1935"
+srt_url = "srt://localhost:8890"
+whip_url = "http://localhost:8889"
+whep_url = "http://localhost:8889"
+hls_url = "http://localhost:8888"
+playback_url = "http://localhost:9996"
+mediamtx_rtmp_url = ""
+mediamtx_hls_url = ""
+ladder = ["720:2200", "480:1000", "240:350"]
+ladder_streams = 2
+recordings_dir = "/recordings"
+reconcile_interval_seconds = 3
+reconnect_grace_seconds = 60
+max_hours = 24
+dvr_window_seconds = 3600
+recordings_max_age_hours = 48
+deleted_retention_days = 30
+max_open_streams = 20
+raids_received_per_hour = 3
+report_interval_seconds = 15
+announce_batch_size = 100
+
+[shorts]
+max_duration_seconds = 180
+max_aspect_ratio = 1.78
+min_view_ms = 1000
+view_dedupe_seconds = 21600
+seen_cap = 2000
+seen_ttl_days = 30
+flush_interval_seconds = 5
+ranking_interval_seconds = 60
+ranking_half_life_hours = 24
+feed_batch_size = 200
+feed_batch_ttl_seconds = 1800
+announce_batch_size = 100
+announcements_per_day = 3
+reported_retention_days = 30
+signal_min_account_age_hours = 24
+max_saves = 5000
+
+[spaces]
+max_speakers = 10
+max_cohosts = 2
+max_listeners = 3000
+host_grace_seconds = 180
+empty_grace_seconds = 120
+connect_grace_seconds = 45
+reconnect_grace_seconds = 20
+reconcile_interval_seconds = 20
+token_ttl_seconds = 120
+max_schedule_days = 30
+max_scheduled = 10
+never_started_hours = 24
+retention_days = 90
+evidence_days = 30
+started_announce_seconds = 1800
+reactions_per_10s = 20
+max_hangouts = 10
+max_hangout_members = 50
+max_hangout_memberships = 100
+hangout_announce_seconds = 600
+
+[moments]
+window_seconds = 120
+upload_grace_seconds = 60
+prompt_from_hour = 9
+prompt_until_hour = 22
+worker_interval_seconds = 20
+evidence_days = 30
+
+[community]
+max_owned = 5
+max_joined = 200
+max_members = 5000
+max_channels = 50
+auto_hide_reports = 3
+posts_per_minute = 10
+posts_per_hour = 120
+anonymous_min_members = 5
+removed_retention_days = 30
+hot_interval_seconds = 300
+trend_interval_seconds = 900
+check_in_code_seconds = 60
+
+[dev]
+max_tokens = 50
+max_apps = 25
+max_bots = 5
+max_bot_tokens = 10
+max_webhooks = 20
+rate_standard = 600
+rate_elevated = 3000
+access_token_seconds = 3600
+refresh_token_days = 90
+auth_code_seconds = 60
+device_code_seconds = 900
+device_poll_seconds = 5
+secret_overlap_hours = 24
+webhook_timeout_seconds = 10
+webhook_max_attempts = 8
+webhook_retry_seconds = 60
+webhook_disable_after_failures = 20
+webhook_disable_after_hours = 48
+webhook_rate_per_minute = 120
+bot_record_days = 180
+webhook_log_days = 30
+webhook_allow_private = false
+mini_app_allow_loopback = false
+demo_operators = []
+demo_password = ""
+
+[federation]
+enabled = false
+timeout_seconds = 10
+max_attempts = 8
+retry_seconds = 60
+max_followers = 10000
+max_following = 1000
+move_cooldown_days = 30
+max_aliases = 10
+inbox_per_host_per_minute = 300
+posts_per_actor_per_minute = 30
+posts_per_actor_per_day = 1000
+allow_loopback = false
+
+[engagement]
+comments_per_minute = 10
+comments_per_hour = 120
+reports_per_hour = 20
+report_repeat_days = 7
+max_collections = 100
+max_bookmarks = 5000
+reaction_emoji_per_subject = 50
+reactions_per_person = 20
+multi_reaction_types = ["COMMUNITY_THREAD", "COMMUNITY_REPLY", "COMMUNITY_EVENT", "PLAN"]
