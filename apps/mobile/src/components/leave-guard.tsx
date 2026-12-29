@@ -1,3 +1,4 @@
+import { withForm } from "@tokuly/core/form";
 import { usePreventRemove } from "expo-router";
 import { NavigationContext, NavigationRouteContext } from "expo-router/react-navigation";
 import {
@@ -70,8 +71,7 @@ export function UnsavedForms({ children }: { children: ReactNode }) {
   const [forms, setForms] = useState<readonly string[]>([]);
   const { leave } = useUnsavedGuard(forms.length > 0);
   const [hold] = useState(
-    () => (form: string, unsaved: boolean) =>
-      setForms((held) => [...held.filter((other) => other !== form), ...(unsaved ? [form] : [])]),
+    () => (form: string, unsaved: boolean) => setForms((held) => withForm(held, form, unsaved)),
   );
   return <UnsavedContext.Provider value={{ hold, leave }}>{children}</UnsavedContext.Provider>;
 }

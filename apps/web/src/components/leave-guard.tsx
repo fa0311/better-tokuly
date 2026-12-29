@@ -1,4 +1,5 @@
 import { useBlocker } from "@tanstack/react-router";
+import { withForm } from "@tokuly/core/form";
 import {
   createContext,
   type ReactNode,
@@ -96,8 +97,7 @@ export function UnsavedForms({ children }: { children: ReactNode }) {
   const [forms, setForms] = useState<readonly string[]>([]);
   const { leave, question } = useLeaveGuard(forms.length > 0);
   const [hold] = useState(
-    () => (form: string, unsaved: boolean) =>
-      setForms((held) => [...held.filter((other) => other !== form), ...(unsaved ? [form] : [])]),
+    () => (form: string, unsaved: boolean) => setForms((held) => withForm(held, form, unsaved)),
   );
   return (
     <UnsavedContext.Provider value={{ hold, leave }}>

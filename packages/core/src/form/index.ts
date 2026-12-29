@@ -206,3 +206,10 @@ export function refusals(
   }
   return { refuseFields, showRefusal };
 }
+
+/** The forms of a page that hold what was not saved, once `form` says whether it does. */
+export const withForm = (
+  unsaved: readonly string[],
+  form: string,
+  holds: boolean,
+): readonly string[] => [...unsaved.filter((other) => other !== form), ...(holds ? [form] : [])];
