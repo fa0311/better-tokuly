@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { smallLine, type VoiceSession } from "@tokuly/core/voice";
-import { type ReactNode, Suspense } from "react";
+import { type ReactNode, Suspense, useEffect } from "react";
 import { onDemand } from "#/components/on-demand";
 import { useVoice, useVoices } from "#/features/voice";
 import { useTranslation } from "#/lib/use-translation";
@@ -21,6 +21,11 @@ function pathOf(venue: Pick<VoiceSession, "kind" | "id">): string {
 export function MiniPlayer() {
   const active = useVoice((state) => state.active);
   const pathname = useLocation({ select: (location) => location.pathname });
+  const inside = active !== null;
+  // Fetched on the way in: it is there the moment the room's page is left.
+  useEffect(() => {
+    if (inside) void SmallPlayer.preload();
+  }, [inside]);
   if (!active || active.kind === "call" || pathname.replace(/\/+$/, "") === pathOf(active))
     return null;
   return (

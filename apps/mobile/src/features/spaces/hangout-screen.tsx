@@ -335,7 +335,7 @@ function VoiceRoom({ hangout }: { hangout: spaces.Hangout }) {
                       you={id === myId}
                       speaking={voices.speaking.has(id)}
                       mic={micOf(voices, id)}
-                      className="aspect-square"
+                      className="aspect-square border-2 border-ink"
                     />
                   </View>
                 );

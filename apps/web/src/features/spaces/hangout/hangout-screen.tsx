@@ -278,7 +278,7 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
                           you={id === myId}
                           speaking={voices.speaking.has(id)}
                           mic={micOf(voices, id)}
-                          className="aspect-square"
+                          className="aspect-square ring-2 ring-ink"
                         />
                       </li>
                     );

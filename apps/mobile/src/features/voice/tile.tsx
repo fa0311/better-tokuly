@@ -65,7 +65,13 @@ export function VoiceTile({
       })}
       className={`items-center justify-center overflow-hidden rounded-3xl bg-[#2d274c] ${waiting ? "opacity-60" : ""} ${className}`}
     >
-      {picture ?? (user && <UserFace link={false} user={user} size={face} outlined />)}
+      {picture ??
+        (user && (
+          // On a small tile the face stands over the name; a large one has room for both.
+          <View className={face === "xl" ? "" : "mb-6"}>
+            <UserFace link={false} user={user} size={face} outlined />
+          </View>
+        ))}
       {/* Over the picture: a border of the tile itself would lie under it. */}
       {speaking && (
         <View pointerEvents="none" className="absolute inset-0 rounded-3xl border-4 border-lime" />

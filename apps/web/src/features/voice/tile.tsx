@@ -67,7 +67,8 @@ export function VoiceTile({
       data-waiting={waiting || undefined}
     >
       {picture ?? (
-        <span className={cn(waiting && "animate-pulse")}>
+        // On a small tile the face stands over the name; a large one has room for both.
+        <span className={cn(face !== "xl" && "mb-6", waiting && "animate-pulse")}>
           <Avatar user={user} size={face} outlined />
         </span>
       )}
