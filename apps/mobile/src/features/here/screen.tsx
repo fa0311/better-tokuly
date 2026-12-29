@@ -654,7 +654,7 @@ export function HereScreen({ context }: { context: HereContext }) {
         onPick={words.insertEmoji}
         onClose={() => setPickingEmoji(false)}
       />
-      <LeaveQuestion>
+      <LeaveQuestion asked={leaving !== undefined}>
         <ActionSheet
           visible={leaving !== undefined}
           title={tm("notes.leaveTitle")}

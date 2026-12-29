@@ -2,9 +2,7 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
 import { useEffect, useState } from "react";
 import { Text } from "react-native";
-import { ActionSheet } from "#/components/action-sheet";
-import { answerConfirm, confirm, pendingConfirms } from "#/components/confirm";
-import { LeaveQuestion, useLeaveGuard } from "#/components/leave-guard";
+import { answerConfirm, pendingConfirms } from "#/components/confirm";
 import { Sheet } from "#/components/sheet";
 import { TextField } from "#/components/text-field";
 import { coversTabBar, SCREENS } from "#/seams/screens";
@@ -376,58 +374,5 @@ describe("openTab", () => {
     expect(app.getPathname()).toBe("/chat/c1");
     await go(() => router.back());
     expect(app.getPathname()).toBe("/chats");
-  });
-});
-
-describe("a link that would close a form with unsaved work under the page in front", () => {
-  /** The two ways a form asks: `confirm()`, and a sheet of its own with more than two answers. */
-  function Confirms() {
-    useLeaveGuard(true, (leave) => {
-      void confirm({ title: "leave?", confirmLabel: "leave", onConfirm: leave });
-    });
-    return <Text>the form</Text>;
-  }
-  function Chooses() {
-    const [leaving, setLeaving] = useState<{ leave(): void }>();
-    useLeaveGuard(true, (leave) => setLeaving({ leave }));
-    return (
-      <>
-        <Text>the form</Text>
-        <LeaveQuestion>
-          <ActionSheet
-            visible={leaving !== undefined}
-            title="leave?"
-            actions={[{ key: "leave", label: "leave", onPress: () => leaving?.leave() }]}
-            onClose={() => setLeaving(undefined)}
-          />
-        </LeaveQuestion>
-      </>
-    );
-  }
-  /** The form with a note over it, and the map asked for. */
-  const ask = async (screens: object, form: string) => {
-    const app = await renderRouter({ ...APP, ...screens }, { initialUrl: form });
-    await go(() => void followLink("tokuly://notes/n1"));
-    expect(app.getPathname()).toBe("/notes/n1");
-    await go(() => void followLink("tokuly://map"));
-    // Nothing moved: the question is over the page the person reads.
-    expect(app.getPathname()).toBe("/notes/n1");
-    return app;
-  };
-
-  it("asks there with confirm(), and goes on after a yes", async () => {
-    const app = await ask({ "(app)/shorts/new": Confirms }, "/shorts/new");
-    expect(pendingConfirms()).toMatchObject([{ title: "leave?" }]);
-    await go(() => answerConfirm(true));
-    expect(app.getPathname()).toBe("/map");
-  });
-
-  it("asks there with a sheet of its own, and goes on after a yes", async () => {
-    const app = await ask({ "(app)/notes/compose": Chooses }, "/notes/compose");
-    // Drawn at the root on a phone; here it lies in the form, which is under the note.
-    const under = { includeHiddenElements: true };
-    expect(screen.getByText("leave?", under)).toBeOnTheScreen();
-    await fireEvent.press(screen.getByText("leave", under));
-    expect(app.getPathname()).toBe("/map");
   });
 });

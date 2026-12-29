@@ -553,7 +553,7 @@ function Composer({
         }}
         onClose={() => setPickingStamp(false)}
       />
-      <LeaveQuestion>
+      <LeaveQuestion asked={leaving !== null}>
         <ActionSheet
           visible={leaving !== null}
           title={tm("notes.leaveTitle")}
