@@ -299,6 +299,10 @@ enum SubjectType {
   // named by its code: it shows the room to whom the link lets in. It takes no
   // comments, reactions or reports.
   SUBJECT_TYPE_ROOM_INVITE = 37;
+  // A date poll (tokuly.plans.v1.Poll), by its ID or its short ID: a link to
+  // it shows what its page shows, to whoever its page opens for. It names no
+  // owner and takes no comments, reactions or reports.
+  SUBJECT_TYPE_DATE_POLL = 38;
 }
 
 // Polymorphic reference to a subject.

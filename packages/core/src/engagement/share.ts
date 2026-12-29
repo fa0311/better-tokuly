@@ -87,6 +87,7 @@ const SHARE_TABLE: Record<SharedKind, readonly ShareSurface[]> = {
   emoji: EVERYWHERE,
   question: EVERYWHERE,
   plan: TO_PEOPLE,
+  datePoll: TO_PEOPLE,
   space: TO_PEOPLE,
   community: EVERYWHERE,
   // A thread stays on its board: another thread about it is not offered.

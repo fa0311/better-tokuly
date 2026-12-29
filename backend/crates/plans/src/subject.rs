@@ -10,13 +10,18 @@
 //! unreportable by withdrawing it, and blocking its sender would do the same.
 //! In a community it is whoever could read the plan before it was deleted, or
 //! before the community was closed, for as long as it is kept.
+//!
+//! A date poll is a subject too (`SUBJECT_TYPE_DATE_POLL`), for the card of a
+//! link to it and for nothing else.
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use chrono::Utc;
 use tokuly_core::{
     pages,
     prelude::*,
     staff_looks::SiteRole,
-    subject::{SubjectInfo, SubjectResolver, SubjectState},
+    subject::{AskedDates, SubjectInfo, SubjectResolver, SubjectState},
 };
 use tokuly_media::assets::image_from_json;
 
@@ -24,6 +29,7 @@ use crate::{
     Plans,
     circle::Asker,
     plan::{Access, plan_path},
+    polls::poll_path,
 };
 
 /// What a plan is called where its own title would show what was taken back.
@@ -144,5 +150,64 @@ impl SubjectResolver for Plans {
         };
         sqlx::query(update).bind(id).bind(delta).execute(&self.core.db).await?;
         Ok(())
+    }
+}
+
+/// `SUBJECT_TYPE_DATE_POLL`: a poll by its ID or its link, for the card of a
+/// link to it. It shows what the poll's page shows and to the same people:
+/// [`Plans::find_poll`] decides, as it does for the page.
+pub(crate) struct PollSubjects(pub(crate) Plans);
+
+#[async_trait]
+impl SubjectResolver for PollSubjects {
+    async fn resolve(&self, id: &str, viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        let Some(viewer) = viewer else { return Ok(None) };
+        let poll = match self.0.find_poll(id, viewer).await {
+            Ok(sight) => sight.poll,
+            Err(error) if error.is_absent() => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        Ok(Some(SubjectInfo {
+            id: poll.id,
+            // Whom it is by is not said: a block leaves a poll to the people
+            // in it, and a card that went for one of them would tell of it.
+            owner_id: Uuid::nil(),
+            title: poll.title,
+            path: poll_path(&poll.short_id),
+            image_url: None,
+            interactions_enabled: false,
+            // Its people answer it.
+            own_replies: true,
+        }))
+    }
+
+    /// A poll is not reported: the profile of whoever made it is.
+    async fn resolve_for_report(&self, _id: &str, _viewer: Option<Uuid>) -> AppResult<Option<SubjectInfo>> {
+        Ok(None)
+    }
+
+    async fn state(&self, id: Uuid, viewer: Option<Uuid>) -> AppResult<SubjectState> {
+        let Some(viewer) = viewer else { return Ok(SubjectState::Removed) };
+        match self.0.find_poll(&id.to_string(), viewer).await {
+            Ok(sight) if sight.poll.is_open() => Ok(SubjectState::Timeless),
+            Ok(_) => Ok(SubjectState::Ended),
+            Err(error) if error.is_not_found() => Ok(SubjectState::Removed),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn asked_dates_now(&self, ids: &[Uuid], viewer: Option<Uuid>) -> AppResult<HashMap<Uuid, AskedDates>> {
+        let Some(viewer) = viewer else { return Ok(HashMap::new()) };
+        let mut asked = HashMap::new();
+        for id in ids {
+            match self.0.asked_dates(viewer, &id.to_string()).await {
+                Ok(dates) => {
+                    asked.insert(*id, dates);
+                }
+                Err(error) if error.is_not_found() => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(asked)
     }
 }

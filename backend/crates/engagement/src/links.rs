@@ -35,12 +35,12 @@ use tokuly_core::{
     link_names::{LinkName, LinkNamer},
     pages,
     prelude::*,
-    subject::SubjectState as State,
+    subject::{AskedDate, SubjectState as State},
 };
 use tokuly_identity::users;
 use tokuly_proto::{
     common::{SubjectRef, SubjectType},
-    engagement::{LinkTarget, SubjectPreview, SubjectState},
+    engagement::{AskedDate as PbAskedDate, AskedDates, LinkTarget, SubjectPreview, SubjectState, asked_date},
 };
 use url::Url;
 
@@ -90,6 +90,25 @@ fn state_of(state: State) -> SubjectState {
         State::Upcoming => SubjectState::SUBJECT_STATE_UPCOMING,
         State::OnAir => SubjectState::SUBJECT_STATE_ON_AIR,
         State::Ended => SubjectState::SUBJECT_STATE_ENDED,
+    }
+}
+
+fn asked_dates_of(asked: &tokuly_core::subject::AskedDates) -> AskedDates {
+    AskedDates {
+        dates: asked
+            .dates
+            .iter()
+            .map(|date| PbAskedDate {
+                start: Some(match date {
+                    AskedDate::On(day) => asked_date::Start::Date(day.to_string()),
+                    AskedDate::At(moment) => asked_date::Start::StartAt(Box::new((*moment).into())),
+                }),
+                ..Default::default()
+            })
+            .collect(),
+        participant_count: asked.participant_count,
+        answered_count: asked.answered_count,
+        ..Default::default()
     }
 }
 
@@ -159,9 +178,28 @@ impl Engagement {
                 },
             })
             .collect();
+        self.add_asked_dates(viewer, &mut targets).await?;
         self.finish_previews(viewer, language, targets.iter_mut().filter_map(|target| target.subject.as_option_mut()))
             .await;
         Ok(targets)
+    }
+
+    /// What the date polls among `targets` ask, each kind asked once.
+    async fn add_asked_dates(&self, viewer: Option<Uuid>, targets: &mut [LinkTarget]) -> AppResult<()> {
+        let kind = SubjectType::SUBJECT_TYPE_DATE_POLL;
+        let poll_in = |target: &LinkTarget| -> Option<Uuid> {
+            let subject = target.subject.as_option().filter(|preview| preview.available)?.subject.as_option()?;
+            (subject.r#type.as_known() == Some(kind)).then(|| Uuid::parse_str(&subject.id).ok())?
+        };
+        let polls: Vec<Uuid> = targets.iter().filter_map(poll_in).collect();
+        if polls.is_empty() {
+            return Ok(());
+        }
+        let asked = self.core.subjects.asked_dates_now(kind, &polls, viewer).await?;
+        for target in targets {
+            target.asked_dates = poll_in(target).and_then(|id| asked.get(&id)).map(asked_dates_of).into();
+        }
+        Ok(())
     }
 
     /// What `previews` still need before `viewer` gets them: what the links in
@@ -346,6 +384,7 @@ mod tests {
             ("/emoji/neko", SUBJECT_TYPE_CUSTOM_EMOJI, "neko"),
             ("/ask/q/abc", SUBJECT_TYPE_QUESTION, "abc"),
             ("/plans/abc", SUBJECT_TYPE_PLAN, "abc"),
+            ("/plans/polls/abc123DEF45", SUBJECT_TYPE_DATE_POLL, "abc123DEF45"),
             ("/spaces/abc", SUBJECT_TYPE_SPACE, "abc"),
             ("/spaces/hangouts/abc", SUBJECT_TYPE_SPACE, "abc"),
             ("/hangouts/abc", SUBJECT_TYPE_SPACE, "abc"),
@@ -408,7 +447,7 @@ mod tests {
             "/map?panel=safety",
             "/map?gathering=abc",
             "/map/abc?drop=abc",
-            "/plans/polls/abc",
+            "/plans/polls",
             "/plans/calendar",
             "/news/sources",
             "/moments/camera",

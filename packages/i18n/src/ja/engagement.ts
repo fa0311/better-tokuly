@@ -153,6 +153,7 @@ export default {
     play: "{{title}}を再生",
     line: "{{kind}}: {{title}}",
     loading: "リンク",
+    answered: "{{answered}}/{{total}}人が回答",
     state: {
       upcoming: "これから",
       onAir: "いまやってるよ",
@@ -178,6 +179,7 @@ export default {
     emoji: "絵文字",
     question: "質問",
     plan: "予定",
+    datePoll: "日程調整",
     space: "ルーム",
     community: "コミュニティ",
     thread: "スレッド",

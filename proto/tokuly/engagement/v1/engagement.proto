@@ -1215,10 +1215,32 @@ message LinkTarget {
   tokuly.common.v1.UserSummary owner = 3;
   // Set for things that happen at a time (a stream, a plan, a community's
   // event, an audio room, a study room, a watch party), as it is when the
-  // answer is made. A plan without a date has none. The voice room of
+  // answer is made. A plan without a date has none. A date poll that takes no
+  // more answers is over, and has none before. The voice room of
   // a group is on air for its members while somebody is inside, and has none
   // otherwise.
   SubjectState state = 4;
+  // What a date poll asks and how far along it is, as its page says it to the
+  // caller. Unset for every other kind.
+  AskedDates asked_dates = 5;
+}
+
+// The candidates of a date poll, and how many of its people have answered.
+message AskedDates {
+  // In chronological order; one day may have several, each at a time.
+  repeated AskedDate dates = 1;
+  // Everyone invited or who answered, the creator included.
+  int32 participant_count = 2;
+  int32 answered_count = 3;
+}
+
+// A candidate: a whole day or a time.
+message AskedDate {
+  oneof start {
+    google.protobuf.Timestamp start_at = 1;
+    // `YYYY-MM-DD`.
+    string date = 2;
+  }
 }
 
 message GetEngagementRequest {

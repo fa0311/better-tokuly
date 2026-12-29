@@ -1,6 +1,8 @@
+import type { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import {
   actedLink,
+  askedDays,
   type LinkCardState,
   linkCardOf,
   linkStateKey,
@@ -10,6 +12,7 @@ import { firstOwnLink } from "@tokuly/core/links";
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, Suspense, useState } from "react";
 import { UserFace, UserHandle, UserName } from "#/components/identity";
+import { accountTimeZone } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { LINK_ACTIONS } from "#/seams/link-actions";
@@ -70,6 +73,25 @@ export function LinkCard({ actions, className, ...props }: LinkCardProps) {
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The days a date poll asks and how many answered. The poll's title has one line and these are set close, so that the
+ * card keeps its height where a phone leaves it little width.
+ */
+function AskedDates({ asked }: { asked: engagement.AskedDates }) {
+  const { t, i18n } = useTranslation("engagement");
+  return (
+    <span
+      className="mt-0.5 block text-xs leading-[15px] font-bold text-ink-soft"
+      data-testid="link-card-asked"
+    >
+      <span className="line-clamp-2">{askedDays(asked, i18n.language, accountTimeZone())}</span>
+      <span className="block truncate">
+        {t("link.answered", { answered: asked.answeredCount, total: asked.participantCount })}
+      </span>
+    </span>
   );
 }
 
@@ -148,7 +170,7 @@ function Card({
           </span>
         )}
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[11px] font-black text-brand">{kind}</span>
+          <span className="truncate text-[11px] leading-4 font-black text-brand">{kind}</span>
           {person ? (
             <>
               <UserName user={person} link={false} className="font-black" />
@@ -156,7 +178,15 @@ function Card({
             </>
           ) : (
             <>
-              <span className="line-clamp-2 text-sm font-black leading-snug">{title}</span>
+              <span
+                className={cn(
+                  "text-sm font-black leading-snug",
+                  card.askedDates ? "truncate" : "line-clamp-2",
+                )}
+              >
+                {title}
+              </span>
+              {card.askedDates && <AskedDates asked={card.askedDates} />}
               {card.owner && (
                 <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-ink-soft">
                   <UserFace user={card.owner} link={false} size="xs" />

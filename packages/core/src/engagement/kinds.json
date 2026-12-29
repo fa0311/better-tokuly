@@ -85,6 +85,11 @@
     "types": ["SUBJECT_TYPE_PLAN"]
   },
   {
+    "key": "datePoll",
+    "emoji": "🗳️",
+    "types": ["SUBJECT_TYPE_DATE_POLL"]
+  },
+  {
     "key": "space",
     "emoji": "🎙️",
     "types": ["SUBJECT_TYPE_SPACE"]

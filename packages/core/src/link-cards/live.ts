@@ -66,6 +66,7 @@ export function changedLinkTarget(frame: { case?: string }): string | undefined 
           return undefined;
       }
     case "plans":
+      if (body.value.event.case === "pollChanged") return body.value.event.value.pollId;
       return body.value.event.case === "planChanged" ? body.value.event.value.planId : undefined;
     case "community":
       return body.value.event.case === "communityPlanChanged"

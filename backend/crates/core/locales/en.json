@@ -9,6 +9,7 @@
   "links.kinds.clip": "Clip",
   "links.kinds.comment": "Comment",
   "links.kinds.community": "Community",
+  "links.kinds.datePoll": "Date poll",
   "links.kinds.drop": "Drop",
   "links.kinds.emoji": "Emoji",
   "links.kinds.groupInvite": "Group invite",

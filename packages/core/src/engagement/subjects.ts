@@ -22,6 +22,7 @@ const TYPE_KEYS: Partial<Record<common.SubjectType, SubjectTypeKey>> = {
   [common.SubjectType.QUESTION]: "question",
   [common.SubjectType.RECEIVED_QUESTION]: "question",
   [common.SubjectType.PLAN]: "plan",
+  [common.SubjectType.DATE_POLL]: "datePoll",
   [common.SubjectType.SPACE]: "space",
   [common.SubjectType.COMMUNITY]: "community",
   [common.SubjectType.COMMUNITY_THREAD]: "thread",
@@ -53,6 +54,7 @@ export type SubjectTypeKey =
   | "emoji"
   | "question"
   | "plan"
+  | "datePoll"
   | "space"
   | "community"
   | "thread"
@@ -111,6 +113,7 @@ export const SUBJECT_TYPE_EMOJI: Record<SubjectTypeKey, string> = {
   emoji: "😀",
   question: "❓",
   plan: "🗓️",
+  datePoll: "🗳️",
   space: "🎙️",
   community: "🏘️",
   thread: "🧵",

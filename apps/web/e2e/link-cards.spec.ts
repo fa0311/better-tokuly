@@ -255,6 +255,79 @@ test("the card of a hangout says to its members that somebody is inside, in one 
   await expect(state).toHaveCount(0);
 });
 
+test("the card of a date poll says what it asks and follows its answers, to the people in it", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL ?? "").origin;
+  const [alice, bob, carol] = await Promise.all([
+    createAccount(request, "pollalice"),
+    createAccount(request, "pollbob"),
+    createAccount(request, "pollcarol"),
+  ]);
+  await Promise.all([befriend(request, alice, bob), befriend(request, alice, carol)]);
+  const POLLS = "tokuly.plans.v1.PollService";
+  const year = new Date().getFullYear() + 1;
+  const { poll } = await rpc<{ poll: { id: string; shortId: string; slots: { id: string }[] } }>(
+    request,
+    `${POLLS}/CreatePoll`,
+    {
+      title: "打ち上げいつにする？みんなが来られる日にしようね、ぜったい！",
+      slots: [{ date: `${year}-03-09` }, { date: `${year}-03-04` }],
+      inviteeIds: [bob.userId],
+      timeZone: "Asia/Tokyo",
+    },
+    alice,
+  );
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name: "打ち上げ", memberIds: [bob.userId, carol.userId] },
+    alice,
+  );
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    {
+      conversationId: conversation.id,
+      text: `答えてね ${origin}/plans/polls/${poll.shortId}`,
+      clientId: crypto.randomUUID(),
+    },
+    alice,
+  );
+  await signInAs(page, bob);
+  await openConversation(page, conversation.id);
+  const card = page.getByTestId("link-card");
+  await expect(card).toHaveAttribute("data-kind", "datePoll");
+  await expect(card).toContainText("打ち上げいつにする？");
+  const asked = page.getByTestId("link-card-asked");
+  await expect(asked).toContainText(/3月4日\(.\) · .*3月9日\(.\)/);
+  await expect(asked).toContainText("0/2人が回答");
+  const before = await card.boundingBox();
+  // As tall as every card: the room kept while a link is read.
+  expect(before?.height).toBe(112);
+
+  // Without a reload: somebody answers.
+  await rpc(
+    request,
+    `${POLLS}/AnswerPoll`,
+    { pollId: poll.id, answers: [{ slotId: poll.slots[0]?.id, answer: "POLL_ANSWER_YES" }] },
+    alice,
+  );
+  await expect(asked).toContainText("1/2人が回答");
+  expect(await card.boundingBox()).toEqual(before);
+  await card.click();
+  await expect(page).toHaveURL(new RegExp(`/plans/polls/${poll.shortId}$`));
+  await expect(page.getByTestId("poll-answered")).toHaveText("1/2人が回答");
+
+  // Its page does not open for somebody who was not asked, and the card says no more.
+  await signInAs(page, carol);
+  await openConversation(page, conversation.id);
+  await expect(card).toHaveAttribute("data-status", "unavailable");
+  await expect(card).not.toContainText("打ち上げ");
+});
+
 /** Where `neighbour` and the card are, once the card is in `state`. */
 async function places(page: Page, neighbour: string, state: string) {
   const card = page.getByTestId("site-card");

@@ -1074,7 +1074,7 @@ The model is `@tokuly/core/polls` (`PollView` for the card, `PollPlace` and `che
   server's table, [`engagement.md`](../domains/engagement.md#links-to-things)). The card shows what the
   thing is, its picture, its title, who it is by where the thing has a byline (through the identity
   components), and in its corner what is going on with it (これから, いま配信中 or いまやってるよ, 終了): a state that
-  comes or goes moves nothing. Every card has the same size. The first such link of a text gets the card; the address stays in the text. A chat message that is nothing but such a link is the card alone.
+  comes or goes moves nothing. A date poll's says the days it asks and how many answered. Every card has the same size. The first such link of a text gets the card; the address stays in the text. A chat message that is nothing but such a link is the card alone.
 - **In a line of text the link is the thing's kind and title** (📝 ノート: はじめてのノート), never its address:
   the chat list, the quote above a reply, a pinned or found message, a notification and a push, a search result,
   the title of a thing made from its text. While it is read the line says リンク, and of

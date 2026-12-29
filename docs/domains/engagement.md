@@ -95,7 +95,7 @@ to nobody.
 
 `EngagementService.ResolveLinks` answers what links to this instance name, for the one who asks: a text
 that links to `/notes/<id>`, `/watch/<id>`, `/places/<id>` or `/u/<handle>` shows a card of that thing in
-every client. No page is fetched. `links::subject_of` reads the kind and the ID off the path (`KINDS`,
+every client. No page is fetched. `links::subject_of` reads the kind and the ID off the path (`tokuly_core::pages`,
 the one table of pages that are one thing) and the kind's subject resolver answers with the caller's own
 access, so the card follows who looks at it, never who sent the link. A thing the caller may not see, a
 deleted one, one that never existed and one across a block are one answer (`available = false`, nothing
@@ -121,6 +121,7 @@ the link is read, from the domain's `state(id, viewer)`:
 | Plan | before its start | from its start to its end | past its end, or called off |
 | Audio room | scheduled | open | over, or called off |
 | Study room | | open | closed (its host only; gone for everyone else) |
+| Date poll | | | takes no more answers |
 | Watch party | | open | over, for as long as it is kept |
 | Voice room of a group | | somebody is inside, for its members | |
 
@@ -132,6 +133,10 @@ follows its thing where an event tells of a change (`@tokuly/core/link-cards`: `
 the connection brings anyway (a plan's change to the people in it, that of a community's plan where the community is
 followed, a party's end to those inside, who enters and leaves a group's room to its members). The link is then read again. What happens by the clock alone is
 right at the next read: a card shown after a minute or more is read again.
+
+A link to a date poll (`/plans/polls/<id>`) also carries what the poll asks (`LinkTarget.asked_dates`, from
+`asked_dates_now(ids, viewer)`): every candidate, and how many of its people have answered, as its page says them to the
+same viewer. A card on screen follows it with the poll's own event to the people in it.
 
 A link to a watch party (`/party/<code>`, `/join/party/<code>`) shows what its invite page shows, to whoever
 has the link: the video only to those who may watch it, nothing to someone in a block with the host. A link to a
@@ -222,7 +227,8 @@ reactions, the feed's entries, search results, one's own reports.
   subjects show: a page of notifications or search results asks for all its links at once. Override it for what is
   linked often (users, notes, stories, videos, streams, shorts and places do), with the same answers as `resolve`;
   `TestApp::card_titles` compares the two in a test.
-- A page that names your subject gets its card by one line in `links::KINDS`.
+- `asked_dates_now(ids, viewer)` (optional) is what a date poll asks, for the card of a link to it.
+- A page that names your subject gets its card by its entry in `tokuly_core::pages`.
 - `counter_changed(id, counter, delta)` is called after the change committed (best effort, never retried: a hint for
   denormalized copies; the exact numbers are `EngagementService.GetEngagement`). Counters: `comment_count`,
   `like_count`, `dislike_count`, `reaction_count` (all emoji together), `bookmark_count`, `share_count`.
