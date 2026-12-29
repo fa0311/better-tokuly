@@ -78,6 +78,7 @@ export {
   withPartyMessage,
   withPartyPlayback,
 } from "./party";
+export { PartySeat, type PartySeatOptions } from "./party-seat";
 export {
   DRIFT_TOLERANCE_SECONDS,
   differsFromShared,

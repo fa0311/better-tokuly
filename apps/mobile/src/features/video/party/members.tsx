@@ -31,7 +31,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
     setBusy(true);
     try {
       await room.client.setPartyMemberRole({ partyId: party.id, memberId: member.id, role });
-      void room.reload();
+      void room.seat.reload();
     } catch (error) {
       alertError(error);
     } finally {
@@ -43,7 +43,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
     try {
       await room.client.removePartyMember({ partyId: party.id, memberId: member.id });
       say(VIDEO_ANSWERS, "common:people.removed", { name: member.name });
-      void room.reload();
+      void room.seat.reload();
     } catch (error) {
       alertError(error);
     } finally {

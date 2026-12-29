@@ -4,8 +4,9 @@
  * highlights, slow mode, who may write, who may moderate a line, mentions),
  * of polls, countdowns and masked stream keys, the kinds and defaults of
  * OBS widgets, and the cache: a stream under both its IDs, its chat with pushes kept
- * across a read, and what every pushed `LiveEvent` changes.
- * Players, the realtime subscription and the studio stay in each app.
+ * across a read, and what every pushed `LiveEvent` changes; and an open stream's
+ * subscription and the viewer's heartbeat.
+ * Players and the studio stay in each app.
  */
 
 export {
@@ -115,6 +116,7 @@ export {
 export { asPlayer, recordingUrl } from "./player";
 export { pollOfStream } from "./poll";
 export { RAID_POLICIES, type RaidPolicyKey, raidPolicyKey } from "./raids";
+export { followStream, reportWatching, type StreamRoomOptions, type WatchingOptions } from "./room";
 export {
   audienceMissing,
   createStage,

@@ -117,15 +117,7 @@
         "useUploadState",
         "useWatchedAsset"
       ],
-      "live": [
-        "ACTION_KEYS",
-        "formatMoment",
-        "ICONS",
-        "Room",
-        "useFriendStreams",
-        "useLiveRoom",
-        "useWatchingReport"
-      ],
+      "live": ["ACTION_KEYS", "formatMoment", "ICONS", "Room", "useFriendStreams"],
       "lookback": ["CLIENTS"],
       "map": [
         "clearHappenings",
@@ -228,12 +220,18 @@
         "useChannelPage",
         "useMyChannels",
         "usePartyPreview",
-        "usePartyRoom",
         "usePlaylistItems",
         "useReplacedFile",
         "useVideo"
       ],
       "wallet": ["ACCOUNTS", "providerName", "useNow"]
+    }
+  },
+  {
+    "reason": "Hooks with nothing in them but their client's own around what packages/core does: its connection, its account, when its screen closes.",
+    "copies": {
+      "live": ["useLiveRoom"],
+      "video": ["usePartyRoom"]
     }
   },
   {
