@@ -291,23 +291,24 @@ function EndedStage({
         </VideoStage>
       )}
       {state !== "none" && (
-        <View
-          testID="archive-ways"
-          className="flex-row bg-surface px-3 pt-2"
-          style={{ opacity: open ? 1 : 0 }}
-          pointerEvents={open ? "auto" : "none"}
-          accessibilityElementsHidden={!open}
-          importantForAccessibility={open ? "auto" : "no-hide-descendants"}
-        >
-          <Button
-            testID="archive-link"
-            variant="secondary"
-            size="sm"
-            icon={<Film size={16} color={colors.ink} />}
-            onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}
+        <View className="bg-surface px-3 pt-2 pb-1">
+          <View
+            className="flex-row"
+            style={{ opacity: open ? 1 : 0 }}
+            pointerEvents={open ? "auto" : "none"}
+            accessibilityElementsHidden={!open}
+            importantForAccessibility={open ? "auto" : "no-hide-descendants"}
           >
-            {t("archive.open")}
-          </Button>
+            <Button
+              testID="archive-link"
+              variant="secondary"
+              size="sm"
+              icon={<Film size={16} color={colors.ink} />}
+              onPress={() => openPath(`/watch/${stream.archiveVideoId}`)}
+            >
+              {t("archive.open")}
+            </Button>
+          </View>
         </View>
       )}
     </>
