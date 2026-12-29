@@ -222,7 +222,7 @@ export async function adminAccount(request: APIRequestContext): Promise<Account>
 }
 
 /** Where the development stack delivers mail (Mailpit). */
-const MAILPIT = process.env.TOKULY_MAILPIT_URL ?? "http://127.0.0.1:58025";
+const MAILPIT = process.env.TOKULY_MAILPIT_URL ?? "http://127.0.0.1:8025";
 
 /** For a test that reads mail: without the mail catcher it fails with the address it looked at. */
 export async function needsMailpit(request: APIRequestContext): Promise<void> {
