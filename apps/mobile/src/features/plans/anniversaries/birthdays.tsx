@@ -8,7 +8,7 @@ import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { SwitchRow } from "#/components/form-rows";
 import { UserRow } from "#/components/identity";
-import { NotRead, notRead } from "#/components/page";
+import { NotRead, notRead, Section } from "#/components/page";
 import { asCountdownViewer, showPlanError } from "../actions";
 import { useBirthdays, usePlansSettings } from "../data";
 
@@ -42,9 +42,11 @@ export function BirthdaysSection() {
       <View className="px-1">
         <Heading level={3}>{t("birthday.title")}</Heading>
       </View>
-      <View className="rounded-card bg-surface p-1.5">
+      <Section>
         {notRead(birthdays) ? (
-          <NotRead query={birthdays} compact />
+          <View className="border-b border-line">
+            <NotRead query={birthdays} compact />
+          </View>
         ) : birthdays.data?.length ? (
           birthdays.data.map((birthday) => (
             <UserRow
@@ -65,23 +67,23 @@ export function BirthdaysSection() {
             </UserRow>
           ))
         ) : (
-          <Text className="px-3 py-4 text-sm font-bold text-ink-soft">{t("birthday.empty")}</Text>
+          <Text className="border-b border-line px-4 py-4 text-sm font-bold text-ink-soft">
+            {t("birthday.empty")}
+          </Text>
         )}
-        <View className="mt-1 border-t-2 border-line">
-          {settings.isLoadingError ? (
-            <NotRead query={settings} compact />
-          ) : (
-            <SwitchRow
-              testID="birthday-share"
-              label={t("birthday.share")}
-              hint={t("birthday.shareHint")}
-              value={settings.data?.shareBirthday ?? false}
-              disabled={!settings.data}
-              onChange={(checked) => share.mutate(checked)}
-            />
-          )}
-        </View>
-      </View>
+        {settings.isLoadingError ? (
+          <NotRead query={settings} compact />
+        ) : (
+          <SwitchRow
+            testID="birthday-share"
+            label={t("birthday.share")}
+            hint={t("birthday.shareHint")}
+            value={settings.data?.shareBirthday ?? false}
+            disabled={!settings.data}
+            onChange={(checked) => share.mutate(checked)}
+          />
+        )}
+      </Section>
     </View>
   );
 }
