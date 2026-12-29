@@ -85,7 +85,8 @@ down, and an SOS keeps the push's sound. A place alert and the visit it is about
 A stamp thrown at the viewer comes with its id only. What it is called is looked up before it is said, for a moment at
 most (`withStampName`); its picture (`stampPicture`) joins the sparkles on their way once it has loaded, and without it
 they fly alone. Whatever flies stays under the words said at the top of the map (`flightTop`) and clear of the
-toasts that stand as it is thrown; it lands on whoever is on the map, wherever they stand.
+toasts that stand as it is thrown; it lands on whoever is on the map, wherever they stand, behind a toast that
+is there ([`ui.md`](../develop/ui.md#messages)).
 
 Mutual friends (profiles, search, requests, suggestions) follow the other
 user's friend-list audience, except on a received request: whoever asks shows

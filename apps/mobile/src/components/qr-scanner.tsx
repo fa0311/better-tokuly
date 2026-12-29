@@ -63,7 +63,7 @@ export function QrScanner({
     );
 
   return (
-    <DarkStage testID={testID}>
+    <DarkStage testID={testID} bars="bottom">
       <Camera
         style={{ position: "absolute", inset: 0 }}
         device={device}

@@ -1,8 +1,6 @@
 import "../global.css";
 import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
-import { NavigationBar } from "expo-navigation-bar";
 import { LocaleProvider, SplashScreen, Stack, usePathname } from "expo-router";
-import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -13,6 +11,7 @@ import { ConfirmHost } from "#/components/confirm";
 import { RootError, ScreenError } from "#/components/screen-error";
 import { ScreenTop } from "#/components/screen-top";
 import { SheetHost } from "#/components/sheet";
+import { SystemBars } from "#/components/system-bars";
 import { Toaster } from "#/components/toast";
 import { AppUpdate, NoAnswer } from "#/features/app-update/app-update";
 import { AccountScope } from "#/features/session/account-scope";
@@ -68,8 +67,7 @@ export default function RootLayout() {
                   <NoAnswer error={unanswered} />
                 ) : (
                   <AccountScope key={generation}>
-                    <StatusBar style={theme.dark ? "light" : "dark"} />
-                    <NavigationBar style={theme.dark ? "light" : "dark"} />
+                    <SystemBars />
                     <Stack
                       key={generation}
                       unstable_screenErrorBoundary={ScreenError}

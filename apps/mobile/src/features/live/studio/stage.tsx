@@ -422,7 +422,7 @@ export function Stage({
       ];
 
   return (
-    <DarkStage testID="stage">
+    <DarkStage testID="stage" bars="bottom">
       <Stack.Screen
         options={{
           headerRight: () => (
