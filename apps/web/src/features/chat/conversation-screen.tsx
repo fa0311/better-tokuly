@@ -557,7 +557,7 @@ function OpenConversation({
             (message) => message.clientId === item.clientId && personId(message.sender) === me.id,
           ),
       )
-      .map((item) => previewMessage(item, viewerIn(conversation, account), secret)),
+      .map((item) => previewMessage(item, viewerIn(conversation, account))),
     unreadAfterSeq: missed?.after,
     myId: me.id,
   });

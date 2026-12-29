@@ -11,6 +11,7 @@ import {
   mayShowOnce,
   mentionNameOf,
   nextPostAt,
+  TypingSignal,
 } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { byteSize } from "@tokuly/core/format/bytes";
@@ -58,9 +59,6 @@ import { playTime } from "./text";
 import { OnceChoice } from "./view-once";
 import { VoiceRecorderControl } from "./voice-recorder";
 
-/** While typing, the "is typing" signal is repeated this often (indicators expire after 6 s). */
-const TYPING_EVERY_MS = 3_000;
-
 /**
  * Where messages are written: text with mentions, stamps, emoji, photos,
  * videos and files (picked, pasted or dropped), voice messages, a place, and
@@ -96,7 +94,9 @@ export function Composer({
   const accountId = useMe()?.user?.id ?? "";
   const actions = useMessageActions();
   const adds = useChatAdds();
-  const typedAt = useRef(0);
+  const [signal] = useState(
+    () => new TypingSignal((typing) => realtime().sendTyping(conversation.id, typing)),
+  );
   const group = isGroup(conversation);
   const anonymous = isAnonymous(conversation);
   const field = useComposerField({
@@ -105,11 +105,7 @@ export function Composer({
     onChange: (value) => {
       // Who posts as the group is not seen typing either.
       if (editing || asGroup) return;
-      if (!value.trim()) stopTyping();
-      else if (Date.now() - typedAt.current > TYPING_EVERY_MS) {
-        typedAt.current = Date.now();
-        realtime().sendTyping(conversation.id, true);
-      }
+      signal.typed(value);
     },
   });
   const { text } = field;
@@ -170,12 +166,7 @@ export function Composer({
     if (replyTo) field.focus();
   }, [replyTo]);
 
-  const stopTyping = () => {
-    if (typedAt.current === 0) return;
-    typedAt.current = 0;
-    realtime().sendTyping(conversation.id, false);
-  };
-  useEffect(() => stopTyping, []);
+  useEffect(() => () => signal.stop(), [signal]);
 
   // ── Mentions ──
   const { typing } = field;
@@ -310,9 +301,9 @@ export function Composer({
     setOnceChosen(false);
     held.current = [];
     setFiles([]);
+    signal.sent();
     field.put("");
     saveDraft(accountId, conversation.id, "");
-    typedAt.current = 0;
     field.focus();
   };
 
@@ -397,7 +388,7 @@ export function Composer({
         canSend={canSend}
         sending={saving}
         onSend={() => void submit()}
-        onBlur={stopTyping}
+        onBlur={() => signal.stop()}
         adds={takes}
         adding={assistant.busy}
         stamp={{ onPick: (stamp) => deliver({ text: "", stamp }), disabled: mustWait }}
@@ -447,7 +438,7 @@ export function Composer({
                 value={asGroup ? "group" : ""}
                 onChange={(id) => {
                   setChosenAsGroup(id === "group");
-                  if (id === "group") stopTyping();
+                  if (id === "group") signal.stop();
                 }}
                 speakers={[
                   { id: "", user: me },

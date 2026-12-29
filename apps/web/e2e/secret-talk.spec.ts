@@ -590,7 +590,7 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   const LOCATE = "**/tokuly.chat.v1.SecretTalkService/GetEncryptedAttachments";
   await openTalk(theirs, conversationId);
 
-  // The upload fails; the bubble stays with its photo, and goes out when it is asked to.
+  // The upload does not get through; the bubble stays with its photo, and goes out by itself once it does.
   const message = page.getByTestId("message").last();
   await page.route(
     (url) => url.search.includes("X-Amz-Signature"),
@@ -599,7 +599,7 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   await page.getByTestId("photo-input").setInputFiles(photo());
   await keepAsIs(page);
   await page.getByRole("button", { name: "送信", exact: true }).click();
-  await expect(message).toHaveAttribute("data-pending", "failed", { timeout: 60_000 });
+  await expect(message).toHaveAttribute("data-pending", "waiting", { timeout: 60_000 });
   const size = async (at: Page) => {
     const box = await at
       .getByRole("button", { name: /写真をひらく|読み込め|表示でき/ })
@@ -609,7 +609,6 @@ test("a file that cannot be had keeps its room, and one that did not go out is s
   const before = await size(page);
   await page.unrouteAll();
   await theirs.route(LOCATE, (route) => route.abort());
-  await page.getByRole("button", { name: "もう一度送る" }).click();
   await sent(message);
   expect(await size(page)).toEqual(before);
 
@@ -670,7 +669,7 @@ test("a file of many records goes in parts and comes out the same, and a damaged
     (url) => url.search.includes("partNumber="),
     (route) => {
       parts += 1;
-      // The last one does not arrive the first time.
+      // The last one does not arrive the first time: the message goes out again by itself.
       if (parts !== 3 || broken) return route.continue();
       broken = true;
       return route.abort();
@@ -681,8 +680,7 @@ test("a file of many records goes in parts and comes out the same, and a damaged
     .setInputFiles({ name: "large.bin", mimeType: "application/octet-stream", buffer: large });
   await page.getByRole("button", { name: "送信", exact: true }).click();
   const message = page.getByTestId("message").last();
-  await expect(message).toHaveAttribute("data-pending", "failed", { timeout: 60_000 });
-  await page.getByRole("button", { name: "もう一度送る" }).click();
+  await expect(message).toHaveAttribute("data-pending", "waiting", { timeout: 60_000 });
   await sent(message);
 
   const file = theirs.getByTestId("secret-file");

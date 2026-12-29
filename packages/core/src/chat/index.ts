@@ -144,17 +144,20 @@ export {
   whyNotWrite,
 } from "./model";
 export {
+  type Delivery,
+  type Draft,
+  Outbox,
+  type OutboxHost,
+  type OutboxItems,
+  type Queued,
+} from "./outbox";
+export {
   bigEmojiCount,
   type OutgoingMessage,
   type OutgoingPlace,
   type OutgoingPoll,
-  placeOf,
-  pollOf,
-  SEND_TRIES,
-  SendQueue,
-  sendChangesViewer,
   sendMayPass,
-  sendRetryDelay,
+  TypingSignal,
 } from "./outgoing";
 export { type FetchPage, MessagePager, type Position } from "./pager";
 export { isPassing } from "./passing";

@@ -10,13 +10,14 @@ import { useConversationList, useUnread } from "./conversations";
 import { applyChatEvent, resynchronize, watchDisappearing } from "./events";
 import { useLive } from "./live";
 import { setChatRouter } from "./navigation";
+import { useOutboxResend } from "./outbox";
 
 /**
  * Chat, for as long as someone is signed in and whatever page they are on:
  * keeps the unread badge on the navigation current, applies every realtime
  * chat event to what the app holds (so lists and open conversations are
  * live, and the next one opens instantly), rings for incoming calls and
- * hosts the call in progress.
+ * hosts the call in progress; what got no answer is sent again when the network is back.
  */
 export default function ChatBackground() {
   const queryClient = useQueryClient();
@@ -25,6 +26,7 @@ export default function ChatBackground() {
   const userId = useSessionStore((state) =>
     state.state.status === "signedIn" ? (state.state.me.user?.id ?? "") : "",
   );
+  useOutboxResend();
   // Loaded up front: the chat tab opens without a spinner, and events have a list to update.
   const inbox = useConversationList("inbox");
 

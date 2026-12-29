@@ -392,6 +392,7 @@ export default {
     stampGone: "This stamp is no longer available",
     failed: "Not sent",
     retry: "Send again",
+    waiting: "Sends once you're connected",
     discard: "Discard",
     unreadFrom: "Unread from here",
     jumpToLatest: "Jump to latest",

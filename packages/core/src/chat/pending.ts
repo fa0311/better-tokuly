@@ -15,9 +15,9 @@ export function previewMessage(
   attachments: media.Attachment[],
   /** Who the viewer is there (`viewerIn`). */
   me: chat.Person,
-  /** It goes into a secret talk: like the message it becomes, nothing in it is asked of the server (link cards). */
-  secret = false,
 ): { message: chat.Message; state: PendingState } {
+  // Like the message it becomes, nothing of one in a secret talk is asked of the server (link cards).
+  const secret = item.secret ?? false;
   const kind = item.stamp
     ? chat.MessageKind.STAMP
     : attachments.length > 0
@@ -79,10 +79,12 @@ export function previewMessage(
   });
   return {
     message,
-    state: {
-      status: item.status,
-      progress: attachments.length > 0 ? item.progress : undefined,
-      error: item.error,
-    },
+    state: item.waiting
+      ? { status: "waiting" }
+      : {
+          status: item.status,
+          progress: attachments.length > 0 ? item.progress : undefined,
+          error: item.error,
+        },
   };
 }
