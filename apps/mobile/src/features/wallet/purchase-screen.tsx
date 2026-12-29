@@ -1,6 +1,6 @@
 import { toDate, wallet } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
-import { formatMoney } from "@tokuly/core/wallet";
+import { providerName, purchasePrice } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,12 +12,7 @@ import { toast } from "#/components/toast";
 import { usePurchaseActions } from "./actions";
 import { usePurchase } from "./data";
 import { coinText } from "./parts";
-import {
-  DEVELOPMENT_PROVIDER,
-  PurchaseProgress,
-  PurchaseStatusChip,
-  providerName,
-} from "./purchase-progress";
+import { PurchaseProgress, PurchaseStatusChip } from "./purchase-progress";
 
 /**
  * `/wallet/purchases/<id>`: one purchase, its state, what to do next and the
@@ -45,14 +40,6 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
     ask(proof ?? "");
   }, [unpaid, proof, ask]);
 
-  const price = purchase
-    ? [
-        formatMoney(purchase.priceMinor, purchase.currency, i18n.language),
-        purchase.provider === DEVELOPMENT_PROVIDER ? t("purchases.receipt.notCharged") : "",
-      ]
-        .join(" ")
-        .trim()
-    : "";
   const format = (value: Date | undefined) => formatDate(i18n.language, value, "dateTime") ?? "";
   const toList = (
     <Button variant="secondary" onPress={() => router.replace("/wallet/purchases")}>
@@ -94,7 +81,9 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
                   {coinText(purchase.bonusCoins, true)}
                 </Fact>
               )}
-              <Fact label={t("purchases.receipt.price")}>{price}</Fact>
+              <Fact label={t("purchases.receipt.price")}>
+                {purchasePrice(purchase, i18n.language, t)}
+              </Fact>
               <Fact label={t("purchases.receipt.provider")}>
                 {providerName(purchase.provider, t)}
               </Fact>

@@ -1,53 +1,33 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { toMillis, wallet } from "@tokuly/api";
+import { wallet } from "@tokuly/api";
 import {
-  type CheckoutStep,
   checkoutStep,
-  countdown,
-  rememberBalance,
-  rememberPurchase,
+  DEVELOPMENT_PROVIDER,
+  providerName,
+  purchaseAnswered,
+  purchaseState,
+  purchaseTimeLeft,
   safeCheckoutUrl,
 } from "@tokuly/core/wallet";
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { CircleCheck, CircleX, Clock3, ExternalLink, FlaskConical, Hourglass } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
 import { CoinBurst, useCoinBurst } from "./celebration";
-import { StatusChip, type Tone } from "./parts";
-
-/** Name of the built-in provider that hands out coins without taking money. */
-export const DEVELOPMENT_PROVIDER = "development";
-
-/** A provider's name for people; the development provider says what it is. */
-export function providerName(provider: string, t: (key: string) => string): string {
-  if (provider === DEVELOPMENT_PROVIDER) return t("provider.development");
-  return provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : t("provider.unknown");
-}
-
-const STEP_TONES: Record<CheckoutStep, Tone> = {
-  completed: "good",
-  redirect: "wait",
-  waiting: "wait",
-  failed: "bad",
-  cancelled: "neutral",
-  expired: "neutral",
-};
+import { StatusChip } from "./parts";
 
 export function PurchaseStatusChip({ purchase }: { purchase: wallet.Purchase }) {
   const { t } = useTranslation("wallet");
-  const step = checkoutStep(purchase);
-  return (
-    <StatusChip tone={STEP_TONES[step]}>
-      {t(`purchase.status.${step === "redirect" || step === "waiting" ? "pending" : step}`)}
-    </StatusChip>
-  );
+  const { name, tone } = purchaseState(purchase);
+  return <StatusChip tone={tone}>{t(`purchase.status.${name}`)}</StatusChip>;
 }
 
 /** Marks a purchase made with the development provider: no money moved. */
@@ -72,16 +52,13 @@ export function usePurchaseActions(purchaseId: string) {
   const confirm = useMutation({
     mutationFn: (providerProof: string) =>
       walletClient().confirmPurchase({ purchaseId, providerProof }),
-    onSuccess: (response) => {
-      rememberPurchase(queryClient, response.purchase);
-      rememberBalance(queryClient, response.balance);
-    },
+    onSuccess: (response) => purchaseAnswered(queryClient, response),
     onError: (error) => toast.error(errorMessage(error, { namespace: "wallet" })),
   });
   const cancel = useMutation({
     mutationFn: () => walletClient().cancelPurchase({ purchaseId }),
     onSuccess: (response) => {
-      rememberPurchase(queryClient, response.purchase);
+      purchaseAnswered(queryClient, response);
       // Paid before it could be cancelled: the page shows the coins.
       if (response.purchase?.status !== wallet.PurchaseStatus.COMPLETED)
         say(WALLET_ANSWERS, "purchase.toast.cancelled");
@@ -234,19 +211,8 @@ function ProviderCheckout({ purchase }: { purchase: wallet.Purchase }) {
 /** How long an unpaid purchase can still be paid. */
 function ExpiryNote({ purchase }: { purchase: wallet.Purchase }) {
   const { t } = useTranslation("wallet");
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  const expiresAt = toMillis(purchase.expiresAt);
-  if (!expiresAt || expiresAt <= now) return null;
-  const left = countdown(expiresAt, now);
-  return (
-    <p className="text-sm font-bold text-ink-soft">
-      {left.hours > 0
-        ? t("purchase.expiresInHours", { hours: left.hours, minutes: left.minutes })
-        : t("purchase.expiresInMinutes", { minutes: left.minutes })}
-    </p>
-  );
+  const left = purchaseTimeLeft(purchase, useNow(30_000));
+  return left ? (
+    <p className="text-sm font-bold text-ink-soft">{t(left.key, left.values)}</p>
+  ) : null;
 }

@@ -3,13 +3,17 @@ import { compactAge, formatDate } from "@tokuly/core/format";
 import { drawn } from "@tokuly/core/icons";
 import {
   ENTRY_ICON_SHAPES,
+  type EntryLink,
+  entryFacts,
   entryKindKey,
+  entryLinks,
   entryLook,
+  entryTitle,
   formatCoins,
   limitSummary,
-  parseMemo,
+  type StateTone,
 } from "@tokuly/core/wallet";
-import { router } from "expo-router";
+import { type Href, router } from "expo-router";
 import { createLucideIcon, ShieldCheck } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -22,8 +26,35 @@ import { useSpendingLimit } from "./data";
 
 /** A coin amount as the app writes it: the coin, then the number (`signed`: with + or −). */
 export function coinText(amount: bigint, signed = false): string {
-  const sign = signed ? (amount > 0n ? "+" : amount < 0n ? "−" : "") : "";
-  return `🪙 ${sign}${formatCoins(amount < 0n ? -amount : amount)}`;
+  return `🪙 ${formatCoins(amount, signed)}`;
+}
+
+const STATE_TONES = {
+  neutral: { fill: "bg-surface-2", text: "text-ink-soft" },
+  wait: { fill: "bg-sun", text: "text-[#17122b]" },
+  good: { fill: "bg-lime", text: "text-[#17122b]" },
+  info: { fill: "bg-sky", text: "text-[#17122b]" },
+  bad: { fill: "bg-danger", text: "text-white" },
+} as const satisfies Record<StateTone, { fill: string; text: string }>;
+
+/** A state label (pending, paid, rejected…). The word carries the meaning; the colour only helps scanning. */
+export function StatusChip({
+  testID,
+  tone,
+  children,
+}: {
+  testID: string;
+  tone: StateTone;
+  children: string;
+}) {
+  const { fill, text } = STATE_TONES[tone];
+  return (
+    <View className={`h-6 justify-center self-start rounded-full px-2.5 ${fill}`}>
+      <Text testID={testID} className={`text-xs font-black ${text}`}>
+        {children}
+      </Text>
+    </View>
+  );
 }
 
 const ENTRY_ICONS = drawn(createLucideIcon, ENTRY_ICON_SHAPES);
@@ -79,7 +110,7 @@ export function EntryRow({
           numberOfLines={2}
           className={`font-bold ${entry.refunded ? "text-ink-soft line-through" : "text-ink"}`}
         >
-          {entry.description || t(entryKindKey(entry))}
+          {entryTitle(entry, t)}
         </Text>
       }
       below={
@@ -117,8 +148,13 @@ export function EntryRow({
   );
 }
 
-/** Memo fields holding an ID are for links, not for reading. */
-const isReference = (key: string) => key === "id" || key.endsWith("_id");
+/** Where a movement leads (`entryLinks`). */
+const LINK_TO: Record<EntryLink["to"], (id: string) => Href> = {
+  purchase: (id) => `/wallet/purchases/${id}`,
+  payout: (id) => `/wallet/payouts/${id}`,
+  pack: (id) => `/stamps/${id}`,
+  app: (id) => `/miniapps/${id}/about`,
+};
 
 /** Everything about one movement, rising from the bottom; the person it was with is one tap away. */
 export function EntrySheet({
@@ -131,44 +167,11 @@ export function EntrySheet({
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["wallet", "common"]);
   if (!entry) return null;
-  const created = toDate(entry.createdAt);
-  const references = parseMemo(entry.memoJson);
-  const memo = Object.entries(references).filter(([key]) => !isReference(key));
-  // The platform fee comes out of what the recipient gets; the payer simply paid the amount.
-  const showFee = entry.fee > 0n && entry.earningsDelta !== 0n;
   const counterpart = entry.counterpart;
-  const facts: [string, string][] = [
-    ...(entry.coinsDelta !== 0n
-      ? [[t("entry.coins"), coinText(entry.coinsDelta, true)] as [string, string]]
-      : []),
-    ...(entry.earningsDelta !== 0n
-      ? [[t("entry.earnings"), coinText(entry.earningsDelta, true)] as [string, string]]
-      : []),
-    ...(showFee
-      ? [
-          [t("entry.amount"), coinText(entry.amount)] as [string, string],
-          [t("entry.fee"), coinText(-entry.fee, true)] as [string, string],
-        ]
-      : []),
-    ...memo.map(([key, value]): [string, string] => [
-      t(`memo.${key}`, { defaultValue: key }),
-      value,
-    ]),
-    ...(created
-      ? [
-          [t("entry.when"), formatDate(i18n.language, created, "dateTimeSeconds")] as [
-            string,
-            string,
-          ],
-        ]
-      : []),
-    ...(entry.refunded ? [[t("entry.state"), t("ledger.refunded")] as [string, string]] : []),
-    [t("entry.id"), entry.id],
-  ];
   return (
     <ActionSheet
       visible
-      title={entry.description || t(entryKindKey(entry))}
+      title={entryTitle(entry, t)}
       onClose={onClose}
       actions={[
         ...(counterpart?.handle
@@ -180,42 +183,11 @@ export function EntrySheet({
               },
             ]
           : []),
-        ...(references.purchase_id
-          ? [
-              {
-                key: "wallet-entry-purchase",
-                label: t("entry.openPurchase"),
-                onPress: () => router.push(`/wallet/purchases/${references.purchase_id}`),
-              },
-            ]
-          : []),
-        ...(references.payout_id
-          ? [
-              {
-                key: "wallet-entry-payout",
-                label: t("entry.openPayout"),
-                onPress: () => router.push(`/wallet/payouts/${references.payout_id}`),
-              },
-            ]
-          : []),
-        ...(references.pack_id
-          ? [
-              {
-                key: "wallet-entry-pack",
-                label: t("entry.openPack"),
-                onPress: () => router.push(`/stamps/${references.pack_id}`),
-              },
-            ]
-          : []),
-        ...(references.app_id
-          ? [
-              {
-                key: "wallet-entry-app",
-                label: t("entry.openApp"),
-                onPress: () => router.push(`/miniapps/${references.app_id}/about`),
-              },
-            ]
-          : []),
+        ...entryLinks(entry).map(({ to, id, label }) => ({
+          key: `wallet-entry-${to}`,
+          label: t(label),
+          onPress: () => router.push(LINK_TO[to](id)),
+        })),
         { key: "wallet-entry-close", label: t("common:actions.close"), onPress: () => {} },
       ]}
     >
@@ -228,9 +200,13 @@ export function EntrySheet({
           </View>
         )}
         <Facts>
-          {facts.map(([label, value]) => (
-            <Fact key={label} label={label} selectable>
-              {value}
+          {entryFacts(entry, { t, exists: (key) => i18n.exists(key) }).map((fact) => (
+            <Fact key={fact.label} label={fact.label} selectable>
+              {fact.kind === "coins"
+                ? coinText(fact.coins, fact.signed)
+                : fact.kind === "time"
+                  ? formatDate(i18n.language, toDate(fact.at), "dateTimeSeconds")
+                  : fact.text}
             </Fact>
           ))}
         </Facts>

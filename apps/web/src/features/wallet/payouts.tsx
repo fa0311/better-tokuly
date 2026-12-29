@@ -1,6 +1,6 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { errorReason, wallet } from "@tokuly/api";
+import { errorReason, type wallet } from "@tokuly/api";
 import {
   formatCoins,
   formatMoney,
@@ -12,6 +12,7 @@ import {
   type PayoutAttempt,
   type PayoutMethodName,
   parseCoins,
+  payoutAmountLine,
   payoutAmountRule,
   payoutAnswered,
   payoutAttempt,
@@ -19,6 +20,8 @@ import {
   payoutMoney,
   payoutNoteRule,
   payoutStatusKey,
+  payoutTone,
+  payoutUnclear,
   walletKeys,
 } from "@tokuly/core/wallet";
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
@@ -34,18 +37,11 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { earningsClient } from "./api";
-import { StatusChip, type Tone } from "./parts";
-
-const TONES: Partial<Record<wallet.PayoutStatus, Tone>> = {
-  [wallet.PayoutStatus.PENDING]: "wait",
-  [wallet.PayoutStatus.APPROVED]: "info",
-  [wallet.PayoutStatus.REJECTED]: "bad",
-  [wallet.PayoutStatus.PAID]: "good",
-};
+import { StatusChip } from "./parts";
 
 export function PayoutStatusChip({ status }: { status: wallet.PayoutStatus }) {
   const { t } = useTranslation("wallet");
-  return <StatusChip tone={TONES[status] ?? "neutral"}>{t(payoutStatusKey(status))}</StatusChip>;
+  return <StatusChip tone={payoutTone(status)}>{t(payoutStatusKey(status))}</StatusChip>;
 }
 
 /**
@@ -90,9 +86,7 @@ export function PayoutRequestDialog({
         money.current?.scrollIntoView({ block: "nearest" });
         return;
       }
-      // The answer may have been lost after the request went through: show what the server has.
-      void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
-      void queryClient.invalidateQueries({ queryKey: walletKeys.earnings });
+      payoutUnclear(queryClient);
     },
   });
   const amountRule = payoutAmountRule(available, terms.minCoins);
@@ -101,18 +95,8 @@ export function PayoutRequestDialog({
     // Once a request holds the coins (the push may come before the answer), what is left says
     // nothing about this amount.
     if (requested || send.isPending) return undefined;
-    const reason = reasonOf(amountRule, text);
-    if (reason === "PAYOUT_BELOW_MINIMUM")
-      return t("payout.form.belowMinimum", {
-        count: Number(terms.minCoins),
-        coins: formatCoins(terms.minCoins),
-      });
-    if (reason === "INSUFFICIENT_EARNINGS")
-      return t("payout.form.aboveAvailable", {
-        count: Number(available),
-        coins: formatCoins(available),
-      });
-    return reason && t("payout.form.amountInvalid");
+    const line = payoutAmountLine(reasonOf(amountRule, text), available, terms.minCoins);
+    return line && t(line.key, line.values);
   };
 
   const form = useAppForm({
@@ -286,8 +270,7 @@ export function useCancelPayout() {
     },
     onError: (error) => {
       toast.error(errorMessage(error, { namespace: "wallet" }));
-      // Most likely reviewed a moment ago: show what it became.
-      void queryClient.invalidateQueries({ queryKey: walletKeys.payouts });
+      payoutUnclear(queryClient);
     },
   });
 }

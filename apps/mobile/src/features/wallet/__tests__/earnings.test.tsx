@@ -240,7 +240,7 @@ describe("asking for a payout", () => {
     expect(said).not.toHaveBeenCalled();
   });
 
-  it("is off below the minimum, and until the requests are known", async () => {
+  it("is off below the minimum, and does not wait for a list of requests that cannot be read", async () => {
     server(200n);
     await show(<EarningsScreen />);
     expect(await screen.findByTestId("payout-blocked")).toHaveTextContent(/800/);
@@ -251,10 +251,8 @@ describe("asking for a payout", () => {
     fail.list = new ConnectError("", Code.Unavailable);
     await show(<EarningsScreen />);
     await screen.findByTestId("payouts-error");
-    expect(await requestButton()).toBeDisabled();
-    fail.list = undefined;
-    await fireEvent.press(screen.getByTestId("payouts-error-retry"));
-    await waitFor(async () => expect(await requestButton()).toBeEnabled());
+    // The coins held would say that a request is open: the list is not needed to know.
+    expect(await requestButton()).toBeEnabled();
   });
 
   it("waits for the age the server sets, and says so instead of what else is missing", async () => {

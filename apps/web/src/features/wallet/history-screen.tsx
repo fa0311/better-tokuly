@@ -1,6 +1,11 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { wallet } from "@tokuly/api";
-import { uniqueById, walletQueries } from "@tokuly/core/wallet";
+import {
+  LEDGER_ACCOUNTS,
+  LEDGER_FILTERS,
+  type LedgerFilter,
+  uniqueById,
+  walletQueries,
+} from "@tokuly/core/wallet";
 import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
@@ -12,33 +17,24 @@ import { PAGE_SIZE, walletClient } from "./api";
 import { BalancePill } from "./balance-pill";
 import { LedgerList } from "./ledger";
 
-type Filter = "all" | "coins" | "earnings";
-
-const ACCOUNTS: Record<Filter, wallet.LedgerAccount> = {
-  all: wallet.LedgerAccount.UNSPECIFIED,
-  coins: wallet.LedgerAccount.COINS,
-  earnings: wallet.LedgerAccount.EARNINGS,
-};
-
 /** Every movement of the user's coins and earnings, newest first. */
 export function HistoryScreen() {
   const { t } = useTranslation("wallet");
-  const [filter, setFilter] = useState<Filter>("all");
-  const account = ACCOUNTS[filter];
+  const [filter, setFilter] = useState<LedgerFilter>("all");
+  const account = LEDGER_ACCOUNTS[filter];
   const query = useInfiniteQuery(walletQueries.ledger(walletClient, account, PAGE_SIZE));
   const entries = uniqueById(query.data?.pages.flatMap((page) => page.entries) ?? []);
 
   return (
     <Page title={t("history.title")} back="/wallet" actions={<BalancePill />}>
-      <ChoiceChips<Filter>
+      <ChoiceChips<LedgerFilter>
         label={t("common:choose.show")}
         value={filter}
         onChange={setFilter}
-        options={[
-          { value: "all", label: t("history.filters.all") },
-          { value: "coins", label: t("history.filters.coins") },
-          { value: "earnings", label: t("history.filters.earnings") },
-        ]}
+        options={LEDGER_FILTERS.map((value) => ({
+          value,
+          label: t(`history.filters.${value}`),
+        }))}
       />
       {notRead(query) ? (
         <NotRead

@@ -1,6 +1,6 @@
 import { toDate, type wallet } from "@tokuly/api";
 import { axisTop, valueScale } from "@tokuly/core/chart";
-import { compactNumber, formatDate } from "@tokuly/core/format";
+import { compactNumber, type DateShape, formatDate } from "@tokuly/core/format";
 import { formatCoins } from "@tokuly/core/wallet";
 import { useState } from "react";
 import { Heading } from "#/components/ui/block";
@@ -16,10 +16,11 @@ import { useTranslation } from "#/lib/use-translation";
  */
 export function EarningsChart({
   series,
-  bucket,
+  dates,
 }: {
   series: wallet.EarningsPoint[];
-  bucket: "day" | "month";
+  /** How a point is named (`earningsDates`). */
+  dates: { short: DateShape; long: DateShape };
 }) {
   const { t, i18n } = useTranslation("wallet");
   const [active, setActive] = useState<number | null>(null);
@@ -30,10 +31,8 @@ export function EarningsChart({
   const top = axisTop(scale);
   const empty = peak === 0;
 
-  const shortDate = (date: Date | undefined) =>
-    formatDate(i18n.language, date, bucket === "month" ? "month" : "dayNumeric") ?? "";
-  const longDate = (date: Date | undefined) =>
-    formatDate(i18n.language, date, bucket === "month" ? "yearMonth" : "dayLongWeekday") ?? "";
+  const shortDate = (date: Date | undefined) => formatDate(i18n.language, date, dates.short) ?? "";
+  const longDate = (date: Date | undefined) => formatDate(i18n.language, date, dates.long) ?? "";
   const tick = (value: number) => compactNumber(i18n.language, value);
 
   // The latest bucket is what the readout shows until the person points at another one.

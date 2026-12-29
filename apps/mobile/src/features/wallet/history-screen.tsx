@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
-import { toDate, wallet } from "@tokuly/api";
+import { toDate, type wallet } from "@tokuly/api";
 import { dayHeading, groupByDay } from "@tokuly/core/format";
+import { LEDGER_ACCOUNTS, LEDGER_FILTERS, type LedgerFilter } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,19 +14,11 @@ import { Nothing } from "#/features/create/nothing";
 import { useLedger } from "./data";
 import { EntryRow, EntrySheet } from "./parts";
 
-type Filter = "all" | "coins" | "earnings";
-
-const ACCOUNTS: Record<Filter, wallet.LedgerAccount> = {
-  all: wallet.LedgerAccount.UNSPECIFIED,
-  coins: wallet.LedgerAccount.COINS,
-  earnings: wallet.LedgerAccount.EARNINGS,
-};
-
 /** `/wallet/history`: every movement of the coins and earnings, newest first, by day. */
 export function HistoryScreen() {
   const { t, i18n } = useTranslation("wallet");
-  const [filter, setFilter] = useState<Filter>("all");
-  const ledger = useLedger(ACCOUNTS[filter]);
+  const [filter, setFilter] = useState<LedgerFilter>("all");
+  const ledger = useLedger(LEDGER_ACCOUNTS[filter]);
   const [open, setOpen] = useState<wallet.LedgerEntry | null>(null);
   const now = new Date();
   const days = groupByDay(ledger.entries, (entry) => toDate(entry.createdAt));
@@ -48,7 +41,7 @@ export function HistoryScreen() {
           testID="wallet-history-filter"
           value={filter}
           onChange={setFilter}
-          options={(["all", "coins", "earnings"] as const).map((value) => ({
+          options={LEDGER_FILTERS.map((value) => ({
             value,
             label: t(`history.filters.${value}`),
           }))}
