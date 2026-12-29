@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { CalendarClock } from "lucide-react-native";
@@ -45,7 +46,7 @@ export function DeletionScheduled({ me }: { me: identity.Me }) {
         <View className="min-w-0 flex-1 gap-1">
           <Text className="font-black" style={{ color: INK_ON_BRIGHT }}>
             {t("data.deletion.scheduled", {
-              date: scheduled.toLocaleDateString(i18n.language, { dateStyle: "long" }),
+              date: formatDate(i18n.language, scheduled, "dateLong"),
             })}
           </Text>
           <Text className="text-sm leading-relaxed" style={{ color: INK_ON_BRIGHT }}>

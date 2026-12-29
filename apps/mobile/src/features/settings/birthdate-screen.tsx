@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { todayYmd } from "@tokuly/core/plans";
 import { birthdateEffects, moderatedAges } from "@tokuly/core/session";
 import {
@@ -9,7 +10,6 @@ import {
   birthdateRule,
 } from "@tokuly/core/session/rules";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -49,9 +49,10 @@ export function BirthdateScreen() {
 function useDay(): (day: string | Date | undefined) => string {
   const { i18n } = useTranslation("settings");
   return (day) =>
-    (typeof day === "string" ? new Date(`${day}T00:00:00`) : day)?.toLocaleDateString(
-      formatterLocale(i18n.language, Intl.DateTimeFormat),
-      { dateStyle: "long" },
+    formatDate(
+      i18n.language,
+      typeof day === "string" ? new Date(`${day}T00:00:00`) : day,
+      "dateLong",
     ) ?? "";
 }
 

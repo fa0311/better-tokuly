@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
+import { deviceTimeZone } from "@tokuly/core/format";
 import { searchTimeZones, zoneLabel } from "@tokuly/core/format/time-zone";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { LOCALE_METADATA, SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
@@ -18,7 +19,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { adoptMe } from "../data";
 import { Group } from "../shell/settings-page";
-import { allTimeZones, deviceTimeZone, zoneOffset } from "./time-zone";
+import { allTimeZones, zoneOffset } from "./time-zone";
 
 /** Languages are named in themselves, so the list reads the same in every language. */
 const LANGUAGES = SUPPORTED_LANGUAGES.map((value) => ({

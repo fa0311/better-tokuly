@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { profileQuery, relationshipOf } from "@tokuly/core/profile";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -206,7 +207,10 @@ function PersonProfile({
             <View className="gap-1">
               {isFriend && friendsSince && (
                 <Text className="text-sm font-bold text-ink-soft">
-                  🤝 {t("friendsSince", { date: friendsSince.toLocaleDateString(i18n.language) })}
+                  🤝{" "}
+                  {t("friendsSince", {
+                    date: formatDate(i18n.language, friendsSince, "dateNumeric"),
+                  })}
                 </Text>
               )}
               {profile.bestFriend && (

@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { federation, toDate } from "@tokuly/api";
 import { policyKey } from "@tokuly/core/federation";
 import { POLICY_REASON_MAX, policyReasonRule, serverHostRule } from "@tokuly/core/federation/rules";
+import { formatDate } from "@tokuly/core/format";
 import { shownName } from "@tokuly/core/hosts";
 import { nextCursor } from "@tokuly/core/query";
 import { useState } from "react";
@@ -114,7 +115,7 @@ function Servers({
   });
   const rows = instances.data?.pages.flatMap((page) => page.instances) ?? [];
   const when = (at: Parameters<typeof toDate>[0]) =>
-    toDate(at)?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }) ?? "";
+    formatDate(i18n.language, toDate(at), "dateTime") ?? "";
 
   return (
     <div className="flex max-w-4xl flex-col gap-4">
@@ -233,10 +234,7 @@ function Decisions() {
                 <span aria-hidden>→</span>
                 <PolicyBadge policy={action.policyAfter} />
                 <span className="text-xs text-ink-faint">
-                  {toDate(action.createdAt)?.toLocaleString(i18n.language, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
+                  {formatDate(i18n.language, toDate(action.createdAt), "dateTime")}
                   {action.staff && ` · ${t("staff.by", { name: nameOf({ user: action.staff }) })}`}
                 </span>
               </p>

@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation } from "@tanstack/react-query";
 import { type identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { currentPasswordRule, DELETION_FIELD_OF_REASON } from "@tokuly/core/session/rules";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { CalendarClock } from "lucide-react";
@@ -70,7 +71,7 @@ export function DeletionScheduled({ me }: { me: identity.Me }) {
         <div className="min-w-0">
           <p className="font-black">
             {t("data.deletion.scheduled", {
-              date: scheduled.toLocaleDateString(i18n.language, { dateStyle: "long" }),
+              date: formatDate(i18n.language, scheduled, "dateLong"),
             })}
           </p>
           <p className="mt-1 text-sm leading-relaxed">

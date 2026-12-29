@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, social, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { FOLLOW_MUTES, followKeys } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { useTranslation } from "react-i18next";
@@ -62,12 +63,7 @@ export function FollowPrefs({ user }: { user: common.UserSummary }) {
               <Text testID="follow-muted" className="text-sm font-black text-ink">
                 {until
                   ? t("sheet.mutedUntil", {
-                      when: until.toLocaleString(i18n.language, {
-                        month: "short",
-                        day: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      }),
+                      when: formatDate(i18n.language, until, "dayTime"),
                     })
                   : t("sheet.mutedForever")}
               </Text>

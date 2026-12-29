@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { common, notes } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { noteSubject, notesKeys, shareTargetKey } from "@tokuly/core/notes";
 import {
   BarChart3,
@@ -351,7 +352,7 @@ function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
   const analytics = useNoteAnalytics(note.id);
   const counters = note.counters;
   const number = (value: bigint | number | undefined) =>
-    Number(value ?? 0).toLocaleString(i18n.language);
+    formatNumber(i18n.language, Number(value ?? 0));
   /** A number of another read: a dash until it is known, never a nought. */
   const known = (value: bigint | number | undefined) => (value === undefined ? "–" : number(value));
 

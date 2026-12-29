@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { historyQueries, parseDay } from "@tokuly/core/history";
 import { useState } from "react";
 import { Avatar } from "#/components/ui/avatar";
@@ -23,11 +24,7 @@ export function NightsList() {
   const all = query.data?.pages.flatMap((page) => page.nights) ?? [];
   const nights = awayOnly ? all.filter((night) => !night.atHome) : all;
   const clock = (date: Date | undefined) =>
-    date?.toLocaleTimeString(i18n.language, {
-      timeZone: accountTimeZone(),
-      hour: "2-digit",
-      minute: "2-digit",
-    }) ?? "";
+    formatDate(i18n.language, date, "time", accountTimeZone()) ?? "";
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -75,12 +72,7 @@ export function NightsList() {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-black">{name}</span>
                         <span className="block truncate text-sm text-ink-soft tabular-nums">
-                          {date?.toLocaleDateString(i18n.language, {
-                            timeZone: accountTimeZone(),
-                            month: "short",
-                            day: "numeric",
-                            weekday: "short",
-                          })}{" "}
+                          {formatDate(i18n.language, date, "dayWeekday")}{" "}
                           {clock(toDate(night.from))}–{clock(toDate(night.to))}
                         </span>
                       </span>

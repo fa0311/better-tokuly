@@ -1,5 +1,6 @@
 import { engagement, toDate } from "@tokuly/api";
 import { isDeletedAccount, subjectTypeKey } from "@tokuly/core/engagement";
+import { formatDate } from "@tokuly/core/format";
 import { ChevronRight } from "lucide-react";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
@@ -54,12 +55,7 @@ export function ReportsList() {
         const category = REPORT_CATEGORIES.find((entry) => entry.category === report.category);
         const created = toDate(report.createdAt);
         const resolved = toDate(report.resolvedAt);
-        const date = (value: Date) =>
-          value.toLocaleDateString(i18n.language, {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-          });
+        const date = (value: Date) => formatDate(i18n.language, value, "dateWords");
         return (
           <li key={report.id} data-testid="report" className="sticker rounded-card bg-surface p-4">
             <div className="flex flex-wrap items-center gap-2">

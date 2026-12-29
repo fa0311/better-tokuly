@@ -1,5 +1,5 @@
 import { toDate, toMillis } from "@tokuly/api";
-import { shiftDate, zonedDate, zonedMoment } from "@tokuly/core/format";
+import { formatDate, shiftDate, zonedDate, zonedMoment } from "@tokuly/core/format";
 import { dayRange } from "@tokuly/core/history";
 import { lookbackDay } from "@tokuly/core/lookback";
 import { placeEmoji } from "@tokuly/core/places";
@@ -161,12 +161,7 @@ export function VisitsList() {
               <VisitCard
                 key={visit.id}
                 visit={visit}
-                dateLabel={toDate(visit.arrivedAt)?.toLocaleDateString(i18n.language, {
-                  timeZone: zone,
-                  month: "short",
-                  day: "numeric",
-                  weekday: "short",
-                })}
+                dateLabel={formatDate(i18n.language, toDate(visit.arrivedAt), "dayWeekday", zone)}
                 footer={
                   date !== "" && (
                     <Pressable
@@ -199,12 +194,7 @@ export function NightsList() {
   const query = useNights();
   const all = query.data?.pages.flatMap((page) => page.nights) ?? [];
   const nights = awayOnly ? all.filter((night) => !night.atHome) : all;
-  const clock = (date: Date | undefined) =>
-    date?.toLocaleTimeString(i18n.language, {
-      timeZone: zone,
-      hour: "2-digit",
-      minute: "2-digit",
-    }) ?? "";
+  const clock = (date: Date | undefined) => formatDate(i18n.language, date, "time", zone) ?? "";
   return (
     <View className="gap-3">
       <Section>
@@ -248,11 +238,7 @@ export function NightsList() {
                 <Text
                   className={`text-sm font-bold ${night.atHome ? "text-ink-soft" : "text-[#17122b]"}`}
                 >
-                  {new Date(`${night.date}T12:00:00`).toLocaleDateString(i18n.language, {
-                    month: "short",
-                    day: "numeric",
-                    weekday: "short",
-                  })}{" "}
+                  {formatDate(i18n.language, new Date(`${night.date}T12:00:00`), "dayWeekday")}{" "}
                   {clock(toDate(night.from))}〜{clock(toDate(night.to))}
                 </Text>
               </View>

@@ -1,5 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
-import { monthOf, parseDay } from "@tokuly/core/format";
+import { formatDate, monthOf, parseDay } from "@tokuly/core/format";
 import {
   type LookbackKind,
   lookbackDay,
@@ -208,11 +208,7 @@ function DayPlans({ day }: { day: PastDay }) {
   return (
     <View className="gap-2">
       <Text accessibilityRole="header" className="px-1 text-sm font-black text-ink-soft">
-        {parseDay(day.date)?.toLocaleDateString(i18n.language, {
-          month: "long",
-          day: "numeric",
-          weekday: "short",
-        })}
+        {formatDate(i18n.language, parseDay(day.date), "dayLongWeekday")}
       </Text>
       {day.plans.map((entry) => (
         <PlanRow key={entry.refId} entry={entry} />
@@ -238,7 +234,7 @@ function DayRow({ day, kind }: { day: PastDay; kind: LookbackKind | undefined })
       <View className="size-14 items-center justify-center rounded-2xl border-2 border-ink bg-sun">
         <Text className="text-xl leading-6 font-black text-[#17122b]">{date?.getDate()}</Text>
         <Text className="text-[10px] font-black text-[#17122b]">
-          {date?.toLocaleDateString(i18n.language, { weekday: "short" })}
+          {formatDate(i18n.language, date, "weekday")}
         </Text>
       </View>
       <View className="min-w-0 flex-1">

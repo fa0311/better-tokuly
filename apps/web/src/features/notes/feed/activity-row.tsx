@@ -1,5 +1,6 @@
 import { feed, toMillis } from "@tokuly/api";
 import { kindEmoji } from "@tokuly/core/feed";
+import { formatDate } from "@tokuly/core/format";
 import { Globe, Lock, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { useOpenPath } from "#/features/engagement";
@@ -68,9 +69,7 @@ export function ActivityRow({
             {activity.summary}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-xs font-bold text-ink-faint">
-            <time dateTime={when.toISOString()}>
-              {when.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" })}
-            </time>
+            <time dateTime={when.toISOString()}>{formatDate(i18n.language, when, "time")}</time>
             <span aria-hidden>·</span>
             <span className="truncate">{activity.kindLabel}</span>
             {showAudience && (

@@ -2,7 +2,7 @@ import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { common, engagement, toMillis } from "@tokuly/api";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import type { Subject } from "@tokuly/core/engagement";
-import { durationClock } from "@tokuly/core/format";
+import { durationClock, formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
 import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide-react-native";
 import { useContext, useRef, useState } from "react";
@@ -239,7 +239,7 @@ export function Thread({
         {total > 0 && (
           <Text className="text-base font-bold text-ink-soft">
             {"  "}
-            {t("count", { formatted: total.toLocaleString(i18n.language) })}
+            {t("count", { formatted: formatNumber(i18n.language, total) })}
           </Text>
         )}
       </Text>
@@ -549,7 +549,7 @@ function Thumbs({
       />
       {kind === LIKE && likes > 0 && (
         <Text className="text-xs font-black text-ink-soft">
-          {likes.toLocaleString(i18n.language)}
+          {formatNumber(i18n.language, likes)}
         </Text>
       )}
     </Pressable>

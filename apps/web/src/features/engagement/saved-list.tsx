@@ -1,6 +1,7 @@
 import { type engagement, toDate } from "@tokuly/api";
 import { SAVED_KINDS, type SavedKind, type Subject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
+import { formatDate } from "@tokuly/core/format";
 import { BookmarkX, FolderPlus } from "lucide-react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
@@ -140,7 +141,7 @@ function Row({
           {savedAt && (
             <span className="truncate">
               {t("bookmarks.savedOn", {
-                date: savedAt.toLocaleDateString(i18n.language, { month: "short", day: "numeric" }),
+                date: formatDate(i18n.language, savedAt, "day"),
               })}
             </span>
           )}

@@ -1,4 +1,6 @@
 import type { feed } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
+import i18n from "#/lib/i18n";
 
 const WIDTH = 1080;
 const HEIGHT = 1350;
@@ -132,7 +134,7 @@ export async function renderRecapImage(recap: feed.Recap, labels: RecapImageLabe
     roundRect(context, x, top, 380, 176, 40, color);
     context.fillStyle = INK;
     context.font = `900 84px ${FONT}`;
-    context.fillText(value.toLocaleString(), x + 32, top + 22);
+    context.fillText(formatNumber(i18n.language, value), x + 32, top + 22);
     context.font = `700 32px ${FONT}`;
     context.fillText(label, x + 32, top + 116);
   });

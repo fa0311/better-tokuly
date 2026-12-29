@@ -10,6 +10,7 @@ import {
   suggestionsOfImport,
 } from "@tokuly/core/footprints";
 import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { labelMeta, placeKeys } from "@tokuly/core/places";
 import { FileUp } from "lucide-react-native";
 import { useState } from "react";
@@ -169,12 +170,7 @@ function ImportCard({ item }: { item: geo.Import }) {
   const queryClient = useQueryClient();
   const zone = useAccountTimeZone();
   const day = (at: Timestamp | undefined) =>
-    toDate(at)?.toLocaleDateString(i18n.language, {
-      timeZone: zone,
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    }) ?? "";
+    formatDate(i18n.language, toDate(at), "dateWords", zone) ?? "";
   const running = importRunning(item);
   const completed = item.status === geo.ImportStatus.COMPLETED;
   const formats = [...new Set(item.formats.map(importFormatKey))];
@@ -289,7 +285,7 @@ function ImportCard({ item }: { item: geo.Import }) {
               ? t("import.summary", {
                   cells: t("import.summaryCells", {
                     count: Number(item.newCellCount),
-                    formatted: Number(item.newCellCount).toLocaleString(i18n.language),
+                    formatted: formatNumber(i18n.language, Number(item.newCellCount)),
                   }),
                   countries: t("import.summaryCountries", { count: item.newCountryCount }),
                   regions: t("import.summaryRegions", { count: item.newAdmin1Count }),

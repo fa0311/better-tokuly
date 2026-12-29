@@ -1,5 +1,6 @@
 import type { geo } from "@tokuly/api";
-import { arrivalClock, tripArrival } from "@tokuly/core/map";
+import { formatDate } from "@tokuly/core/format";
+import { tripArrival } from "@tokuly/core/map";
 import { useTranslation } from "react-i18next";
 import { words } from "./data";
 
@@ -11,7 +12,7 @@ export function useEta(): (trip: geo.Trip, now: number) => { left: string; line:
     if (!arrival) return null;
     const { key, ...options } = arrival.left;
     const left = words.t(key, options);
-    const clock = arrivalClock(arrival.at, i18n.language);
+    const clock = formatDate(i18n.language, arrival.at, "time");
     return { left, line: t("trips.eta", { left, clock }) };
   };
 }

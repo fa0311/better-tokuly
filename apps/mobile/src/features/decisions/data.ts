@@ -1,5 +1,5 @@
 import { admin, type Timestamp, toDate } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import { useTranslation } from "react-i18next";
 import { api } from "#/lib/api";
 
@@ -14,9 +14,6 @@ export function useMoment(): (at: Timestamp | undefined) => string {
   return (at) => {
     const date = toDate(at);
     if (!date) return "";
-    return new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(date);
+    return formatDate(i18n.language, date, "dateTime");
   };
 }

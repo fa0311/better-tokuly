@@ -1,15 +1,12 @@
 import { feed, type Timestamp, toMillis } from "@tokuly/api";
+import { ageOrDay } from "@tokuly/core/format";
 import { toggledFeedback } from "@tokuly/core/news";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { Dices, Globe, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useState } from "react";
 import { cn } from "#/lib/cn";
-import { compactAge } from "#/lib/format";
 import { linkPreviewImage } from "#/lib/link-preview-image";
 import { useTranslation } from "#/lib/use-translation";
 import { useFeedback } from "./api";
-
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** "3時間前" for the last week, a date before that. */
 export function PublishedAt({ at, className }: { at: Timestamp | undefined; className?: string }) {
@@ -17,16 +14,7 @@ export function PublishedAt({ at, className }: { at: Timestamp | undefined; clas
   const millis = toMillis(at);
   if (!millis) return null;
   const date = new Date(millis);
-  const recent = Date.now() - millis < WEEK_MS;
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  const label = recent
-    ? compactAge(millis)
-    : new Intl.DateTimeFormat(
-        formatterLocale(i18n.language, Intl.DateTimeFormat),
-        sameYear
-          ? { month: "short", day: "numeric" }
-          : { year: "numeric", month: "short", day: "numeric" },
-      ).format(date);
+  const label = ageOrDay(i18n, millis);
   return (
     <time dateTime={date.toISOString()} className={className}>
       {label}

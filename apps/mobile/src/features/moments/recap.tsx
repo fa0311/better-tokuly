@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import type { moments } from "@tokuly/api";
-import { parseDay } from "@tokuly/core/format";
+import { formatDate, parseDay } from "@tokuly/core/format";
 import { lookbackDay, lookbackHref, type RecapPeriod } from "@tokuly/core/lookback";
 import { momentQueries, spreadDays } from "@tokuly/core/moments";
 import { Image } from "expo-image";
@@ -101,10 +101,7 @@ function DayTile({ day }: { day: moments.CalendarDay }) {
     <Pressable
       testID={`recap-moment-day-${day.date}`}
       accessibilityRole="link"
-      accessibilityLabel={parseDay(day.date)?.toLocaleDateString(i18n.language, {
-        month: "long",
-        day: "numeric",
-      })}
+      accessibilityLabel={formatDate(i18n.language, parseDay(day.date), "dayLong")}
       onPress={() => router.push(lookbackDay(day.date))}
       className="aspect-square w-[31%] overflow-hidden rounded-card"
       style={sticker(colors, "sm")}
@@ -130,7 +127,7 @@ function MonthTile({
   data?: moments.GetCalendarResponse;
 }) {
   const { t, i18n } = useTranslation("moments");
-  const name = new Date(year, month - 1, 1).toLocaleDateString(i18n.language, { month: "long" });
+  const name = formatDate(i18n.language, new Date(year, month - 1, 1), "monthLong");
   return (
     <Pressable
       testID={`recap-moment-month-${year}-${month}`}

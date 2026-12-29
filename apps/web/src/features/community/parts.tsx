@@ -9,7 +9,7 @@ import {
   splitMentions,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatNearDate, formatNumber } from "@tokuly/core/format";
 import { EyeOff, Lock, Users } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
@@ -30,16 +30,11 @@ import { NS } from "./api";
 
 // ───────────── Time ─────────────
 
-/** "12月1日(火) 19:00" on the account's clock. */
-export function useWhen(): (ms: number, options?: { date?: boolean; time?: boolean }) => string {
+/** "12月1日(火) 19:00" on the account's clock, with its year in another one. */
+export function useWhen(): (ms: number) => string {
   const zone = useAccountTimeZone();
   const { i18n } = useTranslation();
-  return (ms, { date = true, time = true } = {}) =>
-    new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-      timeZone: zone,
-      ...(date ? { month: "short", day: "numeric", weekday: "short" } : {}),
-      ...(time ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } : {}),
-    }).format(new Date(ms));
+  return (ms) => formatNearDate(i18n.language, ms, "dayWeekdayTime", { zone });
 }
 
 /** A duration in words: "30秒", "10分", "7日", "ずっと" (0). */
@@ -122,11 +117,11 @@ export function VisibilityChip({ visibility }: { visibility: community.Community
 }
 
 export function MemberCount({ count }: { count: number }) {
-  const { t } = useTranslation(NS);
+  const { t, i18n } = useTranslation(NS);
   return (
     <span className="inline-flex items-center gap-1 text-xs font-bold text-ink-soft">
       <Users className="size-3.5" />
-      {t("memberCount", { count, formatted: count.toLocaleString() })}
+      {t("memberCount", { count, formatted: formatNumber(i18n.language, count) })}
     </span>
   );
 }

@@ -1,5 +1,6 @@
 import { common, feed, toMillis } from "@tokuly/api";
 import { kindEmoji } from "@tokuly/core/feed";
+import { ageOrDay } from "@tokuly/core/format";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { UserByline, UserLink, useNameOf } from "#/components/identity";
@@ -20,7 +21,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useIsDeleted, useNote } from "../api";
 import { NoteCard } from "../note-card";
-import { noteAge, useClock } from "../time";
+import { useClock } from "../time";
 
 /** Extra data a producing domain attached to an activity; `{}` when there is none or it does not parse. */
 export function activityData(activity: feed.Activity): Record<string, unknown> {
@@ -35,8 +36,8 @@ export function activityData(activity: feed.Activity): Record<string, unknown> {
 
 /** Who did it, what kind of thing it was, and when: the line above every feed card. */
 function CardHeader({ activity, trailing }: { activity: feed.Activity; trailing?: ReactNode }) {
-  // The age is in the language shown, and drawn again when that changes and as time passes.
-  useTranslation();
+  // The age is drawn again as time passes.
+  const { i18n } = useTranslation();
   useClock();
   const actor = activity.actor;
   return (
@@ -47,7 +48,7 @@ function CardHeader({ activity, trailing }: { activity: feed.Activity; trailing?
         className="flex-1 items-center"
         meta={
           <span className="shrink-0 text-xs text-ink-faint">
-            {noteAge(toMillis(activity.occurredAt))}
+            {ageOrDay(i18n, toMillis(activity.occurredAt))}
           </span>
         }
       >

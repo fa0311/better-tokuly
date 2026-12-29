@@ -1,11 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { type moments, toMillis } from "@tokuly/api";
+import { type moments, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { latenessText, reactionBlocker } from "@tokuly/core/moments";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { EmojiText } from "#/features/emoji";
 import { cn } from "#/lib/cn";
-import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
 import { MomentPair } from "./pair";
 import { ReactionPicker, ReactionStrip } from "./reactions";
@@ -33,7 +33,7 @@ export function MomentCard({ moment, canTake }: { moment: moments.Moment; canTak
             <UserName user={author} link={false} />
           </p>
           <p className="text-[11px] font-bold text-ink-soft">
-            {compactAge(toMillis(moment.postedAt))}
+            {formatDate(i18n.language, toDate(moment.postedAt), "dateTime")}
           </p>
         </div>
         <span

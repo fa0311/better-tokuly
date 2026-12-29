@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { common, geo, toDate, toMillis } from "@tokuly/api";
 import { audienceOf, PLACE_FOR } from "@tokuly/core/audience";
+import { formatDate } from "@tokuly/core/format";
 import { friendsAt, labelMeta, placeQueries } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
 import { EllipsisVertical, MapPinned, Pencil, Trash2 } from "lucide-react";
@@ -257,17 +258,8 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
                           >
                             <span aria-hidden>{visit.checkIn ? "✅" : "👣"}</span>
                             <span className="min-w-0 flex-1 truncate font-bold">
-                              {arrived.toLocaleDateString(i18n.language, {
-                                timeZone: accountTimeZone(),
-                                month: "short",
-                                day: "numeric",
-                                weekday: "short",
-                              })}{" "}
-                              {arrived.toLocaleTimeString(i18n.language, {
-                                timeZone: accountTimeZone(),
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
+                              {formatDate(i18n.language, arrived, "dayWeekday", accountTimeZone())}{" "}
+                              {formatDate(i18n.language, arrived, "time", accountTimeZone())}
                             </span>
                             <span className="shrink-0 text-sm text-ink-soft">
                               {visit.departedAt

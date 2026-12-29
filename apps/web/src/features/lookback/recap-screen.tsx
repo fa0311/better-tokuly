@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { formatMonth } from "@tokuly/core/format";
+import { formatDate, formatMonth } from "@tokuly/core/format";
 import {
   isCurrentRecap,
   RECAP_CHAPTERS,
@@ -95,9 +95,7 @@ export function RecapScreen({ p, chapter: asked }: RecapSearch) {
                     `${period.year}-${String(period.month).padStart(2, "0")}`,
                     i18n.language,
                   )
-                : new Date(period.year, 0, 1).toLocaleDateString(i18n.language, {
-                    year: "numeric",
-                  })}
+                : formatDate(i18n.language, new Date(period.year, 0, 1), "year")}
           </h2>
           <Step
             label={t("notes:recap.next")}

@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { geo } from "@tokuly/api";
 import { flagEmoji } from "@tokuly/core/footprints";
+import { formatNumber } from "@tokuly/core/format";
 import { activityMeta, historyQueries } from "@tokuly/core/history";
 import { placeQueries } from "@tokuly/core/places";
 import type { ReactNode } from "react";
@@ -158,12 +159,13 @@ export function StatsPanel({
 }
 
 function Tile({ emoji, value, label }: { emoji: string; value: number; label: string }) {
+  const { i18n } = useTranslation();
   return (
     <div className="sticker-sm rounded-2xl bg-surface p-3 text-center">
       <div className="text-xl" aria-hidden>
         {emoji}
       </div>
-      <dd className="text-xl font-black tabular-nums">{value.toLocaleString()}</dd>
+      <dd className="text-xl font-black tabular-nums">{formatNumber(i18n.language, value)}</dd>
       <dt className="text-[11px] font-bold text-ink-faint">{label}</dt>
     </div>
   );

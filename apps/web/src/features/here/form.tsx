@@ -34,6 +34,7 @@ import { type NotePlace, notesKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { checkInWhere } from "@tokuly/core/places";
 import { PLACES_ANSWERS } from "@tokuly/core/places/answers";
+import { formatCoins } from "@tokuly/core/wallet";
 import { Check, ImagePlus, Smile, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AudienceField } from "#/components/audience-field";
@@ -357,9 +358,9 @@ export function HereForm({ context, user }: { context: HereContext; user: common
           ? one
             ? t("map:drops.gift.submit", {
                 count: giftCoins,
-                coins: giftCoins.toLocaleString("en-US"),
+                coins: formatCoins(BigInt(giftCoins)),
               })
-            : t("here.submitGift", { count: giftCoins, coins: giftCoins.toLocaleString("en-US") })
+            : t("here.submitGift", { count: giftCoins, coins: formatCoins(BigInt(giftCoins)) })
           : one
             ? t("map:drops.form.submit")
             : t("here.submit");

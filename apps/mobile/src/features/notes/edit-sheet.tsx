@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type notes, toMillis } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { editChanges, editRequest, noteEditsQuery, notesKeys, patchNote } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import {
@@ -9,7 +10,6 @@ import {
   WARNING_MAX,
   warningTextRule,
 } from "@tokuly/core/notes/rules";
-import { formatterLocale } from "@tokuly/i18n/language";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
@@ -116,13 +116,7 @@ export function EditNoteSheet({ note, onClose }: { note: notes.Note; onClose(): 
 export function HistorySheet({ note, onClose }: { note: notes.Note; onClose(): void }) {
   const { t, i18n } = useTranslation("notes");
   const query = useQuery(noteEditsQuery(noteClient, note.id));
-  const time = (ms: number) =>
-    new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(ms));
+  const time = (ms: number) => formatDate(i18n.language, ms, "dateWordsTime");
   return (
     <Sheet visible onClose={onClose} testID="note-history">
       <View className="flex-shrink gap-3 px-2 pt-1">

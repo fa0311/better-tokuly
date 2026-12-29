@@ -15,7 +15,7 @@ import {
   APPEAL_TEXT_MAX,
   appealTextRule,
 } from "@tokuly/core/decisions/rules";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import { type ReactNode, useState } from "react";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { cn } from "#/lib/cn";
@@ -31,10 +31,7 @@ export function useMoment(): (at: Timestamp | undefined) => string {
   return (at) => {
     const date = toDate(at);
     if (!date) return "";
-    return new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-      dateStyle: "medium",
-      timeStyle: "short",
-    }).format(date);
+    return formatDate(i18n.language, date, "dateTime");
   };
 }
 

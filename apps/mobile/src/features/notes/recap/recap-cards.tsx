@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
 import { highlightEmoji, kindEmoji, recapQuery } from "@tokuly/core/feed";
+import { formatDate, formatNumber } from "@tokuly/core/format";
 import { lookbackDay, type RecapPeriod, recapStart } from "@tokuly/core/lookback";
 import { lightFormat } from "date-fns";
 import { router } from "expo-router";
@@ -303,14 +304,19 @@ function BigNumber({
   caption?: string;
   color: string;
 }) {
+  const { i18n } = useTranslation();
   const shown = useCountUp(value, active);
   return (
-    <View className="my-2 items-center" accessible accessibilityLabel={`${value} ${caption ?? ""}`}>
+    <View
+      className="my-2 items-center"
+      accessible
+      accessibilityLabel={`${formatNumber(i18n.language, value)} ${caption ?? ""}`}
+    >
       <Text
         className="text-7xl font-black leading-[80px]"
         style={{ color, fontVariant: ["tabular-nums"] }}
       >
-        {shown.toLocaleString()}
+        {formatNumber(i18n.language, shown)}
       </Text>
       {caption && (
         <Text className="mt-1 text-lg font-black" style={{ color }}>
@@ -383,10 +389,7 @@ function Heat({ recap }: { recap: feed.Recap }) {
         >
           <Text className="shrink text-center text-sm font-black text-brand-strong">
             {t("recap.busiest", {
-              date: new Date(`${busiest.date}T00:00:00`).toLocaleDateString(i18n.language, {
-                month: "long",
-                day: "numeric",
-              }),
+              date: formatDate(i18n.language, new Date(`${busiest.date}T00:00:00`), "dayLong"),
               count: busiest.count,
             })}
           </Text>

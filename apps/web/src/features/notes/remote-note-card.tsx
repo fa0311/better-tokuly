@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { notes, toMillis } from "@tokuly/api";
+import { ageOrDay } from "@tokuly/core/format";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
 import { noteSubject } from "@tokuly/core/notes";
@@ -14,7 +15,7 @@ import { useTranslation } from "#/lib/use-translation";
 
 import { NotePoll } from "./poll";
 import { NoteRichText } from "./rich-text";
-import { noteAge, noteDateTime, useClock } from "./time";
+import { noteDateTime, useClock } from "./time";
 import { useRemoteFile } from "./use-remote-file";
 
 /**
@@ -69,7 +70,7 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
               className="shrink-0 text-sm text-ink-faint hover:underline"
               title={noteDateTime(posted, i18n.language)}
             >
-              <time dateTime={new Date(posted).toISOString()}>{noteAge(posted)}</time>
+              <time dateTime={new Date(posted).toISOString()}>{ageOrDay(i18n, posted)}</time>
             </a>
           </header>
           <p className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-sky/40 px-2 py-0.5 text-[11px] font-black text-ink-soft">

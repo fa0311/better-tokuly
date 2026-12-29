@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { currentPasswordRule } from "@tokuly/core/session/rules";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import * as WebBrowser from "expo-web-browser";
@@ -62,8 +63,7 @@ export function PasskeysSection() {
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
-  const date = (at: identity.Passkey["createdAt"]) =>
-    toDate(at)?.toLocaleDateString(i18n.language, { dateStyle: "medium" });
+  const date = (at: identity.Passkey["createdAt"]) => formatDate(i18n.language, toDate(at), "date");
 
   return (
     <Section

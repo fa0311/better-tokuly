@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { type common, toMillis } from "@tokuly/api";
 import * as dev from "@tokuly/api/gen/tokuly/dev/v1/dev_pb.js";
-import { compactAge } from "@tokuly/core/format";
+import { compactAge, formatDate } from "@tokuly/core/format";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
@@ -71,12 +71,7 @@ function ConnectedApp({ row, app }: { row: dev.AuthorizedApp; app: dev.PublicApp
     onError: (error) => toast.error(errorMessage(error)),
   });
   const since =
-    row.authorizedAt &&
-    new Date(toMillis(row.authorizedAt)).toLocaleString(i18n.language, {
-      timeZone: zone,
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
+    row.authorizedAt && formatDate(i18n.language, toMillis(row.authorizedAt), "dateTime", zone);
   return (
     <Card testID="connected-app" className="gap-3 p-4">
       <View className="flex-row items-center gap-3">

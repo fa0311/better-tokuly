@@ -1,5 +1,6 @@
 import { engagement, notes, toMillis } from "@tokuly/api";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
+import { ageOrDay } from "@tokuly/core/format";
 import { shownAccount, shownName } from "@tokuly/core/hosts";
 import { hostOf } from "@tokuly/core/links";
 import { remoteFileState } from "@tokuly/core/media";
@@ -19,10 +20,10 @@ import { openRemoteProfile } from "#/features/federation/remote-account";
 import { remoteEmojiText } from "#/features/federation/remote-emoji-text";
 import { currentAccount, isActive } from "#/features/session/account";
 import { errorMessage } from "#/lib/errors";
+import i18n from "#/lib/i18n";
 import { say } from "#/lib/say";
 
 import { PlayerModal } from "./media";
-import { noteAge } from "./note-card";
 import { NotePoll } from "./poll";
 import { NoteRichText } from "./rich-text";
 import { useRemoteFile } from "./use-remote-file";
@@ -85,7 +86,7 @@ export const RemoteNoteCard = memo(function RemoteNoteCard({ note }: { note: not
               {shownAccount(origin.address)}
             </Text>
             <Text className="ml-auto text-xs text-ink-faint">
-              {noteAge(toMillis(note.createdAt))}
+              {ageOrDay(i18n, toMillis(note.createdAt))}
             </Text>
           </View>
           <Text className="self-start rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-black text-ink-soft">

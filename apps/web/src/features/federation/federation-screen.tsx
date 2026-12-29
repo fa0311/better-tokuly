@@ -4,6 +4,7 @@ import { type federation, notThere, toDate } from "@tokuly/api";
 import { typedAccount } from "@tokuly/core/federation";
 import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { remoteAccountRule } from "@tokuly/core/federation/rules";
+import { formatDate } from "@tokuly/core/format";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
 import { Globe, KeyRound, Search } from "lucide-react";
 import { useState } from "react";
@@ -69,9 +70,7 @@ export function FederationScreen() {
     },
   });
 
-  const keyMade = toDate(current?.keyCreatedAt)?.toLocaleDateString(i18n.language, {
-    dateStyle: "medium",
-  });
+  const keyMade = formatDate(i18n.language, toDate(current?.keyCreatedAt), "date");
 
   return (
     <SettingsPage title={t("title")}>

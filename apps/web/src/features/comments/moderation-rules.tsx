@@ -13,6 +13,7 @@ import {
   newWords,
   parseBlockedWords,
 } from "@tokuly/core/engagement/rules";
+import { formatDate } from "@tokuly/core/format";
 import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { UserRow, useNameOf } from "#/components/identity";
@@ -236,7 +237,7 @@ export function BlockedCommenters() {
               key={blocked.id}
               author={blocked.commenter}
               className="px-3 py-2.5"
-              detail={toDate(blocked.createdAt)?.toLocaleDateString(i18n.language)}
+              detail={formatDate(i18n.language, toDate(blocked.createdAt), "dateNumeric")}
             >
               <Button
                 size="sm"

@@ -2,6 +2,7 @@ import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { search } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import {
   fromTagQuery,
   isTagQuery,
@@ -247,7 +248,7 @@ function Filters({
   total: number | undefined;
   ownerHint: search.SearchHit["owner"];
 }) {
-  const { t } = useTranslation("search");
+  const { t, i18n } = useTranslation("search");
   const tagsOnly = isTagQuery(params.q);
   const sortLabel = (sort: Sort | undefined) => t(`sort.${sort ?? "relevance"}`);
   return (
@@ -285,7 +286,7 @@ function Filters({
       {params.owner && <OwnerChip params={params} hint={ownerHint} />}
       {total !== undefined && (
         <p className="ml-auto text-xs font-bold text-ink-faint">
-          {t("results.total", { count: total, formatted: total.toLocaleString() })}
+          {t("results.total", { count: total, formatted: formatNumber(i18n.language, total) })}
         </p>
       )}
     </div>

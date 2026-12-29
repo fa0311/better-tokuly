@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { identity, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { nextCursor } from "@tokuly/core/query";
 import { isSuspiciousEvent, securityEventEmoji } from "@tokuly/core/session";
 import { router } from "expo-router";
@@ -48,7 +49,7 @@ function EventRow({ event }: { event: identity.SecurityEvent }) {
         {where !== "" && <Text className="text-sm text-ink-soft">{where}</Text>}
         {at && (
           <Text className="text-xs font-bold text-ink-faint">
-            {at.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}
+            {formatDate(i18n.language, at, "dateTime")}
           </Text>
         )}
       </View>

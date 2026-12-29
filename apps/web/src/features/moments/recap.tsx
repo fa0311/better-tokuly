@@ -1,7 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { moments } from "@tokuly/api";
-import { parseDay } from "@tokuly/core/format";
+import { formatDate, parseDay } from "@tokuly/core/format";
 import type { RecapPeriod } from "@tokuly/core/lookback";
 import { momentQueries, spreadDays } from "@tokuly/core/moments";
 import { NotRead } from "#/components/ui/not-read";
@@ -87,10 +87,7 @@ export function MomentsRecap({ period }: { period: RecapPeriod }) {
 /** A day of the month by its picture; it opens the day. */
 function DayTile({ day }: { day: moments.CalendarDay }) {
   const { i18n } = useTranslation("moments");
-  const name = parseDay(day.date)?.toLocaleDateString(i18n.language, {
-    month: "long",
-    day: "numeric",
-  });
+  const name = formatDate(i18n.language, parseDay(day.date), "dayLong");
   return (
     <li>
       <Link
@@ -140,7 +137,7 @@ function MonthTile({
   data?: moments.GetCalendarResponse;
 }) {
   const { t, i18n } = useTranslation("moments");
-  const name = new Date(year, month - 1, 1).toLocaleDateString(i18n.language, { month: "long" });
+  const name = formatDate(i18n.language, new Date(year, month - 1, 1), "monthLong");
   const head = (
     <span className="flex items-center justify-between gap-1">
       <span className="min-w-0 truncate text-xs font-black">{name}</span>

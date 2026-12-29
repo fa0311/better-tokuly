@@ -1,5 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { common, feed, toMillis } from "@tokuly/api";
+import { ageOrDay } from "@tokuly/core/format";
 import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,9 +12,10 @@ import { TabPages, Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { ReportsList } from "#/features/engagement/reports-list";
 import { openPath } from "#/features/history/open";
+import i18n from "#/lib/i18n";
 import { useTheme } from "#/lib/theme";
 import { useNote } from "../data";
-import { NoteCard, noteAge } from "../note-card";
+import { NoteCard } from "../note-card";
 import { useFriendsActivity } from "./data";
 import { ActivityThumb } from "./row";
 
@@ -107,7 +109,7 @@ function CompactCard({ activity, count }: { activity: feed.Activity; count: numb
     >
       <UserRow
         user={activity.actor}
-        detail={`${noteAge(toMillis(activity.occurredAt))} · ${activity.kindLabel}`}
+        detail={`${ageOrDay(i18n, toMillis(activity.occurredAt))} · ${activity.kindLabel}`}
       >
         {count > 1 ? (
           <View className="rounded-full bg-brand-soft px-2 py-0.5">
