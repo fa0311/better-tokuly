@@ -826,11 +826,11 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - **How the menu opens**: 「…」 on the line, beside its time where it is a bubble (over the bubble with a mouse). A long press
   opens it on every line of the app and on a bubble of the web, where a right click does too. A talk's bubble has no
   time over it: by touch it has the long press alone.
-- **An open menu of the app says what is so now** (`useLineMenu`; the rule is `followedMenu` in
-  `@tokuly/core/message`): a message that
-  was pinned meanwhile is offered to be unpinned, in the same place. What can no longer be done stays where it was,
+- **An open menu says what is so now** (the rule is `followedMenu` in `@tokuly/core/message`): a message that was
+  pinned meanwhile is offered to be unpinned, in the same place. What can no longer be done stays where it was,
   dimmed; what came to be possible is there when the menu is opened again. A message that is gone leaves its menu open
-  and says so in it.
+  and says so in it, without moving an entry. For that a room has one menu for all its lines, on both clients: it
+  stands around them (`LineMenus`) and says which messages it still has (`holds`), as a line may go before its menu.
 - **Reactions one tap away stand over the actions** where the room takes them (`QuickReactions`).
 - What an entry leads to (who has read it, reporting it, asking before it is deleted) belongs to the room.
 - Sending, drafts and the room's rules stay with the room. A secret talk seals what it sends itself; only what a

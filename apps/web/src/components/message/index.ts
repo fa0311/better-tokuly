@@ -5,6 +5,7 @@ export {
   copyLine,
   type LineAction,
   LineMenu,
+  LineMenus,
   MessageLine,
   type QuickReactions,
 } from "./line";

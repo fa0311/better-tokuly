@@ -147,7 +147,6 @@ export function ChatLine({
   tiers,
   selfHandle,
   actions,
-  onMenuOpenChange,
   onOpenStamp,
 }: {
   message: live.ChatMessage;
@@ -156,7 +155,6 @@ export function ChatLine({
   selfHandle?: string;
   /** What can be done to it; left out where nothing can (a replay, an overlay). */
   actions?: readonly LineAction[];
-  onMenuOpenChange?(open: boolean): void;
   onOpenStamp?(stampId: string): void;
 }) {
   const nameOf = useNameOf();
@@ -188,7 +186,7 @@ export function ChatLine({
       face={!gift && <UserFace author={message.author} link={false} size="xs" className="mt-0.5" />}
       name={!gift && <AuthorName message={message} />}
       actions={actions}
-      onMenuOpenChange={onMenuOpenChange}
+      menuId={message.id}
       menuTitle={nameOf({ author: message.author })}
       menuDescription={message.text.slice(0, 80)}
     >

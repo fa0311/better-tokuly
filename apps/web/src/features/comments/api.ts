@@ -82,6 +82,19 @@ export function listedComment(
   return undefined;
 }
 
+/** Whether a reply is among those read under the comments that are open. */
+export function holdsReply(
+  queryClient: QueryClient,
+  subject: SubjectKey,
+  replyId: string,
+): boolean {
+  return queryClient
+    .getQueriesData<ReplyPages>({ queryKey: commentKeys.repliesOf(subject), type: "active" })
+    .some(([, read]) =>
+      read?.pages.some((page) => page.replies.some((reply) => reply.id === replyId)),
+    );
+}
+
 /** Applies a change to every cached sort order of a subject's thread, and to their reads in flight. */
 export function updateThread(
   queryClient: QueryClient,

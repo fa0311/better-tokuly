@@ -197,6 +197,7 @@ function BubbleRow({
       name={group && !own && row.first && <UserName user={sender} />}
       actions={actions}
       quick={quick}
+      menuId={message.id}
       menuTitle={own ? t("people.you") : nameOf({ user: sender })}
       menuDescription={<MessageWords message={message} />}
       beside={

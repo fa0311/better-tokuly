@@ -5,6 +5,7 @@ import { formatNumber } from "@tokuly/core/format";
 import { journal } from "@tokuly/core/query";
 import { MessageSquareOff, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { LineMenus } from "#/components/message";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
@@ -15,7 +16,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { isUuid } from "./address";
-import { commentClient, commentKeys, type SubjectKey, updateThread } from "./api";
+import { commentClient, commentKeys, holdsReply, type SubjectKey, updateThread } from "./api";
 import { findComment, withComment } from "./cache";
 import { CommentItem } from "./comment-item";
 import { Composer } from "./composer";
@@ -206,29 +207,37 @@ export function CommentThread({
         )}
         {commentsEnabled && query.data && me && <Composer />}
 
-        {reading ? (
-          <Held>
-            <CommentsSkeleton />
-          </Held>
-        ) : notRead(query) ? (
-          <NotRead query={query} namespace="comments" compact />
-        ) : ordered.length === 0 ? (
-          commentsEnabled && (
-            <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
-          )
-        ) : (
-          <div className="flex flex-col gap-5">
-            {ordered.map((comment) => (
-              <CommentItem
-                key={comment.id}
-                comment={comment}
-                focused={comment.id === focusRoot?.id && !focusReply}
-                focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
-              />
-            ))}
-            <LoadMore query={query} />
-          </div>
-        )}
+        <LineMenus
+          holds={(id) =>
+            ordered.some((comment) => comment.id === id) ||
+            focusReply?.id === id ||
+            holdsReply(queryClient, key, id)
+          }
+        >
+          {reading ? (
+            <Held>
+              <CommentsSkeleton />
+            </Held>
+          ) : notRead(query) ? (
+            <NotRead query={query} namespace="comments" compact />
+          ) : ordered.length === 0 ? (
+            commentsEnabled && (
+              <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
+            )
+          ) : (
+            <div className="flex flex-col gap-5">
+              {ordered.map((comment) => (
+                <CommentItem
+                  key={comment.id}
+                  comment={comment}
+                  focused={comment.id === focusRoot?.id && !focusReply}
+                  focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
+                />
+              ))}
+              <LoadMore query={query} />
+            </div>
+          )}
+        </LineMenus>
       </section>
     </ThreadContext>
   );

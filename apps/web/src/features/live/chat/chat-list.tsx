@@ -1,8 +1,8 @@
-import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { live } from "@tokuly/api";
 import { ArrowDown } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import type { LineAction } from "#/components/message";
+import { type LineAction, LineMenus } from "#/components/message";
 import { Scroller } from "#/components/ui/scroller";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
@@ -52,21 +52,12 @@ export function ChatList({
   /** The reader is following the newest lines. */
   const following = useRef(true);
   const [away, setAway] = useState(false);
-  /** The line whose menu is open: it stays in the page while newer ones push it out of sight. */
-  const [held, setHeld] = useState<string>();
-  const heldAt = held ? messages.findIndex(({ id }) => id === held) : -1;
   const virtualizer = useVirtualizer({
     count: messages.length,
     getScrollElement: () => scroller.current,
     estimateSize: (index) => estimate(messages[index]),
     getItemKey: (index) => messages[index]?.id ?? index,
     overscan: 8,
-    rangeExtractor: (range) => {
-      const shown = defaultRangeExtractor(range);
-      return heldAt < 0 || shown.includes(heldAt)
-        ? shown
-        : [...shown, heldAt].sort((a, b) => a - b);
-    },
     paddingStart: 6,
     paddingEnd: 8,
     anchorTo: "end",
@@ -118,38 +109,39 @@ export function ChatList({
         aria-label={t("chat.title")}
         data-testid="chat-list"
       >
-        {messages.length === 0 ? (
-          empty
-        ) : (
-          <div
-            ref={content}
-            className="relative w-full"
-            style={{ height: virtualizer.getTotalSize() }}
-          >
-            {virtualizer.getVirtualItems().map((item) => {
-              const message = messages[item.index];
-              if (!message) return null;
-              return (
-                <div
-                  key={item.key}
-                  ref={virtualizer.measureElement}
-                  data-index={item.index}
-                  className="absolute top-0 left-0 w-full"
-                  style={{ transform: `translateY(${item.start}px)` }}
-                >
-                  <ChatLine
-                    message={message}
-                    tiers={tiers}
-                    selfHandle={selfHandle}
-                    actions={actionsOf?.(message)}
-                    onMenuOpenChange={(open) => setHeld(open ? message.id : undefined)}
-                    onOpenStamp={onOpenStamp}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <LineMenus holds={(id) => messages.some((message) => message.id === id)}>
+          {messages.length === 0 ? (
+            empty
+          ) : (
+            <div
+              ref={content}
+              className="relative w-full"
+              style={{ height: virtualizer.getTotalSize() }}
+            >
+              {virtualizer.getVirtualItems().map((item) => {
+                const message = messages[item.index];
+                if (!message) return null;
+                return (
+                  <div
+                    key={item.key}
+                    ref={virtualizer.measureElement}
+                    data-index={item.index}
+                    className="absolute top-0 left-0 w-full"
+                    style={{ transform: `translateY(${item.start}px)` }}
+                  >
+                    <ChatLine
+                      message={message}
+                      tiers={tiers}
+                      selfHandle={selfHandle}
+                      actions={actionsOf?.(message)}
+                      onOpenStamp={onOpenStamp}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </LineMenus>
       </Scroller>
       {away && messages.length > 0 && (
         <button

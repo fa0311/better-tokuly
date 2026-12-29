@@ -515,6 +515,50 @@ test("a moderator pins and locks a thread; a locked thread takes no replies", as
   expect((refused as RpcError).reason).toBe("THREAD_LOCKED");
 });
 
+test("a thread's and a reply's open menu say what somebody else did meanwhile", async ({
+  page,
+  me,
+  request,
+}) => {
+  const community = await createCommunity(request, me);
+  const member = await createAccount(request, "member");
+  await join(request, community, me, member);
+  const thread = await createThread(
+    request,
+    await firstChannelId(request, community, me),
+    member,
+    "メニューのスレッド",
+  );
+  const { reply } = await rpc<{ reply: { id: string } }>(
+    request,
+    `${BOARD}/CreateReply`,
+    { threadId: thread.id, body: "きえるへんじ" },
+    member,
+  );
+  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  const entries = page.getByRole("menuitem");
+
+  await page.getByRole("button", { name: "スレッドのメニュー" }).click();
+  await expect(entries.filter({ hasText: "ピン留めする" })).toBeVisible();
+  const before = await entries.allTextContents();
+  await rpc(request, `${BOARD}/PinThread`, { threadId: thread.id, pinned: true }, me);
+  await expect(entries.filter({ hasText: "ピン留めをはずす" })).toBeVisible();
+  expect(await entries.allTextContents()).toEqual(
+    before.map((words) => (words === "ピン留めする" ? "ピン留めをはずす" : words)),
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  const line = page.getByTestId("community-reply").filter({ hasText: "きえるへんじ" });
+  await line.locator('[aria-haspopup="menu"]').first().click();
+  await expect(entries.first()).toBeVisible();
+  const count = await entries.count();
+  await rpc(request, `${BOARD}/DeleteReply`, { replyId: reply.id }, member);
+  await expect(line).toHaveCount(0);
+  await expect(page.getByText("このメッセージはもうないよ")).toBeInViewport({ ratio: 1 });
+  await expect(entries).toHaveCount(count);
+});
+
 test("a community's plan fills up, the next person is waitlisted and moves up when a place frees", async ({
   page,
   me,
