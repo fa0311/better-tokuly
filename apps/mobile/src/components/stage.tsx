@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
 import { StageTheme, useAccountThemes } from "#/lib/theme";
 import { type Bars, SystemBars } from "./system-bars";
