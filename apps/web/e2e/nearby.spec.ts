@@ -78,7 +78,7 @@ async function findTab(page: Page) {
 
 async function openNearby(page: Page) {
   await findTab(page);
-  const start = page.getByRole("button", { name: "近くの人をさがす" });
+  const start = page.getByRole("button", { name: "はじめる" });
   await expect(start).toBeEnabled({ timeout: 30_000 });
   await start.click();
 }
@@ -142,7 +142,7 @@ test("a position another app makes up is explained, and retrying with a fresh fi
   const sent = page.waitForResponse((response) => response.url().endsWith("/ReportLocations"));
   await findTab(page);
   await sent;
-  await expect(page.getByRole("button", { name: "近くの人をさがす" })).toBeEnabled({
+  await expect(page.getByRole("button", { name: "はじめる" })).toBeEnabled({
     timeout: 30_000,
   });
 
@@ -162,7 +162,7 @@ test("a position another app makes up is explained, and retrying with a fresh fi
       }),
     )
     .toBe(1);
-  await page.getByRole("button", { name: "近くの人をさがす" }).click();
+  await page.getByRole("button", { name: "はじめる" }).click();
   const notice = page
     .locator("[data-sonner-toast]")
     .filter({ hasText: "いまの場所は、ほかのアプリが決めてるみたい" });
@@ -191,7 +191,7 @@ test("someone nearby discovery is off for is told so in the card, which does not
   const page = await pageAt(browser, baseURL, sora, somewhere());
   await openMap(page);
   await findTab(page);
-  const start = page.getByRole("button", { name: "近くの人をさがす" });
+  const start = page.getByRole("button", { name: "はじめる" });
   await expect(start).toBeEnabled({ timeout: 30_000 });
   const before = await start.boundingBox();
   await start.click();
@@ -225,14 +225,14 @@ test("a search the network cuts off stops saying it searches", async ({
   const page = await pageAt(browser, baseURL, rei, somewhere());
   await openMap(page);
   await findTab(page);
-  await expect(page.getByRole("button", { name: "近くの人をさがす" })).toBeEnabled({
+  await expect(page.getByRole("button", { name: "はじめる" })).toBeEnabled({
     timeout: 30_000,
   });
   await page.context().setOffline(true);
-  await page.getByRole("button", { name: "近くの人をさがす" }).click();
+  await page.getByRole("button", { name: "はじめる" }).click();
   const notice = page.locator("[data-sonner-toast]").filter({ hasText: "オフライン" });
   await expect(notice.getByRole("button", { name: "もう一度" })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole("button", { name: "近くの人をさがす" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "はじめる" })).toBeEnabled();
   await page.context().close();
 });
 

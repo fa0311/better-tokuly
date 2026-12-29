@@ -446,8 +446,14 @@ function Nearby() {
 
   const off = te("NEARBY_DISCOVERY_DISABLED");
   const line = (
-    <SteadyText others={[t("nearby.lead"), t("nearby.needLocation"), off]}>
-      {active ? t("nearby.lead") : turnedOff ? off : own ? "" : t("nearby.needLocation")}
+    <SteadyText others={[t("nearby.idle"), t("nearby.lead"), t("nearby.needLocation"), off]}>
+      {active
+        ? t("nearby.lead")
+        : turnedOff
+          ? off
+          : own
+            ? t("nearby.idle")
+            : t("nearby.needLocation")}
     </SteadyText>
   );
 

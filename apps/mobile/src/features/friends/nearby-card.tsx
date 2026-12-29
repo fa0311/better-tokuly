@@ -79,7 +79,7 @@ export function NearbyCard() {
     : turnedOff
       ? te("NEARBY_DISCOVERY_DISABLED")
       : own
-        ? undefined
+        ? t("nearby.idle")
         : t("nearby.needLocation");
   return (
     <View testID="nearby" className="gap-2 p-4">

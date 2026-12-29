@@ -71,12 +71,13 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
     answerPoll(queryClient, poll, request);
   const gone = (why: "poll.left" | "poll.deleted") => {
     say(PLANS_ANSWERS, why);
-    queryClient.removeQueries({ queryKey: planKeys.poll(poll.id) });
-    queryClient.removeQueries({ queryKey: planKeys.poll(poll.shortId) });
-    void queryClient.invalidateQueries({ queryKey: planKeys.polls });
     leaveForms(() => {
       if (router.canGoBack()) router.back();
       else router.replace("/plans");
+      // Only now: without the poll this screen is another one, and nothing in it goes back.
+      queryClient.removeQueries({ queryKey: planKeys.poll(poll.id) });
+      queryClient.removeQueries({ queryKey: planKeys.poll(poll.shortId) });
+      void queryClient.invalidateQueries({ queryKey: planKeys.polls });
     });
   };
   const close = useMutation({
