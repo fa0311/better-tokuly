@@ -578,7 +578,7 @@ function AnswerPanel({ poll, open }: { poll: plans.Poll; open: boolean }) {
                       aria-label={t("poll.bestTitle")}
                     />
                   )}
-                  <span className="truncate">{label.day}</span>
+                  <span className="min-w-0">{label.day}</span>
                 </p>
                 {label.time && <p className="text-sm font-bold text-ink-soft">{label.time}</p>}
                 <p className="text-xs font-bold text-ink-faint">
@@ -842,7 +842,7 @@ function FinalizeDialog({
                 )
               }
             >
-              <span className="min-w-0 flex-1 truncate font-black">
+              <span className="min-w-0 flex-1 font-black">
                 {slot.id === poll.bestSlotId && "👑 "}
                 {slotText(slot, i18n.language, planTimeZone())}
               </span>
@@ -1011,7 +1011,7 @@ function EditPollDialog({
                 >
                   <span
                     className={cn(
-                      "min-w-0 flex-1 truncate font-bold",
+                      "min-w-0 flex-1 font-bold",
                       removed && "text-ink-faint line-through",
                     )}
                   >

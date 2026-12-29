@@ -128,9 +128,7 @@ export function AnswerPanel({
             <View className="flex-1">
               <View className="flex-row items-center gap-1">
                 {isTop && <Crown size={14} color={colors.coral} />}
-                <Text numberOfLines={1} className="shrink font-black text-ink">
-                  {label.day}
-                </Text>
+                <Text className="shrink font-black text-ink">{label.day}</Text>
               </View>
               {label.time && <Text className="text-sm font-bold text-ink-soft">{label.time}</Text>}
               <Text className="text-xs font-bold text-ink-faint">
