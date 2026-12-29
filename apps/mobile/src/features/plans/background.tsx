@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { applyPlansEvent, planKeys } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { rereadOnWelcome } from "@tokuly/core/query";
@@ -15,6 +16,8 @@ import { say } from "#/lib/say";
  */
 export default function PlansBackground() {
   const queryClient = useQueryClient();
+
+  useEffect(() => saysItself(SAID_BY.plans), []);
 
   useEffect(() => {
     const client = realtime();

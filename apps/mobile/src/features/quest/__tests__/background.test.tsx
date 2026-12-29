@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { create, quest } from "@tokuly/api";
+import { isSaidHere } from "@tokuly/core/notifications/said-here";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { openHref } from "#/features/navigation/tabs-under";
 import { said } from "#/testing/overlays";
@@ -69,6 +70,8 @@ describe("what quest celebrates", () => {
 
   it("shows one card after the other, and how many wait", async () => {
     const push = await start();
+    // Its card is all that is said of a badge: the inbox leaves it to the quest.
+    expect(isSaidHere("quest.badge")).toBe(true);
     await push(level(4));
     await push({
       case: "badgeUnlocked",

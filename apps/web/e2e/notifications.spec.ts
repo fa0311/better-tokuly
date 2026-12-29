@@ -314,6 +314,49 @@ test("a new notification pops up as a toast wherever you are, and the toast open
   await expect(navBadge(page)).toHaveCount(0);
 });
 
+test("what an area says itself is said once: an invitation to a study room", async ({
+  page,
+  request,
+  me,
+}) => {
+  const haru = await createAccount(request, "haru");
+  await befriend(request, haru, me);
+  const { room } = await rpc<{ room: { id: string } }>(
+    request,
+    "tokuly.school.v1.StudyRoomService/CreateStudyRoom",
+    { title: "テスト前", audience: "ROOM_AUDIENCE_INVITED" },
+    haru,
+  );
+  await page.goto("/me");
+  await live(page);
+  // Every toast that is ever put up, those that went again too.
+  await page.evaluate(() => {
+    const said = new Map<Element, string>();
+    Object.assign(window, { said });
+    new MutationObserver(() => {
+      for (const toast of document.querySelectorAll("[data-sonner-toast]"))
+        said.set(toast, toast.textContent);
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await rpc(
+    request,
+    "tokuly.school.v1.StudyRoomService/InviteToStudyRoom",
+    { roomId: room.id, userIds: [me.userId] },
+    haru,
+  );
+  await expect(toasts(page).filter({ hasText: "haruさんが「テスト前」に招待" })).toBeVisible();
+  // One that comes after it: by then the inbox entry of the invitation has long arrived.
+  await expect
+    .poll(async () => (await inboxOf(request, me)).map(({ kind }) => kind))
+    .toContain("school.room_invite");
+  await friendRequestFrom(request, "sora", me);
+  await expect(toasts(page).filter({ hasText: "soraさんからともだちリクエスト" })).toBeVisible();
+  const said = await page.evaluate(() => [
+    ...(window as unknown as { said: Map<Element, string> }).said.values(),
+  ]);
+  expect(said.filter((words) => words.includes("招待"))).toHaveLength(1);
+});
+
 test("a toast whose opening code cannot load says so, stays, and opens when tapped again", async ({
   page,
   request,

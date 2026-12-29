@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { applyMomentsEvent, momentKeys, vlogKeys } from "@tokuly/core/moments";
 import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { router, usePathname } from "expo-router";
 import { useEffect, useRef } from "react";
@@ -14,6 +15,8 @@ export function useMomentsSync(): void {
   const myId = useMe()?.user?.id ?? "";
   const page = useRef("");
   page.current = usePathname();
+
+  useEffect(() => saysItself(SAID_BY.moments), []);
 
   useEffect(() => {
     if (!myId) return;

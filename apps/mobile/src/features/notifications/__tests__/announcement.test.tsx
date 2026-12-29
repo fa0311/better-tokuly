@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { create, notify, realtime } from "@tokuly/api";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import type { ReactElement } from "react";
 import { AppState } from "react-native";
 import { toast } from "#/components/toast";
@@ -109,13 +110,15 @@ it("leaves an urgent one up longer", async () => {
   expect(custom.mock.calls[0][1]).toMatchObject({ duration: 20_000 });
 });
 
-it("says nothing on the inbox, behind another app, of what is silent and of a badge", async () => {
+it("says nothing on the inbox, behind another app, of what is silent and of what its area says", async () => {
   await open("/notifications");
   await comes("note.reply");
   mockFrames.clear();
   await open();
   await comes("note.reply", { silent: true });
-  await comes("quest.badge");
+  const listening = Object.values(SAID_BY).map(saysItself);
+  for (const kind of Object.values(SAID_BY).flat()) await comes(kind);
+  for (const off of listening) off();
   AppState.currentState = "background";
   await comes("note.reply");
   expect(custom).not.toHaveBeenCalled();

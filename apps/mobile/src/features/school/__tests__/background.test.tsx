@@ -2,6 +2,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { act, render } from "@testing-library/react-native";
 import { create, school } from "@tokuly/api";
+import { isSaidHere } from "@tokuly/core/notifications/said-here";
 import { AppState, type AppStateStatus } from "react-native";
 import { type Account, currentAccount, isActive } from "#/features/session/account";
 import { cancelReminder, scheduleReminder } from "#/platform/notifications";
@@ -124,8 +125,9 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
-it("tells of an invitation to a room", async () => {
+it("tells of an invitation to a room, and the inbox does not tell of it too", async () => {
   const phone = await open(undefined);
+  expect(isSaidHere("school.room_invite")).toBe(true);
   const invitation = {
     topic: "user:u1",
     body: {
@@ -147,6 +149,7 @@ it("tells of an invitation to a room", async () => {
   });
   expect(said).toHaveBeenCalledWith("みおさんが「数学部」に招待してくれたよ");
   await phone.view.unmount();
+  expect(isSaidHere("school.room_invite")).toBe(false);
 });
 
 describe("the study timer in the background of the app", () => {

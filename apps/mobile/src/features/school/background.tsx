@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { school } from "@tokuly/api";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
@@ -38,6 +39,8 @@ export default function SchoolBackground() {
   const roomId = useStudyTimer((state) => state.session?.roomId);
   const heartbeatSeconds = useStudyTimer((state) => state.heartbeatSeconds);
   const autoStopped = useStudyTimer((state) => state.autoStopped);
+
+  useEffect(() => saysItself(SAID_BY.school), []);
 
   // The timer as the server has it: on sign-in, and on every Welcome of the connection.
   useEffect(() => {
