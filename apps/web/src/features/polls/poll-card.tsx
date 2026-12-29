@@ -47,7 +47,7 @@ export function PollCard({
 }: {
   poll: PollView;
   /** Sends the vote (no choice: takes it back) and stores what came back; left out for who may not vote. */
-  vote?(choices: number[]): Promise<unknown>;
+  vote?(choices: number[]): Promise<void>;
   /** Ends the poll, or asks first; left out for who may not. */
   end?(): unknown;
   /** Where the place words its refusals. */

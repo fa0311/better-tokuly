@@ -33,7 +33,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("expo-router", () => ({
   router: { back: jest.fn(), canGoBack: () => true, replace: jest.fn(), push: jest.fn() },
 }));
-jest.mock("#/features/chat/reply", () => ({ replyInChat: jest.fn(async () => {}) }));
+jest.mock("#/features/chat/reply", () => ({ replyInChat: jest.fn(async () => true) }));
 // The video player is the edge: an empty one, as on Android, reports that it ended.
 jest.mock("expo-video", () => {
   const { View } = require("react-native");
@@ -201,6 +201,12 @@ describe("StoryViewerScreen", () => {
     await fireEvent.press(screen.getByTestId("composer-send"));
     await waitFor(() => expect(said).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId("composer-input").props.value).toBe("");
+    // Nothing was written (another account took over first): nothing is said to be sent.
+    jest.mocked(replyInChat).mockResolvedValueOnce(false);
+    await fireEvent.changeText(screen.getByTestId("composer-input"), "またね");
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    await waitFor(() => expect(replyInChat).toHaveBeenCalledTimes(3));
+    expect(said).toHaveBeenCalledTimes(2);
   });
 
   it("offers no reply to a friend who takes no messages", async () => {

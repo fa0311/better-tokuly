@@ -471,8 +471,8 @@ function Player({
     setReply({ storyId: "", text: "" });
     try {
       const { id } = reel.user;
-      await asAccount(() => replyInChat(queryClient, id, storyReply(story, text)));
-      say(STORIES_ANSWERS, "viewer.replied");
+      if (await asAccount(() => replyInChat(queryClient, id, storyReply(story, text))))
+        say(STORIES_ANSWERS, "viewer.replied");
     } catch (error) {
       // Back in the field, unless something else is being written by now.
       setReply((current) => (current.text ? current : { storyId: story.id, text }));
