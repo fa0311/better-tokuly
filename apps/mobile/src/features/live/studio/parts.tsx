@@ -1,6 +1,6 @@
 import { live, toMillis } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
-import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
+import { DEFAULT_TIME_ZONE, formatDate, formatNumber } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
@@ -50,13 +50,7 @@ export function ViewerChart({ samples, title }: { samples: live.ViewerSample[]; 
   const zone = useMe()?.timeZone || DEFAULT_TIME_ZONE;
   if (samples.length < 2) return null;
   const points = samples.map((sample) => {
-    const at = sample.at
-      ? new Date(toMillis(sample.at)).toLocaleTimeString(i18n.language, {
-          hour: "2-digit",
-          minute: "2-digit",
-          timeZone: zone,
-        })
-      : "";
+    const at = sample.at ? formatDate(i18n.language, toMillis(sample.at), "time", zone) : "";
     return { value: Number(sample.viewers), label: at, longLabel: at };
   });
   const peak = Math.max(...points.map((point) => point.value));
@@ -64,7 +58,7 @@ export function ViewerChart({ samples, title }: { samples: live.ViewerSample[]; 
     <ChartCard
       testID="viewer-chart"
       title={title}
-      figure={t("analytics.peakMark", { formatted: peak.toLocaleString(i18n.language) })}
+      figure={t("analytics.peakMark", { formatted: formatNumber(i18n.language, peak) })}
     >
       <TrendChart
         title={title}

@@ -68,7 +68,7 @@ import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { chatClient, liveKeys, refreshStream, storeStream, streamClient } from "../api";
 import { END_REASON_KEYS } from "../labels";
-import { imageUrl } from "../parts";
+import { formatMoment, imageUrl } from "../parts";
 import { LivePlayer } from "../player/live-player";
 import { IngestPanel } from "./ingest-panel";
 import { RaidDialog } from "./raid-dialog";
@@ -446,10 +446,7 @@ export function Stage({
                 <p className="h-5 truncate px-1 text-xs font-bold text-white/80">
                   {planned !== undefined &&
                     t("upcoming.startsAt", {
-                      time: new Date(planned).toLocaleString(i18n.language, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      }),
+                      time: formatMoment(planned, i18n.language),
                     })}
                 </p>
               </div>

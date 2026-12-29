@@ -1,4 +1,5 @@
 import { toDate, type video } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { shownAddress } from "@tokuly/core/hosts";
 import { CalendarDays, ExternalLink, Eye, Film, Users } from "lucide-react";
 import { useHeldChannel } from "#/components/identity";
@@ -55,11 +56,7 @@ export function ChannelAbout({ channel }: { channel: video.Channel }) {
           </Fact>
           {created && (
             <Fact icon={<CalendarDays />} label={t("channel.about.joined")}>
-              {created.toLocaleDateString(i18n.language, {
-                year: "numeric",
-                month: "long",
-                day: "numeric",
-              })}
+              {formatDate(i18n.language, created, "dateLong")}
             </Fact>
           )}
         </Facts>

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { feed, geo } from "@tokuly/api";
-import { timeOfDay } from "@tokuly/core/format";
+import { formatDate } from "@tokuly/core/format";
 import {
   dayQuery,
   type HappeningDay,
@@ -223,7 +223,7 @@ function ReplayBar({
       note={
         note &&
         t(`replay.note.${note}`, {
-          time: timeOfDay(listed?.since ?? span.from, i18n.language, zone),
+          time: formatDate(i18n.language, listed?.since ?? span.from, "time", zone),
         })
       }
       failed={failed}

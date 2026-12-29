@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { formatMoney, uniqueById, walletQueries } from "@tokuly/core/wallet";
 import { ShoppingBag } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -62,10 +63,7 @@ export function PurchasesScreen() {
                   badges={<PurchaseStatusChip purchase={purchase} />}
                   note={
                     <>
-                      {toDate(purchase.createdAt)?.toLocaleString(i18n.language, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
+                      {formatDate(i18n.language, toDate(purchase.createdAt), "dateTime")}
                       {" · "}
                       {purchase.provider === DEVELOPMENT_PROVIDER
                         ? providerName(purchase.provider, t)
@@ -106,8 +104,7 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
     askProvider(proof ?? "");
   }, [unpaid, proof, askProvider]);
 
-  const format = (value: Date | undefined) =>
-    value?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const format = (value: Date | undefined) => formatDate(i18n.language, value, "dateTime");
   return (
     <Page title={t("purchases.detailTitle")} back="/wallet/purchases">
       {notRead(query) || !purchase ? (

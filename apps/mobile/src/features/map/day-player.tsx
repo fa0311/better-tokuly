@@ -1,4 +1,4 @@
-import { timeOfDay } from "@tokuly/core/format";
+import { formatDate } from "@tokuly/core/format";
 import {
   isEmptyDay,
   markIndex,
@@ -57,7 +57,12 @@ export function DayPlayer({
     advance: (elapsed) => onState((state) => replayPlayed(state, elapsed, still)),
   });
   // The end of a day is its last minute, not the next day's first.
-  const time = timeOfDay(replay ? Math.min(at, span.to - 1) : span.from, i18n.language, zone);
+  const time = formatDate(
+    i18n.language,
+    replay ? Math.min(at, span.to - 1) : span.from,
+    "time",
+    zone,
+  );
   const ready = replay !== null && !isEmptyDay(replay);
   const minutes = Math.ceil((span.to - span.from) / MINUTE / STEP_MINUTES) * STEP_MINUTES;
   const move = (value: number) =>

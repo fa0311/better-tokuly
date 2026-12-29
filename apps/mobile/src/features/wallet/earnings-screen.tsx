@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { toDate, wallet } from "@tokuly/api";
+import { type DateShape, formatDate } from "@tokuly/core/format";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import {
   formatCoins,
@@ -202,7 +203,7 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
         <View className="min-w-0 flex-1">
           <PayoutAmount payout={payout} />
           <Text className="text-sm text-ink-soft">
-            {toDate(payout.createdAt)?.toLocaleDateString(i18n.language, { dateStyle: "medium" })}
+            {formatDate(i18n.language, toDate(payout.createdAt), "date")}
             {" · "}
             {t(payoutMethodKey(payout.method))}
           </Text>
@@ -255,8 +256,8 @@ function Period({
   const { t, i18n } = useTranslation("wallet");
   const totals = summary.period;
   const fee = summary.payoutTerms?.platformFeePercent;
-  const date = (point: wallet.EarningsPoint, options: Intl.DateTimeFormatOptions) =>
-    toDate(point.periodStart)?.toLocaleDateString(i18n.language, options) ?? "";
+  const date = (point: wallet.EarningsPoint, shape: DateShape) =>
+    formatDate(i18n.language, toDate(point.periodStart), shape) ?? "";
   return (
     <>
       <StatTiles>
@@ -287,13 +288,8 @@ function Period({
           emptyText={t("earnings.chart.empty")}
           points={summary.series.map((point) => ({
             value: Math.max(0, Number(point.totals?.net ?? 0n)),
-            label: date(point, monthly ? { month: "short" } : { month: "numeric", day: "numeric" }),
-            longLabel: date(
-              point,
-              monthly
-                ? { year: "numeric", month: "long" }
-                : { month: "long", day: "numeric", weekday: "short" },
-            ),
+            label: date(point, monthly ? "month" : "dayNumeric"),
+            longLabel: date(point, monthly ? "yearMonth" : "dayLongWeekday"),
           }))}
         />
       </ChartCard>

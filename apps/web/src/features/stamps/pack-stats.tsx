@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { stamp } from "@tokuly/api";
 import { axisTop, valueScale } from "@tokuly/core/chart";
+import { compactNumber, formatDate, formatNumber } from "@tokuly/core/format";
 import { DEFAULT_SPAN, daysOf, SPANS_OF_DAYS, type SpanOfDays } from "@tokuly/core/span";
 import { contextKey, stampKeys } from "@tokuly/core/stamps";
 import { type ReactNode, useState } from "react";
@@ -160,13 +161,16 @@ function RankedBar({
   peak: number;
   leading?: ReactNode;
 }) {
+  const { i18n } = useTranslation();
   return (
     <li className="flex items-center gap-2.5">
       {leading}
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2 text-sm">
           <span className="truncate font-bold">{label}</span>
-          <span className="shrink-0 font-black tabular-nums">{value.toLocaleString("en-US")}</span>
+          <span className="shrink-0 font-black tabular-nums">
+            {formatNumber(i18n.language, value)}
+          </span>
         </div>
         <div className="mt-1 h-2">
           <div
@@ -209,20 +213,10 @@ function DailyChart({ daily, metric }: { daily: stamp.DailyPackStats[]; metric: 
   // Dates are calendar days in Japan time; noon keeps them on the same day in any time zone.
   const dateOf = (day: stamp.DailyPackStats) => new Date(`${day.date}T12:00:00+09:00`);
   const short = (day: stamp.DailyPackStats) =>
-    dateOf(day).toLocaleDateString(i18n.language, {
-      month: "numeric",
-      day: "numeric",
-      timeZone: "Asia/Tokyo",
-    });
+    formatDate(i18n.language, dateOf(day), "dayNumeric", "Asia/Tokyo");
   const long = (day: stamp.DailyPackStats) =>
-    dateOf(day).toLocaleDateString(i18n.language, {
-      month: "long",
-      day: "numeric",
-      weekday: "short",
-      timeZone: "Asia/Tokyo",
-    });
-  const tick = (value: number) =>
-    value >= 10_000 ? formatCount(value) : value.toLocaleString("en-US");
+    formatDate(i18n.language, dateOf(day), "dayLongWeekday", "Asia/Tokyo");
+  const tick = (value: number) => compactNumber(i18n.language, value);
 
   const shown = active === null ? undefined : daily[active];
   // What a screen reader hears for the slider's position: the pointed-at day, or the latest one.
@@ -237,7 +231,7 @@ function DailyChart({ daily, metric }: { daily: stamp.DailyPackStats[]; metric: 
         </span>
         <span className="text-sm font-bold text-ink-soft" aria-live="polite">
           <span className="font-black text-ink tabular-nums">
-            {(shown ? metricValue(shown, metric) : total).toLocaleString("en-US")}
+            {formatNumber(i18n.language, shown ? metricValue(shown, metric) : total)}
           </span>
           <span className="mx-1.5" aria-hidden>
             ·
@@ -271,7 +265,7 @@ function DailyChart({ daily, metric }: { daily: stamp.DailyPackStats[]; metric: 
               label={t("stats.chartKeyboard")}
               valueText={
                 spoken
-                  ? `${long(spoken)}: ${metricValue(spoken, metric).toLocaleString("en-US")}`
+                  ? `${long(spoken)}: ${formatNumber(i18n.language, metricValue(spoken, metric))}`
                   : undefined
               }
               className="absolute inset-0 flex items-stretch"

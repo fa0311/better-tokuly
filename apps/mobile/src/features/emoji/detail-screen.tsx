@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { emoji as emojiApi, toDate } from "@tokuly/api";
 import { DECK_MAX, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
 import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
+import { formatDate } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -48,7 +49,10 @@ export function DetailScreen({ name }: { name: string }) {
     [t("fields.licenseShort"), data.license || t("detail.none")],
   ];
   if (emoji.addedAt)
-    facts.push([t("detail.added"), toDate(emoji.addedAt)?.toLocaleDateString(i18n.language) ?? ""]);
+    facts.push([
+      t("detail.added"),
+      formatDate(i18n.language, toDate(emoji.addedAt), "dateWords") ?? "",
+    ]);
   return (
     <Page testID="emoji-detail">
       <View className="items-center gap-3 rounded-card bg-surface p-6">

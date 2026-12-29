@@ -1,4 +1,5 @@
 import { REVEAL_GLYPHS, REVEAL_MS } from "@tokuly/core/quest";
+import { formatCoins } from "@tokuly/core/wallet";
 import { X } from "lucide-react-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -194,9 +195,7 @@ function Gained({ coins, xp = 0 }: { coins: number; xp?: number }) {
   if (coins <= 0 && xp <= 0) return null;
   return (
     <View className="flex-row items-center gap-3">
-      {coins > 0 && (
-        <Text className="font-black text-ink">🪙 +{coins.toLocaleString("en-US")}</Text>
-      )}
+      {coins > 0 && <Text className="font-black text-ink">🪙 +{formatCoins(BigInt(coins))}</Text>}
       {xp > 0 && <Text className="font-black text-brand">{t("xp.plus", { xp })}</Text>}
     </View>
   );

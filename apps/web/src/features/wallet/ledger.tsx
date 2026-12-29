@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { toDate, toMillis, type wallet } from "@tokuly/api";
-import { groupByDay } from "@tokuly/core/format";
+import { formatDate, formatNearDate, groupByDay } from "@tokuly/core/format";
 import { drawn } from "@tokuly/core/icons";
 import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import {
@@ -54,7 +54,7 @@ export function LedgerRow({
   const time =
     when === "age"
       ? compactAge(toMillis(entry.createdAt))
-      : created?.toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+      : formatDate(i18n.language, created, "time");
 
   return (
     <Row
@@ -175,7 +175,7 @@ function EntryDialog({
         )}
         {created && (
           <Fact label={t("entry.when")}>
-            {created.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" })}
+            {formatDate(i18n.language, created, "dateTimeSeconds")}
           </Fact>
         )}
         {entry.refunded && <Fact label={t("entry.state")}>{t("ledger.refunded")}</Fact>}
@@ -244,12 +244,7 @@ function dayLabel(date: Date | undefined, language: string, t: (key: string) => 
   const ago = daysAgo(date, now);
   if (ago === 0) return t("ledger.today");
   if (ago === 1) return t("ledger.yesterday");
-  return date.toLocaleDateString(language, {
-    year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "short",
-  });
+  return formatNearDate(language, date, "dayLongWeekday", { now });
 }
 
 /**

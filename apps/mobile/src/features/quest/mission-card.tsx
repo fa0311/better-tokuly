@@ -1,4 +1,5 @@
 import { quest, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { difficultyKey, fraction } from "@tokuly/core/quest";
 import { router } from "expo-router";
 import { ArrowRight, Check, Gift, Shuffle } from "lucide-react-native";
@@ -43,7 +44,7 @@ export function MissionCard({
   onClaim(): void;
   onReroll?: () => void;
 }) {
-  const { t } = useTranslation("quest");
+  const { t, i18n } = useTranslation("quest");
   const { colors } = useTheme();
   const text = useLocalized();
   const left = useRemainingText();
@@ -57,8 +58,8 @@ export function MissionCard({
   const current = mission.endsAt ? toMillis(mission.endsAt) > now : false;
   const path = mission.path;
   const progress = t("missions.progress", {
-    progress: Number(mission.progress).toLocaleString(),
-    target: Number(mission.target).toLocaleString(),
+    progress: formatNumber(i18n.language, Number(mission.progress)),
+    target: formatNumber(i18n.language, Number(mission.target)),
   });
 
   return (

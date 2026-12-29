@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, toMillis, video } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import {
   audienceKey,
   blockKind,
@@ -375,12 +376,7 @@ function OwnerNotice({ summary }: { summary: video.VideoSummary }) {
       ? t("watch.owner.draft")
       : summary.status === VideoStatus.SCHEDULED && summary.scheduledAt
         ? t("watch.owner.scheduled", {
-            date: new Date(toMillis(summary.scheduledAt)).toLocaleString(i18n.language, {
-              month: "long",
-              day: "numeric",
-              hour: "2-digit",
-              minute: "2-digit",
-            }),
+            date: formatDate(i18n.language, toMillis(summary.scheduledAt), "dayLongTime"),
           })
         : summary.visibility === common.Visibility.PRIVATE
           ? t("watch.owner.private")

@@ -1,4 +1,5 @@
 import { errorReason } from "@tokuly/api";
+import { type DateShape, formatDate } from "@tokuly/core/format";
 import type { FirstRead } from "@tokuly/core/query";
 import { type SpanOfAYear, spanStart } from "@tokuly/core/span";
 import { useTranslation } from "react-i18next";
@@ -17,11 +18,10 @@ export function useSpanDays(span: SpanOfAYear): { startDate: string; endDate: st
 /** A day of a report as its charts name it: short under the axis, whole where it is read out. */
 export function reportDay(iso: string, language: string) {
   const date = new Date(`${iso}T00:00:00Z`);
-  const say = (options: Intl.DateTimeFormatOptions) =>
-    date.toLocaleDateString(language, { timeZone: "UTC", ...options });
+  const say = (shape: DateShape) => formatDate(language, date, shape, "UTC");
   return {
-    label: say({ month: "numeric", day: "numeric" }),
-    longLabel: say({ month: "long", day: "numeric", weekday: "short" }),
+    label: say("dayNumeric"),
+    longLabel: say("dayLongWeekday"),
   };
 }
 

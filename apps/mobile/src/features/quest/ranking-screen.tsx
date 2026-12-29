@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { type quest, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import {
   chosenBoard,
   formatDay,
@@ -120,7 +121,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
       user,
       rank,
       me,
-      value: rank > 0 ? Number(entry.value).toLocaleString() : t("ranking.unranked"),
+      value: rank > 0 ? formatNumber(i18n.language, Number(entry.value)) : t("ranking.unranked"),
       unit: rank > 0 ? text(board.unit) : undefined,
       note: (
         <View className="flex-row flex-wrap items-center gap-1 pt-0.5">
@@ -174,7 +175,7 @@ function SeasonCard() {
   if (!season) return null;
   const standing = seasonStanding(season);
   const stats = [
-    [t("season.xp"), Number(season.xp).toLocaleString()],
+    [t("season.xp"), formatNumber(i18n.language, Number(season.xp))],
     [
       t("season.rank"),
       season.rank > 0 ? t("season.rankOf", { rank: season.rank, size: season.groupSize }) : "–",
@@ -237,7 +238,7 @@ function SeasonCard() {
 
 /** How earlier seasons ended. */
 function SeasonResults() {
-  const { t } = useTranslation("quest");
+  const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const query = useInfiniteQuery(rankingQueries.seasonResults(leaderboardClient));
   const seasons = query.data?.pages.flatMap((page) => page.seasons) ?? [];
@@ -261,7 +262,7 @@ function SeasonResults() {
             }
             title={text(season.name)}
             note={[
-              t("xp.amount", { xp: Number(season.xp).toLocaleString() }),
+              t("xp.amount", { xp: formatNumber(i18n.language, Number(season.xp)) }),
               season.badgeWon ? t("season.won") : "",
             ]
               .filter(Boolean)

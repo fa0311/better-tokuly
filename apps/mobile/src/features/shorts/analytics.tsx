@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { shorts } from "@tokuly/api";
 import { compactCount } from "@tokuly/core/engagement";
+import { formatNumber } from "@tokuly/core/format";
 import {
   playbackSourceKey,
   SHORT_DAILY_METRICS,
@@ -181,7 +182,7 @@ function ReportView({
                   <Text numberOfLines={1} className="text-xs text-ink-soft">
                     {t("video:card.views", {
                       count: Number(views),
-                      formatted: Number(views).toLocaleString(i18n.language),
+                      formatted: formatNumber(i18n.language, Number(views)),
                     })}
                   </Text>
                 </View>
@@ -203,7 +204,7 @@ function ReportView({
               label: t(`analytics.source.${playbackSourceKey(entry.source)}`),
               value: views,
               valueText: t("video:studio.analytics.viewsShare", {
-                formatted: views.toLocaleString(i18n.language),
+                formatted: formatNumber(i18n.language, views),
                 percent: Math.round(share * 100),
               }),
             };

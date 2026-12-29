@@ -9,7 +9,7 @@ import {
   toCatalogEmoji,
 } from "@tokuly/core/emoji";
 import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
-import { formatterLocale } from "@tokuly/i18n/language";
+import { formatDate } from "@tokuly/core/format";
 import {
   Check,
   Copy,
@@ -89,11 +89,6 @@ export function DetailScreen({ name }: { name: string }) {
   const code = shortcode(entry.name);
   const approved = data.state === emojiApi.EmojiState.APPROVED;
   const added = toDate(data.emoji.addedAt) ?? toDate(data.createdAt);
-  const dateFormat = new Intl.DateTimeFormat(formatterLocale(i18n.language, Intl.DateTimeFormat), {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 
   return (
     <Page title={code} back="/emoji">
@@ -207,7 +202,7 @@ export function DetailScreen({ name }: { name: string }) {
         </Fact>
         {added && (
           <Fact label={t(approved ? "detail.added" : "detail.submitted")}>
-            {dateFormat.format(added)}
+            {formatDate(i18n.language, added, "dateWords")}
           </Fact>
         )}
         {/* The exact count is for moderators: emoji are used in private chats too. */}

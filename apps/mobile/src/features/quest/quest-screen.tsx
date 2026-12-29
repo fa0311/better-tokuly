@@ -1,4 +1,5 @@
 import { type quest, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { fraction, levelFraction, rerollLine, xpToNextLevel } from "@tokuly/core/quest";
 import { formatCoins } from "@tokuly/core/wallet";
 import { router } from "expo-router";
@@ -83,7 +84,7 @@ export function QuestScreen() {
 
 /** The level with the bar to the next one, the title worn, and the coins (the wallet's number). */
 function LevelCard() {
-  const { t } = useTranslation(["quest", "mobile", "common"]);
+  const { t, i18n } = useTranslation(["quest", "mobile", "common"]);
   const { colors } = useTheme();
   const text = useLocalized();
   const query = useProgress();
@@ -111,11 +112,11 @@ function LevelCard() {
           <View className="flex-1 gap-1">
             {title ? <TitlePill title={title} /> : null}
             <Text className="text-2xl font-black" style={{ color: INK_ON_BRIGHT }}>
-              {t("home.totalXp", { xp: Number(level.totalXp).toLocaleString() })}
+              {t("home.totalXp", { xp: formatNumber(i18n.language, Number(level.totalXp)) })}
             </Text>
             <Text className="text-sm font-bold" style={{ color: INK_ON_BRIGHT }}>
               {t("home.toNext", {
-                xp: xpToNextLevel(level).toLocaleString(),
+                xp: formatNumber(i18n.language, xpToNextLevel(level)),
                 level: level.level + 1,
               })}
             </Text>
@@ -126,14 +127,18 @@ function LevelCard() {
         </View>
         <Text className="text-right text-xs font-black" style={{ color: INK_ON_BRIGHT }}>
           {t("home.levelBarValue", {
-            into: Number(level.xpIntoLevel).toLocaleString(),
-            needed: Number(level.xpForNextLevel).toLocaleString(),
+            into: formatNumber(i18n.language, Number(level.xpIntoLevel)),
+            needed: formatNumber(i18n.language, Number(level.xpForNextLevel)),
           })}
         </Text>
       </View>
       <View className="flex-row border-t-2 border-ink">
         <Stat label={t("home.today")} value={t("xp.amount", { xp: progress.xpToday })} />
-        <Stat divided label={t("home.badges")} value={progress.badgeCount.toLocaleString()} />
+        <Stat
+          divided
+          label={t("home.badges")}
+          value={formatNumber(i18n.language, progress.badgeCount)}
+        />
         <Stat
           divided
           label={t("home.activeDays")}

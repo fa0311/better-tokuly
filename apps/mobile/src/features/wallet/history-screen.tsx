@@ -1,6 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { toDate, wallet } from "@tokuly/api";
-import { groupByDay } from "@tokuly/core/format";
+import { formatNearDate, groupByDay } from "@tokuly/core/format";
 import { daysAgo } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -36,11 +36,7 @@ export function HistoryScreen() {
     const ago = daysAgo(date, now);
     if (ago === 0) return t("ledger.today");
     if (ago === 1) return t("ledger.yesterday");
-    return date.toLocaleDateString(i18n.language, {
-      month: "long",
-      day: "numeric",
-      weekday: "short",
-    });
+    return formatNearDate(i18n.language, date, "dayLongWeekday", { now });
   };
 
   return (

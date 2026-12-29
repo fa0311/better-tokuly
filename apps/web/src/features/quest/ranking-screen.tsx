@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { type quest, toMillis } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import {
   chosenBoard,
   formatDay,
@@ -117,7 +118,7 @@ function Board({ board, period }: { board: quest.Leaderboard; period: quest.Lead
       user,
       rank,
       me,
-      value: rank > 0 ? Number(entry.value).toLocaleString() : t("ranking.unranked"),
+      value: rank > 0 ? formatNumber(i18n.language, Number(entry.value)) : t("ranking.unranked"),
       unit: rank > 0 ? text(board.unit) : undefined,
       note: (
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
@@ -252,7 +253,9 @@ function SeasonCard() {
       <dl className="grid grid-cols-3 divide-x-2 divide-line border-t-2 border-ink text-center">
         <div className="flex flex-col-reverse px-2 py-3">
           <dt className="text-xs font-bold text-ink-faint">{t("season.xp")}</dt>
-          <dd className="text-lg font-black tabular-nums">{Number(season.xp).toLocaleString()}</dd>
+          <dd className="text-lg font-black tabular-nums">
+            {formatNumber(i18n.language, Number(season.xp))}
+          </dd>
         </div>
         <div className="flex flex-col-reverse px-2 py-3">
           <dt className="text-xs font-bold text-ink-faint">{t("season.rank")}</dt>
@@ -287,7 +290,7 @@ function SeasonCard() {
 
 /** How earlier seasons ended. */
 function SeasonResults() {
-  const { t } = useTranslation("quest");
+  const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const query = useInfiniteQuery(rankingQueries.seasonResults(leaderboardClient));
   const seasons = query.data?.pages.flatMap((page) => page.seasons) ?? [];
@@ -317,7 +320,7 @@ function SeasonResults() {
               title={text(season.name)}
               note={
                 <>
-                  {t("xp.amount", { xp: Number(season.xp).toLocaleString() })}
+                  {t("xp.amount", { xp: formatNumber(i18n.language, Number(season.xp)) })}
                   {season.badgeWon && ` · ${t("season.won")}`}
                 </>
               }

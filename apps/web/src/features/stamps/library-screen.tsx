@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { stamp, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import {
   contextKey,
   dropRecent,
@@ -553,10 +554,7 @@ function UsageLog({ onOpen }: { onOpen: OpenStamp }) {
                           className="shrink-0 text-xs font-bold text-ink-faint tabular-nums"
                           dateTime={toDate(entry.sentAt)?.toISOString()}
                         >
-                          {toDate(entry.sentAt)?.toLocaleTimeString(i18n.language, {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
+                          {formatDate(i18n.language, toDate(entry.sentAt), "time")}
                         </time>
                       }
                     />

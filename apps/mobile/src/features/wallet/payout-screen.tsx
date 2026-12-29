@@ -1,4 +1,5 @@
 import { toDate, wallet } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { formatCoins, type PayoutStep, payoutMethodKey, payoutSteps } from "@tokuly/core/wallet";
 import { router } from "expo-router";
 import { Check, X } from "lucide-react-native";
@@ -83,10 +84,7 @@ function Step({ step, coins, last }: { step: PayoutStep; coins: bigint; last: bo
   const { t, i18n } = useTranslation("wallet");
   const { colors } = useTheme();
   const reached = step.state !== "ahead";
-  const at = toDate(step.at)?.toLocaleString(i18n.language, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  const at = formatDate(i18n.language, toDate(step.at), "dateTime");
   const small = "text-sm leading-relaxed text-ink-soft";
   return (
     <View testID={`payout-step-${step.name}`} className="flex-row gap-3">

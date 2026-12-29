@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
-import { relativeTime } from "@tokuly/core/format";
+import { formatDate, formatNumber, relativeTime } from "@tokuly/core/format";
 import { DEFAULT_SPAN, SPANS_OF_A_YEAR, type SpanOfAYear } from "@tokuly/core/span";
 import {
   formatClock,
@@ -56,7 +56,7 @@ function ReportView({
   const { t, i18n } = useTranslation("video");
   const [metric, setMetric] = useState<Metric>("views");
   const totals = report.totals;
-  const number = (value: number | bigint) => Number(value).toLocaleString(i18n.language);
+  const number = (value: number | bigint) => formatNumber(i18n.language, Number(value));
   const count = (value: number | bigint) => formatCount(i18n.language, value);
   const points: ChartPoint[] = report.daily.map((entry) => ({
     value:
@@ -208,7 +208,7 @@ export function ChannelAnalytics({ channelId, span }: { channelId: string; span:
                     <Text numberOfLines={1} className="text-xs text-ink-soft">
                       {`${t("card.views", {
                         count: Number(views),
-                        formatted: Number(views).toLocaleString(i18n.language),
+                        formatted: formatNumber(i18n.language, Number(views)),
                       })}・${formatWatchTime(i18n, watchTimeSeconds)}`}
                     </Text>
                   </View>
@@ -302,16 +302,15 @@ function RealtimeCard({ target }: { target: { case: "channelId" | "videoId"; val
       return {
         value: Number(value),
         label: ago === 0 ? t("studio.analytics.now") : relativeTime(i18n.language, ago, unit),
-        longLabel: new Date(now - ago * (unit === "hour" ? 3_600_000 : 60_000)).toLocaleString(
+        longLabel: formatDate(
           i18n.language,
-          unit === "hour"
-            ? { month: "numeric", day: "numeric", hour: "2-digit" }
-            : { hour: "2-digit", minute: "2-digit" },
+          now - ago * (unit === "hour" ? 3_600_000 : 60_000),
+          unit === "hour" ? "dayNumericHour" : "time",
         ),
       };
     });
   const count = (value: number) =>
-    t("card.views", { count: value, formatted: value.toLocaleString(i18n.language) });
+    t("card.views", { count: value, formatted: formatNumber(i18n.language, value) });
   const parts = [
     {
       key: "hours",

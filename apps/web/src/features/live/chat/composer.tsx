@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { errorReason, type live, toMillis } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { CHAT_MAX_LENGTH, slowModeWait } from "@tokuly/core/live";
 import { Hourglass } from "lucide-react";
 import {
@@ -96,10 +97,7 @@ export function ChatComposer({
       >
         {blocked === "CHAT_TIMED_OUT" && blockedUntil
           ? t("chat.blocked.CHAT_TIMED_OUT", {
-              time: new Date(blockedUntil).toLocaleTimeString(i18n.language, {
-                hour: "2-digit",
-                minute: "2-digit",
-              }),
+              time: formatDate(i18n.language, blockedUntil, "time"),
             })
           : t(`chat.blocked.${blocked}`, { defaultValue: t("chat.blocked.other") })}
       </p>

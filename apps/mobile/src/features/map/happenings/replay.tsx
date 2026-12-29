@@ -1,7 +1,7 @@
 import { Marker } from "@maplibre/maplibre-react-native";
 import { useQuery } from "@tanstack/react-query";
 import { feed } from "@tokuly/api";
-import { timeOfDay, zonedDate } from "@tokuly/core/format";
+import { formatDate, zonedDate } from "@tokuly/core/format";
 import {
   dayQuery,
   type HappeningDay,
@@ -201,7 +201,7 @@ function ReplayBar({
       note={
         note &&
         t(`replay.note.${note}`, {
-          time: timeOfDay(listed?.since ?? span.from, i18n.language, zone),
+          time: formatDate(i18n.language, listed?.since ?? span.from, "time", zone),
         })
       }
       failed={failed}

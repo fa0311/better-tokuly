@@ -1,0 +1,16 @@
+// A date or a number is written by `@tokuly/core/format`: `formatDate`, `formatNearDate`, `formatNumber`,
+// `compactNumber`. Written where it stands, the web and the app each choose a shape, and the same
+// moment reads differently in the two.
+language js
+
+or {
+  `$_.toLocaleString($...)`,
+  `$_.toLocaleDateString($...)`,
+  `$_.toLocaleTimeString($...)`,
+  `new Intl.DateTimeFormat($...)`,
+  `Intl.DateTimeFormat($...)`,
+  `new Intl.NumberFormat($...)`,
+  `Intl.NumberFormat($...)`
+} as $format where {
+  register_diagnostic(span=$format, message="Write it with `formatDate`, `formatNearDate`, `formatNumber` or `compactNumber` of `@tokuly/core/format`, so that it reads the same in both apps.", severity="error")
+}

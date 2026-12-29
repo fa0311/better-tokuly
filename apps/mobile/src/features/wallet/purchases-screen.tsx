@@ -1,5 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { toDate, wallet } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { formatMoney } from "@tokuly/core/wallet";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
@@ -52,7 +53,7 @@ export function PurchasesScreen() {
               testID={`wallet-purchase-${purchase.id}`}
               link={`/wallet/purchases/${purchase.id}`}
               title={coinText(purchase.coins + purchase.bonusCoins)}
-              note={`${formatMoney(purchase.priceMinor, purchase.currency, i18n.language)} · ${toDate(purchase.createdAt)?.toLocaleDateString(i18n.language)}`}
+              note={`${formatMoney(purchase.priceMinor, purchase.currency, i18n.language)} · ${formatDate(i18n.language, toDate(purchase.createdAt), "dateTime")}`}
               trailing={
                 <Text
                   testID={`wallet-purchase-${statusKey(purchase.status).split(".").pop()}`}

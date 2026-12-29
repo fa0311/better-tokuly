@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, quest, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { isHiddenSecret, questKeys } from "@tokuly/core/quest";
 import { badgeReasonRule } from "@tokuly/core/quest/rules";
 import { requiredRule } from "@tokuly/core/text-rules";
@@ -234,7 +235,7 @@ function ActionLog({ player }: { player: common.UserSummary | null }) {
                 </p>
                 <p className="mt-1 break-words whitespace-pre-wrap">{action.reason}</p>
                 <p className="mt-1 text-xs break-all text-ink-faint">
-                  {toDate(action.createdAt)?.toLocaleString(i18n.language)} ·{" "}
+                  {formatDate(i18n.language, toDate(action.createdAt), "dateTimeSeconds")} ·{" "}
                   {t("admin.logPlayer", { id: action.userId })} ·{" "}
                   {action.staffId
                     ? t("admin.logStaff", { id: action.staffId })

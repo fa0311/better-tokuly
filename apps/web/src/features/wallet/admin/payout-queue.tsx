@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toDate, toMillis, wallet } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { payoutMethodKey, payoutStatusKey, uniqueById, walletKeys } from "@tokuly/core/wallet";
 import {
   PAYMENT_REFERENCE_MAX,
@@ -237,8 +238,7 @@ function PayoutReview({
       <NotRead query={query} namespace="wallet" loading={<Skeleton className="h-72" />} compact />
     );
 
-  const format = (value: Date | undefined) =>
-    value?.toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" });
+  const format = (value: Date | undefined) => formatDate(i18n.language, value, "dateTime");
   const copyDestination = async () => {
     await copyAndSay(payout.destination);
   };

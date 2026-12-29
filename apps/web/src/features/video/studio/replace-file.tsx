@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { media, toMillis, video } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { beingChecked } from "@tokuly/core/media";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { FileVideo, RefreshCw, X } from "lucide-react";
@@ -99,11 +100,7 @@ export function ReplaceFile({
   });
 
   const replacedAt = item.replacedAt
-    ? new Date(toMillis(item.replacedAt)).toLocaleDateString(i18n.language, {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      })
+    ? formatDate(i18n.language, toMillis(item.replacedAt), "dateLong")
     : undefined;
   const timed = item.subtitles.length > 0 || item.chapters.length > 0;
   const failed = replacement?.processing === ProcessingState.FAILED;

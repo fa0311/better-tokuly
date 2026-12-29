@@ -1,6 +1,5 @@
-import { formatterLocale } from "@tokuly/i18n/language";
 import type { i18n as I18n } from "i18next";
-import { durationClock, relativeTime } from "../format";
+import { compactNumber, durationClock, relativeTime } from "../format";
 
 /** A position or length as a clock: `0:07`, `12:34`, `1:02:03`. */
 export function formatClock(seconds: number): string {
@@ -41,12 +40,7 @@ export function parseTimeParam(value: string | undefined): number | null {
 
 /** A count for cards: `1,234` stays exact, bigger numbers go compact (`1.2万` / `12K`). */
 export function formatCount(language: string, value: number | bigint): string {
-  const count = Number(value);
-  if (count < 10_000) return count.toLocaleString(language);
-  return new Intl.NumberFormat(formatterLocale(language, Intl.NumberFormat), {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(count);
+  return compactNumber(language, value);
 }
 
 /** How long ago something was published, coarsely: `3時間前`, `2週間前`, `1年前`. */

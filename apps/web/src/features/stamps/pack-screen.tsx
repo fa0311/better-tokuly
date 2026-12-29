@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { common, stamp, toDate } from "@tokuly/api";
+import { formatDate } from "@tokuly/core/format";
 import { stampKeys } from "@tokuly/core/stamps";
+import { formatCoins } from "@tokuly/core/wallet";
 import { BadgeCheck, Check, Download, Pencil } from "lucide-react";
 import { useState } from "react";
 import { AdultsRating } from "#/components/adults-rating";
@@ -144,7 +146,7 @@ export function PackScreen({ packId }: { packId: string }) {
           </dl>
           {published && (
             <p className="text-center text-xs text-ink-faint">
-              {t("pack.publishedOn", { date: published.toLocaleDateString(i18n.language) })}
+              {t("pack.publishedOn", { date: formatDate(i18n.language, published, "dateNumeric") })}
             </p>
           )}
         </section>
@@ -260,7 +262,7 @@ function PackActions({ summary }: { summary: stamp.PackSummary }) {
         >
           {t("pack.buy", {
             count: Number(summary.price),
-            price: summary.price.toLocaleString("en-US"),
+            price: formatCoins(BigInt(summary.price)),
           })}
         </Button>
       )}

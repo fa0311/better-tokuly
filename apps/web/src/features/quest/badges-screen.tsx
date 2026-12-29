@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { quest } from "@tokuly/api";
+import { formatNumber } from "@tokuly/core/format";
 import { badgeLines, fraction, isHiddenSecret, nextInLine } from "@tokuly/core/quest";
 import { Sparkles } from "lucide-react";
 import { Heading } from "#/components/ui/block";
@@ -108,7 +109,7 @@ function Family({ family }: { family: quest.BadgeFamily }) {
 
 /** One achievement: its tiers as medals, its name, and the way to the next tier. */
 function Line({ line }: { line: quest.Badge[] }) {
-  const { t } = useTranslation("quest");
+  const { t, i18n } = useTranslation("quest");
   const text = useLocalized();
   const badgeName = useBadgeName();
   const next = nextInLine(line);
@@ -157,7 +158,8 @@ function Line({ line }: { line: quest.Badge[] }) {
               valueText={`${next.progress} / ${next.target}`}
             />
             <span className="shrink-0 text-xs font-black text-ink-soft tabular-nums">
-              {Number(next.progress).toLocaleString()} / {Number(next.target).toLocaleString()}
+              {formatNumber(i18n.language, Number(next.progress))} /{" "}
+              {formatNumber(i18n.language, Number(next.target))}
             </span>
           </div>
         )}
