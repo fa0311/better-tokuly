@@ -28,7 +28,10 @@
 #   pull-main.sh [--wait <seconds>] [<git pull arguments>]
 #     --wait  how long to wait for the locks (default 20); when a flow still runs then nothing is
 #             pulled and the exit status is 0 (the next pull brings it up to date); the same for
-#             another pull that still runs
+#             another pull that still runs. Either is one line, "not pulled: …", which merge-pr.sh passes on.
+# What such a call left out, the next one brings: it looks at what each shared server was started from
+# (run/<server>.of, by dev.sh), not at what this very pull brought, so a server also starts again when the
+# checkout moved on without it (a pull stopped before the start, a `git pull` by hand).
 set -u
 wait=20
 [ "${1:-}" = --wait ] && { wait=${2:?--wait needs seconds}; shift 2; }
@@ -123,14 +126,16 @@ refresh() {
 # What each shared server has to start again for.
 web_paths=(pnpm-lock.yaml)
 metro_paths=(apps/mobile packages pnpm-lock.yaml pnpm-workspace.yaml proto ':(glob)**/package.json')
-# Starts the shared servers of this checkout again that the pull from $1 to HEAD left behind, and Metro
-# also after a step that was made up for ($2 is 1).
+# The commit the shared <server> was started from; $old, the checkout's before this pull, where nobody noted it.
+served() { git rev-parse -q --verify "$(cat "$home/run/$1.of" 2>/dev/null || echo none)^{commit}" || echo "$old"; }
+# Starts the shared servers of this checkout again that are of an older one than HEAD in what they serve, and
+# Metro also after a step that was made up for ($1 is 1).
 restart_servers() {
-  local old=$1 made_up=$2 server paths status=0
+  local made_up=$1 server paths status=0
   for server in metro web; do
     paths=("${web_paths[@]}"); [ "$server" = metro ] && paths=("${metro_paths[@]}")
     serves "$server" || continue
-    [ -n "$(git diff --name-only "$old" HEAD -- "${paths[@]}")" ] || { [ "$server" = metro ] && [ "$made_up" = 1 ]; } || continue
+    [ -n "$(git diff --name-only "$(served "$server")" HEAD -- "${paths[@]}")" ] || { [ "$server" = metro ] && [ "$made_up" = 1 ]; } || continue
     echo "pull-main: the shared $server starts again" >&2
     without_locks "$repo/tools/agent/machine/dev.sh" "$server" >&2 || { echo "pull-main: FAIL the shared $server did not start" >&2; status=1; }
   done
@@ -148,16 +153,16 @@ old=$(git rev-parse HEAD)
 made_up=0
 { install_behind || generate_behind; } && made_up=1
 # What a flow on an emulator would notice: a restart of either.
-watched=()
-serves web && watched=("${web_paths[@]}")
-serves metro && watched=("${metro_paths[@]}")
-if [ -e "$(emulator_lock 1)" ] && [ ${#watched[@]} -gt 0 ]; then
+if [ -e "$(emulator_lock 1)" ] && { serves web || serves metro; }; then
   git fetch -q "$@" 2>/dev/null
   upstream=$(git rev-parse -q --verify '@{u}' 2>/dev/null || git rev-parse -q --verify origin/main 2>/dev/null || true)
-  brings() { [ -n "$upstream" ] && [ -n "$(git diff --name-only HEAD "$upstream" -- "$@" 2>/dev/null)" ]; }
-  if [ "$made_up" = 1 ] || brings "${watched[@]}"; then
-    restarts=metro
-    serves web && brings "${web_paths[@]}" && restarts=both
+  # Whether the server $1, which runs from here, has to start again for the paths after it.
+  behind() { local server=$1; shift; serves "$server" && [ -n "$(git diff --name-only "$(served "$server")" "${upstream:-HEAD}" -- "$@" 2>/dev/null)" ]; }
+  restarts=
+  [ "$made_up" = 0 ] || restarts=metro
+  behind metro "${metro_paths[@]}" && restarts=metro
+  behind web "${web_paths[@]}" && restarts=both
+  if [ -n "$restarts" ]; then
     hold_emulators "$restarts" || { check_client; exit 0; }
   fi
 fi
@@ -166,6 +171,6 @@ status=0
 git pull -q --ff-only "$@" || status=$?
 refresh || status=1
 wrap_emulator_programs "$repo/tools/agent/machine" >&2 || status=1
-restart_servers "$old" "$made_up" || status=1
+restart_servers "$made_up" || status=1
 check_client || status=1
 exit "$status"

@@ -316,6 +316,38 @@ bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$T/turn/metro-here.lock" & mad
 within 5 sh -c "! flock -n '$T/turn/metro-here.lock' true"
 is "behind one that waits" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail -1)" "metro-here: stopped while it waited: metro-mine was NOT started"
 
+# --- pull-main.sh: what it leaves out it says, and the next one brings; merge-pr.sh passes that on
+# A repository of its own with the scripts, a "Metro" that runs from it, and stand-ins that write what was started.
+P=$T/pull; mkdir -p "$P/bin" "$P/main/tools/agent/machine" "$P/main/packages/api/src/gen" "$P/main/proto" "$P/main/node_modules" "$P/main/apps/mobile"
+cp "$here/../pull-main.sh" "$P/main/tools/agent/"; cp "$here"/{emulators,machine}.sh "$P/main/tools/agent/machine/"
+printf '#!/bin/bash\necho "$1" >>"%s/started"\ngit rev-parse HEAD >"%s/run/$1.of"\n' "$P" "$D" >"$P/main/tools/agent/machine/dev.sh"
+printf '#!/bin/bash\ncase "$*" in *generate*) mkdir -p packages/api/src/gen; echo "export const API_VERSION = \\"$(cat proto/VERSION)\\";" >packages/api/src/gen/version.ts ;; esac\n' >"$P/bin/pnpm"
+chmod +x "$P/bin/pnpm" "$P/main/tools/agent/machine/dev.sh"
+as_test() { git -c user.name=t -c user.email=t@tokuly.test -c commit.gpgsign=false "$@"; }
+(cd "$P/main" && echo 1.0 >proto/VERSION && touch pnpm-lock.yaml apps/mobile/a && printf 'node_modules\nsrc/gen\n' >.gitignore &&
+  git init -q -b main && git add . && as_test commit -qm one && git clone -q --bare . "$P/origin.git" &&
+  git remote add origin "$P/origin.git" && git fetch -q && git branch -q -u origin/main && git clone -q "$P/origin.git" "$P/other")
+arrives() { (cd "$P/other" && echo "$2" >"$1" && git add . && as_test commit -qm "$1" && git push -q); }
+pull() { PATH=$P/bin:$PATH TOKULY_EMULATORS=1 bash "$P/main/tools/agent/pull-main.sh" --wait 1 2>&1 >/dev/null; }
+started() { [ ! -e "$P/started" ] || tr '\n' ' ' <"$P/started"; rm -f "$P/started"; }
+pull >/dev/null; started >/dev/null
+(cd "$P/main" && exec sleep 300) & made+=($!); echo $! >"$D/run/metro.pid"; disown
+arrives apps/mobile/a two
+bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$D/run/emulator.lock" & flow=$!; made+=("$flow"); disown
+within 5 sh -c "! flock -n '$D/run/emulator.lock' true"
+is "a pull that a flow holds up says so" "$(pull | cut -d: -f1; echo "$(cat "$P/main/apps/mobile/a") $(started)")" "$(printf 'not pulled\n ')"
+{ echo 'set -euo pipefail'; sed -n '/^api_before=/,/^}/p' "$here/../merge-pr.sh"; echo 'arrives; pull_checkout; echo on'; } >"$T/merged.sh"
+export -f arrives as_test; export P
+is "the merge passes that on, and that the shared API is behind" \
+  "$(PATH=$P/bin:$PATH TOKULY_EMULATORS=1 here=$P/main/tools/agent bash -c "$(sed 's/^arrives;/arrives proto\/VERSION 2.0;/' "$T/merged.sh")" 2>&1 | sed -E 's/^(not pulled|the API is of version 2.0 now, it was 1.0).*(dev-api-build.sh)?$/\1/')" \
+  "$(printf 'not pulled\nthe API is of version 2.0 now, it was 1.0\non')"
+kill "$flow"; within 5 flock -n "$D/run/emulator.lock" true
+is "the next one brings it and starts Metro again" "$(pull | grep -c '^not pulled'; echo "$(cat "$P/main/apps/mobile/a") $(started)")" "$(printf '0\ntwo metro ')"
+is "one that brings nothing starts nothing" "$(pull; started)" ""
+arrives apps/mobile/a three; git -C "$P/main" pull -q
+is "Metro left behind by another pull starts again too" "$(pull >/dev/null; started)" "metro "
+rm "$D"/run/metro.*
+
 # --- keepalive: a dry run leaves the lock that others look at, and starts nothing
 PATH=$T/bin:$PATH TOKULY_KEEPALIVE_INTERVAL=1 "$here/../../dev/detached" bash "$here/keepalive.sh" --dry-run >"$T/keepalive.log" 2>&1 & dry=$!; made+=("$dry"); disown
 within 40 grep -q 'would start the shared servers' "$T/keepalive.log"

@@ -106,7 +106,11 @@ Copy this section into each delegate's brief.
   middle of a Maestro flow. The main checkout is pulled with
   `tools/agent/pull-main.sh`, from any worktree (`merge-pr.sh`, `dev-api-build.sh` and the watchdog do), which starts Metro again when the pull changes
   `apps/mobile`, `packages` or the lockfile. It waits for the locks of all emulators for that, except of flows that run against
-  a Metro of their own, and does not pull when a flow still holds one after twenty seconds (`--wait <seconds>` waits longer). The same script then makes what is
+  a Metro of their own, and does not pull when a flow still holds one after twenty seconds (`--wait <seconds>` waits longer): it says so in a line
+  `not pulled: …`, which `merge-pr.sh` and the watchdog pass on, and the next pull brings it. Each shared server notes the commit it
+  started from (`run/<server>.of`), and a pull starts again the one that is behind the checkout, also when that pull itself brings
+  nothing. A merge that raised `proto/VERSION` leaves the shared API behind the app and the web: `merge-pr.sh` says so, with the
+  command that builds it. The same script then makes what is
   behind the files, so Metro never serves old dependencies or an old generated API: `pnpm install --frozen-lockfile` and
   `pnpm --filter @tokuly/api run generate` each leave a note of what they were made from, which every pull compares
   with the checkout, so one that failed or was skipped is made up for at the next pull (and it exits 1, naming them, if
