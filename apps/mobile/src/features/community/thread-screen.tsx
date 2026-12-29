@@ -12,7 +12,7 @@ import {
   upsertReply,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { ArrowDownUp, Bell, BellOff, ImagePlus } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -134,7 +134,17 @@ export function ThreadScreen({
   if (notRead(query) || !thread || (c && thread.communityId !== c.id))
     return (
       <View className="flex-1 bg-bg" testID="thread-missing">
-        <NotRead query={query} namespace={NS} />
+        <NotRead
+          query={query}
+          namespace={NS}
+          gone={
+            c && (
+              <Button onPress={() => router.replace(`/g/${c.handle}`)}>
+                {t("thread.toCommunity")}
+              </Button>
+            )
+          }
+        />
       </View>
     );
   if (searching) return <Spinner />;

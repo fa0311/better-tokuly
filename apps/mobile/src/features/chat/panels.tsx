@@ -10,14 +10,15 @@ import {
   whoById,
 } from "@tokuly/core/chat";
 import { MEDIA_TABS, type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
+import { byteSize } from "@tokuly/core/format/bytes";
 import { Image } from "expo-image";
-import { FileText, Mic, PinOff, Play } from "lucide-react-native";
+import { Download, FileText, MessageSquareShare, PinOff, Play } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { IconButton } from "#/components/icon-button";
-import { UserFace } from "#/components/identity";
+import { UserFace, useNameOf } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, LoadFailed, Row, Spinner } from "#/components/page";
 import { SearchField } from "#/components/search-field";
@@ -27,9 +28,11 @@ import type { MediaSaid } from "#/features/media/viewer-actions";
 import { PhotoViewer, VideoModal } from "#/features/notes/media";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { SERVER_URL } from "#/lib/config";
 import { errorMessage } from "#/lib/errors";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
+import { VoicePlayer } from "./attachment-parts";
 import { messageClient, pinMessage, useConversation, useWho } from "./data";
 import { useOpenInChat } from "./jump";
 import { MessageResult } from "./message-result";
@@ -200,6 +203,7 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
   const { colors } = useTheme();
   const conversation = useConversation(conversationId);
   const who = useWho(conversationId);
+  const nameOf = useNameOf();
   const open = useOpenInChat(conversationId);
   const accountId = useMe()?.user?.id ?? "";
   const myId = viewerIdIn(conversation.data, accountId);
@@ -309,23 +313,43 @@ function SharedMedia({ conversationId, tab }: { conversationId: string; tab: Med
       data={items}
       keyExtractor={(item) => `${item.messageId}:${item.attachment.assetId}`}
       renderItem={({ item }) => {
+        const { attachment } = item;
         const sender = senderOf(item.senderId);
+        const name = sender && nameOf({ user: sender });
+        const date = dateTime(toMillis(item.createdAt));
+        const show = (
+          <IconButton
+            testID={`media-show-${item.messageId}`}
+            label={t("media.showInChat")}
+            icon={<MessageSquareShare size={20} color={colors["ink-soft"]} />}
+            onPress={() => void open(item.messageId)}
+          />
+        );
+        if (tab === "audio")
+          return (
+            <Row
+              testID={`media-${item.messageId}`}
+              leading={sender && <UserFace user={sender} size="sm" link={false} />}
+              title={name}
+              note={date}
+              below={<VoicePlayer attachment={attachment} mine={false} />}
+            >
+              {show}
+            </Row>
+          );
         return (
           <Row
             testID={`media-${item.messageId}`}
-            accessibilityHint={t("media.showInChat")}
-            onPress={() => void open(item.messageId)}
-            leading={
-              tab === "audio" ? (
-                <Mic size={20} color={colors.ink} />
-              ) : (
-                <FileText size={20} color={colors.ink} />
-              )
-            }
-            title={tab === "audio" ? t("media.tabs.audio") : item.attachment.fileName}
-            note={dateTime(toMillis(item.createdAt))}
-            trailing={sender && <UserFace user={sender} size="xs" link={false} />}
-          />
+            accessibilityHint={t("media.download")}
+            disabled={!attachment.url}
+            onPress={() => void Linking.openURL(new URL(attachment.url, SERVER_URL).href)}
+            leading={<FileText size={20} color={colors.ink} />}
+            title={attachment.fileName || t("preview.file")}
+            note={[byteSize(attachment.sizeBytes), name, date].filter(Boolean).join(" · ")}
+            trailing={<Download size={18} color={colors["ink-faint"]} />}
+          >
+            {show}
+          </Row>
         );
       }}
       onEndReached={() => loadMore(shared)}

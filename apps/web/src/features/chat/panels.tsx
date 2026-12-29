@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { type chat, toMillis } from "@tokuly/api";
 import { groupAsSender, pinnedQuery, whoById } from "@tokuly/core/chat";
 import { type MediaTab, sharedMediaQuery } from "@tokuly/core/chat/contents";
-import { PinOff, X } from "lucide-react";
+import { MessageSquareShare, PinOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
@@ -11,6 +11,7 @@ import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { useMediaQuery } from "#/lib/media-query";
@@ -284,22 +285,43 @@ export function MediaPanel({ onOpen }: { onOpen(messageId: string): void }) {
         </div>
       ) : (
         <ul className="flex flex-col gap-1">
-          {items.map((item) => (
-            <li key={`${item.messageId}:${item.attachment!.assetId}`} className="rounded-2xl">
-              {tab === "audio" ? (
-                // Drawn by hand: a recording with its player.
-                <div className="flex items-center gap-3 rounded-2xl px-2 py-2">
-                  <VoicePlayer attachment={item.attachment!} tone="other" />
-                  <span className="min-w-0 flex-1 text-right text-[11px] font-bold text-ink-faint">
-                    <span className="block truncate">{nameOfSender(item.senderId)}</span>
-                    {dateTime(toMillis(item.createdAt))}
-                  </span>
-                </div>
-              ) : (
-                <FileRow attachment={item.attachment!} tone="plain" />
-              )}
-            </li>
-          ))}
+          {items.map((item) => {
+            const sender = nameOfSender(item.senderId);
+            const date = dateTime(toMillis(item.createdAt));
+            const show = (
+              <button
+                type="button"
+                aria-label={t("media.showInChat")}
+                title={t("media.showInChat")}
+                onClick={() => onOpen(item.messageId)}
+                className="grid size-9 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-surface-3 hover:text-ink"
+              >
+                <MessageSquareShare className="size-4" />
+              </button>
+            );
+            return (
+              <li key={`${item.messageId}:${item.attachment!.assetId}`} data-testid="shared-item">
+                {tab === "audio" ? (
+                  <Row
+                    title={sender}
+                    note={date}
+                    below={<VoicePlayer attachment={item.attachment!} tone="other" />}
+                  >
+                    {show}
+                  </Row>
+                ) : (
+                  <div className="flex items-center gap-1 pr-2">
+                    <FileRow
+                      attachment={item.attachment!}
+                      tone="plain"
+                      note={[sender, date].filter(Boolean).join(" · ")}
+                    />
+                    {show}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       <LoadMore query={shared} />

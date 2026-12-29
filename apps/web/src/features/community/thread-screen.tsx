@@ -82,6 +82,7 @@ export function ThreadScreen({
   /** A reply to bring into view and highlight: the `?reply=<id>` of a notification link. */
   focusReplyId?: string;
 }) {
+  const { t } = useTranslation(NS);
   const c = useCurrentCommunity();
   const queryClient = useQueryClient();
   const query = useThread(threadId);
@@ -116,6 +117,15 @@ export function ThreadScreen({
         <NotRead
           query={query}
           namespace={NS}
+          gone={
+            <Link
+              to="/g/$handle"
+              params={{ handle: c.handle }}
+              className="pressable sticker inline-flex h-11 items-center rounded-full bg-brand px-5 text-[15px] font-bold text-on-brand"
+            >
+              {t("thread.toCommunity")}
+            </Link>
+          }
           loading={
             <Held>
               <Skeleton className="h-64 rounded-card" />

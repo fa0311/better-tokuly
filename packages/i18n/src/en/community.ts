@@ -203,6 +203,7 @@ export default {
   },
   tag: { clear: "Remove tag #{{tag}}" },
   thread: {
+    toCommunity: "To the community",
     empty: "No threads yet",
     emptyBody: "Be the first!",
     emptyJoin: "Join to start a thread.",

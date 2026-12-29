@@ -277,12 +277,15 @@ export function VoicePlayer({
 export function FileRow({
   attachment,
   tone,
+  note,
   onSave,
   busy,
   problem,
 }: {
   attachment: media.Attachment;
   tone: "own" | "other" | "plain";
+  /** Who sent it and when, in a list away from its message. */
+  note?: string;
   /** For a file without an address of its own: brings it here and saves it. */
   onSave?(): void;
   busy?: boolean;
@@ -294,7 +297,7 @@ export function FileRow({
   const name = attachment.fileName || t("preview.file");
   const className = cn(
     "flex w-64 max-w-full items-center gap-3 rounded-xl p-1 text-left",
-    tone === "plain" && "w-full rounded-2xl px-3 py-2.5 hover:bg-surface-2",
+    tone === "plain" && "w-full min-w-0 flex-1 rounded-2xl px-3 py-2.5 hover:bg-surface-2",
   );
   const content = (
     <>
@@ -311,6 +314,7 @@ export function FileRow({
         <span className={cn("block truncate text-xs", own ? "text-on-brand/75" : "text-ink-soft")}>
           {problem ?? byteSize(Number(attachment.sizeBytes))}
         </span>
+        {note && <span className="block truncate text-xs text-ink-soft">{note}</span>}
       </span>
       {busy ? (
         <Spinner className="size-5 shrink-0" />

@@ -202,6 +202,7 @@ export default {
   },
   tag: { clear: "タグ #{{tag}} をはずす" },
   thread: {
+    toCommunity: "コミュニティへ",
     empty: "まだスレッドがないよ",
     emptyBody: "最初のひとりになろう！",
     emptyJoin: "参加すると、スレッドを立てられるよ。",
