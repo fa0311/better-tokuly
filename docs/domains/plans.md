@@ -232,9 +232,10 @@ or a "today" notice after the day, is dropped.
   A plan a moderator took down resolves for nobody. Polls and "ひま" notes are reportable only through their author's
   profile, and a "ひま" note has no subject type.
 - **Subject** `SUBJECT_TYPE_DATE_POLL`, by its ID or short ID: only the card of a link to a poll, with the days it asks
-  and how many answered. It is there for whom the poll's page opens (`Plans::find_poll`). It names no owner, because
-  the card would then go for somebody in the poll whom its creator blocked, and tell them. No comments, reactions or
-  reports.
+  and how many answered. It is there for whom the poll's page opens (`Plans::find_poll`). It names no owner, so that
+  the card goes by that page alone: a block between two people who were both asked leaves the poll, and so its card, to
+  both; one with whoever made it takes the other out of the poll, with their answers, and page and card go together.
+  No comments, reactions or reports.
 - **Profile cards** (shown to the owner and friends only): `plans.free` while the owner has a status and the viewer is
   in its audience; `plans.anniversary` for a couple counter both partners chose to show; `plans.countdown` for up to
   three pinned countdowns, nearest first. The last two are lines of the profile's one あと◯日 card, with school's
