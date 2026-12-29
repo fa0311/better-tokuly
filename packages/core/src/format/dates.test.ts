@@ -16,6 +16,11 @@ describe("formatDate", () => {
     expect(formatDate("ja", at, "time", "UTC")).toBe("15:30");
   });
 
+  it("writes a long date with the month's name", () => {
+    expect(formatDate("ja", at, "dateLong", "UTC")).toBe("2026年12月26日");
+    expect(formatDate("en", at, "dateTimeLong", "UTC")).toBe("December 26, 2026 at 3:30 PM");
+  });
+
   it("has no text for a moment that is not there or is no date", () => {
     expect(formatDate("ja", undefined, "date")).toBeUndefined();
     expect(formatDate("ja", new Date("soon"), "date")).toBeUndefined();

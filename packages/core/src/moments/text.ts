@@ -1,7 +1,7 @@
 import { moments, toMillis } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
 import type { i18n as I18n } from "i18next";
-import { durationClock } from "../format";
+import { durationClock, formatDate } from "../format";
 import { parseDay, shiftDay } from "../format/days";
 import type { VlogHour } from "./vlog";
 
@@ -26,11 +26,7 @@ export function countdownText(leftMs: number): string {
 /** A moment's `YYYY-MM-DD` day in words ("2026年11月23日", "November 23, 2026"); the text itself when it is not a day. */
 export function momentDayLabel(date: string, language: string): string {
   const day = parseDay(date);
-  return day
-    ? new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-        dateStyle: "long",
-      }).format(day)
-    : date;
+  return day ? formatDate(language, day, "dateLong") : date;
 }
 
 /** The time of day a vlog was posted at, in the reader's own writing of it. */

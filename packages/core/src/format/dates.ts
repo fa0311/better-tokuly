@@ -42,7 +42,7 @@ const SHAPES = {
   /** "2026年12月26日" / "Dec 26, 2026" */
   dateWords: { year: "numeric", month: "short", day: "numeric" },
   /** "2026年12月26日" / "December 26, 2026" */
-  dateLong: { dateStyle: "long" },
+  dateLong: { year: "numeric", month: "long", day: "numeric" },
 
   /** "12/26 15時" / "12/26, 03 PM" */
   dayNumericHour: { month: "numeric", day: "numeric", hour: "2-digit" },
@@ -87,7 +87,13 @@ const SHAPES = {
     minute: "2-digit",
   },
   /** "2026年12月26日 15:30" / "December 26, 2026 at 3:30 PM" */
-  dateTimeLong: { dateStyle: "long", timeStyle: "short" },
+  dateTimeLong: {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  },
   /** "2026/12/26 15:30" / "12/26/2026, 03:30 PM" */
   dateTimeDigits: {
     year: "numeric",
