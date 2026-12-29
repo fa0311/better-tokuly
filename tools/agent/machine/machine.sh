@@ -96,6 +96,8 @@ darwin*)
   }
   # From here on the system gives ports to whoever asks for any.
   first_outgoing_port() { sysctl -n net.inet.ip.portrange.first; }
+  # The processes that have a connection to a port of this machine.
+  connected_to() { lsof -nP -iTCP:"$1" -sTCP:ESTABLISHED -Fpn 2>/dev/null | awk -v to=":$1" '/^p/ {pid=substr($0, 2)} /^n/ && substr($0, length($0) - length(to) + 1) == to {print pid}' | sort -u; }
   connections_to() { netstat -anp tcp | awk -v port=".$1" '$6 == "ESTABLISHED" && substr($4, length($4) - length(port) + 1) == port' | wc -l | tr -d ' '; }
 
   # Heavy jobs of a kind at once: the Linux box's numbers, which fit its 16 cores, by this machine's cores;
@@ -183,6 +185,7 @@ darwin*)
   }
   # From here on the system gives ports to whoever asks for any.
   first_outgoing_port() { cut -f1 /proc/sys/net/ipv4/ip_local_port_range; }
+  connected_to() { ss -Htnp state established "( dport = :$1 )" 2>/dev/null | grep -o 'pid=[0-9]*' | cut -d= -f2 | sort -u; }
   connections_to() { ss -Htn state established "( sport = :$1 )" 2>/dev/null | wc -l; }
   # Heavy jobs of a kind at once.
   gate_number() { # rustc | jobs | tsc | ninja | gradle | e2e-workers
@@ -319,6 +322,32 @@ kill_tree() { # pid
   local child
   for child in $(pgrep -P "$1"); do kill_tree "$child"; done
   kill -9 "$1" 2>/dev/null
+}
+# Whether a process is another or comes from it. Not by the group: pnpm gives what it runs one of its own.
+started_by() { # <pid> <pid it may come from>
+  local pid=$1
+  while [ "${pid:-0}" -gt 1 ]; do
+    [ "$pid" != "$2" ] || return 0
+    pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+  done
+  return 1
+}
+# Playwright's browsers: the Chrome process of a test profile that has no --type.
+test_browser_pids() {
+  local pid
+  for pid in $(pgrep -f -- '--user-data-dir=[^ ]*/playwright_chromiumdev_profile'); do
+    proc_args "$pid" | grep -q -- '--type=' && continue
+    processes | grep -q "^$pid .* $TEST_CHROME\$" && ours "$pid" && echo "$pid"
+  done
+}
+# Whether one of them has a page of the server at this port open: a development server's page keeps a socket to it.
+test_browser_at() { # port
+  local browsers pid browser
+  browsers=$(test_browser_pids); [ -n "$browsers" ] || return 1
+  for pid in $(connected_to "$1"); do
+    for browser in $browsers; do ! started_by "$pid" "$browser" || return 0; done
+  done
+  return 1
 }
 # Whether the process that dev.sh or infra.sh wrote down under <name> still runs: a PID is given to
 # another process later, and the start time beside it tells the two apart.

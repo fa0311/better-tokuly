@@ -49,13 +49,9 @@ tree_rss_mb() { # root pid -> its whole tree's RSS in MB
 }
 LEAST_MB=300 # what a browser or a server has to hold for its end to free anything
 # What may be stopped, one line each: MB with what it started, PID, the server's name or -, what it is.
-# Playwright's browsers: the Chrome process of a test profile that has no --type.
 test_browsers() {
   local pid mb
-  for pid in $(pgrep -f -- '--user-data-dir=[^ ]*/playwright_chromiumdev_profile' ); do
-    proc_args "$pid" | grep -q -- '--type=' && continue
-    processes | grep -q "^$pid .* $TEST_CHROME\$" || continue
-    ours "$pid" || continue
+  for pid in $(test_browser_pids); do
     mb=$(tree_rss_mb "$pid"); [ "$mb" -lt "$LEAST_MB" ] || echo "$mb $pid - test browser"
   done
 }

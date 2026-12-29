@@ -39,6 +39,6 @@ scp -q -i "$home/vm/id_vm" -P 2222 -o StrictHostKeyChecking=no -o UserKnownHosts
 chmod +x "$home/target/main/debug/tokuly.$file"
 mv -f "$home/target/main/debug/tokuly.$file" "$home/target/main/debug/tokuly"
 "$repo/tools/agent/machine/dev.sh" api
-# The shared web and Metro serve the main checkout: it follows, or the app is of a version this API refuses.
+# The shared web and Metro serve main: they follow, or the app is of a version this API refuses.
 "$repo/tools/agent/pull-main.sh" || echo "dev-api-from-ci: the main checkout did not follow, see above" >&2
 echo "dev API now runs CI's build of ${sha:0:8}"
