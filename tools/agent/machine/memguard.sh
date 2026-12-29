@@ -11,12 +11,13 @@
 # counting it kept the old guard below its threshold nearly all the time and killing a small rustc every
 # few seconds, which freed nothing. macOS: by the kernel's memory pressure and by how fast swap grows.
 #
-# While memory is short (Linux: below TOKULY_MEMGUARD_MB, 2500) it stops, one per round, the first of:
-#   1. a test browser (Playwright's Chrome, the biggest tree first; its test fails and is run again),
-#   2. an extra web server of a worktree (`dev.sh web-here`/`web-build-here`; the shared one is never touched), the
-#      biggest with all it started first,
-#   3. a compiler holding 1 GB or more, the youngest first (the least work lost); when it is critical
-#      (Linux: below TOKULY_MEMGUARD_FLOOR_MB, 1000) any compiler.
+# While memory is short (Linux: below TOKULY_MEMGUARD_MB, 2500) it stops one per round, the biggest first with all it
+# started, of
+#   - the test browsers (Playwright's Chrome; its test fails and is run again),
+#   - the extra web servers of the worktrees (`dev.sh web-here`/`web-build-here`; the shared one is never touched),
+#   - the compilers that hold 1 GB or more, of two alike the youngest (the least work lost); when it is critical
+#     (Linux: below TOKULY_MEMGUARD_FLOOR_MB, 1000) any compiler.
+# A browser or a server under 0.3 GB stays: stopping it frees nothing, and costs somebody their run.
 # Never: Postgres or any shared service, the shared API, web or Metro, the Android emulator and the
 # Docker VM (every agent shares them: a kill fails all their runs at once), agents and editors, and on a
 # Mac nothing that is not the project's (`ours` in machine.sh). Where only those are left it says so, with
@@ -46,35 +47,40 @@ tree_rss_mb() { # root pid -> its whole tree's RSS in MB
       for (p in ppid) { q=p; while (q != "" && q != 0 && q != 1) { if (q == root) { sum+=rss[p]; break } q=ppid[q] } }
       printf "%d\n", sum/1024 }'
 }
-# Playwright's browsers: the Chrome process of a test profile that has no --type, biggest tree first.
-test_browser() {
-  local pid best='' best_mb=299 mb
+LEAST_MB=300 # what a browser or a server has to hold for its end to free anything
+# What may be stopped, one line each: MB with what it started, PID, the server's name or -, what it is.
+# Playwright's browsers: the Chrome process of a test profile that has no --type.
+test_browsers() {
+  local pid mb
   for pid in $(pgrep -f -- '--user-data-dir=[^ ]*/playwright_chromiumdev_profile' ); do
     proc_args "$pid" | grep -q -- '--type=' && continue
     processes | grep -q "^$pid .* $TEST_CHROME\$" || continue
     ours "$pid" || continue
-    mb=$(tree_rss_mb "$pid"); [ "$mb" -gt "$best_mb" ] && { best=$pid; best_mb=$mb; }
+    mb=$(tree_rss_mb "$pid"); [ "$mb" -lt "$LEAST_MB" ] || echo "$mb $pid - test browser"
   done
-  echo "$best"
 }
-# The server of a worktree (pid files web-<name>.pid; the shared web is web.pid) that holds most, with what it
-# started: the recorded process of a development server is pnpm, and the gigabyte is its child's. Its PID and `web-<name>`.
-extra_web() {
-  local f name pid mb best='' best_mb=-1
+# The servers of the worktrees (pid files web-<name>.pid; the shared web is web.pid): the recorded process of a
+# development server is pnpm, and the gigabyte is its child's.
+extra_webs() {
+  local f name pid mb
   for f in "$RUN"/web-*.pid; do
     [ -f "$f" ] || continue
     name=${f##*/}; name=${name%.pid}
     case "$name" in web-build) continue ;; esac
     pid=$(recorded_pid "$name") || continue
-    mb=$(tree_rss_mb "$pid"); [ "$mb" -gt "$best_mb" ] && { best="$pid $name"; best_mb=$mb; }
+    mb=$(tree_rss_mb "$pid"); [ "$mb" -lt "$LEAST_MB" ] || echo "$mb $pid $name extra web server"
   done
-  echo "$best"
 }
-compiler() { # $1: minimum RSS in KB; the youngest
+compilers() { # $1: minimum RSS in KB; the youngest first
   local pid
   for pid in $(processes | sort -n -k4,4 | awk -v floor="$1" '$5 ~ /^(rustc|clippy-driver|cc1plus|clang\+\+|clang|mold|ld)$/ && $3 >= floor {print $1}'); do
-    ours "$pid" && { echo "$pid"; return; }
+    ours "$pid" && echo "$(tree_rss_mb "$pid") $pid - compiler"
   done
+}
+# The biggest of them; of two alike the one that comes first.
+biggest() {
+  local floor=1048576; [ "$MEMORY_STATE" != critical ] || floor=0
+  { test_browsers; extra_webs; compilers "$floor"; } | sort -s -rn -k1,1 | head -1
 }
 
 # The three largest, for whoever has to make room.
@@ -97,7 +103,7 @@ export_counters() { # headroom
 }
 
 memory_state
-say "memguard ${DRY:+(dry run) }started (pid $$): stops a test browser, then an extra web server, then a compiler $(memory_rule); now $MEMORY_SAYS, oom $prev_oom, oom_kill $prev_kill"
+say "memguard ${DRY:+(dry run) }started (pid $$): stops the biggest of the test browsers, extra web servers and compilers $(memory_rule); now $MEMORY_SAYS, oom $prev_oom, oom_kill $prev_kill"
 beat=$SECONDS
 said=
 helpless=-60 # when it last said that it may stop nothing
@@ -107,10 +113,9 @@ while sleep 2; do
   [ -n "$DRY" ] || export_counters "$MEMORY_LEFT"
   [ $((SECONDS - beat)) -ge 3600 ] && { say "memguard alive: $MEMORY_SAYS, oom $prev_oom, oom_kill $prev_kill, nothing stopped"; beat=$SECONDS; }
   [ "$MEMORY_STATE" = ok ] && { said=; continue; }
-  server=; victim=$(test_browser); what="test browser"
-  if [ -z "$victim" ]; then read -r victim server < <(extra_web); what="extra web server"; fi
-  if [ -z "$victim" ]; then victim=$(compiler 1048576); what="compiler"; fi
-  if [ -z "$victim" ] && [ "$MEMORY_STATE" = critical ]; then victim=$(compiler 0); what="compiler"; fi
+  victim=; server=; what=
+  read -r _ victim server what < <(biggest)
+  [ "$server" != - ] || server=
   if [ -n "$DRY" ]; then
     # Once for each victim: nothing changes by saying it.
     if [ "$said" != "${victim:-none}" ]; then

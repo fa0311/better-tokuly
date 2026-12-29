@@ -89,24 +89,32 @@ is "with only that left it says so once, and what is largest" \
   "$(guard 6 | grep -cE "nothing left that may be stopped; the largest are .*postgres \(0.0 GB\) pid $postgres\$")" 1
 printf '%s\n' "$postgres" "$older" "$younger" "$stranger" >"$T/visible"
 
-sleep 300 & made+=($!); web=$!; disown
+# A server holds its memory in what it started (pnpm and Vite), and only one worth stopping is stopped.
+"$T/idle" 310 & made+=($!); web=$!; disown; sleep 1
+printf '%s\n' "$web" "$older" >"$T/visible"
 echo "$web" >"$D/run/web-mine.pid"; LC_ALL=C ps -o lstart= -p "$web" | tr -s ' ' >"$D/run/web-mine.start"
 mkdir -p "$D/logs"; echo "Listening" >"$D/logs/web-mine.log"
 guard 5 >"$T/guard.log"
-is "the guard names the server it stops" "$(grep -c "stopping extra web server web-mine, " "$T/guard.log")" 1
+is "the biggest goes first, and the guard names the server it stops" \
+  "$(sed -n 's/.*: stopping \([a-z -]*\), .*/\1/p' "$T/guard.log"; kill -0 "$older" && echo the compiler runs)" "$(printf 'extra web server web-mine\nthe compiler runs')"
 is "a checkout's web server that is stopped has it in its own log" \
   "$(kill -0 "$web" 2>/dev/null || echo gone), $(grep -c Listening "$D/logs/web-mine.log"), $(grep -c "memguard stopped this server" "$D/logs/web-mine.log")" "gone, 1, 1"
 is "and the list of all that was stopped" "$(grep -c "memguard: extra web server web-mine, .* pid $web " "$D/logs/kills.log")" 1
 rm "$D"/run/web-mine.*
 # The recorded process of the second is a shell, and what it holds is its child's (pnpm and Vite).
 serve() { "${@:2}" & made+=($!); echo $! >"$D/run/$1.pid"; LC_ALL=C ps -o lstart= -p $! | tr -s ' ' >"$D/run/$1.start"; disown; }
-serve web-a sleep 300; small=$(cat "$D/run/web-a.pid")
-serve web-b bash -c "'$T/idle' 60 & wait"; big=$(cat "$D/run/web-b.pid"); sleep 1
+serve web-a "$T/idle" 310; small=$(cat "$D/run/web-a.pid")
+serve web-b bash -c "'$T/idle' 420 & wait"; big=$(cat "$D/run/web-b.pid"); sleep 1
 printf '%s\n' "$small" "$big" "$(pgrep -P "$big")" >"$T/visible"
 guard 5 >"$T/guard.log"
 is "of two the one that holds more goes first, with what it started" \
-  "$(grep -c "stopping extra web server web-b, bash (0.1 GB with what it started) pid $big" "$T/guard.log"), $(kill -0 "$small" && echo the other runs)" "1, the other runs"
+  "$(grep -c "stopping extra web server web-b, bash (0.4 GB with what it started) pid $big" "$T/guard.log"), $(kill -0 "$small" && echo the other runs)" "1, the other runs"
 rm "$D"/run/web-[ab].*
+kill "$small"
+serve web-c "$T/idle" 60; tiny=$(cat "$D/run/web-c.pid"); sleep 1
+printf '%s\n' "$tiny" >"$T/visible"
+is "a server that holds next to nothing stays" "$(guard 5 | grep -c 'nothing left that may be stopped') $(kill -0 "$tiny" && echo runs)" "1 runs"
+rm "$D"/run/web-c.*
 
 # --- a guard whose script changed
 mkdir "$T/renews"; cp "$here/machine.sh" "$T/renews/"
