@@ -11,8 +11,12 @@ const SHAPES = {
   /** "15:30" / "3:30 PM" */
   timeShort: { hour: "numeric", minute: "2-digit" },
 
+  /** "土" / "S" */
+  weekdayNarrow: { weekday: "narrow" },
   /** "土" / "Sat" */
   weekday: { weekday: "short" },
+  /** "土曜日" / "Saturday" */
+  weekdayLong: { weekday: "long" },
   /** "12月" / "Dec" */
   month: { month: "short" },
   /** "12月" / "December" */
@@ -160,7 +164,13 @@ export function formatDate(
 export function formatNearDate(
   language: string,
   at: Date | number,
-  shape: "day" | "dayLongWeekday" | "dayWeekdayTime" | "dayNumericWeekdayTime",
+  shape:
+    | "dayNumeric"
+    | "day"
+    | "dayWeekday"
+    | "dayLongWeekday"
+    | "dayWeekdayTime"
+    | "dayNumericWeekdayTime",
   { now = Date.now(), zone }: { now?: Date | number; zone?: string } = {},
 ): string {
   const year = (moment: Date | number) => formatOf("en", "year", zone, false).format(moment);

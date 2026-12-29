@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { notify, toMillis } from "@tokuly/api";
-import { formatWhen, notifyKeys } from "@tokuly/core/notifications";
+import { ageOrDay } from "@tokuly/core/format";
+import { notifyKeys } from "@tokuly/core/notifications";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { Send, X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -79,10 +80,10 @@ export function DevicesSection() {
                     {[
                       CHANNEL_NAMES[device.channel],
                       t("devices.added", {
-                        when: formatWhen(i18n, toMillis(device.createdAt), now),
+                        when: ageOrDay(i18n, toMillis(device.createdAt), now),
                       }),
                       delivered
-                        ? t("devices.delivered", { when: formatWhen(i18n, delivered, now) })
+                        ? t("devices.delivered", { when: ageOrDay(i18n, delivered, now) })
                         : t("devices.neverDelivered"),
                     ]
                       .filter(Boolean)

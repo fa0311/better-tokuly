@@ -9,6 +9,7 @@ import {
   startOfISOWeek,
 } from "date-fns";
 import { durationClock, minuteClock } from "../format/clock";
+import { formatDate } from "../format/dates";
 import { zonedMoment, zonedTime } from "../format/zoned";
 
 /**
@@ -92,7 +93,7 @@ export function dayLabel(value: string, language: string): string {
   const date = parseYmd(value);
   if (language.startsWith("ja"))
     return `${date.getMonth() + 1}/${date.getDate()}(${"日月火水木金土"[date.getDay()]})`;
-  return date.toLocaleDateString("en", { weekday: "short", month: "short", day: "numeric" });
+  return formatDate("en", date, "dayWeekday");
 }
 
 /** A moment as "5/12(火) 17:00" / "Tue, May 12, 5:00 PM", on the clock of `zone` (the account's). */
@@ -100,10 +101,7 @@ export function momentLabel(date: Date, language: string, zone: string): string 
   const shown = zonedTime(date.getTime(), zone);
   const time = language.startsWith("ja")
     ? clock(shown.minute)
-    : new Date(2000, 0, 1, 0, shown.minute).toLocaleTimeString("en", {
-        hour: "numeric",
-        minute: "2-digit",
-      });
+    : formatDate("en", date, "timeShort", zone);
   return `${dayLabel(shown.date, language)} ${time}`;
 }
 

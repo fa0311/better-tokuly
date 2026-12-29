@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, minorDigits, moneyInputValue, parseMoney } from "./money";
+import { formatMoney, moneyInputValue, parseMoney } from "./money";
 
 describe("money", () => {
-  it("knows how many decimals a currency has", () => {
-    expect(minorDigits("JPY")).toBe(0);
-    expect(minorDigits("USD")).toBe(2);
-  });
-
   it("formats minor units", () => {
     expect(formatMoney(1200n, "JPY", "ja")).toBe("1,200円");
     expect(formatMoney(1200n, "JPY", "en")).toBe("¥1,200");

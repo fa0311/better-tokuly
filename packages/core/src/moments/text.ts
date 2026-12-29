@@ -1,5 +1,4 @@
 import { moments, toMillis } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
 import type { i18n as I18n } from "i18next";
 import { durationClock, formatDate } from "../format";
 import { parseDay, shiftDay } from "../format/days";
@@ -32,9 +31,7 @@ export function momentDayLabel(date: string, language: string): string {
 /** The time of day a vlog was posted at, in the reader's own writing of it. */
 export function vlogTime({ postedAt }: Pick<moments.Vlog, "postedAt">, language: string): string {
   if (!postedAt) return "";
-  return new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
-    timeStyle: "short",
-  }).format(new Date(toMillis(postedAt)));
+  return formatDate(language, toMillis(postedAt), "timeShort");
 }
 
 /** The day of vlogs as a heading: きょう, きのう, else its date. `today` is the account's. */

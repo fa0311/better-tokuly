@@ -1,6 +1,6 @@
 import type { chat } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
-import { durationClock } from "../format";
+import { durationClock, formatDate, formatNearDate } from "../format";
 import { shownAddress } from "../hosts";
 import { findLinks } from "../links";
 import type { Who } from "./person";
@@ -129,7 +129,7 @@ function daysBetween(fromMs: number, toMs: number): number {
 export function chatTimes(i18n: I18n) {
   /** "14:05" */
   function clock(ms: number): string {
-    return new Date(ms).toLocaleTimeString(i18n.language, { hour: "2-digit", minute: "2-digit" });
+    return formatDate(i18n.language, ms, "time");
   }
 
   /** The day separator in a conversation: 今日 / 昨日 / 11月3日(火) / 2025年11月3日(月). */
@@ -137,13 +137,7 @@ export function chatTimes(i18n: I18n) {
     const days = daysBetween(ms, nowMs);
     if (days === 0) return i18n.t("time.today", { ns: "chat" });
     if (days === 1) return i18n.t("time.yesterday", { ns: "chat" });
-    const sameYear = new Date(ms).getFullYear() === new Date(nowMs).getFullYear();
-    return new Date(ms).toLocaleDateString(i18n.language, {
-      year: sameYear ? undefined : "numeric",
-      month: "long",
-      day: "numeric",
-      weekday: "short",
-    });
+    return formatNearDate(i18n.language, ms, "dayLongWeekday", { now: nowMs });
   }
 
   /** When a conversation was last active, as short as the list needs: 14:05 / 昨日 / 火曜日 / 11/3 / 2025/11/3. */
@@ -152,23 +146,13 @@ export function chatTimes(i18n: I18n) {
     const days = daysBetween(ms, nowMs);
     if (days <= 0) return clock(ms);
     if (days === 1) return i18n.t("time.yesterday", { ns: "chat" });
-    if (days < 7) return new Date(ms).toLocaleDateString(i18n.language, { weekday: "long" });
-    const sameYear = new Date(ms).getFullYear() === new Date(nowMs).getFullYear();
-    return new Date(ms).toLocaleDateString(i18n.language, {
-      year: sameYear ? undefined : "numeric",
-      month: "numeric",
-      day: "numeric",
-    });
+    if (days < 7) return formatDate(i18n.language, ms, "weekdayLong");
+    return formatNearDate(i18n.language, ms, "dayNumeric", { now: nowMs });
   }
 
   /** A full date and time, for details ("read at", call history). */
   function dateTime(ms: number): string {
-    return new Date(ms).toLocaleString(i18n.language, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    return formatDate(i18n.language, ms, "dayTime");
   }
 
   return { clock, dayLabel, listTime, dateTime };

@@ -1,6 +1,6 @@
 import { type geo, toDate } from "@tokuly/api";
 import type { i18n as I18n } from "i18next";
-import { compactDuration, zonedDate } from "../format";
+import { compactDuration, formatDate, zonedDate } from "../format";
 import { placeEmoji } from "../places/model";
 
 /** The emoji a visit is drawn with: its place's, a tick for a check-in, footprints otherwise. */
@@ -12,7 +12,7 @@ export const visitName = (visit: geo.Visit): string =>
   visit.place?.name || visit.name || visit.locality;
 
 const clock = (date: Date | undefined, language: string, zone: string) =>
-  date?.toLocaleTimeString(language, { timeZone: zone, hour: "2-digit", minute: "2-digit" }) ?? "";
+  formatDate(language, date, "time", zone) ?? "";
 
 /**
  * "17:16–17:25・9分", "17:33〜 いまここ" or just the time of a check-in, on
@@ -27,7 +27,7 @@ export function visitTimes(i18n: I18n, visit: geo.Visit, zone: string): string {
     arrivedAt &&
     departed &&
     zonedDate(arrivedAt.getTime(), zone) !== zonedDate(departed.getTime(), zone);
-  const arrived = `${overnight ? `${arrivedAt.toLocaleDateString(language, { timeZone: zone, month: "numeric", day: "numeric" })} ` : ""}${clock(arrivedAt, language, zone)}`;
+  const arrived = `${overnight ? `${formatDate(language, arrivedAt, "dayNumeric", zone)} ` : ""}${clock(arrivedAt, language, zone)}`;
   const seconds = Number(visit.durationSeconds);
   if (departed)
     return seconds >= 60

@@ -87,7 +87,7 @@ export { RememberedFreeAudience, rememberedFreeAudienceText } from "./free-audie
 export { type IcsEvent, planIcsEvent } from "./ics-event";
 export { calendarIcsEvents, monthPlans } from "./ics-month";
 export { planKeys } from "./keys";
-export { CURRENCIES, formatMoney, minorDigits, moneyInputValue, parseMoney } from "./money";
+export { CURRENCIES, formatMoney, moneyInputValue, parseMoney } from "./money";
 export { planOffers, planSubject } from "./offers";
 export { namesInLine, type StartPeople, startPeople } from "./people";
 export {

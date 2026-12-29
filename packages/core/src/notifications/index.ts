@@ -27,4 +27,4 @@ export {
   unreadOf,
   unreadQuery,
 } from "./unread";
-export { type DayBucket, dayBucket, formatWhen, minutesToTime, timeToMinutes } from "./when";
+export { type DayBucket, dayBucket, minutesToTime, timeToMinutes } from "./when";

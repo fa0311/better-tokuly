@@ -6,6 +6,8 @@
  * limit allows, where a purchase stands, and how earnings are paid out.
  * The staff tools stay in the web app until another app has them.
  */
+
+export { formatMoney } from "../format/money";
 export {
   applyWalletEvent,
   rememberBalance,
@@ -24,7 +26,7 @@ export {
   safeCheckoutUrl,
 } from "./checkout";
 export { ENTRY_ICON_SHAPES, type EntryLook, entryKindKey, entryLook } from "./entries";
-export { collectedSteps, countdown, formatCoins, formatMoney, parseMemo } from "./format";
+export { collectedSteps, countdown, formatCoins, parseMemo } from "./format";
 export { walletKeys } from "./keys";
 export {
   fitsLimit,

@@ -1,32 +1,4 @@
 import type { wallet } from "@tokuly/api";
-import { formatterLocale } from "@tokuly/i18n/language";
-
-/** Digits after the decimal point of a currency's major unit (JPY 0, USD 2). */
-function fractionDigits(currency: string): number {
-  try {
-    return (
-      new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-        .maximumFractionDigits ?? 2
-    );
-  } catch {
-    return 2;
-  }
-}
-
-/** Money given in the minor unit of an ISO 4217 currency: 1000 JPY → "¥1,000", 499 USD → "$4.99". */
-export function formatMoney(minor: bigint, currency: string, language: string): string {
-  const digits = fractionDigits(currency);
-  const amount = Number(minor) / 10 ** digits;
-  try {
-    return new Intl.NumberFormat(formatterLocale(language, Intl.NumberFormat), {
-      style: "currency",
-      currency,
-    }).format(amount);
-  } catch {
-    // Not a currency code `Intl` knows how to write.
-    return `${amount.toLocaleString(language, { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${currency}`;
-  }
-}
 
 /** A plain coin count with thousands separators, for running text. */
 export function formatCoins(coins: bigint): string {
