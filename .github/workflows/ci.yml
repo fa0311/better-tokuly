@@ -307,14 +307,7 @@ jobs:
           name: backend-tests
           path: ${{ runner.temp }}
       - name: Install ffmpeg (media pipeline tests)
-        # A mirror that stalls is given up on and asked again: one run sat here for ten minutes.
-        run: |
-          apt() { sudo timeout 240 apt-get -qq -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 "$@"; }
-          for attempt in 1 2 3; do
-            apt update && apt install -y --no-install-recommends ffmpeg && exit 0
-            echo "::warning::installing ffmpeg: attempt $attempt failed or stalled"
-          done
-          exit 1
+        run: tools/ci/apt-install.sh ffmpeg
       - name: Start the backing services
         run: docker compose -f compose.dev.yaml up -d --wait --wait-timeout 300
       - name: Test
@@ -361,8 +354,9 @@ jobs:
           persist-credentials: false
       - name: PostgreSQL 18 client
         run: |
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
-          sudo apt-get install -y -qq --no-install-recommends postgresql-client-18
+          # Names PostgreSQL's repository, then reads every list itself: that may stall, and is done again below.
+          sudo timeout 60 /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null || true
+          tools/ci/apt-install.sh postgresql-client-18
       - run: docker compose -f compose.dev.yaml up -d --wait --wait-timeout 300 postgres
       - run: tools/ci/migrations-upgrade.sh postgres://tokuly@127.0.0.1:5432/tokuly
 
@@ -630,8 +624,7 @@ jobs:
           persist-credentials: false
       - name: The webview's development packages
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libgtk-3-dev \
+          tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev \
             libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libdbus-1-dev
       # The backend's pinned Rust, with the linters.
       - uses: $/.github/actions/setup-rust
