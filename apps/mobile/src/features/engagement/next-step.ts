@@ -1,26 +1,21 @@
 import { nextStep, STEP_SHOWN_MS, type Steps, type Things } from "@tokuly/core/actions";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "#/components/toast";
 import { hrefOf } from "#/features/navigation/destinations";
 import { openHref } from "#/features/navigation/tabs-under";
 import type { ActionRuns } from "./action-tiles";
 
 /** What `say` takes beside the line. */
 interface NextStep {
-  id: string;
   action: { label: string; onClick(): void };
   duration: number;
 }
-
-let said = 0;
 
 /**
  * The one next step of something just done (`AFTER` of `@tokuly/core/actions`), as the button of
  * the toast that says it is done, as on the web. `runs` are the steps that are no address;
  * of a choice it is the first; `own` are those that need the thing itself.
- * Nothing when none can be taken. The toast goes as its step is taken, as the web's do by themselves:
- * it would lie on the page or the sheet that opens.
+ * Nothing when none can be taken.
  */
 export function useNextStep(
   steps: Steps,
@@ -32,14 +27,11 @@ export function useNextStep(
     const way = slot && { ...runs, ...own }[slot.id];
     const run = Array.isArray(way) ? way[0]?.onPress : way;
     if (!slot || !(slot.path || run)) return undefined;
-    const id = `next-step-${++said}`;
     return {
-      id,
       duration: STEP_SHOWN_MS,
       action: {
         label: t(slot.label),
         onClick: () => {
-          toast.dismiss(id);
           if (slot.path) openHref(hrefOf(slot.path));
           else run?.();
         },

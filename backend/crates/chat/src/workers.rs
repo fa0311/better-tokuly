@@ -12,8 +12,9 @@
 //! | job `chat.calls`: calls that ring past their time, reconciliation of live calls with LiveKit | 30 s |
 //! | job `chat.disappear`: messages whose time is over ([`crate::disappearing`]) | 10 s |
 //! | job `chat.view_once`: photos and videos everyone has opened ([`crate::view_once`]) | 10 s |
+//! | job `chat.secret_devices`: secret talks' devices of ended sessions ([`Chat::end_secret_devices`]) | 10 s |
 //! | job `chat.povs`: POV expiry (unanswered requests, unsaved answers) | 1 min |
-//! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; devices of ended sessions; where stamps that are gone were sent | 1 h |
+//! | job `chat.housekeeping`: texts kept for reports after an edit or unsend, past their 30 days; what secret talks kept for devices that are gone; where stamps that are gone were sent | 1 h |
 //! | job `chat.link_preview`: hands the looks at links that the release before queued on to media ([`crate::links`]) | — |
 //! | direct conversations of two erased accounts left by earlier erasures | at start |
 use tokuly_core::{
@@ -60,7 +61,16 @@ impl Kind for Povs {
     const KIND: JobKind = JobKind::worker("chat.povs");
 }
 
-/// Deletes removed texts past their retention and the secret chats' devices of ended sessions, every hour.
+/// Takes the devices of ended sessions out of the secret talks and tells the others, every ten seconds:
+/// a device may be waiting for that to open its talk.
+struct SecretDevices;
+
+impl Kind for SecretDevices {
+    type Payload = Tick;
+    const KIND: JobKind = JobKind::worker("chat.secret_devices");
+}
+
+/// Deletes removed texts past their retention and what secret talks kept for devices that are gone, every hour.
 struct Housekeeping;
 
 impl Kind for Housekeeping {
@@ -141,13 +151,19 @@ impl Chat {
         });
 
         let chat = self.clone();
+        // Again after success: the rows are gone. A run that dies before it told of them leaves the
+        // others to find out when they next open the talk or write in it.
+        self.core.jobs.every(SecretDevices, Schedule::EverySeconds(10), move || {
+            let chat = chat.clone();
+            async move { chat.end_secret_devices().await.map(drop) }
+        });
+
+        let chat = self.clone();
         // Again after success: the rows are gone.
         self.core.jobs.every(Housekeeping, Schedule::HourlyAt(33), move || {
             let chat = chat.clone();
             async move {
                 let texts = chat.purge_removed_texts().await;
-                // Devices of ended sessions are out of every listing already; this
-                // only deletes the rows (and their KeyPackages and welcomes).
                 let devices = chat.sweep_secret_devices().await;
                 chat.forget_gone_stamps().await?;
                 devices?;

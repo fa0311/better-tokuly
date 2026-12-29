@@ -1,8 +1,9 @@
 // Arranges state through the API (Connect RPC with JSON), the way the web's browser tests
 // do. SERVER, MINIAPP, and MAILPIT must be local loopback services. SERVER and MINIAPP
-// come from the command line; MAILPIT defaults to local port 58025. PASSWORD comes from
-// the flow. The device reaches the sample MiniApp through `adb reverse tcp:5180 tcp:5180`, or
-// from outside where OUTSIDE is given (tools/ci/stand-in-flows.sh).
+// come from the command line; MAILPIT is this machine's (`tools/agent/android.sh use` says
+// which) or local port 8025. PASSWORD comes from the flow. The device reaches the sample
+// MiniApp through `adb reverse tcp:5180 tcp:5180`, or from outside where OUTSIDE is given
+// (tools/ci/stand-in-flows.sh).
 function call(method, body, token) {
   const headers = { "content-type": "application/json" };
   if (token) headers.authorization = `Bearer ${token}`;
@@ -35,7 +36,12 @@ function wait(ms) {
 // through the link Mailpit caught.
 const ADMIN = "e2e-admin@e2e.tokuly.test";
 const ADMIN_PASSWORD = "correct horse battery";
-const MAIL = typeof MAILPIT === "undefined" ? "http://127.0.0.1:58025" : MAILPIT;
+const MAIL =
+  typeof MAILPIT !== "undefined"
+    ? MAILPIT
+    : typeof MAESTRO_MAILPIT !== "undefined"
+      ? MAESTRO_MAILPIT
+      : "http://127.0.0.1:8025";
 // The flow is about what this server hands out: without it, it fails here and says so.
 function requireServer(name, address) {
   try {

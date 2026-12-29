@@ -134,7 +134,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
   const rules = useNoteRules(chosen("note"));
   const mustAgree = left.includes("note") && !rules.data?.agreed;
   const [notePlaceSet, setNotePlace] = useState<{ place: NotePlace | undefined }>();
-  const [notePlaceOpen, setNotePlaceOpen] = useState(false);
+  const [placeTyped, setPlaceTyped] = useState<string>();
   const notePlace = useNamed(notePlaceSet ? notePlaceSet.place : notePlaceAt(spot));
 
   // What the drop has of its own.
@@ -190,6 +190,7 @@ export function HereForm({ context, user }: { context: HereContext; user: common
       stamp,
       people: people.length + dropPeople.length,
       placeFound: place.found || notePlaceSet?.place !== undefined,
+      placeTyped,
       poll: options.poll,
       scheduleAt: options.scheduleAt,
     },
@@ -421,7 +422,11 @@ export function HereForm({ context, user }: { context: HereContext; user: common
       >
         <UnsentChoices
           changed={loses}
-          keep={mayKeepNote ? { label: t("here.keepNote"), run: keepNote } : undefined}
+          keep={
+            mayKeepNote && !placeTyped?.trim()
+              ? { label: t("here.keepNote"), run: keepNote }
+              : undefined
+          }
         />
         {restored && (
           <Notice
@@ -595,8 +600,8 @@ export function HereForm({ context, user }: { context: HereContext; user: common
               <>
                 <NoteTools
                   options={options}
-                  placed={Boolean(notePlace) || notePlaceOpen}
-                  onPlace={() => setNotePlaceOpen(!notePlaceOpen)}
+                  placed={Boolean(notePlace) || placeTyped !== undefined}
+                  onPlace={() => setPlaceTyped(placeTyped === undefined ? "" : undefined)}
                 />
                 <WarningField options={options} />
                 {uploads.uploads.map((upload) => (
@@ -616,8 +621,8 @@ export function HereForm({ context, user }: { context: HereContext; user: common
                 <NotePlaceField
                   place={notePlace}
                   onChange={(value) => setNotePlace({ place: value })}
-                  open={notePlaceOpen}
-                  onOpenChange={setNotePlaceOpen}
+                  typing={placeTyped}
+                  onTyping={setPlaceTyped}
                 />
                 <NoteExtras options={options} />
                 <NoteSwitches options={options} />

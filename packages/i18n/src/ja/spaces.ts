@@ -248,6 +248,7 @@ export default {
     shut: "この部屋は運営が閉じたよ。いまはだれも入れないけど、メンバーもメッセージもそのままだよ。",
     join: "入る",
     joinFirst: "いちばん乗りで入る",
+    joinHint: "入るとマイクがONになるよ。ミュートはいつでもできるよ",
     pending: "さそってる人",
     waiting: "返事まち",
     insideNow: "今、中にいるよ",

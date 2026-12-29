@@ -266,7 +266,6 @@ export default {
   },
   spaces: {
     stageEmpty: "Nobody is on stage yet. Waiting for the host to come back…",
-    hangoutMicHint: "Your microphone turns on when you go in. You can mute it any time",
   },
   callScreen: {
     title: "Incoming calls",

@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { Card } from "#/components/card";
 import { HeldBack, useHeld } from "#/components/held";
@@ -62,9 +63,9 @@ export function GroupRooms({
   return (
     <View className="gap-2" testID="group-rooms">
       <View className="flex-row items-center">
-        <Text className="grow px-1 text-xs font-black tracking-wider text-ink-soft uppercase">
-          {t("hangout.rooms")}
-        </Text>
+        <View className="grow">
+          <Heading level={4}>{t("hangout.rooms")}</Heading>
+        </View>
         <RoomMenu conversation={conversation} muted={room.data?.muted ?? false} />
       </View>
       <Outside conversation={conversation} />
@@ -223,7 +224,7 @@ function RoomMenu({ conversation, muted }: { conversation: chat.Conversation; mu
 
 /** The foot of the group's page: the voice bar inside its room, and outside the way in. */
 export function GroupRoomFoot({ conversation }: { conversation: chat.Conversation }) {
-  const { t } = useTranslation(["spaces", "mobile"]);
+  const { t } = useTranslation("spaces");
   const { id } = conversation;
   const room = useVoiceRoom(id).data;
   const audioOff = useSpacesConfig().data?.audioEnabled === false;
@@ -235,7 +236,7 @@ export function GroupRoomFoot({ conversation }: { conversation: chat.Conversatio
   useJoinAsked(id, opens && !active, () => void go());
   if (active) return <VoiceBar active={active} />;
   return (
-    <VoiceEntrance hint={t(audioOff ? "audioOff" : "mobile:spaces.hangoutMicHint")}>
+    <VoiceEntrance hint={t(audioOff ? "audioOff" : "hangout.joinHint")}>
       <Button
         testID="hangout-join"
         size="lg"

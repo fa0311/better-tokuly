@@ -175,7 +175,9 @@ export function CutoutEditor({
       </View>
       <View
         testID="cutout-stage-room"
-        className="flex-1 items-center justify-center"
+        // In from the page's edge, where the system's back gesture would take the line: it is taller
+        // than a `DragArea` may be.
+        className="mx-5 flex-1 items-center justify-center"
         onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout)}
       >
         {room && (

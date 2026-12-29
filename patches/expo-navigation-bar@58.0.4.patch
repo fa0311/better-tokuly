@@ -1,0 +1,25 @@
+diff --git a/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt b/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt
+index 534443d9c0c62194594c8ce7acdc8b4b9aa16753..431cd7fc9d53ec901b3cfde3d3d25fd9ca30ac71 100644
+--- a/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt
++++ b/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt
+@@ -7,6 +7,7 @@ import android.util.TypedValue
+ import android.view.View
+ import android.view.Window
+ import android.view.WindowInsets
++import android.view.WindowInsetsController
+ import androidx.core.view.ViewCompat
+ import androidx.core.view.WindowCompat
+ import androidx.core.view.WindowInsetsCompat
+@@ -50,6 +51,12 @@ internal fun Window.setNavigationBarStyle(
+   WindowInsetsControllerCompat(this, decorView).run {
+     isAppearanceLightNavigationBars = hasLightBackground
+   }
++  // On Android 11 to 14 the compat controller sets only the older flag, which Android heeds no more once an
++  // appearance is set, and React Native's status bar sets one. The flag stays for whoever copies it (a new modal).
++  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
++    val light = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
++    insetsController?.setSystemBarsAppearance(if (hasLightBackground) light else 0, light)
++  }
+ }
+ 
+ internal fun Window.setNavigationBarHidden(hidden: Boolean) {

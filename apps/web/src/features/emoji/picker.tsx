@@ -394,8 +394,9 @@ function PickerPanel({
         ) : null}
       </div>
 
+      {/* The keys and the name under the pointer: a touch screen has neither. */}
       <div
-        className="flex h-9 shrink-0 items-center gap-2 border-t-2 border-line px-3 text-sm"
+        className="flex h-9 shrink-0 items-center gap-2 border-t-2 border-line px-3 text-sm [@media(hover:none)]:hidden"
         aria-hidden
       >
         {hovered ? (

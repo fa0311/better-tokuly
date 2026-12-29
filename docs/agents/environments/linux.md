@@ -130,7 +130,9 @@ Copy this section into each delegate's brief.
 and a ClickHouse database, the event streams in NATS, the search indexes, two buckets, one of Valkey's databases 2 to 14
 (`run/<name>.server` says which), the recordings of its MediaMTX, its settings file and logs.
 
-- `dev.sh api-here-stop <name>` stops it and keeps all that for a look; the next start makes the PostgreSQL database anew.
+- `dev.sh api-here-stop <name>` stops it and keeps all that; the next start goes on with it, and applies the migrations
+  that are new. `dev.sh api-here <name> <api port> <web port> fresh` makes the PostgreSQL database anew: for an empty one,
+  or when the kept one has the migrations of another branch.
 - `dev.sh api-here-stop <name> --drop` stops every server of the name (`web-here` and `metro-here` too) and removes all
   of it, and prints what went. It empties the Valkey databases that belong to nobody as well. It removes nothing when
   another checkout's server runs under the name, when anybody still uses its places, or for the names of the shared

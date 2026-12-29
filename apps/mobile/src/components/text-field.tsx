@@ -19,6 +19,8 @@ interface FieldMessages {
   hint?: string;
   /** What `hint` says at other times: the longest of them decides the room, and each new one is read out. */
   otherHints?: readonly string[];
+  /** What `hint` says now is good news about what was typed. */
+  hintGood?: boolean;
   /**
    * What is wrong, in the hint's place. A field given it, `undefined` while nothing is wrong, keeps
    * a line for it from the start. A field that never has one leaves it out.
@@ -36,12 +38,16 @@ export interface TextFieldProps extends TextInputProps, SheetTextProps, FieldMes
   frame?: Ref<Part>;
 }
 
-function Hint({ hint, otherHints }: { hint: string; otherHints?: readonly string[] }) {
+function Hint({
+  hint,
+  otherHints,
+  hintGood,
+}: Omit<FieldMessages, "hint" | "error"> & { hint: string }) {
   return (
     <SteadyText
       others={otherHints ?? []}
       accessibilityLiveRegion={otherHints && "polite"}
-      className="px-1 text-xs font-bold text-ink-soft"
+      className={`px-1 text-xs font-bold ${hintGood ? "text-success" : "text-ink-soft"}`}
     >
       {hint}
     </SteadyText>
@@ -58,7 +64,7 @@ const GAP = 12;
  * around it moves when an error comes or goes. An error that needs a second line writes it into the
  * space before the next thing, also with the phone's larger letters.
  */
-export function FieldMessage({ hint, otherHints, error }: FieldMessages) {
+export function FieldMessage({ hint, otherHints, hintGood, error }: FieldMessages) {
   const { fontScale } = useWindowDimensions();
   return (
     <View style={{ minHeight: 2 * LINE * Math.max(1, fontScale) - GAP }}>
@@ -68,7 +74,7 @@ export function FieldMessage({ hint, otherHints, error }: FieldMessages) {
           importantForAccessibility={error ? "no-hide-descendants" : "auto"}
           style={{ opacity: error ? 0 : 1 }}
         >
-          <Hint hint={hint} otherHints={otherHints} />
+          <Hint hint={hint} otherHints={otherHints} hintGood={hintGood} />
         </View>
       )}
       {error && (
@@ -161,8 +167,18 @@ export function Field(
     frame?: Ref<Part>;
   },
 ) {
-  const { label, labelHidden, labelTestID, hint, otherHints, error, children, testID, frame } =
-    given;
+  const {
+    label,
+    labelHidden,
+    labelTestID,
+    hint,
+    otherHints,
+    hintGood,
+    error,
+    children,
+    testID,
+    frame,
+  } = given;
   const id = useId();
   const tellRow = useContext(RowErrors);
   // Before the screen is drawn: the row says it in the same frame as the field turns red.
@@ -180,9 +196,9 @@ export function Field(
       )}
       {children}
       {"error" in given && !tellRow ? (
-        <FieldMessage hint={hint} otherHints={otherHints} error={error} />
+        <FieldMessage hint={hint} otherHints={otherHints} hintGood={hintGood} error={error} />
       ) : (
-        hint && <Hint hint={hint} otherHints={otherHints} />
+        hint && <Hint hint={hint} otherHints={otherHints} hintGood={hintGood} />
       )}
     </View>
   );
@@ -204,6 +220,7 @@ export function TextField(given: TextFieldProps) {
     labelTestID,
     hint,
     otherHints,
+    hintGood,
     error,
     frame,
     onFocus,
@@ -221,6 +238,7 @@ export function TextField(given: TextFieldProps) {
       labelTestID={labelTestID}
       hint={hint}
       otherHints={otherHints}
+      hintGood={hintGood}
       frame={frame}
       {...("error" in given && { error })}
     >

@@ -133,6 +133,7 @@ function BonusCard() {
   const { t } = useTranslation("wallet");
   const { colors } = useTheme();
   const read = useDailyBonus();
+  useHeld(read);
   const { data: bonus, refetch } = read;
   /** Coins of the claim made on this screen just now. */
   const [won, setWon] = useState<bigint | null>(null);
@@ -262,6 +263,7 @@ function BonusCard() {
 function Recent() {
   const { t } = useTranslation("wallet");
   const ledger = useLedger(wallet.LedgerAccount.UNSPECIFIED);
+  useHeld(ledger);
   const { entries } = ledger;
   const [open, setOpen] = useState<wallet.LedgerEntry | null>(null);
   return (

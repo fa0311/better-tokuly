@@ -223,7 +223,7 @@ function Composer({
   });
   const { everyone, poll, scheduleAt, chosen, warning, warningText, adultsOnly } = options;
   const { place, setPlace } = useNotePlace(() => placeOfDraft(content));
-  const [placing, setPlacing] = useState(false);
+  const [placing, setPlacing] = useState<string>();
   const photos = usePhotoUploads(MAX_PHOTOS, { initial: photosOfDraft(draft), video: true });
   // What the share chooser handed to a new note: its text under what was being written, its
   // pictures or its video going up. (A note takes no other files.)
@@ -288,6 +288,7 @@ function Composer({
       pictures: photos.photos.length,
       stamp: stampId || undefined,
       placeFound: place !== undefined,
+      placeTyped: placing,
       poll,
       scheduleAt,
     },
@@ -394,7 +395,47 @@ function Composer({
         ? t("compose.title.quote")
         : t("compose.title.new");
   useEffect(() => navigation.setOptions({ title }), [navigation, title]);
-  if (mustAgree) return <RulesAgreement rules={rules} />;
+  // Over the rules too: what was shared into the note waits behind them.
+  const question = (
+    <LeaveQuestion asked={leaving !== null}>
+      <ActionSheet
+        visible={leaving !== null}
+        title={tm("notes.leaveTitle")}
+        actions={[
+          {
+            key: "discard",
+            label: t("compose.discardDraft"),
+            destructive: true,
+            onPress: () => {
+              done.current = true;
+              forgetUnsent();
+              leaving?.leave();
+            },
+          },
+          ...(mayKeep && !mustAgree && !placing?.trim()
+            ? [
+                {
+                  key: "draft",
+                  label: t(
+                    scheduleAt === undefined ? "compose.saveDraft" : "compose.schedule.submit",
+                  ),
+                  onPress: () => void keepAsDraft(),
+                },
+              ]
+            : []),
+          { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
+        ]}
+        onClose={() => setLeaving(null)}
+      />
+    </LeaveQuestion>
+  );
+  if (mustAgree)
+    return (
+      <>
+        <RulesAgreement rules={rules} />
+        {question}
+      </>
+    );
   // The toolbar stays on the keyboard; the field being typed in scrolls above both.
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="note-composer">
@@ -441,8 +482,8 @@ function Composer({
               </Pressable>
               <NoteTools
                 options={options}
-                placed={Boolean(place) || placing}
-                onPlace={() => setPlacing(!placing)}
+                placed={Boolean(place) || placing !== undefined}
+                onPlace={() => setPlacing(placing === undefined ? "" : undefined)}
               />
               <View className="ml-auto flex-row items-center gap-1">
                 <Text className={`mr-2 text-sm font-black ${over ? "text-danger" : "text-coral"}`}>
@@ -570,37 +611,7 @@ function Composer({
         }}
         onClose={() => setPickingStamp(false)}
       />
-      <LeaveQuestion asked={leaving !== null}>
-        <ActionSheet
-          visible={leaving !== null}
-          title={tm("notes.leaveTitle")}
-          actions={[
-            {
-              key: "discard",
-              label: t("compose.discardDraft"),
-              destructive: true,
-              onPress: () => {
-                done.current = true;
-                forgetUnsent();
-                leaving?.leave();
-              },
-            },
-            ...(mayKeep
-              ? [
-                  {
-                    key: "draft",
-                    label: t(
-                      scheduleAt === undefined ? "compose.saveDraft" : "compose.schedule.submit",
-                    ),
-                    onPress: () => void keepAsDraft(),
-                  },
-                ]
-              : []),
-            { key: "keep", label: tm("notes.keepWriting"), onPress: () => {} },
-          ]}
-          onClose={() => setLeaving(null)}
-        />
-      </LeaveQuestion>
+      {question}
     </SafeAreaView>
   );
 }

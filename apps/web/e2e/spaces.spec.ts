@@ -718,6 +718,7 @@ test("a たまり場 shows who is inside: created, joined by a friend, entered a
   await expect(page.getByTestId("asked-list")).toHaveCount(0);
 
   // `me` opens the room: the friend's list says so without a reload.
+  await expect(page.getByText("入るとマイクがONになるよ")).toBeVisible();
   await page.getByTestId("join-hangout").click();
   await expect(page.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("voice-mic")).toHaveAttribute("aria-pressed", "true");

@@ -1,6 +1,7 @@
 import ExpoSlider from "@expo/ui/community/slider";
 import { Text, View } from "react-native";
 import { useTheme } from "#/lib/theme";
+import { DragArea } from "./drag-area";
 
 /** Android draws a mark at every step: past so many they are a bar of dots, and it glides instead. */
 const MARKS = 50;
@@ -51,19 +52,21 @@ export function Slider({
           </Text>
         </View>
       )}
-      <ExpoSlider
-        testID={testID}
-        value={value ?? min}
-        minimumValue={min}
-        maximumValue={max}
-        step={(max - min) / step > MARKS ? undefined : step}
-        disabled={disabled}
-        minimumTrackTintColor={colors.brand}
-        thumbTintColor={value === undefined ? "transparent" : colors.brand}
-        accessibilityLabel={`${label} ${shown}`}
-        onValueChange={(next) => onChange(Math.round(next / step) * step)}
-        style={{ height: 44 }}
-      />
+      <DragArea>
+        <ExpoSlider
+          testID={testID}
+          value={value ?? min}
+          minimumValue={min}
+          maximumValue={max}
+          step={(max - min) / step > MARKS ? undefined : step}
+          disabled={disabled}
+          minimumTrackTintColor={colors.brand}
+          thumbTintColor={value === undefined ? "transparent" : colors.brand}
+          accessibilityLabel={`${label} ${shown}`}
+          onValueChange={(next) => onChange(Math.round(next / step) * step)}
+          style={{ height: 44 }}
+        />
+      </DragArea>
     </View>
   );
 }

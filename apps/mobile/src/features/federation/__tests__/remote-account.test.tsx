@@ -94,6 +94,8 @@ describe("an account its own server suspended", () => {
     await show({ ...init, followState }, true);
     expect(screen.getByTestId("remote-suspended")).toHaveTextContent(/元のサーバーで停止中/);
     expect(screen.getByText(/@bob@old\.example/)).toBeOnTheScreen();
+    // One line like everybody's, however long the address: the row stays as high as it was.
+    expect(screen.getByText(/@bob@old\.example/).props.numberOfLines).toBe(1);
     expect(screen.getByTestId("remote-unfollow")).toHaveStyle({ opacity: 1 });
   });
 

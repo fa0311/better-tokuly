@@ -20,6 +20,7 @@ import { Text, View } from "react-native";
 import { ActionSheet } from "#/components/action-sheet";
 import { Chip, type ChipTone } from "#/components/card";
 import { Fact, Facts } from "#/components/facts";
+import { useHeld } from "#/components/held";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead, Row, Section } from "#/components/page";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
@@ -218,6 +219,7 @@ export function LimitRow() {
   const { t, i18n } = useTranslation("wallet");
   const { colors } = useTheme();
   const query = useSpendingLimit();
+  useHeld(query);
   const limit = query.data;
   if (query.isLoadingError) return <NotRead query={query} namespace="wallet" compact />;
   if (!limit) return null;

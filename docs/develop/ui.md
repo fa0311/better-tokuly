@@ -503,11 +503,15 @@ written in a screen.
 
 - **One rule for the composer and for "I'm here"**, `losesOnLeaving` of `@tokuly/core/notes`, whichever kinds are chosen
   and whether or not the rules of notes are agreed to. Words, with the audience, the warning and its words and "for
-  grown-ups", are kept as a draft of the device: the form closes without a question and says so
-  (`compose.draftSaved`), and the next opening has them. 「すてる」 beside them takes back all of it.
-- **What that draft does not keep is asked about**: pictures, a stamp, a place, a poll, a time, and a warning's words
-  with none under them. The question has a third answer where a note can be kept on the server as it is, which holds all
-  of it (`keep` of `UnsentChoices`; in the app the sheet in `LeaveQuestion`). A yes to losing it takes the words too.
+  grown-ups", are kept as a draft of the device, one for a new note and one for each note answered or quoted and each
+  topic: the form closes without a question and says so (`compose.draftSaved`), and the next opening has them.
+  「すてる」 beside them takes back all of it.
+- **What that draft does not keep is asked about**: pictures, a stamp, a place, the name of one that is still being
+  typed, a poll, a time, and a warning's words with none under them. The question has a third answer where a note can be
+  kept on the server as it is, which holds all of it (`keep` of `UnsentChoices`; in the app the sheet in
+  `LeaveQuestion`); a name still being typed it cannot hold. A yes to losing it takes the words too.
+- **What another app shares into a note** follows the same rule, also when 「あとで」 puts the rules of notes off: its text
+  goes under the words that were there and is kept with them, a picture is asked about.
 - **A draft of the server that is edited** is kept nowhere else: any change asks.
 
 ## Wide windows
@@ -783,7 +787,7 @@ third choice.
   finger cannot open a stack by resting on it. **A toast keeps its place for as long as it shows**: one that comes
   takes the first free room, and the others do not close up when one goes, so nothing moves under a finger or in a
   stack that a mouse holds open; where a fourth takes the oldest's place, one that is pressed or pointed at goes only once that is
-  over (the patches of `sonner` and `sonner-native`). They lie behind each other where a sheet or the map's card leaves no room for
+  over, and the time of all of them stands still until then (the patches of `sonner` and `sonner-native`). They lie behind each other where a sheet or the map's card leaves no room for
   three (in the app they spread when pulled down, until the screen changes) and on wide screens, where they spread when a mouse rests on them. There the newest is
   in front, but one that comes goes behind the one under a finger until that is up. One that
   waits behind is no taller than the one in front, so it never sticks out over the header.
@@ -897,7 +901,8 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
 - A gesture never scrolls or reloads the page behind it, and vertical scrolling keeps working inside a
   horizontal swiper.
 - In the app, a control at the side of the screen that is dragged stands in a `DragArea` (`components/drag-area`):
-  Android would take the drag for its back gesture.
+  Android would take the drag for its back gesture. It covers 200 dp of an edge at most: what is taller (a picture
+  that is drawn on) begins 30 dp in from the edge instead.
 - Every gesture has a visible control that does the same, and gestures come from the gesture libraries of the
   app, not from hand-written pointer handlers.
 
@@ -1226,3 +1231,11 @@ and its loading, empty, failed and offline states. What the web says in a dialog
 screen of its own, but no row of the app names the web as the place where a thing is done. What stays on the web
 is the short list of [`product.md`](../product.md#web-only). A page that gains something gains it in both apps in the
 same change.
+
+**The system's bars of the app are in the theme of the app**, also when the theme changes while it is open. Both are
+said once, in `app/_layout.tsx`: `StatusBar` (`expo-status-bar`) and `NavigationBar` (`expo-navigation-bar`: the bar with
+the three buttons, which Android draws on a ground of its own). A sheet and a full-screen modal, windows of their own on
+Android, take them over. Android 11 to 14 heeds only one of two ways to say it once that way was used, so
+the two libraries that used the other are patched to use the same as React Native
+(`patches/react-native-keyboard-controller@*.patch`, `patches/expo-navigation-bar@*.patch`): without it a bar stays in
+the theme the app started in.

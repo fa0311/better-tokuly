@@ -25,6 +25,13 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return resolve(context, moduleName, platform);
 };
 
+// What `import()` loads while developing is asked for without its extension, and a package with both
+// `index.cjs` (its `main`) and `index.mjs` was answered with the other one: the import failed. The
+// CommonJS file is the one `main` names, so it comes first. A release has everything in one bundle.
+const sourceExts = config.resolver.sourceExts.filter((ext) => ext !== "cjs");
+sourceExts.splice(sourceExts.indexOf("mjs"), 0, "cjs");
+config.resolver.sourceExts = sourceExts;
+
 // `CI` stops Metro from following the files (`dev.sh metro`); NativeWind follows them with a Tailwind
 // process of its own unless it writes its styles to a file once, and would still reload the app.
 module.exports = withNativeWind(config, {

@@ -6,6 +6,8 @@ export interface WrittenBesides {
   people?: number;
   /** A place that was looked for, for all of it or for the note. */
   placeFound: boolean;
+  /** The name of a place that is being typed, not attached yet. */
+  placeTyped?: string;
   poll: unknown;
   scheduleAt: unknown;
 }
@@ -18,7 +20,7 @@ export interface WrittenBesides {
  * edited.
  */
 export function losesOnLeaving(
-  { pictures, stamp, people = 0, placeFound, poll, scheduleAt }: WrittenBesides,
+  { pictures, stamp, people = 0, placeFound, placeTyped = "", poll, scheduleAt }: WrittenBesides,
   { text, over = "", kept }: { text: string; over?: string; kept: boolean },
 ): boolean {
   const drafted = kept && text.trim() !== "";
@@ -26,6 +28,7 @@ export function losesOnLeaving(
     pictures > 0 ||
     people > 0 ||
     placeFound ||
+    placeTyped.trim() !== "" ||
     stamp !== undefined ||
     poll !== undefined ||
     scheduleAt !== undefined ||

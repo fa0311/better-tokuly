@@ -8,10 +8,11 @@ import { router } from "expo-router";
 import { BellOff, Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Switch, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { SelectField, SwitchRow } from "#/components/form-rows";
 import { NotRead, Page, Row, Section } from "#/components/page";
+import { Switch } from "#/components/switch";
 import { toast } from "#/components/toast";
 import { currentAccount, isActive } from "#/features/session/account";
 import { useNow } from "#/lib/clock";
@@ -287,9 +288,7 @@ function TimeZone({ accountZone }: { accountZone: string }) {
 /** Per category: keep it in the inbox, and/or push it. */
 function CategoriesSection({ preferences }: { preferences: notify.Preferences }) {
   const { t } = useTranslation("notifications");
-  const { colors } = useTheme();
   const actions = usePreferenceActions();
-  const track = { true: colors.brand, false: colors["surface-3"] };
   return (
     <Section title={t("categories.title")} lead={t("categories.lead")}>
       <View className="flex-row justify-end gap-2 px-4 pt-3" importantForAccessibility="no">
@@ -317,8 +316,6 @@ function CategoriesSection({ preferences }: { preferences: notify.Preferences })
               accessibilityLabel={t("categories.inboxOf", { category: category.label })}
               value={category.inbox}
               disabled={category.inboxLocked}
-              trackColor={track}
-              thumbColor="#ffffff"
               onValueChange={(inbox) => void actions.setCategory(category.category, { inbox })}
             />
           </View>
@@ -327,8 +324,6 @@ function CategoriesSection({ preferences }: { preferences: notify.Preferences })
               testID={`category-${category.category}-push`}
               accessibilityLabel={t("categories.pushOf", { category: category.label })}
               value={category.push}
-              trackColor={track}
-              thumbColor="#ffffff"
               onValueChange={(push) => void actions.setCategory(category.category, { push })}
             />
           </View>

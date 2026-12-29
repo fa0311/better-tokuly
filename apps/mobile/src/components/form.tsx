@@ -23,12 +23,13 @@ import {
   useEffect,
   useRef,
 } from "react";
-import { AccessibilityInfo, Keyboard, Switch, TextInput, View } from "react-native";
+import { AccessibilityInfo, Keyboard, TextInput, View } from "react-native";
 import { BirthdateField } from "#/components/birthdate-field";
 import { Button, type ButtonProps } from "#/components/button";
 import { SelectField } from "#/components/form-rows";
 import { focusAgain } from "#/components/keyboard";
 import { type Part, Reveal } from "#/components/reveal";
+import { Switch } from "#/components/switch";
 import { Field, FieldMessage, TextField, type TextFieldProps } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { useSessionStore } from "#/features/session/store";

@@ -89,9 +89,7 @@ export function ShareInScreen({ text }: { text?: string }) {
           hint={t("shareIn.noteHint")}
           onChoose={() => {
             hand("note");
-            void navigate({ to: "/notes", replace: true }).then(() =>
-              openCompose({ text: shared.text }),
-            );
+            void navigate({ to: "/notes", replace: true }).then(() => openCompose());
           }}
         />
         {media.length > 0 && (

@@ -1,5 +1,6 @@
 import "../global.css";
 import { languageDirection, normalizeLanguage } from "@tokuly/i18n/language";
+import { NavigationBar } from "expo-navigation-bar";
 import { LocaleProvider, SplashScreen, Stack, usePathname } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
@@ -67,6 +68,7 @@ export default function RootLayout() {
                 ) : (
                   <AccountScope key={generation}>
                     <StatusBar style={theme.dark ? "light" : "dark"} />
+                    <NavigationBar style={theme.dark ? "light" : "dark"} />
                     <Stack
                       key={generation}
                       unstable_screenErrorBoundary={ScreenError}

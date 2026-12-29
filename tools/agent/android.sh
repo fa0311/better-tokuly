@@ -313,6 +313,8 @@ prepare() {
   fi
   # shellcheck disable=SC1091
   [ ! -f "$D/ports.env" ] || . "$D/ports.env"
+  # Maestro hands its flows what begins with MAESTRO_: where this machine's mail is read.
+  export MAESTRO_MAILPIT="http://127.0.0.1:${P_MAILPIT:-8025}"
   forwards=$(adb reverse --list 2>/dev/null | tr -d '\r')
   while read -r _ from to; do
     case "$to" in tcp:*) port_open "${to#tcp:}" || adb reverse --remove "$from" ;; esac
