@@ -743,8 +743,9 @@ None. The domains that own the content notify about it.
   for the web origin(s): `PUT` (and `GET`/`HEAD`), the `Content-Type` header
   and `ExposeHeaders: ETag`. Presigned URLs are signed for
   `TOKULY_S3_PUBLIC_ENDPOINT`, which must be the host clients reach; the
-  media bucket is served through the edge at `TOKULY_MEDIA_URL` and needs
-  CORS `GET` there when app and media origins differ: script reads the HLS
+  media bucket is served through the edge at `TOKULY_MEDIA_URL`, which lets every
+  origin read it (`Access-Control-Allow-Origin: *`; a CDN or bucket of your own in its place has to do the same):
+  the desktop studio and a second address of the server are other origins. Script reads the HLS
   playlists and segments, and the web's player asks for its files, subtitles
   and seek previews with `crossorigin="anonymous"` (no cookies).
 

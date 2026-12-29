@@ -66,6 +66,9 @@ image_url="$(jq -r '.asset.image.url // .asset.url' <<<"$asset")"
 case "$image_url" in "$ORIGIN"/media/*) ;; *) fail "the processed image is not served under $ORIGIN/media: $image_url" ;; esac
 curl -fsS -o "$WORK/processed" "$image_url" || fail "the processed image could not be fetched: $image_url"
 [ -s "$WORK/processed" ] || fail "the processed image is empty"
+# The desktop studio plays clips from here, and its page has an origin of its own.
+curl -fsS -o /dev/null -D - -H 'Origin: tauri://localhost' "$image_url" | tr -d '\r' | grep -qix 'access-control-allow-origin: \*' ||
+  fail "$ORIGIN/media lets no page of another origin read its files (the desktop studio could play no clip)"
 # A file that is gone is 404, whatever the store itself answers (infra/caddy/Caddyfile).
 missing="$(curl -sS -o /dev/null -w '%{http_code}' "${image_url%/*}/not-there")"
 [ "$missing" = 404 ] || fail "a file that is not there answers HTTP $missing under $ORIGIN/media, not 404"
