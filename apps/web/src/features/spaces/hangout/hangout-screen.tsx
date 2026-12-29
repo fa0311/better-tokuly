@@ -5,52 +5,51 @@ import { AFTER } from "@tokuly/core/actions";
 import { roomInviteSubject, roomLinks } from "@tokuly/core/invites";
 import { answerHangout, forgetHangout, insideOf, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
+import { micOf } from "@tokuly/core/voice";
 import {
   Bell,
   BellOff,
   Crown,
   DoorOpen,
   LogOut,
-  Mic,
-  MicOff,
   MoreHorizontal,
   Pencil,
-  Settings2,
   Trash2,
   UserMinus,
   UserPlus,
-  Volume2,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { UserName, UserRow, useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { NotRead } from "#/components/ui/not-read";
-import { Page, Skeleton } from "#/components/ui/page";
-import { Spinner } from "#/components/ui/spinner";
+import { Page, PageHeader, Skeleton } from "#/components/ui/page";
+import { Scroller } from "#/components/ui/scroller";
 import { EmojiText } from "#/features/emoji";
 import { useSubjectMenu } from "#/features/engagement";
 import { useJustMade, useNextStep } from "#/features/engagement/next-step";
 import { InviteSheet } from "#/features/invites";
 import { roomInviteClient } from "#/features/invites/client";
-import { DevicesDialog, unblockAudio, useVoice, useVoices, voice } from "#/features/voice";
+import { useVoice, useVoices, voice } from "#/features/voice";
+import { VoiceBar, VoiceEntrance } from "#/features/voice/bar";
+import { VoiceTile } from "#/features/voice/tile";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useJoinAsked } from "#/lib/join-asked";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
+import { useHideTabBar } from "#/stores/shell";
 import { hangoutClient, useHangout } from "../api";
 import { ExitNotice } from "../exit-notice";
 import { enterHangout } from "../session";
 import { HangoutForm } from "./hangout-form";
 import { useRespondToInvite } from "./hangouts-tab";
 
-type Sheet = "invite" | "edit" | "devices" | "quit" | "delete" | null;
+type Sheet = "invite" | "edit" | "quit" | "delete" | null;
 type Confirm = { kind: "remove" | "transfer"; member: spaces.HangoutMember } | null;
 
 const State = spaces.HangoutMemberState;
@@ -98,6 +97,7 @@ export function HangoutScreen({ hangoutId }: { hangoutId: string }) {
 function Loaded({ hangout }: { hangout: spaces.Hangout }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
+  useHideTabBar();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const myId = useMe()?.user?.id ?? "";
@@ -181,15 +181,6 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
                 say(SPACES_ANSWERS, viewer?.muted ? "toast.noticesOn" : "toast.noticesOff"),
             }),
         },
-        ...(active
-          ? [
-              {
-                label: t("menu.devices"),
-                icon: <Settings2 />,
-                onSelect: () => setSheet("devices"),
-              },
-            ]
-          : []),
         ...more.actions,
         owner
           ? {
@@ -207,227 +198,124 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
       ];
 
   return (
-    <Page
-      title={
-        <span className="flex items-center gap-2">
-          <span>{hangout.emoji || "🛋️"}</span>
-          <span className="truncate">
-            <EmojiText text={hangout.name} />
+    <div className="relative flex h-full flex-col">
+      <PageHeader
+        sticky={false}
+        back="/spaces"
+        title={
+          <span className="flex items-center gap-2">
+            <span>{hangout.emoji || "🛋️"}</span>
+            <span className="truncate">
+              <EmojiText text={hangout.name} />
+            </span>
           </span>
-        </span>
-      }
-      back="/spaces"
-      actions={
-        <Menu
-          title={hangout.name}
-          trigger={
-            <Button variant="ghost" size="icon-sm" aria-label={t("room.more")}>
-              <MoreHorizontal className="size-5" />
-            </Button>
-          }
-          actions={menu}
-        />
-      }
-    >
-      {invited ? (
-        <Card className="flex flex-col items-center gap-3 text-center" data-testid="hangout-invite">
-          <div className="text-5xl">{hangout.emoji || "🛋️"}</div>
-          <p className="text-lg font-black">
-            {t("hangout.invitedTitle", { name: nameOf({ user: hangout.owner }) })}
-          </p>
-          <p className="text-sm text-ink-soft">{t("hangout.invitedBody")}</p>
-          <div className="flex gap-2">
-            <Button
-              variant="lime"
-              loading={respond.isPending && respond.variables === true}
-              disabled={respond.isPending}
-              onClick={() => respond.mutate(true)}
-            >
-              {t("hangouts.accept")}
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={respond.isPending}
-              onClick={() => respond.mutate(false, { onSuccess: toList })}
-            >
-              {t("hangouts.decline")}
-            </Button>
-          </div>
-        </Card>
-      ) : (
-        <Card
-          className={cn("flex flex-col gap-4", inside.length > 0 && "bg-lime text-[#17122b]")}
-          data-testid="hangout-room"
-        >
-          <div>
-            <p className="text-sm font-black opacity-70">
-              {t(inside.length > 0 ? "hangout.open" : "hangout.closed")}
-            </p>
-            <p className="text-xl font-black" data-testid="hangout-inside-count">
-              {inside.length > 0
-                ? t("hangouts.inside", { count: hangout.insideCount })
-                : t("hangout.nobody")}
-            </p>
-          </div>
-          {inside.length > 0 && (
-            <ul className="flex flex-wrap gap-3" data-testid="hangout-inside">
-              {inside.map((member) => {
-                const id = member.user?.id ?? "";
-                const speaking = voices.speaking.has(id);
-                const muted = voices.connected.has(id) && !voices.open.has(id);
-                return (
-                  <li
-                    key={id}
-                    className="flex w-16 flex-col items-center gap-1"
-                    data-speaking={speaking || undefined}
-                    data-mic={voices.open.has(id) ? "on" : undefined}
-                  >
-                    <span className="relative">
-                      <Avatar
-                        user={member.user}
-                        size="lg"
-                        outlined
-                        className={cn("rounded-[1.25rem]", speaking && "ring-4 ring-brand")}
-                      />
-                      {muted && (
-                        <span
-                          className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full border-2 border-ink bg-surface text-ink-soft"
-                          role="img"
-                          aria-label={t("room.mutedLabel")}
-                        >
-                          <MicOff className="size-3.5" />
-                        </span>
-                      )}
-                    </span>
-                    <span className="w-full truncate text-center text-xs font-bold">
-                      <UserName user={member.user} link={false} />
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {active?.phase === "reconnecting" && (
-            <p role="status" className="flex items-center gap-2 text-sm font-bold">
-              <Spinner className="size-4" />
-              {t("room.reconnecting")}
-            </p>
-          )}
-          {active?.audioBlocked && (
-            <button
-              type="button"
-              onClick={() => void unblockAudio()}
-              className="pressable sticker-sm flex items-center gap-2 rounded-2xl bg-surface px-4 py-3 text-left text-sm font-black text-ink"
-            >
-              <Volume2 className="size-5 shrink-0" />
-              {t("room.audioBlocked")}
-            </button>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            {active ? (
-              <>
-                <button
-                  type="button"
-                  aria-pressed={active.micOn}
-                  aria-label={t(active.micOn ? "room.mute" : "room.unmute")}
-                  disabled={active.phase !== "connected"}
-                  onClick={() => void voice.toggleMicrophone()}
-                  className={cn(
-                    "pressable sticker inline-flex h-12 items-center gap-2 rounded-full px-5 font-black disabled:opacity-50",
-                    active.micOn ? "bg-brand text-on-brand" : "bg-surface text-ink",
-                  )}
-                  data-testid="mic-toggle"
-                >
-                  {active.micOn ? <Mic className="size-5" /> : <MicOff className="size-5" />}
-                  {t(active.micOn ? "room.micOn" : "room.micOff")}
-                </button>
-                <Button
-                  variant="secondary"
-                  icon={<LogOut className="size-4" />}
-                  onClick={() => void voice.leave()}
-                  data-testid="leave-hangout"
-                >
-                  {t("hangout.leave")}
-                </Button>
-              </>
-            ) : (
-              <Button
-                size="lg"
-                icon={<DoorOpen className="size-5" />}
-                loading={entering}
-                onClick={() => void enter()}
-                data-testid="join-hangout"
-              >
-                {t(inside.length > 0 ? "hangout.join" : "hangout.joinFirst")}
+        }
+        actions={
+          <Menu
+            title={hangout.name}
+            trigger={
+              <Button variant="ghost" size="icon-sm" aria-label={t("room.more")}>
+                <MoreHorizontal className="size-5" />
               </Button>
-            )}
-          </div>
-        </Card>
-      )}
+            }
+            actions={menu}
+          />
+        }
+      />
+      <Scroller className="min-h-0 flex-1">
+        <div className="mx-auto max-w-2xl px-4 pt-5 pb-8">
+          {invited ? (
+            <Card
+              className="flex flex-col items-center gap-3 text-center"
+              data-testid="hangout-invite"
+            >
+              <div className="text-5xl">{hangout.emoji || "🛋️"}</div>
+              <p className="text-lg font-black">
+                {t("hangout.invitedTitle", { name: nameOf({ user: hangout.owner }) })}
+              </p>
+              <p className="text-sm text-ink-soft">{t("hangout.invitedBody")}</p>
+              <div className="flex gap-2">
+                <Button
+                  variant="lime"
+                  loading={respond.isPending && respond.variables === true}
+                  disabled={respond.isPending}
+                  onClick={() => respond.mutate(true)}
+                >
+                  {t("hangouts.accept")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={respond.isPending}
+                  onClick={() => respond.mutate(false, { onSuccess: toList })}
+                >
+                  {t("hangouts.decline")}
+                </Button>
+              </div>
+            </Card>
+          ) : (
+            <Card
+              className={cn("flex flex-col gap-4", inside.length > 0 && "bg-lime text-[#17122b]")}
+              data-testid="hangout-room"
+            >
+              <div>
+                <p className="text-sm font-black opacity-70">
+                  {t(inside.length > 0 ? "hangout.open" : "hangout.closed")}
+                </p>
+                <p className="text-xl font-black" data-testid="hangout-inside-count">
+                  {inside.length > 0
+                    ? t("hangouts.inside", { count: hangout.insideCount })
+                    : t("hangout.nobody")}
+                </p>
+              </div>
+              {inside.length > 0 && (
+                <ul className="grid grid-cols-3 gap-2" data-testid="hangout-inside">
+                  {inside.map((member) => {
+                    const id = member.user?.id ?? "";
+                    return (
+                      <li key={id}>
+                        <VoiceTile
+                          user={member.user}
+                          you={id === myId}
+                          speaking={voices.speaking.has(id)}
+                          mic={micOf(voices, id)}
+                          className="aspect-square"
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Card>
+          )}
 
-      <section className="mt-6">
-        <h2 className="text-lg font-black">
-          {t("hangout.members")}
-          <span className="ml-2 text-sm text-ink-faint">{hangout.memberCount}</span>
-        </h2>
-        <ul className="mt-2 flex flex-col" data-testid="hangout-members">
-          {members.map((member) => (
-            <li key={member.user?.id}>
-              <UserRow
-                user={member.user}
-                outlined
-                you={member.user?.id === myId}
-                personRole={member.owner ? "owner" : undefined}
-                detail={member.inside ? t("hangout.insideNow") : undefined}
-                className="rounded-2xl px-2 py-2"
-                menu={
-                  owner && member.user?.id !== myId
-                    ? [
-                        {
-                          label: t("common:people.giveOwner"),
-                          icon: <Crown />,
-                          onSelect: () => setConfirm({ kind: "transfer", member }),
-                        },
-                        {
-                          label: t("common:people.remove"),
-                          icon: <UserMinus />,
-                          danger: true,
-                          onSelect: () => setConfirm({ kind: "remove", member }),
-                        },
-                      ]
-                    : []
-                }
-              />
-            </li>
-          ))}
-        </ul>
-        {pending.length > 0 && (
-          <>
-            <h3 className="mt-4 text-sm font-black text-ink-soft">{t("hangout.pending")}</h3>
-            <ul className="mt-1 flex flex-col">
-              {pending.map((member) => (
+          <section className="mt-6">
+            <h2 className="text-lg font-black">
+              {t("hangout.members")}
+              <span className="ml-2 text-sm text-ink-faint">{hangout.memberCount}</span>
+            </h2>
+            <ul className="mt-2 flex flex-col" data-testid="hangout-members">
+              {members.map((member) => (
                 <li key={member.user?.id}>
                   <UserRow
                     user={member.user}
                     outlined
+                    you={member.user?.id === myId}
+                    personRole={member.owner ? "owner" : undefined}
+                    detail={member.inside ? t("hangout.insideNow") : undefined}
                     className="rounded-2xl px-2 py-2"
-                    detail={t("hangout.waiting")}
                     menu={
-                      // The owner takes any invitation back; a member the ones they sent.
-                      owner || member.invitedById === myId
+                      owner && member.user?.id !== myId
                         ? [
                             {
-                              label: t("hangout.withdraw"),
+                              label: t("common:people.giveOwner"),
+                              icon: <Crown />,
+                              onSelect: () => setConfirm({ kind: "transfer", member }),
+                            },
+                            {
+                              label: t("common:people.remove"),
                               icon: <UserMinus />,
                               danger: true,
-                              onSelect: () =>
-                                change.mutate({
-                                  call: () =>
-                                    hangoutClient().removeHangoutMember({
-                                      hangoutId,
-                                      userId: member.user?.id ?? "",
-                                    }),
-                                }),
+                              onSelect: () => setConfirm({ kind: "remove", member }),
                             },
                           ]
                         : []
@@ -436,9 +324,60 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
                 </li>
               ))}
             </ul>
-          </>
-        )}
-      </section>
+            {pending.length > 0 && (
+              <>
+                <h3 className="mt-4 text-sm font-black text-ink-soft">{t("hangout.pending")}</h3>
+                <ul className="mt-1 flex flex-col">
+                  {pending.map((member) => (
+                    <li key={member.user?.id}>
+                      <UserRow
+                        user={member.user}
+                        outlined
+                        className="rounded-2xl px-2 py-2"
+                        detail={t("hangout.waiting")}
+                        menu={
+                          // The owner takes any invitation back; a member the ones they sent.
+                          owner || member.invitedById === myId
+                            ? [
+                                {
+                                  label: t("hangout.withdraw"),
+                                  icon: <UserMinus />,
+                                  danger: true,
+                                  onSelect: () =>
+                                    change.mutate({
+                                      call: () =>
+                                        hangoutClient().removeHangoutMember({
+                                          hangoutId,
+                                          userId: member.user?.id ?? "",
+                                        }),
+                                    }),
+                                },
+                              ]
+                            : []
+                        }
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        </div>
+      </Scroller>
+      {active ? (
+        <VoiceBar active={active} />
+      ) : (
+        !invited && (
+          <VoiceEntrance
+            icon={<DoorOpen className="size-5" />}
+            loading={entering}
+            onClick={() => void enter()}
+            data-testid="join-hangout"
+          >
+            {t(inside.length > 0 ? "hangout.join" : "hangout.joinFirst")}
+          </VoiceEntrance>
+        )
+      )}
 
       <InviteSheet
         open={sheet === "invite"}
@@ -467,7 +406,6 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
         onOpenChange={(open) => !open && setSheet(null)}
         hangout={hangout}
       />
-      <DevicesDialog open={sheet === "devices"} onOpenChange={(open) => !open && setSheet(null)} />
       <ConfirmDialog
         open={sheet === "quit" || sheet === "delete"}
         onOpenChange={(open) => !open && setSheet(null)}
@@ -511,6 +449,6 @@ function Loaded({ hangout }: { hangout: spaces.Hangout }) {
         }}
       />
       {more.dialogs}
-    </Page>
+    </div>
   );
 }

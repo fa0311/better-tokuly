@@ -2,9 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
 import { answerSpace, isModerator, onStage, spacesKeys } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
-import type { Voices } from "@tokuly/core/voice";
+import { micOf, type Voices } from "@tokuly/core/voice";
 import { router } from "expo-router";
-import { MicOff } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
@@ -13,9 +12,9 @@ import { RoleChip, UserFace, UserName, useNameOf } from "#/components/identity";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
+import { VoiceTile } from "#/features/voice/tile";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { useTheme } from "#/lib/theme";
 import { spaceClient } from "./data";
 
 const Role = spaces.SpaceRole;
@@ -49,7 +48,7 @@ export function useRoomAction(spaceId: string) {
   };
 }
 
-/** Someone on stage: a big face that lights up while they talk. */
+/** Someone on stage. */
 export function StageTile({
   participant,
   voices,
@@ -61,39 +60,24 @@ export function StageTile({
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
-  const { colors } = useTheme();
+  const myId = useMe()?.user?.id;
   const user = participant.user;
   const id = user?.id ?? "";
-  const speaking = voices.speaking.has(id);
-  // Outside the room there is no connection to tell who is muted.
-  const muted = voices.connected.has(id) && !voices.open.has(id);
   const role = roleKey(participant.role);
   return (
-    <Pressable
-      testID="stage-person"
-      accessibilityRole="button"
-      accessibilityLabel={t(`room.personLabel.${role}`, { name: nameOf({ user: user }) })}
-      accessibilityState={{ selected: speaking }}
-      onPress={onOpen}
-      className="w-1/3 items-center gap-1.5 p-2"
-    >
-      <View
-        className="rounded-[22px] p-1"
-        style={{ backgroundColor: speaking ? colors.lime : "transparent" }}
-      >
-        <UserFace link={false} user={user} size="lg" outlined />
-        {muted && (
-          <View
-            accessibilityLabel={t("room.mutedLabel")}
-            className="absolute -right-1 -bottom-1 size-6 items-center justify-center rounded-full border-2 border-ink bg-surface"
-          >
-            <MicOff size={13} color={colors["ink-soft"]} />
-          </View>
-        )}
-      </View>
-      <UserName link={false} user={user} size="sm" className="font-bold text-ink" />
-      <RoleChip personRole={role} />
-    </Pressable>
+    <View className="w-1/3 p-1">
+      <VoiceTile
+        testID="stage-person"
+        user={user}
+        you={id === myId}
+        speaking={voices.speaking.has(id)}
+        mic={micOf(voices, id)}
+        mark={<RoleChip personRole={role} />}
+        label={t(`room.personLabel.${role}`, { name: nameOf({ user: user }) })}
+        onOpen={onOpen}
+        className="aspect-square"
+      />
+    </View>
   );
 }
 

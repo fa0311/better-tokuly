@@ -1,6 +1,7 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason, identity, toMillis } from "@tokuly/api";
+import type { Slot } from "@tokuly/core/actions";
 import {
   abilitiesOf,
   canWrite,
@@ -54,7 +55,7 @@ import { toast } from "#/components/toast";
 import { recordEmojiUse } from "#/features/emoji/data";
 import { EmojiPicker } from "#/features/emoji/picker";
 import { QuickReactions } from "#/features/emoji/quick-reactions";
-import { ActionButtons, useSlotActions } from "#/features/engagement/action-tiles";
+import { ActionButtons, useReason, useSlotActions } from "#/features/engagement/action-tiles";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useFriendActions } from "#/features/friends/actions";
 import { useFriendsById, useFriendsKnown } from "#/features/map/data";
@@ -183,19 +184,10 @@ function Header({
       ? peer
       : undefined;
   const groupActions = useGroupActions(conversation);
-  const queryClient = useQueryClient();
+  const _queryClient = useQueryClient();
+  const videoCall = useVideoCall(conversation);
   const entries: SheetAction[] = [
-    // As with one person (`PersonActions`): the bar starts a voice call, the menu begins with the other.
-    ...(groupActions.canCall && !conversation.activeCallId
-      ? [
-          {
-            key: "call-video",
-            label: t("call.startVideo"),
-            icon: <Video size={20} color={colors.ink} />,
-            onPress: () => void startCall(queryClient, conversation.id, true),
-          },
-        ]
-      : []),
+    ...(groupActions.call ? [videoCall(groupActions.call)] : []),
     ...useSlotActions(groupActions.menu, groupActions.runs),
     {
       key: "info",
@@ -357,6 +349,35 @@ function ConversationMenu({ title, entries }: { title: string; entries: SheetAct
 }
 
 /**
+ * The first entry of a conversation's menu, as the bar beside it starts a voice call. It is there from
+ * the start wherever there may be calls: a dimmed `call` says why not yet, and in a call that runs it
+ * joins with the camera on.
+ */
+function useVideoCall(conversation: chat.Conversation): (call: Slot) => SheetAction {
+  const { t } = useTranslation("chat");
+  const { colors } = useTheme();
+  const queryClient = useQueryClient();
+  const reasonOf = useReason();
+  const running = useLive((state) =>
+    conversation.activeCallId ? state.calls[conversation.activeCallId] : undefined,
+  );
+  return (call) => {
+    const refused = reasonOf(call);
+    return {
+      key: "call-video",
+      label: t("call.startVideo"),
+      icon: <Video size={20} color={colors.ink} />,
+      refused,
+      onPress: () => {
+        if (refused) explain(refused);
+        else if (running) void joinCall(queryClient, { ...running, video: true });
+        else void startCall(queryClient, conversation.id, true);
+      },
+    };
+  };
+}
+
+/**
  * The other person of a direct conversation, as everywhere else they are met: what can be done with
  * them in front, the rest in the menu before what is done with the conversation.
  */
@@ -372,7 +393,6 @@ function PersonActions({
   entries: SheetAction[];
 }) {
   const { t } = useTranslation("chat");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const running = useLive((state) =>
     conversation.activeCallId ? state.calls[conversation.activeCallId] : undefined,
@@ -407,7 +427,8 @@ function PersonActions({
     },
   );
   const more = useSlotActions(offers.more, runs);
-  const canCall = offers.front.some(({ id, dimmed }) => id === "call" && !dimmed) && !running;
+  const videoCall = useVideoCall(conversation);
+  const calling = offers.front.find(({ id }) => id === "call");
   return (
     <>
       <ActionButtons
@@ -418,20 +439,7 @@ function PersonActions({
       />
       <ConversationMenu
         title={title}
-        entries={[
-          ...(canCall
-            ? [
-                {
-                  key: "call-video",
-                  label: t("call.startVideo"),
-                  icon: <Video size={20} color={colors.ink} />,
-                  onPress: () => void startCall(queryClient, conversation.id, true),
-                },
-              ]
-            : []),
-          ...(known ? more : []),
-          ...entries,
-        ]}
+        entries={[...(calling ? [videoCall(calling)] : []), ...(known ? more : []), ...entries]}
       />
       {sheets}
     </>

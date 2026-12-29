@@ -135,7 +135,7 @@ test("every kind of place a friend is in is one list, over the conversations too
   // Inside a hangout is who hears it.
   const theirs = await browserOf(browser, testInfo, friend, `/spaces/hangouts/${hangoutId}`);
   await theirs.getByTestId("join-hangout").click();
-  await expect(theirs.getByTestId("leave-hangout")).toBeVisible({ timeout: 20_000 });
+  await expect(theirs.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
 
   await page.goto("/chat");
   for (const kind of Object.keys(KINDS)) {
@@ -162,11 +162,11 @@ test("every kind of place a friend is in is one list, over the conversations too
   await expect(page.getByTestId("party-room")).toBeVisible();
   await page.goBack();
   await card(page, "room").getByTestId("together-join").click();
-  await expect(page.getByTestId("leave-room")).toBeVisible({ timeout: 20_000 });
-  await page.getByTestId("leave-room").click();
+  await expect(page.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("voice-leave").click();
   await page.goto("/spaces");
   await card(page, "hangout").getByTestId("together-join").click();
-  await expect(page.getByTestId("leave-hangout")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("voice-leave")).toBeVisible({ timeout: 20_000 });
   await theirs.context().close();
 });
 
@@ -290,7 +290,7 @@ test("one form starts any kind, and keeps what was written while another is look
   await expect(form.getByLabel("なにを話す？")).toHaveValue("放課後トーク");
   await form.getByRole("button", { name: "ルームを開く！" }).click();
   await expect(page.getByTestId("live-room")).toBeVisible();
-  await page.getByTestId("leave-room").click({ timeout: 20_000 });
+  await page.getByTestId("voice-leave").click({ timeout: 20_000 });
 
   await open();
   await choose("hangout");

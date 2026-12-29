@@ -1,7 +1,7 @@
 import { spaces } from "@tokuly/api";
 import { isModerator, onStage } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
-import type { Voices } from "@tokuly/core/voice";
+import { micOf, type Voices } from "@tokuly/core/voice";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -19,6 +19,7 @@ import { RoleChip, UserLink, UserName, UserRow, useNameOf } from "#/components/i
 import { Avatar } from "#/components/ui/avatar";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { VoiceTile } from "#/features/voice/tile";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -35,7 +36,7 @@ function roleKey(role: spaces.SpaceRole): "host" | "cohost" | "speaker" | "liste
   return "listener";
 }
 
-/** Someone on stage: a big face that lights up while they talk. */
+/** Someone on stage. */
 export function StageTile({
   participant,
   voices,
@@ -49,49 +50,21 @@ export function StageTile({
   const { t } = useTranslation("spaces");
   const user = participant.user;
   const id = user?.id ?? "";
-  const speaking = voices.speaking.has(id);
-  // Outside the room there is no connection to tell who is muted.
-  const muted = voices.connected.has(id) && !voices.open.has(id);
+  const myId = useMe()?.user?.id;
   const role = roleKey(participant.role);
   return (
     <li>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="group flex w-full flex-col items-center gap-1.5 rounded-2xl p-1.5 text-center hover:bg-surface-2"
+      <VoiceTile
+        user={user}
+        you={id === myId}
+        speaking={voices.speaking.has(id)}
+        mic={micOf(voices, id)}
+        mark={<RoleChip personRole={role} />}
+        label={t(`room.personLabel.${role}`, { name: nameOf({ user }) })}
+        onOpen={onOpen}
+        className="aspect-square w-full"
         data-testid="stage-person"
-        data-speaking={speaking || undefined}
-        data-mic={voices.open.has(id) ? "on" : undefined}
-        aria-label={t(`room.personLabel.${role}`, { name: nameOf({ user }) })}
-      >
-        <span className="relative">
-          {speaking && (
-            <span className="absolute -inset-1 animate-pulse-ring rounded-[1.4rem] bg-lime" />
-          )}
-          <Avatar
-            user={user}
-            size="lg"
-            outlined
-            className={cn(
-              "relative rounded-[1.25rem] transition-shadow",
-              speaking && "ring-4 ring-lime",
-            )}
-          />
-          {muted && (
-            <span
-              className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full border-2 border-ink bg-surface text-ink-soft"
-              role="img"
-              aria-label={t("room.mutedLabel")}
-            >
-              <MicOff className="size-3.5" />
-            </span>
-          )}
-        </span>
-        <span className="w-full truncate text-sm font-bold">
-          <UserName user={user} link={false} />
-        </span>
-        <RoleChip personRole={role} />
-      </button>
+      />
     </li>
   );
 }

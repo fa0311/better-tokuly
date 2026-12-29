@@ -93,7 +93,7 @@ env:
 # The button beside the microphone names where the sound comes out. The emulator has a loudspeaker
 # and nothing else, so there is nothing to switch to.
 - extendedWaitUntil:
-    visible: { id: "call-audio", text: "(音の出るところ：スピーカー|Sound: Speaker)" }
+    visible: { id: "voice-audio", text: "(音の出るところ：スピーカー|Sound: Speaker)" }
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: 03b-call
@@ -103,7 +103,7 @@ env:
 - extendedWaitUntil:
     notVisible: { id: "call-status", text: "(呼び出し中…|Calling…)" }
     timeout: 20000
-- tapOn: { id: "call-hangup" }
+- tapOn: { id: "voice-leave" }
 - extendedWaitUntil:
     notVisible: { id: "call-screen" }
     timeout: 10000
@@ -115,11 +115,11 @@ env:
 - extendedWaitUntil:
     visible: { id: "call-self-front" }
     timeout: 20000
-- tapOn: { id: "call-flip" }
+- tapOn: { id: "voice-flip" }
 - extendedWaitUntil:
     visible: { id: "call-self-back" }
     timeout: 10000
-- tapOn: { id: "call-hangup" }
+- tapOn: { id: "voice-leave" }
 - extendedWaitUntil:
     notVisible: { id: "call-screen" }
     timeout: 10000

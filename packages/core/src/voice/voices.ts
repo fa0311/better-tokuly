@@ -42,3 +42,9 @@ export function voicesOf(
   }
   return { speaking, open, connected };
 }
+
+/** Somebody's microphone, where the connection tells: outside the room, and of who only listens, nothing is known. */
+export const micOf = (
+  { connected, open }: Pick<Voices, "connected" | "open">,
+  id: string,
+): "on" | "off" | undefined => (open.has(id) ? "on" : connected.has(id) ? "off" : undefined);

@@ -28,7 +28,7 @@ env:
     timeout: 15000
 - tapOn: { id: "space-join" }
 - extendedWaitUntil:
-    visible: { id: "space-leave" }
+    visible: { id: "voice-leave" }
     timeout: 20000
 
 # On to the hangout: the question names the room that is left. Staying keeps the room.
@@ -54,10 +54,10 @@ env:
 - tapOn: { id: "hangout-join" }
 - tapOn: { id: "confirm-ok" }
 - extendedWaitUntil:
-    visible: { id: "hangout-leave" }
+    visible: { id: "voice-leave" }
     timeout: 20000
 - extendedWaitUntil:
-    visible: { id: "hangout-mic", selected: true }
+    visible: { id: "voice-mic", selected: true }
     timeout: 10000
 - takeScreenshot: voice-2-hangout
 
@@ -83,16 +83,16 @@ env:
 - takeScreenshot: voice-4-call
 
 # After the call one tap leads back into the hangout.
-- tapOn: { id: "call-hangup" }
+- tapOn: { id: "voice-leave" }
 - extendedWaitUntil:
     visible: "(もどる|Go back)"
     timeout: 10000
 - takeScreenshot: voice-5-way-back
 - tapOn: "(もどる|Go back)"
 - extendedWaitUntil:
-    visible: { id: "hangout-leave" }
+    visible: { id: "voice-leave" }
     timeout: 20000
-- tapOn: { id: "hangout-leave" }
+- tapOn: { id: "voice-leave" }
 - extendedWaitUntil:
     visible: { id: "hangout-join" }
     timeout: 10000
