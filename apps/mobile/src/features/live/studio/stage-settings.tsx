@@ -8,7 +8,7 @@ import {
   type StageEdits,
   type StreamForm,
 } from "@tokuly/core/live";
-import { combine, timeOf, ymd } from "@tokuly/core/plans";
+import { combine, formatDay, timeOf, ymd } from "@tokuly/core/plans";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -245,7 +245,7 @@ export function StageSettings({
                 <Row
                   testID="form-date"
                   title={t("form.date")}
-                  note={draft.date}
+                  note={formatDay(draft.date, i18n.language, ymd(new Date(), zone))}
                   onPress={() => setPicking("date")}
                 />
                 <Row

@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { fromDate, school, toDate } from "@tokuly/api";
 import { formatClock } from "@tokuly/core/format";
 import {
+  dayLabel,
   endedSessions,
   fromLocalInput,
   momentLabel,
@@ -424,7 +425,7 @@ function MomentInput({
       <View className="flex-row gap-2">
         <MomentButton
           testID={`${testID}-date`}
-          label={date.replaceAll("-", "/")}
+          label={dayLabel(date, i18n.language)}
           onPress={() => setPicking("date")}
         />
         <MomentButton
