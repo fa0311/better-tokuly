@@ -161,6 +161,7 @@ export {
   pendingId,
   sendMayPass,
   TypingSignal,
+  unsentIn,
 } from "./outgoing";
 export { type FetchPage, MessagePager, type Position } from "./pager";
 export { isPassing } from "./passing";

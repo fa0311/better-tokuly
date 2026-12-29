@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { chat, create, social } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -11,6 +11,7 @@ import { ChatListScreen } from "../chat-list-screen";
 import { showMessage } from "../data";
 import { useJump } from "../jump";
 import { forgetListView } from "../list-view";
+import { type Outgoing, useOutbox } from "../outbox";
 
 jest.mock("#/lib/api", () => ({
   api: jest.fn(),
@@ -62,6 +63,7 @@ beforeEach(() => {
   found = create(chat.SearchAllMessagesResponseSchema);
   useJump.getState().done();
   forgetListView();
+  useOutbox.setState({ items: {} });
   jest.mocked(api).mockReturnValue({
     service: () => ({
       listConversations: async ({ filter }: { filter: chat.ConversationFilter }) =>
@@ -210,4 +212,23 @@ test("messages that could not be searched say so and are asked for again", async
   await fireEvent.changeText(screen.getByTestId("chat-search"), "温泉");
   await fireEvent.press(await screen.findByText("もう一度"));
   expect(await screen.findByTestId("result-m3")).toBeOnTheScreen();
+});
+
+test("a talk's row says that a message in it is not sent, before what was said last", async () => {
+  conversations = [direct("aoi"), direct("ren")];
+  await show();
+  await screen.findByTestId("conversation-aoi");
+  const hold = (item: Partial<Outgoing>) =>
+    act(async () =>
+      useOutbox.setState({
+        items: { "with-aoi": [{ files: [], ...item } as unknown as Outgoing] },
+      }),
+    );
+  await hold({ status: "sending", waiting: true });
+  expect(screen.getByTestId("conversation-aoi")).toHaveTextContent(/まだ送れていないよ/);
+  expect(screen.getByTestId("conversation-ren")).not.toHaveTextContent(/まだ送れていないよ/);
+  await hold({ status: "failed" });
+  expect(screen.getByTestId("conversation-aoi")).toHaveTextContent(/送信できなかったよ/);
+  await hold({ status: "sending" });
+  expect(screen.getByTestId("conversation-aoi")).not.toHaveTextContent(/送/);
 });

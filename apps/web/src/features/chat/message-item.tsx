@@ -11,7 +11,7 @@ import {
   personId,
   readersOf,
 } from "@tokuly/core/chat";
-import { CircleAlert, Pin, RotateCw, SmilePlus, Square } from "lucide-react";
+import { Pin, RotateCw, SmilePlus, Square } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
@@ -457,9 +457,9 @@ function Meta({
           <span>{clock(toMillis(message.createdAt))}</span>
         </span>
         <span className="absolute inset-x-0 bottom-0.5 grid place-items-center">
-          {pending.status === "failed" ? (
-            <CircleAlert className="size-4 text-danger" aria-label={t("message.failed")} />
-          ) : pending.progress !== undefined && pending.progress < 1 ? (
+          {/* What failed or waits says so under the bubble, with what can be done. */}
+          {pending.status !== "sending" ? null : pending.progress !== undefined &&
+            pending.progress < 1 ? (
             <span className="tabular-nums" role="status">
               {Math.round(pending.progress * 100)}%
             </span>
@@ -636,22 +636,30 @@ function UnsentLine({ message, pending }: { message: chat.Message; pending: Pend
   const waiting = pending.status === "waiting";
   return (
     <div
-      className="mt-1 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs font-bold"
+      className="flex flex-wrap items-center justify-end gap-x-3 text-xs font-bold"
       role={waiting ? "status" : "alert"}
       data-testid={waiting ? "message-waiting" : "message-failed"}
     >
       <span className={waiting ? "text-ink-soft" : "text-danger"}>
-        {waiting ? t("message.waitingOnPage") : pending.error || t("message.failed")}
+        {waiting
+          ? t("message.waitingOnPage")
+          : pending.error
+            ? t("message.failedBecause", { reason: pending.error })
+            : t("message.failed")}
       </span>
       <button
         type="button"
         onClick={() => retry(queryClient, outgoing)}
-        className="flex items-center gap-1 text-brand"
+        className="flex min-h-11 items-center gap-1 text-brand"
       >
         <RotateCw className="size-3.5" />
         {t("message.retry")}
       </button>
-      <button type="button" onClick={() => discard(outgoing)} className="text-ink-soft">
+      <button
+        type="button"
+        onClick={() => discard(outgoing)}
+        className="min-h-11 min-w-11 text-ink-soft"
+      >
         {t("message.discard")}
       </button>
     </div>

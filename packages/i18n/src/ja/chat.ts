@@ -25,6 +25,7 @@ export default {
     pinned: "上に固定中",
     mentioned: "メンションされたよ",
     markedUnread: "未読",
+    unsentWaits: "まだ送れていないよ",
     empty: {
       inbox: { title: "まだトークがないよ", body: "ともだちに最初のひとことを送ってみよう！" },
       requests: {
@@ -380,6 +381,7 @@ export default {
     stamp: "スタンプ「{{name}}」",
     stampGone: "このスタンプはもう使えないよ",
     failed: "送信できなかったよ",
+    failedBecause: "送信できなかったよ: {{reason}}",
     retry: "もう一度送る",
     waitingInApp: "アプリを開いてつながったら送るよ",
     waitingOnPage: "このページを開いたままつながったら送るよ",

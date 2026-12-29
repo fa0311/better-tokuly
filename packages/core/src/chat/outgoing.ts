@@ -57,6 +57,18 @@ export interface OutgoingMessage {
   error?: string;
 }
 
+/**
+ * What a talk's row in the list says of its messages on their way: one waits for the person, or one waits for the
+ * network. Nothing of one on its first way, which is there in a moment.
+ */
+export const unsentIn = (
+  items: readonly Pick<OutgoingMessage, "status" | "waiting" | "tries">[],
+): "failed" | "waiting" | undefined => {
+  if (items.some(({ status }) => status === "failed")) return "failed";
+  // Tried again, it still waits: the row does not change with every try.
+  return items.some(({ waiting, tries }) => waiting || tries) ? "waiting" : undefined;
+};
+
 /** The ID a message on its way is drawn with. */
 export const pendingId = (clientId: string) => `pending:${clientId}`;
 

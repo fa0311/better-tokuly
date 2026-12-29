@@ -29,10 +29,8 @@ import {
   MoreVertical,
   Phone,
   Pin,
-  RotateCw,
   Search,
   Timer,
-  Trash2,
 } from "lucide-react-native";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -103,7 +101,7 @@ import { MessageBubble } from "./message-bubble";
 import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
 import { useOpening } from "./opening";
-import { discard, type Outgoing, retry, send, useOutgoing } from "./outbox";
+import { discard, retry, send, useOutgoing } from "./outbox";
 import { PinnedBar } from "./pinned-bar";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { SecretBanner } from "./secret/banner";
@@ -508,8 +506,6 @@ function Open({
   const who = useWho(conversation.id);
   const me = viewerShown(conversation, account, who);
   const { t } = useTranslation("chat");
-  const { t: tm } = useTranslation("mobile");
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const lookedAt = useLookedAt();
   const { editWindowSeconds } = useCapabilities();
@@ -560,7 +556,6 @@ function Open({
     rows.findIndex((row) => row.type === "message" && row.message.id === messageId);
   const [replyTo, setReplyTo] = useState<chat.Message | null>(null);
   const [editing, setEditing] = useState<chat.Message | null>(null);
-  const [unsent, setUnsent] = useState<Outgoing | null>(null);
   // What the message sheet opens: each is a sheet of its own, about one message.
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
   const [reporting, setReporting] = useState<chat.Message | null>(null);
@@ -845,9 +840,10 @@ function Open({
                   />
                 ) : undefined
               }
-              onUnsent={() => {
+              onUnsent={(what) => {
                 if (!item_) return;
-                setUnsent(item_);
+                if (what === "retry") retry(queryClient, item_);
+                else discard(item_);
               }}
             />
           </View>
@@ -1013,28 +1009,6 @@ function Open({
             </Text>
           )}
         </KeyboardAvoidingView>
-        <ActionSheet
-          visible={unsent !== null}
-          title={
-            unsent?.waiting ? tm("chat.waitingOptions") : (unsent?.error ?? t("message.failed"))
-          }
-          actions={[
-            {
-              key: "retry",
-              label: t("message.retry"),
-              icon: <RotateCw size={20} color={colors.ink} />,
-              onPress: () => unsent && retry(queryClient, unsent),
-            },
-            {
-              key: "discard",
-              label: t("message.discard"),
-              icon: <Trash2 size={20} color={colors.danger} />,
-              destructive: true,
-              onPress: () => unsent && discard(unsent),
-            },
-          ]}
-          onClose={() => setUnsent(null)}
-        />
         {summary.sheet}
         {once.node}
         <EmojiPicker
