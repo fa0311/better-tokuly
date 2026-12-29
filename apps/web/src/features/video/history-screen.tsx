@@ -4,11 +4,11 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { toMillis, video } from "@tokuly/api";
-import { formatNearDate } from "@tokuly/core/format";
+import { toDate, video } from "@tokuly/api";
+import { dayHeading, groupByDay } from "@tokuly/core/format";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { History, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -25,19 +25,6 @@ import { nextCursor, playbackClient, videoKeys } from "./api";
 import { VideoCard, VideoCardSkeleton } from "./video-card";
 
 type HistoryPages = InfiniteData<video.ListWatchHistoryResponse>;
-
-/** "今日" / "昨日" / a date: the heading a history entry is filed under. */
-function dayLabel(
-  at: number,
-  language: string,
-  t: (key: string) => string,
-  now = new Date(),
-): string {
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (at >= startOfToday) return t("history.today");
-  if (at >= startOfToday - 86_400_000) return t("history.yesterday");
-  return formatNearDate(language, at, "dayLongWeekday", { now });
-}
 
 /** `/watch/history`: what the viewer watched, day by day; entries can be removed, everything cleared, recording paused. */
 export function HistoryScreen() {
@@ -97,18 +84,8 @@ export function HistoryScreen() {
 
   const items = history.data?.pages.flatMap((page) => page.items) ?? [];
   // Entries arrive newest first; a new heading starts whenever the day changes.
-  const entries = items.flatMap((item, index) => {
-    if (!item.video) return [];
-    const day = dayLabel(toMillis(item.lastWatchedAt), i18n.language, t);
-    const previous = items[index - 1];
-    return [
-      {
-        summary: item.video,
-        day,
-        heading: !previous || dayLabel(toMillis(previous.lastWatchedAt), i18n.language, t) !== day,
-      },
-    ];
-  });
+  const days = groupByDay(items, (item) => toDate(item.lastWatchedAt));
+  const words = { today: t("history.today"), yesterday: t("history.yesterday") };
 
   return (
     <Page
@@ -163,26 +140,32 @@ export function HistoryScreen() {
           )
         ) : (
           <div className="flex flex-col gap-3">
-            {entries.map(({ summary, day, heading }) => (
-              <div key={summary.id} className="flex flex-col gap-3">
-                {heading && (
+            {days.map((day) => (
+              <Fragment key={day.day}>
+                {day.date && (
                   <Heading level={4} icon={<History />} className="px-1 pt-2">
-                    {day}
+                    {dayHeading(day.date, i18n.language, words)}
                   </Heading>
                 )}
-                <VideoCard
-                  video={summary}
-                  layout="row"
-                  source={video.TrafficSource.HISTORY}
-                  actions={[
-                    {
-                      label: t("history.remove"),
-                      icon: <X />,
-                      onSelect: () => remove.mutate(summary.id),
-                    },
-                  ]}
-                />
-              </div>
+                {day.items.map(
+                  ({ video: summary }) =>
+                    summary && (
+                      <VideoCard
+                        key={summary.id}
+                        video={summary}
+                        layout="row"
+                        source={video.TrafficSource.HISTORY}
+                        actions={[
+                          {
+                            label: t("history.remove"),
+                            icon: <X />,
+                            onSelect: () => remove.mutate(summary.id),
+                          },
+                        ]}
+                      />
+                    ),
+                )}
+              </Fragment>
             ))}
             <LoadMore query={history} showEnd={items.length > 20} />
           </div>

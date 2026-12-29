@@ -1,7 +1,6 @@
 import { FlashList } from "@shopify/flash-list";
 import { toDate, wallet } from "@tokuly/api";
-import { formatNearDate, groupByDay } from "@tokuly/core/format";
-import { daysAgo } from "@tokuly/core/wallet";
+import { dayHeading, groupByDay } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,13 +30,15 @@ export function HistoryScreen() {
   const now = new Date();
   const days = groupByDay(ledger.entries, (entry) => toDate(entry.createdAt));
 
-  const dayLabel = (date: Date | undefined) => {
-    if (!date) return "";
-    const ago = daysAgo(date, now);
-    if (ago === 0) return t("ledger.today");
-    if (ago === 1) return t("ledger.yesterday");
-    return formatNearDate(i18n.language, date, "dayLongWeekday", { now });
-  };
+  const dayLabel = (date: Date | undefined) =>
+    date
+      ? dayHeading(
+          date,
+          i18n.language,
+          { today: t("ledger.today"), yesterday: t("ledger.yesterday") },
+          now,
+        )
+      : "";
 
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg">

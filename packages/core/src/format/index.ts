@@ -1,10 +1,11 @@
 import { formatterLocale } from "@tokuly/i18n/language";
 import distance from "@turf/distance";
 import type { i18n as I18n } from "i18next";
-import { formatNearDate } from "./dates";
+import { formatDate, formatNearDate } from "./dates";
 
 export { durationClock, minuteClock } from "./clock";
 export { type DateShape, deviceTimeZone, formatDate, formatNearDate } from "./dates";
+export { dayHeading } from "./day-heading";
 export { formatDay, groupByDay, parseDay, shiftDay } from "./days";
 export { formatMoment } from "./moment";
 export { compactNumber, formatNumber } from "./numbers";
@@ -62,6 +63,14 @@ const WEEK_MS = 7 * 86_400_000;
 export function ageOrDay(i18n: I18n, fromMs: number, nowMs = Date.now()): string {
   if (nowMs - fromMs < WEEK_MS) return compactAge(i18n, fromMs, nowMs);
   return formatNearDate(i18n.language, fromMs, "day", { now: nowMs });
+}
+
+const MONTH_MS = 30 * 86_400_000;
+
+/** How long ago for a month, then the whole date: for a line of a talk, which is looked up long after. */
+export function ageOrDate(i18n: I18n, fromMs: number, nowMs = Date.now()): string {
+  if (nowMs - fromMs < MONTH_MS) return compactAge(i18n, fromMs, nowMs);
+  return formatDate(i18n.language, fromMs, "dateWords");
 }
 
 /** A duration like "45分" / "3時間" / "2日" (ja) or "45m" / "3h" / "2d" (en). */

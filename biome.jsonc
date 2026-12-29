@@ -208,13 +208,7 @@
         "!apps/mobile/src/features/settings/account/time-zones.ts",
         "!apps/web/src/features/settings/account/time-zone.ts",
         // The player on another site is a small script of its own.
-        "!apps/web/src/embed/**",
-        // Being rebuilt (#3108, #3201): each leaves this list with that work.
-        "!apps/mobile/src/features/chat/**",
-        "!apps/mobile/src/features/spaces/**",
-        "!apps/web/src/components/message/**",
-        "!apps/web/src/features/chat/**",
-        "!apps/web/src/features/spaces/**"
+        "!apps/web/src/embed/**"
       ],
       "plugins": ["./packages/core/lint/no-in-place-format.grit"]
     },

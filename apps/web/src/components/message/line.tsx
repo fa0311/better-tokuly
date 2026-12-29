@@ -1,3 +1,4 @@
+import { ageOrDate } from "@tokuly/core/format";
 import { drawn } from "@tokuly/core/icons";
 import { inMenuOrder, isGrave, type LineActionKey } from "@tokuly/core/message";
 import { LINE_ICON_SHAPES } from "@tokuly/core/message/icons";
@@ -6,7 +7,6 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from "react"
 import { ContextActions, Menu, type MenuAction } from "#/components/ui/menu";
 import { copyAndSay } from "#/lib/clipboard";
 import { cn } from "#/lib/cn";
-import { compactAge } from "#/lib/format";
 import { useMediaQuery } from "#/lib/media-query";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -102,17 +102,7 @@ function When({ ms }: { ms: number }) {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  return (
-    <time dateTime={new Date(ms).toISOString()}>
-      {now - ms < 30 * 86_400_000
-        ? compactAge(ms, now)
-        : new Date(ms).toLocaleDateString(i18n.language, {
-            year: "numeric",
-            month: "short",
-            day: "numeric",
-          })}
-    </time>
-  );
+  return <time dateTime={new Date(ms).toISOString()}>{ageOrDate(i18n, ms, now)}</time>;
 }
 
 export interface MessageLineProps

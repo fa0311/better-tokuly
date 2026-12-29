@@ -36,7 +36,7 @@ export {
   resetDay,
   usedShare,
 } from "./limit";
-export { daysAgo, uniqueById } from "./lists";
+export { uniqueById } from "./lists";
 export {
   PAYOUT_TEXT_MAX,
   payoutAmountRule,

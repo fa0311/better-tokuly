@@ -1,15 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { toDate, toMillis, type wallet } from "@tokuly/api";
-import { formatDate, formatNearDate, groupByDay } from "@tokuly/core/format";
+import { dayHeading, formatDate, groupByDay } from "@tokuly/core/format";
 import { drawn } from "@tokuly/core/icons";
 import { TINT_CLASS } from "@tokuly/core/tokens/tints";
-import {
-  daysAgo,
-  ENTRY_ICON_SHAPES,
-  entryKindKey,
-  entryLook,
-  parseMemo,
-} from "@tokuly/core/wallet";
+import { ENTRY_ICON_SHAPES, entryKindKey, entryLook, parseMemo } from "@tokuly/core/wallet";
 import { createLucideIcon } from "lucide-react";
 import { useState } from "react";
 import { UserLink, UserName } from "#/components/identity";
@@ -239,12 +233,9 @@ function EntryDialog({
 
 /** "今日" / "昨日" / a date, for the headings of a history grouped by day. */
 function dayLabel(date: Date | undefined, language: string, t: (key: string) => string): string {
-  if (!date) return "";
-  const now = new Date();
-  const ago = daysAgo(date, now);
-  if (ago === 0) return t("ledger.today");
-  if (ago === 1) return t("ledger.yesterday");
-  return formatNearDate(language, date, "dayLongWeekday", { now });
+  return date
+    ? dayHeading(date, language, { today: t("ledger.today"), yesterday: t("ledger.yesterday") })
+    : "";
 }
 
 /**
