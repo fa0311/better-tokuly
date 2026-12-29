@@ -706,7 +706,6 @@ export default {
     SLOW_MODE: "低速モード中だよ。ちょっと待ってから送ってね",
     POLL_INVALID: "質問と、2〜5個の選択肢を入力してね",
     POLL_NOT_FOUND: "このアンケートは見つからないよ",
-    POLL_CLOSED: "このアンケートは締め切られたよ",
     ALREADY_VOTED: "もう投票ずみだよ",
     IDEMPOTENCY_KEY_INVALID: "うまく送れなかったよ。もう一度ためしてね",
     INSUFFICIENT_COINS: "コインが足りないみたい",

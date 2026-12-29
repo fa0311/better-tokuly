@@ -42,6 +42,24 @@ describe("Sheet", () => {
     expect(screen.getByTestId("typed").props.value).toBe("favorites");
   });
 
+  it("takes the focus from a field whose keyboard was put away, and leaves it to one typed in", async () => {
+    const blur = jest.fn();
+    jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({ blur } as never);
+    const up = jest.spyOn(Keyboard, "isVisible").mockReturnValue(true);
+    const app = (open: boolean) => (
+      <Sheet visible={open} onClose={() => {}}>
+        <Text>people</Text>
+      </Sheet>
+    );
+    const { rerender } = await render(app(true));
+    expect(blur).not.toHaveBeenCalled();
+    await rerender(app(false));
+    up.mockReturnValue(false);
+    await rerender(app(true));
+    expect(blur).toHaveBeenCalledTimes(1);
+    jest.restoreAllMocks();
+  });
+
   it("is nothing until it opens, and goes once it has closed (#1006)", async () => {
     // A timeline: every row holds a sheet. Closed, they cost the host nothing.
     const listeners = jest.spyOn(Keyboard, "addListener");

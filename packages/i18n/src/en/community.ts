@@ -544,7 +544,6 @@ export default {
     REASON_TOO_LONG: "A reason is up to 300 characters",
     TOO_MANY_PINNED: "Up to 5 pinned threads per board",
     TARGET_REQUIRED: "Choose what to act on",
-    POLL_CLOSED: "This poll is closed",
     REPLY_NOT_FOUND: "We can't find that reply",
     TOO_MANY_MUTED_WORDS: "Up to 200 muted words",
   },
