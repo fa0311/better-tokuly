@@ -66,7 +66,8 @@ describe("the ground asked for", () => {
     expect(area.north).toBeLessThan(north(AROUND_METERS + 1).lat);
     const date = areaAround({ lat: 0, lng: 180 });
     expect(date.west).toBeGreaterThan(date.east);
-    expect(areaAround({ lat: 90, lng: 0 }).north).toBe(90);
+    // Past where the map ends the server takes no box.
+    expect(areaAround({ lat: 85.05, lng: 0 }).north).toBe(85.05112878);
   });
 
   it("is asked for a month back, page by page", async () => {
