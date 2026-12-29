@@ -4,7 +4,6 @@ import {
   accountLocked,
   FOLLOW_PUSHES,
   FRIEND_PUSHES,
-  followKeys,
   followSummaryQuery,
   friendKeys,
   friendQueries,
