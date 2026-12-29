@@ -1,4 +1,4 @@
-import { isOwnLink, ownLinkPath } from "@tokuly/core/links";
+import { isOwnLink, ownLinkPath, safeHref, safeImageSrc } from "@tokuly/core/links";
 import * as WebBrowser from "expo-web-browser";
 import type { ReactNode } from "react";
 import { useMemo } from "react";
@@ -15,20 +15,6 @@ import { type MarkedStyles, Renderer, useMarkdown } from "react-native-marked";
 import { openPath } from "#/features/history/open";
 import { mediaUrl, SERVER_URL } from "#/lib/config";
 import { type Colors, useTheme } from "#/lib/theme";
-
-/** An address a link may point to: the web, mail, or a page of the app. */
-export function safeHref(url: string): string | undefined {
-  const trimmed = url.trim();
-  if (/^(https?:\/\/|mailto:)/i.test(trimmed)) return trimmed;
-  return /^\/(?!\/)/.test(trimmed) ? trimmed : undefined;
-}
-
-/** An address an image may load from: the web or this server. */
-export function safeImageSrc(url: string): string | undefined {
-  const trimmed = url.trim();
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return /^\/(?!\/)/.test(trimmed) ? mediaUrl(trimmed) : undefined;
-}
 
 /** A page of this server opens as a screen of the app; everything else leaves it. */
 export function openLink(href: string): void {
@@ -64,7 +50,8 @@ class SafeRenderer extends Renderer {
   }
 
   override image(uri: string, alt?: string, style?: ImageStyle, title?: string): ReactNode {
-    const source = safeImageSrc(uri);
+    const safe = safeImageSrc(uri);
+    const source = safe?.startsWith("/") ? mediaUrl(safe) : safe;
     if (!source) return <Text key={this.next()}>{alt ?? ""}</Text>;
     return super.image(source, alt, style, title);
   }

@@ -9,8 +9,7 @@ import {
   FORM_OPTIONS,
   isBroken,
   type Pressed,
-  type RefusableForm,
-  refusedField,
+  refusals,
   shownProblem,
   submitOnce,
   wrongFields,
@@ -452,28 +451,7 @@ export const useAppForm: typeof hook.useAppForm = (options) =>
   });
 export const { withForm } = hook;
 
-/**
- * Puts a refusal of the server under the field it is about (`fieldOf`: reason → field), and gives
- * the words for the whole form (a `FormError`) when it belongs under no field that is on screen.
- */
-export function refuseFields<Name extends string>(
-  form: RefusableForm<Name>,
-  error: unknown,
-  fieldOf: Partial<Record<string, Name>>,
-  namespace?: string,
-): string | undefined {
-  return refusedField(form, error, fieldOf, detailText(error))
-    ? undefined
-    : errorMessage(error, { namespace });
-}
-
-/** `refuseFields`, with the words for the whole form said in a toast. */
-export function showRefusal<Name extends string>(
-  form: RefusableForm<Name>,
-  error: unknown,
-  fieldOf: Partial<Record<string, Name>>,
-  namespace?: string,
-): void {
-  const words = refuseFields(form, error, fieldOf, namespace);
-  if (words) toast.error(words);
-}
+/** Puts a refusal of the server under its field, or gives (`showRefusal`: says) the words for the whole form. */
+export const { refuseFields, showRefusal } = refusals({ detailText, errorMessage }, (text) =>
+  toast.error(text),
+);

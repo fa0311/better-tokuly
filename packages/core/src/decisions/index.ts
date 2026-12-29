@@ -1,5 +1,6 @@
 import type { InfiniteData } from "@tanstack/query-core";
-import { type admin, ConnectError, identity } from "@tokuly/api";
+import { type admin, ConnectError, identity, type Timestamp, toDate } from "@tokuly/api";
+import { formatDate } from "../format";
 import type { ClientSource } from "../query";
 import { decisionKeys } from "./keys";
 
@@ -54,3 +55,10 @@ export const withDecision =
         decisions: page.decisions.map((other) => (other.id === decision.id ? decision : other)),
       })),
     };
+
+/**
+ * A date of a decision with its time, on the device's clock: a suspended account reads this without a
+ * session, and so without a time zone of its own.
+ */
+export const decisionMoment = (language: string, at: Timestamp | undefined): string =>
+  formatDate(language, toDate(at), "dateTime") ?? "";

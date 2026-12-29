@@ -1,4 +1,6 @@
-import { Bell, Camera, MapPin, Mic, Smartphone } from "lucide-react";
+import { drawn } from "@tokuly/core/icons";
+import { PERMISSION_ICON_SHAPES } from "@tokuly/core/icons/permissions";
+import { createLucideIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button } from "#/components/ui/button";
 import { cn } from "#/lib/cn";
@@ -31,13 +33,7 @@ export interface PermissionWords {
   fallback?: string;
 }
 
-const ICONS: Record<PermissionKind, typeof Camera> = {
-  location: MapPin,
-  camera: Camera,
-  microphone: Mic,
-  notifications: Bell,
-  motion: Smartphone,
-};
+const ICONS = drawn(createLucideIcon, PERMISSION_ICON_SHAPES);
 
 /**
  * Makes sure `kind` is allowed before a feature uses it, from a tap: true at once when it already

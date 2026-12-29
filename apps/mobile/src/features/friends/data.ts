@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, identity, social } from "@tokuly/api";
 import {
+  accountLocked,
   FOLLOW_PUSHES,
   FRIEND_PUSHES,
   followKeys,
@@ -26,18 +27,8 @@ import { useNewFriend } from "./new-friend";
 export const friendClient = () => api().service(social.FriendService);
 export const followClient = () => api().service(social.FollowService);
 
-/**
- * Whether the account in use is locked (鍵アカウント): what it shares publicly reaches only its
- * followers and friends.
- */
-export function useAccountLocked(): boolean {
-  const settings = useQuery({
-    queryKey: followKeys.settings,
-    queryFn: () => followClient().getFollowSettings({}),
-    staleTime: 60_000,
-  });
-  return settings.data?.settings?.locked ?? false;
-}
+/** Whether the account in use is locked (鍵アカウント). */
+export const useAccountLocked = (): boolean => useQuery(accountLocked(followClient)).data ?? false;
 
 /**
  * Someone's follow numbers and the viewer's relation to them, as the web's. `card`: what the profile

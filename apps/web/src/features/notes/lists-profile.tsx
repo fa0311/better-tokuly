@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
-import { listKeys } from "@tokuly/core/notes";
+import { listKeys, NO_PUBLIC_LISTS_EMOJI } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Check, Plus } from "lucide-react";
 import { useState } from "react";
@@ -113,7 +113,8 @@ export function ProfileLists({ user }: { user: common.UserSummary }) {
   const lists = useLists(user.id);
   const shown = (lists.data ?? []).filter((list) => list.public);
   if (notRead(lists)) return <NotRead query={lists} loading={<Skeleton className="h-24" />} />;
-  if (shown.length === 0) return <EmptyState emoji="🗂️" title={t("profile.noPublicLists")} />;
+  if (shown.length === 0)
+    return <EmptyState emoji={NO_PUBLIC_LISTS_EMOJI} title={t("profile.noPublicLists")} />;
   return (
     <section data-testid="profile-lists" aria-label={t("profile.publicLists")}>
       <div className="flex flex-col gap-2">

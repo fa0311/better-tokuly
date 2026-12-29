@@ -10,13 +10,13 @@ import {
   type ShortReport,
   shortQueries,
 } from "@tokuly/core/shorts";
-import type { SpanOfAYear } from "@tokuly/core/span";
+import { reportDay, type SpanOfAYear } from "@tokuly/core/span";
 import { useState } from "react";
 import { ChartCard, RankedBars, StatTile, TrendChart } from "#/components/ui/charts";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { notRead } from "#/components/ui/not-read";
 import { Row } from "#/components/ui/row";
-import { NoReport, reportDay, TopCard, useSpanDays } from "#/features/creator-studio/report";
+import { NoReport, TopCard, useSpanDays } from "#/features/creator-studio/report";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
 import { formatWatchTime } from "#/features/video/format";
