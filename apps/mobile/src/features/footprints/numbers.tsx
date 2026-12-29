@@ -84,7 +84,7 @@ export function MyNumbers({
   return (
     <View className="gap-4">
       <Hero stats={stats.data} />
-      <FootprintsRecap />
+      <FootprintsRecap always />
       <PrivacyNote />
     </View>
   );

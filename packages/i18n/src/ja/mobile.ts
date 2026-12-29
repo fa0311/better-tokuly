@@ -358,9 +358,6 @@ export default {
     pinHint: "マップを動かして、ピンを場所に合わせてね",
     tapPinHint: "マップをタップすると、そこにピンが立つよ",
   },
-  footprints: {
-    recapSeen: "見たよ！",
-  },
   quest: {
     coins: "もってるコイン",
     badgesHint: "{{count}}こゲット！",

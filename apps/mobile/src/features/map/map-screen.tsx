@@ -74,6 +74,7 @@ import {
   useGatherings,
   useGhostSettings,
 } from "./data";
+import { DayRow } from "./day-row";
 import { DropPanel, useDropHead } from "./drops/panel";
 import { EffectsLayer } from "./effects-layer";
 import { FlagCard } from "./flag-card";
@@ -989,6 +990,8 @@ export function MapScreen() {
             onPart={openMe}
             onTop={setLineTop}
           />
+          {/* Below the line, whose place is fixed: faces that come or go move neither it nor a card's pin. */}
+          {!overPin && <DayRow />}
           {readAloud && !overPin && (
             <StatusPill
               testID="happenings-list"
