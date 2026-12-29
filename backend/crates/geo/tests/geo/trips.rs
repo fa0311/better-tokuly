@@ -302,6 +302,7 @@ async fn trips_shared_with_everyone_can_be_cancelled_and_replaced() {
     .await
     .unwrap();
     assert_eq!(second.mode, TravelMode::TRAVEL_MODE_WALK, "no mode means walking");
+    ctx.all_told().await;
     let updates = trip_updates(pushes(&mut rens, QUIET).await);
     let replaced = updates.iter().find(|t| t.id == first.id && t.status == TripStatus::TRIP_STATUS_CANCELLED);
     assert_eq!(replaced.map(|t| t.revision), Some(first.revision + 1), "later than all said of it before");
@@ -322,6 +323,7 @@ async fn trips_shared_with_everyone_can_be_cancelled_and_replaced() {
     assert_eq!(end(&aoi, "x").await.unwrap_err().reason, "INVALID_ID");
     let cancelled = end(&aoi, &second.id).await.unwrap().trip.into_option().unwrap();
     assert_eq!(cancelled.status, TripStatus::TRIP_STATUS_CANCELLED);
+    ctx.all_told().await;
     assert!(
         trip_updates(pushes(&mut rens, QUIET).await)
             .iter()

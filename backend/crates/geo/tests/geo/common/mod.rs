@@ -92,6 +92,29 @@ impl Ctx {
         self.app.core.jobs.start_kind(JobKind::worker("geo.tell"), &self.app.core.shutdown);
     }
 
+    /// Until open apps were told what is owed to them now ([`Ctx::tell`]): its pushes are sent, however long the job
+    /// took to come to it.
+    pub async fn all_told(&self) {
+        let db = &self.app.core.db;
+        let owed: Vec<i64> = sqlx::query_scalar(
+            "SELECT j.id FROM graphile_worker._private_jobs j JOIN graphile_worker._private_tasks t ON t.id = j.task_id
+             WHERE t.identifier = 'geo.tell'",
+        )
+        .fetch_all(db)
+        .await
+        .unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        while sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM graphile_worker._private_jobs WHERE id = ANY($1))")
+            .bind(&owed)
+            .fetch_one(db)
+            .await
+            .unwrap()
+        {
+            assert!(tokio::time::Instant::now() < deadline, "what is owed to open apps is not told");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     /// `user` opens the app: online, with a connection that receives pushes.
     /// Pins are pushed only to friends with the app open.
     pub async fn open_app(&self, user: &TestUser) -> FrameListener {

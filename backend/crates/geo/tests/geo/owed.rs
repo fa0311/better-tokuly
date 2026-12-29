@@ -73,6 +73,7 @@ async fn the_end_of_a_trip_is_told_when_whoever_stored_it_is_gone() {
     }
 
     ctx.tell();
+    ctx.all_told().await;
     let told = ends(&mut rens, &trips).await;
     assert!(told.iter().all(|times| *times >= 1), "{told:?}");
     assert_eq!(ends(&mut kais, &trips).await, [0, 0, 0], "no news for whoever did not have them");
@@ -112,6 +113,7 @@ async fn the_end_of_a_timed_rule_is_told_also_when_whoever_stored_it_is_gone() {
     assert!(pushes(&mut rens, QUIET).await.is_empty(), "nobody is there to tell");
 
     ctx.tell();
+    ctx.all_told().await;
     let told = pushes(&mut rens, QUIET).await;
     let removed = |push: &Push| matches!(push, Push::LocationRemovedUserId(id) if *id == aoi.id.to_string());
     assert_eq!(told.iter().filter(|push| removed(push)).count(), 1, "{told:?}");
