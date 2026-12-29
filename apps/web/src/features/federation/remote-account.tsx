@@ -414,9 +414,10 @@ export function RemoteAccountCard({
         <RemoteInitial account={account} large />
         <div className="min-w-0 flex-1">
           {name}
-          <span className="flex items-center gap-1 truncate text-sm text-ink-soft">
-            <Globe className="size-3.5 shrink-0" aria-hidden />
-            {shownAccount(account.address)}
+          {/* Whole, on as many lines as it takes: its end says which server. */}
+          <span className="flex gap-1 text-sm text-ink-soft">
+            <Globe className="mt-[3px] size-3.5 shrink-0" aria-hidden />
+            <span className="min-w-0 wrap-anywhere">{shownAccount(account.address)}</span>
           </span>
         </div>
       </div>
