@@ -66,6 +66,7 @@ export {
   type Flying,
   fliesAsPicture,
   flightEdge,
+  flightLanding,
   flightTop,
   giftFlying,
   type MapEffect,
