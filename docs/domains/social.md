@@ -73,9 +73,14 @@ until the recipient opens the app. Invite links and QR codes count "intros".
 What a map that is looked at plays of all this (a reaction thrown or received, a knock and a buzz that shake it,
 confetti for a bump), how strong and how long, and its words are one rule for the web and the app,
 `packages/core/src/map/effects.ts`. With reduced motion, on a calm map and in a replay nothing moves; the words are
-said all the same, and a buzz is felt. Whatever the map says is said once: while a map is open on the web, the
-notification of a knock, a buzz or a reaction makes no toast; on a page without the map it does, and one's own bump
-is answered there in a toast.
+said all the same, and a buzz is felt. **What the map says is said once**: by the open map, in its pill, and by the
+notification's toast on a page without one. The kinds the web's map says are two lists of `packages/core`,
+`SAID_WITH_EFFECTS` (a reaction, a knock, a buzz, a bump, a gift) and `SAID_AS_NEWS` (a friend's arrival, a place alert,
+an SOS and its end); a kind that joins what the map says joins its list. One's own bump, answered on a page without the
+map, is a toast there.
+
+A stamp thrown at the viewer comes with its id only. Its picture is looked up as a stamp in a message is
+(`stampPicture`) and joins the sparkles on their way once it has loaded; without it they fly alone.
 
 Mutual friends (profiles, search, requests, suggestions) follow the other
 user's friend-list audience, except on a received request: whoever asks shows

@@ -18,7 +18,6 @@ import { say } from "#/lib/say";
 import { interactionClient } from "./data";
 import { emitEffect, onEffect, sayEffect } from "./effects";
 import { useHappenings } from "./happenings/store";
-import { useReplaying } from "./replay-store";
 
 /**
  * What the map plays while it is looked at: each effect as it comes, said in words and felt too,
@@ -85,11 +84,9 @@ export function useHeard(
     };
   }, [viewerId, watched]);
 
-  // Another day than now has its own flights.
-  const replaying = useReplaying();
-  const now = watched && !replaying;
+  // In a replay too, where nothing of it moves (`useMotion`): a gift is said all the same.
   useEffect(() => {
-    if (!now) return;
+    if (!watched) return;
     const flights = mapFlights({
       viewerId,
       people: () => useHappenings.getState().layer.people,
@@ -100,5 +97,5 @@ export function useHeard(
       off();
       flights.stop();
     };
-  }, [viewerId, now]);
+  }, [viewerId, watched]);
 }

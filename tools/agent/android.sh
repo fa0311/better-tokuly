@@ -63,8 +63,9 @@ held() { [ "${TOKULY_EMULATOR_LOCK:-}" = held ]; }
 NESTED=false; held && NESTED=true
 # The checkout that holds emulator <n>, or held it last.
 last_holder() {
-  local line
-  line=$(head -1 "$(emulator_lock "$1")" 2>/dev/null) || return 0
+  local lock line
+  lock=$(emulator_lock "$1")
+  line=$(cat "$lock" "$lock.last" 2>/dev/null | head -1)
   line=${line#* worktree=}; echo "${line%% command=*}"
 }
 # The emulator this checkout used last, else the first.
@@ -82,7 +83,10 @@ sign() {
   PREVIOUS=$(last_holder "$N")
   export TOKULY_EMULATOR_LOCK=held TOKULY_EMULATOR=$N
   printf 'pid=%s since=%s worktree=%s command=%s\n' "$$" "$(date '+%F %T')" "$ME" "android.sh $*" >"$LOCK"
+  trap let_go EXIT
 }
+# The hold ends: whoever reads the lock finds nobody in it.
+let_go() { cp "$LOCK" "$LOCK.last" && : >"$LOCK"; }
 # Holds the emulator everything is about.
 hold() {
   held && return
@@ -133,9 +137,11 @@ hold_any() { # ready|stopped, what for…
 }
 # Who holds the lock now, or who held it last.
 holder() {
-  [ -s "$LOCK" ] || { echo "lock: free"; return; }
+  local last=
+  [ ! -s "$LOCK.last" ] || last=" (last: $(cat "$LOCK.last"))"
+  [ -e "$LOCK" ] || { echo "lock: free$last"; return; }
   # Shared: a look never makes a `use` at the same moment pass the emulator by.
-  if (exec 7<"$LOCK"; flock -s -n 7); then echo "lock: free (last: $(cat "$LOCK"))"; else echo "lock: held by $(cat "$LOCK")"; fi
+  if (exec 7<"$LOCK"; flock -s -n 7); then echo "lock: free$last"; else echo "lock: held by $(grep . "$LOCK" || echo "a command that is just starting or ending")"; fi
 }
 # A cold boot on a busy machine can leave System UI "not responding", and its dialog covers
 # every flow: wait for the boot to settle, then restart a System UI that hangs.
@@ -344,7 +350,7 @@ case "${1:-status}" in
     flock -n 7 || { echo "$avd in use by another agent; waiting…" >&2; flock 7; }
     hold_any stopped "${avd#tokuly-}" "$@"
     was_running=false; running && was_running=true
-    trap 'halt; if $was_running; then boot "$AVD"; fi' EXIT
+    trap 'halt; if $was_running; then boot "$AVD"; fi; let_go' EXIT
     halt; boot "$avd"
     PREVIOUS= # of the emulator that made way: who used this phone last is not known
     clean_media

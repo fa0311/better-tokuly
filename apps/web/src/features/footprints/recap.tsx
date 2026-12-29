@@ -3,6 +3,7 @@ import type { geo } from "@tokuly/api";
 import { footprintQueries, footprintsFacts, footprintsSince } from "@tokuly/core/footprints";
 import { FOOTPRINT_ANSWERS } from "@tokuly/core/footprints/answers";
 import { cellArt } from "@tokuly/core/footprints/hexes";
+import { RECAP_GLYPHS } from "@tokuly/core/footprints/live";
 import { Share2, Sparkles } from "lucide-react";
 import { useEffect } from "react";
 import { toast } from "sonner";
@@ -71,7 +72,7 @@ export function RecapDialog({
   const count = Number(recap?.newCellCount ?? 0);
 
   useEffect(() => {
-    if (open && count > 0) celebrate();
+    if (open && count > 0) celebrate(RECAP_GLYPHS);
   }, [open, count]);
 
   const markSeen = useMutation({

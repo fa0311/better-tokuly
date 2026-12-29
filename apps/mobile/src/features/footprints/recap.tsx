@@ -1,5 +1,6 @@
 import type { geo } from "@tokuly/api";
 import { footprintsFacts, footprintsSince } from "@tokuly/core/footprints";
+import { RECAP_GLYPHS } from "@tokuly/core/footprints/live";
 import { Gift, Share2 } from "lucide-react-native";
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,6 +18,7 @@ import { useMe } from "#/features/session/store";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { errorMessage } from "#/lib/errors";
 import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { CelebrationInSheet } from "./celebrate";
 import { NS, useMarkRecapSeen, useRecap } from "./data";
 
 /** Loaded when a picture is asked for: it brings h3-js, which sets aside 32 MB as it loads. */
@@ -90,7 +92,10 @@ export function FootprintsRecap({ always = false }: { always?: boolean }) {
           ) : count === 0 ? (
             <Nothing of="footprintsRecap" />
           ) : (
-            <Report recap={read.data} />
+            <>
+              <CelebrationInSheet glyphs={RECAP_GLYPHS} />
+              <Report recap={read.data} />
+            </>
           )}
         </View>
       </Sheet>

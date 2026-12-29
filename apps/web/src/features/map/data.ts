@@ -15,15 +15,16 @@ import {
   placeAlertsQuery,
   positionsQuery,
   rereadAtGhostEnd,
+  SAID_AS_NEWS,
   socialEffect,
 } from "@tokuly/core/map";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
 import { useCallback, useEffect } from "react";
 import { nameAsGiven, useNameOf } from "#/components/identity";
+import { saysItself } from "#/lib/announced";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
-import { tell } from "#/lib/say";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import {
@@ -33,7 +34,7 @@ import {
   safetyClient,
   tripClient,
 } from "./clients";
-import { emitEffect } from "./effects";
+import { emitEffect, sayNews } from "./effects";
 
 export {
   conversationClient,
@@ -132,7 +133,7 @@ export function applyGeoEvent(
 ): void {
   const news = geoEventTold(queryClient, event, myId, words);
   if (!news) return;
-  tell(news);
+  sayNews(news);
   if (news.effect) emitEffect(news.effect);
 }
 
@@ -152,6 +153,7 @@ export const useFriendPositions = (enabled: boolean) =>
 export function useMapSync(): void {
   const queryClient = useQueryClient();
   const myId = useMe()?.user?.id;
+  useEffect(() => saysItself(SAID_AS_NEWS), []);
   useEffect(() => {
     const client = realtime();
     const offFrame = client.onFrame((frame) => {

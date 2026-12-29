@@ -169,6 +169,19 @@ describe("one's own footprints in numbers", () => {
     expect(screen.getByText(/5月2日 から/)).toBeTruthy();
   });
 
+  it("rains over the report of new cells, and not over one with nothing new", async () => {
+    footprintsOf();
+    await show(<Mine />);
+    await fireEvent.press(await screen.findByTestId("footprints-recap-teaser"));
+    const drawn = { includeHiddenElements: true };
+    expect(await screen.findByTestId("celebration", drawn)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("sheet-outside"));
+    await waitFor(() => expect(screen.queryByTestId("footprints-recap-teaser")).toBeNull());
+    await fireEvent.press(screen.getByTestId("footprints-recap-open"));
+    await screen.findByTestId("nothing-footprintsRecap");
+    expect(screen.queryByTestId("celebration", drawn)).toBeNull();
+  });
+
   it("says when the ranking cannot be read, instead of calling the account alone", async () => {
     footprintsOf({ boardDown: true });
     await show(<Mine first="ranking" />);

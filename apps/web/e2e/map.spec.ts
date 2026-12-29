@@ -745,6 +745,27 @@ test("a knock is said once: by the open map, and by a toast on another page", as
   await expect(page.getByTestId("effect-knock")).toHaveCount(0);
 });
 
+test("a call for help is said once, by the open map", async ({ page, me, request }) => {
+  const aoi = await friendAt(request, me, "Aoi", 0.001, 0.001);
+  const safety = (method: string, body: object) =>
+    rpc<{ sos?: { id: string } }>(request, `tokuly.geo.v1.SafetyService/${method}`, body, aoi);
+  const told = page.locator("[data-sonner-toast]", { hasText: "Aoi" });
+  await openMap(page);
+  // The realtime connection may still be coming up: call until one arrives live.
+  await expect(async () => {
+    const { sos } = await safety("TriggerSos", { notifyUserIds: [me.userId] });
+    try {
+      const said = page.getByTestId("effect-news").and(page.getByRole("alert"));
+      await expect(said.first()).toContainText("Aoi", { timeout: 4000 });
+    } finally {
+      await safety("ResolveSos", { sosId: sos?.id });
+    }
+  }).toPass({ timeout: 30_000 });
+  // The notification of it comes a moment after: give a toast the time to be there.
+  await page.waitForTimeout(3000);
+  await expect(told).toHaveCount(0);
+});
+
 test("reactions received while away replay as a recap when the map opens", async ({
   page,
   me,

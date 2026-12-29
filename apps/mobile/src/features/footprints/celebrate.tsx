@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { create } from "zustand";
+import { ToastArea } from "#/components/toast-area";
 import { useLayout } from "#/lib/layout";
 
 /** How many fall, and for how long: the web's at its usual liveliness (the app has no such setting). */
@@ -36,7 +37,11 @@ let nextId = 0;
  * reduced motion nothing falls: the toast or card that goes with it says the same in words.
  */
 export function celebrate(glyphs: readonly string[]): void {
-  const pieces = Array.from({ length: PIECES }, (_, index) => ({
+  useShower.setState({ shower: { id: ++nextId, pieces: piecesOf(glyphs) } });
+}
+
+const piecesOf = (glyphs: readonly string[]): Piece[] =>
+  Array.from({ length: PIECES }, (_, index) => ({
     id: index,
     glyph: glyphs[index % glyphs.length] ?? "",
     at: Math.random(),
@@ -45,7 +50,23 @@ export function celebrate(glyphs: readonly string[]): void {
     spin: (Math.random() - 0.5) * 540,
     size: 19 + Math.random() * 22,
   }));
-  useShower.setState({ shower: { id: ++nextId, pieces } });
+
+/**
+ * The same rain over an open sheet, once, from the moment this is drawn in it: a sheet has a window of
+ * its own over the pages, and what `celebrate()` draws falls behind it.
+ */
+export function CelebrationInSheet({ glyphs }: { glyphs: readonly string[] }) {
+  const still = useReducedMotion();
+  const [pieces, setPieces] = useState<Piece[] | null>(() => piecesOf(glyphs));
+  useEffect(() => {
+    const timer = setTimeout(() => setPieces(null), FALL_MS + SPREAD_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return pieces && !still ? (
+    <ToastArea inSheet>
+      <Falling pieces={pieces} />
+    </ToastArea>
+  ) : null;
 }
 
 /** Where `celebrate()` draws, over every page: once, for the signed-in app. */
