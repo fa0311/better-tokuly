@@ -131,6 +131,9 @@ stack with open sign-up works. A test of what the API makes of its own addresses
 oEmbed) needs `TOKULY_WEB_URL` to be the API's `TOKULY_PUBLIC_URL`, and skips saying so where it is another
 (`needsOwnOrigin` in `apps/web/e2e/support.ts`). The tests' videos are made with `ffmpeg`, which has to be installed. Without CI, each run writes into its own `test-results/run-…`
 directory, so runs side by side do not erase each other's traces.
+On the shared machine a test whose browser or server the memory guard stopped ends in a second error with the guard's
+own lines (`e2e/machine-stops.ts`): "Page crashed" alone is then no fault of the page. A Maestro flow that fails prints
+the same, and whether its emulator was stopped for being idle (`tools/agent/machine/emulator-lock`).
 
 **A test that cannot show what it is for fails, with a line that says why**; it does not skip itself. A setting it
 needs is on in the server `e2e.yml` and `dev.sh` start. Where that cannot be, since production refuses the setting (a
