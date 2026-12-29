@@ -3,14 +3,18 @@ import { type AnyRouter, useRouter, useRouterState } from "@tanstack/react-route
 import type { notify } from "@tokuly/api";
 import { personId } from "@tokuly/core/chat";
 import { entryReceived, withRead, withReceived, withRemoved } from "@tokuly/core/notifications";
-import { isSaidHere } from "@tokuly/core/notifications/said-here";
+import {
+  announcedForMs,
+  announcementId,
+  shouldAnnounce,
+} from "@tokuly/core/notifications/announce";
 import { reread } from "@tokuly/core/query";
 import { X } from "lucide-react";
 import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { onDemand } from "#/components/on-demand";
-import { announcementId, dismissAnnounced, noteAnnounced } from "#/lib/announced";
+import { dismissAnnounced, noteAnnounced } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { loadNow } from "#/lib/load-module";
@@ -74,7 +78,7 @@ export default function NotificationsBackground() {
         ),
         {
           id: announcementId(entry.id),
-          duration: entry.urgent ? 20_000 : 6_000,
+          duration: announcedForMs(entry),
         },
       );
     };
@@ -103,7 +107,9 @@ export default function NotificationsBackground() {
           if (!entry) break;
           applyInboxChange(queryClient, (pages, filter) => withReceived(pages, entry, filter));
           if (entry.kind === "friend.added") pushMomentArrived("friend");
-          if (shouldAnnounce(event.value, router.state.location.pathname)) announce(entry);
+          const looking = document.visibilityState === "visible";
+          if (shouldAnnounce(event.value, { path: router.state.location.pathname, looking }))
+            announce(entry);
           break;
         }
         case "read": {
@@ -266,31 +272,6 @@ function openNotification(
       return false;
     },
   );
-}
-
-/**
- * Kinds an area celebrates by itself the moment they happen (`features/quest/frames.ts`: the
- * badge's card, or its own toast). A second toast from here said the same thing
- * at the same time and covered the page; the inbox still keeps the entry.
- */
-const CELEBRATED_BY_ITS_AREA = new Set(["quest.badge"]);
-
-/**
- * Whether a new notification deserves a toast: not when its producer asked
- * for no push (`silent`), not while the inbox itself is on screen (the entry
- * appears there), not for something already read on another device, not
- * while nobody is looking (push covers that), and not when its area or the open page says it itself.
- */
-export function shouldAnnounce(
-  received: notify.NotificationReceived,
-  pathname: string,
-  visible: boolean = document.visibilityState === "visible",
-): boolean {
-  const entry = received.notification;
-  if (received.silent || !entry || entry.read || !visible) return false;
-  if (CELEBRATED_BY_ITS_AREA.has(entry.kind)) return false;
-  if (isSaidHere(entry.kind)) return false;
-  return pathname.replace(/\/+$/, "") !== INBOX_PATH;
 }
 
 function NotificationToast({

@@ -15,6 +15,7 @@ import { orHeld, reread, rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
+import { requestAnswered } from "#/lib/announced";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { realtime } from "#/lib/realtime";
@@ -92,6 +93,7 @@ export function useRespond() {
     ({ request, accept }: { request: social.FriendRequest; accept: boolean }) =>
       friendClient().respondFriendRequest({ requestId: request.id, accept }),
     ({ request, accept }, { friend }) => {
+      requestAnswered("friend", request.from?.id);
       if (!accept) return;
       relationChanged(queryClient);
       say(FRIENDS_ANSWERS, "friends:toast.accepted", {}, { ...next(request.from, friend?.reach) });
@@ -119,6 +121,7 @@ export function useSendRequest() {
       }),
     // A request to someone who had asked first makes friends at once.
     ({ user }, result) => {
+      requestAnswered("friend", user.id);
       if (result.relationship === identity.Relationship.FRIENDS) {
         relationChanged(queryClient);
         say(FRIENDS_ANSWERS, "friends:toast.accepted", {}, { ...next(user) });

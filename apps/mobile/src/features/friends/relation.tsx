@@ -21,6 +21,7 @@ import { RelationButton } from "#/components/relation-button";
 import { toast } from "#/components/toast";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
+import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { forgetUser } from "#/seams/forget-user";
@@ -109,6 +110,7 @@ export function FriendButton({
     );
     setBusy(false);
     if (!answer) return;
+    requestAnswered("friend", user.id);
     if (answer.relationship === identity.Relationship.FRIENDS)
       say(FRIENDS_ANSWERS, "friends:toast.accepted", {}, { ...next(user, reach) });
     else say(FRIENDS_ANSWERS, "friends:toast.sent");

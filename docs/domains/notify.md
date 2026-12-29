@@ -224,8 +224,13 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
 `NotifyEvent`, to every connection of the user:
 
 - `received` — a new inbox entry, or a collapsed one replaced by a newer event (same `id`), with the unread counts.
-  `silent` is set when the producer asked for no push (`NotificationRequest::inbox_only`): the web records the entry
-  without a toast, as the phone gets no push for it.
+  Both apps say it in a toast while somebody looks at them, by one rule (`packages/core/src/notifications/announce.ts`):
+  not on the inbox itself, not for a kind that its area celebrates or that what is open says (`saysItself`), and not
+  when `silent` is set, which it is when the producer asked for no push (`NotificationRequest::inbox_only`).
+  The push of an entry the app has said shows no banner and makes no sound while the app is open, except that an SOS
+  is heard (`whileOpen` of the app's `features/notifications/sync.ts`, which knows the entry by the push's
+  `notification_id`). Without the connection, and for a push that has no entry (a message, a call, the test), the
+  banner is all there is, and it shows. A browser shows every push it takes: it may not keep one to itself.
 - `read` / `removed` — entries were marked read / deleted, possibly on another device; lists the IDs, or sets `bulk`
   when more than 200 changed. `removed` is also how withdrawn content leaves the inbox.
 

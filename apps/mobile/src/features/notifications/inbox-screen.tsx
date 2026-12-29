@@ -4,8 +4,7 @@ import { type notify, toMillis } from "@tokuly/api";
 import { ageOrDay } from "@tokuly/core/format";
 import { type DayBucket, dayBucket, entriesOf, type InboxFilter } from "@tokuly/core/notifications";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
-import * as WebBrowser from "expo-web-browser";
-import { Ellipsis, MailCheck, Trash2, UserRound } from "lucide-react-native";
+import { Ellipsis, MailCheck, Trash2 } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -13,24 +12,23 @@ import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { UserFace } from "#/components/identity";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
 import { TabPages, Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
-import { openHref } from "#/features/navigation/tabs-under";
 import { errorMessage } from "#/lib/errors";
 import i18n from "#/lib/i18n";
 import { usePullRefresh } from "#/lib/pull-refresh";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { clearNotifications, markRead, removeNotifications, useInbox, useUnread } from "./data";
+import { EntryFace } from "./entry-face";
 import { EntryText } from "./entry-text";
+import { openEntry } from "./open-entry";
 import { usePreferences } from "./preferences";
 import { PushCard } from "./push-card";
-import { targetOf } from "./target";
 
 /** Everything, what is unread, or one category (`c:<id>`), as the web's tabs. */
 type Tab = "all" | "unread" | `c:${string}`;
@@ -55,32 +53,6 @@ function itemsOf(entries: notify.Notification[], now: number): Item[] {
     items.push({ type: "entry", entry });
   }
   return items;
-}
-
-function Face({ entry }: { entry: notify.Notification }) {
-  const { colors } = useTheme();
-  if (entry.actor) return <UserFace link={false} user={entry.actor} size="md" />;
-  return (
-    // The face's own size (`UserFace` md), so the text column lines up with the rows that have one.
-    <View
-      style={{ width: 44, height: 44 }}
-      className="items-center justify-center rounded-xl bg-surface-3"
-    >
-      {entry.actorUnnamed ? (
-        <UserRound size={22} color={colors["ink-soft"]} />
-      ) : (
-        <Text className="text-xl">🔔</Text>
-      )}
-    </View>
-  );
-}
-
-/** Tapping an entry: it becomes read, and its screen opens (or the web, for what the app has not yet). */
-function open(queryClient: ReturnType<typeof useQueryClient>, entry: notify.Notification) {
-  if (!entry.read) void markRead(queryClient, { ids: [entry.id] }).catch(() => {});
-  const target = targetOf(entry.path);
-  if (target?.type === "screen") openHref(target.href);
-  else if (target?.type === "web") void WebBrowser.openBrowserAsync(target.url);
 }
 
 /**
@@ -323,13 +295,13 @@ function EntryRow({
       <Pressable
         testID={`inbox-entry-${entry.id}`}
         accessibilityRole="button"
-        onPress={() => open(queryClient, entry)}
+        onPress={() => openEntry(queryClient, entry)}
         onLongPress={onLongPress}
         className={`flex-row gap-3 border-b border-line px-4 py-3 ${
           entry.read ? "bg-surface" : "bg-brand-soft"
         }`}
       >
-        <Face entry={entry} />
+        <EntryFace entry={entry} />
         <View className="min-w-0 flex-1 gap-0.5">
           <View className="flex-row items-start gap-1.5">
             {!entry.read && (

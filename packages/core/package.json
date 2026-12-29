@@ -87,6 +87,7 @@
     "./news": "./src/news/index.ts",
     "./notes": "./src/notes/index.ts",
     "./notifications": "./src/notifications/index.ts",
+    "./notifications/announce": "./src/notifications/announce.ts",
     "./notifications/ended": "./src/notifications/ended.ts",
     "./notifications/said-here": "./src/notifications/said-here.ts",
     "./pages/published.json": "./src/pages/published.json",

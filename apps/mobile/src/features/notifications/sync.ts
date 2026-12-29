@@ -10,12 +10,16 @@ import {
   withReceived,
   withRemoved,
 } from "@tokuly/core/notifications";
+import { shouldAnnounce } from "@tokuly/core/notifications/announce";
 import { isSaidHere } from "@tokuly/core/notifications/said-here";
 import { reread } from "@tokuly/core/query";
 import { serverNow } from "@tokuly/core/server/clock";
-import { useEffect } from "react";
+import { usePathname } from "expo-router";
+import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 import { useLive } from "#/features/chat/live";
 import { openHref } from "#/features/navigation/tabs-under";
+import { dismissAnnounced } from "#/lib/announced";
 import { useAppActive } from "#/lib/app-state";
 import i18n from "#/lib/i18n";
 import { realtime } from "#/lib/realtime";
@@ -27,20 +31,37 @@ import {
   setIconBadge,
   showWhileOpen,
 } from "#/platform/notifications";
+import { announce } from "./announcement";
 import { markRead, useUnread } from "./data";
+import { noteHeard, saidByApp } from "./heard";
 import { usePushRegistration } from "./push";
 import { pushRoute } from "./target";
 
+/** The kind of a push whose account hides what its pushes say: it names no entry. */
+const HIDDEN = "notification";
+
 /**
- * What a push does while the app is open. One about the conversation being read, or of a kind the app
- * says itself as the connection brings it, stays quiet; an SOS is still heard. Without the connection
- * the push is all there is.
+ * What a push does while the app is open. One about the conversation being read, or of a kind that what is
+ * open says itself as the connection brings it, stays quiet, and so does one of an inbox entry that the app
+ * said in a toast (`announce`): it is said once. An SOS is still heard. Without the connection, and for
+ * what has no entry (a message, a call, a test), the push is all there is.
  */
-export function whileOpen({ kind, path }: { kind: string; path: string }) {
+export async function whileOpen({
+  kind,
+  path,
+  notificationId,
+}: {
+  kind: string;
+  path: string;
+  notificationId: string;
+}) {
   const route = pushRoute(path);
   if (useLive.getState().readingIds.some((id) => route === `/chat/${id}`))
     return { banner: false, sound: false };
-  const said = isSaidHere(kind) && realtime().connectionStatus === "connected";
+  const said =
+    realtime().connectionStatus === "connected" &&
+    (isSaidHere(kind) ||
+      ((notificationId !== "" || kind === HIDDEN) && (await saidByApp(notificationId))));
   return { banner: !said, sound: !said || kind === "geo.sos" };
 }
 
@@ -49,7 +70,7 @@ const followed = new Set<string>();
 
 /**
  * Notifications, for as long as an account is signed in: the inbox and its
- * unread count follow the realtime connection, the icon badge follows the
+ * unread count follow the realtime connection, a new entry is said in a toast, the icon badge follows the
  * count, this device's push registration follows the account's choice, and
  * a tap on a push opens the screen it is about.
  */
@@ -57,6 +78,8 @@ export function useNotificationsSync(): void {
   const queryClient = useQueryClient();
   const unread = useUnread();
   const active = useAppActive();
+  const here = useRef("");
+  here.current = usePathname();
   usePushRegistration();
 
   // iOS runs none of the app's code when a notification's time is over: what ended goes when the app is opened.
@@ -93,19 +116,26 @@ export function useNotificationsSync(): void {
       switch (event.case) {
         case "received": {
           const entry = entryReceived(event.value, i18n.language);
-          if (entry) applyInboxChange(queryClient, (pages, f) => withReceived(pages, entry, f));
+          if (!entry) break;
+          applyInboxChange(queryClient, (pages, f) => withReceived(pages, entry, f));
+          const looking = AppState.currentState === "active";
+          if (looking) noteHeard(entry.id);
+          if (shouldAnnounce(event.value, { path: here.current, looking }))
+            announce(queryClient, entry);
           break;
         }
         case "read": {
           const ids = new Set(event.value.notificationIds);
           if (event.value.bulk) rereadInbox(queryClient);
           else applyInboxChange(queryClient, (pages, f) => withRead(pages, ids, f));
+          dismissAnnounced(event.value.notificationIds);
           break;
         }
         case "removed": {
           const ids = new Set(event.value.notificationIds);
           if (event.value.bulk) rereadInbox(queryClient);
           else applyInboxChange(queryClient, (pages) => withRemoved(pages, ids));
+          dismissAnnounced(event.value.notificationIds);
           break;
         }
         default:
