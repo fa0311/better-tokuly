@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { ConfirmHost } from "#/components/confirm";
 import { CreateHost } from "#/features/create/create-sheet";
 import { PageStack } from "#/features/navigation/page-stack";
-import { useTabsUnder } from "#/features/navigation/tabs-under";
+import { TabsUnder } from "#/features/navigation/tabs-under";
 import { routeFor, usePendingLink } from "#/features/session/routing";
 import { useSessionStore } from "#/features/session/store";
 import { AccountTheme } from "#/features/settings/account-theme";
@@ -51,22 +51,24 @@ export default function AppLayout() {
 }
 
 function SignedIn() {
-  useTabsUnder();
   return (
-    <TooYoungGate>
-      <VerifyEmailGate>
-        <BackgroundFeatures />
-        <BadgeSourceRunner />
-        <BirthdateGate>
-          <TermsGate>
-            <FirstRunGate>
-              <PageStack first="(pages)" covering />
-              {/* Over the screens that cover the tab bar too: a group's page starts things. */}
-              <CreateHost />
-            </FirstRunGate>
-          </TermsGate>
-        </BirthdateGate>
-      </VerifyEmailGate>
-    </TooYoungGate>
+    <>
+      <TabsUnder />
+      <TooYoungGate>
+        <VerifyEmailGate>
+          <BackgroundFeatures />
+          <BadgeSourceRunner />
+          <BirthdateGate>
+            <TermsGate>
+              <FirstRunGate>
+                <PageStack first="(pages)" covering />
+                {/* Over the screens that cover the tab bar too: a group's page starts things. */}
+                <CreateHost />
+              </FirstRunGate>
+            </TermsGate>
+          </BirthdateGate>
+        </VerifyEmailGate>
+      </TooYoungGate>
+    </>
   );
 }

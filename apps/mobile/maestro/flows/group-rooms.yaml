@@ -141,6 +141,19 @@ env:
     visible: { id: "start-from-group" }
     timeout: 10000
 - waitForAnimationToEnd
+# A link to the very page under it closes the sheet: the page shows.
+- openLink: "tokuly://chat/${output.group}/info"
+- runFlow: ../subflows/confirm-open-link.yaml
+- extendedWaitUntil:
+    notVisible: { id: "start-from-group" }
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: group-rooms-17-link-over-sheet
+- tapOn: { id: "group-starts-party" }
+- extendedWaitUntil:
+    visible: { id: "start-from-group" }
+    timeout: 10000
+- waitForAnimationToEnd
 - runFlow:
     when:
       visible: { id: "pick-video" }
@@ -154,15 +167,6 @@ env:
           timeout: 20000
       - waitForAnimationToEnd
       - takeScreenshot: group-rooms-13-party-room
-# Without one the sheet is still open, over the page the next link leads to.
-- runFlow:
-    when:
-      visible: { id: "start-from-group" }
-    commands:
-      - runFlow: ../subflows/close-sheet.yaml
-      - extendedWaitUntil:
-          notVisible: { id: "start-from-group" }
-          timeout: 10000
 
 # Left, and nobody else in it: what one started from the group is still found on its page.
 - runScript: ../scripts/group-rooms-left.js

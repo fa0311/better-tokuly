@@ -1,7 +1,14 @@
 import { primaryOf } from "@tokuly/core/navigation";
-import { type Href, router, useNavigationContainerRef, useRootNavigationState } from "expo-router";
+import {
+  type Href,
+  router,
+  unstable_useIsNavigating as useIsNavigating,
+  useNavigationContainerRef,
+  useRootNavigationState,
+} from "expo-router";
 import { CommonActions } from "expo-router/react-navigation";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
+import { linkArrived, linkFollowed } from "#/lib/followed-link";
 import { TABS } from "#/seams/tabs";
 import { isTabRoute, pageOf } from "./destinations";
 
@@ -64,11 +71,26 @@ export function usePagesOnTheirOwn(): ReadonlySet<string> {
   return keys;
 }
 
+/** The keys of the routes in front, from the root down to the page. */
+function inFront(level: Level | undefined): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (let at = level; at; ) {
+    const route: Level["routes"][number] | undefined = at.routes[at.index ?? at.routes.length - 1];
+    if (route?.key) keys.add(route.key);
+    at = levelOf(route);
+  }
+  return keys;
+}
+
 type Container = ReturnType<typeof useNavigationContainerRef>;
 let container: Container | undefined;
 
-/** For the signed-in layout: `openTab` works from anywhere while it is up. */
-export function useTabsUnder(): void {
+/**
+ * For the signed-in layout: `openTab` works from anywhere while it is up, and what is open over the
+ * page a link leads to closes once that page is in front (`#/lib/followed-link`). A component of its
+ * own: it is drawn again at each step of the navigation.
+ */
+export function TabsUnder(): null {
   const ref = useNavigationContainerRef();
   useEffect(() => {
     container = ref;
@@ -76,6 +98,14 @@ export function useTabsUnder(): void {
       container = undefined;
     };
   }, [ref]);
+  const navigating = useIsNavigating();
+  const state = useRootNavigationState() as Level | undefined;
+  // Before the page's own effects: what it opens for its address is opened after. The state is this
+  // render's: the navigation itself may still tell the one before (`isFocused()`).
+  useLayoutEffect(() => {
+    if (!navigating) linkArrived(inFront(state));
+  }, [navigating, state]);
+  return null;
 }
 
 /** The level with only its first route left, and `inside` as that route's own state. */
@@ -92,6 +122,7 @@ const onlyFirst = (level: Level, inside: object) => ({
  * what its address said before (the map without its あしあと).
  */
 export function openTab(tab: string, { afresh = false } = {}): void {
+  linkFollowed();
   const href = `/${tab.replace(/^\//, "")}`;
   const [name = "", query] = href.slice(1).split("?");
   const signedIn = levelOf(
@@ -132,7 +163,10 @@ export function openTab(tab: string, { afresh = false } = {}): void {
 /** Opens an address of the app that came as data (a notification's, a link in a text): a tab is gone back to. */
 export function openHref(href: string): void {
   if (isTabRoute(pathOf(href))) openTab(href);
-  else router.push(href as Href);
+  else {
+    linkFollowed();
+    router.push(href as Href);
+  }
 }
 
 /**
@@ -144,7 +178,10 @@ export function followLink(url: string): boolean {
   if (!container?.current || /^exp\+/i.test(url)) return false;
   const href = url.replace(/^[a-z][a-z0-9+.-]*:\/\/\/?/i, "/");
   if (isTabRoute(pathOf(href))) openTab(href);
-  else router.navigate(href as Href);
+  else {
+    linkFollowed();
+    router.navigate(href as Href);
+  }
   return true;
 }
 
