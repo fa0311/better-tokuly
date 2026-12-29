@@ -14,6 +14,9 @@ import i18n from "#/lib/i18n";
 import { closeRoom, openRoom } from "#/lib/livekit";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
+import { startRoute } from "./audio-route";
+import { setCamera, useCamera } from "./camera";
+import { endScreen, setScreen } from "./screen";
 
 /**
  * This phone's side of the voice session (`@tokuly/core/voice`): how it connects and takes the
@@ -24,14 +27,25 @@ export const useVoice = create<VoiceState>(() => ({ active: null, exit: null }))
 
 export const voice: Voice<Room> = voiceSession<Room>(useVoice, {
   // Whatever else held the phone's sound (a broadcast) lets go first.
-  open: () => openRoom({ name: "voice", letGo: () => voice.leave() }),
-  close: closeRoom,
+  open({ call }) {
+    useCamera.setState({ front: true });
+    return openRoom(
+      { name: "voice", letGo: () => voice.leave({ wayBack: false }) },
+      call ? startRoute(call.video) : "speaker",
+    );
+  },
+  async close(room) {
+    endScreen(room);
+    await closeRoom(room);
+  },
   askMicrophone: () =>
     askPermission("microphone", {
       title: i18n.t("mobile:voice.microphoneAsk.title"),
       reason: i18n.t("mobile:voice.microphoneAsk.body"),
     }),
   noMicrophone: () => say(VOICE_ANSWERS, "mobile:voice.noMicrophone"),
+  camera: setCamera,
+  screen: setScreen,
   backOnline(attempt) {
     return new Promise((resolve) => {
       let offFrame = () => {};

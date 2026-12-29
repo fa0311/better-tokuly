@@ -18,6 +18,7 @@ export function ConfirmDialog({
   danger,
   loading,
   confirmDisabled,
+  layer,
   onConfirm,
   children,
 }: {
@@ -33,6 +34,8 @@ export function ConfirmDialog({
   loading?: boolean;
   /** Keeps the confirm button from being pressed (say why in `children`). */
   confirmDisabled?: boolean;
+  /** Its layer (`z-…`), as `Dialog` has it. */
+  layer?: string;
   onConfirm(): void;
   /** Extra content between the description and the buttons (a summary, a reason field). */
   children?: ReactNode;
@@ -45,6 +48,7 @@ export function ConfirmDialog({
       title={title}
       description={description}
       dismissible={!loading}
+      layer={layer}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={loading}>

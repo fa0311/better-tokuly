@@ -717,7 +717,7 @@ test("a moderator edits, disables, enables and deletes an emoji, and trusts a su
   await adminPage.goto(`/admin/emoji?tab=all&q=${emoji.name}`);
   const row = adminPage.locator(`[data-testid="admin-emoji"][data-name="${emoji.name}"]`);
   await expect(row).toBeVisible();
-  const menu = row.getByRole("button", { name: `${emoji.code} の操作` });
+  const menu = row.getByRole("button", { name: `${emoji.code}のメニュー` });
 
   // Edit: add an alias.
   await menu.click();

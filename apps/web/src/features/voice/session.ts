@@ -12,7 +12,9 @@ import { askPermission } from "#/components/permission";
 import { audioSink, clearAudioSink, loadLiveKit, startRoomAudio } from "#/lib/livekit";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
+import { cameraCapture, cameraPublish, setCamera, useCamera } from "./camera";
 import { type AudioDevices, storeDevice, storedDevice } from "./devices";
+import { setScreen } from "./screen";
 
 /**
  * This browser's side of the voice session (`@tokuly/core/voice`): how it connects, where the
@@ -30,8 +32,14 @@ const SINK_ID = "voice-audio";
 
 export const voice = voiceSession<Room>(useVoice, {
   async open() {
-    const { Room, RoomEvent, Track } = await loadLiveKit();
+    const { Room, RoomEvent, Track, VideoPresets } = await loadLiveKit();
+    useCamera.setState(useCamera.getInitialState());
     const room = new Room({
+      // Pictures only as large as they are drawn, and none nobody looks at.
+      adaptiveStream: true,
+      dynacast: true,
+      videoCaptureDefaults: cameraCapture(VideoPresets, true),
+      publishDefaults: cameraPublish(VideoPresets),
       audioCaptureDefaults: {
         deviceId: storedDevice("audioinput"),
         echoCancellation: true,
@@ -54,6 +62,8 @@ export const voice = voiceSession<Room>(useVoice, {
   },
   askMicrophone: () => askPermission("microphone"),
   noMicrophone: () => say(VOICE_ANSWERS, "noMicrophone"),
+  camera: setCamera,
+  screen: setScreen,
   backOnline(attempt) {
     return new Promise((resolve) => {
       const offline = navigator.onLine === false;

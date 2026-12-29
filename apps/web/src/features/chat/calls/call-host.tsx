@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { onDemand } from "#/components/on-demand";
 import { useMe } from "#/stores/session";
 import { useLive } from "../live";
-import { useCallSession } from "./session";
+import { useActiveCall } from "./session";
 
 const IncomingCall = onDemand(() =>
   import("./incoming-call").then((module) => module.IncomingCall),
@@ -22,18 +22,25 @@ const CallScreen = onDemand(
 export function CallHost() {
   const myId = useMe()?.user?.id ?? "";
   const calls = useLive((state) => state.calls);
-  const active = useCallSession((state) => state.active);
+  const active = useActiveCall();
   // One call rings at a time: the one that started first.
   const ringing = Object.values(calls)
-    .filter((call) => ringsFor(call, myId) && call.id !== active?.callId)
+    .filter((call) => ringsFor(call, myId) && call.id !== active?.id)
     .sort((a, b) => toMillis(a.startedAt) - toMillis(b.startedAt))[0];
 
+  const incoming = (
+    <Suspense fallback={null}>
+      {ringing && <IncomingCall key={ringing.id} call={ringing} myId={myId} />}
+    </Suspense>
+  );
+  // The call's screen keeps everything outside it from being pressed: what rings then rings in it.
+  const covered = active !== null && !active.minimized;
   return (
     <>
+      {!covered && incoming}
       <Suspense fallback={null}>
-        {ringing && <IncomingCall key={ringing.id} call={ringing} myId={myId} />}
+        {active && <CallScreen active={active} incoming={covered && incoming} />}
       </Suspense>
-      <Suspense fallback={null}>{active && <CallScreen active={active} />}</Suspense>
     </>
   );
 }

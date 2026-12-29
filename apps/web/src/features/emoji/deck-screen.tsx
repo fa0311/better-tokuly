@@ -4,6 +4,7 @@ import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
 import { Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
@@ -169,7 +170,7 @@ export function DeckScreen() {
 
       <section aria-label={t("deck.recent")} className="mt-6">
         <div className="flex items-center justify-between gap-2 px-1">
-          <h2 className="font-black">{t("deck.recent")}</h2>
+          <Heading level={3}>{t("deck.recent")}</Heading>
           {recentChoices.length > 0 && (
             <Button
               variant="ghost"

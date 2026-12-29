@@ -1,18 +1,19 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import { toDate, wallet } from "@tokuly/api";
 import { formatMoney, uniqueById, walletQueries } from "@tokuly/core/wallet";
-import { ChevronRight, ShoppingBag } from "lucide-react";
+import { ShoppingBag } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Card } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
+import { Fact, Facts } from "#/components/ui/facts";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
 import { PAGE_SIZE, walletClient } from "./api";
-import { Fact, LinkButton } from "./parts";
+import { LinkButton } from "./parts";
 import {
   DEVELOPMENT_PROVIDER,
   PurchaseProgress,
@@ -46,20 +47,21 @@ export function PurchasesScreen() {
           <ul>
             {purchases.map((purchase) => (
               <li key={purchase.id}>
-                <Link
-                  to="/wallet/purchases/$purchaseId"
-                  params={{ purchaseId: purchase.id }}
-                  className="flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-surface-2"
-                >
-                  <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-[#17122b]">
-                    <ShoppingBag className="size-5" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
-                      <Coins amount={purchase.coins + purchase.bonusCoins} />
-                      <PurchaseStatusChip purchase={purchase} />
+                <Row
+                  leads
+                  link={{
+                    to: "/wallet/purchases/$purchaseId",
+                    params: { purchaseId: purchase.id },
+                  }}
+                  leading={
+                    <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-[#17122b]">
+                      <ShoppingBag className="size-5" />
                     </span>
-                    <span className="block truncate text-sm text-ink-soft">
+                  }
+                  title={<Coins amount={purchase.coins + purchase.bonusCoins} />}
+                  badges={<PurchaseStatusChip purchase={purchase} />}
+                  note={
+                    <>
                       {toDate(purchase.createdAt)?.toLocaleString(i18n.language, {
                         dateStyle: "medium",
                         timeStyle: "short",
@@ -68,10 +70,9 @@ export function PurchasesScreen() {
                       {purchase.provider === DEVELOPMENT_PROVIDER
                         ? providerName(purchase.provider, t)
                         : formatMoney(purchase.priceMinor, purchase.currency, i18n.language)}
-                    </span>
-                  </span>
-                  <ChevronRight className="size-5 shrink-0 text-ink-faint" />
-                </Link>
+                    </>
+                  }
+                />
               </li>
             ))}
           </ul>
@@ -137,7 +138,7 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
             />
           </Card>
           <Card className="py-2">
-            <dl className="divide-y-2 divide-line">
+            <Facts>
               <Fact label={t("purchases.receipt.status")}>
                 <PurchaseStatusChip purchase={purchase} />
               </Fact>
@@ -173,7 +174,7 @@ export function PurchaseScreen({ purchaseId, proof }: { purchaseId: string; proo
                   {purchase.id}
                 </span>
               </Fact>
-            </dl>
+            </Facts>
           </Card>
         </div>
       )}

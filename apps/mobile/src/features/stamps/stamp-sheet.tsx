@@ -10,13 +10,14 @@ import {
   stampTextChanges,
 } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
-import { ChevronRight, Download, Heart, Trash2 } from "lucide-react-native";
+import { Download, Heart, Trash2 } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
-import { Gone, LoadFailed, NotRead, notRead, Skeleton } from "#/components/page";
+import { Gone, LoadFailed, NotRead, notRead, Row, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
@@ -170,7 +171,6 @@ function OthersStamp({
 }) {
   const creatorName = useCreatorName();
   const { t } = useTranslation(NS);
-  const { colors } = useTheme();
   const queryClient = useQueryClient();
   const stampId = ref.id;
   const pack = read.data?.pack;
@@ -207,9 +207,7 @@ function OthersStamp({
   if (read.isLoadingError && notThere(read.error)) return <Gone compact />;
   return (
     <ScrollView contentContainerClassName="gap-4 px-2 pt-1 pb-2">
-      <Text accessibilityRole="header" className="text-center text-lg font-black text-ink">
-        {ref.name || t("stamp.unnamed")}
-      </Text>
+      <Heading centered>{ref.name || t("stamp.unnamed")}</Heading>
       <View className="items-center rounded-card bg-surface-2 py-6">
         <StampImage stamp={ref} size={192} />
       </View>
@@ -254,26 +252,17 @@ function OthersStamp({
         </Button>
       )}
       {pack && !inPack && (
-        <Pressable
+        <Row
+          card
           testID="stamp-pack-open"
-          accessibilityRole="link"
           accessibilityLabel={pack.name}
           disabled={save.isPending}
           onPress={() => leaveTo(pack)}
-          className="flex-row items-center gap-3 rounded-card border-2 border-line p-3 active:bg-surface-2"
-        >
-          <PackCover pack={pack} size={56} />
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Text numberOfLines={1} className="font-black text-ink">
-              {pack.name}
-            </Text>
-            <Text numberOfLines={1} className="text-xs text-ink-soft">
-              {creatorName(t, pack)}
-            </Text>
-            <PriceTag pack={pack} />
-          </View>
-          <ChevronRight size={20} color={colors["ink-faint"]} />
-        </Pressable>
+          leading={<PackCover pack={pack} size={56} />}
+          title={pack.name}
+          note={creatorName(t, pack)}
+          below={<PriceTag pack={pack} />}
+        />
       )}
     </ScrollView>
   );

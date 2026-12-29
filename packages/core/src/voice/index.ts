@@ -5,6 +5,7 @@
  */
 export {
   type Admission,
+  type CallRoom,
   type Exit,
   type ExitReason,
   type LeaveQuestion,
@@ -12,7 +13,6 @@ export {
   type Voice,
   type VoiceCredentials,
   type VoiceDoor,
-  type VoiceGuest,
   type VoiceMedia,
   type VoiceRoom,
   type VoiceSession,

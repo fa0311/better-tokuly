@@ -35,6 +35,7 @@ export {
   enableBot,
   mentionsBot,
 } from "./bot";
+export { type CallDoorway, type CallWanted, callDoor } from "./call-door";
 export { type CallLine, callLine } from "./call-line";
 export { type CallPush, callPushOf, RING_FRESH_MS, ringIsFresh } from "./call-push";
 export { type CallRoom, type CallTile, callTiles, mainTile } from "./call-tiles";

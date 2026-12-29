@@ -316,8 +316,8 @@ profile and their conversation alike, and never asks again who is meant.
 - **A person is the same everywhere.** Their card on the map, their profile, the head of a conversation with
   them and their row in a list ask one hook, `useFriendActions` of `features/friends/actions` in either app: it gives
   the slots, what each does with this person filled in, and the dialogs or sheets they open. A surface with a
-  menu of its own keeps sharing, ghost mode and reporting in it. The bar of a conversation starts a
-  voice call at once; a video call is the first entry of its menu.
+  menu of its own keeps sharing, ghost mode and reporting in it. The bar of a conversation, with
+  one person or a group, starts a voice call at once; a video call is the first entry of its menu.
 - **A place is the same everywhere.** Its sheet on the map and its page ask one hook, `usePlaceActions` of
   `features/map/spot` in either app, and draw the same tiles; what is only its owner's (editing, deleting) is the
   page's. 経路 opens the way there in a map app; 向かう starts a trip that friends see. A plan
@@ -1059,14 +1059,17 @@ app (`apps/mobile/scripts/cutout-page.js`) and has no network, and the controls 
 ## Talking by voice
 
 **One voice session per client** (`@tokuly/core/voice`): a person is in one voice room at a time, whichever kind it
-is. The session holds the one connection, the microphone and the sound; a feature that has a voice room gives it a
-`VoiceDoor` (what the room is called, how the server lets somebody in and out, whether the microphone opens by
-itself) and opens no connection of its own. Each app says how it connects and asks in `features/voice`.
+is: a call, a hangout, a room. The session holds the one connection, the microphone, the camera, the shared screen
+and the sound; a feature that has a voice room gives it a `VoiceDoor` (what the room is called, how the server lets
+somebody in and out, what opens by itself) and opens no connection of its own. Each app says how it connects, asks
+and plays in `features/voice`. A connection that is lost comes back by itself, in every kind of room.
 
 - **From one room to another is one step.** Whoever is in a room and enters another, or takes or places a call, is
-  asked once: the question names what they leave and, for a host, what becomes of the room. Yes leaves the one and
-  enters the other; no changes nothing, and a call rings on while the question is open. A feature asks through
-  `voice.mayLeaveFor`, before it asks for a permission or tells the server.
+  asked once, from one call to another too: the question names what they leave and, for a host, what becomes of the
+  room. Yes leaves the one and enters the other; no changes nothing, and a call rings on while the question is open. A
+  feature asks through `voice.mayLeaveFor`, before it asks for a permission or tells the server.
+- **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the
+  web's `DevicesDialog`, which has the microphones too.
 - **After a call that was taken from a room, a toast offers the way back** into it, in one tap.
 
 ## Permissions and the first run
@@ -1076,7 +1079,7 @@ itself) and opens no connection of its own. Each app says how it connects and as
 - **Nobody else waits for the answer.** What a call needs is asked before the server hears of it: an incoming call
   rings on, for the caller too, until the microphone is allowed; without it the call is not taken, and can still be
   declined. What only one device needs (Bluetooth for a headset) is asked from where that device is chosen, while
-  it is connected (the app's `HeadsetButton` in a room, the sound output of a call), never on the way in.
+  it is connected (the app's `AudioButton`, in every voice room), never on the way in.
 - **A refusal is a state, not an error**: the screen says how to allow it later (the app opens the system
   settings; the web names the steps for the browser) and offers what works without it.
 - **After signing up, a short first run** sets the picture and name, offers location sharing, notifications

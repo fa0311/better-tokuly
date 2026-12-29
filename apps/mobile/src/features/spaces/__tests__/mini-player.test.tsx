@@ -37,6 +37,10 @@ const HANGOUT: VoiceSession = {
   canPublish: true,
   micOn: true,
   micPublished: true,
+  cameraOn: false,
+  screenOn: false,
+  met: false,
+  minimized: false,
   audioBlocked: false,
   revision: 1,
 };
@@ -70,6 +74,12 @@ describe("the mini player", () => {
     expect(screen.getByTestId("spaces-inside-bar")).toBeTruthy();
     expect(screen.getByText("マイクON")).toBeTruthy();
     expect(screen.getByTestId("spaces-inside-bar-mic")).toBeSelected();
+  });
+
+  it("is not there for a call, which its own screen makes small", async () => {
+    useVoice.setState({ active: { ...HANGOUT, kind: "call", minimized: true }, exit: null });
+    await showAt("/map");
+    expect(screen.queryByTestId("spaces-inside-bar")).toBeNull();
   });
 
   it("stays out of the way on the venue's own screen and outside", async () => {

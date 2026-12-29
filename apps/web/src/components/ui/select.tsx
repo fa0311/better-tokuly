@@ -27,6 +27,8 @@ interface SelectFieldProps<T extends string> {
   options: SelectOption<T>[];
   disabled?: boolean;
   className?: string;
+  /** The layer (`z-…`) of its list: above a dialog that stands over a full-screen layer such as a call. */
+  layer?: string;
 }
 
 const TRIGGER =
@@ -59,6 +61,7 @@ function SelectSheet<T extends string>({
   options,
   disabled,
   className,
+  layer,
   open,
   setOpen,
 }: FormProps<T>) {
@@ -74,6 +77,7 @@ function SelectSheet<T extends string>({
       )}
       <ChoiceSheet
         role="listbox"
+        layer={layer}
         open={open}
         onOpenChange={setOpen}
         title={label ?? chosen}
@@ -140,6 +144,7 @@ function SelectList<T extends string>({
   options,
   disabled,
   className,
+  layer,
   open,
   setOpen,
 }: FormProps<T>) {
@@ -171,7 +176,7 @@ function SelectList<T extends string>({
           <BaseSelect.Positioner
             sideOffset={6}
             alignItemWithTrigger={false}
-            className="z-50 outline-none"
+            className={cn(layer ?? "z-50", "outline-none")}
           >
             <BaseSelect.Popup className="sticker max-h-[min(24rem,var(--available-height))] min-w-[var(--anchor-width)] overflow-y-auto rounded-2xl bg-surface p-1.5 outline-none transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0">
               {options.map((option) => (

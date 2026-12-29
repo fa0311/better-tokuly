@@ -110,8 +110,6 @@ export interface Said {
           calls: Told;
         })
       | undefined;
-    /** The viewer is in another call, on this device. */
-    inCall?: boolean;
     /** `LocationService/ListFriendLocations`, kept current by `geo` frames. */
     location: geo.FriendLocation | undefined;
     /** This device's position, which the server must know too. */
@@ -182,8 +180,6 @@ export interface Said {
     open: boolean;
     /** `Capabilities.calls_enabled`. */
     calls: Told;
-    /** The viewer is in another call, on this device. */
-    inCall?: boolean;
     /** Whether it holds as many people as a group can (`Capabilities.max_group_members`). */
     full: boolean;
   };
@@ -293,9 +289,8 @@ const near =
   };
 
 /** Calling where calls are taken: their place is kept while the server has not said whether it has any. */
-const calling = (calls: Told | undefined, inCall: boolean | undefined): Answer => {
+const calling = (calls: Told | undefined): Answer => {
   if (!calls) return "never";
-  if (inCall) return { key: "chat:call.toast.busy" };
   return calls === "unknown" ? { key: "chat:call.toast.unknown" } : true;
 };
 
@@ -303,7 +298,7 @@ const FRIEND: readonly Action<"friend">[] = [
   // `ConversationService/OpenDirect`
   { id: "message", allowed: (said) => when(Boolean(said.reach?.messages)) },
   // `CallService/StartCall`; a call that already runs is joined.
-  { id: "call", allowed: ({ reach, inCall }) => calling(reach?.calls, inCall) },
+  { id: "call", allowed: ({ reach }) => calling(reach?.calls) },
   {
     // `TripService/StartTrip`
     id: "wayThere",
@@ -673,7 +668,7 @@ const COMMUNITY: readonly Action<"community">[] = [
 const GROUP: readonly Action<"group">[] = [
   { id: "message", path: ({ conversationId }) => `/chat/${seg(conversationId)}` },
   // `CallService/StartCall`; a call that already runs is joined.
-  { id: "call", allowed: ({ open, calls, inCall }) => calling(open && calls, inCall) },
+  { id: "call", allowed: ({ open, calls }) => calling(open && calls) },
   {
     // With the friends among its members, the others named: `CreatePlan` takes only friends.
     id: "plan",

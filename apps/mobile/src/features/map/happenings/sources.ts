@@ -23,7 +23,7 @@ import { reread, rereadOnWelcome } from "@tokuly/core/query";
 import { spacesKeys } from "@tokuly/core/spaces";
 import { useEffect, useMemo } from "react";
 import { useNewest } from "#/components/identity";
-import { useCallSession } from "#/features/chat/calls/session";
+import { useActiveCallId } from "#/features/chat/calls/session";
 import { useLive } from "#/features/chat/live";
 import { useFriendStreams } from "#/features/live/data";
 import { planClient, usePlanZone } from "#/features/plans/data";
@@ -70,7 +70,7 @@ export function useHappeningSources(
   // The first page is enough: the soonest come first, and only the next days are on the map.
   const planned = useInfiniteQuery(planQueries.list(planClient, plans.PlanListFilter.UPCOMING));
   const zone = usePlanZone();
-  const callId = useCallSession((state) => state.active?.callId);
+  const callId = useActiveCallId();
   const call = useLive((state) => (callId ? state.calls[callId] : undefined));
   const venueKind = useVoice((state) => state.active?.kind);
   const venueId = useVoice((state) => state.active?.id);

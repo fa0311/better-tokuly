@@ -92,6 +92,26 @@ impl Ctx {
         self.app.core.jobs.start_kind(JobKind::worker("geo.tell"), &self.app.core.shutdown);
     }
 
+    /// Until open apps were told what is owed to them ([`Ctx::tell`]) about a trip that is over, or an account whose
+    /// rules ended: its pushes are sent then, however long the job took to come to it. The tests of a module share the
+    /// queue, and one that ends may leave the job with its worker: it is taken over after two minutes, as in a server.
+    pub async fn told_about(&self, id: impl std::fmt::Display) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(180);
+        while sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM graphile_worker._private_jobs j
+                            JOIN graphile_worker._private_tasks t ON t.id = j.task_id
+                            WHERE t.identifier = 'geo.tell' AND strpos(j.payload::text, $1) > 0)",
+        )
+        .bind(id.to_string())
+        .fetch_one(&self.app.core.db)
+        .await
+        .unwrap()
+        {
+            assert!(tokio::time::Instant::now() < deadline, "what is owed to open apps is not told");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     /// `user` opens the app: online, with a connection that receives pushes.
     /// Pins are pushed only to friends with the app open.
     pub async fn open_app(&self, user: &TestUser) -> FrameListener {

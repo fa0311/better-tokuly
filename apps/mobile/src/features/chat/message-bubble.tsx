@@ -46,7 +46,7 @@ import { useTheme } from "#/lib/theme";
 import { Attachments, isVisual } from "./attachments";
 import { useStopAnswer } from "./bot";
 import { useCallAgain } from "./calls/call-again";
-import { joinCall, useCallSession } from "./calls/session";
+import { joinCall, useActiveCallId } from "./calls/session";
 import { useFeature, useWho } from "./data";
 import { useNamedLink } from "./named-link";
 import { PlaceCard } from "./place-card";
@@ -123,7 +123,7 @@ function CallCard({
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
-  const inCall = useCallSession((state) => state.active?.callId);
+  const inCall = useActiveCallId();
   const call = message.call;
   const { has, reading } = useFeature("callsEnabled");
   const again = useCallAgain(message.conversationId, {

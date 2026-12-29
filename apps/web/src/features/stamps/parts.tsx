@@ -8,6 +8,7 @@ import { HashtagLink } from "#/components/named-links";
 import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { StampImage } from "./stamp-image";
@@ -165,38 +166,38 @@ export function PackRow({
 }) {
   const { t } = useTranslation("stamps");
   return (
-    <div className={cn("flex items-center gap-3 rounded-2xl px-2 py-2", className)}>
-      {rank !== undefined && (
-        <span
-          className={cn(
-            "w-6 shrink-0 text-center text-lg font-black tabular-nums",
-            rank <= 3 ? "text-pink" : "text-ink-faint",
-          )}
-        >
-          {rank}
-        </span>
-      )}
-      <Link
-        to="/stamps/$packId"
-        params={{ packId: pack.shortId || pack.id }}
-        className="flex min-w-0 flex-1 items-center gap-3"
-      >
-        <PackCover pack={pack} className="size-14 shrink-0 rounded-xl" />
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
-            <span className="truncate font-black">{pack.name}</span>
-            {pack.animated && <AnimatedMark className="shrink-0" />}
-          </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-xs">
-            <PackMaker pack={pack} />
-            <span className="shrink-0 text-ink-faint">
-              · {t("stampCount", { count: pack.stampCount })}
+    <Row
+      className={className}
+      link={{ to: "/stamps/$packId", params: { packId: pack.shortId || pack.id } }}
+      leading={
+        <>
+          {rank !== undefined && (
+            <span
+              className={cn(
+                "w-6 shrink-0 text-center text-lg font-black tabular-nums",
+                rank <= 3 ? "text-pink" : "text-ink-faint",
+              )}
+            >
+              {rank}
             </span>
+          )}
+          <PackCover pack={pack} className="size-14 shrink-0 rounded-xl" />
+        </>
+      }
+      title={pack.name}
+      badges={pack.animated && <AnimatedMark className="shrink-0" />}
+      below={
+        <span className="flex min-w-0 items-center gap-1.5 text-xs">
+          <PackMaker pack={pack} />
+          <span className="shrink-0 text-ink-faint">
+            · {t("stampCount", { count: pack.stampCount })}
           </span>
         </span>
-      </Link>
-      {trailing ?? <PriceTag pack={pack} className="shrink-0" />}
-    </div>
+      }
+      trailing={!trailing && <PriceTag pack={pack} className="shrink-0" />}
+    >
+      {trailing}
+    </Row>
   );
 }
 
@@ -225,23 +226,6 @@ export function StatusChip({
 }
 
 /** Heading of a shelf, with an optional "more" link on the right. */
-export function SectionHeading({
-  title,
-  action,
-  className,
-}: {
-  title: ReactNode;
-  action?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("flex items-end justify-between gap-3 px-1 pb-2", className)}>
-      <h2 className="text-lg font-black">{title}</h2>
-      {action}
-    </div>
-  );
-}
-
 /** A stamp in a grid. The whole tile is the button; marks sit in its corners. */
 export function StampTile({
   item,

@@ -3,6 +3,7 @@ import { axisTop, valueScale } from "@tokuly/core/chart";
 import { formatCoins } from "@tokuly/core/wallet";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Card } from "#/components/ui/card";
 import { ReadoutSlider } from "#/components/ui/readout-slider";
 import { cn } from "#/lib/cn";
@@ -57,7 +58,7 @@ export function EarningsChart({
   return (
     <Card className="p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="font-black">{t("earnings.chart.title")}</h3>
+        <Heading level={3}>{t("earnings.chart.title")}</Heading>
         {shown && (
           <p className="text-sm font-bold text-ink-soft">
             <span className="font-black text-ink tabular-nums">

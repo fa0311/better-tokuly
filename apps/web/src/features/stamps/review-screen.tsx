@@ -16,6 +16,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserHandle, UserLink, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
@@ -198,10 +199,11 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
       data-testid="review-item"
       aria-label={summary.name}
     >
+      {/* Drawn by hand: the head of the pack under review, with its two decisions. */}
       <header className="flex flex-wrap items-center gap-3 border-b-2 border-line p-4">
         <PackCover pack={summary} className="size-16 shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1 basis-48">
-          <h2 className="truncate text-lg font-black">{summary.name}</h2>
+          <Heading oneLine>{summary.name}</Heading>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
             {summary.official ? (
               <span className="inline-flex items-center gap-1 font-bold text-brand">

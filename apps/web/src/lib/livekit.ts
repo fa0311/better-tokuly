@@ -1,12 +1,10 @@
 import type { Room } from "livekit-client";
-import type { StoreApi } from "zustand";
 import { loadNow } from "./load-module";
 
 /**
- * What a chat call and the voice session share about holding one LiveKit
- * room for the whole app: the client loaded on first use, the store of the
- * session in progress, the hidden element voices play through, and the tap
- * that lets the browser play sound.
+ * What holding a LiveKit room for the whole app takes: the client loaded on
+ * first use, the hidden element voices play through, and the tap that lets
+ * the browser play sound.
  */
 
 /**
@@ -15,32 +13,6 @@ import { loadNow } from "./load-module";
  */
 export function loadLiveKit(): Promise<typeof import("livekit-client")> {
   return loadNow(() => import("livekit-client"));
-}
-
-/** A store holding at most one session in progress, whose views redraw when `revision` moves. */
-type SessionStore = StoreApi<{ active: { revision: number } | null }>;
-
-/**
- * `update` (merge a change into the session in progress) and `touch` (tell
- * its views that the room's participants or tracks changed) for `store`.
- * Both do nothing once the session is over.
- */
-export function sessionWriters<T extends { active: { revision: number } | null }>(
-  store: StoreApi<T>,
-): { update(change: Partial<NonNullable<T["active"]>>): void; touch(): void } {
-  const sessions = store as unknown as SessionStore;
-  return {
-    update(change) {
-      sessions.setState((state) =>
-        state.active ? { active: { ...state.active, ...change } } : state,
-      );
-    },
-    touch() {
-      sessions.setState((state) =>
-        state.active ? { active: { ...state.active, revision: state.active.revision + 1 } } : state,
-      );
-    },
-  };
 }
 
 /**

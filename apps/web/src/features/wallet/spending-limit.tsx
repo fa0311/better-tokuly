@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { wallet } from "@tokuly/api";
 import {
   formatMoney,
@@ -14,21 +13,24 @@ import {
 import { WALLET_ANSWERS } from "@tokuly/core/wallet/answers";
 import { OWN_LIMIT_FIELD_OF_REASON, ownLimitRule } from "@tokuly/core/wallet/rules";
 import type { TFunction } from "i18next";
-import { ChevronRight, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card } from "#/components/ui/card";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Page, Skeleton } from "#/components/ui/page";
+import { ProgressBar } from "#/components/ui/progress-bar";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { walletClient } from "./api";
-import { SectionTitle } from "./parts";
 
 /** The monthly spending limit and this month's spending, as the server has them. */
 export function useSpendingLimit() {
@@ -72,24 +74,20 @@ export function SpendingLimitBanner({ className }: { className?: string }) {
     );
   const reached = limit.remainingYen !== undefined && limit.remainingYen <= 0n;
   return (
-    <Link
-      to="/wallet/limit"
+    <Row
+      card
+      link={{ to: "/wallet/limit" }}
       data-testid="spending-limit-banner"
-      className={cn(
-        "pressable sticker flex items-center gap-3 rounded-card bg-surface p-3",
-        reached && "bg-sun text-[#17122b]",
-        className,
-      )}
-    >
-      <span className="grid size-10 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-[#17122b]">
-        <ShieldCheck className="size-5" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-black">{line(limit, t, i18n.language)}</span>
-        <span className="block text-xs font-bold text-brand-strong">{t("limit.change")}</span>
-      </span>
-      <ChevronRight className="size-5 shrink-0" />
-    </Link>
+      className={cn(reached && "bg-sun text-[#17122b]", className)}
+      leading={
+        <span className="grid size-10 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-lime text-[#17122b]">
+          <ShieldCheck className="size-5" />
+        </span>
+      }
+      title={line(limit, t, i18n.language)}
+      twoLines
+      below={<span className="text-xs font-bold text-brand-strong">{t("limit.change")}</span>}
+    />
   );
 }
 
@@ -125,9 +123,7 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
   const share = usedShare(limit);
   return (
     <Card className="flex flex-col gap-3 p-5">
-      <p className="text-lg font-black" data-testid="spending-limit-summary">
-        {line(limit, t, i18n.language)}
-      </p>
+      <Heading data-testid="spending-limit-summary">{line(limit, t, i18n.language)}</Heading>
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-sm font-bold text-ink-soft">{t("limit.spent")}</span>
         <span className="text-2xl font-black tabular-nums">
@@ -136,21 +132,11 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
       </div>
       {share !== null && limit.limitYen !== undefined && (
         <>
-          <div
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(share * 100)}
-            className="h-4 overflow-hidden rounded-full border-2 border-ink bg-surface-2"
-          >
-            <div
-              className={cn(
-                "h-full",
-                share >= 1 ? "bg-coral" : share >= 0.8 ? "bg-sun" : "bg-lime",
-              )}
-              style={{ width: `${share * 100}%` }}
-            />
-          </div>
+          <ProgressBar
+            tone={share >= 1 ? "danger" : share >= 0.8 ? "sun" : "lime"}
+            value={share}
+            label={t("limit.spent")}
+          />
           <div className="flex justify-between text-xs font-bold text-ink-soft">
             <span>{t("limit.of", { amount: yen(limit.limitYen, i18n.language) })}</span>
             <span>{t("limit.resets", { date: resetDay(limit, i18n.language) })}</span>
@@ -158,9 +144,7 @@ function ThisMonth({ limit }: { limit: wallet.SpendingLimit }) {
         </>
       )}
       {limit.ceilingYen !== undefined && (
-        <p className="rounded-2xl bg-surface-2 p-3 text-sm font-bold">
-          {t("limit.ceiling", { amount: yen(limit.ceilingYen, i18n.language) })}
-        </p>
+        <Notice>{t("limit.ceiling", { amount: yen(limit.ceilingYen, i18n.language) })}</Notice>
       )}
       <p className="text-xs text-ink-faint">{t("limit.counts")}</p>
     </Card>
@@ -204,7 +188,7 @@ function ChooseLimit({ limit }: { limit: wallet.SpendingLimit }) {
 
   return (
     <section>
-      <SectionTitle>{t("limit.choose")}</SectionTitle>
+      <Heading level={4}>{t("limit.choose")}</Heading>
       <Card className="mt-1 flex flex-col gap-4 p-4">
         <p className="text-sm font-bold">
           {t("limit.own")}:{" "}

@@ -14,7 +14,7 @@ export type CallLine =
  */
 export function callLine(
   active: {
-    phase: "starting" | "connecting" | "connected" | "reconnecting";
+    phase: "connecting" | "connected" | "reconnecting";
     startedByMe: boolean;
     met: boolean;
   },
