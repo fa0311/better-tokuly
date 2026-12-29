@@ -5,6 +5,7 @@ import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
 import { ArrowRight, Check, Gift, Shuffle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
@@ -21,7 +22,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { missionClient, useLocalized, useMissions } from "./api";
 import { reveal } from "./celebrate";
-import { RewardLine, SectionTitle } from "./parts";
+import { RewardLine } from "./parts";
 
 const DIFFICULTY_TINT = {
   easy: "bg-mint text-[#17122b]",
@@ -123,20 +124,20 @@ export function Missions() {
     <div className="flex flex-col gap-7">
       {data.unclaimed.length > 0 && (
         <section aria-label={t("missions.unclaimed")}>
-          <SectionTitle aside={t("missions.unclaimedHint")}>{t("missions.unclaimed")}</SectionTitle>
+          <Heading action={t("missions.unclaimedHint")}>{t("missions.unclaimed")}</Heading>
           <div className="mt-3 flex flex-col gap-3">{data.unclaimed.map(card)}</div>
         </section>
       )}
 
       <section aria-label={t("missions.daily")}>
-        <SectionTitle
-          aside={
+        <Heading
+          action={
             data.dailyResetsAt &&
             t("missions.resetsIn", { left: left(toMillis(data.dailyResetsAt), now) })
           }
         >
           {t("missions.daily")}
-        </SectionTitle>
+        </Heading>
         {data.daily.length === 0 ? (
           <EmptyState emoji="🌙" title={t("missions.none")} body={t("missions.noneBody")} />
         ) : (
@@ -144,6 +145,7 @@ export function Missions() {
         )}
 
         {bonus && bonus.required > 0 && (
+          // Drawn by hand: what completing the day gives, a card with a dashed edge until it is earned.
           <div
             className={cn(
               "mt-3 flex items-center gap-3 rounded-card border-2 border-dashed border-ink px-4 py-3",
@@ -171,14 +173,14 @@ export function Missions() {
 
       {data.weekly && (
         <section aria-label={t("missions.weekly")}>
-          <SectionTitle
-            aside={
+          <Heading
+            action={
               data.weeklyResetsAt &&
               t("missions.resetsIn", { left: left(toMillis(data.weeklyResetsAt), now) })
             }
           >
             {t("missions.weekly")}
-          </SectionTitle>
+          </Heading>
           <div className="mt-3">{card(data.weekly)}</div>
         </section>
       )}
@@ -246,7 +248,7 @@ function MissionCard({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="min-w-0 font-black leading-snug">{title}</h3>
+            <Heading level={3}>{title}</Heading>
             {difficulty && (
               <span
                 className={cn(

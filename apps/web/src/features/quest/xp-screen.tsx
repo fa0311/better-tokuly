@@ -1,17 +1,18 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { quest } from "@tokuly/api";
 import { formatDay, questQueries } from "@tokuly/core/quest";
+import { Heading } from "#/components/ui/block";
 import { Coins } from "#/components/ui/coins";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
+import { Row, Section } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { shiftDate, useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { questClient, useLocalized, useProgress } from "./api";
-import { SectionTitle } from "./parts";
 
 export type XpTab = "rules" | "history";
 
@@ -72,27 +73,27 @@ function Rules() {
         const earned = today.get(source.key);
         return (
           <section key={source.key} aria-label={text(source.name)}>
-            <SectionTitle
-              aside={
+            <Heading
+              action={
                 source.dailyCap > 0
                   ? t("xpGuide.cap", { xp: earned?.xpToday ?? 0, cap: source.dailyCap })
                   : t("xpGuide.noCap")
               }
             >
               <span aria-hidden>{source.emoji}</span> {text(source.name)}
-            </SectionTitle>
-            <ul className="sticker mt-2 divide-y-2 divide-line rounded-card bg-surface px-4">
+            </Heading>
+            <Section as="ul" className="mt-2">
               {rules.map((rule) => (
                 <RuleRow key={rule.key} rule={rule} />
               ))}
-            </ul>
+            </Section>
           </section>
         );
       })}
 
       {curve && (
         <section aria-label={t("xpGuide.levels")}>
-          <SectionTitle>{t("xpGuide.levels")}</SectionTitle>
+          <Heading>{t("xpGuide.levels")}</Heading>
           <p className="mt-1 text-sm leading-relaxed text-ink-soft">
             {t("xpGuide.curve", { first: curve.firstLevelXp, step: curve.stepXp })}
           </p>
@@ -133,23 +134,30 @@ function RuleRow({ rule }: { rule: quest.EarningRule }) {
   const text = useLocalized();
   const unit = text(rule.perUnit);
   return (
-    <li className={cn("flex items-center gap-3 py-2.5", !rule.live && "text-ink-faint")}>
-      <span className="min-w-0 flex-1">
-        <span className="block font-bold">{text(rule.text)}</span>
-        {(rule.countsForStreak || !rule.live) && (
-          <span className="flex flex-wrap gap-x-2 text-xs font-bold text-ink-faint">
-            {rule.countsForStreak && <span>🔥 {t("xpGuide.countsForStreak")}</span>}
-            {!rule.live && <span>{t("xpGuide.notLive")}</span>}
+    <li className={cn(!rule.live && "text-ink-faint")}>
+      <Row
+        title={text(rule.text)}
+        twoLines
+        note={
+          (rule.countsForStreak || !rule.live) && (
+            <>
+              {rule.countsForStreak && (
+                <span className="me-2 inline-block">🔥 {t("xpGuide.countsForStreak")}</span>
+              )}
+              {!rule.live && <span className="inline-block">{t("xpGuide.notLive")}</span>}
+            </>
+          )
+        }
+        trailing={
+          <span className="shrink-0 font-black tabular-nums">
+            {unit
+              ? t("xpGuide.perUnit", { xp: rule.xp, unit })
+              : rule.xp > 0
+                ? t("xp.plus", { xp: rule.xp })
+                : "—"}
           </span>
-        )}
-      </span>
-      <span className="shrink-0 font-black tabular-nums">
-        {unit
-          ? t("xpGuide.perUnit", { xp: rule.xp, unit })
-          : rule.xp > 0
-            ? t("xp.plus", { xp: rule.xp })
-            : "—"}
-      </span>
+        }
+      />
     </li>
   );
 }
@@ -189,9 +197,9 @@ function History() {
         : formatDay(date, i18n.language, date.slice(0, 4) !== today.slice(0, 4));
   return (
     <>
-      <ol className="sticker divide-y-2 divide-line rounded-card bg-surface px-4">
+      <Section as="ol">
         {days.map((day) => (
-          <li key={day.date} className="py-3">
+          <li key={day.date} className="px-4 py-3">
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-black">{label(day.date)}</span>
               <span className="font-black text-brand tabular-nums">
@@ -216,7 +224,7 @@ function History() {
             </p>
           </li>
         ))}
-      </ol>
+      </Section>
       <LoadMore query={query} />
     </>
   );

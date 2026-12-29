@@ -1,7 +1,6 @@
 import type { quest } from "@tokuly/api";
 import { isHiddenSecret, type RarityKey, rarityKey, tierKey } from "@tokuly/core/quest";
 import { Lock } from "lucide-react-native";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { type ColorName, INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -138,22 +137,6 @@ export function LevelPill({ level }: { level: number }) {
       <Text className="text-xs font-black" style={{ color: INK_ON_BRIGHT }}>
         {t("level.short", { level })}
       </Text>
-    </View>
-  );
-}
-
-/** The heading of a block inside a quest page, with an optional note or link on the right. */
-export function SectionTitle({ title, aside }: { title: string; aside?: ReactNode }) {
-  return (
-    <View className="flex-row items-end justify-between gap-3 px-1">
-      <Text accessibilityRole="header" className="shrink text-lg font-black text-ink">
-        {title}
-      </Text>
-      {typeof aside === "string" ? (
-        <Text className="text-sm font-bold text-ink-soft">{aside}</Text>
-      ) : (
-        aside
-      )}
     </View>
   );
 }

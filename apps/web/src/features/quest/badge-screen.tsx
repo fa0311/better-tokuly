@@ -18,10 +18,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { ProgressBar } from "#/components/ui/progress-bar";
+import { Row, Section } from "#/components/ui/row";
 import { ShareToChat } from "#/features/chat";
 import { useAccountTimeZone, zonedDate } from "#/lib/account-time";
 import { errorMessage } from "#/lib/errors";
@@ -117,9 +119,9 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
     >
       <section className="sticker flex flex-col items-center rounded-card bg-surface px-5 pt-8 pb-6 text-center">
         <BadgeMedal badge={badge} size="xl" className="animate-pop-in" />
-        <h2 className="mt-6 text-2xl font-black" data-testid="quest-badge-name">
+        <Heading level={1} className="mt-6" data-testid="quest-badge-name">
           {name}
-        </h2>
+        </Heading>
         <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
           {tier && (
             <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-black text-ink-soft">
@@ -212,35 +214,30 @@ export function BadgeScreen({ badgeKey }: { badgeKey: string }) {
       </section>
 
       <section aria-label={t("badge.friends")} className="mt-6">
-        <h2 className="text-lg font-black">{t("badge.friends")}</h2>
+        <Heading>{t("badge.friends")}</Heading>
         {data.friendOwnerCount === 0 ? (
           <p className="mt-2 text-sm font-bold text-ink-soft">
             {badge.owned ? t("badge.friendsNoneOwned") : t("badge.friendsNone")}
           </p>
         ) : (
-          <ul className="sticker mt-3 rounded-card bg-surface p-2">
+          <Section as="ul" className="mt-3">
             {data.friendOwners.map((friend) => (
               <li key={friend.id}>
-                <Link
-                  to="/quest/u/$handle"
-                  params={{ handle: friend.handle }}
-                  className="flex items-center gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-surface-2"
-                >
-                  <Avatar user={friend} size="sm" />
-                  <span className="min-w-0 flex-1 truncate font-bold">
-                    <UserName user={friend} link={false} />
-                  </span>
-                </Link>
+                <Row
+                  link={{ to: "/quest/u/$handle", params: { handle: friend.handle } }}
+                  leading={<Avatar user={friend} size="sm" />}
+                  title={<UserName user={friend} link={false} />}
+                />
               </li>
             ))}
             {data.friendOwnerCount > data.friendOwners.length && (
-              <li className="px-3 py-2 text-sm font-bold text-ink-soft">
+              <li className="px-4 py-3 text-sm font-bold text-ink-soft">
                 {t("badge.friendsMore", {
                   count: data.friendOwnerCount - data.friendOwners.length,
                 })}
               </li>
             )}
-          </ul>
+          </Section>
         )}
       </section>
 

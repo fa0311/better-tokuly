@@ -412,9 +412,9 @@ function LoadedPlan({
         {among && (
           <Row
             testID="plan-checklist"
-            icon={<RowIcon icon={<Backpack size={18} color={INK_ON_BRIGHT} />} box="bg-lime" />}
-            label={t("plans:checklist.title")}
-            hint={
+            leading={<RowIcon icon={<Backpack size={18} color={INK_ON_BRIGHT} />} box="bg-lime" />}
+            title={t("plans:checklist.title")}
+            note={
               plan.checklist.length === 0
                 ? t("mobile:plans.checklistNone")
                 : openItems > 0
@@ -427,9 +427,9 @@ function LoadedPlan({
         {among && (
           <Row
             testID="plan-split"
-            icon={<RowIcon icon={<Receipt size={18} color={INK_ON_BRIGHT} />} box="bg-sun" />}
-            label={t("plans:split.title")}
-            hint={
+            leading={<RowIcon icon={<Receipt size={18} color={INK_ON_BRIGHT} />} box="bg-sun" />}
+            title={t("plans:split.title")}
+            note={
               plan.expenseCount > 0
                 ? t("mobile:plans.expenseCount", { count: plan.expenseCount })
                 : t("plans:split.empty")
@@ -439,9 +439,11 @@ function LoadedPlan({
         )}
         <Row
           testID="plan-comments"
-          icon={<RowIcon icon={<MessageCircle size={18} color={INK_ON_BRIGHT} />} box="bg-sky" />}
-          label={t("comments:title")}
-          hint={
+          leading={
+            <RowIcon icon={<MessageCircle size={18} color={INK_ON_BRIGHT} />} box="bg-sky" />
+          }
+          title={t("comments:title")}
+          note={
             plan.commentCount > 0
               ? t("mobile:plans.commentCount", { count: plan.commentCount })
               : t("mobile:plans.commentsNone")

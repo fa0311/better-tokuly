@@ -218,9 +218,9 @@ function BotSection({ settings }: { settings: chat.AssistSettings }) {
       ))}
       <Row
         testID="ai-bot-memories"
-        icon={<NotebookPen size={20} color={colors.ink} />}
-        label={t("bot.memory.title")}
-        hint={t("bot.memory.hint")}
+        leading={<NotebookPen size={20} color={colors.ink} />}
+        title={t("bot.memory.title")}
+        note={t("bot.memory.hint")}
         onPress={() => router.push("/settings/chat-ai-memory")}
       />
       <View className="p-4">

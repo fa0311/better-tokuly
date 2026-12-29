@@ -50,8 +50,8 @@ export function NotificationSettingsScreen() {
       <Section>
         <Row
           testID="notification-settings-muted"
-          icon={<BellOff size={20} color={colors.ink} />}
-          label={t("muted.title")}
+          leading={<BellOff size={20} color={colors.ink} />}
+          title={t("muted.title")}
           onPress={() => router.push("/settings/muted-users")}
         />
       </Section>

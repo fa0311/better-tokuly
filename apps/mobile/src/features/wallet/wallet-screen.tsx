@@ -44,28 +44,28 @@ export function WalletScreen() {
       <Section>
         <Row
           testID="wallet-history"
-          icon={<History size={20} color={colors.ink} />}
-          label={t("history.title")}
+          leading={<History size={20} color={colors.ink} />}
+          title={t("history.title")}
           onPress={() => router.push("/wallet/history")}
         />
         <Row
           testID="wallet-buy"
-          icon={<ShoppingBag size={20} color={colors.ink} />}
-          label={t("home.buy")}
+          leading={<ShoppingBag size={20} color={colors.ink} />}
+          title={t("home.buy")}
           onPress={() => router.push("/wallet/buy")}
         />
         <Row
           testID="wallet-purchases"
-          icon={<ReceiptText size={20} color={colors.ink} />}
-          label={t("home.shortcuts.purchases")}
-          hint={t("home.shortcuts.purchasesHint")}
+          leading={<ReceiptText size={20} color={colors.ink} />}
+          title={t("home.shortcuts.purchases")}
+          note={t("home.shortcuts.purchasesHint")}
           onPress={() => router.push("/wallet/purchases")}
         />
         <Row
           testID="wallet-earnings-link"
-          icon={<PiggyBank size={20} color={colors.ink} />}
-          label={t("home.shortcuts.earnings")}
-          hint={t("home.shortcuts.earningsHint")}
+          leading={<PiggyBank size={20} color={colors.ink} />}
+          title={t("home.shortcuts.earnings")}
+          note={t("home.shortcuts.earningsHint")}
           onPress={() => router.push("/wallet/earnings")}
         />
       </Section>

@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { ArrowRight, Check, Gift, Shuffle } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ProgressBar } from "#/components/progress-bar";
 import { webScreenHref } from "#/features/web/handoff";
@@ -72,7 +73,9 @@ export function MissionCard({
         </View>
         <View className="flex-1 gap-0.5">
           <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-            <Text className="shrink font-black text-ink">{title}</Text>
+            <View className="shrink">
+              <Heading level={3}>{title}</Heading>
+            </View>
             {difficulty && (
               <View
                 className="rounded-full px-2 py-0.5"

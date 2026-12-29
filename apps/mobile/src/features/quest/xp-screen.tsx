@@ -5,14 +5,14 @@ import { formatDay, questQueries } from "@tokuly/core/quest";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { LoadMore } from "#/components/load-more";
-import { NotRead, notRead, Page, Skeleton } from "#/components/page";
+import { NotRead, notRead, Page, Row, Section, Skeleton } from "#/components/page";
 import { Tabs } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAccountToday } from "#/features/history/data";
 import { questClient, useLocalized, useProgress } from "./data";
-import { SectionTitle } from "./parts";
 
 export type XpTab = "rules" | "history";
 
@@ -72,25 +72,24 @@ function Rules() {
         if (own.length === 0) return null;
         return (
           <View key={source.key} className="gap-2 pt-2">
-            <SectionTitle
-              title={`${source.emoji} ${text(source.name)}`}
-              aside={
+            <Heading
+              action={
                 source.dailyCap > 0
                   ? t("xpGuide.cap", { xp: today.get(source.key) ?? 0, cap: source.dailyCap })
                   : t("xpGuide.noCap")
               }
-            />
-            <Card className="px-4">
-              {own.map((rule, index) => (
-                <RuleRow key={rule.key} rule={rule} divided={index > 0} />
+            >{`${source.emoji} ${text(source.name)}`}</Heading>
+            <Section>
+              {own.map((rule) => (
+                <RuleRow key={rule.key} rule={rule} />
               ))}
-            </Card>
+            </Section>
           </View>
         );
       })}
       {curve && (
         <View testID="quest-xp-levels" className="gap-2 pt-2">
-          <SectionTitle title={t("xpGuide.levels")} />
+          <Heading>{t("xpGuide.levels")}</Heading>
           <Text className="px-1 text-sm leading-5 text-ink-soft">
             {t("xpGuide.curve", { first: curve.firstLevelXp, step: curve.stepXp })}
           </Text>
@@ -129,7 +128,7 @@ function Rules() {
   );
 }
 
-function RuleRow({ rule, divided }: { rule: quest.EarningRule; divided: boolean }) {
+function RuleRow({ rule }: { rule: quest.EarningRule }) {
   const { t } = useTranslation("quest");
   const text = useLocalized();
   const unit = text(rule.perUnit);
@@ -139,23 +138,19 @@ function RuleRow({ rule, divided }: { rule: quest.EarningRule; divided: boolean 
   ].filter(Boolean);
   const ink = rule.live ? "text-ink" : "text-ink-faint";
   return (
-    <View
-      className={`flex-row items-center gap-3 py-2.5 ${divided ? "border-t-2 border-line" : ""}`}
-    >
-      <View className="min-w-0 flex-1">
-        <Text className={`font-bold ${ink}`}>{text(rule.text)}</Text>
-        {notes.length > 0 && (
-          <Text className="text-xs font-bold text-ink-faint">{notes.join("  ")}</Text>
-        )}
-      </View>
-      <Text className={`font-black ${ink}`}>
-        {unit
-          ? t("xpGuide.perUnit", { xp: rule.xp, unit })
-          : rule.xp > 0
-            ? t("xp.plus", { xp: rule.xp })
-            : "—"}
-      </Text>
-    </View>
+    <Row
+      title={<Text className={`font-bold ${ink}`}>{text(rule.text)}</Text>}
+      note={notes.join("  ")}
+      trailing={
+        <Text className={`font-black ${ink}`}>
+          {unit
+            ? t("xpGuide.perUnit", { xp: rule.xp, unit })
+            : rule.xp > 0
+              ? t("xp.plus", { xp: rule.xp })
+              : "—"}
+        </Text>
+      }
+    />
   );
 }
 

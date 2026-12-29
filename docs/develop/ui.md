@@ -484,6 +484,34 @@ phone, an unfolded phone is not. Only whether the app may be turned goes by the 
   width, and a player's address does not depend on it. A list of one column takes `ListRow` as its
   `CellRendererComponent`, or its rows keep the old width for a moment.
 
+## The inside of a page
+
+Pages read alike because their insides are made of the same few parts, under the same names in both apps
+(`components/ui/` of the web, `components/` of the app). An area never draws one of them itself;
+[`tools/ci/page-kit.mjs`](../../tools/ci/page-kit.mjs) fails on a row, a heading, a notice or a progress bar
+drawn by hand. What only looks like one says what it is in a comment above it: `// Drawn by hand: <what it is>`.
+
+- **A thing in a list is a `Row`** when people find it by its name, one under the other: a setting, a badge, a
+  track, a file, a result. A row is a link, a button or plain. It has what stands before the words (`leading`),
+  the name, one note under it, what is shown at the end (`trailing`), its own controls (`children`), and what
+  can be done with it behind **one ⋯ at its very end** (`menu`; in the app a long press opens it too). A person or
+  a channel is a `UserRow`, which has the same end.
+- **A thing is a card** when its picture is what people look for (a video, a stamp pack, a community in a
+  gallery), or when it holds content or actions of its own that a line has no room for (a poll, a mission with
+  its bar and its reward). A single row that stands alone on a page is a `Row` with `card`.
+- **Rows that belong together stand in a `Section`**: one quiet box under a small heading. A list that is the page
+  itself has its rows bare.
+- **A `Heading` has a level, never a size**: 1 the thing the page is about, 2 a block of the page, 3 a card or a
+  part of a block, 4 a group of rows (`Section` draws it). What is beside it (a count, a link to all of them) is its
+  `action`; a `Block` is a heading with what is under it.
+- **A label with its value is a `Fact`** in `Facts`; **a number people look at is a `StatTile`** in `StatTiles`, the
+  number over what it counts.
+- **A remark that stays on the page is a `Notice`**: `info` explains, `good` says what is in force, `warn` what to be
+  careful with, `danger` what went wrong. What has just been done is a toast
+  ([Messages](#messages)); a read that failed is `NotRead`.
+- **How far something is, is a `ProgressBar`**, with the name of what it measures.
+- **Nothing there is an `EmptyState`**; inside a card, a sheet or a tab it is `compact`.
+
 ## Nothing moves once it is shown
 
 A menu that disappears, a control that changes its place and content that shifts are faults (the owner's rule):

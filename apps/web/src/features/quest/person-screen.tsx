@@ -6,14 +6,16 @@ import { formatDay, streakRuns } from "@tokuly/core/quest";
 import { EyeOff } from "lucide-react";
 import { UserHandle, UserLink, UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
+import { Heading } from "#/components/ui/block";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { type BackTarget, Page, Skeleton } from "#/components/ui/page";
 import { useAccountNow, useAccountTimeZone, zonedDate } from "#/lib/account-time";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocalized, useQuestProfile, useUserBadges } from "./api";
 import { FriendStreak } from "./friend-streak";
-import { BadgeMedal, LevelPill, SectionTitle, TitlePill, useBadgeName } from "./parts";
+import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
 
 /**
  * The page is opened from rankings, badges, profiles and leaderboards alike: "back" returns to
@@ -85,10 +87,9 @@ export function PersonScreen({ handle }: { handle: string }) {
         </div>
 
         {shown.hidden ? (
-          <p className="mt-4 flex items-center gap-2 rounded-2xl bg-surface-2 px-4 py-3 text-sm font-bold text-ink-soft">
-            <EyeOff className="size-4 shrink-0" />
+          <Notice icon={<EyeOff />} className="mt-4">
             {t("person.hidden", { name: nameOf({ user }) })}
-          </p>
+          </Notice>
         ) : (
           <p className="mt-4 text-sm font-bold text-ink-soft">
             {t("person.badgeCount", { count: shown.badgeCount })}
@@ -118,7 +119,7 @@ export function PersonScreen({ handle }: { handle: string }) {
       {!shown.hidden && (
         <>
           <section aria-label={t("person.showcase")} className="mt-7">
-            <SectionTitle>{t("person.showcase")}</SectionTitle>
+            <Heading>{t("person.showcase")}</Heading>
             {shown.showcase.length === 0 ? (
               <p className="mt-2 text-sm font-bold text-ink-soft">
                 {isSelf ? t("badges.showcaseEmpty") : t("person.showcaseEmpty")}
@@ -130,7 +131,7 @@ export function PersonScreen({ handle }: { handle: string }) {
 
           {seesAll && badges.isLoadingError && (
             <section aria-label={t("person.allBadges")} className="mt-7">
-              <SectionTitle aside={t("person.onlyFriends")}>{t("person.allBadges")}</SectionTitle>
+              <Heading action={t("person.onlyFriends")}>{t("person.allBadges")}</Heading>
               <div className="mt-3">
                 <NotRead query={badges} namespace="quest" compact />
               </div>
@@ -138,7 +139,7 @@ export function PersonScreen({ handle }: { handle: string }) {
           )}
           {seesAll && others.length > 0 && (
             <section aria-label={t("person.allBadges")} className="mt-7">
-              <SectionTitle aside={t("person.onlyFriends")}>{t("person.allBadges")}</SectionTitle>
+              <Heading action={t("person.onlyFriends")}>{t("person.allBadges")}</Heading>
               <BadgeGrid badges={others} dated />
             </section>
           )}

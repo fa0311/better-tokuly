@@ -58,7 +58,7 @@ export function MoveScreen() {
           <Text className="px-4 pt-3 pb-1 text-sm text-ink">{t("move.off")}</Text>
           <Row
             testID="move-open-federation"
-            label={t("move.openFederation")}
+            title={t("move.openFederation")}
             onPress={() => router.push("/settings/federation")}
           />
         </Section>
@@ -77,8 +77,8 @@ export function MoveScreen() {
         </Text>
         <Row
           testID="move-share"
-          icon={<Share2 size={20} color={colors.ink} />}
-          label={t("address.share")}
+          leading={<Share2 size={20} color={colors.ink} />}
+          title={t("address.share")}
           onPress={() => void Share.share({ message: settings.address })}
         />
       </Section>

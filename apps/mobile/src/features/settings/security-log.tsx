@@ -79,8 +79,8 @@ export function RecentSecurityEvents() {
       )}
       <Row
         testID="security-log"
-        icon={<ScrollText size={20} color={colors.ink} />}
-        label={t("security.log.all")}
+        leading={<ScrollText size={20} color={colors.ink} />}
+        title={t("security.log.all")}
         onPress={() => router.push("/settings/security-log")}
       />
     </Section>

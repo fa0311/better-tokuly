@@ -246,12 +246,12 @@ export function Deck() {
       <Section>
         <Row
           testID="emoji-submit-new"
-          label={tm("emoji.submit")}
+          title={tm("emoji.submit")}
           onPress={() => router.push("/emoji/new-emoji")}
         />
         <Row
           testID="emoji-submissions-mine"
-          label={tm("emoji.submissions")}
+          title={tm("emoji.submissions")}
           onPress={() => router.push("/emoji/submissions")}
         />
       </Section>

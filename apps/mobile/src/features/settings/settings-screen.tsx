@@ -24,9 +24,9 @@ function GroupRow({ group }: { group: SettingsGroup }) {
   return (
     <Row
       testID={`settings-group-${group.id}`}
-      icon={<SettingIcon icon={group.icon} tint={group.tint} />}
-      label={t(group.label)}
-      hint={attention ?? t(group.hint)}
+      leading={<SettingIcon icon={group.icon} tint={group.tint} />}
+      title={t(group.label)}
+      note={attention ?? t(group.hint)}
       attention={Boolean(attention)}
       onPress={() => {
         const [only, ...more] = rows;
@@ -62,8 +62,8 @@ export function SettingsScreen() {
       <Section>
         <Row
           testID="settings-sign-out"
-          icon={<LogOut size={20} color={colors.danger} />}
-          label={t("settings.signOut")}
+          leading={<LogOut size={20} color={colors.danger} />}
+          title={t("settings.signOut")}
           danger
           onPress={confirmSignOut}
         />

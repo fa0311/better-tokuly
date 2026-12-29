@@ -14,6 +14,7 @@ import {
 } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Card } from "#/components/card";
 import { EmptyState, NotRead, notRead, Page, Row, Section } from "#/components/page";
 import { ProgressBar } from "#/components/progress-bar";
@@ -23,7 +24,7 @@ import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { useClaim, useReroll } from "./actions";
 import { useCoins, useLocalized, useMissions, useProgress } from "./data";
 import { MissionCard } from "./mission-card";
-import { RewardLine, SectionTitle, TitlePill } from "./parts";
+import { RewardLine, TitlePill } from "./parts";
 
 /**
  * `/quest`: where the player stands (level, XP, title, coins), today's and
@@ -42,9 +43,9 @@ export function QuestScreen() {
       <Section>
         <Row
           testID="quest-badges"
-          icon={<Award size={20} color={colors.ink} />}
-          label={t("quest:nav.badges")}
-          hint={
+          leading={<Award size={20} color={colors.ink} />}
+          title={t("quest:nav.badges")}
+          note={
             progress.data
               ? t("mobile:quest.badgesHint", { count: progress.data.badgeCount })
               : undefined
@@ -53,26 +54,26 @@ export function QuestScreen() {
         />
         <Row
           testID="quest-showcase"
-          icon={<Sparkles size={20} color={colors.ink} />}
-          label={t("quest:showcase.title")}
+          leading={<Sparkles size={20} color={colors.ink} />}
+          title={t("quest:showcase.title")}
           onPress={() => router.push("/quest/showcase")}
         />
         <Row
           testID="quest-streaks"
-          icon={<Flame size={20} color={colors.ink} />}
-          label={t("quest:nav.streaks")}
+          leading={<Flame size={20} color={colors.ink} />}
+          title={t("quest:nav.streaks")}
           onPress={() => router.push("/quest/streaks")}
         />
         <Row
           testID="quest-ranking"
-          icon={<Trophy size={20} color={colors.ink} />}
-          label={t("quest:nav.ranking")}
+          leading={<Trophy size={20} color={colors.ink} />}
+          title={t("quest:nav.ranking")}
           onPress={() => router.push("/quest/ranking")}
         />
         <Row
           testID="quest-settings"
-          icon={<Settings2 size={20} color={colors.ink} />}
-          label={t("quest:settings.title")}
+          leading={<Settings2 size={20} color={colors.ink} />}
+          title={t("quest:settings.title")}
           onPress={() => router.push("/quest/settings")}
         />
       </Section>
@@ -185,9 +186,8 @@ function TodaySources() {
   );
   return (
     <View testID="quest-sources" className="gap-3">
-      <SectionTitle
-        title={t("sources.title")}
-        aside={
+      <Heading
+        action={
           <Pressable
             testID="quest-xp"
             accessibilityRole="link"
@@ -199,7 +199,9 @@ function TodaySources() {
             <ChevronRight size={16} color={colors.brand} />
           </Pressable>
         }
-      />
+      >
+        {t("sources.title")}
+      </Heading>
       <Card className="gap-3 p-4">
         {sources.map(({ source, xpToday, capped }) => {
           if (!source) return null;
@@ -245,15 +247,6 @@ function TodaySources() {
   );
 }
 
-function Heading({ title, aside }: { title: string; aside?: string }) {
-  return (
-    <View className="flex-row items-baseline justify-between gap-3 px-1">
-      <Text className="text-lg font-black text-ink">{title}</Text>
-      {aside ? <Text className="text-xs font-bold text-ink-soft">{aside}</Text> : null}
-    </View>
-  );
-}
-
 /** Today's and this week's missions, and what earlier days left to collect. */
 function Missions() {
   const { t } = useTranslation(["quest", "common"]);
@@ -286,19 +279,20 @@ function Missions() {
     <>
       {data.unclaimed.length > 0 && (
         <View className="gap-3">
-          <Heading title={t("missions.unclaimed")} aside={t("missions.unclaimedHint")} />
+          <Heading action={t("missions.unclaimedHint")}>{t("missions.unclaimed")}</Heading>
           {data.unclaimed.map(card)}
         </View>
       )}
 
       <View className="gap-3">
-        <Heading title={t("missions.daily")} aside={resets(data.dailyResetsAt)} />
+        <Heading action={resets(data.dailyResetsAt)}>{t("missions.daily")}</Heading>
         {data.daily.length === 0 ? (
           <EmptyState emoji="🌙" title={t("missions.none")} body={t("missions.noneBody")} />
         ) : (
           data.daily.map(card)
         )}
         {bonus && bonus.required > 0 && (
+          // Drawn by hand: what completing the day gives, a card with a dashed edge until it is earned.
           <View
             testID="quest-bonus"
             className={`flex-row items-center gap-3 rounded-card border-2 border-dashed border-ink px-4 py-3 ${bonus.granted ? "bg-lime" : "bg-surface"}`}
@@ -331,7 +325,7 @@ function Missions() {
 
       {data.weekly && (
         <View className="gap-3">
-          <Heading title={t("missions.weekly")} aside={resets(data.weeklyResetsAt)} />
+          <Heading action={resets(data.weeklyResetsAt)}>{t("missions.weekly")}</Heading>
           {card(data.weekly)}
         </View>
       )}

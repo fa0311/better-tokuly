@@ -25,7 +25,8 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
-import { EmptyState, ListRow, Page, Skeleton } from "#/components/ui/page";
+import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
 import { Slider } from "#/components/ui/slider";
 import { SwitchRow } from "#/components/ui/switch";
@@ -663,7 +664,7 @@ function ClipChooser({
         <ul className="flex flex-col">
           {clips.map((clip) => (
             <li key={clip.id}>
-              <ListRow
+              <Row
                 onClick={() => onPick(clip)}
                 leading={
                   <img
@@ -673,9 +674,7 @@ function ClipChooser({
                   />
                 }
                 title={<EmojiText text={clip.title} />}
-                subtitle={
-                  <EmojiText text={`${clock(clip.durationSeconds)} · ${clip.sourceTitle}`} />
-                }
+                note={<EmojiText text={`${clock(clip.durationSeconds)} · ${clip.sourceTitle}`} />}
               />
             </li>
           ))}

@@ -64,6 +64,20 @@
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "overrides": [
     {
+      "includes": ["apps/mobile/src/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            // These set the text they are given themselves.
+            "noReactNativeRawText": {
+              "level": "error",
+              "options": { "skip": ["Fact", "Heading", "Notice"] }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["apps/web/src/**"],
       "plugins": ["./apps/web/lint/no-t-in-effect-deps.grit"],
       "linter": {
