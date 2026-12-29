@@ -106,6 +106,21 @@ function Saved({
   );
   // A collection that was deleted (here or elsewhere) has no list to read.
   const gone = Boolean(collections.data && !selected);
+  // A second rail over the kinds would look like the first; the web has a field on a phone too.
+  const choice = (
+    <Section>
+      <SelectField
+        testID="bookmarks-collection"
+        label={t("bookmarks.collections")}
+        value={collectionId}
+        onChange={onSelect}
+        options={(collections.data ?? []).map((each) => ({
+          value: holdsEverything(each) ? "" : each.id,
+          label: `${collectionName(each)} ${each.itemCount}`,
+        }))}
+      />
+    </Section>
+  );
   return (
     <SavedList
       testID="bookmarks-saved"
@@ -120,19 +135,11 @@ function Saved({
       }
       header={
         <>
-          {/* A second rail over the kinds would look like the first; the web has a field on a phone too. */}
-          <Section>
-            <SelectField
-              testID="bookmarks-collection"
-              label={t("bookmarks.collections")}
-              value={collectionId}
-              onChange={onSelect}
-              options={(collections.data ?? []).map((each) => ({
-                value: holdsEverything(each) ? "" : each.id,
-                label: `${collectionName(each)} ${each.itemCount}`,
-              }))}
-            />
-          </Section>
+          {collections.isLoadingError ? (
+            <NotRead query={collections} namespace="engagement" compact loading={choice} />
+          ) : (
+            choice
+          )}
           {selected && !holdsEverything(selected) && (
             <CollectionHeader collection={selected} mine onDeleted={() => onSelect("")} />
           )}

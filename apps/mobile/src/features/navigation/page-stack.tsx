@@ -2,7 +2,7 @@ import { Stack, useIsFocused } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
-import { HeaderTitle } from "#/components/offline-note";
+import { HeaderTitle } from "#/components/header-title";
 import { BackButton } from "#/components/screen-header";
 import { ScreenTop } from "#/components/screen-top";
 import { ModalSheetHost } from "#/components/sheet";

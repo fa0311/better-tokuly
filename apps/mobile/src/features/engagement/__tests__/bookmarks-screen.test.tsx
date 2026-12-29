@@ -25,26 +25,29 @@ const preview = (id: string, title: string) =>
   });
 
 /** Saved notes, one collection and one reaction; what was sent. */
-function serve({ switchFirst = false, refused = false } = {}) {
+function serve({ switchFirst = false, refused = false, down = { collections: false } } = {}) {
   let switched = false;
   const sent: string[] = [];
   let saved = [preview("n1", "朝のノート"), preview("n2", "夜のノート")];
   const client = {
     service: () => ({
-      listCollections: async () => ({
-        collections: [
-          create(engagement.CollectionSchema, {
-            id: "all",
-            kind: engagement.CollectionKind.SAVED,
-            itemCount: 2,
-          }),
-          create(engagement.CollectionSchema, {
-            id: "fav",
-            kind: engagement.CollectionKind.FAVORITES,
-          }),
-          create(engagement.CollectionSchema, { id: "c1", name: "あとで読む", itemCount: 1 }),
-        ],
-      }),
+      listCollections: async () => {
+        if (down.collections) throw new ConnectError("down", Code.InvalidArgument);
+        return {
+          collections: [
+            create(engagement.CollectionSchema, {
+              id: "all",
+              kind: engagement.CollectionKind.SAVED,
+              itemCount: 2,
+            }),
+            create(engagement.CollectionSchema, {
+              id: "fav",
+              kind: engagement.CollectionKind.FAVORITES,
+            }),
+            create(engagement.CollectionSchema, { id: "c1", name: "あとで読む", itemCount: 1 }),
+          ],
+        };
+      },
       createCollection: async ({ name }: { name: string }) => {
         sent.push(`create ${name}`);
         if (refused)
@@ -104,7 +107,9 @@ async function show(tab: BookmarksTab = "saved") {
         insets: { top: 0, left: 0, right: 0, bottom: 0 },
       }}
     >
-      <QueryClientProvider client={testQueryClient()}>
+      <QueryClientProvider
+        client={testQueryClient({ defaultOptions: { queries: { retry: false } } })}
+      >
         <BookmarksScreen tab={tab} />
       </QueryClientProvider>
     </SafeAreaProvider>,
@@ -123,6 +128,17 @@ describe("bookmarks", () => {
     expect(sent).toEqual(["remove n1"]);
     expect(said).toHaveBeenCalledWith("保存をやめたよ");
     await fireEvent.press(screen.getByTestId("bookmarks-collection"));
+    expect(await screen.findByText("あとで読む 1")).toBeOnTheScreen();
+  });
+
+  it("reads the collections again where they could not be read", async () => {
+    const down = { collections: true };
+    serve({ down });
+    await show();
+    const again = await screen.findByText("もう一度");
+    down.collections = false;
+    await fireEvent.press(again);
+    await fireEvent.press(await screen.findByTestId("bookmarks-collection"));
     expect(await screen.findByText("あとで読む 1")).toBeOnTheScreen();
   });
 
