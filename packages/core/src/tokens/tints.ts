@@ -16,6 +16,28 @@ export const TINT_CLASS: Record<Tint | "brand", string> = {
   mint: "bg-mint",
 };
 
+/** What a small icon may stand on: a bright fill, the brand, live's red, or a quiet grey. */
+export type Fill = Tint | "brand" | "live" | "quiet";
+
+export const FILL_CLASS: Record<Fill, string> = {
+  ...TINT_CLASS,
+  live: "bg-live",
+  quiet: "bg-surface-3",
+};
+
+/** The colour of an icon on each fill, as a token of the theme, or white or ink whatever the theme is. */
+export const ON_FILL: Record<Fill, "white" | "ink-on-bright" | "on-brand" | "ink"> = {
+  brand: "on-brand",
+  lime: "ink-on-bright",
+  pink: "white",
+  sky: "ink-on-bright",
+  sun: "ink-on-bright",
+  coral: "white",
+  mint: "ink-on-bright",
+  live: "white",
+  quiet: "ink",
+};
+
 /** The colours a word is said in, as Tailwind classes. */
 export const TEXT_CLASS = {
   brand: "text-brand",
