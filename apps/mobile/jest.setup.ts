@@ -244,11 +244,43 @@ jest.mock("@expo/ui/community/bottom-sheet", () => {
   };
 });
 
-// Sheets go to a portal host in the root layout; tests render them where they are written.
-jest.mock("@rn-primitives/portal", () => ({
-  Portal: ({ children }: { children: unknown }) => children,
-  PortalHost: () => null,
-}));
+// Sheets are drawn at a portal's host, in the root layout or in a modal (`#/components/sheet`). A test
+// that draws the host has them there, as on a phone; one of a screen or a part alone, which has none,
+// has them where they are written.
+jest.mock("@rn-primitives/portal", () => {
+  const React = jest.requireActual<typeof import("react")>("react");
+  const real = jest.requireActual<typeof import("@rn-primitives/portal")>("@rn-primitives/portal");
+  const listeners = new Set<() => void>();
+  const hosts: (string | undefined)[] = [];
+  const changed = () => {
+    for (const listener of listeners) listener();
+  };
+  const listen = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  return {
+    PortalHost: ({ name }: { name?: string }) => {
+      React.useLayoutEffect(() => {
+        hosts.push(name);
+        changed();
+        return () => {
+          hosts.splice(hosts.indexOf(name), 1);
+          changed();
+        };
+      }, [name]);
+      return React.createElement(real.PortalHost, { name });
+    },
+    Portal: (props: import("react").ComponentProps<typeof real.Portal>) => {
+      const hosted = React.useSyncExternalStore(listen, () => hosts.includes(props.hostName));
+      // A host is written after what it draws: whether there is one is known once both are there.
+      const [settled, settle] = React.useState(false);
+      React.useLayoutEffect(() => settle(true), []);
+      if (!settled) return null;
+      return hosted ? React.createElement(real.Portal, props) : props.children;
+    },
+  };
+});
 
 // The Lottie player is a native view. What was asked of any of them: `playerPause` of the module.
 jest.mock("lottie-react-native", () => {

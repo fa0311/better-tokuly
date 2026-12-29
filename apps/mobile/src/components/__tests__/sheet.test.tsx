@@ -6,9 +6,6 @@ import { answerConfirm, pendingConfirms } from "../confirm";
 import { ModalSheetHost, Sheet, SheetHost } from "../sheet";
 import { TextField } from "../text-field";
 
-// The real portal: what this checks is how its host keeps each sheet apart.
-jest.unmock("@rn-primitives/portal");
-
 function Typed() {
   const [value, setValue] = useState("");
   return <TextInput testID="typed" value={value} onChangeText={setValue} />;
