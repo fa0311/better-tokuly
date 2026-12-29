@@ -2,6 +2,7 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { feed } from "@tokuly/api";
 import {
+  activityPreferencesQuery,
   CLEAR_RANGES,
   type ClearRange,
   feedKeys,
@@ -25,11 +26,7 @@ import { activityClient } from "./data";
 
 /** Which kinds of the viewer's activity other people get to see. */
 function useActivityPreferences(enabled = true) {
-  return useQuery({
-    queryKey: feedKeys.preferences,
-    queryFn: async () => (await activityClient().getActivityPreferences({})).kinds,
-    enabled,
-  });
+  return useQuery({ ...activityPreferencesQuery(activityClient), enabled });
 }
 
 /** The kinds one's own log can be narrowed to, once there is more than one. */

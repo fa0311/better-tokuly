@@ -3,9 +3,9 @@ import { notes } from "@tokuly/api";
 import {
   loadTimelinePage,
   noteLoader,
+  noteQueries,
   notesKeys,
-  PAGE_SIZE,
-  readNoteAgain,
+  readCardAgain as readAgain,
   type TimelineClients,
   type TimelineSource,
   timelineQuery,
@@ -34,25 +34,12 @@ export function useTimeline(source: TimelineSource, enabled = true) {
 
 /** A note in its conversation: the notes it answers, itself, and its replies oldest first (paged). */
 export function useThread(noteId: string) {
-  return useInfiniteQuery({
-    queryKey: notesKeys.thread(noteId),
-    queryFn: ({ pageParam }) =>
-      noteClient().getNoteThread({ noteId, page: { cursor: pageParam, limit: PAGE_SIZE } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-  });
+  return useInfiniteQuery(noteQueries.thread(noteClient, noteId));
 }
 
 /** Quote notes of a note, newest first. */
 export function useQuotes(noteId: string, enabled = true) {
-  return useInfiniteQuery({
-    queryKey: notesKeys.quotes(noteId),
-    queryFn: ({ pageParam }) =>
-      noteClient().listNoteQuotes({ noteId, page: { cursor: pageParam, limit: PAGE_SIZE } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => last.page?.nextCursor || undefined,
-    enabled,
-  });
+  return useInfiniteQuery({ ...noteQueries.quotes(noteClient, noteId), enabled });
 }
 
 // ───────────────────────────── Single notes, batched ─────────────────────────────
@@ -91,15 +78,8 @@ export function useIsDeleted(noteId: string | undefined): boolean {
 }
 
 /** A note is read again (its topic took effect or was refused, a push asks for it), and hidden when it is gone. */
-export function readCardAgain(queryClient: QueryClient, noteId: string): Promise<void> {
-  return readNoteAgain(queryClient, loadNote, noteId).then(
-    (gone) => {
-      if (gone) markNoteDeleted(noteId);
-    },
-    // Not read: the next push, or the next time the topic takes effect, tries again.
-    () => {},
-  );
-}
+export const readCardAgain = (queryClient: QueryClient, noteId: string): Promise<void> =>
+  readAgain(queryClient, loadNote, noteId, markNoteDeleted);
 
 /** Nothing known to be deleted anymore: the next account starts clean. */
 export function resetDeletedNotes(): void {
@@ -113,10 +93,5 @@ export const useTrendingHashtags = () => useQuery(trendingQueries.hashtags(noteC
 
 /** Hashtags starting with `prefix`, most used first: completion while writing. */
 export function useHashtagSearch(prefix: string, enabled: boolean) {
-  return useQuery({
-    queryKey: notesKeys.hashtagSearch(prefix),
-    queryFn: async () => (await noteClient().searchHashtags({ prefix, limit: 8 })).hashtags,
-    enabled,
-    staleTime: 60_000,
-  });
+  return useQuery({ ...noteQueries.hashtagSearch(noteClient, prefix), enabled });
 }

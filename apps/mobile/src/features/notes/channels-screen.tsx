@@ -1,6 +1,12 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
-import { type ChannelTab, channelQueries, refreshChannel, storeChannel } from "@tokuly/core/notes";
+import {
+  CHANNELS_EMPTY,
+  type ChannelTab,
+  channelQueries,
+  refreshChannel,
+  storeChannel,
+} from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { Image } from "expo-image";
 import { router, Stack } from "expo-router";
@@ -41,11 +47,6 @@ const NS = "channels";
  * managed channels, searchable by name — and making one. The queries are
  * `@tokuly/core/notes`'s, as on the web.
  */
-const EMPTY = {
-  featured: "noteChannels",
-  followed: "noteChannelsFollowed",
-  managed: "noteChannelsManaged",
-} as const;
 
 export function ChannelsScreen() {
   const { t } = useTranslation(NS);
@@ -93,7 +94,7 @@ export function ChannelsScreen() {
             <EmptyState emoji="📺" title={t("empty.search", { query })} />
           ) : (
             <Nothing
-              of={EMPTY[tab]}
+              of={CHANNELS_EMPTY[tab]}
               runs={{
                 noteChannel: () => router.push("/notes/new-channel"),
                 findChannels: () => setTab("featured"),

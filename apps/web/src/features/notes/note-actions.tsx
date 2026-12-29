@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { common, engagement, type notes } from "@tokuly/api";
-import { notesKeys } from "@tokuly/core/notes";
+import type { common, notes } from "@tokuly/api";
+import { noteSubject, notesKeys, shareTargetKey } from "@tokuly/core/notes";
 import {
   BarChart3,
   BellOff,
@@ -39,7 +39,6 @@ import {
   ReportDialog,
   SaveAction,
   ShareAction,
-  type Subject,
   useCopySubjectLink,
   useEngagement,
   useShareStats,
@@ -67,11 +66,6 @@ const VisibilityDialog = onDemand(
   "toast",
   "nothing",
 );
-
-export const noteSubject = (noteId: string): Subject => ({
-  type: common.SubjectType.NOTE,
-  id: noteId,
-});
 
 /**
  * The row under a note, the shared set of actions: reply (a reply is a
@@ -346,15 +340,6 @@ export function PeopleDialog({
   );
 }
 
-const SHARE_TARGET_KEYS: Partial<Record<engagement.ShareTarget, string>> = {
-  [engagement.ShareTarget.LINK_COPY]: "linkCopy",
-  [engagement.ShareTarget.CHAT]: "chat",
-  [engagement.ShareTarget.EXTERNAL]: "external",
-  [engagement.ShareTarget.NOTE]: "note",
-  [engagement.ShareTarget.COMMUNITY]: "community",
-  [engagement.ShareTarget.STORY]: "story",
-};
-
 /** The numbers of one of the viewer's own notes: views, reactions, saves, and how it was shared. */
 function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
   const { t, i18n } = useTranslation("notes");
@@ -416,7 +401,7 @@ function StatsDialog({ note, onClose }: { note: notes.Note; onClose(): void }) {
                 key={entry.target}
                 className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-2 text-sm font-bold"
               >
-                <span>{t(`stats.targets.${SHARE_TARGET_KEYS[entry.target] ?? "other"}`)}</span>
+                <span>{t(`stats.targets.${shareTargetKey(entry.target)}`)}</span>
                 <span className="tabular-nums">{number(entry.count)}</span>
               </li>
             ))}

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { notes } from "@tokuly/api";
-import { shortAddress, shownAddress } from "@tokuly/core/hosts";
-import { parseNoteText } from "@tokuly/core/notes";
+import { shownAddress } from "@tokuly/core/hosts";
+import { linkText, parseNoteText } from "@tokuly/core/notes";
 import { createContext, useContext } from "react";
 import { UserLink } from "#/components/identity";
 import { EmojiPicture, EmojiText } from "#/features/emoji";
@@ -16,12 +16,6 @@ import { cn } from "#/lib/cn";
 const LocalEmoji = createContext(true);
 
 /** Links are shown without their scheme and cut after this many characters. */
-const LINK_TEXT_MAX = 36;
-
-function linkText(url: string): string {
-  const bare = shortAddress(url);
-  return bare.length > LINK_TEXT_MAX ? `${bare.slice(0, LINK_TEXT_MAX)}…` : bare;
-}
 
 const LINK = "font-bold text-brand hover:underline";
 

@@ -14,6 +14,7 @@ import {
   replyAudience,
 } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
+import { placeQueries } from "@tokuly/core/places";
 import { checkPoll, NOTE_POLL, newPoll, type PollDraft } from "@tokuly/core/polls";
 import { BarChart3, CalendarClock, ChevronDown, EyeOff, MapPin, MapPinned, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -22,7 +23,7 @@ import { AUDIENCE_ICONS } from "#/components/audience-icons";
 import { askPermission } from "#/components/permission";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
-import { placeClient, placeKeys } from "#/features/places/api";
+import { placeClient } from "#/features/places/api";
 import { PickPlaceDialog } from "#/features/places/find-place";
 import { PollEditor } from "#/features/polls/poll-editor";
 import { useSettings } from "#/features/settings";
@@ -58,19 +59,9 @@ const PLACE_NAME_MAX = 100;
 export function useNamed(place: NotePlace | undefined): NotePlace | undefined {
   const { t, i18n } = useTranslation("map");
   const unnamed = place && !place.name ? { lat: place.lat, lng: place.lng } : undefined;
-  const area = useQuery({
-    queryKey: placeKeys.reverse(unnamed ?? { lat: 0, lng: 0 }, i18n.language),
-    queryFn: () => placeClient().reverseGeocode({ position: unnamed, language: i18n.language }),
-    enabled: unnamed !== undefined,
-    staleTime: 10 * 60_000,
-    retry: false,
-  });
-  return (
-    place && {
-      ...place,
-      name: place.name || area.data?.result?.name || t("safety.thisSpot"),
-    }
-  );
+  const area = useQuery(placeQueries.spotName(placeClient, unnamed, i18n.language));
+  const name = place?.name || area.data?.result?.name || t("safety.thisSpot");
+  return place && { ...place, name };
 }
 
 /** The place a note is tagged with, none until it is given one. */

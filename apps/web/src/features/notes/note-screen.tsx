@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { errorReason, type notes } from "@tokuly/api";
-import { charCount, NOTE_MAX_CHARS, notesKeys } from "@tokuly/core/notes";
+import { charCount, NOTE_MAX_CHARS, noteSubject, notesKeys } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { ImagePlus, SendHorizontal } from "lucide-react";
 import { type KeyboardEvent, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -27,7 +27,7 @@ import { useMe } from "#/stores/session";
 import { postNote } from "./actions";
 import { useDeletedNotes, useIsDeleted, useQuotes, useThread } from "./api";
 import { openCompose } from "./compose-store";
-import { noteSubject, PeopleDialog } from "./note-actions";
+import { PeopleDialog } from "./note-actions";
 import { NoteCard } from "./note-card";
 import { useNoteRules } from "./rules";
 import { NotesPage } from "./shell";
