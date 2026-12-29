@@ -1,8 +1,8 @@
-# The end-to-end tests: the web app in a browser (Playwright, apps/web/e2e)
-# and the phone app on an Android emulator (Maestro, apps/mobile/maestro),
+# The end-to-end tests: the web app and the studio's front end in a browser
+# (Playwright, apps/web/e2e and apps/studio/e2e) and the phone app on an Android emulator (Maestro, apps/mobile/maestro),
 # each against the real Compose stack.
 #
-#   changes ─▶ images ───────────┬─▶ playwright (one job per shard) ─▶ playwright-report
+#   changes ─▶ images ───────────┬─▶ playwright (one job per shard, one for the studio) ─▶ playwright-report
 #          └─▶ android-app ──────┴─▶ maestro (one job per shard) ────▶ maestro-report
 #
 # The images under test are built once per commit, by the images job, and every
@@ -71,7 +71,8 @@ jobs:
           maestro=$(tools/ci/maestro-shards.py count "$MAESTRO_MINUTES")
           {
             echo "count=$PLAYWRIGHT_SHARDS"
-            echo "list=[$(seq -s , 1 "$PLAYWRIGHT_SHARDS")]"
+            # And one job more for the studio, whose tests are few.
+            echo "list=[$(seq -s , 1 "$PLAYWRIGHT_SHARDS"),\"studio\"]"
             echo "maestro-count=$maestro"
             echo "maestro-list=[$(seq -s , 1 "$maestro")]"
           } >> "$GITHUB_OUTPUT"
@@ -214,7 +215,7 @@ jobs:
           compression-level: 1
 
   playwright:
-    name: Playwright ${{ matrix.shard }}/${{ needs.changes.outputs.shard-count }}
+    name: Playwright ${{ matrix.shard == 'studio' && 'studio' || format('{0}/{1}', matrix.shard, needs.changes.outputs.shard-count) }}
     needs: [changes, images]
     if: needs.changes.outputs.playwright == 'true'
     runs-on: ubuntu-latest
@@ -253,6 +254,12 @@ jobs:
           echo 'TOKULY_NEWS_FEEDS=https://feeds.tokuly-e2e.example.com/news.xml' >> .env
           # Uploads are not screened here: no download of a model stands between a test and its picture.
           echo 'TOKULY_MEDIA_SCREENING_DEVICE=off' >> .env
+      # Its page is not the server's: the server is told of it, as one is of the desktop app's.
+      - name: Let the studio's page in
+        if: matrix.shard == 'studio'
+        run: |
+          echo 'TOKULY_CORS_ORIGINS=http://localhost:1420' >> .env
+          echo 'TOKULY_RT_ALLOWED_ORIGINS=http://localhost:1420' >> .env
       - name: Start the stack
         run: tools/ci/stack-up.sh
       # The API runs in a container: a stand-in server a test starts on this machine (the
@@ -273,14 +280,21 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
 
       - name: Browser tests
+        if: matrix.shard != 'studio'
         env:
           TOKULY_WEB_URL: http://localhost
           TOKULY_MAILPIT_URL: http://localhost:8025
           SHARD: ${{ matrix.shard }}/${{ needs.changes.outputs.shard-count }}
         run: pnpm --filter @tokuly/web e2e --workers=2 --shard="$SHARD" --reporter=blob,list
+      # Its results are not in the merged report, which is of one configuration: the failures are annotations here.
+      - name: The studio's browser tests
+        if: matrix.shard == 'studio'
+        env:
+          VITE_TOKULY_URL: http://localhost
+        run: pnpm --filter @tokuly/studio e2e --workers=2 --reporter=github,list
 
       - name: Keep this shard's results for the report
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.shard != 'studio' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: blob-report-${{ matrix.shard }}
@@ -291,7 +305,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-traces-${{ matrix.shard }}
-          path: apps/web/test-results
+          path: |
+            apps/web/test-results
+            apps/studio/test-results
           retention-days: 7
       - name: Diagnostics
         if: failure()
