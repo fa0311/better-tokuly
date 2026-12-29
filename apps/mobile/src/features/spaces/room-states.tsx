@@ -66,7 +66,7 @@ export function UpcomingRoom({ space }: { space: spaces.Space }) {
         <Text className="text-sm font-black text-brand">
           {formatWhen(toMillis(space.scheduledAt))}
         </Text>
-        <Text className="text-2xl leading-8 font-black text-ink">{space.title}</Text>
+        <Heading level={1}>{space.title}</Heading>
         {space.tags.length > 0 && (
           <Text className="text-sm font-bold text-brand">
             {space.tags.map((tag) => `#${tag}`).join("  ")}
@@ -140,7 +140,7 @@ export function EndedRoom({ space }: { space: spaces.Space }) {
         <Text className="text-xs font-black text-ink-soft">
           {t(cancelled ? "ended.cancelledTitle" : "ended.title")}
         </Text>
-        <Text className="text-2xl leading-8 font-black text-ink">{space.title}</Text>
+        <Heading level={1}>{space.title}</Heading>
         <Text className="text-sm text-ink-soft">{t(`ended.reason.${reason}`)}</Text>
         {!cancelled && (
           <StatTiles>
