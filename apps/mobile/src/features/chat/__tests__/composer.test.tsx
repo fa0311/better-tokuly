@@ -13,7 +13,7 @@ import { clearDrafts, loadDraft } from "#/features/session/drafts";
 import { useSessionStore } from "#/features/session/store";
 import { useHanded } from "#/features/share/shared";
 import { api } from "#/lib/api";
-import { said } from "#/testing/overlays";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { Composer } from "../composer";
 import { editMessage } from "../data";
@@ -259,6 +259,33 @@ describe("Composer", () => {
     expect(onDone).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId("composer-send"));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+
+  it("keeps new words for each message, apart from the talk's own, until they are given up", async () => {
+    const one = create(chat.MessageSchema, { id: "m1", text: "ひとつめ" });
+    const two = create(chat.MessageSchema, { id: "m2", text: "ふたつめ" });
+    const onDone = jest.fn();
+    const view = await openComposer();
+    await fireEvent.changeText(field(), "とちゅう");
+    await view.show({ editing: one, onDone });
+    expect(field().props.value).toBe("ひとつめ");
+    await fireEvent.changeText(field(), "なおした");
+    await view.show({ editing: two, onDone });
+    expect(field().props.value).toBe("ふたつめ");
+    await view.unmount();
+
+    const again = await openComposer({ editing: one, onDone });
+    expect(field().props.value).toBe("なおした");
+    await fireEvent.press(screen.getByTestId("composer-cancel"));
+    await answerNextConfirm(false);
+    expect(field().props.value).toBe("なおした");
+    await fireEvent.press(screen.getByTestId("composer-cancel"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    await again.show({});
+    expect(field().props.value).toBe("とちゅう");
+    await again.show({ editing: one });
+    expect(field().props.value).toBe("ひとつめ");
   });
 
   it("lets a photo's caption be edited away, and no other text", async () => {

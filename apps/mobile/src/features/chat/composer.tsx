@@ -29,9 +29,10 @@ import {
   MapPin,
   X,
 } from "lucide-react-native";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { discardsUnsent } from "#/components/confirm";
 import { useHandleOf, useNameOf } from "#/components/identity";
 import {
   type ComposerAdd,
@@ -155,7 +156,9 @@ export function Composer({
     () => new TypingSignal((typing) => realtime().sendTyping(conversationId, typing)),
   );
   const field = useComposerField({
-    draft: editing ? undefined : draftKey.talk(conversationId, secret),
+    // Editing takes over the field with a draft of its own; the talk's comes back afterwards.
+    draft: editing ? draftKey.message(editing.id, secret) : draftKey.talk(conversationId, secret),
+    initial: editing?.text,
     completes: group ? { mentions: anonymous ? "names" : "handles" } : {},
     onChange: (value) => {
       if (editing) return;
@@ -189,17 +192,10 @@ export function Composer({
     }
   }, [conversationId]);
 
-  // Editing takes over the field; the draft comes back afterwards.
-  const editingId = editing?.id;
-  const wasEditing = useRef(editingId);
-  // Only switching into or out of editing resets the field.
+  // Only as another message is chosen.
   useEffect(() => {
-    if (wasEditing.current === editingId) return;
-    wasEditing.current = editingId;
-    if (!editing) return;
-    field.put(editing.text);
-    field.focus();
-  }, [editingId]);
+    if (editing) field.focus();
+  }, [editing?.id]);
   useEffect(() => {
     if (replyTo) field.focus();
   }, [replyTo]);
@@ -280,12 +276,21 @@ export function Composer({
   const canSend = hasContent && !tooLong && !saving && (editing !== null || !mustWait);
   const mayOnce = !editing && Boolean(mayShowOnce?.(files));
   const once = mayOnce && onceChosen;
+  const edited = editing !== null && trimmed !== editing.text.trim();
+  /** The message has its new words, or keeps its old ones: nothing is left of the change. */
+  const endEdit = () => {
+    field.put("");
+    onDone();
+  };
+  const giveUp = async () => {
+    if (!edited || (await discardsUnsent())) endEdit();
+  };
   const submit = async () => {
     if (!canSend) return;
     assistant.sent();
     if (editing) {
       // What was written stays in the field until the server has it.
-      if (trimmed !== editing.text.trim()) {
+      if (edited) {
         setSaving(true);
         try {
           await editMessage(queryClient, editing, trimmed);
@@ -296,7 +301,7 @@ export function Composer({
           setSaving(false);
         }
       }
-      onDone();
+      endEdit();
       return;
     }
     draftsOf(trimmed, files, once).forEach((draft, index) => {
@@ -470,7 +475,7 @@ export function Composer({
                   ? t("composer.editing")
                   : t("composer.replyingTo", { name: nameOf({ user: who(replyTo?.sender) }) }),
                 body: contentText(answered, { myId, who }, aboutLink),
-                onCancel: onDone,
+                onCancel: editing ? () => void giveUp() : onDone,
               }
             : undefined
         }

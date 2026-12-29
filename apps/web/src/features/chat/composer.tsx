@@ -36,6 +36,7 @@ import { PollDialog } from "#/features/polls";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { takeShared } from "#/lib/shared-in";
+import { askUnsent } from "#/lib/unsent";
 import { useHoldPage } from "#/lib/use-hold-page";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
@@ -96,9 +97,12 @@ export function Composer({
   );
   const group = isGroup(conversation);
   const anonymous = isAnonymous(conversation);
-  // Editing takes over the field; the draft comes back afterwards.
+  // Editing takes over the field with a draft of its own; the talk's comes back afterwards.
   const field = useComposerField({
-    draft: editing ? undefined : draftKey.talk(conversation.id, isSecret(conversation)),
+    draft: editing
+      ? draftKey.message(editing.id, isSecret(conversation))
+      : draftKey.talk(conversation.id, isSecret(conversation)),
+    initial: editing?.text,
     completes: group ? { mentions: anonymous ? "names" : "handles" } : {},
     onChange: (value) => {
       // Who posts as the group is not seen typing either.
@@ -148,10 +152,8 @@ export function Composer({
   // ── Editing, typing signals ──
   const editingId = editing?.id;
   useEffect(() => {
-    if (!editing) return;
-    field.put(editing.text);
-    field.focus();
-    // Only another message to edit resets the field.
+    if (editing) field.focus();
+    // Only as another message is chosen.
   }, [editingId]);
 
   useEffect(() => {
@@ -271,17 +273,24 @@ export function Composer({
     onSent();
   };
 
+  const edited = editing !== undefined && trimmed !== editing.text.trim();
+  /** The message has its new words, or keeps its old ones: nothing is left of the change. */
+  const endEdit = () => {
+    field.put("");
+    onCancelEdit();
+  };
+
   const submit = async () => {
     if (!canSend) return;
     if (editing) {
-      if (trimmed === editing.text.trim()) {
-        onCancelEdit();
+      if (!edited) {
+        endEdit();
         return;
       }
       setSaving(true);
       try {
         await actions.edit(editing, trimmed);
-        onCancelEdit();
+        endEdit();
       } catch (error) {
         toast.error(errorMessage(error));
       } finally {
@@ -406,7 +415,7 @@ export function Composer({
               ? t("composer.editing")
               : t("composer.replyingTo", { name: nameOf({ user: who(replyTo?.sender) }) }),
             body: contentText(answered, reader, aboutLink),
-            onCancel: editing ? onCancelEdit : onCancelReply,
+            onCancel: editing ? () => (edited ? askUnsent(endEdit) : endEdit()) : onCancelReply,
           }
         }
         above={

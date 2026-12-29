@@ -40,7 +40,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { say } from "#/lib/say";
-import { askUnsent } from "#/lib/unsent";
+import { askUnsent, closeOver } from "#/lib/unsent";
 import { useTranslation } from "#/lib/use-translation";
 import {
   commentClient,
@@ -141,6 +141,11 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   const [confirming, setConfirming] = useState<"delete" | "block" | null>(null);
   const [repliesOpen, setRepliesOpen] = useState(Boolean(focusReply));
   const [replyingTo, setReplyingTo] = useState<Comment | null>(null);
+  const answer = useRef<HTMLDivElement>(null);
+  /** Another one is answered in the place of the one that is. */
+  const replyTo = (next: Comment) => {
+    if (next.id !== replyingTo?.id) closeOver(answer.current, () => setReplyingTo(next));
+  };
   const [openStamp, setOpenStamp] = useState<string | undefined>();
   const [imageOpen, setImageOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -266,7 +271,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     if (onReply) onReply(comment);
     else {
       setRepliesOpen(true);
-      setReplyingTo(comment);
+      replyTo(comment);
     }
   };
 
@@ -413,10 +418,10 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                 </button>
               )}
               {repliesOpen && (
-                <Replies parent={comment} focusReply={focusReply} onReply={setReplyingTo} />
+                <Replies parent={comment} focusReply={focusReply} onReply={replyTo} />
               )}
               {replyingTo && (
-                <div className="mt-3">
+                <div ref={answer} className="mt-3">
                   <Composer
                     key={replyingTo.id}
                     replyTo={replyingTo}
