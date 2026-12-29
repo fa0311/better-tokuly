@@ -3,7 +3,7 @@ import { notify } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 import { SAID_AS_NEWS, SAID_WITH_EFFECTS } from "../map";
 import { announcementId, announcements, shouldAnnounce } from "./announce";
-import { saysItself } from "./said-here";
+import { SAID_BY, saysItself } from "./said-here";
 
 const received = (kind: string, more: Partial<{ silent: boolean; read: boolean }> = {}) =>
   create(notify.NotificationReceivedSchema, {
@@ -26,8 +26,17 @@ describe("a toast for a new notification", () => {
     ).toBe(false);
   });
 
-  it("leaves a new badge to the quest's own celebration", () => {
-    expect(shouldAnnounce(received("quest.badge"), { path: "/map", looking: true })).toBe(false);
+  it("leaves what an area says from an event of its own to it, for as long as it listens", () => {
+    const announced = (kind: string) =>
+      shouldAnnounce(received(kind), { path: "/map", looking: true });
+    const byArea = Object.values(SAID_BY).flat();
+    const offs = Object.values(SAID_BY).map(saysItself);
+    expect(byArea.filter(announced)).toEqual([]);
+    // Of the same areas, and said by nobody else.
+    const left = ["quest.season", "school.class_soon", "moments.reaction", "plans.friend_free"];
+    expect(left.filter(announced)).toEqual(left);
+    for (const off of offs) off();
+    expect(byArea.filter(announced)).toEqual(byArea);
   });
 
   it("leaves what the open page says itself to it, and tells it elsewhere", () => {

@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { applyQuestEvent, questKeys } from "@tokuly/core/quest";
 import { QUEST_ANSWERS } from "@tokuly/core/quest/answers";
@@ -26,6 +27,8 @@ export default function QuestBackground() {
   const loud = useLoudness();
   const path = useRef("");
   path.current = usePathname();
+
+  useEffect(() => saysItself(SAID_BY.quest), []);
 
   useEffect(() => {
     const client = realtime();

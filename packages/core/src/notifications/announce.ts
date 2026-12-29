@@ -5,13 +5,6 @@ import { isSaidHere } from "./said-here";
 const INBOX_PATH = "/notifications";
 
 /**
- * Kinds an area celebrates by itself the moment they happen (`quest/live.ts`: the badge's card, or
- * its own toast). A second toast said the same thing at the same time and covered the page; the
- * inbox still keeps the entry.
- */
-const CELEBRATED_BY_ITS_AREA = new Set(["quest.badge"]);
-
-/**
  * Whether a new notification deserves a toast: not when its producer asked
  * for no push (`silent`), not while the inbox itself is on screen (the entry
  * appears there), not for something already read on another device, not
@@ -23,7 +16,6 @@ export function shouldAnnounce(
 ): boolean {
   const entry = received.notification;
   if (received.silent || !entry || entry.read || !looking) return false;
-  if (CELEBRATED_BY_ITS_AREA.has(entry.kind)) return false;
   if (isSaidHere(entry.kind)) return false;
   return path.replace(/\/+$/, "") !== INBOX_PATH;
 }

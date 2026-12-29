@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { errorReason, school } from "@tokuly/api";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { refreshSchool, schoolKeys } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
@@ -32,6 +33,8 @@ export default function SchoolBackground() {
   const sessionId = useActiveSession((state) => state.session?.id);
   const roomId = useActiveSession((state) => state.session?.roomId);
   const heartbeatSeconds = useActiveSession((state) => state.heartbeatSeconds);
+
+  useEffect(() => saysItself(SAID_BY.school), []);
 
   // The timer as the server has it: on sign-in, and on every Welcome of the connection.
   useEffect(() => {

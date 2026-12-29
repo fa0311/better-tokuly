@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { questKeys } from "@tokuly/core/quest/keys";
 import { useEffect } from "react";
@@ -21,6 +22,8 @@ export default function QuestBackground() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const { i18n } = useTranslation("quest");
+
+  useEffect(() => saysItself(SAID_BY.quest), []);
 
   useEffect(() => {
     const client = realtime();

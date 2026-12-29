@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { planKeys } from "@tokuly/core/plans/keys";
 import { rereadOnWelcome } from "@tokuly/core/query";
@@ -17,6 +18,8 @@ export default function PlansBackground() {
   const nameOf = useNameOf();
   const queryClient = useQueryClient();
   const router = useRouter();
+
+  useEffect(() => saysItself(SAID_BY.plans), []);
 
   useEffect(() => {
     const client = realtime();

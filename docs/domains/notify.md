@@ -225,7 +225,7 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
 
 - `received` — a new inbox entry, or a collapsed one replaced by a newer event (same `id`), with the unread counts.
   Both apps say it in a toast while somebody looks at them, by one rule (`packages/core/src/notifications/announce.ts`):
-  not on the inbox itself, not for a kind that its area celebrates or that what is open says (`saysItself`), and not
+  not on the inbox itself, not for a kind that what is open says (`saysItself`), and not
   when `silent` is set, which it is when the producer asked for no push (`NotificationRequest::inbox_only`).
   The push of what is said on screen shows nothing of the system's, by one rule for both apps
   (`packages/core/src/notifications/heard.ts`): an entry said in a toast (known by the push's `notification_id`), a kind

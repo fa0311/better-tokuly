@@ -28,3 +28,15 @@ export function readsHere(path: string): () => void {
 
 /** `path` may point at one of its messages (`?message=`). */
 export const isReadHere = (path: string): boolean => readHere.includes(path.split("?")[0] ?? "");
+
+/**
+ * What an area says by itself wherever the person is, from an event of its own that the server sends
+ * along with the entry: in a toast with its next step, or on a card. Its background part passes these
+ * to `saysItself` for as long as it listens; one that stopped, or never loaded, leaves them to the inbox.
+ */
+export const SAID_BY = {
+  moments: ["moments.prompt"],
+  plans: ["plans.nudge"],
+  quest: ["quest.badge", "quest.streak_expiring", "quest.streak_restored"],
+  school: ["school.cheer", "school.room_invite"],
+} as const;

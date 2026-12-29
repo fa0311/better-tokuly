@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { MOMENTS_ANSWERS } from "@tokuly/core/moments/answers";
 import { momentKeys, vlogKeys } from "@tokuly/core/moments/keys";
+import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
 import { onFramesLoading, realtime } from "#/lib/realtime";
@@ -15,6 +16,8 @@ import { say } from "#/lib/say";
 export default function MomentsBackground() {
   const queryClient = useQueryClient();
   const router = useRouter();
+
+  useEffect(() => saysItself(SAID_BY.moments), []);
 
   useEffect(() => {
     const client = realtime();
