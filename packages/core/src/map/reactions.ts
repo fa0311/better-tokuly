@@ -1,4 +1,6 @@
 import { type common, social } from "@tokuly/api";
+import type { ClientSource } from "../query";
+import { mapKeys } from "./keys";
 
 /** A recap plays at most this many reactions; the rest are only counted. */
 export const RECAP_LIMIT = 12;
@@ -57,3 +59,17 @@ export function reactionRecap(
         : ({ key: "reactions.recap", values } as const),
   };
 }
+
+/** The reactions one tap away; `key` is the word's, under `map:react`. */
+export const QUICK_REACTIONS = [
+  { key: "hearts", kind: social.MapReactionKind.HEARTS, glyph: "❤️" },
+  { key: "eyes", kind: social.MapReactionKind.EYES, glyph: "👀" },
+  { key: "drinks", kind: social.MapReactionKind.DRINKS, glyph: "🍻" },
+] as const;
+
+/** Who looked at the viewer's pin in the last day. */
+export const mapViewsQuery = (client: ClientSource<typeof social.InteractionService>) => ({
+  queryKey: mapKeys.mapViews,
+  queryFn: () => client().getMapViews({}),
+  staleTime: 60_000,
+});

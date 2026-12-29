@@ -33,6 +33,7 @@ export {
   SURFACES,
   type Surface,
 } from "./offers";
+export { placeOffers } from "./spots";
 export {
   type Action,
   type Client,

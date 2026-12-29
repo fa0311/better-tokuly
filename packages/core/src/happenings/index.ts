@@ -68,6 +68,16 @@ export {
   sightOf,
   type Way,
 } from "./model";
+export {
+  allAnswered,
+  type HappeningsConnection,
+  happeningsOf,
+  hearHappenings,
+  type MapReads,
+  pullHappenings,
+  roomsOf,
+  standingHeld,
+} from "./on-map";
 export { stillThere } from "./posted";
 export { recapIn, recapListing, wayMeters } from "./recap";
 export { reelAt, reelQuery, reelTrayQuery } from "./reel";
@@ -116,4 +126,4 @@ export {
   type Venue,
   withNewest,
 } from "./sources";
-export { mapLookQuery, tellOpened, unseenOf } from "./unseen";
+export { mapLookQuery, type OpenedMarks, tellOpened, unseenOf, withOpened } from "./unseen";

@@ -1,4 +1,4 @@
-import { stillThere, toggled } from "@tokuly/core/meet";
+import { pickedWith, stillThere, toggled } from "@tokuly/core/meet";
 import { create } from "zustand";
 import { useLocations } from "#/stores/locations";
 import { useMapUi } from "./ui-store";
@@ -15,10 +15,9 @@ const there = (picked: readonly string[] | null) =>
 /** The map becomes "pick who": with `userId` picked, and whoever was picked already. */
 export function startMeet(userId?: string): void {
   useMapUi.getState().close();
-  useMeet.setState(({ picked }) => {
-    const now = there(picked);
-    return { picked: userId && !now.includes(userId) ? toggled(now, [userId]) : now };
-  });
+  useMeet.setState(({ picked }) => ({
+    picked: pickedWith(picked, useLocations.getState().friends, userId),
+  }));
 }
 
 /** Picks these friends, or lets them go. The places found were for others: their sheet closes. */

@@ -11,6 +11,7 @@ export {
   type MeetNote,
   meetNote,
   pickable,
+  pickedWith,
   stillThere,
   toggled,
 } from "./picking";

@@ -1,3 +1,4 @@
+import { timeOfDay } from "@tokuly/core/format";
 import {
   isEmptyDay,
   markIndex,
@@ -19,13 +20,6 @@ import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 
 const MINUTE = 60_000;
 const STEP_MINUTES = 5;
-
-export const clockAt = (ms: number, zone: string, language: string): string =>
-  new Date(ms).toLocaleTimeString(language, {
-    timeZone: zone,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
 /**
  * The player of a day (`ReplayState` of `@tokuly/core/happenings`), as the web's `DayPlayer`,
@@ -63,7 +57,7 @@ export function DayPlayer({
     advance: (elapsed) => onState((state) => replayPlayed(state, elapsed, still)),
   });
   // The end of a day is its last minute, not the next day's first.
-  const time = clockAt(replay ? Math.min(at, span.to - 1) : span.from, zone, i18n.language);
+  const time = timeOfDay(replay ? Math.min(at, span.to - 1) : span.from, i18n.language, zone);
   const ready = replay !== null && !isEmptyDay(replay);
   const minutes = Math.ceil((span.to - span.from) / MINUTE / STEP_MINUTES) * STEP_MINUTES;
   const move = (value: number) =>

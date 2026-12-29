@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/query-core";
 import { geo, toMillis } from "@tokuly/api";
+import { formatterLocale } from "@tokuly/i18n/language";
 import type { FoundPlace } from "../places/finder";
 import {
   type ClientSource,
@@ -207,6 +208,13 @@ export function tripArrival(
     left: { key: "trips.hoursLeft", hours: Math.floor(minutes / 60), minutes: minutes % 60 },
   };
 }
+
+/** The clock time of an arrival, where the reader is. */
+export const arrivalClock = (at: number, language: string): string =>
+  new Intl.DateTimeFormat(formatterLocale(language, Intl.DateTimeFormat), {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(at);
 
 /** Someone's trip in a plan's list, in one word: there already, how long it takes, or only that they are on their way. */
 export function planTripWord(

@@ -88,33 +88,6 @@
         "useWatchedAsset"
       ],
       "lookback": ["CLIENTS"],
-      "map": [
-        "clearHappenings",
-        "clients",
-        "clockAt",
-        "EchoWatch",
-        "findPostHere",
-        "FOG",
-        "ICONS",
-        "markOpened",
-        "QUICK",
-        "startMeet",
-        "UnseenSync",
-        "useEta",
-        "useFriendName",
-        "useGhostExpiryRefetch",
-        "useGhostSettings",
-        "useGiftChoice",
-        "useHappenings",
-        "useHappeningSources",
-        "useMapReads",
-        "useMapViews",
-        "usePostNow",
-        "useRecapNow",
-        "useStanding",
-        "useUndeliveredBody",
-        "wereOpened"
-      ],
       "media": ["aspectShape", "useLimitsText"],
       "miniapps": ["EMOJI", "localized"],
       "news": ["recordClick", "useFeedback"],
@@ -171,6 +144,15 @@
         "useLike",
         "useRenote",
         "useSetVisibility"
+      ],
+      "map": [
+        "clearHappenings",
+        "markOpened",
+        "startMeet",
+        "UnseenSync",
+        "useGhostExpiryRefetch",
+        "useHappenings",
+        "wereOpened"
       ]
     }
   },
@@ -204,8 +186,10 @@
       "lookback": ["Corner", "LookbackDayScreen", "Month", "NothingOf", "Part", "Summary"],
       "map": [
         "DayPlayer",
+        "EchoWatch",
         "GatheringActions",
         "GiftFields",
+        "ICONS",
         "MeetBar",
         "PlanTrips",
         "Played",
@@ -322,7 +306,22 @@
         "useThread"
       ],
       "here": ["useHerePlace"],
-      "settings": ["useFormatDistance", "useOnTheMap"]
+      "settings": ["useFormatDistance", "useOnTheMap"],
+      "map": [
+        "clients",
+        "findPostHere",
+        "useEta",
+        "useFriendName",
+        "useGhostSettings",
+        "useGiftChoice",
+        "useHappeningSources",
+        "useMapReads",
+        "useMapViews",
+        "usePostNow",
+        "useRecapNow",
+        "useStanding",
+        "useUndeliveredBody"
+      ]
     }
   }
 ]

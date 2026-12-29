@@ -6,6 +6,7 @@ export { durationClock, minuteClock } from "./clock";
 export { formatDay, groupByDay, parseDay, shiftDay } from "./days";
 export { formatMoment } from "./moment";
 export { type Remaining, remaining } from "./remaining";
+export { timeOfDay } from "./time-of-day";
 export { formatUntil } from "./until";
 
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
