@@ -17,6 +17,7 @@ import { refuseFields, useAppForm, withForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { errorMessage } from "#/lib/errors";
@@ -24,7 +25,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { botClient, type dev, keys } from "./api";
 import { BotTransferInbox, HandOverSection } from "./bot-transfers";
 import { ImageField } from "./image-field";
-import { Notice, type RevealedSecret, SecretDialog, Section, useSecretAction } from "./parts";
+import { type RevealedSecret, SecretDialog, Section, useSecretAction } from "./parts";
 import { TokenCard, type TokenDraft, TokenFormDialog } from "./tokens";
 import { UsagePanel } from "./usage";
 

@@ -17,7 +17,9 @@ import {
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { Panel } from "#/components/card";
+import { Fact, Facts } from "#/components/facts";
 import { refuseFields, SentFields, useAppForm, useSubmitting } from "#/components/form";
 import { FormError } from "#/components/text-field";
 import { openLegal } from "#/lib/legal";
@@ -41,18 +43,26 @@ export function DecisionView({
   return (
     <View testID="decision" className="gap-5">
       <View className="gap-1">
-        <Text accessibilityRole="header" className="text-xl leading-snug font-black text-ink">
-          {t(decisionTitleKey(decision))}
-        </Text>
+        <Heading>{t(decisionTitleKey(decision))}</Heading>
         <Text testID="decision-state" className="text-sm font-bold text-ink-soft">
           {t(`states.${state}`)}
         </Text>
       </View>
-      <Panel className="gap-3">
-        {!!decision.subjectTitle && <Fact label={t("facts.subject")}>{decision.subjectTitle}</Fact>}
-        {!!decision.reason && <Fact label={t("facts.reason")}>{decision.reason}</Fact>}
-        <Fact label={t("facts.decidedAt")}>{moment(decision.createdAt)}</Fact>
-        {decision.expiresAt && <Fact label={t("facts.until")}>{moment(decision.expiresAt)}</Fact>}
+      <Panel>
+        <Facts>
+          {!!decision.subjectTitle && (
+            <Fact stack selectable label={t("facts.subject")}>
+              {decision.subjectTitle}
+            </Fact>
+          )}
+          {!!decision.reason && (
+            <Fact stack selectable label={t("facts.reason")}>
+              {decision.reason}
+            </Fact>
+          )}
+          <Fact label={t("facts.decidedAt")}>{moment(decision.createdAt)}</Fact>
+          {decision.expiresAt && <Fact label={t("facts.until")}>{moment(decision.expiresAt)}</Fact>}
+        </Facts>
       </Panel>
       {waitsForCheck(decision) && (
         <Text className="text-sm leading-5 text-ink-soft">{t("held")}</Text>
@@ -77,17 +87,6 @@ export function DecisionView({
           />
         )
       )}
-    </View>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: string }) {
-  return (
-    <View className="gap-0.5">
-      <Text className="text-xs font-bold text-ink-faint">{label}</Text>
-      <Text selectable className="text-sm leading-5 text-ink">
-        {children}
-      </Text>
     </View>
   );
 }
@@ -124,9 +123,7 @@ function AppealForm({ decision, appealToken }: { decision: admin.Decision; appea
   const { submitting } = useSubmitting(form);
   return (
     <View className="gap-3">
-      <Text accessibilityRole="header" className="text-base font-black text-ink">
-        {t("appeal.title")}
-      </Text>
+      <Heading level={3}>{t("appeal.title")}</Heading>
       <Text className="text-sm leading-5 text-ink-soft">
         {t("appeal.lead", { time: moment(decision.appealUntil) })}
       </Text>
@@ -237,6 +234,7 @@ function Words({
   testID?: string;
 }) {
   return (
+    // Drawn by hand: somebody's words in the case, with when they were said.
     <View
       testID={testID}
       className={`gap-2 rounded-card p-4 ${marked ? "border-2 border-brand bg-brand-soft" : "bg-surface-2"}`}

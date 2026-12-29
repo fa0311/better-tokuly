@@ -4,6 +4,7 @@ import { type common, engagement } from "@tokuly/api";
 import { journal } from "@tokuly/core/query";
 import { MessageSquareOff, Settings2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -159,7 +160,7 @@ export function CommentThread({
           )}
         >
           {variant === "page" && (
-            <h2 className="min-w-0 truncate text-lg font-black">
+            <Heading oneLine>
               {t("title")}
               {query.data && (
                 <span
@@ -169,7 +170,7 @@ export function CommentThread({
                   {t("count", { count: total, formatted: total.toLocaleString(i18n.language) })}
                 </span>
               )}
-            </h2>
+            </Heading>
           )}
           <span className="flex-1" />
           {canModerate && (

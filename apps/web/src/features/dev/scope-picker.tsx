@@ -3,12 +3,13 @@ import { MapPin } from "lucide-react";
 import { Chip } from "#/components/ui/card";
 import { Choice, ChoiceGroup } from "#/components/ui/choice-chips";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { type dev, localized, scopesQuery } from "./api";
-import { Notice } from "./parts";
+
 import {
   groupScopes,
   LOCATION_DOMAIN,
@@ -50,6 +51,7 @@ export function ScopePicker({
   return (
     <div className="flex flex-col gap-3">
       {location && (
+        // Drawn by hand: the one group of scopes that is set apart, with its control.
         <div className="rounded-2xl border-2 border-ink bg-sun/25 p-3">
           <p className="flex items-center gap-1.5 text-sm font-black">
             <MapPin className="size-4" />
@@ -184,6 +186,7 @@ export function ScopeMeanings({ scopes }: { scopes: dev.ScopeInfo[] }) {
   return (
     <ul className="flex flex-col gap-2">
       {scopes.map((scope) => (
+        // Drawn by hand: what an app may do, one box each; the sensitive ones stand out.
         <li
           key={scope.scope}
           className={cn(

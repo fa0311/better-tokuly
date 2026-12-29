@@ -3,6 +3,7 @@ import { TINT_CLASS } from "@tokuly/core/tokens/tints";
 import { router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { CountBadge } from "#/components/page";
 import { sticker, useTheme } from "#/lib/theme";
 import { useBadges } from "#/seams/badges";
@@ -21,9 +22,7 @@ export function HubSections() {
     <View className="gap-6">
       {HUB.map((section) => (
         <View key={section.id} className="gap-2.5">
-          <Text accessibilityRole="header" className="px-1 text-lg font-black text-ink">
-            {t(`common:hub.sections.${section.id}`)}
-          </Text>
+          <Heading>{t(`common:hub.sections.${section.id}`)}</Heading>
           <View className="flex-row flex-wrap gap-2.5">
             {section.entries.map((entry) => (
               <HubTile

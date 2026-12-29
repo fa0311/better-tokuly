@@ -4,9 +4,12 @@ import { admin, toDate } from "@tokuly/api";
 import { byteSize } from "@tokuly/core/format/bytes";
 import { CircleAlert, CircleArrowUp, CircleCheck, RefreshCw } from "lucide-react";
 import { Fragment } from "react";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
+import { StatTile, StatTiles } from "#/components/ui/facts";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { cn } from "#/lib/cn";
 import { compactDuration } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
@@ -16,7 +19,7 @@ import { formatCompact, formatCount, formatDateTime } from "../format";
 import { useStaffAccess } from "../roles";
 import { ConsolePage, Section } from "../ui/console-page";
 import { ToneChip } from "../ui/tone";
-import { type BarDatum, BarList, StatTile } from "./charts";
+import { type BarDatum, BarList } from "./charts";
 
 /** `/admin`: the operations dashboard for admins, a signpost for other staff. */
 export function DashboardScreen() {
@@ -122,10 +125,8 @@ function UsersBlock({ users }: { users?: admin.UserStats }) {
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <StatTiles>
         <StatTile
-          hero
-          className="col-span-2"
           label={t("dashboard.users.total")}
           value={formatCompact(users.total)}
           detail={t("dashboard.users.totalDetail", { total: formatCount(users.total) })}
@@ -139,7 +140,7 @@ function UsersBlock({ users }: { users?: admin.UserStats }) {
           label={t("dashboard.users.deletionScheduled")}
           value={formatCount(users.deletionScheduled)}
         />
-      </div>
+      </StatTiles>
       <Section
         title={t("dashboard.users.activity")}
         aside={<span className="text-xs text-ink-faint">{t("dashboard.users.activityHint")}</span>}
@@ -259,11 +260,11 @@ function ModerationBlock({ moderation }: { moderation?: admin.ModerationStats })
         </Link>
       }
     >
-      <div className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-4 lg:grid-cols-2 2xl:grid-cols-4">
+      <StatTiles className="p-3">
         <StatTile
           label={t("dashboard.moderation.openCases")}
           value={formatCount(open)}
-          tone={open > 0n ? "alert" : undefined}
+          alert={open > 0n}
         />
         <StatTile
           label={t("dashboard.moderation.unassigned")}
@@ -277,7 +278,7 @@ function ModerationBlock({ moderation }: { moderation?: admin.ModerationStats })
           label={t("dashboard.moderation.resolved7d")}
           value={formatCount(moderation?.resolved7d ?? 0n)}
         />
-      </div>
+      </StatTiles>
       <p className="border-t-2 border-line px-4 py-2.5 text-sm text-ink-soft">
         {oldest
           ? t("dashboard.moderation.oldest", {
@@ -384,26 +385,33 @@ function DependenciesBlock({ dependencies }: { dependencies: admin.DependencySta
     >
       <ul className="divide-y divide-line">
         {dependencies.map((dependency) => (
-          <li key={dependency.name} className="flex items-center gap-3 px-4 py-2 text-sm">
-            {dependency.reachable ? (
-              <CircleCheck className="size-5 shrink-0 text-success" aria-hidden />
-            ) : (
-              <CircleAlert className="size-5 shrink-0 text-danger" aria-hidden />
-            )}
-            <span className="min-w-0 flex-1">
-              <span className="block font-bold">{dependency.name}</span>
-              {!dependency.reachable && dependency.detail && (
-                <span className="block truncate text-xs text-danger">{dependency.detail}</span>
-              )}
-            </span>
-            <span className="text-xs font-bold text-ink-soft">
-              {dependency.reachable
-                ? t("dashboard.dependencies.up")
-                : t("dashboard.dependencies.down")}
-            </span>
-            <span className="w-16 text-right tabular-nums text-ink-soft">
-              {t("dashboard.dependencies.latency", { ms: formatCount(dependency.latencyMs) })}
-            </span>
+          <li key={dependency.name}>
+            <Row
+              leading={
+                dependency.reachable ? (
+                  <CircleCheck className="size-5 shrink-0 text-success" aria-hidden />
+                ) : (
+                  <CircleAlert className="size-5 shrink-0 text-danger" aria-hidden />
+                )
+              }
+              title={dependency.name}
+              note={
+                !dependency.reachable &&
+                dependency.detail && <span className="text-danger">{dependency.detail}</span>
+              }
+              trailing={
+                <>
+                  <span className="text-xs font-bold text-ink-soft">
+                    {dependency.reachable
+                      ? t("dashboard.dependencies.up")
+                      : t("dashboard.dependencies.down")}
+                  </span>
+                  <span className="w-16 text-right text-sm tabular-nums text-ink-soft">
+                    {t("dashboard.dependencies.latency", { ms: formatCount(dependency.latencyMs) })}
+                  </span>
+                </>
+              }
+            />
           </li>
         ))}
       </ul>
@@ -496,17 +504,17 @@ function QueuesBlock({ queues }: { queues?: admin.QueueStats }) {
   const outboxAge = Number(queues.outboxOldestAgeSeconds);
   return (
     <Section title={t("dashboard.queues.title")}>
-      <div className="grid grid-cols-2 gap-3 p-3">
+      <StatTiles className="p-3">
         <StatTile
           label={t("dashboard.queues.outboxPending")}
           value={formatCount(queues.outboxPending)}
-          tone={queues.outboxPending > 100n ? "alert" : undefined}
+          alert={queues.outboxPending > 100n}
         />
         <StatTile
           label={t("dashboard.queues.outboxOldest")}
           value={queues.outboxPending > 0n ? compactDuration(outboxAge * 1000) : "—"}
         />
-      </div>
+      </StatTiles>
       <div className="flex flex-col">
         {queues.streams.map((stream) => (
           <StreamTable key={stream.name} stream={stream} />
@@ -529,7 +537,7 @@ function StreamTable({ stream }: { stream: admin.StreamStats }) {
   return (
     <div className="border-t-2 border-line">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 pb-1">
-        <h3 className="font-black">{stream.name}</h3>
+        <Heading level={3}>{stream.name}</Heading>
         <span className="text-xs text-ink-soft">
           {t("dashboard.queues.streamSize", {
             count: Number(stream.messages),

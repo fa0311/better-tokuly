@@ -9,10 +9,12 @@ import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts } from "#/components/ui/facts";
 import { reasonOf, refuseFields, useAppForm, withForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SelectField } from "#/components/ui/select";
@@ -27,8 +29,6 @@ import { MiniAppSection } from "./mini-app";
 import {
   Ago,
   CopyButton,
-  Fact,
-  Notice,
   type RevealedSecret,
   ScopeChips,
   SecretDialog,
@@ -500,7 +500,7 @@ function AppDetail({ app }: { app: dev.App }) {
 
       <Section title={t("apps.credentials")}>
         <Card className="p-4">
-          <dl>
+          <Facts>
             <Fact label={t("apps.clientId")}>
               <span className="flex flex-wrap items-center gap-2">
                 <code className="font-mono text-xs break-all">{app.id}</code>
@@ -520,7 +520,7 @@ function AppDetail({ app }: { app: dev.App }) {
             <Fact label={t("apps.created")}>
               <When at={app.createdAt} />
             </Fact>
-          </dl>
+          </Facts>
           {confidential && (
             <div className="mt-2 flex justify-end">
               <Button
@@ -656,14 +656,20 @@ function AppUsers({ appId }: { appId: string }) {
     <Card className="p-2">
       <ul data-testid="app-users">
         {rows.map((row) => (
-          <li key={row.appUserId} className="flex items-center gap-3 px-3 py-2.5">
-            <div className="min-w-0 flex-1">
-              <p className="font-mono text-sm break-all">{row.appUserId}</p>
-              <ScopeChips scopes={row.scopes} className="mt-1" />
-            </div>
-            <span className="shrink-0 text-right text-xs text-ink-soft">
-              {row.lastUsedAt ? <Ago at={row.lastUsedAt} /> : <When at={row.authorizedAt} />}
-            </span>
+          <li key={row.appUserId}>
+            <Row
+              title={
+                <span data-testid="app-user" className="font-mono text-sm">
+                  {row.appUserId}
+                </span>
+              }
+              below={<ScopeChips scopes={row.scopes} className="mt-1" />}
+              trailing={
+                <span className="shrink-0 text-right text-xs text-ink-soft">
+                  {row.lastUsedAt ? <Ago at={row.lastUsedAt} /> : <When at={row.authorizedAt} />}
+                </span>
+              }
+            />
           </li>
         ))}
       </ul>

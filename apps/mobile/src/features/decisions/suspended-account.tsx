@@ -3,6 +3,7 @@ import { decisionQueries, isSuspension } from "@tokuly/core/decisions";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text } from "react-native";
+import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead, Page } from "#/components/page";
@@ -31,9 +32,7 @@ export function SuspendedAccount({ appealToken, onBack }: { appealToken: string;
 
   return (
     <Page testID="suspended-account">
-      <Text accessibilityRole="header" className="text-2xl font-black text-ink">
-        {t("suspended.title")}
-      </Text>
+      <Heading level={1}>{t("suspended.title")}</Heading>
       <Text className="text-sm leading-5 text-ink-soft">{t("suspended.lead")}</Text>
       {open ? (
         <DecisionView key={open.id} decision={open} appealToken={appealToken} />

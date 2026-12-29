@@ -3,6 +3,7 @@ import { admin, type common, type Timestamp, toDate } from "@tokuly/api";
 import { formatterLocale } from "@tokuly/i18n/language";
 import { CalendarDays, Megaphone, PartyPopper, Pin, Sparkles, Wrench } from "lucide-react";
 import type { ComponentType } from "react";
+import { Heading } from "#/components/ui/block";
 import { cn } from "#/lib/cn";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
@@ -131,7 +132,7 @@ export function AnnouncementCard({
           <CategoryBadge category={announcement.category} />
           <PublishedDate at={announcement.publishedAt} />
         </div>
-        <h2 className="text-lg leading-snug font-black">
+        <Heading>
           {linkTo ? (
             // The link is named by the title alone; its ::after stretches it over the card.
             <Link
@@ -144,7 +145,7 @@ export function AnnouncementCard({
           ) : (
             announcement.title
           )}
-        </h2>
+        </Heading>
         {announcement.summary && (
           <p className="line-clamp-3 text-sm leading-relaxed text-ink-soft">
             {announcement.summary}

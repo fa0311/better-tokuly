@@ -4,8 +4,10 @@ import { admin } from "@tokuly/api";
 import { Download, ExternalLink, History, Lock, Pencil } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { ChoiceChips } from "#/components/ui/choice-chips";
+import { Fact, Facts } from "#/components/ui/facts";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
@@ -187,11 +189,12 @@ export function ServerSettingsScreen({ search }: { search: SettingsSearch }) {
               open={unfolded}
               className="group rounded-2xl border-2 border-line bg-surface"
             >
+              {/* Drawn by hand: the fold over a section of settings. */}
               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2">
-                <h2 className="min-w-0 flex-1 truncate text-sm font-black">
+                <Heading level={4} oneLine className="flex-1">
                   {sectionName(section)}{" "}
                   <code className="font-mono text-ink-faint">[{section}]</code>
-                </h2>
+                </Heading>
                 <span className="text-xs font-bold text-ink-soft">
                   {t("settings.count", { count: settings.length })}
                 </span>
@@ -269,22 +272,23 @@ function SettingRow({
         ) : null}
       </div>
       {setting.description && <p className="text-xs text-ink-soft">{setting.description}</p>}
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
-        <dt className="font-bold text-ink-faint">{t("settings.value")}</dt>
-        <dd className="font-mono font-bold [overflow-wrap:anywhere]">
-          {setting.secret ? secretText(setting) : valueText(setting, setting.value)}
-        </dd>
+      <Facts>
+        <Fact label={t("settings.value")}>
+          <span className="font-mono font-bold [overflow-wrap:anywhere]">
+            {setting.secret ? secretText(setting) : valueText(setting, setting.value)}
+          </span>
+        </Fact>
         {!setting.secret && (
-          <>
-            <dt className="font-bold text-ink-faint">{t("settings.defaultValue")}</dt>
-            <dd className="font-mono [overflow-wrap:anywhere]">
+          <Fact label={t("settings.defaultValue")}>
+            <span className="font-mono [overflow-wrap:anywhere]">
               {valueText(setting, setting.defaultValue)}
-            </dd>
-          </>
+            </span>
+          </Fact>
         )}
-        <dt className="font-bold text-ink-faint">{t("settings.env")}</dt>
-        <dd className="font-mono">{setting.env}</dd>
-      </dl>
+        <Fact label={t("settings.env")}>
+          <span className="font-mono">{setting.env}</span>
+        </Fact>
+      </Facts>
       {!setting.restartPending && !setting.live && editable(setting) && (
         <p className="text-xs text-ink-faint">
           {t("settings.restart", { processes: processNames(setting) })}

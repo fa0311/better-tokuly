@@ -23,6 +23,7 @@ export function MeScreen() {
       hub={
         <section data-testid="me-hub" aria-labelledby="me-hub-title">
           {/* The page is named for screen readers; the profile above already shows who it is. */}
+          {/* Drawn by hand: a name only a screen reader says. */}
           <h2 id="me-hub-title" className="sr-only">
             {t("nav.me")}
           </h2>

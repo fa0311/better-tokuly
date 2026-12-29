@@ -8,6 +8,7 @@ import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide
 import { useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, type ScrollViewInstance, Text, View } from "react-native";
+import { Heading } from "#/components/block";
 import { ChoiceChips } from "#/components/choice-chips";
 import { confirm } from "#/components/confirm";
 import { type IdentityProps, UserFace, UserName, useNameOf } from "#/components/identity";
@@ -234,7 +235,7 @@ export function Thread({
 
   const header = (
     <View className="flex-row items-center gap-3">
-      <Text numberOfLines={1} className="min-w-0 flex-1 text-lg font-black text-ink">
+      <Heading oneLine inLine="fills">
         {t("title")}
         {total > 0 && (
           <Text className="text-base font-bold text-ink-soft">
@@ -242,7 +243,7 @@ export function Thread({
             {t("count", { formatted: total.toLocaleString(i18n.language) })}
           </Text>
         )}
-      </Text>
+      </Heading>
       {/* At the end of the line: the number of comments comes later and moves nothing. */}
       <ChoiceChips<CommentOrder>
         label={t("common:choose.order")}

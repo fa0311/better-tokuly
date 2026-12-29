@@ -2,10 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { Chip } from "#/components/ui/card";
 import { Held } from "#/components/ui/held";
 import { LogoMark } from "#/components/ui/logo";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { Scroller } from "#/components/ui/scroller";
 import { SearchField } from "#/components/ui/search-field";
@@ -15,7 +17,7 @@ import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { WithWords } from "#/lib/words";
 import { dev, eventTypesQuery, localized, scopesQuery } from "../api";
-import { CopyButton, Notice } from "../parts";
+import { CopyButton } from "../parts";
 import { splitScopes } from "../scopes";
 import { CodeBlock } from "./code-block";
 import {
@@ -215,11 +217,12 @@ function Article({ children, wide }: { children: ReactNode; wide?: boolean }) {
   );
 }
 
-function Heading({ id, children }: { id: string; children: ReactNode }) {
+/** A chapter of the reference, which an address points at. */
+function Chapter({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <h2 id={id} className="mt-9 mb-3 scroll-mt-4 text-xl font-black">
+    <Heading id={id} className="mt-9 mb-3 scroll-mt-4">
       {children}
-    </h2>
+    </Heading>
   );
 }
 
@@ -270,14 +273,14 @@ export function ReferenceHome() {
       </div>
 
       <div className="mt-6 lg:hidden">
-        <h2 className="mb-3 text-xl font-black">{t("reference.services")}</h2>
+        <Heading className="mb-3">{t("reference.services")}</Heading>
         <ServiceBrowser />
       </div>
 
-      <Heading id="auth">{t("reference.auth.title")}</Heading>
+      <Chapter id="auth">{t("reference.auth.title")}</Chapter>
       <Prose text={t("reference.auth.body")} />
 
-      <Heading id="scopes">{t("reference.scopes.title")}</Heading>
+      <Chapter id="scopes">{t("reference.scopes.title")}</Chapter>
       <Prose text={t("reference.scopes.body")} className="mb-3" />
       {notRead(scopes) ? (
         <NotRead
@@ -308,10 +311,10 @@ export function ReferenceHome() {
         </ul>
       )}
 
-      <Heading id="errors">{t("reference.errors.title")}</Heading>
+      <Chapter id="errors">{t("reference.errors.title")}</Chapter>
       <Prose text={t("reference.errors.body")} />
 
-      <Heading id="oauth">{t("reference.oauth.title")}</Heading>
+      <Chapter id="oauth">{t("reference.oauth.title")}</Chapter>
       <Prose text={t("reference.oauth.body")} className="mb-3" />
       <CodeBlock
         language="text"
@@ -326,18 +329,20 @@ export function ReferenceHome() {
         ].join("\n")}
       />
 
-      <Heading id="payments">{t("reference.payments.title")}</Heading>
+      <Chapter id="payments">{t("reference.payments.title")}</Chapter>
       <Prose text={t("reference.payments.body")} />
 
-      <Heading id="webhooks">{t("reference.webhooks.title")}</Heading>
+      <Chapter id="webhooks">{t("reference.webhooks.title")}</Chapter>
       <Prose text={t("reference.webhooks.body")} className="mb-3" />
       <CodeBlock code={WEBHOOK_VERIFY_EXAMPLE} language="ts" label="verify.ts" />
-      <h3 id="webhook-host" className="mt-5 mb-2 scroll-mt-4 font-black">
+      <Heading id="webhook-host" level={3} className="mt-5 mb-2 scroll-mt-4">
         {t("reference.webhooks.hostTitle")}
-      </h3>
+      </Heading>
       <Prose text={t("reference.webhooks.hostBody")} className="mb-3" />
       <CodeBlock code={WEBHOOK_CHALLENGE_EXAMPLE} language="ts" label="receive.ts" />
-      <h3 className="mt-5 mb-2 font-black">{t("reference.webhooks.events")}</h3>
+      <Heading level={3} className="mt-5 mb-2">
+        {t("reference.webhooks.events")}
+      </Heading>
       {notRead(eventTypes) ? (
         <NotRead
           compact
@@ -500,7 +505,7 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
 
           {needed.length > 0 && (
             <>
-              <Heading id="scopes">{t("reference.method.scopes")}</Heading>
+              <Chapter id="scopes">{t("reference.method.scopes")}</Chapter>
               <ul className="flex flex-col gap-1.5">
                 {needed.map((scope) => (
                   <li key={scope} className="rounded-2xl bg-surface-2 px-3 py-2">
@@ -514,17 +519,17 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
             </>
           )}
 
-          <Heading id="request">{t("reference.method.request")}</Heading>
+          <Chapter id="request">{t("reference.method.request")}</Chapter>
           <p className="mb-2 font-mono text-xs break-all text-ink-soft">{data.requestType}</p>
           {request && <SchemaView document={request} />}
 
-          <Heading id="response">{t("reference.method.response")}</Heading>
+          <Chapter id="response">{t("reference.method.response")}</Chapter>
           <p className="mb-2 font-mono text-xs break-all text-ink-soft">{data.responseType}</p>
           {response && <SchemaView document={response} />}
 
           {reasons.length > 0 && (
             <>
-              <Heading id="errors">{t("reference.method.errors")}</Heading>
+              <Chapter id="errors">{t("reference.method.errors")}</Chapter>
               <p className="mb-2 text-sm leading-relaxed text-ink-soft">
                 {t("reference.method.errorsLead")}
               </p>
@@ -538,7 +543,7 @@ export function ReferenceMethod({ service, method: name }: { service: string; me
             </>
           )}
 
-          <Heading id="examples">{t("reference.method.examples")}</Heading>
+          <Chapter id="examples">{t("reference.method.examples")}</Chapter>
           {streaming && <Notice className="mb-3">{t("reference.streamingBody")}</Notice>}
           <Tabs
             items={[

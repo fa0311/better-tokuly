@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import type { engagement } from "@tokuly/api";
 import type { SavedKind } from "@tokuly/core/engagement";
 import { Folder } from "lucide-react";
@@ -10,6 +10,7 @@ import { Gone } from "#/components/ui/load-failed";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
+import { Row } from "#/components/ui/row";
 import { profileClient } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import type { ProfileSectionProps } from "#/seams/profile";
@@ -122,24 +123,22 @@ function CollectionRow({ collection }: { collection: engagement.Collection }) {
   const { t } = useTranslation("engagement");
   const name = useCollectionName()(collection);
   return (
-    <Link
-      to="/collections/$collectionId"
-      params={{ collectionId: collection.id }}
-      className="sticker pressable flex items-center gap-3 rounded-card bg-surface px-4 py-3"
-    >
-      <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
-        <Folder className="size-5" strokeWidth={2.5} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-black">{name}</span>
-        {collection.description && (
-          <span className="block truncate text-sm text-ink-soft">{collection.description}</span>
-        )}
-        <span className="mt-0.5 block text-xs font-bold text-ink-faint">
+    <Row
+      card
+      link={{ to: "/collections/$collectionId", params: { collectionId: collection.id } }}
+      leading={
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl border-2 border-ink bg-sky text-[#17122b]">
+          <Folder className="size-5" strokeWidth={2.5} />
+        </span>
+      }
+      title={name}
+      note={collection.description}
+      below={
+        <span className="mt-0.5 text-xs font-bold text-ink-faint">
           {t("bookmarks.itemCount", { count: collection.itemCount })}
         </span>
-      </span>
-    </Link>
+      }
+    />
   );
 }
 

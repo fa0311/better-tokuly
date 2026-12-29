@@ -4,11 +4,12 @@ import { useState } from "react";
 import { Button } from "#/components/ui/button";
 import { FormError, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 import { authorizationClient } from "../api";
-import { Notice } from "../parts";
+
 import { AnswerButtons, ConsentDetails, OAuthPage } from "./parts";
 
 /**
@@ -140,7 +141,7 @@ function DeviceRequest({ code, onOtherCode }: { code: string; onOtherCode(): voi
 
   return (
     <div className="flex flex-col gap-5">
-      <Notice tone="warning">
+      <Notice tone="warn">
         {t("oauth.device.compare")}
         <span className="mt-1 block font-mono text-lg tracking-widest">{code}</span>
       </Notice>

@@ -10,11 +10,13 @@ import { Card, Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
+import { Fact, Facts } from "#/components/ui/facts";
 import { refuseFields, useAppForm, useFieldContext, withForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NewButton } from "#/components/ui/new-button";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
@@ -32,8 +34,6 @@ import {
 } from "./api";
 import {
   Ago,
-  Fact,
-  Notice,
   type RevealedSecret,
   SecretDialog,
   Section,
@@ -426,7 +426,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
         </p>
         <p className="mt-2 font-mono text-sm font-bold break-all">{shownAddress(webhook.url)}</p>
         {webhook.description && <p className="mt-1 text-sm text-ink-soft">{webhook.description}</p>}
-        <dl className="mt-3">
+        <Facts className="mt-3">
           <Fact label={t("webhooks.secret")}>
             <code className="font-mono text-xs">{webhook.secretHint}</code>
             {webhook.previousSecretExpiresAt && (
@@ -441,7 +441,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
           <Fact label={t("webhooks.lastFailure")}>
             {webhook.lastFailureAt ? <Ago at={webhook.lastFailureAt} /> : t("webhooks.never")}
           </Fact>
-        </dl>
+        </Facts>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button
             size="sm"
@@ -719,7 +719,7 @@ function DeliveryDialog({
               <DeliveryChip status={data.status} />
               {data.replayOf && <Chip>{t("webhooks.delivery.replay")}</Chip>}
             </p>
-            <dl className="mt-2">
+            <Facts className="mt-2">
               <Fact label={t("webhooks.delivery.id")}>
                 <code className="font-mono text-xs break-all">{data.id}</code>
               </Fact>
@@ -734,7 +734,7 @@ function DeliveryDialog({
                   <When at={data.nextAttemptAt} />
                 </Fact>
               )}
-            </dl>
+            </Facts>
           </div>
 
           {data.payload && (
