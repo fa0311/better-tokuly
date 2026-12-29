@@ -596,6 +596,8 @@ test("an emoji is pinned to the deck, moved to the front by dragging, moved with
   await page.goto(`/emoji/${emoji.name}`);
   await page.getByRole("button", { name: "デッキにピンどめ" }).click();
   await expect(page.getByRole("button", { name: "デッキからはずす" })).toBeVisible();
+  // The button says so at once; loading another page before it is saved would cut that off.
+  await expect.poll(() => deckOf(request, me)).toContain(emoji.code);
 
   await page.goto("/emoji/my-deck");
   const items = page.getByTestId("deck-item");
