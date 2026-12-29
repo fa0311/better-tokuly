@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
-
+import i18n from "#/lib/i18n";
 import { Button } from "./button";
 import { currentSheetHost, Sheet, SheetHostScope } from "./sheet";
 
@@ -145,6 +145,15 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
     changed();
   });
 }
+
+/** Asks whether what was typed and not sent may go: `true` when it may. */
+export const discardsUnsent = (): Promise<boolean> =>
+  confirm({
+    title: i18n.t("common:unsent.title"),
+    confirmLabel: i18n.t("common:unsent.discard"),
+    cancelLabel: i18n.t("common:unsent.keep"),
+    danger: true,
+  });
 
 function settle(id: number, yes: boolean) {
   const entry = pending.find((item) => item.id === id);
