@@ -41,7 +41,10 @@ it("offers a thread where the viewer may post in a channel", () => {
   const c = create(community.CommunitySchema, {
     handle: "town",
     visibility: community.CommunityVisibility.PUBLIC,
-    viewer: { status: community.MembershipStatus.MEMBER },
+    viewer: {
+      status: community.MembershipStatus.MEMBER,
+      permissions: [community.Permission.POST],
+    },
   });
   const dimmed = (canPost: boolean) => {
     const { front, more } = communityOffers(
