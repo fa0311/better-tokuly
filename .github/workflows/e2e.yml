@@ -42,7 +42,7 @@ env:
   # How many jobs the browser tests and the phone flows are split across, each with its own
   # stack (and, for the flows, its own emulator).
   PLAYWRIGHT_SHARDS: 12
-  MAESTRO_SHARDS: 4
+  MAESTRO_SHARDS: 5
   REGISTRY: ghcr.io/${{ github.repository }}
 
 jobs:
