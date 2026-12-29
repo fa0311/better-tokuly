@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, emoji, type MessageInitShape } from "@tokuly/api";
 import { EMPTY_CATALOG } from "@tokuly/core/emoji";
 import { router, useLocalSearchParams } from "expo-router";
@@ -49,7 +49,12 @@ const custom = (
   });
 
 /** The emoji service of one account; `switchOnSave` lets the person switch before the deck is saved. */
-function server({ switchOnSave = false, deck = [] as string[], recent = [] as string[] } = {}) {
+function server({
+  switchOnSave = false,
+  deck = [] as string[],
+  recent = [] as string[],
+  deckRead = Promise.resolve(),
+} = {}) {
   let switched = false;
   const calls: string[] = [];
   const service = {
@@ -85,10 +90,10 @@ function server({ switchOnSave = false, deck = [] as string[], recent = [] as st
         categories: [],
       };
     },
-    getDeck: async () => ({
-      items: deck.map((item) => ({ emoji: item })),
-      isDefault: !deck.length,
-    }),
+    getDeck: async () => {
+      await deckRead;
+      return { items: deck.map((item) => ({ emoji: item })), isDefault: !deck.length };
+    },
     listRecentEmoji: async () => ({ items: recent.map((item) => ({ emoji: item })) }),
     recordUse: async () => ({}),
     searchEmoji: async (request: { query: string; category?: string }) => {
@@ -263,10 +268,20 @@ describe("DetailScreen", () => {
   it("pins the emoji to the deck", async () => {
     const calls = server();
     await show(<DetailScreen name="neko" />);
-    await fireEvent.press(await screen.findByTestId("emoji-pin"));
+    await waitFor(() => expect(screen.getByTestId("emoji-pin")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("emoji-pin"));
     await waitFor(() => expect(calls).toContain("deck::neko:"));
     expect(await screen.findByTestId("emoji-unpin")).toBeOnTheScreen();
     expect(said).toHaveBeenCalledWith("デッキにピンどめしたよ！");
+  });
+
+  it("keeps the pin button's room while the deck is read", async () => {
+    let answer = () => {};
+    server({ deck: [":neko:"], deckRead: new Promise<void>((done) => (answer = done)) });
+    await show(<DetailScreen name="neko" />);
+    expect(await screen.findByTestId("emoji-pin")).toBeDisabled();
+    await act(async () => answer());
+    await waitFor(() => expect(screen.getByTestId("emoji-unpin")).toBeEnabled());
   });
 
   it("copies what is typed for it", async () => {
@@ -281,7 +296,8 @@ describe("DetailScreen", () => {
   it("shows nothing of a save answered after the person switched accounts", async () => {
     const calls = server({ switchOnSave: true });
     await show(<DetailScreen name="neko" />);
-    await fireEvent.press(await screen.findByTestId("emoji-pin"));
+    await waitFor(() => expect(screen.getByTestId("emoji-pin")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("emoji-pin"));
     await waitFor(() => expect(calls).toContain("deck::neko:"));
     expect(screen.getByTestId("emoji-pin")).toBeOnTheScreen();
     expect(said).not.toHaveBeenCalled();
