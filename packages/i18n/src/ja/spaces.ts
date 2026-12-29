@@ -241,6 +241,7 @@ export default {
     open: "オープン中",
     closed: "しーん…",
     nobody: "今はだれもいないよ",
+    shut: "この部屋は運営が閉じたよ。いまはだれも入れないけど、メンバーもメッセージもそのままだよ。",
     join: "入る",
     joinFirst: "いちばん乗りで入る",
     members: "メンバー",
@@ -265,7 +266,7 @@ export default {
     namePlaceholder: "例: いつメン",
     emoji: "アイコンの絵文字",
     membersCanInvite: "メンバーもさそえる",
-    membersCanInviteHint: "オフにすると、さそえるのはオーナーだけ",
+    membersCanInviteHint: "オフにすると、さそえるのはオーナーと管理者だけ",
     invitees: "さそう人",
     pickInvitees: "だれをさそう？",
     create: "つくる！",
@@ -287,9 +288,9 @@ export default {
     hangoutQuitTitle: "このたまり場から退出する？",
     hangoutQuitBody: "また入るには、だれかにさそってもらう必要があるよ。",
     hangoutDeleteTitle: "このたまり場をなくす？",
-    hangoutDeleteBody: "みんなのたまり場が消えて、もとにもどせないよ。",
+    hangoutDeleteBody: "たまり場も、みんなのメッセージもぜんぶ消えて、もとにもどせないよ。",
     hangoutRemoveBody: "中にいたら、すぐに切れるよ。",
-    hangoutTransferBody: "あなたはふつうのメンバーになるよ。",
+    hangoutTransferBody: "あなたは管理者としてのこるよ。",
   },
   toast: {
     open: "見る",
@@ -325,9 +326,7 @@ export default {
   errors: {
     ALREADY_HOSTING: "もうほかのルームを開いてるよ。先にそっちをおわらせてね",
     INVALID_SCHEDULE: "1分より先で、予約できる期間のなかの時間にしてね",
-    INVALID_NAME: "なまえは1〜40文字で入れてね",
     NOT_FRIENDS: "ともだちだけをさそえるよ",
     TOO_MANY_INVITES: "一度にさそえるのは50人までだよ",
-    NOT_A_MEMBER: "メンバーになってから入れるよ",
   },
 };

@@ -1147,3 +1147,44 @@ async fn a_link_to_a_party_says_what_it_is() {
     let info = subjects.resolve(kind, &session.party.code, Some(alice.id)).await.unwrap();
     assert_eq!((info.title.as_str(), info.image_url), ("", None));
 }
+
+#[tokio::test]
+async fn a_party_started_from_a_group_asks_everybody_in_it() {
+    let ctx = start().await;
+    let (host, friend) = (ctx.app.user("host").await, ctx.app.user("friend").await);
+    let (friends_friend, outsider) = (ctx.app.user("other").await, ctx.app.user("outsider").await);
+    ctx.befriend(&host, &friend).await;
+    ctx.befriend(&friend, &friends_friend).await;
+    let group: serde_json::Value = ctx
+        .call(
+            "tokuly.chat.v1.ConversationService",
+            "CreateGroup",
+            Some(&host),
+            &serde_json::json!({ "name": "映画部", "memberIds": [friend.id] }),
+        )
+        .await
+        .unwrap();
+    let group_id = group["conversation"]["id"].as_str().unwrap().to_owned();
+    let add = serde_json::json!({ "conversationId": group_id, "userIds": [friends_friend.id] });
+    let _: serde_json::Value =
+        ctx.call("tokuly.chat.v1.ConversationService", "AddMembers", Some(&friend), &add).await.unwrap();
+
+    let video = some_video(&ctx, &host, "みんなで見よう").await;
+    let request =
+        CreatePartyRequest { video_id: card(&video).id.clone(), group_id: group_id.clone(), ..Default::default() };
+    let refused = ctx.call::<_, CreatePartyResponse>(PARTIES, "CreateParty", Some(&outsider), &request).await;
+    assert_eq!(refused.unwrap_err().reason, "CONVERSATION_NOT_FOUND");
+    let _: CreatePartyResponse = ctx.call(PARTIES, "CreateParty", Some(&host), &request).await.unwrap();
+    let mut asked: Vec<String> = ctx
+        .app
+        .events_by("notify.requested", host.id)
+        .await
+        .into_iter()
+        .filter(|event| event.data["kind"] == "video.party_invite")
+        .map(|event| event.data["user_id"].as_str().unwrap().to_owned())
+        .collect();
+    asked.sort();
+    let mut everybody = [friend.id.to_string(), friends_friend.id.to_string()];
+    everybody.sort();
+    assert_eq!(asked, everybody, "friends of the host or not, and not the host");
+}

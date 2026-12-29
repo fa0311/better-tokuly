@@ -99,12 +99,13 @@ export function GroupInviteScreen({ code }: { code: string }) {
             />
           ) : (
             <View className="size-24 items-center justify-center rounded-full bg-brand-soft">
-              <Text className="text-4xl leading-[52px]">👥</Text>
+              <Text className="text-4xl leading-[52px]">{group.emoji || "👥"}</Text>
             </View>
           ),
           inviter: group.inviter && { user: group.inviter },
-          name: group.name,
-          facts: [t("invite.members", { count: group.memberCount })],
+          // Where links are for friends, a visitor is told who invites and nothing of the group.
+          name: group.name || t("group.unnamed"),
+          facts: group.memberCount > 0 ? [t("invite.members", { count: group.memberCount })] : [],
           about: group.anonymous && group.standing !== Standing.MEMBER && <AnonymousNotice />,
           standing: standing(group),
         }

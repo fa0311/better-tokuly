@@ -14,6 +14,7 @@ import {
   ExternalLink,
   type LucideIcon,
   Scissors,
+  Settings2,
   ShieldCheck,
   SquarePlay,
   Swords,
@@ -52,6 +53,7 @@ import { useTheme } from "#/lib/theme";
 import { screenFor } from "#/seams/links";
 import { ChatLine } from "./chat-line";
 import { LiveChat } from "./chat-panel";
+import { ChatSettingsSheet } from "./chat-settings";
 import { chatClient, streamClient, useGiftTiers, useStream } from "./data";
 import { StreamDetailsSheet } from "./details-sheet";
 import { Countdown, formatMoment, LiveMark, StreamCard, thumbnailOf, ViewerCount } from "./parts";
@@ -467,6 +469,7 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
   const [details, setDetails] = useState(false);
   const [polling, setPolling] = useState(false);
   const [viewing, setViewing] = useState(false);
+  const [ruling, setRuling] = useState(false);
   const summary = stream.summary;
   const channel = useHeldChannel(summary?.channel);
   if (!summary) return null;
@@ -528,6 +531,16 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
           },
         ]
       : []),
+    ...(owner && !ended
+      ? [
+          {
+            key: "chat-settings",
+            label: t("chatSettings.open"),
+            icon: icon(Settings2),
+            onPress: () => setRuling(true),
+          },
+        ]
+      : []),
     ...(clipSource && isOpenStreamVisibility(summary.visibility)
       ? [
           {
@@ -585,6 +598,9 @@ function StreamInfo({ stream }: { stream: live.Stream }) {
       )}
       {/* Someone dismissed as a moderator while it is open no longer sees who watches. */}
       {viewing && moderator && <ViewersSheet stream={stream} onClose={() => setViewing(false)} />}
+      {ruling && owner && !ended && (
+        <ChatSettingsSheet stream={stream} onClose={() => setRuling(false)} />
+      )}
       <ContentActions className="flex-nowrap">
         <StreamLike stream={stream} />
         {/* Live chat while on air; afterwards the recording is commented on like any video. */}

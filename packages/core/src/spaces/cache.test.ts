@@ -1,10 +1,16 @@
 import { create } from "@bufbuild/protobuf";
-import { QueryClient } from "@tanstack/query-core";
-import { spaces } from "@tokuly/api";
+import { type InfiniteData, QueryClient } from "@tanstack/query-core";
+import { chat, spaces } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
-import { answerHangout, answerSpace, applySpacesEvent, rememberSpace } from "./cache";
+import {
+  answerGroupRoom,
+  answerSpace,
+  applyGroupEvent,
+  applySpacesEvent,
+  rememberSpace,
+} from "./cache";
 import { spacesKeys } from "./keys";
-import { type HangoutBoard, spacesQueries } from "./queries";
+import { type GroupRoomPage, spacesQueries } from "./queries";
 
 const room = create(spaces.SpaceSchema, { id: "s1", state: spaces.SpaceState.LIVE });
 
@@ -30,21 +36,46 @@ describe("pushed events in the cache", () => {
     expect(list?.pages[0]?.spaces[0]?.listenerCount).toBe(7);
   });
 
-  it("a removed hangout leaves its page and the board", () => {
+  it("the room of a group follows the group: its name, and whether it is there for the person", () => {
     const queryClient = new QueryClient();
-    const hangout = create(spaces.HangoutSchema, { id: "h1" });
-    queryClient.setQueryData(spacesKeys.hangout("h1"), hangout);
-    queryClient.setQueryData<HangoutBoard>(spacesKeys.hangouts, {
-      hangouts: [hangout],
-      invitations: [],
+    const held = create(spaces.GroupRoomSchema, { groupId: "g1", name: "旧", muted: true });
+    const rooms = () =>
+      queryClient
+        .getQueryData<InfiniteData<GroupRoomPage>>(spacesKeys.groupRooms)
+        ?.pages.flatMap((page) => page.rooms);
+    queryClient.setQueryData(spacesKeys.groupRoom("g1"), held);
+    queryClient.setQueryData(spacesKeys.groupRooms, pageOf(held));
+    applyGroupEvent(queryClient, {
+      case: "conversationUpdated",
+      value: create(chat.ConversationUpdatedSchema, {
+        conversation: { id: "g1", name: "いつメン", emoji: "🛋️", memberCount: 4 },
+      }),
     });
+    expect(rooms()).toMatchObject([{ name: "いつメン", emoji: "🛋️", memberCount: 4, muted: true }]);
+    // Hidden from the talks, the person is in the group as before.
+    applyGroupEvent(queryClient, left("g1", chat.ConversationRemovalReason.HIDDEN));
+    expect(rooms()).toHaveLength(1);
+    applyGroupEvent(queryClient, left("g1"));
+    expect(queryClient.getQueryData(spacesKeys.groupRoom("g1"))).toBeNull();
+    expect(rooms()).toEqual([]);
+  });
+
+  it("a room a moderator closed says so, and keeps the person's own mute", () => {
+    const queryClient = new QueryClient();
+    const held = create(spaces.GroupRoomSchema, { groupId: "g1", muted: true });
+    queryClient.setQueryData(spacesKeys.groupRoom("g1"), held);
     applySpacesEvent(
       queryClient,
-      { case: "hangoutRemoved", value: create(spaces.HangoutRemovedSchema, { hangoutId: "h1" }) },
+      {
+        case: "groupRoomUpdated",
+        value: create(spaces.GroupRoomUpdatedSchema, { room: { groupId: "g1", closed: true } }),
+      },
       "me",
     );
-    expect(queryClient.getQueryData(spacesKeys.hangout("h1"))).toBeNull();
-    expect(queryClient.getQueryData<HangoutBoard>(spacesKeys.hangouts)?.hangouts).toEqual([]);
+    expect(queryClient.getQueryData(spacesKeys.groupRoom("g1"))).toMatchObject({
+      closed: true,
+      muted: true,
+    });
   });
 
   it("a banned viewer no longer has the room", () => {
@@ -75,108 +106,85 @@ function server<T>() {
   };
 }
 
-const removed = (hangoutId: string): spaces.SpacesEvent["event"] => ({
-  case: "hangoutRemoved",
-  value: create(spaces.HangoutRemovedSchema, { hangoutId }),
+const pageOf = (room: spaces.GroupRoom): InfiniteData<GroupRoomPage> => ({
+  pages: [{ rooms: [room], nextCursor: "" }],
+  pageParams: [""],
 });
 
-describe("hangouts pushed during a read", () => {
-  // Who is inside: what a person taken out of the hangout must no longer see.
-  const hangout = create(spaces.HangoutSchema, {
-    id: "h1",
-    insideCount: 1,
-    members: [
-      {
-        user: { id: "friend" },
-        state: spaces.HangoutMemberState.MEMBER,
-        inside: true,
-      },
-    ],
-  });
+/** The person is not in the group any more. */
+const left = (
+  conversationId: string,
+  reason = chat.ConversationRemovalReason.REMOVED,
+): chat.ChatEvent["event"] => ({
+  case: "conversationRemoved",
+  value: create(chat.ConversationRemovedSchema, { conversationId, reason }),
+});
 
-  it("a hangout the person was taken out of stays gone when an older read lands", async () => {
-    const queryClient = new QueryClient();
-    const api = server<spaces.GetHangoutResponse>();
-    const client = () => ({ getHangout: api.request }) as never;
-    const loading = queryClient.fetchQuery(spacesQueries.hangout(client, "h1"));
-    applySpacesEvent(queryClient, removed("h1"), "me");
-    // The answer was made before the removal.
-    api.answer(0, create(spaces.GetHangoutResponseSchema, { hangout }));
-    await loading;
-    expect(queryClient.getQueryData(spacesKeys.hangout("h1"))).toBeNull();
-  });
+const presence = (inside: boolean): spaces.SpacesEvent["event"] => ({
+  case: "groupRoomPresence",
+  value: create(spaces.GroupRoomPresenceSchema, {
+    groupId: "g1",
+    user: { id: "friend" },
+    inside,
+    insideCount: Number(inside),
+  }),
+});
 
-  it("the board read before the removal does not bring the hangout back", async () => {
-    const queryClient = new QueryClient();
-    const api = server<spaces.ListHangoutsResponse>();
-    const client = () => ({ listHangouts: api.request }) as never;
-    const loading = queryClient.fetchQuery(spacesQueries.hangouts(client));
-    applySpacesEvent(queryClient, removed("h1"), "me");
-    api.answer(0, create(spaces.ListHangoutsResponseSchema, { hangouts: [hangout] }));
-    await loading;
-    expect(queryClient.getQueryData<HangoutBoard>(spacesKeys.hangouts)).toEqual({
-      hangouts: [],
-      invitations: [],
-    });
+describe("rooms of groups pushed during a read", () => {
+  // Who is inside: what a person taken out of the group must no longer see.
+  const open = create(spaces.GroupRoomSchema, {
+    groupId: "g1",
+    inside: [{ user: { id: "friend" } }],
   });
-
-  it("someone leaving the voice room during a read is not inside when it lands", async () => {
+  const reading = () => {
     const queryClient = new QueryClient();
-    const api = server<spaces.GetHangoutResponse>();
-    const client = () => ({ getHangout: api.request }) as never;
-    const loading = queryClient.fetchQuery(spacesQueries.hangout(client, "h1"));
-    applySpacesEvent(
+    const api = server<spaces.GetGroupRoomResponse>();
+    const client = () => ({ getGroupRoom: api.request }) as never;
+    const loading = queryClient.fetchQuery(spacesQueries.groupRoom(client, "g1"));
+    return {
       queryClient,
-      {
-        case: "hangoutPresence",
-        value: create(spaces.HangoutPresenceSchema, {
-          hangoutId: "h1",
-          user: { id: "friend" },
-          inside: false,
-          insideCount: 0,
-        }),
+      async answered(room: spaces.GroupRoom) {
+        api.answer(0, create(spaces.GetGroupRoomResponseSchema, { room }));
+        await loading;
+        return queryClient.getQueryData<spaces.GroupRoom | null>(spacesKeys.groupRoom("g1"));
       },
-      "me",
-    );
-    api.answer(0, create(spaces.GetHangoutResponseSchema, { hangout }));
-    await loading;
-    const read = queryClient.getQueryData<spaces.Hangout>(spacesKeys.hangout("h1"));
-    expect(read?.insideCount).toBe(0);
-    expect(read?.members.filter((member) => member.inside)).toEqual([]);
+    };
+  };
+
+  it("the room of a group the person was taken out of stays gone when an older read lands", async () => {
+    const { queryClient, answered } = reading();
+    applyGroupEvent(queryClient, left("g1"));
+    // The answer was made before the removal.
+    expect(await answered(open)).toBeNull();
   });
 
-  it("someone entering the voice room during a read is inside since the push", async () => {
+  it("the list read before the removal does not bring the room back", async () => {
+    const queryClient = new QueryClient();
+    const api = server<spaces.ListGroupRoomsResponse>();
+    const client = () => ({ listGroupRooms: api.request }) as never;
+    const loading = queryClient.fetchInfiniteQuery(spacesQueries.groupRooms(client));
+    applyGroupEvent(queryClient, left("g1"));
+    api.answer(0, create(spaces.ListGroupRoomsResponseSchema, { rooms: [open] }));
+    expect((await loading).pages).toEqual([{ rooms: [], nextCursor: "" }]);
+  });
+
+  it("someone leaving the room during a read is not inside when it lands", async () => {
+    const { queryClient, answered } = reading();
+    applySpacesEvent(queryClient, presence(false), "me");
+    expect((await answered(open))?.inside).toEqual([]);
+  });
+
+  it("someone entering the room during a read is inside since the push", async () => {
     vi.useFakeTimers({ now: new Date("2026-11-29T10:00:00Z") });
     try {
-      const queryClient = new QueryClient();
-      const api = server<spaces.GetHangoutResponse>();
-      const client = () => ({ getHangout: api.request }) as never;
-      const loading = queryClient.fetchQuery(spacesQueries.hangout(client, "h1"));
-      const outside = create(spaces.HangoutSchema, {
-        id: "h1",
-        members: [{ user: { id: "friend" }, state: spaces.HangoutMemberState.MEMBER }],
-      });
-      applySpacesEvent(
-        queryClient,
-        {
-          case: "hangoutPresence",
-          value: create(spaces.HangoutPresenceSchema, {
-            hangoutId: "h1",
-            user: { id: "friend" },
-            inside: true,
-            insideCount: 1,
-          }),
-        },
-        "me",
-      );
+      const { queryClient, answered } = reading();
+      applySpacesEvent(queryClient, presence(true), "me");
       // The answer lands a minute later; the push is replayed on it then.
       vi.setSystemTime(new Date("2026-11-29T10:01:00Z"));
-      api.answer(0, create(spaces.GetHangoutResponseSchema, { hangout: outside }));
-      await loading;
-      const read = queryClient.getQueryData<spaces.Hangout>(spacesKeys.hangout("h1"));
-      const [member] = read?.members ?? [];
-      expect(member?.inside).toBe(true);
-      expect(Number(member?.insideSince?.seconds)).toBe(Date.parse("2026-11-29T10:00:00Z") / 1000);
+      const [person] =
+        (await answered(create(spaces.GroupRoomSchema, { groupId: "g1" })))?.inside ?? [];
+      expect(person?.user?.id).toBe("friend");
+      expect(Number(person?.since?.seconds)).toBe(Date.parse("2026-11-29T10:00:00Z") / 1000);
     } finally {
       vi.useRealTimers();
     }
@@ -356,19 +364,19 @@ describe("the answers to the caller's own changes", () => {
     );
   });
 
-  it("a hangout the person was taken out of while joining stays gone", async () => {
+  it("the room of a group the person was taken out of while joining stays gone", async () => {
     const queryClient = new QueryClient();
-    const hangout = create(spaces.HangoutSchema, { id: "h9" });
-    queryClient.setQueryData(spacesKeys.hangout("h9"), hangout);
-    let answer: (response: { hangout?: spaces.Hangout }) => void = () => {};
-    const joining = answerHangout(
+    const held = create(spaces.GroupRoomSchema, { groupId: "g9" });
+    queryClient.setQueryData(spacesKeys.groupRoom("g9"), held);
+    let answer: (response: { room?: spaces.GroupRoom }) => void = () => {};
+    const joining = answerGroupRoom(
       queryClient,
-      "h9",
-      new Promise<{ hangout?: spaces.Hangout }>((resolve) => (answer = resolve)),
+      "g9",
+      new Promise<{ room?: spaces.GroupRoom }>((resolve) => (answer = resolve)),
     );
-    applySpacesEvent(queryClient, removed("h9"), "me");
-    answer({ hangout });
+    applyGroupEvent(queryClient, left("g9"));
+    answer({ room: held });
     await joining;
-    expect(queryClient.getQueryData(spacesKeys.hangout("h9"))).toBeNull();
+    expect(queryClient.getQueryData(spacesKeys.groupRoom("g9"))).toBeNull();
   });
 });

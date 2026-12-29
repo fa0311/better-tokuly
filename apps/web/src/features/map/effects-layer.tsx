@@ -1,28 +1,51 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common, social } from "@tokuly/api";
-import { reactionForce, reactionLook, reactionRecap } from "@tokuly/core/map";
+import { answerOf } from "@tokuly/core/answers";
+import {
+  bumpFlying,
+  confetti,
+  effectId,
+  effectShake,
+  effectVibration,
+  effectWords,
+  type Flying,
+  giftFlying,
+  type MapEffect,
+  RECAP_AFTER_MS,
+  RECAP_APART_MS,
+  reactionFlying,
+  reactionRecap,
+  type Shake,
+  stepsFlying,
+} from "@tokuly/core/map";
+import { MAP_ANSWERS } from "@tokuly/core/map/answers";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { useVibrate } from "#/features/settings/preferences";
+import { saysItself } from "#/lib/announced";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { interactionClient } from "./data";
-import { type MapEffect, motionFactor, onEffect, useMotion } from "./effects";
+import { motionFactor, onEffect, useMotion } from "./effects";
 import { useHappenings } from "./happenings-store";
 import { useMap } from "./map-view";
 
-const FLIGHTS = { gift: ["🎁", "🪙", "✨"], bump: ["🤝", "💥", "✨"] };
 /** By then every glyph of a flight has landed. */
 const FLIGHT_MS = 5_000;
-const CONFETTI = ["🎉", "✨", "🎊", "⭐", "💜", "💚"];
+
+type Words = NonNullable<ReturnType<typeof effectWords>>;
+
 interface Banner {
   id: number;
   user?: common.UserSummary;
   text: ReactNode;
   kind: string;
 }
+
+/** What the pills say as it happens (`effectWords`), by the kinds of its notifications. */
+const SAID_HERE = ["social.knock", "social.buzz", "social.map_reaction"];
 
 /**
  * Plays what happens on the map for a moment: reactions flying between pins,
@@ -43,9 +66,10 @@ export function EffectsLayer() {
   const nextId = useRef(1);
   const played = useRef(new Set<string>());
 
-  const say = (banner: Omit<Banner, "id">, ms = 4000) => {
+  const say = (kind: string, { line, values, user }: Words) => {
     const id = nextId.current++;
-    setBanners((list) => [...list.slice(-3), { ...banner, id }]);
+    const ms = answerOf(MAP_ANSWERS, line).staysMs ?? 4000;
+    setBanners((list) => [...list.slice(-3), { id, kind, user, text: t(line, values) }]);
     setTimeout(() => setBanners((list) => list.filter((entry) => entry.id !== id)), ms);
   };
 
@@ -70,35 +94,29 @@ export function EffectsLayer() {
   };
 
   const fly = (
-    glyphs: readonly string[],
-    image: string | undefined,
+    what: Flying | undefined,
     from: { x: number; y: number },
     to: { x: number; y: number },
-    intensity: number,
   ): (() => void) => {
     const layer = overlay.current;
-    const factor = motionFactor();
-    if (!layer || factor === 0) return () => undefined;
+    if (!layer || !what) return () => undefined;
     const flying: Animation[] = [];
-    const count = Math.round((5 + intensity * 4) * Math.min(1.4, factor));
-    for (let i = 0; i < count; i++) {
+    const image = what.stamp?.imageUrl;
+    for (const [i, glyph] of what.glyphs.entries()) {
       const particle =
         image && i % 3 === 0
           ? Object.assign(document.createElement("img"), { src: image, alt: "" })
           : document.createElement("span");
-      if (!(particle instanceof HTMLImageElement))
-        particle.textContent = glyphs[i % glyphs.length] as string;
+      if (!(particle instanceof HTMLImageElement)) particle.textContent = glyph;
       const size =
-        (image && particle instanceof HTMLImageElement ? 56 : 26) +
-        intensity * 4 +
-        Math.random() * 10;
+        (particle instanceof HTMLImageElement ? what.stampSize : what.size) +
+        (Math.random() - 0.5) * 10;
       particle.style.cssText = `position:absolute;left:0;top:0;font-size:${size}px;width:${particle instanceof HTMLImageElement ? `${size}px` : "auto"};line-height:1;will-change:transform,opacity;pointer-events:none`;
       layer.append(particle);
-      const spread = 40 + intensity * 14;
-      const midX = (from.x + to.x) / 2 + (Math.random() - 0.5) * spread * 3;
-      const midY = Math.min(from.y, to.y) - 60 - Math.random() * spread * 2;
-      const endX = to.x + (Math.random() - 0.5) * spread;
-      const endY = to.y + (Math.random() - 0.5) * spread;
+      const midX = (from.x + to.x) / 2 + (Math.random() - 0.5) * what.apart;
+      const midY = Math.min(from.y, to.y) - 60 - Math.random() * what.apart * (2 / 3);
+      const endX = to.x + ((Math.random() - 0.5) * what.apart) / 3;
+      const endY = to.y + ((Math.random() - 0.5) * what.apart) / 3;
       const spin = (Math.random() - 0.5) * 80;
       const animation = particle.animate(
         [
@@ -122,8 +140,8 @@ export function EffectsLayer() {
           },
         ],
         {
-          duration: (1300 + Math.random() * 500) * Math.max(0.6, factor),
-          delay: i * 55,
+          duration: what.lastsMs * (0.84 + Math.random() * 0.32),
+          delay: i * what.everyMs,
           easing: "cubic-bezier(0.22, 1, 0.36, 1)",
           fill: "both",
         },
@@ -146,18 +164,18 @@ export function EffectsLayer() {
     setTimeout(off, FLIGHT_MS);
   };
 
-  const confetti = (at: { x: number; y: number }) => {
+  const burst = (at: { x: number; y: number }) => {
     const layer = overlay.current;
-    const factor = motionFactor();
-    if (!layer || factor === 0) return;
-    for (let i = 0; i < Math.round(22 * Math.min(1.4, factor)); i++) {
+    const what = confetti(motionFactor());
+    if (!layer || !what) return;
+    for (const glyph of what.glyphs) {
       const particle = document.createElement("span");
-      particle.textContent = CONFETTI[i % CONFETTI.length] as string;
-      particle.style.cssText =
-        "position:absolute;left:0;top:0;font-size:24px;line-height:1;will-change:transform,opacity;pointer-events:none";
+      particle.textContent = glyph;
+      particle.style.cssText = `position:absolute;left:0;top:0;font-size:${what.size}px;line-height:1;will-change:transform,opacity;pointer-events:none`;
       layer.append(particle);
       const angle = Math.random() * 2 * Math.PI;
-      const reach = 80 + Math.random() * 160;
+      const [least, most] = what.reach;
+      const reach = least + Math.random() * (most - least);
       const animation = particle.animate(
         [
           {
@@ -175,7 +193,7 @@ export function EffectsLayer() {
           },
         ],
         {
-          duration: 1400 * Math.max(0.6, factor),
+          duration: what.lastsMs,
           easing: "cubic-bezier(0.22, 1, 0.36, 1)",
           fill: "both",
         },
@@ -184,110 +202,45 @@ export function EffectsLayer() {
     }
   };
 
-  const shake = (times: number, strength: number) => {
-    const factor = motionFactor();
-    const frame = overlay.current?.closest<HTMLElement>("[data-map-frame]");
-    if (!frame || factor === 0) return;
-    const keyframes: Keyframe[] = [{ transform: "translate(0, 0)" }];
-    for (let i = 0; i < times * 2; i++)
-      keyframes.push({
-        transform: `translate(${(i % 2 ? -1 : 1) * strength}px, ${(i % 2 ? 1 : -1) * strength * 0.4}px)`,
-      });
-    keyframes.push({ transform: "translate(0, 0)" });
-    frame.animate(keyframes, {
-      duration: Math.min(2400, 220 * times + 200),
-      easing: "ease-in-out",
-    });
-  };
+  const shake = ({ through, lastsMs }: Shake) =>
+    overlay.current?.closest<HTMLElement>("[data-map-frame]")?.animate(
+      through.map(({ x, y }) => ({ transform: `translate(${x}px, ${y}px)` })),
+      { duration: lastsMs, easing: "ease-in-out" },
+    );
 
-  const playReaction = (
-    reaction: social.MapReaction,
-    direction: "incoming" | "outgoing",
-    recap = false,
-  ) => {
-    const { glyphs, stamp, label } = reactionLook(reaction);
+  const playReaction = (reaction: social.MapReaction, direction: "incoming" | "outgoing") => {
     const other = direction === "incoming" ? reaction.from?.id : reaction.toUserId;
     const mine = screenPoint(me?.user?.id) ?? visibleCentre();
     const box = map.getContainer().getBoundingClientRect();
     // Someone who is not on the map throws from (or is thrown at) the top edge.
     const theirs = screenPoint(other) ?? { x: box.width / 2, y: -20 };
-    fly(
-      glyphs,
-      stamp?.imageUrl,
-      direction === "incoming" ? theirs : mine,
-      direction === "incoming" ? mine : theirs,
-      reactionForce(reaction),
-    );
-    if (direction === "incoming" && !recap)
-      say({
-        kind: "reaction",
-        user: reaction.from,
-        text: t("reactions.received", { name: nameOf({ user: reaction.from }), reaction: label }),
-      });
+    const [from, to] = direction === "incoming" ? [theirs, mine] : [mine, theirs];
+    fly(reactionFlying(reaction, motionFactor()), from, to);
   };
 
   useEffect(
     () =>
       onEffect((effect: MapEffect) => {
+        const id = effectId(effect);
+        if (id && played.current.has(id)) return;
+        if (id) played.current.add(id);
+        const words = effectWords(effect, (user) => nameOf({ user }));
+        if (words) say(effect.kind === "flight" ? effect.what : effect.kind, words);
+        const pattern = effectVibration(effect);
+        if (pattern) vibrate(pattern);
+        const swings = effectShake(effect, motionFactor());
+        if (swings) shake(swings);
         switch (effect.kind) {
           case "reaction":
-            if (effect.direction === "incoming") {
-              if (played.current.has(effect.reaction.id)) return;
-              played.current.add(effect.reaction.id);
-              // Seen live: it must not come back in the next recap.
+            // Seen live: it must not come back in the next recap.
+            if (id)
               void interactionClient()
-                .ackMapReactions({ reactionIds: [effect.reaction.id] })
+                .ackMapReactions({ reactionIds: [id] })
                 .catch(() => undefined);
-            }
-            playReaction(effect.reaction, effect.direction, effect.recap);
-            break;
-          case "knock":
-            shake(Math.min(8, effect.count), 7);
-            say({
-              kind: "knock",
-              user: effect.from,
-              text: t("reactions.knocked", {
-                name: nameOf({ user: effect.from }),
-                count: effect.count,
-              }),
-            });
-            break;
-          case "buzz":
-            // Meant to be felt, calm map or not: someone looks for the viewer.
-            vibrate([120, 60, 120, 60, 240]);
-            shake(10, 12);
-            say(
-              {
-                kind: "buzz",
-                user: effect.from,
-                text: t("reactions.buzzed", { name: nameOf({ user: effect.from }) }),
-              },
-              6000,
-            );
+            playReaction(effect.reaction, effect.direction);
             break;
           case "bump":
-            // The one who shook second hears of the bump twice: from the call and from the push.
-            if (played.current.has(effect.id)) return;
-            played.current.add(effect.id);
-            vibrate(200);
-            confetti(screenPoint(me?.user?.id) ?? visibleCentre());
-            say(
-              {
-                kind: "bump",
-                user: effect.with,
-                text: effect.placeName
-                  ? t("reactions.bumpedAt", {
-                      name: nameOf({ user: effect.with }),
-                      count: effect.pairCount,
-                      place: effect.placeName,
-                    })
-                  : t("reactions.bumped", {
-                      name: nameOf({ user: effect.with }),
-                      count: effect.pairCount,
-                    }),
-              },
-              6000,
-            );
+            burst(screenPoint(me?.user?.id) ?? visibleCentre());
             break;
           case "flight": {
             const edge = { x: map.getContainer().getBoundingClientRect().width / 2, y: -20 };
@@ -296,36 +249,36 @@ export function EffectsLayer() {
                 ? edge
                 : (screenPoint(id) ?? (id === me?.user?.id ? visibleCentre() : edge));
             const [from, to] = [place(effect.from), place(effect.to)];
-            const glyphs = FLIGHTS[effect.what];
-            const stops = [fly(glyphs, undefined, from, to, effect.what === "gift" ? 3 : 2)];
+            const what = (effect.what === "gift" ? giftFlying : bumpFlying)(motionFactor());
+            const stops = [fly(what, from, to)];
             // Two who met: it goes both ways.
-            if (effect.what === "bump") stops.push(fly(glyphs, undefined, to, from, 2));
+            if (effect.what === "bump") stops.push(fly(what, to, from));
             whileSeen(
               [effect.from, effect.to].filter((id): id is string => !!id && id !== me?.user?.id),
               () => {
                 for (const stop of stops) stop();
               },
             );
-            if (effect.said)
-              say({ kind: effect.what, user: effect.said.user, text: effect.said.words });
             break;
           }
           case "newGround": {
             const at = screenPoint(me?.user?.id);
             if (!at) break;
-            if (effect.region) confetti(at);
-            else fly(["👣", "✨"], undefined, { x: at.x, y: at.y + 44 }, at, 1);
+            if (effect.region) burst(at);
+            else fly(stepsFlying(motionFactor()), { x: at.x, y: at.y + 44 }, at);
             break;
           }
           case "celebrate": {
             const point = effect.at ? map.project([effect.at.lng, effect.at.lat]) : visibleCentre();
-            confetti({ x: point.x, y: point.y });
+            burst({ x: point.x, y: point.y });
             break;
           }
         }
       }),
     [],
   );
+
+  useEffect(() => saysItself(SAID_HERE), []);
 
   // Calm, or motion switched off: what is in the air is gone at once.
   const motion = useMotion();
@@ -348,9 +301,9 @@ export function EffectsLayer() {
     if (!recap) return;
     const { fresh, plays, from, words } = recap;
     for (const reaction of fresh) played.current.add(reaction.id);
-    say({ kind: "recap", user: from, text: t(words.key, words.values) }, 7000);
+    say("recap", { line: words.key, values: words.values, user: from });
     const timers = plays.map((reaction, index) =>
-      setTimeout(() => playReaction(reaction, "incoming", true), 600 + index * 450),
+      setTimeout(() => playReaction(reaction, "incoming"), RECAP_AFTER_MS + index * RECAP_APART_MS),
     );
     void interactionClient()
       .ackMapReactions({ reactionIds: fresh.map((reaction) => reaction.id) })

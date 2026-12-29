@@ -32,6 +32,11 @@ export const chatKeys = {
   invites: (id: string) => ["chat", "invites", id] as const,
   inviteUses: (inviteId: string) => ["chat", "inviteUses", inviteId] as const,
   joinRequests: (id: string) => ["chat", "joinRequests", id] as const,
+  /** The groups the viewer was asked into by name and has not answered. */
+  invitations: ["chat", "invitations"] as const,
+  /** Who is asked into a group and has not answered. */
+  everyInvited: ["chat", "invited"] as const,
+  invited: (id: string) => ["chat", "invited", id] as const,
   removedMembers: (id: string) => ["chat", "removedMembers", id] as const,
   /** What an invite code leads to, as the viewer stands towards it. */
   invitePreview: (code: string) => ["chat", "invitePreview", code] as const,

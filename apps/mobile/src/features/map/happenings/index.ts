@@ -1,7 +1,6 @@
 export { PostCard } from "./card";
 export { Echoes } from "./echo";
 export { findPostHere } from "./find";
-export { HappeningFlights } from "./flights";
 export { LAYERS, middleOf, projector } from "./geometry";
 export {
   HappeningEcho,

@@ -70,12 +70,14 @@ export {
   NO_GONE_ROWS,
 } from "./gone-rows";
 export {
+  canAdd,
   canInvite,
   GROUP_INVITE_REFUSALS,
   groupInviteHref,
   groupInviteQueries,
   groupInviteSubject,
   groupLinks,
+  groupSaid,
 } from "./invites";
 export { chatKeys, type ListFilter } from "./keys";
 export { LIST_FILTERS } from "./list-filters";
@@ -95,6 +97,7 @@ export {
   canWrite,
   compareConversations,
   countsAsUnread,
+  groupFaces,
   hasLeft,
   isGroup,
   isListed,
@@ -145,6 +148,7 @@ export {
   whoIs,
 } from "./person";
 export { keepAnswered, keepPersonas, type Personas, personasQuery } from "./personas";
+export { pinnedQuery } from "./pins";
 export { pollOfMessage } from "./poll-view";
 export {
   afterPosting,

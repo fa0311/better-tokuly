@@ -8,7 +8,8 @@ import {
   roomKindOf,
 } from "@tokuly/core/invites";
 import { spacesKeys } from "@tokuly/core/spaces";
-import { router } from "expo-router";
+import { askToJoin } from "@tokuly/core/spaces/joining";
+import { Redirect, router } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { toast } from "#/components/toast";
@@ -18,14 +19,12 @@ import { sticker, useTheme } from "#/lib/theme";
 import { roomInviteClient } from "./client";
 import { InviteLanding } from "./landing";
 
-const EMOJI: Record<RoomKindKey, string> = { hangout: "🛋️", space: "🎙️", studyRoom: "📚" };
+const EMOJI: Record<RoomKindKey, string> = { space: "🎙️", studyRoom: "📚" };
 
 function open(room: roomInvites.Room | undefined) {
   if (!room) return;
   const { id } = room;
   switch (roomKindOf(room.kind)) {
-    case "hangout":
-      return router.replace({ pathname: "/spaces/hangouts/[id]", params: { id } });
     case "space":
       return router.replace({ pathname: "/spaces/[id]", params: { id } });
     case "studyRoom":
@@ -33,7 +32,7 @@ function open(room: roomInvites.Room | undefined) {
   }
 }
 
-/** `/join/room/<code>`: the landing page of a link to a hangout, a space or a study room, as on the web. */
+/** `/join/room/<code>`: the landing page of a link to a space or a study room, as on the web. The links of hangouts have this address too: those are groups, whose links have a page of their own. */
 export function RoomInviteScreen({ code }: { code: string }) {
   const { t } = useTranslation("invites");
   const { colors } = useTheme();
@@ -45,6 +44,8 @@ export function RoomInviteScreen({ code }: { code: string }) {
     onSuccess: ({ room }) => {
       void queryClient.invalidateQueries({ queryKey: spacesKeys.all });
       say(INVITES_ANSWERS, "landing.welcome");
+      // The press was to be in the room, not at its door.
+      if (room) askToJoin(room.id);
       open(room);
     },
     onError: (error) => {
@@ -54,6 +55,7 @@ export function RoomInviteScreen({ code }: { code: string }) {
   });
 
   const room = preview.data;
+  if (room?.group) return <Redirect href={`/chat/join/${encodeURIComponent(code)}`} />;
   const kind = room && roomKindOf(room.kind);
   return (
     <InviteLanding
@@ -68,16 +70,13 @@ export function RoomInviteScreen({ code }: { code: string }) {
               className="size-24 items-center justify-center rounded-[28px] bg-brand-soft"
               style={sticker(colors)}
             >
-              <Text className="text-5xl">{room.emoji || EMOJI[kind]}</Text>
+              <Text className="text-5xl">{EMOJI[kind]}</Text>
             </View>
           ),
           inviter: { user: room.inviter },
           name: room.title || t(`room.${kind}`),
           facts: room.title
-            ? [
-                t(`room.${kind}`),
-                t(kind === "hangout" ? "room.members" : "room.inside", { count: room.peopleCount }),
-              ]
+            ? [t(`room.${kind}`), t("room.inside", { count: room.peopleCount })]
             : [],
           about: !room.title && (
             <Text className="text-center text-sm text-ink-soft">{t("room.friendsOnly")}</Text>

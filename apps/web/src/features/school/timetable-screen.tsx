@@ -13,6 +13,7 @@ import {
   refreshSchool,
   type Slot,
   schoolKeys,
+  termToShow,
 } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import {
@@ -93,10 +94,7 @@ export function TimetableScreen({
   const queryClient = useQueryClient();
   const terms = useTerms();
   const termList = terms.data ?? [];
-  const shown =
-    termList.find((term) => term.id === termId) ??
-    termList.find((term) => term.current) ??
-    termList[0];
+  const shown = termToShow(termList, termId);
   const detail = useTerm(shown?.id);
   const subjects = useSubjects();
 

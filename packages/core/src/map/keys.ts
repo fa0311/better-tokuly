@@ -22,6 +22,7 @@ export const mapKeys = {
   directions: (userId: string, mode: geo.TravelMode) =>
     ["geo", "directions", userId, mode] as const,
   mapViews: ["social", "mapViews"] as const,
+  everyBumps: ["social", "bumps"] as const,
   bumps: (userId: string) => ["social", "bumps", userId] as const,
   storyTray: ["feed", "mapStories", "tray"] as const,
   /** What happened where, every part of it that was read (`@tokuly/core/happenings`). */

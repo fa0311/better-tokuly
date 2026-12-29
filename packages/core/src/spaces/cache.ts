@@ -1,25 +1,26 @@
 import type { InfiniteData, QueryClient } from "@tanstack/query-core";
-import { fromDate, spaces } from "@tokuly/api";
-import { pushAnswer, pushTo, pushToAll, reread } from "../query";
+import { chat, fromDate, spaces } from "@tokuly/api";
+import { changePages, pushAnswer, pushTo, pushToAll, reread } from "../query";
 import { spacesKeys } from "./keys";
 import {
-  mergeHangout,
+  mergeGroupRoom,
   mergeSpace,
   withCounts,
   withoutParticipant,
   withParticipant,
   withPresence,
 } from "./model";
-import type { HangoutBoard, ParticipantPage, SpacePage } from "./queries";
+import type { GroupRoomPage, ParticipantPage, SpacePage } from "./queries";
 
 /**
- * Rooms and hangouts in the query cache: a room on its own page and on every
- * list that shows it, a hangout on its page and on the board, and what a
- * pushed `SpacesEvent` changes in them. Both go by
+ * Rooms in the query cache: a room on its own page and on every list that
+ * shows it, a group's room on its page and in the list of them, and what a
+ * pushed `SpacesEvent` (and, for a group's room, a `ChatEvent` about the
+ * group) changes in them. Both go by
  * `docs/domains/realtime.md#client-contract`, rule 2: their pushes go through `pushTo`,
  * so that a read made before a push cannot undo it (an ended room does not
- * show LIVE again, someone who left is not back on stage, a hangout the
- * person was taken out of does not come back with who is inside). What only
+ * show LIVE again, someone who left is not back on stage, the room of a group
+ * the person was taken out of does not come back). What only
  * has to be read again is `reread`.
  */
 
@@ -135,79 +136,95 @@ function withoutPerson(queryClient: QueryClient, spaceId: string, userId: string
   }
 }
 
-/** Rewrites a hangout wherever it is loaded, and in a read of it in flight when it lands. */
-export function patchHangout(
+/** Rewrites a group's room wherever it is loaded, and in a read of it in flight when it lands. */
+export function patchGroupRoom(
   queryClient: QueryClient,
-  hangoutId: string,
-  patch: (hangout: spaces.Hangout) => spaces.Hangout,
+  groupId: string,
+  patch: (room: spaces.GroupRoom) => spaces.GroupRoom,
 ): void {
-  pushTo<spaces.Hangout | null>(queryClient, spacesKeys.hangout(hangoutId), patch);
-  const each = (list: spaces.Hangout[]) =>
-    list.map((hangout) => (hangout.id === hangoutId ? patch(hangout) : hangout));
-  pushTo<HangoutBoard>(queryClient, spacesKeys.hangouts, (board) => ({
-    hangouts: each(board.hangouts),
-    invitations: each(board.invitations),
-  }));
-}
-
-/**
- * Stores a hangout the server just returned (with the caller's `viewer`) when
- * nothing can be reading it: one the caller just made. Everything else goes
- * through `answerHangout`.
- */
-export function rememberHangout(queryClient: QueryClient, hangout: spaces.Hangout | undefined) {
-  if (!hangout) return;
-  const each = (list: spaces.Hangout[]) =>
-    list.map((loaded) => (loaded.id === hangout.id ? hangout : loaded));
-  queryClient.setQueryData(spacesKeys.hangout(hangout.id), hangout);
-  queryClient.setQueryData<HangoutBoard>(
-    spacesKeys.hangouts,
-    (board) => board && { hangouts: each(board.hangouts), invitations: each(board.invitations) },
+  pushTo<spaces.GroupRoom | null>(queryClient, spacesKeys.groupRoom(groupId), patch);
+  pushTo<InfiniteData<GroupRoomPage>>(queryClient, spacesKeys.groupRooms, (list) =>
+    changePages(list, "rooms", (rooms) =>
+      rooms.map((room) => (room.groupId === groupId ? patch(room) : room)),
+    ),
   );
 }
 
 /**
- * Stores the hangout an answer carries, as `answerSpace` does for a room: what
- * is pushed about it while the request is on its way (the caller was taken
- * out, it closed) is applied after the answer.
+ * Stores the group's room an answer carries, as `answerSpace` does for a room: what is pushed about
+ * it while the request is on its way (somebody came in, the caller was taken out of the group) is
+ * applied after the answer.
  */
-export async function answerHangout<A extends { hangout?: spaces.Hangout }>(
+export async function answerGroupRoom<A extends { room?: spaces.GroupRoom }>(
   queryClient: QueryClient,
-  hangoutId: string,
+  groupId: string,
   request: Promise<A>,
 ): Promise<A> {
-  const page = spacesKeys.hangout(hangoutId);
+  const page = spacesKeys.groupRoom(groupId);
   const answer = await pushAnswer(
     queryClient,
-    [page, spacesKeys.hangouts],
+    [page, spacesKeys.groupRooms],
     request,
-    ({ hangout }, key) => {
-      if (!hangout) return undefined;
-      if (key === page) return () => hangout;
-      const each = (list: spaces.Hangout[]) =>
-        list.map((loaded) => (loaded.id === hangout.id ? hangout : loaded));
-      return (board: HangoutBoard) => ({
-        hangouts: each(board.hangouts),
-        invitations: each(board.invitations),
-      });
+    ({ room }, key) => {
+      if (!room) return undefined;
+      if (key === page) return () => room;
+      return (list: InfiniteData<GroupRoomPage>) =>
+        changePages(list, "rooms", (rooms) =>
+          rooms.map((loaded) => (loaded.groupId === groupId ? room : loaded)),
+        );
     },
   );
-  if (answer.hangout && queryClient.getQueryData(page) === undefined)
-    queryClient.setQueryData(page, answer.hangout);
+  if (answer.room && queryClient.getQueryData(page) === undefined)
+    queryClient.setQueryData(page, answer.room);
   return answer;
 }
 
+/** Takes the room of a group the person is not in any more out of everything that is loaded. */
+export function forgetGroupRoom(queryClient: QueryClient, groupId: string): void {
+  pushTo<spaces.GroupRoom | null>(queryClient, spacesKeys.groupRoom(groupId), () => null);
+  pushTo<InfiniteData<GroupRoomPage>>(queryClient, spacesKeys.groupRooms, (list) =>
+    changePages(list, "rooms", (rooms) => rooms.filter((room) => room.groupId !== groupId)),
+  );
+}
+
 /**
- * Takes a hangout out of everything that is loaded (closed, quit, removed,
- * declined), and out of what a read in flight brings when it lands.
+ * Brings the rooms of groups in line with an event of the chat domain: who is in a group, how it is
+ * called and whether it is there at all is the chat's to say.
  */
-export function forgetHangout(queryClient: QueryClient, hangoutId: string): void {
-  const others = (list: spaces.Hangout[]) => list.filter((hangout) => hangout.id !== hangoutId);
-  pushTo<spaces.Hangout | null>(queryClient, spacesKeys.hangout(hangoutId), () => null);
-  pushTo<HangoutBoard>(queryClient, spacesKeys.hangouts, (board) => ({
-    hangouts: others(board.hangouts),
-    invitations: others(board.invitations),
-  }));
+export function applyGroupEvent(queryClient: QueryClient, event: chat.ChatEvent["event"]): void {
+  switch (event.case) {
+    case "conversationUpdated": {
+      const group = event.value.conversation;
+      if (!group) return;
+      const { name, icon, emoji, memberCount } = group;
+      patchGroupRoom(queryClient, group.id, (room) => ({
+        ...room,
+        name,
+        icon,
+        emoji,
+        memberCount,
+      }));
+      // A group the person came into: its room joins the others.
+      const list = queryClient.getQueryData<InfiniteData<GroupRoomPage>>(spacesKeys.groupRooms);
+      const listed = list?.pages.some(({ rooms }) =>
+        rooms.some((room) => room.groupId === group.id),
+      );
+      if (group.kind === chat.ConversationKind.GROUP && group.viewer && !listed)
+        void reread(queryClient, [spacesKeys.groupRooms, spacesKeys.groupRoom(group.id)]);
+      return;
+    }
+    case "conversationRemoved":
+      if (event.value.reason === chat.ConversationRemovalReason.HIDDEN) return;
+      forgetGroupRoom(queryClient, event.value.conversationId);
+      void reread(queryClient, [spacesKeys.together]);
+      return;
+    case "groupInvitation":
+      // Asked, the person may look at the room; not any more, they may not.
+      void reread(queryClient, [spacesKeys.groupRoom(event.value.conversationId)]);
+      return;
+    default:
+      return;
+  }
 }
 
 /** Lists of people waiting to be read again, by cache and room. */
@@ -306,38 +323,21 @@ export function applySpacesEvent(
         ...(event.value.space ? [spacesKeys.space(event.value.space.id)] : []),
       ]);
       return;
-    case "hangoutUpdated": {
-      const pushed = event.value.hangout;
+    case "groupRoomUpdated": {
+      const pushed = event.value.room;
       if (!pushed) return;
-      patchHangout(queryClient, pushed.id, (hangout) => mergeHangout(hangout, pushed, myId));
-      // New to the caller, or moved from "invited" to "member": the board's shape changed. A board
-      // still being read for the first time is read again: whether it has the hangout is not known.
-      const board = queryClient.getQueryData<HangoutBoard>(spacesKeys.hangouts);
-      const listedAsMember = board?.hangouts.some((hangout) => hangout.id === pushed.id);
-      const listed =
-        listedAsMember || board?.invitations.some((hangout) => hangout.id === pushed.id);
-      const mine = pushed.members.find((member) => member.user?.id === myId);
-      const isMember = mine?.state === spaces.HangoutMemberState.MEMBER;
-      if (!listed || listedAsMember !== isMember) void reread(queryClient, [spacesKeys.hangouts]);
-      return;
-    }
-    case "hangoutRemoved":
-      forgetHangout(queryClient, event.value.hangoutId);
+      patchGroupRoom(queryClient, pushed.groupId, (room) => mergeGroupRoom(room, pushed));
       void reread(queryClient, [spacesKeys.together]);
       return;
-    case "hangoutPresence": {
+    }
+    case "groupRoomPresence": {
       const presence = event.value;
       // When it was pushed, also when it is replayed on a read that lands later.
       const now = fromDate(new Date());
-      patchHangout(queryClient, presence.hangoutId, (hangout) =>
-        withPresence(hangout, presence, myId, now),
-      );
+      patchGroupRoom(queryClient, presence.groupId, (room) => withPresence(room, presence, now));
       void reread(queryClient, [spacesKeys.together]);
       return;
     }
-    case "hangoutInvitation":
-      void reread(queryClient, [spacesKeys.hangouts]);
-      return;
     default:
       return;
   }

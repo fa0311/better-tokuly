@@ -1,6 +1,6 @@
 import type { spaces } from "@tokuly/api";
 
-/** Query keys of the spaces domain (rooms and hangouts). Everything starts with `"spaces"`. */
+/** Query keys of the spaces domain (rooms, those of groups too). Everything starts with `"spaces"`. */
 export const spacesKeys = {
   all: ["spaces"] as const,
   config: ["spaces", "config"] as const,
@@ -19,6 +19,8 @@ export const spacesKeys = {
     ["spaces", "participants", spaceId, filter] as const,
   bans: (spaceId: string) => ["spaces", "bans", spaceId] as const,
   invites: (spaceId: string) => ["spaces", "invites", spaceId] as const,
-  hangouts: ["spaces", "hangouts"] as const,
-  hangout: (hangoutId: string) => ["spaces", "hangout", hangoutId] as const,
+  /** The voice rooms of the viewer's groups (hangouts): pages of `{ rooms, nextCursor }`. */
+  groupRooms: ["spaces", "group-rooms"] as const,
+  everyGroupRoom: ["spaces", "group-room"] as const,
+  groupRoom: (groupId: string) => ["spaces", "group-room", groupId] as const,
 };

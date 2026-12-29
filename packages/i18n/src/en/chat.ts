@@ -344,6 +344,7 @@ export default {
     adminRemoved: "{{actor}} removed {{targets}} as admin",
     pinned: "{{actor}} pinned a message",
     joinApproved: "{{targets}} joined, approved by {{actor}}",
+    invitationAccepted: "{{actor}} accepted the invitation",
     memberJoined: "{{actor}} joined by invite link",
     disappearingOn: "{{actor}} set new messages to disappear after {{time}}",
     disappearingOff: "{{actor}} turned off disappearing messages",

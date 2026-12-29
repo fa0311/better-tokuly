@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import {
+  canAdd,
   canInvite,
   chatKeys,
   groupInviteSubject,
@@ -25,7 +26,7 @@ import { afterMembersChanged } from "./secret/talk";
 
 /**
  * A group as a room to invite to (`#/features/invites`), as on the web: its links for whoever may
- * make them, and friends, who are in at once. In an anonymous group nobody can add somebody else,
+ * make them, and friends, who are in at once or, where the group asks first, are asked. In an anonymous group nobody can add somebody else,
  * so friends are sent its link. `open` shows the sheet at one of its parts; render `sheet` once.
  */
 export function useGroupInvites(conversation: chat.Conversation) {
@@ -44,22 +45,25 @@ export function useGroupInvites(conversation: chat.Conversation) {
     subjectOf: ({ code }) => groupInviteSubject(code),
     friends: isAnonymous(conversation)
       ? "byLink"
-      : {
-          adds: true,
-          taken:
-            listed.data?.pages.flatMap((page) =>
-              page.members.flatMap(({ user }) => personId(user) ?? []),
-            ) ?? [],
-          limit: memberLimitOf(conversation, capabilities) - conversation.memberCount,
-          invite: async (userIds) => {
-            const { added } = await putAnswer(queryClient, conversation.id, () =>
-              conversationClient().addMembers({ conversationId: conversation.id, userIds }),
-            );
-            if (me) afterMembersChanged(conversation, me);
-            void queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
-            return added.length;
-          },
-        },
+      : canAdd(conversation)
+        ? {
+            adds: !conversation.asksFirst,
+            taken:
+              listed.data?.pages.flatMap((page) =>
+                page.members.flatMap(({ user }) => personId(user) ?? []),
+              ) ?? [],
+            limit: memberLimitOf(conversation, capabilities) - conversation.memberCount,
+            invite: async (userIds) => {
+              const { added, invitedCount } = await putAnswer(queryClient, conversation.id, () =>
+                conversationClient().addMembers({ conversationId: conversation.id, userIds }),
+              );
+              if (me) afterMembersChanged(conversation, me);
+              void queryClient.invalidateQueries({ queryKey: chatKeys.members(conversation.id) });
+              void queryClient.invalidateQueries({ queryKey: chatKeys.invited(conversation.id) });
+              return added.length + invitedCount;
+            },
+          }
+        : undefined,
     settings: manages(conversation.viewer?.role) && <WhoComesIn conversation={conversation} />,
   };
   return {

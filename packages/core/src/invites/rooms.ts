@@ -3,15 +3,14 @@ import type { ClientSource } from "../query";
 import type { InviteLink, RoomLinks } from ".";
 
 /**
- * The links of the rooms that ask nothing of who joins but the right to be there: a hangout, a space
- * and a study room. One API for all three (`RoomInviteService`); a link lets in whom its maker could
+ * The links of the rooms that ask nothing of who joins but the right to be there: a space and a
+ * study room. One API for both (`RoomInviteService`); a link lets in whom its maker could
  * invite by name, and whom the room lets in anyway.
  */
 
 type Invites = ClientSource<typeof roomInvites.RoomInviteService>;
 
 const KINDS = {
-  hangout: roomInvites.RoomKind.HANGOUT,
   space: roomInvites.RoomKind.SPACE,
   studyRoom: roomInvites.RoomKind.STUDY_ROOM,
 } as const;
@@ -35,10 +34,8 @@ export const roomInviteSubject = ({ code }: InviteLink) => ({
 /** Why a link lets nobody in, or not this person: said in place of the room. */
 export const ROOM_INVITE_REFUSALS: readonly string[] = [
   "INVITE_INVALID",
-  "HANGOUT_NOT_FOUND",
   "SPACE_NOT_FOUND",
   "ROOM_NOT_FOUND",
-  "HANGOUT_FULL",
   "SPACE_FULL",
   "ROOM_FULL",
 ];
@@ -97,8 +94,9 @@ export function roomLinks(client: Invites, kind: RoomKindKey, id: string): RoomL
   };
 }
 
-/** The room behind a code, before joining. What it answers a visitor is not what it answers an account. */
+/** The room behind a code, before joining. What it answers a visitor is not what it answers an account. Asked each time the link is opened, as a group's. */
 export const roomInviteQuery = (client: Invites, code: string) => ({
   queryKey: keys.preview(code),
   queryFn: () => client().previewRoomInvite({ code }),
+  staleTime: 0,
 });

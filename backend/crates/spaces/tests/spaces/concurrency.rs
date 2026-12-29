@@ -85,40 +85,13 @@ async fn a_burst_from_one_account_does_not_stall_the_api() {
     assert_eq!(succeeded(&reminders), BURST);
     assert_eq!(ctx.get(&host, &upcoming.id).await.reminder_count, 1);
 
-    // The owner of a hangout invites the same friend many times at once
-    // (the invitation needs the owner's name for the notification)…
-    let created: CreateHangoutResponse = ctx
-        .call(
-            "Hangout",
-            "CreateHangout",
-            &host,
-            &CreateHangoutRequest { name: "いつメン".into(), ..Default::default() },
-        )
-        .await
-        .unwrap();
-    let hangout_id = created.hangout.id.clone();
-    let invite = InviteToHangoutRequest {
-        hangout_id: hangout_id.clone(),
-        user_ids: vec![friend.id.to_string()],
-        ..Default::default()
-    };
-    let invitations: Vec<Result<InviteToHangoutResponse, _>> =
-        promptly(join_all((0..BURST).map(|_| ctx.call("Hangout", "InviteToHangout", &host, &invite)))).await;
-    assert_eq!(succeeded(&invitations), BURST);
-    assert_eq!(invitations.iter().map(|result| result.as_ref().unwrap().invited_count).sum::<i32>(), 1, "invited once");
-    assert_eq!(ctx.notifications(&friend).await.iter().filter(|n| n.data["hangout_id"] == hangout_id).count(), 1);
-    // …the friend accepts twice at once…
-    let accept = RespondToHangoutInviteRequest { hangout_id: hangout_id.clone(), accept: true, ..Default::default() };
-    let answers: Vec<Result<RespondToHangoutInviteResponse, _>> =
-        promptly(join_all((0..2).map(|_| ctx.call("Hangout", "RespondToHangoutInvite", &friend, &accept)))).await;
-    assert_eq!((succeeded(&answers), refused(&answers, "NO_INVITATION")), (1, 1));
-    // …and enters the voice room many times at once (which looks up their friends).
-    let enter = JoinHangoutRequest { hangout_id: hangout_id.clone(), ..Default::default() };
-    let entries: Vec<Result<JoinHangoutResponse, _>> =
-        promptly(join_all((0..BURST).map(|_| ctx.call("Hangout", "JoinHangout", &friend, &enter)))).await;
+    // They enter the room of a group many times at once (which looks up their friends).
+    let group = ctx.group(&host, "いつメン", &[&friend]).await;
+    let enter = JoinGroupRoomRequest { group_id: group.group_id.clone(), ..Default::default() };
+    let entries: Vec<Result<JoinGroupRoomResponse, _>> =
+        promptly(join_all((0..BURST).map(|_| ctx.call("GroupRoom", "JoinGroupRoom", &friend, &enter)))).await;
     assert_eq!(succeeded(&entries), BURST);
-    let hangout = ctx.get_hangout(&host, &hangout_id).await;
-    assert_eq!((hangout.member_count, hangout.inside_count), (2, 1));
+    assert_eq!(ctx.group_room(&host, &group.group_id).await.inside.len(), 1);
     assert_eq!(ctx.notifications(&host).await.iter().filter(|n| n.kind == "spaces.hangout_joined").count(), 1);
 }
 
@@ -266,34 +239,44 @@ async fn a_person_entering_two_rooms_at_once_ends_up_in_one() {
 }
 
 #[tokio::test]
-async fn a_hangout_opens_once_however_many_arrive() {
-    let ctx = start_with(SpacesConfig { max_hangouts: 2, ..Default::default() }).await;
+async fn a_groups_room_opens_once_however_many_arrive() {
+    let ctx = start().await;
     let owner = ctx.app.user("taro").await;
     let members = [ctx.app.user("a").await, ctx.app.user("b").await, ctx.app.user("c").await];
     for member in &members {
         ctx.befriend(&owner, member).await;
     }
-    let hangout = ctx.hangout(&owner, "いつメン", &members.iter().collect::<Vec<_>>()).await;
+    let group = ctx.group(&owner, "いつメン", &members.iter().collect::<Vec<_>>()).await;
 
     // All four walk in at the same moment: one of them opened it.
-    let enter = JoinHangoutRequest { hangout_id: hangout.id.clone(), ..Default::default() };
+    let enter = JoinGroupRoomRequest { group_id: group.group_id.clone(), ..Default::default() };
     let everyone: Vec<&TestUser> = members.iter().chain([&owner]).collect();
-    let entries: Vec<Result<JoinHangoutResponse, _>> =
-        promptly(join_all(everyone.iter().map(|user| ctx.call("Hangout", "JoinHangout", user, &enter)))).await;
+    let entries: Vec<Result<JoinGroupRoomResponse, _>> =
+        promptly(join_all(everyone.iter().map(|user| ctx.call("GroupRoom", "JoinGroupRoom", user, &enter)))).await;
     assert_eq!(succeeded(&entries), 4);
-    assert_eq!(ctx.get_hangout(&owner, &hangout.id).await.inside_count, 4);
+    assert_eq!(ctx.group_room(&owner, &group.group_id).await.inside.len(), 4);
     let mut openers = std::collections::HashSet::new();
     for user in &everyone {
         let told = ctx.notifications(user).await.into_iter().filter(|notice| notice.kind == "spaces.hangout_joined");
         openers.extend(told.map(|notice| notice.actor_id));
     }
     assert_eq!(openers.len(), 1, "{openers:?}");
+}
 
-    // One person creating hangouts in a burst gets as many as they may own.
-    let create = CreateHangoutRequest { name: "もうひとつ".into(), ..Default::default() };
-    let created: Vec<Result<CreateHangoutResponse, _>> =
-        promptly(join_all((0..BURST).map(|_| ctx.call("Hangout", "CreateHangout", &members[0], &create)))).await;
-    assert_eq!((succeeded(&created), refused(&created, "TOO_MANY_HANGOUTS")), (2, BURST - 2));
+#[tokio::test]
+async fn whoever_is_removed_while_they_enter_is_not_left_inside() {
+    let ctx = start().await;
+    let (owner, member) = ctx.friends("taro", "hanako").await;
+    for _ in 0..5 {
+        let group = ctx.group(&owner, "いつメン", &[&member]).await;
+        let enter = JoinGroupRoomRequest { group_id: group.group_id.clone(), ..Default::default() };
+        let (_, _) = tokio::join!(
+            ctx.call::<_, JoinGroupRoomResponse>("GroupRoom", "JoinGroupRoom", &member, &enter),
+            ctx.remove_from_group(&owner, &group.group_id, &member),
+        );
+        ctx.settle(&group.group_id).await;
+        assert!(ctx.group_room(&owner, &group.group_id).await.inside.is_empty());
+    }
 }
 
 async fn post_webhook(ctx: &Ctx, body: &str) -> u16 {

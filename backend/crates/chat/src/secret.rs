@@ -294,8 +294,12 @@ impl Chat {
         .execute(&mut *tx)
         .await?;
         create_mls_group(&mut tx, conversation_id).await?;
-        let created =
-            ConversationCreated { conversation_id, kind: i32::from(kind::SECRET), member_ids: vec![me, other] };
+        let created = ConversationCreated {
+            conversation_id,
+            kind: i32::from(kind::SECRET),
+            member_ids: vec![me, other],
+            asks_first: false,
+        };
         events::emit(&mut *tx, CONVERSATION_CREATED, Key::of("conversation", conversation_id), Some(me), &created)
             .await?;
         let sender = access::summary_in_tx(&mut tx, me).await?;

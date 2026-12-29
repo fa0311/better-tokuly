@@ -1,6 +1,7 @@
 import { errorReason } from "@tokuly/api";
 import {
   askForBump,
+  bumpEffect,
   type ClaimProblem,
   claimProblem,
   PRECISE_ENOUGH_METERS,
@@ -15,7 +16,7 @@ import { say } from "#/lib/say";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { interactionClient } from "./data";
-import { emitEffect } from "./effects";
+import { emitEffect, sayEffect } from "./effects";
 import { reportFreshFix } from "./own-location";
 
 let bumping = false;
@@ -55,17 +56,13 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
     // The other person has a few seconds to shake too.
     const bump = await askForBump(interactionClient(), own, intensity);
     if (bump) {
-      const other = bump.participants.find((participant) => participant.id !== myId);
-      if (bump.friendRequestCreated)
+      if (bump.friendRequestCreated) {
+        const other = bump.participants.find((participant) => participant.id !== myId);
         say(MAP_ANSWERS, "bump.requestSent", { name: nameAsGiven({ user: other }) });
-      else if (other)
-        emitEffect({
-          kind: "bump",
-          id: bump.id,
-          with: other,
-          pairCount: bump.pairCount,
-          placeName: bump.placeName,
-        });
+      } else {
+        const effect = bumpEffect(bump, myId);
+        if (effect && !emitEffect(effect)) sayEffect(effect);
+      }
       return true;
     }
     say(MAP_ANSWERS, "bump.nobody");

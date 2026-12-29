@@ -11,6 +11,7 @@ import {
   refreshSchool,
   type Slot,
   schoolKeys,
+  termToShow,
 } from "@tokuly/core/school";
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { router, useLocalSearchParams } from "expo-router";
@@ -63,10 +64,7 @@ export function TimetableScreen() {
   const terms = useTerms();
   const { term: termId } = useLocalSearchParams<{ term?: string }>();
   const termList = terms.data ?? [];
-  const shown =
-    termList.find((term) => term.id === termId) ??
-    termList.find((term) => term.current) ??
-    termList[0];
+  const shown = termToShow(termList, termId);
   const detail = useTerm(shown?.id);
   const subjects = useSubjects();
   const [editing, setEditing] = useState(false);

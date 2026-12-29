@@ -12,6 +12,7 @@ import { PeoplePickerDialog } from "#/components/people-picker";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
+import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -77,7 +78,18 @@ export function NoteListsPart({ creating, onCreating: setCreating }: GroupPartPr
 function MyLists({ onCreate }: { onCreate(): void }) {
   const lists = useLists();
   if (notRead(lists))
-    return <NotRead query={lists} loading={<RowsSkeleton />} namespace={LISTS_NS.namespace} />;
+    return (
+      <NotRead
+        compact
+        query={lists}
+        loading={
+          <Held>
+            <RowsSkeleton />
+          </Held>
+        }
+        namespace={LISTS_NS.namespace}
+      />
+    );
   if (lists.data.length === 0) return <Nothing of="noteLists" runs={{ noteList: onCreate }} />;
   return (
     <div className="flex flex-col gap-2">
@@ -97,7 +109,18 @@ function PagedLists({
   none: "noteListsFollowed" | "noteListsWithMe";
 }) {
   if (notRead(query))
-    return <NotRead query={query} loading={<RowsSkeleton />} namespace={LISTS_NS.namespace} />;
+    return (
+      <NotRead
+        compact
+        query={query}
+        loading={
+          <Held>
+            <RowsSkeleton />
+          </Held>
+        }
+        namespace={LISTS_NS.namespace}
+      />
+    );
   const lists = query.data.pages.flatMap((page) => page.lists);
   if (lists.length === 0)
     return (
@@ -127,13 +150,6 @@ export function ListScreen({ listId }: { listId: string }) {
   const query = useList(listId);
   const list = query.data;
 
-  if (query.data === null || query.isLoadingError) {
-    return (
-      <NotesPage title={t("lists.title")} back="/notes/lists">
-        <NotRead query={query} namespace={LISTS_NS.namespace} />
-      </NotesPage>
-    );
-  }
   const own = Boolean(list && me && list.owner?.id === me);
   return (
     <NotesPage
@@ -153,7 +169,7 @@ export function ListScreen({ listId }: { listId: string }) {
       }
     >
       {!list ? (
-        <RowsSkeleton />
+        <NotRead query={query} loading={<RowsSkeleton />} namespace={LISTS_NS.namespace} />
       ) : (
         <>
           <ListHeader list={list} own={own} />

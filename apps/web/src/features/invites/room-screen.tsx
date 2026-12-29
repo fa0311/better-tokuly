@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Navigate, useNavigate } from "@tanstack/react-router";
 import type { roomInvites } from "@tokuly/api";
 import {
   INVITES_ANSWERS,
@@ -10,6 +10,7 @@ import {
   roomKindOf,
 } from "@tokuly/core/invites";
 import { spacesKeys } from "@tokuly/core/spaces";
+import { askToJoin } from "@tokuly/core/spaces/joining";
 import { toast } from "sonner";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
@@ -18,9 +19,10 @@ import { useSessionStatus } from "#/stores/session";
 import { roomInviteClient } from "./client";
 import { InviteLanding } from "./landing";
 
-const EMOJI: Record<RoomKindKey, string> = { hangout: "🛋️", space: "🎙️", studyRoom: "📚" };
+const EMOJI: Record<RoomKindKey, string> = { space: "🎙️", studyRoom: "📚" };
 
-/** `/join/room/<code>`: the landing page of a link to a hangout, a space or a study room. */
+/** `/join/room/<code>`: the landing page of a link to a space or a study room. The
+ * links of hangouts have this address too: those are groups, whose links have a page of their own. */
 export function RoomInviteScreen({ code }: { code: string }) {
   const { t } = useTranslation("invites");
   const status = useSessionStatus();
@@ -37,8 +39,6 @@ export function RoomInviteScreen({ code }: { code: string }) {
   const open = (room: roomInvites.Room | undefined) => {
     if (!room) return;
     switch (roomKindOf(room.kind)) {
-      case "hangout":
-        return void navigate({ to: "/spaces/hangouts/$hangoutId", params: { hangoutId: room.id } });
       case "space":
         return void navigate({ to: "/spaces/$spaceId", params: { spaceId: room.id } });
       case "studyRoom":
@@ -50,6 +50,8 @@ export function RoomInviteScreen({ code }: { code: string }) {
     onSuccess: ({ room }) => {
       void queryClient.invalidateQueries({ queryKey: spacesKeys.all });
       say(INVITES_ANSWERS, "landing.welcome");
+      // The press was to be in the room, not at its door.
+      if (room) askToJoin(room.id);
       open(room);
     },
     onError: (error) => {
@@ -59,6 +61,7 @@ export function RoomInviteScreen({ code }: { code: string }) {
   });
 
   const room = preview.data;
+  if (room?.group) return <Navigate to="/join/group/$code" params={{ code }} replace />;
   const kind = room && roomKindOf(room.kind);
   return (
     <InviteLanding
@@ -77,7 +80,7 @@ export function RoomInviteScreen({ code }: { code: string }) {
               aria-hidden
               className="grid size-24 place-items-center rounded-3xl border-2 border-ink bg-brand-soft text-5xl"
             >
-              {room.emoji || EMOJI[kind]}
+              {EMOJI[kind]}
             </div>
           ),
           inviter: { user: room.inviter },
@@ -85,11 +88,7 @@ export function RoomInviteScreen({ code }: { code: string }) {
           facts: room.title && (
             <>
               <span>{t(`room.${kind}`)}</span>
-              <span>
-                {t(kind === "hangout" ? "room.members" : "room.inside", {
-                  count: room.peopleCount,
-                })}
-              </span>
+              <span>{t("room.inside", { count: room.peopleCount })}</span>
             </>
           ),
           standing: room.room

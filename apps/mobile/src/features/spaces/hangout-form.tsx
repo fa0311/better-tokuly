@@ -1,13 +1,8 @@
 import { useStore } from "@tanstack/react-form";
-import { useQueryClient } from "@tanstack/react-query";
-import { type common, spaces } from "@tokuly/api";
-import { answerHangout, rememberHangout, spacesKeys } from "@tokuly/core/spaces";
+import type { common } from "@tokuly/api";
+import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
+import type { Hangout } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
-import {
-  HANGOUT_FIELD_OF_REASON,
-  HANGOUT_NAME_MAX,
-  hangoutNameRule,
-} from "@tokuly/core/spaces/rules";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,10 +17,14 @@ import { noteMade } from "#/features/engagement/next-step";
 import { asAccount } from "#/features/session/as-account";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";
+import { useHangoutCalls } from "./data";
 
 const DEFAULT_EMOJI = "🛋️";
 
-/** Changes a hangout's name, emoji and who may invite (the owner's settings), as the web's `HangoutForm`. */
+/**
+ * Changes a hangout's name, emoji and who may invite (its owner's and admins' to set), as the web's
+ * `HangoutForm`.
+ */
 export function HangoutForm({
   visible,
   onClose,
@@ -33,7 +32,7 @@ export function HangoutForm({
 }: {
   visible: boolean;
   onClose(): void;
-  hangout: spaces.Hangout;
+  hangout: Hangout;
 }) {
   return (
     <Sheet visible={visible} onClose={onClose} testID="hangout-form">
@@ -53,13 +52,13 @@ function Fields({
   invited = [],
   onDone,
 }: {
-  hangout?: spaces.Hangout;
+  hangout?: Hangout;
   invited?: common.UserSummary[];
   onDone(): void;
 }) {
   const { t } = useTranslation(["spaces", "plans"]);
   const { colors } = useTheme();
-  const queryClient = useQueryClient();
+  const calls = useHangoutCalls();
   const [picking, setPicking] = useState<"emoji" | "invitees">();
 
   const form = useAppForm({
@@ -72,28 +71,25 @@ function Fields({
     onSubmit: async ({ value: { name, emoji, membersCanInvite, invitees }, formApi }) => {
       const fields = { name: name.trim(), emoji, membersCanInvite };
       try {
-        const answer = await asAccount(async (account) => {
-          const client = account.api.service(spaces.HangoutService);
-          return hangout
-            ? answerHangout(
-                queryClient,
-                hangout.id,
-                client.updateHangout({ hangoutId: hangout.id, ...fields }),
-              )
-            : client.createHangout({ ...fields, inviteeIds: invitees.map(({ id }) => id) });
-        });
-        const saved = answer?.hangout;
-        if (!saved) return;
-        void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
+        if (hangout) {
+          const saved = await asAccount(() => calls.change(hangout.id, fields).then(() => true));
+          if (!saved) return;
+          onDone();
+          return void say(SPACES_ANSWERS, "toast.saved");
+        }
+        const made = await asAccount(() =>
+          calls.make(
+            fields,
+            invitees.map(({ id }) => id),
+          ),
+        );
+        if (!made) return;
         onDone();
-        if (hangout) return void say(SPACES_ANSWERS, "toast.saved");
-        // A hangout just made: nothing reads it yet (an edit's answer was stored as it came).
-        rememberHangout(queryClient, saved);
         // Its screen says that it was made, with what can be done next.
-        noteMade(saved.id);
-        router.push(`/spaces/hangouts/${saved.id}`);
+        noteMade(made.id);
+        router.push(`/spaces/hangouts/${made.id}`);
       } catch (error) {
-        showRefusal(formApi, error, HANGOUT_FIELD_OF_REASON, "spaces");
+        showRefusal(formApi, error, RENAME_FIELD_OF_REASON, "spaces");
       }
     },
   });
@@ -120,14 +116,14 @@ function Fields({
             <Text className="text-2xl">{emoji}</Text>
           </Pressable>
           <View className="min-w-0 flex-1">
-            <form.AppField name="name" validators={{ onChange: hangoutNameRule }}>
+            <form.AppField name="name" validators={{ onChange: groupNameRule }}>
               {(field) => (
                 <field.TextField
                   namespace="spaces"
                   testID="hangout-form-name"
                   label={t("hangoutForm.name")}
                   placeholder={t("hangoutForm.namePlaceholder")}
-                  maxLength={HANGOUT_NAME_MAX}
+                  maxLength={GROUP_NAME_MAX}
                 />
               )}
             </form.AppField>

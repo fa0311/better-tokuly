@@ -1,14 +1,9 @@
 import { useStore } from "@tanstack/react-form";
-import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { common, spaces } from "@tokuly/api";
-import { answerHangout, rememberHangout, spacesKeys } from "@tokuly/core/spaces";
+import type { common } from "@tokuly/api";
+import { GROUP_NAME_MAX, groupNameRule, RENAME_FIELD_OF_REASON } from "@tokuly/core/chat/rules";
+import type { Hangout } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
-import {
-  HANGOUT_FIELD_OF_REASON,
-  HANGOUT_NAME_MAX,
-  hangoutNameRule,
-} from "@tokuly/core/spaces/rules";
 import { PeopleField } from "#/components/people-picker";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm, withForm } from "#/components/ui/form";
@@ -18,7 +13,7 @@ import { EmojiPicker } from "#/features/emoji";
 import { noteMade } from "#/features/engagement/next-step";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { hangoutClient } from "../api";
+import { useHangoutCalls } from "./data";
 
 const DEFAULT_EMOJI = "🛋️";
 
@@ -29,7 +24,7 @@ interface Draft {
   invitees: common.UserSummary[];
 }
 
-/** Changes a hangout's name, emoji and who may invite (the owner's settings). */
+/** Changes a hangout's name, emoji and who may invite (its owner's and admins' to set). */
 export function HangoutForm({
   open,
   onOpenChange,
@@ -37,10 +32,10 @@ export function HangoutForm({
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
-  hangout: spaces.Hangout;
+  hangout: Hangout;
 }) {
   const { t } = useTranslation("spaces");
-  const queryClient = useQueryClient();
+  const calls = useHangoutCalls();
   const form = useAppForm({
     defaultValues: {
       name: hangout.name,
@@ -51,16 +46,11 @@ export function HangoutForm({
     onSubmit: async ({ value: { name, emoji, membersCanInvite }, formApi }) => {
       const fields = { name: name.trim(), emoji, membersCanInvite };
       try {
-        await answerHangout(
-          queryClient,
-          hangout.id,
-          hangoutClient().updateHangout({ hangoutId: hangout.id, ...fields }),
-        );
-        void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
+        await calls.change(hangout.id, fields);
         onOpenChange(false);
         say(SPACES_ANSWERS, "toast.saved");
       } catch (error) {
-        showRefusal(formApi, error, HANGOUT_FIELD_OF_REASON, "spaces");
+        showRefusal(formApi, error, RENAME_FIELD_OF_REASON, "spaces");
       }
     },
   });
@@ -90,7 +80,7 @@ export function NewHangoutFields({
   onDone(): void;
 }) {
   const { t } = useTranslation("spaces");
-  const queryClient = useQueryClient();
+  const calls = useHangoutCalls();
   const navigate = useNavigate();
   const form = useAppForm({
     defaultValues: {
@@ -101,22 +91,17 @@ export function NewHangoutFields({
     } as Draft,
     onSubmit: async ({ value: { name, emoji, membersCanInvite, invitees }, formApi }) => {
       try {
-        const { hangout } = await hangoutClient().createHangout({
-          name: name.trim(),
-          emoji,
-          membersCanInvite,
-          inviteeIds: invitees.map((user) => user.id),
-        });
-        // Just made: nothing reads it yet.
-        rememberHangout(queryClient, hangout);
-        void queryClient.invalidateQueries({ queryKey: spacesKeys.hangouts });
+        const made = await calls.make(
+          { name: name.trim(), emoji, membersCanInvite },
+          invitees.map((user) => user.id),
+        );
         onDone();
         // Its page says that it was made, with what can be done next.
-        if (!hangout) return;
-        noteMade(hangout.id);
-        void navigate({ to: "/spaces/hangouts/$hangoutId", params: { hangoutId: hangout.id } });
+        if (!made) return;
+        noteMade(made.id);
+        void navigate({ to: "/spaces/hangouts/$hangoutId", params: { hangoutId: made.id } });
       } catch (error) {
-        showRefusal(formApi, error, HANGOUT_FIELD_OF_REASON, "spaces");
+        showRefusal(formApi, error, RENAME_FIELD_OF_REASON, "spaces");
       }
     },
   });
@@ -164,14 +149,14 @@ const HangoutFields = withForm({
               </button>
             }
           />
-          <form.AppField name="name" validators={{ onChange: hangoutNameRule }}>
+          <form.AppField name="name" validators={{ onChange: groupNameRule }}>
             {(field) => (
               <field.TextField
                 className="min-w-0 flex-1"
                 namespace="spaces"
                 label={t("hangoutForm.name")}
                 placeholder={t("hangoutForm.namePlaceholder")}
-                maxLength={HANGOUT_NAME_MAX}
+                maxLength={GROUP_NAME_MAX}
               />
             )}
           </form.AppField>

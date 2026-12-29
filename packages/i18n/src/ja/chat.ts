@@ -333,6 +333,7 @@ export default {
     adminRemoved: "{{actor}}が{{targets}}を管理者からはずしたよ",
     pinned: "{{actor}}がメッセージをピン留めしたよ",
     joinApproved: "{{actor}}が{{targets}}の参加を承認したよ",
+    invitationAccepted: "{{actor}}が招待をうけて参加したよ",
     memberJoined: "{{actor}}が招待リンクで参加したよ",
     disappearingOn: "{{actor}}が、これからのメッセージを{{time}}で消えるようにしたよ",
     disappearingOff: "{{actor}}が消えるメッセージをオフにしたよ",

@@ -49,8 +49,6 @@ impl SpaceService for Spaces {
                 max_tags: rules::MAX_TAGS as i32,
                 max_schedule_days: cfg.max_schedule_days.min(i64::from(i32::MAX)) as i32,
                 host_grace_seconds: cfg.host_grace_seconds.min(i64::from(i32::MAX)) as i32,
-                max_hangouts: cfg.max_hangouts.min(i64::from(i32::MAX)) as i32,
-                max_hangout_members: cfg.max_hangout_members.min(i64::from(i32::MAX)) as i32,
                 ..Default::default()
             };
             ok(GetSpacesConfigResponse { config: config.into(), ..Default::default() })
