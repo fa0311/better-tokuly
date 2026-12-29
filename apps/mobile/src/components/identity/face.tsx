@@ -35,6 +35,111 @@ export interface UserFaceProps extends IdentityProps {
   onPictureError?: () => void;
 }
 
+/** What a face shows, in any shape: the picture, or the initial or the persona's emoji on its colour. */
+function Picture({
+  identity,
+  width,
+  height,
+  radius = 0,
+  outlined,
+  over,
+  onPictureError,
+}: {
+  identity: ReturnType<typeof useIdentity>;
+  width: number;
+  height: number;
+  radius?: number;
+} & Pick<UserFaceProps, "outlined" | "over" | "onPictureError">) {
+  const { colors } = useTheme();
+  const letters = Math.min(width, height);
+  const deleted = identity?.deleted ?? false;
+  const name = identity?.name || "?";
+  const persona = identity?.persona;
+  // The smallest stored variant that covers the face on a 3x screen; the initial when the
+  // picture does not load, as on the web.
+  const picked = pictureUrl(identity?.image, Math.max(width, height));
+  const [failed, setFailed] = useState<string>();
+  const url = picked === failed ? undefined : picked;
+  const tint = initialColors(identity?.id || name, colors);
+  return (
+    <View
+      className={`items-center justify-center overflow-hidden ${
+        persona ? "" : url ? "bg-surface-2" : deleted ? "bg-surface-3" : ""
+      }`}
+      style={[
+        { width, height, borderRadius: radius },
+        // Only when there is one: an `undefined` here would still replace the class's colour.
+        url && identity?.image?.dominantColor
+          ? { backgroundColor: identity.image.dominantColor }
+          : null,
+        persona ? { backgroundColor: personaColor(persona.color) } : null,
+        persona || url || deleted ? null : { backgroundColor: tint.fill },
+        outlined ? sticker(colors, "sm") : null,
+      ]}
+    >
+      {url ? (
+        <Image
+          source={url}
+          style={{ width: "100%", height: "100%" }}
+          contentFit="cover"
+          onError={() => {
+            setFailed(url);
+            onPictureError?.();
+          }}
+        />
+      ) : (
+        <Text
+          className="font-black"
+          style={{
+            fontSize: Math.round(letters * (persona ? 0.55 : 0.42)),
+            color: deleted ? colors["ink-faint"] : tint.ink,
+          }}
+        >
+          {persona?.emoji ?? (deleted ? "?" : initialOf(name))}
+        </Text>
+      )}
+      {over}
+    </View>
+  );
+}
+
+/** Two to four faces in the place of one: a group without a picture of its own. */
+export function FaceTiles({ people, size = "md" }: { people: IdentityProps[]; size?: FaceSize }) {
+  const { colors } = useTheme();
+  const pixels = PIXELS[size];
+  const half = (pixels - 1) / 2;
+  // Two stand side by side; of three, the first takes the whole left half.
+  const columns =
+    people.length < 4
+      ? [people.slice(0, 1), people.slice(1)]
+      : [people.filter((_, index) => index % 2 === 0), people.filter((_, index) => index % 2)];
+  return (
+    <View
+      testID="face-tiles"
+      className="flex-row overflow-hidden"
+      style={{
+        width: pixels,
+        height: pixels,
+        borderRadius: faceRadius(pixels),
+        backgroundColor: colors.ink,
+        gap: 1,
+      }}
+    >
+      {columns.map((column, side) => (
+        <View key={side} style={{ gap: 1 }}>
+          {column.map((who, index) => (
+            <Tile key={index} who={who} width={half} height={column.length === 1 ? pixels : half} />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Tile({ who, width, height }: { who: IdentityProps; width: number; height: number }) {
+  return <Picture identity={useIdentity(who)} width={width} height={height} />;
+}
+
 /**
  * A person's or a channel's face: a rounded square, like the original Tokuly map marker, falling
  * back to the initial on a colour derived from the ID. A tap opens the profile or the channel. A
@@ -53,60 +158,20 @@ export function UserFace({
   onPictureError,
   ...who
 }: UserFaceProps) {
-  const { colors } = useTheme();
   const nameOf = useNameOf();
   const identity = useIdentity(who);
   const pixels = PIXELS[size];
-  const deleted = identity?.deleted ?? false;
-  const name = identity?.name || "?";
-  const persona = identity?.persona;
-  // The smallest stored variant that covers the face on a 3x screen; the initial when the
-  // picture does not load, as on the web.
-  const picked = pictureUrl(identity?.image, pixels);
-  const [failed, setFailed] = useState<string>();
-  const url = picked === failed ? undefined : picked;
-  const tint = initialColors(identity?.id || name, colors);
-  const radius = faceRadius(pixels);
   const face = (
     <View style={{ width: pixels, height: pixels }} testID={link ? undefined : testID}>
-      <View
-        className={`items-center justify-center overflow-hidden ${
-          persona ? "" : url ? "bg-surface-2" : deleted ? "bg-surface-3" : ""
-        }`}
-        style={[
-          { width: pixels, height: pixels, borderRadius: radius },
-          // Only when there is one: an `undefined` here would still replace the class's colour.
-          url && identity?.image?.dominantColor
-            ? { backgroundColor: identity.image.dominantColor }
-            : null,
-          persona ? { backgroundColor: personaColor(persona.color) } : null,
-          persona || url || deleted ? null : { backgroundColor: tint.fill },
-          outlined ? sticker(colors, "sm") : null,
-        ]}
-      >
-        {url ? (
-          <Image
-            source={url}
-            style={{ width: "100%", height: "100%" }}
-            contentFit="cover"
-            onError={() => {
-              setFailed(url);
-              onPictureError?.();
-            }}
-          />
-        ) : (
-          <Text
-            className="font-black"
-            style={{
-              fontSize: Math.round(pixels * (persona ? 0.55 : 0.42)),
-              color: deleted ? colors["ink-faint"] : tint.ink,
-            }}
-          >
-            {persona?.emoji ?? (deleted ? "?" : initialOf(name))}
-          </Text>
-        )}
-        {over}
-      </View>
+      <Picture
+        identity={identity}
+        width={pixels}
+        height={pixels}
+        radius={faceRadius(pixels)}
+        outlined={outlined}
+        over={over}
+        onPictureError={onPictureError}
+      />
       {online && (
         <View
           className="absolute -end-0.5 -bottom-0.5 rounded-full border-2 border-surface bg-success"

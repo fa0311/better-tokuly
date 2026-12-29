@@ -88,7 +88,8 @@ for volume in postgres-data storage-data nats-data valkey-data edge-data clickho
   docker volume rm "${project}_$volume" >/dev/null 2>&1 || true
 done
 docker run --rm -v "$media_dir:/volume" "$image" find /volume -mindepth 1 -delete
-rm .env
+# As the kit is unpacked: config/ has its README and no settings yet.
+rm .env config/tokuly.toml
 
 step "Restore into the empty stack"
 tools/restore.sh

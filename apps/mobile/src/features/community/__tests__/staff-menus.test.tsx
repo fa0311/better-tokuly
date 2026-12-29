@@ -223,8 +223,12 @@ describe("the menu of a thread and its replies", () => {
     server({ pinThread: () => new Promise(() => {}) });
     await show("thread");
     await choose("thread-more", "pin");
-    await fireEvent.press(screen.getByTestId("thread-more"));
-    expect(await screen.findByTestId("sheet-lock")).toBeDisabled();
+    // A menu shows what held when it was opened, and that a write is on its way is told a tick
+    // after the press: opened again until then.
+    await waitFor(async () => {
+      await fireEvent.press(screen.getByTestId("thread-more"));
+      expect(screen.getByTestId("sheet-lock")).toBeDisabled();
+    });
   });
 
   it("stays on the page opened while one's own thread was being deleted", async () => {

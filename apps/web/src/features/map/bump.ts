@@ -16,7 +16,7 @@ import { say } from "#/lib/say";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
 import { interactionClient } from "./data";
-import { emitEffect } from "./effects";
+import { emitEffect, sayEffect } from "./effects";
 import { reportFreshFix } from "./own-location";
 
 let bumping = false;
@@ -61,7 +61,7 @@ export async function tryBump(myId: string | undefined, intensity = 1.5): Promis
         say(MAP_ANSWERS, "bump.requestSent", { name: nameAsGiven({ user: other }) });
       } else {
         const effect = bumpEffect(bump, myId);
-        if (effect) emitEffect(effect);
+        if (effect && !emitEffect(effect)) sayEffect(effect);
       }
       return true;
     }
