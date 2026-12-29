@@ -14,19 +14,18 @@ import {
 import { SCHOOL_ANSWERS } from "@tokuly/core/school/answers";
 import { DoorOpen, Megaphone } from "lucide-react";
 import { useState } from "react";
-import { UserLink, useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { RankingList } from "#/components/ui/ranking";
+import { Section } from "#/components/ui/row";
 import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { settingsClient, studyClient, toastError } from "./api";
-
 import { Heatmap } from "./heatmap";
 import { RowsSkeleton, SubjectPill, useNow } from "./parts";
 import { isBreak, serverNow } from "./timer";
@@ -102,56 +101,59 @@ export function StudyingFriends() {
       </p>
     );
   return (
-    <ul className="flex flex-col gap-1.5">
-      {friends.map((friend) => {
-        const running = friend.state === school.SessionState.RUNNING && !isBreak(friend.phase);
-        const seconds =
-          friend.studiedSeconds +
-          (running
-            ? Math.max(0, Math.floor((serverNow(now) - toMillis(friend.serverTime)) / 1000))
-            : 0);
-        const name = nameOf({ user: friend.user });
-        return (
-          <li
-            key={friend.sessionId}
-            className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5"
-          >
-            <UserLink user={{ handle: friend.user?.handle ?? "" }} className="shrink-0">
-              <Avatar user={friend.user} />
-            </UserLink>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-bold">{name}</span>
-              <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-soft">
-                <span
-                  className={cn(
-                    "rounded-full px-2 py-0.5 text-[11px] font-black",
-                    running ? "bg-brand text-on-brand" : "bg-sky text-[#17122b]",
-                  )}
-                >
-                  {running ? t("study.studying") : t("study.resting")}
-                </span>
-                {friend.subject && (
-                  <SubjectPill subject={friend.subject} className="h-5 border px-1.5 text-[11px]" />
-                )}
-                <span>{studyTime(seconds, i18n.language)}</span>
-              </span>
-            </span>
-            {friend.roomId && (
-              <Link
-                to="/school/rooms/$roomId"
-                params={{ roomId: friend.roomId }}
-                aria-label={t("study.joinRoom", { title: friend.roomTitle })}
-                title={friend.roomTitle}
-                className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-3"
+    <Section>
+      <ul className="divide-y-2 divide-line">
+        {friends.map((friend) => {
+          const running = friend.state === school.SessionState.RUNNING && !isBreak(friend.phase);
+          const seconds =
+            friend.studiedSeconds +
+            (running
+              ? Math.max(0, Math.floor((serverNow(now) - toMillis(friend.serverTime)) / 1000))
+              : 0);
+          const name = nameOf({ user: friend.user });
+          return (
+            <li key={friend.sessionId}>
+              <UserRow
+                user={friend.user}
+                hideHandle
+                note={
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-soft">
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[11px] font-black",
+                        running ? "bg-brand text-on-brand" : "bg-sky text-[#17122b]",
+                      )}
+                    >
+                      {running ? t("study.studying") : t("study.resting")}
+                    </span>
+                    {friend.subject && (
+                      <SubjectPill
+                        subject={friend.subject}
+                        className="h-5 border px-1.5 text-[11px]"
+                      />
+                    )}
+                    <span>{studyTime(seconds, i18n.language)}</span>
+                  </span>
+                }
               >
-                <DoorOpen className="size-5" />
-              </Link>
-            )}
-            {friend.user && <CheerButton userId={friend.user.id} name={name} />}
-          </li>
-        );
-      })}
-    </ul>
+                {friend.roomId && (
+                  <Link
+                    to="/school/rooms/$roomId"
+                    params={{ roomId: friend.roomId }}
+                    aria-label={t("study.joinRoom", { title: friend.roomTitle })}
+                    title={friend.roomTitle}
+                    className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-3"
+                  >
+                    <DoorOpen className="size-5" />
+                  </Link>
+                )}
+                {friend.user && <CheerButton userId={friend.user.id} name={name} />}
+              </UserRow>
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
   );
 }
 

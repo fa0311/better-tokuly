@@ -1,5 +1,5 @@
 import type { chat } from "@tokuly/api";
-import { isGroup } from "@tokuly/core/chat";
+import { isGroup, MUTE_CHOICES } from "@tokuly/core/chat";
 import { BellOff } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,16 +7,8 @@ import { ActionSheet } from "#/components/action-sheet";
 import { ConfirmDialog } from "#/components/confirm";
 import { SwitchRow } from "#/components/form-rows";
 import { useTheme } from "#/lib/theme";
-import { type MuteFor, useConversationActions } from "./actions";
+import { useConversationActions } from "./actions";
 import { useTitleOf } from "./text";
-
-const HOUR = 3_600_000;
-const MUTE_CHOICES: { key: string; forMs: MuteFor }[] = [
-  { key: "hour", forMs: HOUR },
-  { key: "eightHours", forMs: 8 * HOUR },
-  { key: "day", forMs: 24 * HOUR },
-  { key: "forever", forMs: null },
-];
 
 /** Which of the questions about a whole conversation is open. */
 export type ConversationDialog = {

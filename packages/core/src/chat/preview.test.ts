@@ -5,7 +5,7 @@ import { make } from "../testing/make";
 import { account } from "../testing/person";
 import { whoIs } from "./person";
 import { chatSentences, type Reader } from "./preview";
-import { groupTitle } from "./title";
+import { conversationTitle } from "./title";
 
 const { callText, miniAppLink, previewText, replyText, systemText } = chatSentences(testI18n());
 
@@ -111,7 +111,7 @@ describe("what a group is called", () => {
   const group = (extra: MessageInitShape<typeof chat.ConversationSchema>) =>
     make(chat.ConversationSchema, { kind: chat.ConversationKind.SECRET_GROUP }, extra);
   const title = (conversation: chat.Conversation) =>
-    groupTitle(testI18n(), conversation, ME, ({ displayName }) => displayName);
+    conversationTitle(testI18n(), conversation, ME, ({ displayName }) => displayName);
 
   it("is its name, or the others in it with how many more there are", () => {
     const members = [account("aoi", "あおい"), account(ME, "わたし"), account("ren", "れん")];
@@ -126,6 +126,21 @@ describe("what a group is called", () => {
     expect(title(group({ kind: chat.ConversationKind.GROUP, members, memberCount: 1 }))).toBe(
       "グループ",
     );
+  });
+});
+
+describe("what a direct talk is called", () => {
+  const title = (members: MessageInitShape<typeof chat.ConversationSchema>["members"]) =>
+    conversationTitle(
+      testI18n(),
+      make(chat.ConversationSchema, { kind: chat.ConversationKind.DIRECT }, { members }),
+      ME,
+      ({ displayName }) => displayName,
+    );
+
+  it("is the other person, or an account that is gone", () => {
+    expect(title([account("aoi", "あおい"), account(ME, "わたし")])).toBe("あおい");
+    expect(title([])).toBe("退会したユーザー");
   });
 });
 

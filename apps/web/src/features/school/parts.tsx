@@ -41,29 +41,6 @@ export function SchoolPage({
   );
 }
 
-/** A titled block of a page, with an optional control on the right of its heading. */
-export function Block({
-  title,
-  action,
-  children,
-  className,
-}: {
-  title: ReactNode;
-  action?: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={cn("mt-6 first:mt-0", className)}>
-      <div className="mb-2 flex min-h-9 items-center gap-2 px-1">
-        <h2 className="min-w-0 flex-1 truncate font-black">{title}</h2>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
-}
-
 type SubjectLike = Pick<school.Subject, "name" | "emoji" | "color">;
 
 /** A subject as a small coloured pill: its emoji and name on its colour. */

@@ -1,5 +1,4 @@
 import {
-  infiniteQueryOptions,
   type QueryClient,
   useInfiniteQuery,
   useQuery,
@@ -7,21 +6,19 @@ import {
 } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
 import {
-  findInLists,
-  type ListPage,
+  conversationListQuery,
+  conversationQuery,
   NO_UNREAD,
-  noting,
   opened,
-  putAnswer,
+  fetchConversation as sharedFetchConversation,
   type UnreadIn,
   type UnreadTotals,
   unreadOf,
   unreadQuery,
   unreadTotals,
 } from "@tokuly/core/chat";
-import { journal, startingFrom } from "@tokuly/core/query";
 import { useEffect, useRef } from "react";
-import { chatKeys, conversationClient, LIST_FILTERS, type ListFilter } from "./api";
+import { conversationClient, type ListFilter } from "./api";
 import { useLive } from "./live";
 
 /**
@@ -40,8 +37,6 @@ export {
   putConversation,
   readConversation,
 } from "@tokuly/core/chat";
-
-const PAGE_SIZE = 30;
 
 /** The unread totals: worked out from the read states held, without the conversations being read on screen. */
 export function useUnread(): UnreadTotals {
@@ -82,75 +77,20 @@ export function useOpened(conversationId: string, visible: boolean): void {
   }, [visible, current, conversationId, queryClient]);
 }
 
-/** One of the conversation lists, paged; kept current by the realtime events. */
-export function conversationListQuery(queryClient: QueryClient, filter: ListFilter) {
-  return infiniteQueryOptions({
-    queryKey: chatKeys.list(filter),
-    queryFn: async ({ pageParam, signal }): Promise<ListPage> => {
-      const response = await noting(
-        queryClient,
-        () =>
-          conversationClient().listConversations(
-            { filter: LIST_FILTERS[filter], page: { cursor: pageParam, limit: PAGE_SIZE } },
-            { signal },
-          ),
-        ({ conversations }) => ({ conversations }),
-      );
-      return { conversations: response.conversations, nextCursor: response.page?.nextCursor ?? "" };
-    },
-    initialPageParam: "",
-    getNextPageParam: (last) => last.nextCursor || undefined,
-    staleTime: Number.POSITIVE_INFINITY,
-    // A conversation removed, or a message pushed, while a page was on its way stays so.
-    persister: journal,
-  });
-}
-
 export function useConversationList(filter: ListFilter) {
-  return useInfiniteQuery(conversationListQuery(useQueryClient(), filter));
+  return useInfiniteQuery(conversationListQuery(useQueryClient(), conversationClient, filter));
 }
 
-/** What opening a conversation tells us beyond the conversation itself goes to the live store. */
-function noteDetails(response: chat.GetConversationResponse, askedAt: number): void {
-  const conversation = response.conversation;
-  if (!conversation) return;
-  const live = useLive.getState();
-  live.setCursors(conversation.id, response.readCursors);
-  // The answer describes the moment it was asked for: events that arrived since then are newer.
-  live.setPresent(conversation.id, response.presentUserIds, askedAt);
-  live.setOpenPov(conversation.id, response.openPovRequest, askedAt);
-  if (response.activeCall) live.setCall(response.activeCall);
-}
-
-/**
- * Fetches one conversation with its extras and stores it everywhere it is
- * held, with what was pushed while it was on its way (`putAnswer`).
- */
-export async function fetchConversation(
-  queryClient: QueryClient,
-  id: string,
-  signal?: AbortSignal,
-): Promise<chat.Conversation> {
-  const askedAt = Date.now();
-  const response = await putAnswer(queryClient, id, () =>
-    conversationClient().getConversation({ conversationId: id }, { signal }),
-  );
-  noteDetails(response, askedAt);
-  return response.conversation!;
-}
+/** Reads one conversation with its extras and stores it everywhere it is held. */
+export const fetchConversation = (queryClient: QueryClient, id: string, signal?: AbortSignal) =>
+  sharedFetchConversation(queryClient, conversationClient, useLive.getState(), id, signal);
 
 /**
  * One conversation, for the screen that has it open: drawn from its row in
  * the lists at once, and refreshed with its extras (read cursors, presence, POV and call).
  */
-export function useConversation(id: string, enabled = true) {
-  const queryClient = useQueryClient();
-  return useQuery({
-    queryKey: chatKeys.conversation(id),
-    queryFn: ({ signal }) => fetchConversation(queryClient, id, signal),
-    ...startingFrom(() => findInLists(queryClient, id)),
-    staleTime: 60_000,
-    persister: journal,
+export const useConversation = (id: string, enabled = true) =>
+  useQuery({
+    ...conversationQuery(useQueryClient(), conversationClient, useLive.getState(), id),
     enabled,
   });
-}

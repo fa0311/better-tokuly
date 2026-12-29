@@ -28,13 +28,13 @@ import { FormDialog } from "#/components/ui/form-dialog";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Row, Section } from "#/components/ui/row";
 import { SwitchRow } from "#/components/ui/switch";
 import { useAccountTimeZone, useAccountToday, zonedMoment } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { assignmentClient, toastError, useAssignments, useExams } from "./api";
-
 import { RowsSkeleton, SubjectPill } from "./parts";
 import { SubjectSelect } from "./subject-select";
 
@@ -104,7 +104,8 @@ export function AssignmentRow({
     </>
   );
   return (
-    <li className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5">
+    // Drawn by hand: a line of a `Section` with its box to tick before the words
+    <li className="flex items-center gap-3 px-4 py-3">
       <button
         type="button"
         aria-pressed={done}
@@ -172,48 +173,49 @@ export function DueList({ limit }: { limit?: number }) {
 
   return (
     <>
-      <ul className="flex flex-col gap-1.5" aria-label={t("due.title")}>
-        {shown.map((item) =>
-          item.assignment ? (
-            <AssignmentRow key={item.assignment.id} assignment={item.assignment} />
-          ) : (
-            <li key={item.exam.id}>
-              <Link
-                to="/school/exams/$examId"
-                params={{ examId: item.exam.id }}
-                className="flex items-center gap-3 rounded-2xl bg-surface-2 px-3 py-2.5 transition-colors hover:bg-surface-3"
-              >
-                <span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-sun text-base">
-                  📝
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold">{item.exam.name}</span>
-                  <span className="block text-xs font-bold text-ink-soft">
-                    {i18n.language.startsWith("ja")
+      <Section>
+        <ul className="divide-y-2 divide-line" aria-label={t("due.title")}>
+          {shown.map((item) =>
+            item.assignment ? (
+              <AssignmentRow key={item.assignment.id} assignment={item.assignment} />
+            ) : (
+              <li key={item.exam.id}>
+                <Row
+                  link={{ to: "/school/exams/$examId", params: { examId: item.exam.id } }}
+                  leading={
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full border-2 border-ink bg-sun text-base">
+                      📝
+                    </span>
+                  }
+                  title={item.exam.name}
+                  note={
+                    i18n.language.startsWith("ja")
                       ? `${item.exam.startDate.slice(5).replace("-", "/")} 〜`
-                      : item.exam.startDate}
-                  </span>
-                </span>
-                <span
-                  className={cn(
-                    "shrink-0 rounded-full px-2.5 py-1 text-xs font-black",
-                    item.exam.status === school.ExamStatus.ONGOING
-                      ? "bg-live text-white"
-                      : "bg-ink text-surface",
-                  )}
-                >
-                  {countdown(item.exam)}
-                </span>
-              </Link>
+                      : item.exam.startDate
+                  }
+                  trailing={
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-full px-2.5 py-1 text-xs font-black",
+                        item.exam.status === school.ExamStatus.ONGOING
+                          ? "bg-live text-white"
+                          : "bg-ink text-surface",
+                      )}
+                    >
+                      {countdown(item.exam)}
+                    </span>
+                  }
+                />
+              </li>
+            ),
+          )}
+          {limit !== undefined && items.length > limit && (
+            <li className="px-4 py-3 text-right text-sm font-bold text-brand">
+              <Link to="/school/exams">{t("due.more", { count: items.length - limit })}</Link>
             </li>
-          ),
-        )}
-        {limit !== undefined && items.length > limit && (
-          <li className="px-1 text-right text-sm font-bold text-brand">
-            <Link to="/school/exams">{t("due.more", { count: items.length - limit })}</Link>
-          </li>
-        )}
-      </ul>
+          )}
+        </ul>
+      </Section>
       {limit === undefined && <LoadMore query={assignments.paging} />}
     </>
   );
