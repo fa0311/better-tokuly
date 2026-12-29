@@ -728,7 +728,8 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   A message on its way waits in that same store until it is sent, is given up, or the person leaves the talk
   (`packages/secret-talk/src/waiting.ts`): its words in the database, its files encrypted beside it as they go to the
   server. So an app that was closed sends it when it runs again; outside the store is only that something waits, not
-  what or in which talk. A browser keeps it in memory.
+  what or in which talk. A browser keeps it in memory and asks before the tab is closed over it. (An ordinary talk's
+  unsent words are then its draft; nothing of a secret talk is written down.)
   Files read stay encrypted on the disk beside the database, which holds their names and, in the messages, their keys; one
   that no row names goes when the store opens. Players, pictures and the share sheet read from the disk, so a file that is shown
   is decrypted into the app's cache (never the gallery or the image cache) and deleted when nothing shows it, at the latest when

@@ -10,7 +10,7 @@ import { useConversationList, useUnread } from "./conversations";
 import { applyChatEvent, resynchronize, watchDisappearing } from "./events";
 import { useLive } from "./live";
 import { setChatRouter } from "./navigation";
-import { useOutboxResend } from "./outbox";
+import { useAsksOverUnsent, useOutboxResend } from "./outbox";
 
 /**
  * Chat, for as long as someone is signed in and whatever page they are on:
@@ -27,6 +27,7 @@ export default function ChatBackground() {
     state.state.status === "signedIn" ? (state.state.me.user?.id ?? "") : "",
   );
   useOutboxResend();
+  useAsksOverUnsent(userId);
   // Loaded up front: the chat tab opens without a spinner, and events have a list to update.
   const inbox = useConversationList("inbox");
 

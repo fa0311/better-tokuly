@@ -31,7 +31,7 @@ vi.mock("#/lib/upload", () => {
   return { uploadFile: upload, uploadAndProcess: upload, abandonUpload: () => {} };
 });
 
-const { send, useOutbox, clearOutbox } = await import("./outbox");
+const { send, stoppedByClosing, useOutbox, clearOutbox } = await import("./outbox");
 
 const photo = () => ({
   id: "f1",
@@ -91,5 +91,26 @@ describe("sending", () => {
     await settled();
     expect(sent).toEqual([]);
     expect(useOutbox.getState().items).toEqual({});
+  });
+});
+
+describe("closing the tab", () => {
+  const stopped = () =>
+    stoppedByClosing(useOutbox.getState().items.c1 ?? []).map(({ text }) => text);
+
+  it("stops what has a file and everything behind it", async () => {
+    const queryClient = new QueryClient();
+    send(queryClient, "c1", { text: "photo first", files: [photo()] });
+    send(queryClient, "c1", { text: "text second" });
+    await settled();
+    expect(stopped()).toEqual(["photo first", "text second"]);
+  });
+
+  it("stops no words on their first way, which the browser delivers, but those that were refused", async () => {
+    const queryClient = new QueryClient();
+    send(queryClient, "c1", { text: "refused" });
+    await settled();
+    send(queryClient, "c1", { text: "hi" });
+    expect(stopped()).toEqual(["refused"]);
   });
 });
