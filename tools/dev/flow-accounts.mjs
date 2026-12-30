@@ -6,18 +6,25 @@
 //
 // A flow's scripts can write no file and import nothing from each other, so they are listened to instead: Maestro's
 // plain HTTP goes through a proxy here, which passes everything on as it is and writes down who signed up. An
-// account made by hand in the app does not come this way; `maestro/scripts/signed-up.js` says it.
+// account made by hand in the app does not come this way, and neither does a password changed there:
+// `maestro/scripts/signed-up.js` and `new-password.js` say those.
 import { spawn } from "node:child_process";
 import http from "node:http";
 import { constants } from "node:os";
-import { apiOf, beginAccounts, isSignUp, noteAccount } from "../../apps/web/e2e/made-accounts.ts";
+import {
+  apiOf,
+  beginAccounts,
+  isSignUp,
+  noteAccount,
+  notePassword,
+} from "../../apps/web/e2e/made-accounts.ts";
 
-/** The header `signed-up.js` sends with a sign-in to an account its flow has just made. */
+/** The header of a sign-in that says what its flow has just made in the app: an `account` or a `password`. */
 const MADE = "x-tokuly-made-by-flow";
 
 const proxy = http.createServer((request, response) => {
   const url = request.url ?? "";
-  const made = isSignUp(url) || request.headers[MADE] !== undefined;
+  const made = isSignUp(url) ? "account" : request.headers[MADE];
   const sent = [];
   const got = [];
   const onward = http.request(
@@ -34,6 +41,10 @@ const proxy = http.createServer((request, response) => {
       answer.on("data", (chunk) => got.push(chunk));
       answer.on("end", () => {
         const { email, identifier, password } = JSON.parse(Buffer.concat(sent).toString());
+        if (made === "password") {
+          notePassword(password);
+          return;
+        }
         const { accessToken } = JSON.parse(Buffer.concat(got).toString());
         noteAccount({ api: apiOf(url), email: email ?? identifier, password, accessToken });
       });

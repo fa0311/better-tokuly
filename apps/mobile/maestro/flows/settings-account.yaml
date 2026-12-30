@@ -2,6 +2,7 @@ appId: app.tokuly.mobile
 name: Change the account's language, address, password and time zone
 env:
   PASSWORD: tokuly-e2e-pass
+  NEW_PASSWORD: another-pass-123
 ---
 - runScript: ../scripts/web-account.js
 - runFlow: ../subflows/launch.yaml
@@ -56,11 +57,15 @@ env:
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: account-password-new }
-- inputText: "another-pass-123"
+- inputText: ${NEW_PASSWORD}
 - runFlow: ../subflows/done-typing.yaml
 - runFlow:
     file: ../subflows/tap-in-view.yaml
     env: { ID: account-password-submit }
+- extendedWaitUntil:
+    visible: ".*パスワードを変えたよ.*"
+    timeout: 15000
+- runScript: ../scripts/new-password.js
 
 # The time zone is searched by city and kept.
 - runFlow:
