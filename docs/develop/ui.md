@@ -1115,7 +1115,8 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
   may be done to it; the line has the frame, the time, the answer button and the menu.
 - **One menu, one order, one word for each action.** `LINE_ACTIONS` in `@tokuly/core/message` is the order, the
   `message` namespace the words. An action a room does not have is not passed; it is absent, never greyed out. The
-  head of a thread has the same menu (`LineMenu` on the web, `LineMenuButton` in the app).
+  head of a thread has the same menu (`LineMenu` on the web, `LineMenuButton` in the app). Over the actions it says
+  whose message it is and, in one line, what it says.
 - **How the menu opens**: 「…」 on the line, beside its time where it is a bubble (over the bubble with a mouse). A long press
   opens it on every line of the app and on a bubble of the web, where a right click does too. A talk's bubble has no
   time over it: by touch it has the long press alone.

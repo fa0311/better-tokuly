@@ -35,7 +35,10 @@ export interface LineAction {
 export interface LineMenuContent {
   /** The message it is about: a list draws another one with the same line. */
   id: string;
+  /** Whose it is. */
   title?: string;
+  /** What it says, in one line. */
+  description?: ReactNode;
   actions: readonly LineAction[];
   /** The reactions one tap away, over the actions. */
   quick?(close: () => void): ReactNode;
@@ -138,7 +141,8 @@ export function LineMenus({
       <ActionSheet
         visible={open}
         title={menu?.now.title ?? menu?.opened.title}
-        description={gone ? t("gone") : undefined}
+        description={gone ? t("gone") : (menu?.now.description ?? menu?.opened.description)}
+        descriptionLines={1}
         actions={actions}
         onClose={close}
       >

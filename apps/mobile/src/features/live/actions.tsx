@@ -3,7 +3,6 @@ import type { Subject } from "@tokuly/core/engagement";
 import { canMention, chatLineRights } from "@tokuly/core/live";
 import { LIVE_ANSWERS } from "@tokuly/core/live/answers";
 import { type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { useNameOf } from "#/components/identity";
 import { copyLine, type LineAction, type LineMenuContent } from "#/components/message";
 import { toast } from "#/components/toast";
@@ -29,7 +28,6 @@ export function useChatActions({
   onMention?(message: live.ChatMessage): void;
 }): { menuOf(message: live.ChatMessage): LineMenuContent; sheets: ReactNode } {
   const nameOf = useNameOf();
-  const { t } = useTranslation("live");
   const [reporting, setReporting] = useState<Subject | null>(null);
   const [restricting, setRestricting] = useState<common.UserSummary | null>(null);
   const viewer = stream.viewer;
@@ -69,7 +67,8 @@ export function useChatActions({
       ];
       return {
         id: message.id,
-        title: t("chat.actionsTitle", { name: nameOf({ author: message.author }) }),
+        title: nameOf({ author: message.author }),
+        description: message.text.slice(0, 80),
         actions: offered.filter((action) => action !== false && action !== undefined),
       };
     },
