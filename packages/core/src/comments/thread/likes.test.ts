@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import type { ClientSource, TopicConnection, TopicFrame } from "../../query";
 import type { ReplyPages, ThreadPages } from "./cache";
 import { threadKeys } from "./keys";
-import { answerLike, guessLike } from "./likes";
+import { heartComment, likeComment } from "./likes";
 import { followThread } from "./live";
 
 const { LIKE } = engagement.ReactionKind;
@@ -69,7 +69,8 @@ function thread() {
   ];
   const shown = () => all().map(({ id, likeCount }) => `${id}${likeCount}`);
   const own = (id: string) => all().find((each) => each.id === id)?.viewer?.reaction?.kind;
-  return { queryClient, tell, likes, shown, own, listComments, getComment };
+  const hearted = (id: string) => all().find((each) => each.id === id)?.hearted;
+  return { queryClient, tell, likes, shown, own, hearted, listComments, getComment };
 }
 
 it("changes the number where the comment or reply stands, without a read", () => {
@@ -91,45 +92,78 @@ it("reads the one comment whose number is said to be out of date", async () => {
   expect(listComments).not.toHaveBeenCalled();
 });
 
-it("keeps somebody's like that is told while one's own is on its way", async () => {
+type Answer = { reactions?: engagement.ReactionSummary };
+
+/** A request that is answered when the test says so. */
+function request() {
+  let answer: (value: Answer | undefined) => void = () => {};
+  let refuse: (error: Error) => void = () => {};
+  const sent = new Promise<Answer | undefined>((resolve, reject) => {
+    answer = resolve;
+    refuse = reject;
+  });
+  return { send: () => sent, answer, refuse };
+}
+const total = (likeCount: bigint) => ({
+  reactions: create(engagement.ReactionSummarySchema, { likeCount }),
+});
+
+it("shows one's own like at the tap, and keeps somebody's that is told before the answer", async () => {
   const { queryClient, likes, shown, own } = thread();
-  let answer: (value: { reactions: engagement.ReactionSummary }) => void = () => {};
-  const before = comment("a", 5n);
-  guessLike(queryClient, subject, before, LIKE);
+  const { send, answer } = request();
+  const answered = likeComment(queryClient, subject, comment("a", 5n), LIKE, send);
   expect([shown()[0], own("a")]).toEqual(["a6", LIKE]);
-  const answered = answerLike(
-    queryClient,
-    subject,
-    before.id,
-    LIKE,
-    new Promise<{ reactions: engagement.ReactionSummary }>((resolve) => {
-      answer = resolve;
-    }),
-    before,
-  );
   likes("a", 7n);
-  answer({ reactions: create(engagement.ReactionSummarySchema, { likeCount: 6n }) });
+  answer(total(6n));
   await answered;
   expect([shown()[0], own("a")]).toEqual(["a7", LIKE]);
 });
 
+it("counts a second tap before the comment was drawn again once", async () => {
+  const { queryClient, shown } = thread();
+  const first = request();
+  const taps = [1, 2].map(() =>
+    likeComment(queryClient, subject, comment("a", 5n), LIKE, first.send),
+  );
+  expect(shown()[0]).toBe("a6");
+  first.answer(total(6n));
+  await Promise.all(taps);
+  expect(shown()[0]).toBe("a6");
+});
+
 it("takes a refused like back, and not somebody's that came meanwhile", async () => {
   const { queryClient, likes, shown, own } = thread();
-  const before = comment("a", 5n);
-  guessLike(queryClient, subject, before, LIKE);
-  let refuse: (error: Error) => void = () => {};
-  const answered = answerLike(
-    queryClient,
-    subject,
-    before.id,
-    LIKE,
-    new Promise<{ reactions?: engagement.ReactionSummary }>((_, reject) => {
-      refuse = reject;
-    }),
-    before,
-  );
+  const { send, refuse } = request();
+  const answered = likeComment(queryClient, subject, comment("a", 5n), LIKE, send);
   likes("a", 6n);
   refuse(new Error("no"));
   await expect(answered).rejects.toThrow("no");
   expect([shown()[0], own("a")]).toEqual(["a6", undefined]);
+});
+
+it("takes a like back that nobody was there to send for", async () => {
+  const { queryClient, shown, own } = thread();
+  const { send, answer } = request();
+  const answered = likeComment(queryClient, subject, comment("r", 0n, "a"), LIKE, send);
+  expect([shown()[2], own("r")]).toEqual(["r1", LIKE]);
+  answer(undefined);
+  await answered;
+  expect([shown()[2], own("r")]).toEqual(["r0", undefined]);
+});
+
+it("gives the creator's heart at the tap, and takes a refused one back", async () => {
+  const { queryClient, hearted } = thread();
+  const given = request();
+  const first = heartComment(queryClient, subject, comment("a", 5n), true, given.send);
+  expect(hearted("a")).toBe(true);
+  given.answer({});
+  await first;
+  expect(hearted("a")).toBe(true);
+  const taken = request();
+  const before = { ...comment("a", 5n), hearted: true };
+  const second = heartComment(queryClient, subject, before, false, taken.send);
+  expect(hearted("a")).toBe(false);
+  taken.refuse(new Error("no"));
+  await expect(second).rejects.toThrow("no");
+  expect(hearted("a")).toBe(true);
 });

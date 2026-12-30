@@ -43,9 +43,11 @@ starts below the screen): `@tokuly/core/arrivals`, the rule of every such list. 
 back changes the mark where the comment stands, and the comment goes to its place with the next read; one's own pin
 moves it at once (`movePin`). The likes of a comment are told on the comment's own topic, which its row follows: the
 number changes where it stands, and nothing is read. Rows take the topics other cards leave (`CardTopics`, `spare`),
-those mounted last first; one that has none shows what was read. What goes, or gets other words, above what is on
-screen leaves the reader where they are: `KeepsPlace` in both clients (`@tokuly/core/keep-place`; browsers hold only
-some of it by themselves) and, for whole rows of a sheet in the app, its list.
+those mounted last first; one that has none shows what was read. One's own like, dislike or creator's heart shows at
+the tap; the answer takes its place, under what others did meanwhile, and a refusal takes it back and is said
+(`likeComment`, `heartComment`). What goes, or gets other words, above what is on screen leaves the reader where they
+are: `KeepsPlace` in both clients (`@tokuly/core/keep-place`; browsers hold only some of it by themselves) and, for
+whole rows of a sheet in the app, its list.
 
 **Reactions.** A reaction is a like, a dislike or an emoji: Unicode or a custom emoji of the emoji domain, stored
 as its lowercase shortcode (`:neko:`). One person holds one reaction on content made for an audience (videos,

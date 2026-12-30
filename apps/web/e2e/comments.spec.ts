@@ -503,6 +503,36 @@ for (const where of ["page", "sheet"] as const) {
   });
 }
 
+test("one's own like shows at the tap, and goes back with a word when it is refused", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { video } = await makeCreator(request);
+  const fan = await createAccount(request, "fan");
+  const { id } = await writeComment(request, fan, video.id, "いいねして");
+  await signInAs(page, me);
+  await openThread(page, video.shortId);
+  const like = thread(page)
+    .locator(`[data-comment-id="${id}"]`)
+    .getByRole("button", { name: "いいね" });
+  let refuse = () => {};
+  const held = new Promise<void>((resolve) => {
+    refuse = resolve;
+  });
+  await page.route(/ReactionService\/SetReaction/, async (route) => {
+    await held;
+    await route.fulfill({ status: 403, json: { code: "permission_denied", message: "no" } });
+  });
+  await like.click();
+  await expect(like).toHaveText("1");
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  refuse();
+  await expect(like).toHaveText("");
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await expect(page.locator("[data-sonner-toast][data-type=error]")).toBeVisible();
+});
+
 test("somebody else's like changes the number of a comment and of a reply where they stand", async ({
   page,
   me,
