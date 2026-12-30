@@ -67,7 +67,6 @@ import { useLookedAt } from "#/lib/looked-at";
 import { realtime } from "#/lib/realtime";
 import { explain, say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
-import { useConversationActions } from "./actions";
 import { AiLeftOutBanner } from "./ai-consent-switch";
 import { AnonymousMark } from "./anonymous";
 import { TranslationBlock, useTranslate } from "./assist";
@@ -107,6 +106,7 @@ import { discard, retry, send, useOutgoing } from "./outbox";
 import { JumpToLatest, TypingPill } from "./over-list";
 import { PinnedBar } from "./pinned-bar";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
+import { RequestAnswers } from "./request-answers";
 import { SecretBanner } from "./secret/banner";
 import { reportedFiles } from "./secret/evidence";
 import { useShown } from "./secret/shown";
@@ -574,7 +574,6 @@ function Open({
   const [translated, setTranslated] = useState<ReadonlySet<string>>(new Set());
   const [askingPov, setAskingPov] = useState(false);
   const [answeringPov, setAnsweringPov] = useState<string | null>(null);
-  const conversationActions = useConversationActions();
 
   const viewer = conversation.viewer;
   const group = isGroup(conversation);
@@ -990,33 +989,16 @@ function Open({
           <BotOffBanner peer={peerOf(conversation, me.id)} />
           {pendingRequest ? (
             <View className="gap-2 border-t border-line bg-surface px-4 py-3">
-              <Text className="font-black text-ink">
+              <Text className="text-center font-black text-ink">
                 {t(secret ? "secret.requestTitle" : "request.title", {
                   name: titleOf(conversation, me.id),
                 })}
               </Text>
-              <Text className="text-sm text-ink-soft">
+              <Text className="text-center text-sm text-ink-soft">
                 {t(secret ? "secret.requestLead" : "request.lead")}
               </Text>
-              <View className="flex-row gap-2">
-                <Button
-                  size="sm"
-                  testID="request-accept"
-                  onPress={() => void conversationActions.respond(conversation, true)}
-                >
-                  {t("request.accept")}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onPress={() =>
-                    void conversationActions
-                      .respond(conversation, false)
-                      .then((done) => done && router.back())
-                  }
-                >
-                  {t("request.decline")}
-                </Button>
+              <View className="flex-row justify-center gap-2 pt-1">
+                <RequestAnswers conversation={conversation} onDeclined={() => router.back()} />
               </View>
             </View>
           ) : !closed ? (

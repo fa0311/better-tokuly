@@ -35,6 +35,7 @@ import {
   useSchoolCommunities,
   useTrending,
 } from "./data";
+import { useWithdraw } from "./membership";
 import { CommunityIcon, CommunityRow, ThreadCard } from "./parts";
 
 const TABS = ["my", "discover"] as const;
@@ -161,25 +162,52 @@ function Mine({ onFind }: { onFind(): void }) {
       )}
       refreshControl={<PullRefreshControl refresh={() => mine.refetch()} />}
       onEndReached={() => loadMore(mine)}
-      ListHeaderComponent={
-        mine.requested.length > 0 ? (
-          <View className="pb-3">
-            <Text className="px-4 pb-2 text-sm font-black text-ink-soft">
-              {t("discover.requested")}
-            </Text>
-            {mine.requested.map((c) => (
-              <CommunityRow key={c.id} community={c} />
-            ))}
-          </View>
-        ) : undefined
+      ListEmptyComponent={
+        mine.requested.length > 0 ? undefined : (
+          <Nothing of="communities" runs={{ findCommunities: onFind }} />
+        )
       }
-      ListEmptyComponent={<Nothing of="communities" runs={{ findCommunities: onFind }} />}
       ListFooterComponent={
         <View className="gap-6 pt-4 pb-12">
+          {mine.requested.length > 0 && (
+            <View className="gap-3">
+              <View className="px-4">
+                <Heading>{t("discover.requested")}</Heading>
+              </View>
+              <View>
+                {mine.requested.map((c) => (
+                  <RequestedRow key={c.id} community={c} />
+                ))}
+              </View>
+            </View>
+          )}
           <MyPlans />
           <UnreadThreads />
           <InviteCodeBox />
         </View>
+      }
+    />
+  );
+}
+
+/** A community the viewer asked to join, under "waiting for approval": the request is taken back here. */
+function RequestedRow({ community: c }: { community: community.Community }) {
+  const { t } = useTranslation(NS);
+  const { busy, withdraw } = useWithdraw(c);
+  return (
+    <CommunityRow
+      community={c}
+      testID={`community-requested-${c.handle}`}
+      trailing={
+        <Button
+          testID="community-withdraw"
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          onPress={() => void withdraw()}
+        >
+          {t("join.cancel")}
+        </Button>
       }
     />
   );

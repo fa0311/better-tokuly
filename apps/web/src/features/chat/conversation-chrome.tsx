@@ -40,7 +40,6 @@ import { cn } from "#/lib/cn";
 import { useJoinAsked } from "#/lib/join-asked";
 import { explain } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
-import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
 import { messageClient, useFeature } from "./api";
 import { joinCall, startCall, useActiveCallId } from "./calls/session";
@@ -56,6 +55,7 @@ import { useNamedLink } from "./named-link";
 import { useOnline, useTitleOf } from "./people";
 import { useCountdown } from "./pov";
 import { useChatSentences } from "./preview";
+import { RequestAnswers } from "./request-answers";
 import { SecretBanner } from "./secret/banner";
 import { playTime } from "./text";
 
@@ -471,7 +471,6 @@ export function RequestBar({ onDeclined }: { onDeclined(): void }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { conversation, me } = useConversationContext();
-  const actions = useConversationActions();
   const peer = peerOf(conversation, me.id);
   const secret = isSecret(conversation);
   return (
@@ -486,17 +485,7 @@ export function RequestBar({ onDeclined }: { onDeclined(): void }) {
         {t(secret ? "secret.requestLead" : "request.lead")}
       </p>
       <div className="mt-3 flex justify-center gap-2">
-        <Button
-          variant="ghost"
-          onClick={() =>
-            void actions.respond(conversation, false).then((done) => done && onDeclined())
-          }
-        >
-          {t("request.decline")}
-        </Button>
-        <Button variant="lime" onClick={() => void actions.respond(conversation, true)}>
-          {t("request.accept")}
-        </Button>
+        <RequestAnswers conversation={conversation} onDeclined={onDeclined} />
       </div>
     </div>
   );

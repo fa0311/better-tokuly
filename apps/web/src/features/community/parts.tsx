@@ -195,11 +195,9 @@ export function CommunityCard({
 export function CommunityRow({
   community: c,
   trailing,
-  subtitle,
 }: {
   community: community.Community;
   trailing?: ReactNode;
-  subtitle?: ReactNode;
 }) {
   const { t, i18n } = useTranslation(NS);
   const category = categoryOf(c.category);
@@ -219,10 +217,7 @@ export function CommunityRow({
         </span>
       }
       title={<EmojiText text={c.name} />}
-      note={
-        subtitle ??
-        `${category.emoji} ${t(`category.${category.key}`)} · ${t("memberCount", { count: c.memberCount, formatted: formatNumber(i18n.language, c.memberCount) })}`
-      }
+      note={`${category.emoji} ${t(`category.${category.key}`)} · ${t("memberCount", { count: c.memberCount, formatted: formatNumber(i18n.language, c.memberCount) })}`}
       trailing={trailing}
     />
   );

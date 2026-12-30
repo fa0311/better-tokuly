@@ -64,6 +64,17 @@ function useWrite(c: community.Community) {
   return { busy, run };
 }
 
+/** Takes a request to join back, at once: its row says what the press does. */
+export function useWithdraw(c: community.Community) {
+  const { busy, run } = useWrite(c);
+  const withdraw = () =>
+    run(
+      () => communityClient().cancelJoinRequest({ communityId: c.id }),
+      () => say(COMMUNITY_ANSWERS, "join.cancelled"),
+    );
+  return { busy, withdraw };
+}
+
 /**
  * Joining a community, wherever it is offered (its page, a plan of it): one press joins an open
  * one, asks to join the others, and takes a request back (asked first). Render `sheet` once.
@@ -77,7 +88,8 @@ export function useJoin(c: community.Community): {
 } {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
-  const { busy, run } = useWrite(c);
+  const { busy: joining, run } = useWrite(c);
+  const { busy: withdrawing, withdraw } = useWithdraw(c);
   const [asking, setAsking] = useState(false);
   const join = (answers: string[] = []) =>
     run(
@@ -95,14 +107,10 @@ export function useJoin(c: community.Community): {
       description: t("join.cancelBody", { name: c.name }),
       confirmLabel: t("join.cancelConfirm"),
       cancelLabel: t("cancel"),
-      send: () =>
-        run(
-          () => communityClient().cancelJoinRequest({ communityId: c.id }),
-          () => say(COMMUNITY_ANSWERS, "join.cancelled"),
-        ),
+      send: withdraw,
     });
   return {
-    busy,
+    busy: joining || withdrawing,
     requested: c.viewer?.status === S.REQUESTED,
     press: () => {
       if (c.viewer?.status === S.REQUESTED) takeBack();

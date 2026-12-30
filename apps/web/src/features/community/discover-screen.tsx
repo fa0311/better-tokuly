@@ -235,10 +235,9 @@ function MyCommunities() {
                 <CommunityRow
                   key={c.id}
                   community={c}
-                  subtitle={t("join.waiting")}
                   trailing={
                     <Button
-                      variant="ghost"
+                      variant="secondary"
                       size="sm"
                       disabled={cancel.isPending}
                       onClick={(event) => {

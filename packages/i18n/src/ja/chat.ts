@@ -234,6 +234,7 @@ export default {
     lead: "承認すると返信できるようになるよ。削除しても相手には伝わらないよ。",
     accept: "承認",
     decline: "削除",
+    waiting: "承認待ち",
   },
   secret: {
     badge: "シークレットトーク",

@@ -238,6 +238,7 @@ export default {
     lead: "Accept to reply. If you delete it, they won't be told.",
     accept: "Accept",
     decline: "Delete",
+    waiting: "Waiting for approval",
   },
   secret: {
     badge: "Secret talk",

@@ -1,4 +1,4 @@
-import { chat, toMillis } from "@tokuly/api";
+import { type chat, toMillis } from "@tokuly/api";
 import {
   groupFaces,
   isGroup,
@@ -6,24 +6,25 @@ import {
   isSecret,
   isUnread,
   peerOf,
+  requestOf,
   unsentIn,
   viewerIdIn,
 } from "@tokuly/core/chat";
 import { ArrowUpToLine, AtSign, BellOff, Lock } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { FACE_PIXELS, type FaceSize, FaceTiles, UserFace, UserName } from "#/components/identity";
 import { faceRadius } from "#/components/identity/tint";
 import { CountBadge, Row, RowBlock } from "#/components/page";
 import { useTheme } from "#/lib/theme";
-import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
 import { useUnreadOf, useWho } from "./data";
 import { useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { useGoToChat, useIsBeside } from "./open-beside";
 import { useOutgoing } from "./outbox";
+import { RequestAnswers } from "./request-answers";
 import { listTime, previewText, useTitleOf } from "./text";
 
 /**
@@ -83,7 +84,6 @@ export function ConversationRow({
   const titleOf = useTitleOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const actions = useConversationActions();
   const goTo = useGoToChat();
   const beside = useIsBeside(conversation.id);
   const myId = viewerIdIn(conversation, accountId);
@@ -95,7 +95,7 @@ export function ConversationRow({
   const link = useNamedLink(isSecret(conversation) ? undefined : conversation.lastMessage?.text);
   const typing = useTyping(conversation.id, myId).length > 0;
   const unsent = unsentIn(useOutgoing(conversation.id));
-  const request = viewer?.requestState === chat.RequestState.PENDING;
+  const request = requestOf(conversation);
   const row = (
     <Row
       testID={`conversation-${title}`}
@@ -129,6 +129,7 @@ export function ConversationRow({
               accessibilityLabel={t("list.pinned")}
             />
           )}
+          {request === "waits" && <Chip testID="request-waiting">{t("request.waiting")}</Chip>}
           <Text className="ml-auto text-xs font-bold text-ink-faint">
             {listTime(toMillis(conversation.lastActivityAt))}
           </Text>
@@ -188,26 +189,12 @@ export function ConversationRow({
       }
     />
   );
-  if (!request) return row;
+  if (request !== "asks") return row;
   return (
     <RowBlock>
       {row}
       <View className="flex-row gap-2 pr-4 pb-3 pl-[76px]">
-        <Button
-          size="sm"
-          testID={`request-accept-${title}`}
-          onPress={() => void actions.respond(conversation, true)}
-        >
-          {t("request.accept")}
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          testID={`request-decline-${title}`}
-          onPress={() => void actions.respond(conversation, false)}
-        >
-          {t("request.decline")}
-        </Button>
+        <RequestAnswers conversation={conversation} size="sm" testID={`-${title}`} />
       </View>
     </RowBlock>
   );
