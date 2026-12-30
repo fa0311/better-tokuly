@@ -4,8 +4,7 @@ import { type common, engagement } from "@tokuly/api";
 import {
   findComment,
   holdsReply,
-  shownOf,
-  showsAtOnce,
+  isOwnArriving,
   threadUuid,
   updateThread,
   withComment,
@@ -13,12 +12,12 @@ import {
 import type { Subject } from "@tokuly/core/engagement";
 import { formatNumber } from "@tokuly/core/format";
 import { journal } from "@tokuly/core/query";
-import { ArrowUp, MessageSquareOff, Settings2 } from "lucide-react";
+import { MessageSquareOff, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { KeepsPlace, PagePlace, usePlace } from "#/components/keep-place";
 import { UnsavedForms } from "#/components/leave-guard";
 import { LineMenus } from "#/components/message";
+import { ArrivedPill, useArrivals } from "#/components/ui/arrivals";
 import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
@@ -136,21 +135,14 @@ export function CommentThread({
   const listed = (query.data?.pages.flatMap((page) => page.comments) ?? []).filter(
     (comment) => !seen.has(comment.id) && seen.add(comment.id),
   );
-  const start = useRef<HTMLDivElement>(null);
   const section = useRef<HTMLElement>(null);
   const place = usePlace(section);
-  const live = useThreadRealtime(key, threadUuid(key, listed), canModerate, (comment, parentId) => {
-    const top = start.current?.getBoundingClientRect().top;
-    return showsAtOnce(comment, parentId, {
-      writing: queryClient.isMutating({ mutationKey: commentKeys.writing(key) }) > 0,
-      myId: me?.user?.id,
-      empty: listed.length === 0,
-      below: top !== undefined && top >= window.innerHeight,
-    });
+  const live = useArrivals(listed);
+  const { shown: comments, arrived, start } = live;
+  useThreadRealtime(key, threadUuid(key, listed), canModerate, (comment, parentId) => {
+    const writing = queryClient.isMutating({ mutationKey: commentKeys.writing(key) }) > 0;
+    live.arrives(comment.id, isOwnArriving(comment, { writing, myId: me?.user?.id }), parentId);
   });
-  const { shown: comments, arrived } = shownOf(listed, live.waiting);
-  // Everything that was there went: what waits moves nothing any more.
-  if (arrived > 0 && comments.length === 0) live.letIn("");
 
   // The comment the link pointed at, then the rest in the order they were read.
   const ordered = focusRoot
@@ -217,7 +209,7 @@ export function CommentThread({
                 label={t("common:choose.order")}
                 value={sort}
                 onChange={(next) => {
-                  live.letIn("");
+                  live.letIn();
                   setSort(next);
                 }}
                 options={[
@@ -257,28 +249,16 @@ export function CommentThread({
               <div>
                 <div ref={start} />
                 {arrived > 0 && (
-                  // Over the start of the list, where it takes no room; in a sheet it stays in view further down.
-                  <div
-                    className={cn(
-                      "pointer-events-none z-10 flex h-0 justify-center",
-                      variant === "sheet" ? "sticky top-2" : "relative top-2",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      data-testid="comments-arrived"
-                      className="sticker pressable pointer-events-auto inline-flex h-10 animate-pop-in items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-black text-on-brand"
-                      onClick={() => {
-                        place.letGo();
-                        // Drawn first: a browser would hold what it was scrolled to before.
-                        flushSync(() => live.letIn(""));
-                        start.current?.scrollIntoView({ block: "nearest" });
-                      }}
-                    >
-                      <ArrowUp className="size-4" strokeWidth={3} />
-                      {t("arrived", { count: arrived })}
-                    </button>
-                  </div>
+                  <ArrivedPill
+                    testId="comments-arrived"
+                    label={t("arrived", { count: arrived })}
+                    start={start}
+                    inView={variant === "sheet"}
+                    onShow={() => {
+                      place.letGo();
+                      live.letIn();
+                    }}
+                  />
                 )}
                 <div className="flex flex-col gap-5">
                   <PagePlace value={place}>

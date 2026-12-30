@@ -289,6 +289,12 @@
     }
   },
   {
+    "reason": "React state around what packages/core decides: core has no React.",
+    "copies": {
+      "components": ["useArrivals"]
+    }
+  },
+  {
     "reason": "The client's own store or register of its own components: only names stand in it.",
     "copies": {
       "components": ["hook"],

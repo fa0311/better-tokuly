@@ -1,3 +1,5 @@
+import { type notify, toMillis } from "@tokuly/api";
+import type { Waiting } from "../arrivals";
 import { minuteClock } from "../format";
 
 const DAY_MS = 86_400_000;
@@ -13,6 +15,26 @@ export function dayBucket(atMs: number, nowMs: number): DayBucket {
   if (atMs >= today - DAY_MS) return "yesterday";
   if (atMs >= today - 6 * DAY_MS) return "week";
   return "earlier";
+}
+
+/**
+ * The entries under their days, in the order they are shown. One that came again and waits to go on top
+ * is still under the day it stood in.
+ */
+export function daysOf(
+  entries: readonly notify.Notification[],
+  waiting: Waiting<notify.Notification>,
+  nowMs: number,
+): { bucket: DayBucket; entries: notify.Notification[] }[] {
+  const days: { bucket: DayBucket; entries: notify.Notification[] }[] = [];
+  for (const entry of entries) {
+    const { occurredAt } = waiting.get(entry.id)?.stood?.item ?? entry;
+    const bucket = dayBucket(toMillis(occurredAt), nowMs);
+    const last = days.at(-1);
+    if (last?.bucket === bucket) last.entries.push(entry);
+    else days.push({ bucket, entries: [entry] });
+  }
+  return days;
 }
 
 /** Minutes after midnight ⇄ the "HH:MM" of a time input. */

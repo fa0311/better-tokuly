@@ -1,8 +1,8 @@
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
-import { type notify, toMillis } from "@tokuly/api";
-import { type DayBucket, dayBucket, entriesOf, type InboxFilter } from "@tokuly/core/notifications";
+import type { notify } from "@tokuly/api";
+import { daysOf, entriesOf, entryArrivals, type InboxFilter } from "@tokuly/core/notifications";
 import {
   CheckCheck,
   Inbox,
@@ -12,7 +12,8 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
+import { ArrivedPill, useArrivals } from "#/components/ui/arrivals";
 import { CountBadge } from "#/components/ui/badge";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
@@ -227,13 +228,9 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
   const now = useNow();
   const entries = entriesOf(inbox.data);
 
-  const sections: { bucket: DayBucket; entries: notify.Notification[] }[] = [];
-  for (const entry of entries) {
-    const bucket = dayBucket(toMillis(entry.occurredAt), now);
-    const last = sections.at(-1);
-    if (last?.bucket === bucket) last.entries.push(entry);
-    else sections.push({ bucket, entries: [entry] });
-  }
+  const live = useArrivals(entries, tab);
+  const hears = useEffectEvent((entry: notify.Notification) => live.arrives(entry.id, false));
+  useEffect(() => entryArrivals.hear((entry) => hears(entry)), []);
 
   if (notRead(inbox))
     return (
@@ -252,7 +249,16 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
   return (
     <>
       <PushPrompt placeholder={<EntriesSkeleton />} />
-      {sections.map((section) => (
+      <div ref={live.start} />
+      {live.arrived > 0 && (
+        <ArrivedPill
+          testId="inbox-arrived"
+          label={t("arrived", { count: live.arrived })}
+          start={live.start}
+          onShow={live.letIn}
+        />
+      )}
+      {daysOf(live.shown, live.waiting, now).map((section) => (
         <section key={section.bucket} aria-label={t(`sections.${section.bucket}`)} className="mb-4">
           <Heading level={4} className="px-2 pb-1.5">
             {t(`sections.${section.bucket}`)}

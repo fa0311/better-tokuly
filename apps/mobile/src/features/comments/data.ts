@@ -1,20 +1,18 @@
 import { queryOptions, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { common, create, engagement } from "@tokuly/api";
 import {
+  type Arriving,
   addOwnComment,
   dropComment,
   followThread,
-  letIn,
   movePin,
-  NONE_WAITING,
   patchComment,
   putComment,
   threadKeys,
-  withWaiting,
 } from "@tokuly/core/comments/thread";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import { journal, nextCursor } from "@tokuly/core/query";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { toast } from "#/components/toast";
 import { type Account, AccountChanged } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
@@ -92,22 +90,17 @@ export function useReplies(subject: Subject, commentId: string, enabled: boolean
 }
 
 /**
- * Follows a subject's comments while its thread is on screen: they arrive, change and go. What arrives
- * is listed at once, and `waiting` says which of it the screen leaves out until `letIn`: a comment of
- * somebody else that would push what is read. `atOnce`: its place is not in view, or it is one's own.
+ * Follows a subject's comments while its thread is on screen: they arrive, change and go. `arriving`
+ * hears of what arrives before it is listed.
  */
 export function useLiveThread(
   subject: Subject,
   uuid: string | undefined,
   canModerate: boolean,
-  atOnce: (comment: engagement.Comment, parentId: string) => boolean,
-) {
+  arriving: Arriving,
+): void {
   const queryClient = useQueryClient();
-  const [waiting, setWaiting] = useState(NONE_WAITING);
-  const arriving = useEffectEvent((comment: engagement.Comment, parentId: string) => {
-    if (!atOnce(comment, parentId))
-      setWaiting((before) => withWaiting(before, comment.id, parentId));
-  });
+  const hears = useEffectEvent(arriving);
   const { type, id } = subject;
   useEffect(() => {
     if (!uuid) return;
@@ -118,14 +111,9 @@ export function useLiveThread(
       { type, id },
       uuid,
       canModerate,
-      (comment, parentId) => arriving(comment, parentId),
+      (comment, parentId) => hears(comment, parentId),
     );
   }, [queryClient, type, id, uuid, canModerate]);
-  return {
-    waiting,
-    /** Shows what waits under `parentId`, or on top of the thread without one. */
-    letIn: (parentId: string) => setWaiting((before) => letIn(before, parentId)),
-  };
 }
 
 /** Shows a refusal, unless the account changed meanwhile (whoever took over sees nothing of it). */

@@ -1,5 +1,6 @@
 export default {
   title: "お知らせ",
+  arrived: "新しいお知らせ {{count}}件",
   tabs: { all: "すべて", unread: "未読", label: "しぼりこみ" },
   sections: { today: "今日", yesterday: "昨日", week: "今週", earlier: "それより前" },
   row: {

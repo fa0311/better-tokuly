@@ -395,6 +395,33 @@ test("the open inbox updates by itself instead of showing a toast", async ({
   await expect(toasts(page)).toHaveCount(0);
 });
 
+test("a notice that arrives over others waits behind a word and moves none of them", async ({
+  page,
+  request,
+  me,
+}) => {
+  await twoRequests(request, me);
+  await page.goto("/notifications");
+  const sora = row(page, "soraさんからともだちリクエストが届いたよ");
+  const haru = row(page, "haruさんからともだちリクエストが届いたよ");
+  await expect(haru).toBeVisible();
+  await live(page);
+  const places = async () => [await sora.boundingBox(), await haru.boundingBox()];
+  const before = await places();
+  await friendRequestFrom(request, "yui", me);
+  // It is counted as it arrives.
+  await expect(navBadge(page)).toHaveText("3");
+  const arrived = page.getByTestId("inbox-arrived");
+  await expect(arrived).toHaveText("新しいお知らせ 1件");
+  const yui = row(page, "yuiさんからともだちリクエストが届いたよ");
+  await expect(yui).toHaveCount(0);
+  expect(await places()).toEqual(before);
+  await arrived.click();
+  await expect(yui).toBeInViewport();
+  await expect(arrived).toHaveCount(0);
+  expect((await yui.boundingBox())?.y).toBeLessThan((await sora.boundingBox())?.y ?? 0);
+});
+
 test("a page of the inbox read before a notification does not take the count back", async ({
   page,
   request,

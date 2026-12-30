@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, community, toMillis } from "@tokuly/api";
+import { showsAtOnce } from "@tokuly/core/arrivals";
 import {
   afterPost,
   communityKeys,
@@ -8,6 +9,7 @@ import {
   pseudonymName,
   REPLY_BODY_LENGTH,
   readThread,
+  replyArrivals,
   timeoutUntilMs,
   upsertReply,
 } from "@tokuly/core/community";
@@ -15,16 +17,17 @@ import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { draftKey } from "@tokuly/core/drafts";
 import { router, Stack } from "expo-router";
 import { ArrowDownUp, Bell, BellOff, ImagePlus } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ArrivedPill, useArrivals } from "#/components/arrivals";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { AsksOverAttached } from "#/components/leave-guard";
-import { FlashList } from "#/components/list";
+import { FlashList, useListScroller } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import {
   type LineMenuContent,
@@ -36,6 +39,7 @@ import {
 } from "#/components/message";
 import { Notice } from "#/components/notice";
 import { NotRead, notRead, Spinner } from "#/components/page";
+import type { Part } from "#/components/reveal";
 import { toast } from "#/components/toast";
 import { TextLinkCard, useTextInLine } from "#/features/engagement/link-card";
 import { ReactionBar } from "#/features/engagement/reactions";
@@ -108,7 +112,31 @@ export function ThreadScreen({
   useEffect(() => {
     if (thread && !searching) setArrived(true);
   }, [thread, searching]);
+  // Oldest first, a new one goes to the end and moves nothing.
+  const live = useArrivals(listed, `${threadId}:${newestFirst}`);
+  const { height } = useWindowDimensions();
+  /** Where the replies start, for whether that is in view. */
+  const start = useRef<Part>(null);
+  const hears = useEffectEvent((reply: community.Reply) => {
+    if (!newestFirst || reply.threadId !== thread?.id) return;
+    const top = start.current?.getBoundingClientRect().top;
+    const own = reply.viewer?.mine ?? false;
+    const below = top !== undefined && top >= height;
+    if (!showsAtOnce({ own, empty: listed.length === 0, below })) live.waits(reply.id);
+  });
+  useEffect(() => replyArrivals.hear((reply) => hears(reply)), []);
+  // With the start in view, what is let in shows there; further down, nothing moves.
+  const [head, setHead] = useState(0);
+  const [atStart, setAtStart] = useState(!linkedReplyId);
+  const { list } = useListScroller<community.Reply>();
+  const show = () => {
+    // Pressed with the start a little above the edge: it comes back into view with what is let in.
+    if (!atStart) list.current?.scrollToOffset({ offset: head, animated: false });
+    setAtStart(true);
+    live.letIn();
+  };
   const refresh = usePullRefresh(async () => {
+    live.letIn();
     await Promise.all([query.refetch(), replies.refetch()]);
   });
   const [replyTo, setReplyTo] = useState<community.Reply | null>(null);
@@ -151,21 +179,33 @@ export function ThreadScreen({
       <KeyboardAvoidingView className="flex-1">
         <LineMenus holds={(id) => id === thread.id || listed.some((reply) => reply.id === id)}>
           <FlashList
-            data={listed}
+            ref={list}
+            data={live.shown}
+            maintainVisibleContentPosition={{ disabled: atStart }}
+            onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= head)}
             initialScrollIndex={linkedAt < 0 ? undefined : linkedAt}
             keyExtractor={(reply) => reply.id}
-            renderItem={({ item }) => (
-              <ReplyRow
-                reply={item}
-                lit={item.id === linkedReplyId}
-                menu={c ? () => menu.of(item) : undefined}
-              />
+            renderItem={({ item, index }) => (
+              <View>
+                <ReplyRow
+                  reply={item}
+                  lit={item.id === linkedReplyId}
+                  menu={c ? () => menu.of(item) : undefined}
+                />
+                {index === 0 && live.arrived > 0 && (
+                  <ArrivedPill
+                    testID="replies-arrived"
+                    label={t("comments:replies.arrived", { count: live.arrived })}
+                    onShow={show}
+                  />
+                )}
+              </View>
             )}
             refreshing={refresh.refreshing}
             onRefresh={refresh.onRefresh}
             onEndReached={() => loadMore(replies)}
             ListHeaderComponent={
-              <>
+              <View onLayout={({ nativeEvent }) => setHead(nativeEvent.layout.height)}>
                 <ThreadHead community={c} thread={thread} member={member} />
                 <View className="flex-row items-center gap-2 border-b border-line py-1 pl-4">
                   <Heading level={3} inLine="fills">
@@ -180,7 +220,8 @@ export function ThreadScreen({
                     {newestFirst ? t("reply.newest") : t("reply.oldest")}
                   </Button>
                 </View>
-              </>
+                <View ref={start} collapsable={false} />
+              </View>
             }
             ListEmptyComponent={
               notRead(replies) ? (

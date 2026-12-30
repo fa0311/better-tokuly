@@ -204,6 +204,28 @@ describe("ThreadScreen", () => {
     expect(await screen.findByText("新しい順")).toBeOnTheScreen();
   });
 
+  it("keeps what arrives newest first behind a word until it is asked for, and one's own not", async () => {
+    const { replyComes } = server(true);
+    const queryClient = await show();
+    await screen.findByText("よろしく！");
+    await fireEvent.press(screen.getByTestId("replies-order"));
+    await screen.findByText("新しい順");
+    await screen.findByText("よろしく！");
+    await act(async () => replyComes(queryClient, "r7"));
+    const pill = await screen.findByTestId("replies-arrived");
+    expect(pill).toHaveTextContent("新しい返信 1件");
+    expect(screen.queryByText("r7 です")).not.toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByTestId("composer-input"), "わたしの");
+    await fireEvent.press(screen.getByTestId("composer-send"));
+    expect(await screen.findByText("わたしの")).toBeOnTheScreen();
+    expect(screen.queryByText("r7 です")).not.toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByTestId("replies-arrived"));
+    expect(await screen.findByText("r7 です")).toBeOnTheScreen();
+    expect(screen.queryByTestId("replies-arrived")).not.toBeOnTheScreen();
+  });
+
   it("asks someone outside to join before they reply", async () => {
     server(false);
     await show();

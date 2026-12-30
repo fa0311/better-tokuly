@@ -19,6 +19,7 @@ export {
   patchThread,
   readThread,
   refreshMembership,
+  replyArrivals,
   rereadCommunity,
   storeCommunity,
   storeMember,

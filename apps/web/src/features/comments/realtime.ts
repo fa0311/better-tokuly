@@ -1,34 +1,23 @@
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  type Arriving,
-  followThread,
-  letIn,
-  NONE_WAITING,
-  type Waiting,
-  withWaiting,
-} from "@tokuly/core/comments/thread";
+import { type Arriving, followThread } from "@tokuly/core/comments/thread";
 import type { Subject } from "@tokuly/core/engagement";
 import { pushTo } from "@tokuly/core/query";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { realtime } from "#/lib/realtime";
 import { commentClient, commentKeys } from "./api";
 
 /**
  * Follows a subject's thread while it is on screen (`followThread`); without `uuid` nothing is subscribed.
- * Of what arrives, `waiting` is what `atOnce` did not let show at once, until `letIn` does.
+ * `arriving` hears of what arrives before it is listed.
  */
 export function useThreadRealtime(
   subject: Subject,
   uuid: string | undefined,
   canModerate: boolean,
-  atOnce: (...arriving: Parameters<Arriving>) => boolean,
-): { waiting: Waiting; letIn(parentId: string): void } {
+  arriving: Arriving,
+): void {
   const queryClient = useQueryClient();
-  const [waiting, setWaiting] = useState(NONE_WAITING);
-  const arriving = useEffectEvent<Arriving>((comment, parentId) => {
-    if (!atOnce(comment, parentId))
-      setWaiting((before) => withWaiting(before, comment.id, parentId));
-  });
+  const hears = useEffectEvent(arriving);
   const { type, id } = subject;
   useEffect(() => {
     if (uuid)
@@ -39,13 +28,9 @@ export function useThreadRealtime(
         { type, id },
         uuid,
         canModerate,
-        (comment, parentId) => arriving(comment, parentId),
+        (comment, parentId) => hears(comment, parentId),
       );
   }, [queryClient, type, id, uuid, canModerate]);
-  return {
-    waiting,
-    letIn: (parentId) => setWaiting((before) => letIn(before, parentId)),
-  };
 }
 
 /**

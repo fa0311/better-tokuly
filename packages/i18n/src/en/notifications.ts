@@ -1,5 +1,6 @@
 export default {
   title: "Notifications",
+  arrived: "New notifications: {{count}}",
   tabs: { all: "All", unread: "Unread", label: "Filter" },
   sections: { today: "Today", yesterday: "Yesterday", week: "This week", earlier: "Earlier" },
   row: {
