@@ -294,14 +294,19 @@ describe("pressed during a check, and typed on", () => {
     });
   };
 
-  it.each(["at once", "later"])("is sent with what was typed %s, once checked", async (when) => {
-    await show(<Handle />);
-    await type("handle", "haru");
-    await pressThenType("haruka", when);
-    expect(busy()).toBe(true);
-    await waitFor(() => expect(busy()).toBe(false));
-    expect(send.mock.calls).toEqual([["haruka"]]);
-  });
+  it.each(["at once", "later"])(
+    "is not sent with what was typed %s until the next press",
+    async (when) => {
+      await show(<Handle />);
+      await type("handle", "haru");
+      await pressThenType("haruka", when);
+      expect(busy()).toBe(true);
+      await waitFor(() => expect(busy()).toBe(false));
+      expect(send).not.toHaveBeenCalled();
+      await press();
+      await waitFor(() => expect(send.mock.calls).toEqual([["haruka"]]));
+    },
+  );
 
   it.each(["at once", "later"])("says why not when what was typed %s is refused", async (when) => {
     await show(<Handle />);

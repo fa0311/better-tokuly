@@ -4,7 +4,14 @@ import {
   createFormHookContexts,
   useStore,
 } from "@tanstack/react-form";
-import { FORM_OPTIONS, isBroken, refusals, shownProblem, submitOnce } from "@tokuly/core/form";
+import {
+  asPressed,
+  FORM_OPTIONS,
+  isBroken,
+  refusals,
+  shownProblem,
+  submitOnce,
+} from "@tokuly/core/form";
 import { type FormEvent, type ReactNode, useContext, useEffect, useId, useRef } from "react";
 import { toast } from "sonner";
 import { createStore, type StoreApi, useStore as useHolds } from "zustand";
@@ -355,7 +362,8 @@ type SubmitButtonProps = Omit<ButtonProps, "type" | "loading" | "name" | "value"
 /**
  * The submit button: busy while submitting, off while an upload is on its
  * way (`useHoldSubmit`) and, after a submit was tried, while a rule is still
- * broken. While a check runs it stays on: a press waits for the answer, busy.
+ * broken. While a check runs it stays on: a press waits for the answer, busy, and sends what was
+ * there when it was made (`asPressed`).
  * Before a submit was tried it stays on too: pressing it shows what is wrong (an error waits for its field to
  * be left), where a button turned off would not say why. A refusal of the
  * server leaves it on: what answers it may be another field (a switch that
@@ -420,7 +428,7 @@ const hook = createFormHook({
 });
 
 export const useAppForm: typeof hook.useAppForm = (options) =>
-  hook.useAppForm({ ...FORM_OPTIONS, ...options });
+  hook.useAppForm({ ...FORM_OPTIONS, ...options, onSubmit: asPressed(options?.onSubmit) });
 export const { withForm } = hook;
 
 export {

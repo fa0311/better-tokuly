@@ -6,6 +6,7 @@ import {
   useStore,
 } from "@tanstack/react-form";
 import {
+  asPressed,
   FORM_OPTIONS,
   isBroken,
   type Pressed,
@@ -457,8 +458,9 @@ export const useAppForm: typeof hook.useAppForm = (options) =>
   hook.useAppForm({
     ...FORM_OPTIONS,
     ...options,
-    onSubmit: (sent) =>
+    onSubmit: asPressed((sent) =>
       sentIn.get(sent.formApi.store) === generation() ? options?.onSubmit?.(sent) : undefined,
+    ),
   });
 export const { withForm } = hook;
 
