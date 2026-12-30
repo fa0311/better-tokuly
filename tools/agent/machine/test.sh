@@ -475,6 +475,15 @@ bash -c 'exec 7>"$1"; flock 7; exec sleep 300' _ "$T/turn/metro-here.lock" & mad
 within 5 sh -c "! flock -n '$T/turn/metro-here.lock' true"
 is "behind one that waits" "$(timeout 2 bash "$T/turn.sh" "$T/turn" 2>&1 | tail -1)" "metro-here: stopped while it waited: metro-mine was NOT started"
 
+# --- dev.sh web-here, web-build-here: the last line says that the server is up, or why there is none
+mkdir -p "$T/up"
+{ echo 'RUN=$1; LOGS=$1; REPO='"'$here/../../..'"; sed -n '/^say_up() {/,/^}/p' "$here/dev.sh"; echo 'say_up web-mine "$2"'; } >"$T/up.sh"
+up_port=$(perl -MIO::Socket::INET -e 'print IO::Socket::INET->new(LocalAddr => "127.0.0.1", Listen => 1)->sockport')
+bash -c 'sleep 1; exec perl -MIO::Socket::INET -e '"'"'my $s = IO::Socket::INET->new(LocalAddr => "127.0.0.1", LocalPort => shift, Listen => 5, ReuseAddr => 1); sleep 300'"'"' "$1"' _ "$up_port" & made+=($!); echo $! >"$T/up/web-mine.pid"; disown
+is "a web server that answers is said to be up" "$(bash "$T/up.sh" "$T/up" "$up_port" 2>&1)" "web-mine: up at http://localhost:$up_port"
+(exit 0) & echo $! >"$T/up/web-mine.pid"; wait $!
+is "one that ended is not" "$(bash "$T/up.sh" "$T/up" 1 2>&1; echo $?)" "$(printf 'web-mine: ended as it started: %s/web-mine.log\n1' "$T/up")"
+
 # --- pull-main.sh: the checkout at once, what the shared servers serve when nobody uses it; merge-pr.sh passes that on
 # A repository of its own with the scripts, a "Metro" and a "web" that run from their trees, and stand-ins that write
 # what was started.
