@@ -186,6 +186,8 @@ pnpm --filter @tokuly/mobile e2e --env SERVER=http://localhost    # the scripts 
 - After typing, a flow goes on through `subflows/done-typing.yaml` (one line) or `done-writing.yaml` (several), or puts the
   keyboard away with `keyboard-away.yaml`, never with a bare `hideKeyboard`: on Android that is a press of Back, which
   leaves the page when the keyboard is down already (`tools/ci/flow-keyboard.sh`).
+- A sheet is closed through `subflows/close-sheet.yaml`, not by a tap at the top of the screen: a notice of the moment
+  (the day's "Time to capture the moment!") stands there and takes the tap.
 - CI's emulator has its animations off, so the app runs as for somebody who wants reduced motion: nothing plays by
   itself. A flow about something that moves is run both ways before it is merged; without animations, inside
   `android.sh use`: `adb shell settings put global animator_duration_scale 0` (and back to `1` after).

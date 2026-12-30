@@ -15,7 +15,7 @@ env:
       ACCOUNT: ${output.me}
       PASSWORD: ${PASSWORD}
 
-# The form that starts any kind, with talking chosen: its title field above the keyboard; a tap above
+# The form that starts any kind, with talking chosen: its title field above the keyboard; closing
 # the sheet asks before it drops what was written, then closes it without starting anything.
 - runFlow:
     file: ../subflows/open-hub.yaml
@@ -27,8 +27,8 @@ env:
 - tapOn: { id: "space-form-title" }
 - inputText: "study room"
 - assertVisible: { id: "space-form-title" }
-- tapOn:
-    point: 50%, 10%
+- runFlow: ../subflows/done-typing.yaml
+- runFlow: ../subflows/close-sheet.yaml
 - tapOn: { id: "confirm-ok" }
 - waitForAnimationToEnd
 - assertNotVisible: { id: "start-together" }
