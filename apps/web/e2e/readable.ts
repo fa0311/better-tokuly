@@ -13,6 +13,15 @@ export async function expectReadOverWhite(page: Page, root: Locator): Promise<vo
   await expect(root).toBeVisible();
   // Out from under the bars of the page.
   await root.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  // What is fading in is not there yet, and what is fading out is no longer read.
+  await root.evaluate((element) =>
+    Promise.allSettled(
+      element
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation instanceof CSSTransition)
+        .map((transition) => transition.finished),
+    ),
+  );
   const white = await page.addStyleTag({
     // What takes no press would not be found under a point either.
     content:
@@ -31,10 +40,26 @@ export async function expectReadOverWhite(page: Page, root: Locator): Promise<vo
       return false;
     };
     const found: { text: string; color: string; box: [number, number, number, number] }[] = [];
-    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+    // The words of a custom element (the player's) are in its shadow root.
+    const textsIn = (root: Node): Node[] => {
+      const texts: Node[] = [];
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      for (let node: Node | null = root; node; node = walk.nextNode()) {
+        if (node.nodeType === Node.TEXT_NODE) texts.push(node);
+        else if (node instanceof Element && node.shadowRoot)
+          texts.push(...textsIn(node.shadowRoot));
+      }
+      return texts;
+    };
+    // What draws the words: a slot has no box of its own, and counts as not visible.
+    const holderOf = (node: Node): Element | null => {
+      const parent =
+        node.parentNode instanceof ShadowRoot ? node.parentNode.host : node.parentElement;
+      return parent && getComputedStyle(parent).display === "contents" ? holderOf(parent) : parent;
+    };
+    for (const node of textsIn(element)) {
       const text = node.textContent?.trim();
-      const parent = node.parentElement;
+      const parent = holderOf(node);
       if (!text || !parent?.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
         continue;
       if (parent.closest(":disabled, [data-disabled], [aria-disabled=true]")) continue;

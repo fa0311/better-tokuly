@@ -531,7 +531,10 @@ test("the control room says why a second encoder is refused, and nothing in it m
   await page.goto(`/studio/live/${stream.shortId}`);
   const note = page.getByTestId("stage-note");
   await expect(note).toHaveText("配信中！視聴者に届いているよ。たのしんでね！");
-  await expectReadOverWhite(page, page.locator("section", { has: note }));
+  const stage = page.locator("section", { has: note });
+  // On a wide screen the film stands clear of the stage's words: the player's own lie over it, for a mouse.
+  await stage.getByTestId("live-player").hover();
+  await expectReadOverWhite(page, stage);
   const places = async () => [
     await note.boundingBox(),
     await page.getByTestId("stage-action").boundingBox(),

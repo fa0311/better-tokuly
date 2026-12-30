@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { create, live, shorts } from "@tokuly/api";
 import { router } from "expo-router";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -11,7 +11,7 @@ jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
 
 const short = (id: string) =>
-  create(shorts.ShortSchema, { id, shortId: id, caption: `ショート${id}` });
+  create(shorts.ShortSchema, { id, shortId: id, caption: `ショート${id}`, pinned: id === "a" });
 
 /** A channel, the viewer's own or not, with four shorts; what the shorts were asked with. */
 function channel(isOwner: boolean) {
@@ -61,6 +61,10 @@ describe("a channel's shorts", () => {
     expect(listChannelShorts).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByText("ショート"));
     expect(await screen.findByTestId("short-tile-d")).toBeOnTheScreen();
+    // The one the creator pinned says so, and no other.
+    const mark = screen.getByTestId("short-tile-pinned");
+    expect(within(screen.getByTestId("short-tile-a")).getByText("固定")).toBeOnTheScreen();
+    expect(mark).toHaveTextContent("固定");
     expect(screen.queryByTestId("channel-post-short")).toBeNull();
     expect(listChannelShorts.mock.calls[0]?.[0]).toMatchObject({
       channelId: "hana-ch",

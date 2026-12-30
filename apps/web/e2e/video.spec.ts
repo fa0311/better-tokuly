@@ -3,6 +3,7 @@ import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { cropToFrame } from "./media";
 import { holdAnswers, pushes, realtimeLine } from "./races";
+import { expectReadOverWhite } from "./readable";
 import {
   type Account,
   test as baseTest,
@@ -430,6 +431,21 @@ test("the player starts by itself, resumes after a reload, and obeys the keyboar
   await page.keyboard.press("k");
   await expect(player(page)).toHaveAttribute("data-state", "paused");
   const stoppedAt = await currentTime(page);
+  // Its words are read over a white film: the time, and the one over the bar where the mouse is.
+  const bar = page.getByTestId("player-controls");
+  await bar.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await bar.locator("media-time-range").hover();
+  // It fades in, where there is a mouse.
+  if (await page.evaluate(() => matchMedia("(hover: hover)").matches))
+    await expect(bar.locator("[part~=preview-box]")).toHaveCSS("opacity", "1");
+  await expectReadOverWhite(page, bar);
+  // Full screen says the title too.
+  await page.keyboard.press("f");
+  await expect(player(page).getByText(video.title, { exact: true })).toBeVisible();
+  await player(page).hover();
+  await expect(bar.locator("[part~=preview-box]")).toHaveCSS("opacity", "0");
+  await expectReadOverWhite(page, player(page));
+  await page.keyboard.press("f");
   await expect(async () => {
     const { items } = await rpc<{
       items?: { video: { id: string; resumePositionSeconds?: number } }[];

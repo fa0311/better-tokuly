@@ -6,6 +6,7 @@ import { chromeArgs, fakeDevices } from "./machine-gate";
 import { keepAsIs } from "./media";
 import { uploadPicture } from "./pictures";
 import { realtimeLine } from "./races";
+import { expectReadOverWhite } from "./readable";
 import {
   type Account,
   answerSignOut,
@@ -446,7 +447,7 @@ test("a photo that opens once is seen by the other person one time, and whoever 
   await openConversation(theirs, conversationId);
   await openConversation(page, conversationId);
 
-  await page.getByTestId("photo-input").setInputFiles(picture("secret.png"));
+  await page.getByTestId("photo-input").setInputFiles(picture("secret.png", undefined, 900));
   await keepAsIs(page);
   // What it does and does not do is said once it is turned on.
   await expect(page.getByTestId("once-choice")).not.toContainText("スクリーンショット");
@@ -484,6 +485,11 @@ test("a photo that opens once is seen by the other person one time, and whoever 
   const viewer = theirs.getByRole("dialog", { name: "写真・動画ビューア" });
   await expect(viewer).toContainText("とじると、もう見られないよ");
   await expect(viewer.locator("img[src^='blob:']")).toBeVisible();
+  // The words at the top are read over a white photo, on a screen that it fills.
+  const screenSize = theirs.viewportSize();
+  await theirs.setViewportSize({ width: 600, height: 600 });
+  await expectReadOverWhite(theirs, viewer);
+  if (screenSize) await theirs.setViewportSize(screenSize);
   await expect(viewer.getByRole("link")).toHaveCount(0);
   await viewer.getByRole("button", { name: "閉じる" }).click();
   await expect(viewer).toHaveCount(0);

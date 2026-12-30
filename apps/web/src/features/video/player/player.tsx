@@ -428,7 +428,7 @@ export function VideoPlayer({
                 : "playing"
       }
       className={cn(
-        "@container relative isolate block overflow-hidden bg-black text-white select-none [--media-background-color:black] [--media-control-background:transparent] [--media-control-hover-background:rgb(255_255_255/0.15)] [--media-primary-color:white] [--media-range-bar-color:var(--color-brand)] [--media-range-track-height:4px] [--media-preview-thumbnail-border:2px_solid_white] [--media-preview-thumbnail-border-radius:8px] [--media-font-family:inherit]",
+        "@container relative isolate block overflow-hidden bg-black text-white select-none [--media-background-color:black] [--media-control-background:transparent] [--media-control-hover-background:rgb(255_255_255/0.15)] [--media-preview-background:rgb(0_0_0/0.55)] [--media-primary-color:white] [--media-range-bar-color:var(--color-brand)] [--media-range-track-height:4px] [--media-preview-thumbnail-border:2px_solid_white] [--media-preview-thumbnail-border-radius:8px_8px_0_0] [--media-preview-border-radius:8px] [--media-font-family:inherit]",
         fullscreen ? "h-full w-full" : "aspect-video w-full",
         !visible && "cursor-none",
         className,
@@ -602,8 +602,8 @@ export function VideoPlayer({
           onPointerCancel={() => setScrubbing(false)}
         >
           <MediaPreviewThumbnail slot="preview" />
-          <MediaPreviewChapterDisplay slot="preview" className="text-xs font-bold" />
-          <MediaPreviewTimeDisplay slot="preview" className="text-xs font-bold" />
+          <MediaPreviewChapterDisplay slot="preview" className="px-2 py-0.5 text-xs font-bold" />
+          <MediaPreviewTimeDisplay slot="preview" className="px-2 py-0.5 text-xs font-bold" />
         </MediaTimeRange>
         <div className="flex h-11 items-center gap-0.5">
           <MediaPlayButton disabled={locked} className={CHROME_BUTTON}>
