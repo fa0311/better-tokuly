@@ -53,6 +53,7 @@ export {
 export {
   type ClientSource,
   nextCursor,
+  queryDefaults,
   retryDelay,
   shouldRetry,
   shouldRetryMutation,

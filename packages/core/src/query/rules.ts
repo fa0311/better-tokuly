@@ -52,6 +52,33 @@ export function retryDelay(failures: number, error: unknown): number {
 }
 
 /**
+ * What a query and a change do by default, on the web and in the app.
+ * `had` names the errors of a read that was given its time already: it is not asked again.
+ */
+export function queryDefaults(
+  isOnline: () => boolean,
+  had: (error: unknown) => boolean = () => false,
+) {
+  return {
+    queries: {
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
+      // Without a network a read fails at once, and the screen says so (`LoadFailed`) or keeps what it
+      // has. The library's own way is to pause it, which no screen can tell from a slow answer: its
+      // loading state stood for as long as the network was away.
+      networkMode: "always",
+      retry: (failures: number, error: unknown) =>
+        isOnline() && !had(error) && shouldRetry(failures, error),
+      retryDelay,
+      // What is on screen is read again by itself once the network is back.
+      refetchOnReconnect: true,
+    },
+    // A change is sent once, unless the server refused it before doing anything.
+    mutations: { retry: shouldRetryMutation, retryDelay },
+  } as const;
+}
+
+/**
  * Where a query gets its typed API client: a function, so query options can
  * be built while rendering before the API exists (a server render), and the
  * client is only asked for when the query runs. Each app passes its own.
