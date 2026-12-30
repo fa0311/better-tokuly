@@ -150,7 +150,6 @@ function Controls({ stream }: { stream: live.Stream }) {
     mutationFn: () => streamClient().endStream({ streamId }),
     onSuccess: ({ stream: ended }) => {
       storeStream(queryClient, ended);
-      setEnding(false);
       toast.success(t(onAir ? "live:control.ended" : "live:control.cancelled"));
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -206,8 +205,7 @@ function Controls({ stream }: { stream: live.Stream }) {
         title={onAir ? t("stream.end") : t("stream.cancel")}
         description={onAir ? t("stream.endConfirm") : t("stream.cancelConfirm")}
         confirmLabel={onAir ? t("stream.end") : t("stream.cancel")}
-        loading={end.isPending}
-        onConfirm={() => end.mutate()}
+        send={() => end.mutateAsync()}
       />
       <RaidDialog streamId={streamId} open={raiding} onClose={() => setRaiding(false)} />
     </div>
