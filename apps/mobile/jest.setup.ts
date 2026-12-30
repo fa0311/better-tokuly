@@ -84,7 +84,12 @@ jest.mock("@maplibre/maplibre-react-native", () => {
   const { View } = require("react-native");
   const Stub = ({ children }: { children?: unknown }) =>
     require("react").createElement(View, null, children);
-  return { Map: Stub, Camera: () => null, Marker: Stub };
+  return {
+    Map: Stub,
+    Camera: () => null,
+    Marker: Stub,
+    StaticMapImageManager: { createImage: jest.fn(async () => "data:image/png;base64,") },
+  };
 });
 
 // The microphone (`expo-audio`) of voice messages: a recorder a test can look into.

@@ -1,5 +1,4 @@
 import type { chat } from "@tokuly/api";
-import { MapPin } from "lucide-react-native";
 import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -15,10 +14,26 @@ export const PlaceShare = lazy(() =>
   import("./place").then((place) => ({ default: place.PlaceShare })),
 );
 
-/** A place in a message: its name, and a tap opens it on the map. */
-export function PlaceCard({ place, mine }: { place: chat.LocationShare; mine: boolean }) {
+const StillMap = lazy(() =>
+  import("#/features/map/still-map").then((map) => ({ default: map.StillMap })),
+);
+
+/** As the web's card: 240 wide with its line of 2 on each side. */
+const WIDTH = 236;
+const HEIGHT = 96;
+
+/** A place in a message: the map around it as a picture, its name, and a tap opens it on the map. */
+export function PlaceCard({
+  place,
+  onLongPress,
+}: {
+  place: chat.LocationShare;
+  /** The message's menu. */
+  onLongPress?(): void;
+}) {
   const { t } = useTranslation("chat");
   const [open, setOpen] = useState(false);
+  const room = <View className="bg-surface-3" style={{ width: WIDTH, height: HEIGHT }} />;
   return (
     <>
       <Pressable
@@ -26,22 +41,23 @@ export function PlaceCard({ place, mine }: { place: chat.LocationShare; mine: bo
         accessibilityRole="button"
         accessibilityLabel={`${place.name || t("location.shared")} · ${t("location.open")}`}
         onPress={() => setOpen(true)}
-        className="w-56 max-w-full flex-row items-center gap-3"
+        onLongPress={onLongPress}
+        delayLongPress={300}
+        className="max-w-full overflow-hidden rounded-2xl border-2 border-line bg-surface"
+        style={{ width: WIDTH + 4 }}
       >
-        <View className="size-11 items-center justify-center rounded-full bg-pink">
-          <MapPin size={22} color="#ffffff" />
-        </View>
-        <View className="min-w-0 flex-1">
-          <Text
-            numberOfLines={1}
-            className={`text-sm font-black ${mine ? "text-on-brand" : "text-ink"}`}
-          >
+        {place.position ? (
+          <Suspense fallback={room}>
+            <StillMap point={place.position} width={WIDTH} height={HEIGHT} />
+          </Suspense>
+        ) : (
+          room
+        )}
+        <View className="px-3 py-2">
+          <Text numberOfLines={1} className="text-sm font-black text-ink">
             {place.name || t("location.shared")}
           </Text>
-          <Text
-            numberOfLines={1}
-            className={`text-xs ${mine ? "text-on-brand/75" : "text-ink-soft"}`}
-          >
+          <Text numberOfLines={1} className="text-xs text-ink-soft">
             {place.address || t("location.open")}
           </Text>
         </View>

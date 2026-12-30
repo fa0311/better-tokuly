@@ -38,7 +38,11 @@ jest.mock("@maplibre/maplibre-react-native", () => {
   const { View } = require("react-native");
   const Stub = ({ children, testID }: { children?: ReactNode; testID?: string }) =>
     require("react").createElement(View, { testID }, children);
-  return { Map: Stub, Camera: require("react").forwardRef(() => null) };
+  return {
+    Map: Stub,
+    Camera: require("react").forwardRef(() => null),
+    StaticMapImageManager: { createImage: jest.fn(async () => "data:image/png;base64,AA==") },
+  };
 });
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => "style" }));
 

@@ -656,9 +656,10 @@ export function MessageBubble({
   // A poll is a card of its own, without the bubble's colour around it.
   const poll =
     message.kind === chat.MessageKind.POLL && !message.deleted ? message.poll : undefined;
-  const onBrand = mine && !stamp && !poll;
+  // So is a place, with the map around it.
   const place =
     message.kind === chat.MessageKind.LOCATION && !message.deleted ? message.location : undefined;
+  const onBrand = mine && !stamp && !poll && !place;
   // A POV answer nobody saved is gone after its time: the bubble says so in its place.
   const povGone = Boolean(message.povReply?.expired) && !message.deleted;
   const opensOnce = message.kind === chat.MessageKind.VIEW_ONCE && !message.deleted;
@@ -672,7 +673,7 @@ export function MessageBubble({
     !(mine && message.asGroup);
   // Nothing of it is here to be read: a dashed line stands where it was.
   const absent = message.deleted || povGone || message.kind === chat.MessageKind.ENCRYPTED;
-  const bare = stamp || poll || photosAlone || hello || emojiAlone;
+  const bare = stamp || poll || place || photosAlone || hello || emojiAlone;
   // The list uses a row again for another message, and Android keeps a dashed line until told otherwise.
   const shape = absent
     ? "border-2 border-dashed border-line"
@@ -864,7 +865,7 @@ export function MessageBubble({
               onLongPress={press}
             />
           )}
-          {place && <PlaceCard place={place} mine={mine} />}
+          {place && <PlaceCard place={place} onLongPress={press} />}
           {hello && <Hello mine={mine} name={nameOf({ user: sender })} onWave={onWave} />}
           {stamp && <SentStamp stamp={stamp} size={STAMP_SIZE} onLongPress={press} />}
           {poll ? null : message.deleted ? (
