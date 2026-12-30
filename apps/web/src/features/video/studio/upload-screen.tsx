@@ -411,8 +411,7 @@ function Upload({ job }: { job: UploadJob }) {
         description={t("studio.upload.discardBody")}
         confirmLabel={t("studio.upload.cancel")}
         danger
-        loading={discard.isPending}
-        onConfirm={() => discard.mutate()}
+        send={() => discard.mutateAsync()}
       />
     </>
   );

@@ -411,7 +411,6 @@ function ThreadActions({
   const remove = useMutation({
     mutationFn: (reason: string) => boardClient().deleteThread({ threadId: thread.id, reason }),
     onSuccess: () => {
-      setDeleting(false);
       dropThread(queryClient, thread);
       dropDraftsOf("thread", thread.id);
       say(COMMUNITY_ANSWERS, "thread.deleted");
@@ -454,8 +453,7 @@ function ThreadActions({
           description={t("thread.deleteBody")}
           confirmLabel={t("delete")}
           danger
-          loading={remove.isPending}
-          onConfirm={() => remove.mutate("", { onError })}
+          send={() => remove.mutateAsync("", { onError })}
         />
       ) : (
         <ReasonDialog
@@ -706,8 +704,7 @@ function ReplyItem({
           title={t("reply.deleteTitle")}
           confirmLabel={t("delete")}
           danger
-          loading={remove.isPending}
-          onConfirm={() => remove.mutate("", { onError })}
+          send={() => remove.mutateAsync("", { onError })}
         />
       ) : (
         <ReasonDialog

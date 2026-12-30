@@ -63,7 +63,6 @@ export function SharesPanel({ now }: { now: number }) {
   const revoke = useMutation({
     mutationFn: (share: geo.LiveShare) => revokeShare(queryClient, locationClient, share.id),
     onSuccess: () => {
-      setRevoking(null);
       say(MAP_ANSWERS, "shares.revoked");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
@@ -207,8 +206,7 @@ export function SharesPanel({ now }: { now: number }) {
         description={t("shares.revokeBody")}
         confirmLabel={t("shares.revoke")}
         danger
-        loading={revoke.isPending}
-        onConfirm={() => revoking && revoke.mutate(revoking)}
+        send={async () => revoking && revoke.mutateAsync(revoking)}
       />
     </View>
   );

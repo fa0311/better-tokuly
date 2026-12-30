@@ -114,7 +114,8 @@ export function PersonSheet({
   space: spaces.Space;
   participant: spaces.SpaceParticipant | null;
   onClose(): void;
-  run(action: RoomAction): void;
+  /** Sends it, and says a refusal itself. */
+  run(action: RoomAction): Promise<unknown>;
 }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("spaces");
@@ -143,10 +144,10 @@ export function PersonSheet({
     (shown.role !== Role.COHOST || iAmHost);
   const staged = onStage(shown.role);
   const act = (action: RoomAction) => {
-    run(action);
-    setConfirming(null);
+    run(action).catch(() => {});
     onClose();
   };
+  const actAsked = (action: RoomAction) => run(action).finally(onClose);
 
   return (
     <>
@@ -270,8 +271,8 @@ export function PersonSheet({
         description={t(confirming === "ban" ? "confirm.banBody" : "confirm.removeBody")}
         confirmLabel={t(confirming === "ban" ? "person.ban" : "common:people.remove")}
         danger
-        onConfirm={() =>
-          act({
+        send={() =>
+          actAsked({
             call: () =>
               spaceClient().removeParticipant({ spaceId, userId, ban: confirming === "ban" }),
             said: () =>
@@ -287,8 +288,8 @@ export function PersonSheet({
         title={t("common:people.giveHostTitle", { name })}
         description={t("confirm.transferBody")}
         confirmLabel={t("common:people.giveHost")}
-        onConfirm={() =>
-          act({
+        send={() =>
+          actAsked({
             call: async () => {
               const response = await spaceClient().transferHost({ spaceId, userId });
               return response.space;

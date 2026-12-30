@@ -168,7 +168,7 @@ function LoadedCountdown({ countdown }: { countdown: plans.Countdown }) {
                     description: t("plans:countdown.deleteBody"),
                     confirmLabel: t("plans:countdown.delete"),
                     danger: true,
-                    onConfirm: () => remove.mutate(),
+                    send: () => remove.mutateAsync(),
                   })
                 }
               >

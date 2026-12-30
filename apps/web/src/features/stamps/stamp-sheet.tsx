@@ -103,7 +103,6 @@ function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onC
   const remove = useMutation({
     mutationFn: () => libraryClient().deletePersonalStamp({ stampId }),
     onSuccess: () => {
-      setConfirmDelete(false);
       onClose();
       say(STAMPS_ANSWERS, "toast.deleted");
       return refreshHoldings(queryClient);
@@ -243,8 +242,7 @@ function Sheet({ stampId, open, onClose }: { stampId: string; open: boolean; onC
         description={t("stamp.deleteBody")}
         confirmLabel={t("common:actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       {buying && (
         <PurchaseDialog pack={buying} open onOpenChange={(next) => !next && setBuying(null)} />

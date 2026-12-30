@@ -64,7 +64,6 @@ export function ChannelsSection({ community: c, creating, onCreating }: SectionP
   const remove = useMutation({
     mutationFn: (channelId: string) => boardClient().deleteChannel({ channelId }),
     onSuccess: () => {
-      setDeleting(undefined);
       refresh();
       void queryClient.invalidateQueries({ queryKey: communityKeys.threadLists(c.id) });
       say(COMMUNITY_ANSWERS, "manage.channels.deleted");
@@ -154,8 +153,7 @@ export function ChannelsSection({ community: c, creating, onCreating }: SectionP
         description={t("manage.channels.deleteBody")}
         confirmLabel={t("delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting.id)}
+        send={async () => deleting && remove.mutateAsync(deleting.id)}
       />
     </div>
   );

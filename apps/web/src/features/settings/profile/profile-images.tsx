@@ -194,8 +194,7 @@ export function ProfileImages({ me }: { me: identity.Me }) {
         description={t(`profile.${removing.slot}.removeBody`)}
         confirmLabel={t("profile.removeConfirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate(removing.slot)}
+        send={() => remove.mutateAsync(removing.slot)}
       />
     </div>
   );

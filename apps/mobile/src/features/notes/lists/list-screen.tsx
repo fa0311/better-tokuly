@@ -156,7 +156,7 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
       description: t(`${key}.body`),
       confirmLabel: t(`${key}.confirm`),
       danger: true,
-      onConfirm: () => drop.mutate(what),
+      send: () => drop.mutateAsync(what),
     });
   };
   const actions: SheetAction[] = own

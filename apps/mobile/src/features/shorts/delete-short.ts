@@ -19,7 +19,7 @@ export function useDeleteShort() {
       description: t("studio.deleteBody"),
       confirmLabel: t("studio.delete"),
       danger: true,
-      onConfirm: async () => {
+      send: async () => {
         try {
           const answer = await asAccount(({ api }) =>
             api.service(shorts.ShortService).deleteShort({ shortId: short.id }),

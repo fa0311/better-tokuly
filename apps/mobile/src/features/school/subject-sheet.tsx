@@ -148,7 +148,7 @@ function SubjectForm({
                   description: t("subjects.deleteBody"),
                   confirmLabel: t("common:actions.delete"),
                   danger: true,
-                  onConfirm: () => remove.mutate(subject.id),
+                  send: () => remove.mutateAsync(subject.id),
                 })
               }
             >

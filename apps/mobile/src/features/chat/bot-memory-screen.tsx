@@ -50,7 +50,6 @@ export function BotMemoryScreen() {
     note: null,
     open: false,
   });
-  const [removing, setRemoving] = useState(false);
 
   const unread = notRead(query) ? query : notRead(settings) ? settings : undefined;
   const on = settings.data?.botToolsAllowed.includes(chat.BotTool.MEMORY) ?? false;
@@ -78,7 +77,6 @@ export function BotMemoryScreen() {
   const { memories, maxNotes, dropped } = query.data;
 
   const remove = async () => {
-    setRemoving(true);
     const { note } = deleting;
     try {
       const answer = await asAccount(async () =>
@@ -89,11 +87,8 @@ export function BotMemoryScreen() {
       if (!answer) return;
       await read();
       say(CHAT_ANSWERS, "bot.memory.deleted");
-      setDeleting((current) => ({ ...current, open: false }));
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
-    } finally {
-      setRemoving(false);
     }
   };
 
@@ -164,8 +159,7 @@ export function BotMemoryScreen() {
         description={t(deleting.note ? "bot.memory.deleteBody" : "bot.memory.deleteAllBody")}
         confirmLabel={t(deleting.note ? "common:actions.delete" : "bot.memory.deleteAll")}
         danger
-        loading={removing}
-        onConfirm={() => void remove()}
+        send={remove}
       >
         {deleting.note && (
           <Text className="text-center font-bold text-ink">{deleting.note.text}</Text>

@@ -290,7 +290,6 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
       return what;
     },
     onSuccess: async (what) => {
-      setConfirm(null);
       say(
         NOTES_ANSWERS,
         what === "delete" ? "notelists:toast.listDeleted" : "notelists:toast.left",
@@ -350,8 +349,7 @@ function ListMenu({ list, own }: { list: notes.NoteList; own: boolean }) {
         description={t(`${key}.body`)}
         confirmLabel={t(`${key}.confirm`)}
         danger
-        loading={done.isPending}
-        onConfirm={() => confirm && done.mutate(confirm)}
+        send={async () => confirm && done.mutateAsync(confirm)}
       />
     </>
   );

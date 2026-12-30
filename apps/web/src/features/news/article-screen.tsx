@@ -239,7 +239,6 @@ function StaffMenu({ article }: { article: feed.NewsArticle }) {
       void navigate({ to: "/news" });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "news" })),
-    onSettled: () => setConfirming(false),
   });
   if (!roles.includes("admin") && !roles.includes("moderator")) return null;
   return (
@@ -267,8 +266,7 @@ function StaffMenu({ article }: { article: feed.NewsArticle }) {
         description={t("staff.removeArticleBody")}
         confirmLabel={t("staff.removeArticle")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </>
   );

@@ -36,7 +36,6 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
     mutationFn: ({ member, role }: { member: video.PartyMember; role: video.PartyRole }) =>
       partyClient().setPartyMemberRole({ partyId: party.id, memberId: member.id, role }),
     onSuccess: () => {
-      setConfirming(null);
       void room.seat.reload();
     },
     onError,
@@ -45,7 +44,6 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
     mutationFn: (member: video.PartyMember) =>
       partyClient().removePartyMember({ partyId: party.id, memberId: member.id }),
     onSuccess: (_response, member) => {
-      setConfirming(null);
       say(VIDEO_ANSWERS, "common:people.removed", { name: member.name });
       void room.seat.reload();
     },
@@ -114,8 +112,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
         description={t("party.members.confirmRemoveBody")}
         confirmLabel={t("common:people.remove")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => confirming && remove.mutate(confirming.member)}
+        send={async () => confirming && remove.mutateAsync(confirming.member)}
       />
       <ConfirmDialog
         open={confirming?.kind === "handOver"}
@@ -123,9 +120,8 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
         title={t("common:people.giveHostTitle", { name: confirming?.member.name ?? "" })}
         description={t("party.members.confirmHandOverBody")}
         confirmLabel={t("common:people.giveHost")}
-        loading={setRole.isPending}
-        onConfirm={() =>
-          confirming && setRole.mutate({ member: confirming.member, role: PartyRole.HOST })
+        send={async () =>
+          confirming && setRole.mutateAsync({ member: confirming.member, role: PartyRole.HOST })
         }
       />
     </div>

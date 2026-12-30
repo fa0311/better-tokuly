@@ -176,7 +176,6 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
       say(ASK_ANSWERS, "inbox.toast.blocked");
-      setDialog(null);
     },
     onError: toastError,
   });
@@ -269,8 +268,7 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
         description={t("inbox.confirmBlock.body")}
         confirmLabel={t("inbox.confirmBlock.confirm")}
         danger
-        loading={block.isPending}
-        onConfirm={() => block.mutate()}
+        send={() => block.mutateAsync()}
       />
     </article>
   );

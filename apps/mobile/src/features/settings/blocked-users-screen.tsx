@@ -60,9 +60,9 @@ function BlockedUserRow({ user }: { user: common.UserSummary }) {
       title: t("privacy.blocked.unblockTitle", { name: nameOf({ user }) }),
       description: t("privacy.blocked.unblockBody"),
       confirmLabel: t("privacy.blocked.unblock"),
-      onConfirm: () => {
+      send: () => {
         setBusy(true);
-        unblockUser(queryClient, user.id)
+        return unblockUser(queryClient, user.id)
           .then(
             (done) =>
               done &&

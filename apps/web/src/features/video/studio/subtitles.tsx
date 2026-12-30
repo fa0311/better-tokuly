@@ -68,12 +68,10 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
     mutationFn: (track: video.SubtitleTrack) =>
       videoClient().deleteSubtitle({ subtitleId: track.id }),
     onSuccess: () => {
-      setDeleting(null);
       refresh();
       say(VIDEO_ANSWERS, "studio.subtitles.deleted");
     },
     onError: (error) => {
-      setDeleting(null);
       onError(error);
     },
   });
@@ -179,8 +177,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
         description={t("studio.subtitles.confirmDeleteBody")}
         confirmLabel={t("actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting)}
+        send={async () => deleting && remove.mutateAsync(deleting)}
       />
     </div>
   );

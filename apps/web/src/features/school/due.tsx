@@ -351,8 +351,7 @@ export function AssignmentDialog({
         description={assignment?.title}
         confirmLabel={t("common:actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </>
   );

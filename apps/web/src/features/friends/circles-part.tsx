@@ -102,12 +102,10 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
   const remove = useMutation({
     mutationFn: (circle: social.Circle) => circleClient().deleteCircle({ circleId: circle.id }),
     onSuccess: (_, circle) => {
-      setConfirmOpen(false);
       say(FRIENDS_ANSWERS, "circles:toast.deleted", { name: circle.name });
       return queryClient.invalidateQueries({ queryKey: circleKeys.all });
     },
     onError: (error) => {
-      setConfirmOpen(false);
       toast.error(errorMessage(error, NS));
     },
   });
@@ -193,8 +191,7 @@ export function CirclesPart({ creating, onCreating: setCreating }: GroupPartProp
         description={t("deleteConfirm.body")}
         confirmLabel={t("deleteConfirm.confirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting)}
+        send={async () => deleting && remove.mutateAsync(deleting)}
       />
     </>
   );

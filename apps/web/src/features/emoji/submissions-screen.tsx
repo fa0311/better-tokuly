@@ -122,7 +122,6 @@ function SubmissionCard({ detail }: { detail: emojiApi.EmojiDetail }) {
   const withdraw = useMutation({
     mutationFn: () => submissionClient().withdrawSubmission({ emojiId: entry.id }),
     onSuccess: async () => {
-      setConfirming(false);
       say(EMOJI_ANSWERS, "submissions.withdrawn");
       await queryClient.invalidateQueries({ queryKey: emojiKeys.submissions });
       await queryClient.invalidateQueries({ queryKey: emojiKeys.submitter });
@@ -194,8 +193,7 @@ function SubmissionCard({ detail }: { detail: emojiApi.EmojiDetail }) {
         description={t("submissions.withdrawBody")}
         confirmLabel={t("submissions.withdraw")}
         danger
-        loading={withdraw.isPending}
-        onConfirm={() => withdraw.mutate()}
+        send={() => withdraw.mutateAsync()}
       />
     </article>
   );

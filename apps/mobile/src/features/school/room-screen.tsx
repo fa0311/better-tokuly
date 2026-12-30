@@ -283,7 +283,7 @@ function Room({ room, bursts }: { room: school.StudyRoom; bursts: Burst[] }) {
       description: t("rooms.closeBody"),
       confirmLabel: t("rooms.close"),
       danger: true,
-      onConfirm: () => close.mutate(),
+      send: () => close.mutateAsync(),
     });
 
   const menu: SheetAction[] = [

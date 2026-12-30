@@ -101,9 +101,7 @@ export function useReroll() {
         title: t("missions.rerollConfirm.title"),
         description: t("missions.rerollConfirm.body"),
         confirmLabel: t("missions.rerollConfirm.action"),
-        onConfirm: () => {
-          if (sending.start(mission)) reroll.mutate(mission);
-        },
+        send: async () => sending.start(mission) && reroll.mutateAsync(mission),
       }),
     rerolling: reroll.isPending ? reroll.variables?.id : undefined,
   };

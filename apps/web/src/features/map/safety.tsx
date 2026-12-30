@@ -60,7 +60,6 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
     mutationFn: () => safetyClient().deletePlaceAlert({ alertId: alert.id }),
     onSuccess: () => {
       refresh();
-      setDeleting(false);
       say(MAP_ANSWERS, "safety.deleted");
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
@@ -134,8 +133,7 @@ function AlertRow({ alert, mine }: { alert: geo.PlaceAlert; mine: boolean }) {
         description={sentence}
         confirmLabel={t("safety.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </li>
   );

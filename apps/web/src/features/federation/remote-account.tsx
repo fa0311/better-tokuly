@@ -504,10 +504,7 @@ export function RemoteAccountCard({
         title={t("servers.hideTitle", { host: shownName(hostOfAddress(account.address)) })}
         description={t("servers.hideBody")}
         confirmLabel={t("servers.hide")}
-        loading={actions.hideServer.isPending}
-        onConfirm={() =>
-          actions.hideServer.mutate(true, { onSettled: () => setConfirmHide(false) })
-        }
+        send={() => actions.hideServer.mutateAsync(true)}
       />
       <ReportDialog
         subject={{ type: common.SubjectType.REMOTE_ACCOUNT, id: account.id }}
@@ -523,10 +520,7 @@ export function RemoteAccountCard({
         description={t("account.blockBody")}
         confirmLabel={t("account.block")}
         danger
-        loading={actions.block.isPending}
-        onConfirm={() =>
-          actions.block.mutate(undefined, { onSettled: () => setConfirmBlock(false) })
-        }
+        send={() => actions.block.mutateAsync()}
       />
     </div>
   );

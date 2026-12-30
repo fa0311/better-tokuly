@@ -218,7 +218,7 @@ function ImportCard({ item }: { item: geo.Import }) {
       confirmLabel: t("import.cancel"),
       cancelLabel: t("import.cancelUpload"),
       danger: true,
-      onConfirm: () => cancel.mutate(),
+      send: () => cancel.mutateAsync(),
     });
   const confirmUndo = () =>
     void confirm({
@@ -227,7 +227,7 @@ function ImportCard({ item }: { item: geo.Import }) {
       confirmLabel: t("import.undoConfirm"),
       cancelLabel: t("import.cancelUpload"),
       danger: true,
-      onConfirm: () => undo.mutate(),
+      send: () => undo.mutateAsync(),
     });
 
   return (

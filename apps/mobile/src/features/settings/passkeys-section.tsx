@@ -103,7 +103,7 @@ export function PasskeysSection() {
                   description: t("settings:security.passkeys.removeBody"),
                   confirmLabel: t("settings:security.passkeys.removeConfirm"),
                   danger: true,
-                  onConfirm: () => remove.mutate(passkey.id),
+                  send: () => remove.mutateAsync(passkey.id),
                 })
               }
             />

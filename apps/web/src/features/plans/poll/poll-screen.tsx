@@ -185,7 +185,6 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
     mutationFn: (userId: string) =>
       answered(pollClient().removePollParticipant({ pollId: poll.id, userId })),
     onSuccess: () => {
-      setConfirming(undefined);
       say(PLANS_ANSWERS, "people.removed");
     },
     onError,
@@ -476,12 +475,11 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
               : t("people.remove")
         }
         danger
-        loading={destroy.isPending || leave.isPending || remove.isPending}
-        onConfirm={() => {
-          if (confirming?.kind === "delete") destroy.mutate();
-          else if (confirming?.kind === "leave") leave.mutate();
-          else if (confirming?.kind === "remove")
-            remove.mutate(confirming.participant.user?.id ?? "");
+        send={async () => {
+          if (confirming?.kind === "delete") return destroy.mutateAsync();
+          if (confirming?.kind === "leave") return leave.mutateAsync();
+          if (confirming?.kind === "remove")
+            return remove.mutateAsync(confirming.participant.user?.id ?? "");
         }}
       />
     </Page>

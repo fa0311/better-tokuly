@@ -115,8 +115,7 @@ export function PayoutScreen({ payoutId }: { payoutId: string }) {
             })}
             confirmLabel={t("payout.cancelConfirm.confirm")}
             danger
-            loading={cancel.isPending}
-            onConfirm={() => cancel.mutate(payout.id, { onSettled: () => setConfirming(false) })}
+            send={() => cancel.mutateAsync(payout.id)}
           />
         </div>
       )}

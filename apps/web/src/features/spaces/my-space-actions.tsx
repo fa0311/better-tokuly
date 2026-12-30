@@ -59,7 +59,6 @@ export function MySpaceActions({
       answerSpace(queryClient, space.id, spaceClient().cancelSpace({ spaceId: space.id })),
     onSuccess: () => {
       refreshLists();
-      setConfirming(null);
       say(SPACES_ANSWERS, "toast.cancelled");
     },
     onError: fail,
@@ -69,7 +68,6 @@ export function MySpaceActions({
     onSuccess: () => {
       pushTo<spaces.Space | null>(queryClient, spacesKeys.space(space.id), () => null);
       refreshLists();
-      setConfirming(null);
       say(SPACES_ANSWERS, "toast.deleted");
       onDeleted?.();
     },
@@ -135,8 +133,7 @@ export function MySpaceActions({
         description={t("confirm.cancelBody")}
         confirmLabel={t("mine.cancel")}
         danger
-        loading={cancel.isPending}
-        onConfirm={() => cancel.mutate()}
+        send={() => cancel.mutateAsync()}
       />
       <ConfirmDialog
         open={confirming === "delete"}
@@ -145,8 +142,7 @@ export function MySpaceActions({
         description={t("confirm.deleteBody")}
         confirmLabel={t("mine.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </>
   );

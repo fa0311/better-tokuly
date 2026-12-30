@@ -70,7 +70,7 @@ export function FederationScreen() {
       description: t("off.body"),
       confirmLabel: t("off.confirm"),
       danger: true,
-      onConfirm: () => void save(false),
+      send: () => save(false),
     });
 
   return (
@@ -268,7 +268,7 @@ function Followers() {
       description: block ? t("followers.blockBody") : t("followers.removeBody"),
       confirmLabel: block ? t("followers.block") : t("followers.remove"),
       danger: block,
-      onConfirm: () => void remove(follower, block),
+      send: () => remove(follower, block),
     });
   };
   return (
@@ -355,7 +355,7 @@ function SigningKey({ settings }: { settings: federation.FederationSettings }) {
             title: t("key.confirmTitle"),
             description: t("key.confirmBody"),
             confirmLabel: t("key.confirm"),
-            onConfirm: () => void rotate(),
+            send: () => rotate(),
           })
         }
       />

@@ -54,11 +54,10 @@ export function useQuestionActions(
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<"answer" | "report" | ConfirmedAction | null>(null);
   const close = () => setDialog(null);
-  const { mutate: change, isPending } = useMutation({
+  const { mutate: change, mutateAsync: changed } = useMutation({
     mutationFn: (to: QuestionChange) => changeQuestion(queryClient, boxClient(), question, to),
     onSuccess: (said, to) => {
       if (said) say(ASK_ANSWERS, said);
-      close();
       if (to === "delete") options.onDeleted?.();
     },
     onError: toastError,
@@ -101,8 +100,7 @@ export function useQuestionActions(
           description={t(`inbox.${CONFIRMED_ACTIONS[key]}.body`)}
           confirmLabel={t(`inbox.${CONFIRMED_ACTIONS[key]}.confirm`)}
           danger
-          loading={isPending}
-          onConfirm={() => change(key)}
+          send={() => changed(key)}
         />
       ))}
       <ReportDialog

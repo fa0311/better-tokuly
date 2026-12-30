@@ -53,7 +53,6 @@ export function BotMemoryScreen() {
     },
     onSuccess: () => {
       say(CHAT_ANSWERS, "bot.memory.deleted");
-      setDeleting((current) => ({ ...current, open: false }));
     },
     onError: (error) => toast.error(errorMessage(error)),
   });
@@ -141,8 +140,7 @@ export function BotMemoryScreen() {
         description={t(deleting.note ? "bot.memory.deleteBody" : "bot.memory.deleteAllBody")}
         confirmLabel={t(deleting.note ? "common:actions.delete" : "bot.memory.deleteAll")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate(deleting.note)}
+        send={() => remove.mutateAsync(deleting.note)}
       >
         {deleting.note && <p className="font-bold break-words">{deleting.note.text}</p>}
       </ConfirmDialog>

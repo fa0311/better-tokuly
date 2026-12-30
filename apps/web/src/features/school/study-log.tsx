@@ -346,8 +346,7 @@ function SessionDialog({ session, onClose }: { session: school.StudySession; onC
         description={t("log.deleteBody")}
         confirmLabel={t("common:actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </>
   );

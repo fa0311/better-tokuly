@@ -138,13 +138,13 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
     onError: showPlanError,
   });
 
-  const askFirst = (title: string, body: string, label: string, run: () => void) =>
+  const askFirst = (title: string, body: string, label: string, run: () => Promise<unknown>) =>
     void confirm({
       title: title,
       description: body,
       confirmLabel: label,
       danger: true,
-      onConfirm: run,
+      send: run,
     });
   // To a chat, as on the web, and to other apps.
   const share = useShareLink(webPage, poll.title);
@@ -172,7 +172,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
               t("plans:poll.deleteTitle"),
               t("plans:poll.deleteBody"),
               t("plans:poll.menu.delete"),
-              () => destroy.mutate(),
+              () => destroy.mutateAsync(),
             ),
         }
       : {
@@ -184,7 +184,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
               t("plans:poll.leaveTitle"),
               t("plans:poll.leaveBody"),
               t("plans:poll.menu.leave"),
-              () => leave.mutate(),
+              () => leave.mutateAsync(),
             ),
         },
   ];
@@ -330,7 +330,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                       t("plans:people.removeTitle", { name: nameOf({ user: user }) }),
                       t("plans:poll.removeBody"),
                       t("plans:people.remove"),
-                      () => remove.mutate(user.id),
+                      () => remove.mutateAsync(user.id),
                     );
                   }}
                   className="size-10 items-center justify-center rounded-full active:bg-surface-2"

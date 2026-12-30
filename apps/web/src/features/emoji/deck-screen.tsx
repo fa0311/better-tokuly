@@ -49,7 +49,6 @@ export function DeckScreen() {
   const reset = useMutation({
     mutationFn: () => emojiClient().resetDeck({}),
     onSuccess: async () => {
-      setResetting(false);
       say(EMOJI_ANSWERS, "deck.resetDone");
       await queryClient.invalidateQueries({ queryKey: emojiKeys.deck });
     },
@@ -58,7 +57,6 @@ export function DeckScreen() {
   const clear = useMutation({
     mutationFn: () => emojiClient().clearRecentEmoji({}),
     onSuccess: () => {
-      setClearing(false);
       queryClient.setQueryData(emojiKeys.recent, []);
       say(EMOJI_ANSWERS, "deck.recentCleared");
     },
@@ -230,8 +228,7 @@ export function DeckScreen() {
         description={t("deck.resetBody")}
         confirmLabel={t("deck.reset")}
         danger
-        loading={reset.isPending}
-        onConfirm={() => reset.mutate()}
+        send={() => reset.mutateAsync()}
       />
       <ConfirmDialog
         open={clearing}
@@ -240,8 +237,7 @@ export function DeckScreen() {
         description={t("deck.clearBody")}
         confirmLabel={t("deck.clearRecent")}
         danger
-        loading={clear.isPending}
-        onConfirm={() => clear.mutate()}
+        send={() => clear.mutateAsync()}
       />
     </Page>
   );

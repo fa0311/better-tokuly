@@ -20,7 +20,6 @@ export function LogRows({ activities }: { activities: feed.Activity[] }) {
     mutationFn: (activity: feed.Activity) =>
       activityClient().deleteActivity({ activityId: activity.id }),
     onSuccess: async () => {
-      setRemoving(undefined);
       await queryClient.invalidateQueries({ queryKey: feedKeys.all });
       say(NOTES_ANSWERS, "activity.deleted");
     },
@@ -54,8 +53,7 @@ export function LogRows({ activities }: { activities: feed.Activity[] }) {
         description={t("activity.deleteBody")}
         confirmLabel={t("activity.deleteConfirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing)}
+        send={async () => removing && remove.mutateAsync(removing)}
       >
         {removing && (
           <p className="rounded-2xl bg-surface-2 px-3 py-2.5 text-[15px] font-bold">
