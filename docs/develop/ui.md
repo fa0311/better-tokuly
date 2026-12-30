@@ -810,6 +810,9 @@ adds its rows of suggestions too (Android follows only the caret). A `FullScreen
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
 No sheet measures the keyboard itself.
 `sheet-keyboard.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
+A field that takes the focus as its sheet opens (`autoFocus`) brings the keyboard with it: Android shows none for a
+window that has no focus yet, so `NativeSheet` asks again once the sheet is up. A small form of a page whose foot has a bar (the place
+of a note) is a sheet of its own: under the bar its buttons would be out of sight.
 
 **On the web the same holds in a phone's browser**: the page ends where the keyboard begins
 (`interactive-widget=resizes-content` in the viewport of `routes/__root.tsx`: Chrome 108, Firefox 133, Safari

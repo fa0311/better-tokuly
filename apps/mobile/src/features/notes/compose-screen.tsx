@@ -475,7 +475,7 @@ function Composer({
               <NoteTools
                 options={options}
                 placed={Boolean(place) || placing !== undefined}
-                onPlace={() => setPlacing(placing === undefined ? "" : undefined)}
+                onPlace={() => setPlacing("")}
               />
               <View className="ml-auto flex-row items-center gap-1">
                 <Text className={`mr-2 text-sm font-black ${over ? "text-danger" : "text-coral"}`}>
