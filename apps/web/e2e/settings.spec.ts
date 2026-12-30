@@ -551,6 +551,13 @@ test("the language already shown is kept once it is picked, until the device's i
   await page.getByRole("option", { name: "日本語", exact: true }).click();
   await expect(field).toHaveText("日本語");
   await expect.poll(async () => (await getMe(page.request, me)).locale).toBe("ja");
+  // The account was in Japanese before; the browser remembers the choice.
+  await expect
+    .poll(
+      async () =>
+        (await page.context().cookies()).find(({ name }) => name === "tokuly_lang")?.value,
+    )
+    .toBe("ja");
 
   // The same browser once its own language is English.
   const english = await browser.newContext({
