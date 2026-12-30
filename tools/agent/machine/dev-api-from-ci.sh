@@ -33,7 +33,7 @@ file=tokuly-ci-$$
 image="ghcr.io/$owner/$name/ci-backend:sha-$sha"
 "$vm" "docker pull -q $image >/dev/null && c=\$(docker create $image) && docker cp \$c:/usr/local/bin/tokuly /tmp/$file; docker rm \$c >/dev/null"
 mkdir -p "$home/target/main/debug"
-scp -q -i "$home/vm/id_vm" -P 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+scp -q -i "$home/vm/id_vm" -P "$(cat "$home/vm/ssh-port")" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
   "dev@127.0.0.1:/tmp/$file" "$home/target/main/debug/tokuly.$file"
 "$vm" "rm -f /tmp/$file"
 chmod +x "$home/target/main/debug/tokuly.$file"
