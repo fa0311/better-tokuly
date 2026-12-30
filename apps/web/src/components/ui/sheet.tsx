@@ -14,6 +14,7 @@ import { cn } from "#/lib/cn";
 import { useCoversScreen } from "#/lib/covers-screen";
 import { InOverlay, useBackToClose } from "#/lib/overlay-history";
 import { setRef, useStandsOnBottom } from "#/lib/toast-room";
+import { fullScreenPlace } from "./full-screen";
 
 type Popup = ComponentProps<typeof Drawer.Popup>;
 
@@ -201,6 +202,7 @@ export function Sheet({
               )}
               {title !== undefined && <Drawer.Title className="sr-only">{title}</Drawer.Title>}
               <InOverlay value>{children}</InOverlay>
+              {fullScreen && open && <div ref={fullScreenPlace} className="contents" />}
             </Drawer.Popup>
           </Drawer.Viewport>
         </Drawer.VirtualKeyboardProvider>

@@ -1417,7 +1417,11 @@ and plays in `features/voice`. A connection that is lost comes back by itself, i
   a muted microphone, the role as a mark. What only one kind of room has is around the tiles: a room's stage and
   listeners, a group's page, a call's ringing and time.
 - **One small player**, `SmallPlayer`, while somebody is elsewhere in the app: the way back, the microphone and
-  leaving, the same for a call, a hangout and a room. It is not shown on the room's own screen.
+  leaving, the same for a call, a hangout and a room. It is not shown on the room's own screen. Over a page it stands
+  above the bars at the bottom; in what fills the screen (a photo, a story, the camera), where the bottom is a
+  player's or a tool's, under the bar on the left, and toasts and a call that rings come under it (`StaysOver` of the
+  app's `components/urgent.tsx`; `useFullScreenPlace` of `#/components/ui/full-screen` on the web). A sheet or a dialog
+  lies over it, as over the page.
 - **Where the sound comes out is chosen in every voice room**, beside the microphone: the app's `AudioButton`, the
   web's `DevicesDialog`, which has the microphones too.
 - **After a call that was taken from a room, a toast offers the way back** into it, in one tap.

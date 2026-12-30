@@ -1,13 +1,20 @@
 import { Portal, PortalHost } from "@rn-primitives/portal";
 import { type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
-import { type HostInstance, Platform, StyleSheet, View, type ViewProps } from "react-native";
+import {
+  type HostInstance,
+  type LayoutChangeEvent,
+  Platform,
+  StyleSheet,
+  View,
+  type ViewProps,
+} from "react-native";
 import { Pressable } from "react-native-gesture-handler";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { create } from "zustand";
 import { BAR } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
-import { useFrontWindow } from "#/components/windows";
+import { useFrontWindow, useFullWindow } from "#/components/windows";
 import { StageTheme, useTheme } from "#/lib/theme";
 
 /** Between what hangs from the top and what it hangs under. */
@@ -81,15 +88,79 @@ const hostOf = (window: string) => `urgent${window}`;
 export function UrgentCard(props: Omit<ViewProps, "style">) {
   const id = useId();
   const front = useFrontWindow();
-  const stage = useContext(StageTheme);
   const card = <Card id={id} window={front} {...props} />;
   if (Platform.OS === "ios") return <Above>{card}</Above>;
-  if (front === undefined) return card;
   return (
-    <Portal name={hostOf(id)} hostName={hostOf(front)}>
-      <StageTheme.Provider value={stage}>{card}</StageTheme.Provider>
+    <InWindow id={id} window={front}>
+      {card}
+    </InWindow>
+  );
+}
+
+/** Draws it in `window` (none: where it is), in the colours it has here. */
+function InWindow({
+  id,
+  window,
+  children,
+}: {
+  id: string;
+  window: string | undefined;
+  children: ReactNode;
+}) {
+  const stage = useContext(StageTheme);
+  if (window === undefined) return children;
+  return (
+    <Portal name={hostOf(id)} hostName={hostOf(window)}>
+      <StageTheme.Provider value={stage}>{children}</StageTheme.Provider>
     </Portal>
   );
+}
+
+/** Between the bottom of a page and what stands there over it: its tab bar, its composer, the controls of a room. */
+const ABOVE_BOTTOM_BARS = 76;
+
+/**
+ * What stays for as long as something goes on elsewhere (the small player of a call or a room): over every page above
+ * its bottom bars, and in the window that fills the screen, if one does, where that window's bar ends. There the
+ * bottom is a player's or a tool's, and what comes under the bar (a toast, an `UrgentCard`) comes under this. A sheet
+ * lies over it as over the page. Its buttons are those of the gesture library, as an `UrgentCard`'s.
+ */
+export function StaysOver(view: Omit<ViewProps, "style">) {
+  const id = useId();
+  const window = useFullWindow();
+  const { bottom } = useSafeAreaInsets();
+  if (window === undefined)
+    return <View {...view} style={[styles.stays, { bottom: bottom + ABOVE_BOTTOM_BARS }]} />;
+  if (Platform.OS === "ios")
+    return (
+      <Above>
+        <UnderBar id={id} {...view} />
+      </Above>
+    );
+  return (
+    <InWindow id={id} window={window}>
+      <UnderBar id={id} window={window} {...view} />
+    </InWindow>
+  );
+}
+
+function UnderBar({ id, window, ...view }: ViewProps & { id: string; window?: string }) {
+  const top = useBarEnd() + UNDER;
+  const { onLayout } = useReach(id, top, window);
+  return <View {...view} onLayout={onLayout} style={[styles.stays, { top }]} />;
+}
+
+/** Says how far down it reaches that begins at `top` of `window`, for as long as it is there. */
+function useReach(id: string, top: number, window: string | undefined) {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (height === 0) return;
+    reaches(id, top + height, window);
+    return () => isGone(id);
+  }, [id, top, height, window]);
+  return {
+    onLayout: ({ nativeEvent }: LayoutChangeEvent) => setHeight(nativeEvent.layout.height),
+  };
 }
 
 function Card({ id, window, ...view }: ViewProps & { id: string; window: string | undefined }) {
@@ -97,17 +168,12 @@ function Card({ id, window, ...view }: ViewProps & { id: string; window: string 
   const bar = useBarEnd();
   const others = useUrgentEnd(window, id);
   const top = Math.max(bar, others) + UNDER;
-  const [height, setHeight] = useState(0);
-  useEffect(() => {
-    if (height === 0) return;
-    reaches(id, top + height, window);
-    return () => isGone(id);
-  }, [id, top, height, window]);
+  const { onLayout } = useReach(id, top, window);
   return (
     // A tap beside its buttons is for nothing: neither for what lies under it.
     <Pressable
       accessible={false}
-      onLayout={({ nativeEvent }) => setHeight(nativeEvent.layout.height)}
+      onLayout={onLayout}
       style={[styles.card, { top, backgroundColor: colors.surface }]}
     >
       <View {...view} />
@@ -125,6 +191,13 @@ export function UrgentHost({ window, inSheet }: { window: string; inSheet: boole
 }
 
 const styles = StyleSheet.create({
+  stays: {
+    position: "absolute",
+    left: 12,
+    maxWidth: "90%",
+    zIndex: 40,
+    elevation: 8,
+  },
   card: {
     position: "absolute",
     left: 12,
