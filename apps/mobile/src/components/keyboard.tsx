@@ -20,6 +20,7 @@ import {
   KeyboardAwareScrollView as AwareScrollView,
   KeyboardController,
   KeyboardControllerNative,
+  KeyboardEvents,
   useKeyboardContext,
   useKeyboardHandler,
   useKeyboardState,
@@ -74,11 +75,25 @@ export const focusAgain = (input: HostInstance) => typed.focus(input);
  * For what opens in a window over the page: the page's window gives the focus back to the field that had it, and the
  * keyboard would come up with it, also one that was put away before. Typed in until now, it comes back for more: the
  * page has its room for the keyboard then, also between two windows, when the keyboard itself is on its way back.
+ * React Native is told so once it has: it knows one field with the focus, which was the last one typed in over there,
+ * and without it no tap beside the field and no `Keyboard.dismiss()` would put the keyboard away again. Not sooner: the
+ * touch that closes the other window may end after it, and one on nothing takes the focus from the field that has it.
  */
 export function useKeyboardStaysAway(covered: boolean) {
   const room = useKeyboardContext().reanimated.height;
   useLayoutEffect(() => {
-    if (covered && room.get() === 0) TextInput.State.currentlyFocusedInput()?.blur();
+    if (!covered) return;
+    const field = TextInput.State.currentlyFocusedInput();
+    if (room.get() === 0) return field?.blur();
+    if (!field) return;
+    return () => {
+      const back = KeyboardEvents.addListener("keyboardDidShow", ({ target }) => {
+        const gone = !field.isConnected;
+        if (!gone && target !== findNodeHandle(field)) return;
+        back.remove();
+        if (!gone) field.focus();
+      });
+    };
   }, [covered, room]);
 }
 

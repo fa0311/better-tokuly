@@ -2,7 +2,11 @@ import { act, fireEvent, render, renderHook, screen, within } from "@testing-lib
 import { NavigationContext } from "expo-router/react-navigation";
 import { type ComponentProps, useState } from "react";
 import { Keyboard, Text, TextInput, View } from "react-native";
-import { KeyboardController, useKeyboardContext } from "react-native-keyboard-controller";
+import {
+  KeyboardController,
+  KeyboardEvents,
+  useKeyboardContext,
+} from "react-native-keyboard-controller";
 import { answerConfirm, pendingConfirms } from "../confirm";
 import { FullScreenModal } from "../full-screen-modal";
 import { SearchField } from "../search-field";
@@ -49,10 +53,11 @@ describe("Sheet", () => {
     ["a sheet", Sheet],
     ["a full-screen modal", FullScreenModal],
   ])(
-    "%s takes the focus from a field whose keyboard was put away, and leaves it to one typed in",
+    "%s takes the focus from a field whose keyboard was put away, and gives it back to one typed in",
     async (_, Over) => {
-      const blur = jest.fn();
-      jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({ blur } as never);
+      const [blur, focus] = [jest.fn(), jest.fn()];
+      const field = { blur, focus, isConnected: true };
+      jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue(field as never);
       const { result } = await renderHook(() => useKeyboardContext());
       const room = jest.mocked(result.current.reanimated.height.get).mockReturnValue(-300);
       const app = (open: boolean) => (
@@ -62,10 +67,23 @@ describe("Sheet", () => {
       );
       const { rerender } = await render(app(true));
       expect(blur).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
       await rerender(app(false));
+      // The keyboard of another field, then its own.
+      jest
+        .spyOn(jest.requireActual("react-native"), "findNodeHandle", "get")
+        .mockReturnValue(() => 7);
+      const [name, shown] = jest.mocked(KeyboardEvents.addListener).mock.lastCall ?? [];
+      expect(name).toBe("keyboardDidShow");
+      shown?.({ target: 5 } as never);
+      expect(focus).not.toHaveBeenCalled();
+      shown?.({ target: 7 } as never);
+      expect(focus).toHaveBeenCalledTimes(1);
       room.mockReturnValue(0);
       await rerender(app(true));
       expect(blur).toHaveBeenCalledTimes(1);
+      await rerender(app(false));
+      expect(focus).toHaveBeenCalledTimes(1);
       jest.restoreAllMocks();
     },
   );
