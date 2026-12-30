@@ -12,10 +12,19 @@ const PEEK = 150;
 const onClose = jest.fn();
 beforeEach(() => onClose.mockClear());
 
-async function open(peek?: number) {
+const onRest = jest.fn();
+async function open(peek?: number, startsLow?: boolean) {
   await render(
     <GestureHandlerRootView>
-      <MapSheet title="ともだち" maxHeight={480} peek={peek} onScroll={jest.fn()} onClose={onClose}>
+      <MapSheet
+        title="ともだち"
+        maxHeight={480}
+        peek={peek}
+        startsLow={startsLow}
+        onScroll={jest.fn()}
+        onRest={onRest}
+        onClose={onClose}
+      >
         <Text>なかみ</Text>
       </MapSheet>
     </GestureHandlerRootView>,
@@ -50,6 +59,13 @@ describe("MapSheet", () => {
     await drag(60);
     expect(onClose).not.toHaveBeenCalled();
     await drag(120, 3000);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens at the lower height it was left at", async () => {
+    await open(PEEK, true);
+    // On down from there closes it; from its full height the same drag only lowers it.
+    await drag(200);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

@@ -10,6 +10,7 @@ import { Spinner } from "#/components/ui/spinner";
 import { usePageEnd } from "#/lib/page-end";
 import { useTranslation } from "#/lib/use-translation";
 import { watchList } from "#/lib/watch-list";
+import type { LeftAt } from "./left-at";
 import { MessageItem } from "./message-item";
 import { SummaryButton } from "./summary";
 import { useChatTimes } from "./text";
@@ -70,7 +71,7 @@ function estimate(row: Row | undefined): number {
 /**
  * The messages of a conversation, virtualised: only the rows near the
  * viewport exist. The list is anchored to its end, like every chat: it opens
- * at the bottom (or at the unread divider), stays there while messages
+ * at the bottom (or at the unread divider, or where the reader comes back to), stays there while messages
  * arrive, keeps its place when older messages are added on top, and tells
  * the screen when more should be loaded in either direction.
  */
@@ -81,6 +82,8 @@ export function MessageList({
   hasNewer,
   focusId,
   focusNonce,
+  left,
+  onPlace,
   onNearStart,
   onNearEnd,
   onAtEndChange,
@@ -96,6 +99,10 @@ export function MessageList({
   /** The message to bring into view and mark; `focusNonce` changes with every request. */
   focusId?: string;
   focusNonce: number;
+  /** Where the reader left it, when they come back to it. */
+  left?: LeftAt;
+  /** Told where they are, for that: nothing at the newest message. */
+  onPlace(place: LeftAt | undefined): void;
   onNearStart(): void;
   onNearEnd(): void;
   onAtEndChange(atEnd: boolean): void;
@@ -156,7 +163,7 @@ export function MessageList({
     },
   }));
 
-  // Where the list opens: at the message asked for, else at "unread from here", else at the newest message.
+  // Where the list opens: where it was left, else at the message asked for, else at "unread from here", else at the newest message.
   const opened = useRef(false);
   const latest = useRef(rows);
   latest.current = rows;
@@ -164,24 +171,33 @@ export function MessageList({
   useLayoutEffect(() => {
     if (opened.current || rows.length === 0) return;
     opened.current = true;
-    // Which of the three, decided once; where that row is, looked up each time: older messages
+    // Which of them, decided once; where that row is, looked up each time: older messages
     // load above it while the list settles, and the row is then further down the list.
-    const target = rows.some((row) => row.type === "message" && row.message.id === focusId)
-      ? "focus"
-      : rows.some((row) => row.type === "unread")
-        ? "unread"
-        : "end";
+    const holds = (id: string | undefined) =>
+      rows.some((row) => row.type === "message" && row.message.id === id);
+    const target = holds(left?.messageId)
+      ? "left"
+      : holds(focusId)
+        ? "focus"
+        : rows.some((row) => row.type === "unread")
+          ? "unread"
+          : "end";
     const place = () => {
       const now = latest.current;
+      const id = target === "left" ? left?.messageId : focusId;
       const index =
-        target === "focus"
-          ? now.findIndex((row) => row.type === "message" && row.message.id === focusId)
+        target === "end"
+          ? -1
           : target === "unread"
             ? now.findIndex((row) => row.type === "unread")
-            : -1;
+            : now.findIndex((row) => row.type === "message" && row.message.id === id);
       if (target === "end") toEnd();
-      else if (index >= 0)
-        virtualizer.scrollToIndex(index, { align: target === "focus" ? "center" : "start" });
+      else if (index < 0) return;
+      else if (target === "left")
+        virtualizer.scrollToOffset(
+          (virtualizer.measurementsCache[index]?.start ?? 0) - (left?.below ?? 0),
+        );
+      else virtualizer.scrollToIndex(index, { align: target === "focus" ? "center" : "start" });
     };
     place();
     // Rows are measured over the next frames, which moves everything: the opening position is taken
@@ -289,6 +305,20 @@ export function MessageList({
     onSeen(onScreen);
   });
 
+  const atEnd = !hasNewer && (rows.length === 0 || virtualizer.isAtEnd());
+
+  // Where the reader is: the topmost message in view, once the list has taken its opening position.
+  const top = items.find((item) => item.end > viewTop && rows[item.index]?.type === "message");
+  const topRow = top && rows[top.index];
+  useEffect(() => {
+    if (!ready) return;
+    onPlace(
+      !atEnd && top && topRow?.type === "message"
+        ? { messageId: topRow.message.id, below: top.start - viewTop }
+        : undefined,
+    );
+  });
+
   // The room of a message that disappeared closes once it is out of view, and not while the list moves.
   const near = new Set(items.map((item) => String(item.key)));
   const roomLeft =
@@ -299,7 +329,6 @@ export function MessageList({
     if (roomLeft) onNear(near);
   });
 
-  const atEnd = !hasNewer && (rows.length === 0 || virtualizer.isAtEnd());
   const reported = useRef<boolean | null>(null);
   useEffect(() => {
     if (reported.current === atEnd) return;

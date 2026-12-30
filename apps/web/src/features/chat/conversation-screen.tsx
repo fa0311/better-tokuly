@@ -79,6 +79,7 @@ import { ForwardDialog } from "./forward-dialog";
 import { GroupInvitation } from "./group-invitation";
 import { GroupRoomFoot } from "./group-room";
 import { InfoPanel, type PanelKind } from "./info-panel";
+import { useLeftAt } from "./left-at";
 import { Lightbox, type LightboxItem } from "./lightbox";
 import { useLive } from "./live";
 import { LocationViewDialog } from "./location-dialog";
@@ -206,7 +207,10 @@ function OpenConversation({
   const actions = useMessageActions();
   const lookedAt = useLookedAt();
   const conversationId = conversation.id;
-  const timeline = useTimeline(conversationId, opening.messageId);
+  const { left, keep } = useLeftAt(conversationId);
+  // Come back to, it opens where it was left, whatever message its address names.
+  const opensAt = left?.messageId ?? opening.messageId;
+  const timeline = useTimeline(conversationId, opensAt);
   const outgoing = useOutgoing(conversationId);
   const list = useRef<MessageListHandle>(null);
 
@@ -220,7 +224,7 @@ function OpenConversation({
   };
   const [dialog, setDialog] = useState<ConversationDialog>(null);
   const [focus, setFocus] = useState<{ id?: string; nonce: number }>({
-    id: opening.messageId,
+    id: left ? undefined : opening.messageId,
     nonce: 0,
   });
   const friends = useFriendsById();
@@ -275,9 +279,9 @@ function OpenConversation({
   // window around it is read first, and the list opens there instead of moving there.
   const [finding, setFinding] = useState(
     () =>
-      opening.messageId !== undefined &&
+      opensAt !== undefined &&
       timeline.data !== undefined &&
-      !timeline.data.messages.some((message) => message.id === opening.messageId),
+      !timeline.data.messages.some((message) => message.id === opensAt),
   );
   // More was said than the held window has, and it is on its way: the list opens once it is there.
   const [late, setLate] = useState(false);
@@ -432,7 +436,14 @@ function OpenConversation({
       );
   // What the address asks for: read with the first window as the conversation opens, jumped to when
   // it is asked for later (a hit in the list beside the open conversation).
-  const answered = useRef<Opening>(finding ? undefined : opening);
+  const answered = useRef<Opening>(finding && !left ? undefined : opening);
+  useEffect(() => {
+    if (!left || !finding) return;
+    // Gone meanwhile, it opens as it does for anyone who comes.
+    void showMessage(queryClient, conversationId, left.messageId)
+      .catch(() => {})
+      .finally(() => setFinding(false));
+  }, []);
   useEffect(() => {
     if (!opening.settled) return;
     const before = answered.current;
@@ -634,6 +645,8 @@ function OpenConversation({
                   hasNewer={hasNewer}
                   focusId={focus.id}
                   focusNonce={focus.nonce}
+                  left={left}
+                  onPlace={keep}
                   onNearStart={() => void loadOlder(queryClient, conversationId).catch(() => {})}
                   onNearEnd={() => void loadNewer(queryClient, conversationId).catch(() => {})}
                   onAtEndChange={setAtEnd}

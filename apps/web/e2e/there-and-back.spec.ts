@@ -1,0 +1,165 @@
+import type { Page } from "@playwright/test";
+import {
+  atRest,
+  befriend,
+  createAccount,
+  createSharingAccount,
+  dragDown,
+  expect,
+  mapAtRest,
+  rpc,
+  shareHere,
+  test,
+} from "./support";
+
+// Someone goes from the talk or from the map to another page, and comes back: they find it as they
+// left it.
+
+const CHAT = "tokuly.chat.v1";
+
+/** Where the message begins in the list, from its top; nothing while it is not drawn. */
+const standsAt = (page: Page, words: string) =>
+  page.getByTestId("message-list").evaluate((list, text) => {
+    const row = [...list.querySelectorAll('[data-testid="message"]')].find((message) =>
+      message.textContent?.includes(text),
+    );
+    return row && row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  }, words);
+
+test("a talk read further up is at the same message after a profile or a note, with what was typed", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  const hina = await createAccount(request, "Hina");
+  const aoi = await createAccount(request, "Aoi");
+  await befriend(request, me, hina);
+  await befriend(request, hina, aoi);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    `${CHAT}.ConversationService/CreateGroup`,
+    { name: "ゆかた部", memberIds: [me.userId, aoi.userId] },
+    hina,
+  );
+  const say = (text: string, who = hina) =>
+    rpc(
+      request,
+      `${CHAT}.MessageService/SendMessage`,
+      { conversationId: conversation.id, clientId: crypto.randomUUID(), text },
+      who,
+    );
+  const { version } = await rpc<{ version: number }>(
+    request,
+    "tokuly.notes.v1.NoteService/GetNoteRules",
+    {},
+    hina,
+  );
+  await rpc(request, "tokuly.notes.v1.NoteService/AgreeToNoteRules", { version }, hina);
+  const { note } = await rpc<{ note: { id: string } }>(
+    request,
+    "tokuly.notes.v1.NoteService/CreateNote",
+    { text: "ゆかたの写真とったよ", visibility: "VISIBILITY_PUBLIC" },
+    hina,
+  );
+  // More than one page of messages on either side, of different heights.
+  for (let index = 0; index < 50; index++) await say(`まえ ${index}${"\n・".repeat(index % 4)}`);
+  await say(new URL(`/notes/${note.id}`, testInfo.project.use.baseURL).href);
+  await say("まんなか", aoi);
+  for (let index = 0; index < 50; index++) await say(`あと ${index}${"\n・".repeat(index % 4)}`);
+  await rpc(
+    request,
+    `${CHAT}.ConversationService/MarkRead`,
+    { conversationId: conversation.id },
+    me,
+  );
+
+  await page.goto(`/chat/${conversation.id}`);
+  const list = page.getByTestId("message-list");
+  await expect(list).toHaveAttribute("data-at-end", "true");
+  await page.getByRole("textbox", { name: "メッセージを入力" }).fill("かきかけ");
+  const middle = list.getByTestId("message").filter({ hasText: "まんなか" });
+  await expect(async () => {
+    await list.hover();
+    await page.mouse.wheel(0, -400);
+    await expect(middle).toBeInViewport({ timeout: 100 });
+  }).toPass({ intervals: [50] });
+  // Halfway down the screen, with the card of the note above it.
+  await middle.evaluate((row) => {
+    const scroller = row.closest('[data-testid="message-list"]');
+    if (scroller)
+      scroller.scrollTop +=
+        row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 233;
+  });
+  await expect.poll(() => standsAt(page, "まんなか")).toBeCloseTo(233, -0.5);
+
+  const comesBack = async () => {
+    // One more came meanwhile.
+    await say("いまきた");
+    await page.goBack();
+    // Later than the last time the list takes its opening position again.
+    await expect(list).toHaveAttribute("data-ready", "true");
+    await page.waitForTimeout(1000);
+    expect(Math.abs(((await standsAt(page, "まんなか")) ?? -999) - 233)).toBeLessThan(3);
+    await expect(page.getByRole("textbox", { name: "メッセージを入力" })).toHaveValue("かきかけ");
+  };
+  await list.getByText("ゆかたの写真とったよ").click();
+  await expect(page).toHaveURL(/\/notes\//);
+  await comesBack();
+  await middle.locator('a[href^="/u/"]').first().click();
+  await expect(page).toHaveURL(/\/u\//);
+  await comesBack();
+
+  // Down at the newest message, and left there, it opens at the newest one again.
+  await page.getByTestId("jump-to-latest").click();
+  await expect(list).toHaveAttribute("data-at-end", "true");
+  await say("またね", aoi);
+  const last = list.getByTestId("message").filter({ hasText: "またね" });
+  await last.locator('a[href^="/u/"]').first().click();
+  await expect(page).toHaveURL(/\/u\//);
+  await say("さいごに");
+  await page.goBack();
+  await expect(list.getByText("さいごに")).toBeInViewport();
+});
+
+test("a sheet over the map is as far up as it was left, after a page opened from it", async ({
+  page,
+  me,
+  request,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "on a wide screen it is a panel of one height");
+  const hina = await createSharingAccount(request, "Hina");
+  await befriend(request, me, hina);
+  await rpc(
+    request,
+    "tokuly.geo.v1.LocationService/ReportLocations",
+    {
+      samples: [
+        {
+          position: { lat: 35.6605, lng: 139.7005 },
+          accuracyMeters: 10,
+          recordedAt: new Date().toISOString(),
+        },
+      ],
+    },
+    hina,
+  );
+  await page.goto("/map");
+  await shareHere(page);
+  await page.goto(`/map?friend=${hina.userId}`);
+  const sheet = page.getByTestId("friend-sheet");
+  await mapAtRest(page);
+  const top = async () => (await sheet.boundingBox())?.y ?? 0;
+  await atRest(sheet);
+  const full = await top();
+  // Let go slowly, over the lower of its heights.
+  await dragDown(page, sheet.locator("header"), 200, { rests: true });
+  await atRest(sheet);
+  const low = await top();
+  expect(low).toBeGreaterThan(full + 100);
+
+  await sheet.getByRole("link", { name: /Hina/ }).first().click();
+  await expect(page).toHaveURL(/\/u\//);
+  await page.goBack();
+  await expect(sheet).toBeVisible();
+  await expect.poll(top).toBe(low);
+});

@@ -21,7 +21,7 @@ import { useStandsOnBottom } from "#/lib/toast-room";
 import { useTranslation } from "#/lib/use-translation";
 import { useMapFrame } from "./frame";
 import { useMap } from "./map-view";
-import { type Panel, type Side, useMapUi } from "./ui-store";
+import { heightOf, leaveAt, type Panel, type Side, useMapUi } from "./ui-store";
 
 /** Wide screens get the side panel; phones get bottom sheets. */
 export const useIsWide = () => useMediaQuery("(min-width: 768px)");
@@ -77,9 +77,11 @@ export function useCoveredInset<T extends HTMLElement>(side: Side, enabled = tru
 /** How far down each panel of the stack was read. */
 const read = new WeakMap<Panel, number>();
 
+const topPanel = () => useMapUi.getState().stack.at(-1);
+
 /** For what scrolls in a sheet: back to a panel leads to the line of it that was left. */
 function useReadPlace() {
-  const [panel] = useState(() => useMapUi.getState().stack.at(-1));
+  const [panel] = useState(topPanel);
   const ref = useCallback(
     (element: HTMLElement | null) => {
       if (element && panel) element.scrollTop = read.get(panel) ?? 0;
@@ -139,10 +141,11 @@ export interface MapSheetProps {
 
 /**
  * The heights a sheet over the map rests at on phones: a peek of its top, and all of it (as tall as
- * its content, up to about half the screen). It opens at the second; dragging below the first
- * closes it.
+ * its content, up to about half the screen). It opens at the second, or at the one it was left at;
+ * dragging below the first closes it.
  */
-const SNAP_POINTS = [0.3, 1];
+const FULL = 1;
+const SNAP_POINTS = [0.3, FULL];
 
 /**
  * The container of everything that opens over the map: on phones a `Sheet` that leaves the map
@@ -213,7 +216,11 @@ function MapBottomSheet({
 }: Shown) {
   const popup = useRef<HTMLDivElement>(null);
   const frame = useMapFrame();
-  const [snap, setSnap] = useState<number | string | null>(1);
+  const [snap, setSnap] = useState<number | string | null>(() => heightOf(topPanel()) ?? FULL);
+  const rest = (at: number | string | null) => {
+    setSnap(at);
+    leaveAt(topPanel(), at);
+  };
   const covers = useCoveredInset<HTMLDivElement>("bottom");
   useTakesFocus(popup, Boolean(onClose));
   return (
@@ -234,7 +241,7 @@ function MapBottomSheet({
         }}
         snapPoints={SNAP_POINTS}
         snapPoint={snap}
-        onSnapPointChange={setSnap}
+        onSnapPointChange={rest}
         container={frame}
         // Inside the map, under the tab bar, which floats over the sheet's bottom.
         viewportClassName="absolute z-[29]"
