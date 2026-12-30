@@ -129,7 +129,7 @@ zone `Asia/Tokyo` (`TOKULY_E2E_TIMEZONE` moves the device to another day than th
 may depend on it). Tests make their own accounts and never rely on existing data, so any
 stack with open sign-up works. A test of what the API makes of its own addresses (the cards of links and shares,
 oEmbed) needs `TOKULY_WEB_URL` to be the API's `TOKULY_PUBLIC_URL`, and skips saying so where it is another
-(`needsOwnOrigin` in `apps/web/e2e/support.ts`). The tests' videos are made with `ffmpeg`, which has to be installed. Without CI, each run writes into its own `test-results/run-…`
+(`needsOwnOrigin` in `apps/web/e2e/support.ts`). The tests' videos are made with `ffmpeg`, which has to be installed (in CI it is the image's own, taken out of the stack under test). Without CI, each run writes into its own `test-results/run-…`
 directory, so runs side by side do not erase each other's traces.
 On the shared machine a test whose browser or server the memory guard stopped ends in a second error with the guard's
 own lines (`e2e/machine-stops.ts`): "Page crashed" alone is then no fault of the page. A Maestro flow that fails prints
