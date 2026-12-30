@@ -82,8 +82,6 @@ export function FollowButton({
     onSuccess: () => {
       setState(social.FollowState.NONE);
       relationChanged(queryClient);
-      setSheet(false);
-      setWithdrawing(false);
       say(
         FRIENDS_ANSWERS,
         state === social.FollowState.REQUESTED ? "toast.withdrawn" : "toast.unfollowed",
@@ -110,7 +108,7 @@ export function FollowButton({
         block={block}
         quiet={quiet}
         className={className}
-        loading={follow.isPending}
+        loading={follow.isPending || unfollow.isPending}
         onClick={
           following
             ? () => setSheet(true)
@@ -126,8 +124,10 @@ export function FollowButton({
           onOpenChange={setSheet}
           user={user}
           locked={locked}
-          unfollowing={unfollow.isPending}
-          onUnfollow={() => unfollow.mutate()}
+          onUnfollow={() => {
+            setSheet(false);
+            unfollow.mutate();
+          }}
         />
       )}
       {requested && (
@@ -137,8 +137,7 @@ export function FollowButton({
           title={t("withdraw.title")}
           description={t("withdraw.body", { name: nameOf({ user }) })}
           confirmLabel={t("withdraw.confirm")}
-          loading={unfollow.isPending}
-          onConfirm={() => unfollow.mutate()}
+          send={() => unfollow.mutateAsync()}
         />
       )}
     </>
@@ -151,14 +150,12 @@ function FollowingSheet({
   onOpenChange,
   user,
   locked,
-  unfollowing,
   onUnfollow,
 }: {
   open: boolean;
   onOpenChange(open: boolean): void;
   user: common.UserSummary;
   locked?: boolean;
-  unfollowing: boolean;
   onUnfollow(): void;
 }) {
   const nameOf = useNameOf();
@@ -263,7 +260,6 @@ function FollowingSheet({
             block
             variant="danger"
             icon={<UserMinus className="size-4" />}
-            loading={unfollowing}
             onClick={onUnfollow}
           >
             {t("sheet.unfollow")}

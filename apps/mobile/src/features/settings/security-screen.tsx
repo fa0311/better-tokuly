@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { common, errorReason, identity, toMillis } from "@tokuly/api";
+import { common, identity, toMillis } from "@tokuly/api";
 import { compactAge } from "@tokuly/core/format";
+import { signOutSessions } from "@tokuly/core/session";
 import { TOTP_FIELD_OF_REASON, totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { router } from "expo-router";
@@ -173,18 +174,10 @@ function SessionsSection() {
     mutationFn: async (sessions: identity.Session[]) => {
       const account = currentAccount();
       if (!account) return;
-      const service = account.api.service(identity.AccountService);
-      // Every one is tried, whatever happens to another; one that left meanwhile is signed out all the same.
-      const results = await Promise.allSettled(
-        sessions
-          .filter((session) => session.id !== account.sessionId)
-          .map((session) => service.revokeSession({ sessionId: session.id })),
+      await signOutSessions(
+        account.api.service(identity.AccountService),
+        sessions.filter((session) => session.id !== account.sessionId),
       );
-      const failed = results.find(
-        (result) =>
-          result.status === "rejected" && errorReason(result.reason) !== "SESSION_NOT_FOUND",
-      );
-      if (failed?.status === "rejected") throw failed.reason;
     },
     onSuccess: (_, sessions) =>
       say(
@@ -200,7 +193,7 @@ function SessionsSection() {
       description: t("settings:security.sessions.revokeBody"),
       confirmLabel: t("settings:security.sessions.revokeConfirm"),
       danger: true,
-      onConfirm: () => revoke.mutate(sessions),
+      send: () => revoke.mutateAsync(sessions),
     });
 
   const sessions = [...(data?.sessions ?? [])].sort(

@@ -37,7 +37,6 @@ export function AccountsSection() {
   const remove = useMutation({
     mutationFn: (sessionId: string) => authClient().removeDeviceAccount({ sessionId }),
     onSuccess: () => {
-      setRemoving(null);
       say(SETTINGS_ANSWERS, "accounts:removed");
       return queryClient.invalidateQueries({ queryKey: accountKeys.deviceAccounts });
     },
@@ -135,8 +134,7 @@ export function AccountsSection() {
         description={t("removeConfirm", { handle: removed?.handle ?? "" })}
         confirmLabel={t("removeAction")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => removing && remove.mutate(removing.sessionId)}
+        send={async () => removing && remove.mutateAsync(removing.sessionId)}
       />
 
       {question}

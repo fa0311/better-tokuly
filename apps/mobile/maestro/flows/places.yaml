@@ -61,16 +61,17 @@ env:
     visible: { id: "place-map" }
     timeout: 15000
 
-# Deleted, after asking: the sheet it was opened from goes too.
+# Deleted, after asking: the places are next, as on the web, and the sheet it was opened from is gone too.
 - tapOn: { id: "place-menu" }
 - waitForAnimationToEnd
 - takeScreenshot: 51-place-menu
 - tapOn: { id: "sheet-place-delete" }
 - tapOn: "DELETE|Delete|削除する"
 - extendedWaitUntil:
-    notVisible: { id: "place-spot" }
+    visible: { id: "places" }
     timeout: 15000
-- assertVisible: { id: "map-screen" }
+- assertNotVisible: { id: "place-spot" }
+- takeScreenshot: 52-place-deleted
 - runFlow:
     file: ../subflows/open-section.yaml
     env: { TAB: tab-map, SECTION: places }

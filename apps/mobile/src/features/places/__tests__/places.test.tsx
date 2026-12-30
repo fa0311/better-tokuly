@@ -25,7 +25,7 @@ jest.mock("#/features/session/store", () => ({
 jest.mock("#/features/map/data", () => ({ useFriendsById: jest.fn(() => ({})) }));
 jest.mock("expo-router", () => ({
   usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
-  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn() },
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
   useLocalSearchParams: () => ({}),
   useNavigation: () => ({ isFocused: mockIsFocused }),
   Stack: {
@@ -341,7 +341,7 @@ describe("a place", () => {
     await pressDelete();
     confirm();
     await waitFor(() => expect(written.map((entry) => entry.name)).toEqual(["delete"]));
-    expect(router.back).toHaveBeenCalled();
+    expect(router.dismissTo).toHaveBeenCalledWith("/places");
     expect(screen.queryByTestId("action-favorite")).toBeNull();
   });
 
@@ -368,7 +368,7 @@ describe("a place", () => {
     await show(<PlaceScreen placeId="p2" />, cache);
     await pressDelete();
     confirm();
-    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalled());
     // Not even until the lists are read again (which may fail).
     expect(cache.getQueryData(placeKeys.mine)).toBeUndefined();
     expect(cache.getQueryData(historyKeys.visits(null, null, ""))).toBeUndefined();
@@ -385,7 +385,7 @@ describe("a place", () => {
     mockIsFocused.mockReturnValue(false);
     await answerWrites();
     await waitFor(() => expect(cache.getQueryData(placeKeys.mine)).toBeUndefined());
-    expect(router.back).not.toHaveBeenCalled();
+    expect(router.dismissTo).not.toHaveBeenCalled();
   });
 
   it("that cannot be read says so, not that it is gone", async () => {

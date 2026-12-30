@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { sendYes } from "@tokuly/core/actions";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "#/lib/use-translation";
 import { Button } from "./button";
 import { Dialog } from "./dialog";
@@ -12,10 +13,19 @@ export function StackedAnswers({ children }: { children: ReactNode }) {
   return <div className="flex w-full flex-col gap-2">{children}</div>;
 }
 
+/** What a yes does: `send` for what goes to the server, `onConfirm` for the rest. */
+type Yes =
+  | {
+      /** Rejects or resolves with the answer, and says a refusal itself. */ send(): Promise<unknown>;
+      onConfirm?: never;
+    }
+  | { onConfirm(): void; send?: never };
+
 /**
  * Asks before doing something that cannot be undone (or costs coins).
- * The caller owns `open` and closes it when `onConfirm` has finished; while `loading`, nothing
- * else closes it.
+ * The caller owns `open`. What the yes sends to the server is `send`: the question stays, busy, until
+ * the answer is in, and closes itself (`sendYes` of `@tokuly/core/actions`). For any other yes,
+ * `onConfirm` closes it, and while `loading` nothing else does.
  */
 export function ConfirmDialog({
   open,
@@ -25,11 +35,12 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   danger,
-  loading,
+  loading: held,
   confirmDisabled,
   layer,
   instead,
   onConfirm,
+  send,
   children,
 }: {
   open: boolean;
@@ -48,11 +59,17 @@ export function ConfirmDialog({
   layer?: string;
   /** A third answer, between the one that is confirmed and the way out: the three stand one under the other. */
   instead?: { label: string; onClick(): void };
-  onConfirm(): void;
   /** Extra content between the description and the buttons (a summary, a reason field). */
   children?: ReactNode;
-}) {
+} & Yes) {
   const { t } = useTranslation("common");
+  const [sending, setSending] = useState(false);
+  const said = useRef(false);
+  const loading = held || sending;
+  const yes = () =>
+    send
+      ? void sendYes({ said, busy: setSending, close: () => onOpenChange(false) }, send)
+      : onConfirm();
   const leave = (
     <Button
       variant="ghost"
@@ -67,7 +84,7 @@ export function ConfirmDialog({
     <Button
       variant={danger ? "danger" : "primary"}
       block={Boolean(instead)}
-      onClick={onConfirm}
+      onClick={yes}
       loading={loading}
       disabled={confirmDisabled}
     >

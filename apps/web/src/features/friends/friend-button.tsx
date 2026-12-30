@@ -99,12 +99,10 @@ export function FriendButton({
     // however old it is, and refuses when there is none (it was answered meanwhile).
     mutationFn: () => friendClient().cancelFriendRequest({ toUserId: user.id }),
     onSuccess: () => {
-      setWithdrawing(false);
       say(FRIENDS_ANSWERS, "friends:toast.cancelled");
       return settle(identity.Relationship.NONE);
     },
     onError: (error) => {
-      setWithdrawing(false);
       toast.error(errorMessage(error));
       // Nothing was withdrawn: what the two are to each other now is read again.
       return Promise.all([
@@ -152,8 +150,7 @@ export function FriendButton({
         title={t("confirm.withdraw.title")}
         description={t("confirm.withdraw.body", { name })}
         confirmLabel={t("confirm.withdraw.action")}
-        loading={withdraw.isPending}
-        onConfirm={() => withdraw.mutate()}
+        send={() => withdraw.mutateAsync()}
       />
     </>
   );
@@ -187,7 +184,6 @@ export function useFriendMenu(
   const remove = useMutation({
     mutationFn: () => friendClient().removeFriend({ userId: user.id }),
     onSuccess: () => {
-      setAsking(undefined);
       // What every feature loaded of theirs leaves the screen.
       forgetUser(queryClient, user.id);
       say(FRIENDS_ANSWERS, "friends:toast.removed");
@@ -199,7 +195,6 @@ export function useFriendMenu(
   const block = useMutation({
     mutationFn: () => friendClient().blockUser({ userId: user.id }),
     onSuccess: () => {
-      setAsking(undefined);
       forgetBlockedUser(queryClient, user.id);
       say(FRIENDS_ANSWERS, "friends:toast.blocked");
       onChange?.(identity.Relationship.BLOCKED);
@@ -253,8 +248,7 @@ export function useFriendMenu(
         description={t(`confirm.${kind}.body`, { name })}
         confirmLabel={t(`confirm.${kind}.action`)}
         danger
-        loading={remove.isPending || block.isPending}
-        onConfirm={() => (kind === "remove" ? remove.mutate() : block.mutate())}
+        send={() => (kind === "remove" ? remove.mutateAsync() : block.mutateAsync())}
       />
     ),
   };

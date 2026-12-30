@@ -8,7 +8,7 @@
  * from these; the functions behind the actions that are no address, and the drawing, are each
  * app's.
  */
-export { DELETING, type DeletablePost, deletable } from "./deleting";
+export { BELONGED, DELETING, type DeletablePost, deletable } from "./deleting";
 export {
   ABOUT,
   AFTER,
@@ -33,6 +33,7 @@ export {
   SURFACES,
   type Surface,
 } from "./offers";
+export { type Question, sendYes } from "./question";
 export { placeOffers } from "./spots";
 export {
   type Action,

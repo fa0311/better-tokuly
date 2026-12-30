@@ -761,7 +761,7 @@ function Open({
             description: own ? t("message.deleteLead") : t("message.deleteOthersLead"),
             confirmLabel: t("message.delete"),
             danger: true,
-            onConfirm: () => void run(deleteMessage(queryClient, message)),
+            send: () => run(deleteMessage(queryClient, message)),
           }),
       },
     ];

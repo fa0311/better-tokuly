@@ -23,7 +23,13 @@ jest.mock("expo-router", () => ({
   usePreventRemove: jest.requireActual("#/testing/leaving").usePreventRemove,
   useLocalSearchParams: () => ({}),
   useFocusEffect: () => undefined,
-  router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: jest.fn(() => true) },
+  router: {
+    push: jest.fn(),
+    replace: jest.fn(),
+    back: jest.fn(),
+    canGoBack: jest.fn(() => true),
+    dismissTo: jest.fn(),
+  },
   Stack: {
     Screen: ({ options }: { options?: { headerRight?: () => ReactNode } }) =>
       options?.headerRight?.() ?? null,
@@ -228,17 +234,15 @@ describe("PlanScreen", () => {
     expect(router.push).toHaveBeenLastCalledWith("/map?friend=yui");
   });
 
-  it("returns to the plans list after leaving a plan opened without navigation history", async () => {
+  it("returns to the plans list after leaving a plan, as the web", async () => {
     const { sent } = signIn();
-    jest.mocked(router.canGoBack).mockReturnValue(false);
-
     await show(<PlanScreen planId="p1" />);
     await act(async () => fireEvent.press(await screen.findByTestId("plan-menu")));
     await act(() => fireEvent.press(screen.getByTestId("sheet-leave")));
     await answerNextConfirm(true);
 
     expect(await screen.findByTestId("plan-screen")).toBeOnTheScreen();
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/plans"));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/plans"));
     expect(router.back).not.toHaveBeenCalled();
     expect(sent).toContainEqual({ method: "leavePlan", request: { planId: "p1" } });
   });

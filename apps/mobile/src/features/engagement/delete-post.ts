@@ -28,7 +28,7 @@ export function useDeletePost(): (kind: DeletablePost, id: string, title: string
       description: t(words.body),
       confirmLabel: t("common:actions.delete"),
       danger: true,
-      onConfirm: async () => {
+      send: async () => {
         try {
           const done = await asAccount(async ({ api }) => {
             await DELETE[kind](queryClient, api, id);

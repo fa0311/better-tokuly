@@ -61,7 +61,6 @@ export function DeletePostDialog({
       dropSubject(queryClient, id);
     },
     onSuccess: () => {
-      onClose();
       say(ENGAGEMENT_ANSWERS, words.done);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
@@ -74,8 +73,7 @@ export function DeletePostDialog({
       description={t(words.body)}
       confirmLabel={t("common:actions.delete")}
       danger
-      loading={remove.isPending}
-      onConfirm={() => remove.mutate()}
+      send={() => remove.mutateAsync()}
     />
   );
 }

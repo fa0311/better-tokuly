@@ -253,7 +253,6 @@ function OpenConversation({
   );
   const reportedLink = useNamedLink(reporting?.text, conversation);
   const [removing, setRemoving] = useState<chat.Message | null>(null);
-  const [removingBusy, setRemovingBusy] = useState(false);
   const [reactionsOf, setReactionsOf] = useState<chat.Message | null>(null);
   const [receiptsOf, setReceiptsOf] = useState<chat.Message | null>(null);
   const [askingPov, setAskingPov] = useState(false);
@@ -488,14 +487,10 @@ function OpenConversation({
 
   const confirmRemove = async () => {
     if (!removing) return;
-    setRemovingBusy(true);
     try {
       await actions.remove(removing);
-      setRemoving(null);
     } catch (error) {
       toast.error(errorMessage(error));
-    } finally {
-      setRemovingBusy(false);
     }
   };
 
@@ -759,8 +754,7 @@ function OpenConversation({
           }
           confirmLabel={t("message.delete")}
           danger
-          loading={removingBusy}
-          onConfirm={() => void confirmRemove()}
+          send={confirmRemove}
         />
         {canAskPov && <PovRequestDialog open={askingPov} onOpenChange={setAskingPov} />}
         <PovCamera
