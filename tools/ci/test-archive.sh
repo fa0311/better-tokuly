@@ -10,7 +10,7 @@
 #       unpacks <archive> and runs the binaries of group <part> (1-based),
 #       each from its crate's directory as `cargo test` would; runs them all,
 #       prints how long each took (lines for tools/ci/test-seconds.tsv) and
-#       fails at the end if any failed
+#       fails at the end if any failed, ended without a result or was not run
 #
 # Why not cargo-nextest: it runs every test in a process of its own, and the
 # testkit prepares a database (25 migrations, a ClickHouse schema) once per
@@ -67,26 +67,39 @@ run() {
   while read -r exe; do
     mkdir -p "$(dirname "$exe")" && cp "$bin/programs/$(basename "$exe")" "$exe"
   done <"$bin/programs.list"
-  local failed=() took=() started
+  local failed=() took=() started program out="$bin/output"
   # Without the list as its input: a program a test starts (ffmpeg) reads what it is given, and
   # the test programs named there would be left out of a green run.
   while IFS=$'\t' read -r group dir name; do
     [ "$group" = "$part" ] || continue
     echo "::group::$dir $name"
     started=$SECONDS
-    if (cd "$dir" && CARGO_MANIFEST_DIR="$root/$dir" "$bin/$name" </dev/null); then
-      echo "::endgroup::"
-    else
+    # Into a file that is shown as it grows: a pipe would wait for every process a test left behind.
+    : >"$out"
+    (cd "$dir" && CARGO_MANIFEST_DIR="$root/$dir" exec "$bin/$name") </dev/null >"$out" 2>&1 &
+    program=$!
+    tail -n +1 -s 0.2 -f --pid="$program" "$out"
+    if ! wait "$program"; then
       echo "::endgroup::"
       echo "::error::$dir: $name failed"
       failed+=("$dir $name")
+    elif ! grep -q 'test result: ' "$out"; then
+      echo "::endgroup::"
+      echo "::error::$dir: $name ended without a result"
+      failed+=("$dir $name (no result)")
+    else
+      echo "::endgroup::"
     fi
     took+=("$(printf '%s\t%s\t%s' "$dir" "${name%-*}" "$((SECONDS - started))")")
   done <"$bin/groups"
+  local listed; listed="$(awk -F'\t' -v part="$part" '$1 == part' "$bin/groups" | wc -l)"
   rm -rf "$bin"
   echo "::group::seconds per binary"
   printf '%s\n' "${took[@]}" | sort
   echo "::endgroup::"
+  echo "${#took[@]} of the $listed test binaries of group $part ran, ${#failed[@]} failed"
+  # Green means that everything the list names was run, however a line of it got lost.
+  [ "${#took[@]}" -eq "$listed" ] || { echo "::error::group $part lists $listed test binaries, ${#took[@]} ran"; exit 1; }
   if [ "${#failed[@]}" -gt 0 ]; then
     printf 'FAILED: %s\n' "${failed[@]}" >&2
     exit 1
