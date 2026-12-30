@@ -7,12 +7,13 @@ import { UserRow, useNameOf } from "#/components/identity";
 import { Button } from "#/components/ui/button";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS, useBans } from "../api";
-import { Notice, useWhen } from "../parts";
+import { useWhen } from "../parts";
 
 /** Bans in force, newest first; lifting one lets the person join again. */
 export function BansSection({ community: c }: { community: community.Community }) {

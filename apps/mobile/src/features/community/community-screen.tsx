@@ -3,6 +3,7 @@ import {
   canRead,
   categoryOf,
   isStaff,
+  ROLE_KEYS,
   timeoutUntilMs,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
@@ -15,6 +16,7 @@ import { ScrollView, Text, View } from "react-native";
 import { BeingChecked } from "#/components/being-checked";
 import { Heading } from "#/components/block";
 import { Fact, Facts } from "#/components/facts";
+import { RoleChip } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { Notice } from "#/components/notice";
@@ -92,9 +94,12 @@ function Header({
         }
         handle={<ProfileHandle text={`+${c.handle}`} />}
         facts={
-          <Text className="text-sm font-bold text-ink-soft">
-            {`${category.emoji} ${t(`category.${category.key}`)} · ${t(`visibility.${VISIBILITY_KEYS[c.visibility]}`)}`}
-          </Text>
+          <>
+            <Text className="text-sm font-bold text-ink-soft">
+              {`${category.emoji} ${t(`category.${category.key}`)} · ${t(`visibility.${VISIBILITY_KEYS[c.visibility]}`)}`}
+            </Text>
+            {c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />}
+          </>
         }
         bio={
           c.description !== "" ? (

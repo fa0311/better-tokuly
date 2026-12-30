@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { community } from "@tokuly/api";
+import type { community } from "@tokuly/api";
 import { imageUrl } from "@tokuly/core/community";
+import { type ThreadFlag, threadCard, threadFlags } from "@tokuly/core/community/posts";
 import {
   BarChart3,
   Heart,
@@ -10,45 +11,30 @@ import {
   Pin,
   ShieldQuestion,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { Chip } from "#/components/ui/card";
 import { EmojiText } from "#/features/emoji";
 import { compactCount } from "#/features/engagement";
-import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
 import { NS } from "./api";
 import { PostAuthor } from "./parts";
 
+const FLAGS: Record<ThreadFlag, { className?: string; icon: ReactNode }> = {
+  pinned: { className: "bg-sun text-[#17122b]", icon: <Pin className="size-3" /> },
+  announcement: { className: "bg-sky text-[#17122b]", icon: <Megaphone className="size-3" /> },
+  locked: { icon: <Lock className="size-3" /> },
+  hidden: { className: "bg-coral text-white", icon: <ShieldQuestion className="size-3" /> },
+};
+
 /** The chips that say what state a thread is in. */
 export function ThreadFlags({ thread }: { thread: community.Thread }) {
   const { t } = useTranslation(NS);
-  return (
-    <>
-      {thread.pinned && (
-        <Chip className="bg-sun text-[#17122b]">
-          <Pin className="size-3" />
-          {t("thread.pinned")}
-        </Chip>
-      )}
-      {thread.announcement && (
-        <Chip className="bg-sky text-[#17122b]">
-          <Megaphone className="size-3" />
-          {t("thread.announcement")}
-        </Chip>
-      )}
-      {thread.locked && (
-        <Chip>
-          <Lock className="size-3" />
-          {t("thread.locked")}
-        </Chip>
-      )}
-      {thread.state === community.PostState.HIDDEN && (
-        <Chip className="bg-coral text-white">
-          <ShieldQuestion className="size-3" />
-          {t("thread.hidden")}
-        </Chip>
-      )}
-    </>
-  );
+  return threadFlags(thread).map((flag) => (
+    <Chip key={flag} className={FLAGS[flag].className}>
+      {FLAGS[flag].icon}
+      {t(`thread.${flag}`)}
+    </Chip>
+  ));
 }
 
 /** A thread in a list: who, the title, a glimpse of it, how busy it is. */
@@ -64,13 +50,8 @@ export function ThreadCard({
   channel?: community.Channel;
 }) {
   const { t, i18n } = useTranslation(NS);
-  const unread = thread.viewer?.unread ?? false;
-  const thumb = imageUrl(thread.images[0], 72);
-  const flagged =
-    thread.pinned ||
-    thread.announcement ||
-    thread.locked ||
-    thread.state === community.PostState.HIDDEN;
+  const { at, flags, picture, replies, likes, voters, tags, unread } = threadCard(thread);
+  const thumb = imageUrl(picture, 72);
   return (
     <article className="relative rounded-card bg-surface p-4 transition-colors hover:bg-surface-2">
       <div className="flex items-center gap-2">
@@ -80,7 +61,7 @@ export function ThreadCard({
             author={thread.author}
             pseudonym={thread.pseudonym}
             mine={thread.viewer?.mine}
-            createdAtMs={Number(thread.createdAt?.seconds ?? 0n) * 1000}
+            createdAtMs={at}
           />
         </div>
         {channel && (
@@ -91,18 +72,13 @@ export function ThreadCard({
       </div>
       <div className="mt-2 flex gap-3">
         <div className="min-w-0 flex-1">
-          {flagged && (
+          {flags.length > 0 && (
             <div className="mb-1.5 flex flex-wrap gap-1.5">
               <ThreadFlags thread={thread} />
             </div>
           )}
           {/* Drawn by hand: the thread's title, the link that its whole card is. */}
-          <h3
-            className={cn(
-              "break-words text-[17px] leading-snug",
-              unread ? "font-black" : "font-bold",
-            )}
-          >
+          <h3 className="break-words text-[17px] leading-snug font-black">
             {/* The whole card opens the thread; the author's link above stays its own target. */}
             <Link
               to="/g/$handle/t/$threadId"
@@ -127,32 +103,33 @@ export function ThreadCard({
           />
         )}
       </div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold text-ink-soft">
-        <span className="inline-flex items-center gap-1">
-          <MessageCircle className="size-3.5" />
-          {t("thread.replies", { count: thread.replyCount })}
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Heart className="size-3.5" />
-          {compactCount(Number(thread.likeCount), i18n.language)}
-        </span>
-        {thread.poll && (
-          <span className="inline-flex items-center gap-1">
-            <BarChart3 className="size-3.5" />
-            {t("poll.voters", { count: thread.poll.voterCount })}
+      {/* One line: the tags give way to the unread mark, which comes and goes with nothing moving. */}
+      <div className="mt-2.5 flex items-center gap-3 text-xs font-bold text-ink-soft">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span className="inline-flex shrink-0 items-center gap-1">
+            <MessageCircle className="size-3.5" />
+            {t("thread.replies", { count: replies })}
           </span>
-        )}
-        {thread.tags.slice(0, 3).map((tag) => (
-          <span key={tag} className="text-ink-faint">
-            #{tag}
+          <span className="inline-flex shrink-0 items-center gap-1">
+            <Heart className="size-3.5" />
+            {compactCount(likes, i18n.language)}
           </span>
-        ))}
+          {voters !== undefined && (
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <BarChart3 className="size-3.5 shrink-0" />
+              <span className="truncate">{t("poll.voters", { count: voters })}</span>
+            </span>
+          )}
+          {tags.length > 0 && (
+            <span className="min-w-0 flex-1 truncate text-ink-faint">
+              {tags.map((tag) => `#${tag}`).join(" ")}
+            </span>
+          )}
+        </div>
         {unread && (
-          <span className="ml-auto inline-flex items-center gap-1 text-pink">
+          <span className="inline-flex shrink-0 items-center gap-1 text-pink">
             <span className="size-2 rounded-full bg-pink" />
-            {(thread.viewer?.unreadReplyCount ?? 0) > 0
-              ? t("thread.unreadReplies", { count: thread.viewer?.unreadReplyCount })
-              : t("thread.new")}
+            {t(unread.label, { count: unread.count })}
           </span>
         )}
       </div>

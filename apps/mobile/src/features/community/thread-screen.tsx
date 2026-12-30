@@ -62,7 +62,7 @@ import {
   useReplies,
   useThread,
 } from "./data";
-import { Byline, ChannelChip, PostFace, PostMine, PostName, ThreadFlags } from "./parts";
+import { Byline, ChannelChip, PostFace, PostMarks, PostName, ThreadFlags } from "./parts";
 import { ThreadPoll } from "./poll";
 import { PostBody, PostImages } from "./post-body";
 import { ThreadMenu, useReplyMenu } from "./post-menu";
@@ -297,7 +297,7 @@ function ThreadHead({
             author={thread.author}
             pseudonym={thread.pseudonym}
             mine={thread.viewer?.mine}
-            at={thread.createdAt}
+            at={toMillis(thread.createdAt)}
             edited={Boolean(thread.editedAt)}
           />
         </View>
@@ -396,7 +396,7 @@ function ReplyRow({
       name={<PostName author={reply.author} pseudonym={reply.pseudonym} />}
       badges={
         <>
-          {reply.viewer?.mine && <PostMine />}
+          <PostMarks pseudonym={reply.pseudonym} mine={reply.viewer?.mine} />
           <Text className="text-xs font-bold text-ink-faint">{`#${reply.number}`}</Text>
           {reply.byThreadAuthor && (
             <Text className="text-xs font-black text-brand">{t("reply.byThreadAuthor")}</Text>

@@ -22,6 +22,7 @@ import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { Sortable } from "#/components/ui/sortable";
@@ -32,7 +33,6 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS, useChannels } from "../api";
-import { Notice } from "../parts";
 import type { SectionProps } from "./manage-screen";
 
 const MODERATORS = community.PostingPolicy.MODERATORS;

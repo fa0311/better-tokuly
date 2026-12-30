@@ -38,6 +38,7 @@ import { PictureVeil } from "#/components/picture-upload";
 import { Button } from "#/components/ui/button";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
+import { Notice } from "#/components/ui/notice";
 import { SelectField } from "#/components/ui/select";
 import { UnsentChoices } from "#/components/unsent-choices";
 import { recordEmojiUse, shortcodesIn } from "#/features/emoji";
@@ -48,7 +49,7 @@ import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { boardClient, NS } from "./api";
-import { Notice, useDurationLabel, useImageAttachments } from "./parts";
+import { useDurationLabel, useImageAttachments } from "./parts";
 import { useSlowMode, useSlowWait } from "./slow-mode";
 
 /** The pictures and the stamp of the post being written, each with the cross that takes it off. */

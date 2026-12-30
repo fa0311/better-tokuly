@@ -6,6 +6,7 @@ import { ChoiceChips, FilterChip } from "#/components/ui/choice-chips";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { Nothing } from "#/features/create/nothing";
@@ -14,7 +15,7 @@ import { NS, useChannels, useThreads } from "./api";
 import type { BoardSearch, BoardWindow } from "./boards-search";
 import { useMakeHere } from "./community-actions";
 import { AnonymousNotice } from "./composer";
-import { Notice, useDurationLabel } from "./parts";
+import { useDurationLabel } from "./parts";
 import { ThreadCard } from "./thread-card";
 
 const WINDOWS: Record<BoardWindow, community.TopWindow> = {

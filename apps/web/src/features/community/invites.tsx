@@ -1,10 +1,10 @@
 import type { community } from "@tokuly/api";
 import { communityLinks } from "@tokuly/core/community";
+import { Notice } from "#/components/ui/notice";
 import type { InviteRoom } from "#/features/invites";
 import { LinksPanel } from "#/features/invites";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS } from "./api";
-import { Notice } from "./parts";
 
 /**
  * A community as a room to invite to (`#/features/invites`), for whoever may make invites there: its
