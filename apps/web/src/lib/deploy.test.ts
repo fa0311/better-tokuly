@@ -127,8 +127,26 @@ describe("a page that is looked at again", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("asks at most once an hour, never while it is hidden, and takes no answer for none", async () => {
+  it("takes only a 404 for it: not a server that fails, that is away, or that never answers", async () => {
     const { deploy } = await pageLoads();
+    const answers: [string, () => Promise<unknown>][] = [
+      ["500", async () => ({ status: 500, ok: false })],
+      ["502", async () => ({ status: 502, ok: false })],
+      ["503", async () => ({ status: 503, ok: false })],
+      ["away", async () => Promise.reject(new TypeError("Failed to fetch"))],
+      ["silent", () => new Promise(() => {})],
+    ];
+    for (const [what, answer] of answers) {
+      asked.mockImplementationOnce(answer as typeof asked);
+      vi.advanceTimersByTime(HOUR + 1);
+      await looksAgain();
+      expect(deploy.versionNotice.getState().newBuild, what).toBe(false);
+    }
+    expect(asked).toHaveBeenCalledTimes(answers.length);
+  });
+
+  it("asks at most once an hour, and never while it is hidden", async () => {
+    await pageLoads();
     vi.advanceTimersByTime(HOUR / 2);
     await looksAgain();
     expect(asked).not.toHaveBeenCalled();
@@ -139,10 +157,8 @@ describe("a page that is looked at again", () => {
     expect(asked).not.toHaveBeenCalled();
 
     page().visibilityState = "visible";
-    asked.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await looksAgain();
     await looksAgain();
     expect(asked).toHaveBeenCalledOnce();
-    expect(deploy.versionNotice.getState().newBuild).toBe(false);
   });
 });
