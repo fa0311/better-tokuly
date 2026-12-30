@@ -306,10 +306,21 @@ export function Row({
   );
 }
 
-/** A small pink count: what is unread or waits. */
-export function CountBadge({ count }: { count: number }) {
+/** A small pink count: what is unread or waits. `quiet`: of what is muted. */
+export function CountBadge({
+  count,
+  quiet = false,
+  testID,
+}: {
+  count: number;
+  quiet?: boolean;
+  testID?: string;
+}) {
   return (
-    <View className="min-w-5 items-center rounded-full bg-pink px-1.5">
+    <View
+      testID={testID}
+      className={`h-5 min-w-5 items-center justify-center rounded-full px-1.5 ${quiet ? "bg-ink-faint" : "bg-pink"}`}
+    >
       <Text className="text-[11px] font-black text-white">{count > 99 ? "99+" : count}</Text>
     </View>
   );
