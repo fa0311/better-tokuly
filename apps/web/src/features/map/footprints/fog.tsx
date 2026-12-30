@@ -18,6 +18,7 @@ import { profileClient } from "#/lib/api";
 import { useErrorWords } from "#/lib/errors";
 import { useOnline } from "#/lib/online";
 import { useTranslation } from "#/lib/use-translation";
+import { useAnotherTry } from "../another-try";
 import { useFlyTo } from "../camera";
 import { GeoLayer } from "../kit";
 import { useIsDark, useMap } from "../map-view";
@@ -48,11 +49,12 @@ export function FogLayer({ userId }: { userId: string }) {
   const here = useRegionHere(!userId);
 
   const palette = FOG_COLOURS[dark ? "dark" : "light"];
-  const { data, error } = cells;
+  const { data } = cells;
+  const again = useAnotherTry([cells], userId);
   const fresh = recap.data?.newCells;
   const shapes = useMemo(() => fogShapes(data?.cells ?? []), [data]);
   const lit = useMemo(() => cellPolygons(fresh ?? [], data?.resolution), [fresh, data?.resolution]);
-  const note = fogNote(data, { online, error });
+  const note = fogNote(data, { online, error: again.error });
   const count = data?.cells.length ?? 0;
   return (
     <>
@@ -114,12 +116,12 @@ export function FogLayer({ userId }: { userId: string }) {
           count,
           name: nameOf({ user: person.data?.profile?.user }),
           here,
-          failed: cells.error
-            ? errorWords.message(cells.error, { namespace: "footprints" })
+          failed: again.error
+            ? errorWords.message(again.error, { namespace: "footprints" })
             : undefined,
         })}
         cells={count}
-        retry={() => void cells.refetch()}
+        again={again}
       />
     </>
   );

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type common, geo, identity, toMillis } from "@tokuly/api";
+import { type common, geo, identity, notThere, toMillis } from "@tokuly/api";
 import type { Slot } from "@tokuly/core/actions";
 import { deviceTimeZone } from "@tokuly/core/format";
 import {
@@ -20,7 +20,6 @@ import {
   travelTime,
 } from "@tokuly/core/map";
 import { MAP_ANSWERS } from "@tokuly/core/map/answers";
-import { unreadBecause } from "@tokuly/core/query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { UserLink, useHandleOf } from "#/components/identity";
@@ -30,7 +29,7 @@ import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
-import { Spinner } from "#/components/ui/spinner";
+import { Spinner, TryingOver } from "#/components/ui/spinner";
 import { ActionIcon, ActionTiles, useReason } from "#/features/engagement";
 import { useFriendActions } from "#/features/friends/actions/use-friend-actions";
 import { useFormatDistance } from "#/features/settings/preferences";
@@ -41,6 +40,7 @@ import { explain, say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { useLocations } from "#/stores/locations";
 import { useMe } from "#/stores/session";
+import { useAnotherTry } from "./another-try";
 import {
   interactionClient,
   locationClient,
@@ -102,6 +102,7 @@ export function FriendSheet({ userId }: { userId: string }) {
     ...directionsQuery(tripClient, userId, mode),
     enabled: mutual && Boolean(own),
   });
+  const again = useAnotherTry([directions], `${userId} ${mode}`);
 
   if (!user && notRead(friends)) {
     return (
@@ -224,12 +225,12 @@ export function FriendSheet({ userId }: { userId: string }) {
                     className="min-w-0 flex-1 truncate text-right text-sm font-black"
                     data-testid="travel-time"
                   >
-                    {directions.isPending ? (
-                      <Skeleton className="ml-auto h-5 w-24" />
-                    ) : unreadBecause(directions) === "failed" ? (
-                      <TextButton onClick={() => void directions.refetch()}>
-                        {t("common:actions.retry")}
+                    {!directions.data && again.error && !notThere(again.error) ? (
+                      <TextButton busy={again.trying} onClick={again.retry}>
+                        <TryingOver trying={again.trying}>{t("common:actions.retry")}</TryingOver>
                       </TextButton>
+                    ) : directions.isPending ? (
+                      <Skeleton className="ml-auto h-5 w-24" />
                     ) : directions.data ? (
                       <>
                         {directions.data.provider === "estimate"
@@ -330,10 +331,19 @@ function FriendActions({
   );
 }
 
-export function TextButton({ children, onClick }: { children: ReactNode; onClick(): void }) {
+export function TextButton({
+  children,
+  busy,
+  onClick,
+}: {
+  children: ReactNode;
+  busy?: boolean;
+  onClick(): void;
+}) {
   return (
     <button
       type="button"
+      aria-busy={busy || undefined}
       onClick={onClick}
       className="flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xs font-bold text-ink-soft hover:bg-surface-2 hover:text-ink"
     >

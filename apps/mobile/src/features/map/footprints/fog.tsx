@@ -25,6 +25,7 @@ import { useNewLevels } from "#/features/footprints/level-ups";
 import { profileClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
+import { useAnotherTry } from "../another-try";
 import { middleOf } from "../happenings";
 import type { ViewAtRest } from "./layer";
 import { useLayerSays } from "./store";
@@ -56,10 +57,15 @@ export function FogLayer({
     const next = snappedFootprintView(view.bounds, view.zoom);
     setAsked((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
   }, [view]);
-  const { data, error, refetch } = useQuery({
+  const cells = useQuery({
     ...footprintQueries.cells(footprintClient, userId, asked),
     placeholderData: keepPreviousData,
   });
+  const { data } = cells;
+  const again = useAnotherTry([cells], userId);
+  const { error, trying } = again;
+  const retry = useRef(again.retry);
+  retry.current = again.retry;
   const recap = useRecap(!userId);
   const stats = useFootprintStats(userId);
   useNewLevels(userId ? undefined : stats.data);
@@ -88,8 +94,8 @@ export function FogLayer({
     failed: error ? errorMessage(error, { namespace: "footprints" }) : undefined,
   });
   useEffect(() => {
-    useLayerSays.setState({ note, line, find: null, retry: () => void refetch() });
-  }, [note, line, refetch]);
+    useLayerSays.setState({ note, line, find: null, trying, retry: () => retry.current() });
+  }, [note, line, trying]);
 
   const palette = FOG_COLOURS[dark ? "dark" : "light"];
   const shapes = useMemo(() => fogShapes(data?.cells ?? NO_CELLS), [data]);

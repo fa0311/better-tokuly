@@ -24,6 +24,7 @@ import { accountToday, useAccountTimeZone } from "#/lib/account-time";
 import { api } from "#/lib/api";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
+import { useAnotherTry } from "../another-try";
 import { useServerNow } from "../clock";
 import { useFriendsById } from "../data";
 import { DayPlayer, PlayerButton } from "../day-player";
@@ -71,6 +72,7 @@ function Played({
   const standing = useStanding();
   const still = useMotion() === 0;
   const day = useQuery(dayQuery(happeningClient, { date, zone, ...span }));
+  const again = useAnotherTry([day], date);
   const own = useQuery(historyQueries.route(historyClient, date, zone));
   const way = ownWay(own);
   const replay =
@@ -99,10 +101,11 @@ function Played({
         zone={zone}
         span={span}
         listed={day.data}
-        failed={day.isLoadingError}
+        failed={!day.data && Boolean(again.error)}
+        trying={again.trying}
         own={way}
         still={still}
-        onRetry={() => void day.refetch()}
+        onRetry={again.retry}
       />
     </>
   );
@@ -191,6 +194,7 @@ function ReplayBar({
   span,
   listed,
   failed,
+  trying,
   own,
   still,
   onRetry,
@@ -200,6 +204,7 @@ function ReplayBar({
   span: ReplaySpan;
   listed: HappeningDay | undefined;
   failed: boolean;
+  trying: boolean;
   own: OwnWay;
   still: boolean;
   onRetry(): void;
@@ -234,6 +239,7 @@ function ReplayBar({
           zone={zone}
           still={still}
           onRetry={failed ? onRetry : undefined}
+          trying={trying}
           start={
             <>
               <PlayerButton

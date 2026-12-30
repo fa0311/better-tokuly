@@ -13,7 +13,7 @@ import {
 import { Pause, Play, RotateCcw } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { Slider } from "#/components/slider";
 import { usePlayClock } from "#/lib/play-clock";
 import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
@@ -35,6 +35,7 @@ export function DayPlayer({
   zone,
   still,
   onRetry,
+  trying,
   start,
 }: {
   state: ReplayState;
@@ -46,6 +47,8 @@ export function DayPlayer({
   still: boolean;
   /** The day could not be read: this in the place of playing. */
   onRetry?(): void;
+  /** It is being read again. */
+  trying?: boolean;
   start?: ReactNode;
 }) {
   const { t, i18n } = useTranslation("map");
@@ -97,13 +100,20 @@ export function DayPlayer({
           accessibilityLabel={t(
             onRetry ? "replay.retry" : playing ? "replay.pause" : "replay.play",
           )}
-          accessibilityState={{ disabled: !ready && !onRetry }}
+          accessibilityState={{
+            disabled: !ready && !onRetry,
+            busy: Boolean(onRetry && trying),
+          }}
           disabled={!ready && !onRetry}
           onPress={onRetry ?? (() => onState(replayToggled))}
           className={`size-11 items-center justify-center rounded-full active:opacity-70 ${playing ? "bg-surface" : "bg-lime"} ${!ready && !onRetry ? "opacity-50" : ""}`}
           style={sticker(colors, "sm")}
         >
-          <Icon size={20} color={playing ? colors.ink : INK_ON_BRIGHT} />
+          {onRetry && trying ? (
+            <ActivityIndicator size="small" color={INK_ON_BRIGHT} />
+          ) : (
+            <Icon size={20} color={playing ? colors.ink : INK_ON_BRIGHT} />
+          )}
         </Pressable>
         <View className="flex-1">
           <Slider

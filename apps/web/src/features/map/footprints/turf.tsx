@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { footprintClient } from "#/features/footprints/api";
 import { useOnline } from "#/lib/online";
 import { useTranslation } from "#/lib/use-translation";
+import { useAnotherTry } from "../another-try";
 import { closeSheetsOf } from "../footprints-layer";
 import { GeoLayer, type GeoLayerStyle } from "../kit";
 import { useIsDark, useMap } from "../map-view";
@@ -49,8 +50,7 @@ function useTurfHere() {
   if (query.data && query.data !== held) setHeld(query.data);
   return {
     turf: query.data ?? held,
-    failed: query.error !== null,
-    retry: () => void query.refetch(),
+    again: useAnotherTry([query]),
   };
 }
 
@@ -63,12 +63,12 @@ export function TurfLayer() {
   const map = useMap();
   const dark = useIsDark();
   const online = useOnline();
-  const { turf, failed, retry } = useTurfHere();
+  const { turf, again } = useTurfHere();
   const shapes = useMemo(() => turfShapes(turf, TINTS), [turf]);
   const theme = dark ? "dark" : "light";
   const resolution = turf?.resolution ?? 9;
   const layers = turfLayers("tokuly-turf", resolution, INK[theme], HALO[theme]);
-  const note = turfNote(turf, { online, failed });
+  const note = turfNote(turf, { online, failed: Boolean(again.error) });
 
   const latest = useRef(turf);
   latest.current = turf;
@@ -103,7 +103,7 @@ export function TurfLayer() {
         // Without a connection the bar says so in the place of its note.
         line={note === "offline" ? undefined : t(`turf.note.${note}`)}
         cells={shapes.cells.features.length}
-        retry={retry}
+        again={again}
       />
     </>
   );
