@@ -102,15 +102,17 @@ export function Toaster({ screen }: { screen?: string }) {
 
 /** What is over everything in a window of its own (`Sheet`, `FullScreenModal`): its toasts while it is the one in front, and what is urgent; `sheet`: how tall the sheet in it is. */
 export function WindowToaster({ shown, sheet }: { shown: boolean; sheet?: number }) {
-  return Platform.OS === "android" && shown ? <InWindow sheet={sheet} /> : null;
+  return shown ? <InWindow sheet={sheet} /> : null;
 }
 
 function InWindow({ sheet }: { sheet?: number }) {
-  const window = useOwnWindow();
+  const window = useOwnWindow(sheet === undefined);
   const inFront = useFrontWindow() === window;
   const bar = useBarEnd();
   const urgent = useUrgentEnd(window);
   const start = Math.max(sheet === undefined ? bar : 0, urgent);
+  // Drawn above all windows there (`Above`).
+  if (Platform.OS === "ios") return null;
   return (
     <>
       {inFront && <Toasts sheet={sheet} under={start || undefined} />}

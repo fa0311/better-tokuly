@@ -5,7 +5,7 @@ import { Pressable } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { FullScreenModal, FullScreenOverAll } from "../full-screen-modal";
 import { Sheet } from "../sheet";
-import { UrgentCard, useUrgentEnd } from "../urgent";
+import { StaysOver, UrgentCard, useUrgentEnd } from "../urgent";
 
 const onAnswer = jest.fn();
 
@@ -29,7 +29,7 @@ function Ringing() {
 
 const End = () => <Text testID="end">{useUrgentEnd()}</Text>;
 
-const app = ({ photo = false, sheet = false, call = false }) => (
+const app = ({ photo = false, sheet = false, call = false, player = false }) => (
   <SafeAreaProvider
     initialMetrics={{
       frame: { x: 0, y: 0, width: 360, height: 720 },
@@ -38,6 +38,11 @@ const app = ({ photo = false, sheet = false, call = false }) => (
   >
     <End />
     <Ringing />
+    {player && (
+      <StaysOver testID="player">
+        <Text>in a call</Text>
+      </StaysOver>
+    )}
     <FullScreenModal visible={photo} onClose={() => {}}>
       <Text testID="photo">a photo</Text>
       <Sheet visible={sheet} onClose={() => {}} testID="sheet">
@@ -56,10 +61,10 @@ const place = () => {
   while (card && StyleSheet.flatten(card.props.style)?.top === undefined) card = card.parent;
   return StyleSheet.flatten(card?.props.style).top;
 };
-const windowsWith = () =>
+const windowsWith = (testID = "ringing") =>
   screen
     .queryAllByTestId(/^window-/)
-    .filter((window) => within(window).queryByTestId("ringing"))
+    .filter((window) => within(window).queryByTestId(testID))
     .map((window) => window.props.testID);
 
 jest.mock("../toast-area", () => {
@@ -119,5 +124,28 @@ describe("what has to be answered, on Android", () => {
     await rerender(app({ photo: true }));
     await lay();
     expect(screen.getByTestId("end")).toHaveTextContent("0");
+  });
+
+  it("has what stays in the window that fills the screen, under its bar, and rings under that", async () => {
+    const at = () => StyleSheet.flatten(screen.getByTestId("player").props.style);
+    const { rerender } = await render(app({ player: true }));
+    expect(windowsWith("player")).toEqual([]);
+    expect(at()).toMatchObject({ bottom: 76 });
+    const free = place();
+
+    await rerender(app({ player: true, photo: true }));
+    expect(windowsWith("player")).toEqual(["window-modal"]);
+    expect(at()).toMatchObject({ top: free });
+    await fireEvent(screen.getByTestId("player"), "layout", {
+      nativeEvent: { layout: { height: 48 } },
+    });
+    expect(place()).toBe(free + 48 + 8);
+
+    // A sheet lies over it, as over a page.
+    await rerender(app({ player: true, photo: true, sheet: true }));
+    expect(windowsWith("player")).toEqual(["window-modal"]);
+    await rerender(app({ player: true }));
+    expect(windowsWith("player")).toEqual([]);
+    expect(at()).toMatchObject({ bottom: 76 });
   });
 });
