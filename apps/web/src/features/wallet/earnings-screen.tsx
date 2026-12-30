@@ -162,7 +162,7 @@ function EarningsHero({
           smallest={24}
           before={<TileCoin />}
           value={summary.available}
-          className="min-h-12 text-5xl leading-12 font-black tabular-nums"
+          className="min-h-13.5 text-5xl leading-12 font-black tabular-nums"
         />
         {terms && (
           <p className="text-lg font-black text-ink-soft">

@@ -59,7 +59,8 @@ export function FitText({
       if (shown !== whole.current) size = fitting(shown);
       if (size >= full) return;
       const write = () => {
-        line.style.fontSize = `${Math.max(size, smallest)}px`;
+        // A little less than fits, so that the last letter does too.
+        line.style.fontSize = `${Math.max(Math.floor(size * 0.99 * 2) / 2, smallest)}px`;
       };
       write();
       // Not all of it has to be as much narrower as it is smaller (a mark's edge).
