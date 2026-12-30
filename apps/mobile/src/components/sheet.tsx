@@ -8,15 +8,14 @@ import {
   useContext,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { Keyboard, TextInput, useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { discardsUnsent } from "#/components/confirm";
-import { useKeyboardFrame } from "#/components/keyboard";
+import { useKeyboardFrame, useKeyboardStaysAway } from "#/components/keyboard";
 import { NativeSheet } from "#/components/native-sheet";
 import { SheetTexts, type TypedTexts } from "#/components/sheet-text";
 import { OnNoScreen } from "#/components/stands-on-top";
@@ -131,11 +130,7 @@ const OpenSheet = forwardRef<SheetRef, SheetProps & { onClosed(): void }>(
     const inFront = useScreenInFront();
     // Out here: the portal it is drawn through is in no screen.
     const leave = useRef(() => {});
-    // The sheet gives the focus back to the field that had it, and the keyboard would come up with it,
-    // also one that was put away before. Typed in until now, it comes back for more.
-    useLayoutEffect(() => {
-      if (props.visible && !Keyboard.isVisible()) TextInput.State.currentlyFocusedInput()?.blur();
-    }, [props.visible]);
+    useKeyboardStaysAway(props.visible);
     useClosedByLink(props.visible && (props.dismissible ?? true), () => leave.current());
     // The host draws every sheet in one list, and keys none of them: this key keeps each sheet
     // itself (and what is typed in it) when one before it goes, as a row leaving a list does.

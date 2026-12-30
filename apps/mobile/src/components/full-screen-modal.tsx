@@ -13,12 +13,13 @@ import { Room } from "#/lib/layout";
 import { useCoversScreen } from "#/lib/looked-at";
 import { useTheme } from "#/lib/theme";
 import { discardsUnsent } from "./confirm";
-import { KeyboardAvoidingView } from "./keyboard";
+import { KeyboardAvoidingView, useKeyboardStaysAway } from "./keyboard";
 import { ModalSheetHost } from "./sheet";
 import { SheetTexts, type TypedTexts } from "./sheet-text";
 import { OnNoScreen } from "./stands-on-top";
 import { SystemBars } from "./system-bars";
 import { WindowToaster } from "./toast";
+import { PageUnder } from "./window-keyboard";
 
 /** The whole screen's insets, for a part of it that has fewer (a page above the tab bar). */
 export const ScreenInsets = createContext<EdgeInsets | null>(null);
@@ -119,30 +120,34 @@ export function FullScreenModal({
     now.current.onClose();
   };
   useCoversScreen(visible);
+  useKeyboardStaysAway(visible);
   useClosedByLink(visible && dismissible && !stays, () => void leave());
   return (
-    <Modal visible={visible} animationType={animation} onRequestClose={() => void leave()}>
-      {visible && (
-        // A modal is a window of its own: its gestures need their own root.
-        <GestureHandlerRootView style={{ flex: 1 }} onStartShouldSetResponder={staysHere}>
-          <SystemBars />
-          <SafeAreaInsetsContext.Provider value={insets}>
-            {/* It has the whole window, whatever column what opened it stands in. */}
-            <Room width={null}>
-              <OnNoScreen>
-                <ModalSheetHost>
-                  <SheetTexts.Provider value={typed}>
-                    <Leave.Provider value={() => void leave()}>
-                      <KeyboardAvoidingView className="flex-1">{children}</KeyboardAvoidingView>
-                    </Leave.Provider>
-                  </SheetTexts.Provider>
-                </ModalSheetHost>
-              </OnNoScreen>
-            </Room>
-          </SafeAreaInsetsContext.Provider>
-          <WindowToaster shown={visible} />
-        </GestureHandlerRootView>
-      )}
-    </Modal>
+    <>
+      <PageUnder covered={visible} />
+      <Modal visible={visible} animationType={animation} onRequestClose={() => void leave()}>
+        {visible && (
+          // A modal is a window of its own: its gestures need their own root.
+          <GestureHandlerRootView style={{ flex: 1 }} onStartShouldSetResponder={staysHere}>
+            <SystemBars />
+            <SafeAreaInsetsContext.Provider value={insets}>
+              {/* It has the whole window, whatever column what opened it stands in. */}
+              <Room width={null}>
+                <OnNoScreen>
+                  <ModalSheetHost>
+                    <SheetTexts.Provider value={typed}>
+                      <Leave.Provider value={() => void leave()}>
+                        <KeyboardAvoidingView className="flex-1">{children}</KeyboardAvoidingView>
+                      </Leave.Provider>
+                    </SheetTexts.Provider>
+                  </ModalSheetHost>
+                </OnNoScreen>
+              </Room>
+            </SafeAreaInsetsContext.Provider>
+            <WindowToaster shown={visible} />
+          </GestureHandlerRootView>
+        )}
+      </Modal>
+    </>
   );
 }
