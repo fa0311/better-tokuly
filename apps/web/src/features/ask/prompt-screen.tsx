@@ -92,7 +92,7 @@ function PromptHeader({ prompt }: { prompt: ask.Prompt }) {
         <span className="flex-1" />
         <PromptState prompt={prompt} className="border-2 border-ink bg-surface text-ink" />
       </div>
-      <p className="mt-3 text-2xl leading-snug font-black break-words">
+      <p className="mt-3 text-2xl leading-snug font-black break-words whitespace-pre-wrap">
         {prompt.emoji && <span className="mr-2">{prompt.emoji}</span>}
         {prompt.text}
       </p>

@@ -167,9 +167,9 @@ function EntryForm({
             period: entry.period,
           })}
           {entry.weekPattern === school.WeekPattern.A
-            ? ` ・ ${t("timetable.weekA")}`
+            ? ` · ${t("timetable.weekA")}`
             : entry.weekPattern === school.WeekPattern.B
-              ? ` ・ ${t("timetable.weekB")}`
+              ? ` · ${t("timetable.weekB")}`
               : ""}
         </Text>
       </View>

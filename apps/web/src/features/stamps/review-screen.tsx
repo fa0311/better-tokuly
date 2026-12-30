@@ -456,7 +456,7 @@ function StoreShelves() {
           query={packs}
           namespace="stamps"
           loading={
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               {[0, 1, 2, 3].map((index) => (
                 <Skeleton key={index} className="h-32" />
               ))}
@@ -476,7 +476,7 @@ function StoreShelves() {
         />
       ) : (
         <>
-          <ul className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
             {items.map((pack) => (
               <li key={pack.id}>
                 <ShelfCard pack={pack} />

@@ -21,6 +21,7 @@ export { formatMoment } from "./moment";
 export { compactNumber, formatNumber } from "./numbers";
 export { openStart, rangeMark } from "./range";
 export { type Remaining, remaining, remainingText } from "./remaining";
+export { listed, quoted } from "./said";
 export { halfWidth, typedCode, typedDigits } from "./typed";
 export { formatUntil } from "./until";
 

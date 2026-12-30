@@ -132,7 +132,6 @@ export default {
         "Listed in the server settings (TOKULY_NEWS_FEEDS). It cannot be deleted; disable it to stop it",
       menu: "Actions for {{name}}",
       refreshAll: "Fetch all now",
-      refreshAllShort: "Fetch",
       refreshNow: "Fetch now",
       refreshQueued: "Fetches queued: {{count}}",
       refreshOne: "Fetch of {{name}} queued",

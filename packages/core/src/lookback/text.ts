@@ -49,7 +49,7 @@ export function pastFacts(
   });
   if (day.outing?.newCellCount)
     facts.push(i18n.t("history:day.newCells", { ...ns, count: day.outing.newCellCount }));
-  return facts.join("・");
+  return facts.join(" · ");
 }
 
 /** A day of the month for assistive technology: its date and what it holds. */

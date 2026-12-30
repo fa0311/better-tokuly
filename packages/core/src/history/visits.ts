@@ -32,7 +32,7 @@ export function visitTimes(i18n: I18n, visit: geo.Visit, zone: string): string {
   const seconds = Number(visit.durationSeconds);
   if (departed)
     return seconds >= 60
-      ? `${arrived}–${clock(departed, language, zone)}・${compactDuration(language, seconds * 1000)}`
+      ? `${arrived}–${clock(departed, language, zone)} · ${compactDuration(language, seconds * 1000)}`
       : arrived;
   return visit.checkIn && seconds < 60
     ? arrived

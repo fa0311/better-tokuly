@@ -215,7 +215,7 @@ function MyCommunities() {
   if (communities.length + requested.length === 0) return <Nothing of="communities" />;
   const unread = followed.items?.filter((thread) => thread.viewer?.unread) ?? [];
   return (
-    <div className="grid gap-x-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-x-6 lg:grid-cols-2">
       <div className="min-w-0">
         <div className="rounded-card bg-surface p-1.5">
           {communities.map((c) => (
@@ -291,7 +291,7 @@ function MyCommunities() {
   );
 }
 
-const GRID = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
+const GRID = "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3";
 
 function Directory({
   search,

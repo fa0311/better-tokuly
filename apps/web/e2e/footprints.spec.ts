@@ -127,7 +127,9 @@ test("a walk lifts the fog: cells on the map, a percentage and a level", async (
   const bar = page.getByTestId("footprints-bar");
   await flyTo(page, east(from, 1200));
   await expect(bar).toHaveAttribute("data-state", "shown", { timeout: MAP_TIMEOUT });
-  await expect(page.getByTestId("footprints-note")).toHaveText(/^東京都 .*%・このあたり \d+ マス$/);
+  await expect(page.getByTestId("footprints-note")).toHaveText(
+    /^東京都 .*% · このあたり \d+ マス$/,
+  );
   expect(Number(await bar.getAttribute("data-cells"))).toBeGreaterThan(0);
 });
 

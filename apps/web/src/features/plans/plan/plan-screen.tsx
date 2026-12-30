@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { common, community, plans, toDate } from "@tokuly/api";
 import { AFTER } from "@tokuly/core/actions";
 import { can, communityHref, imageUrl, isMember } from "@tokuly/core/community";
+import { quoted } from "@tokuly/core/format";
 import {
   forgetPlan,
   formFromPlan,
@@ -349,7 +350,9 @@ function LoadedPlan({
                   date: cancelledAt ? formatDay(ymd(cancelledAt), i18n.language) : "",
                 })}
                 {plan.cancelReason && (
-                  <span className="mt-1 block font-normal">「{plan.cancelReason}」</span>
+                  <span className="mt-1 block font-normal">
+                    {quoted(i18n.language, plan.cancelReason)}
+                  </span>
                 )}
               </Notice>
             )}

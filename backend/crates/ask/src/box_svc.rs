@@ -127,15 +127,10 @@ impl QuestionBoxService for Ask {
                 _ => false,
             };
             let audiences = self.page_audiences(owner.id, viewer).await?;
-            let prompt = if settings.box_prompt.is_empty() {
-                settings::DEFAULT_BOX_PROMPT.0.to_owned()
-            } else {
-                settings.box_prompt.clone()
-            };
             let question_box = QuestionBox {
                 owner: owner.summary().into(),
                 open,
-                prompt,
+                prompt: settings.box_prompt.clone(),
                 audience: i32::from(settings.audience).into(),
                 allow_signed: settings.allow_signed,
                 allow_images: settings.allow_images,

@@ -119,7 +119,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
                     </span>
                   )
                 }
-                note={`${track.language}・${t("studio.subtitles.cues", { count: track.cueCount })}`}
+                note={`${track.language} · ${t("studio.subtitles.cues", { count: track.cueCount })}`}
                 menu={[
                   {
                     id: "default",

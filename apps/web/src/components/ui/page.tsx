@@ -282,7 +282,7 @@ const SMALLEST_TITLE = 15;
  * smaller, as the app's header does; only one that is too long for that too takes two lines, and the bar
  * keeps its height either way.
  */
-function BarTitle({ children }: { children: ReactNode }) {
+export function BarTitle({ children }: { children: ReactNode }) {
   const title = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
     const line = title.current;

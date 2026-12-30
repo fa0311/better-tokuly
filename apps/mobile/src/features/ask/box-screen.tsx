@@ -46,7 +46,7 @@ export function BoxScreen({ handle }: { handle: string }) {
           className="text-xl leading-7 font-black"
           style={{ color: INK_ON_BRIGHT }}
         >
-          💌 {box.prompt}
+          💌 {box.prompt || t("settings.promptPlaceholder")}
         </Text>
       </Card>
 

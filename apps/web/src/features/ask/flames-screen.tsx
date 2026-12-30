@@ -92,10 +92,10 @@ export function FlamesScreen() {
                     {summary.topQuestions.slice(0, 3).map((entry) => (
                       <li
                         key={entry.question?.id}
-                        className="flex items-center gap-2 text-sm font-black"
+                        className="flex items-start gap-2 text-sm font-black"
                       >
                         <span aria-hidden>{entry.question?.emoji}</span>
-                        <span className="min-w-0 flex-1 truncate">
+                        <span className="min-w-0 flex-1 break-words">
                           {localized(entry.question?.text, i18n.language)}
                         </span>
                         <span className="tabular-nums opacity-70">

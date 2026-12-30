@@ -78,6 +78,6 @@ export function fogLine(
     shown: say("map.cellsHere", { count }),
   }[note];
   return here?.region
-    ? `${regionName(here.region, language)} ${formatPercent(here.percent)}・${cells}`
+    ? `${regionName(here.region, language)} ${formatPercent(here.percent)} · ${cells}`
     : cells;
 }

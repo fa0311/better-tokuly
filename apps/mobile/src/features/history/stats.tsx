@@ -100,7 +100,7 @@ export function StatsPanel({
                         {meta.emoji} {t(`activity.${meta.key}`)}
                       </Text>
                       <Text className="text-sm font-bold text-ink-soft">
-                        {formatDistance(entry.distanceMeters)}・
+                        {formatDistance(entry.distanceMeters)} ·{" "}
                         {compactDuration(i18n.language, Number(entry.durationSeconds) * 1000)}
                       </Text>
                     </View>

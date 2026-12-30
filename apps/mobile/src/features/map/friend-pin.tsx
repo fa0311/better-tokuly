@@ -1,4 +1,5 @@
 import type { common, geo, social } from "@tokuly/api";
+import { listed } from "@tokuly/core/format";
 import { pinState } from "@tokuly/core/map";
 import { Check, Ghost } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
@@ -161,7 +162,7 @@ export function GatheringPin({
   onPress(): void;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const { colors } = useTheme();
   return (
     <View pointerEvents="box-none" style={{ paddingTop: CAPTION }}>
@@ -170,7 +171,10 @@ export function GatheringPin({
         accessibilityRole="button"
         accessibilityLabel={t("gathering.label", {
           count: members.length,
-          names: members.map((user) => nameOf({ user })).join("、"),
+          names: listed(
+            i18n.language,
+            members.map((user) => nameOf({ user })),
+          ),
         })}
         onPress={onPress}
         className="items-center"

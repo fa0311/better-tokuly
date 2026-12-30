@@ -183,7 +183,7 @@ export function InboxScreen({
                 )}
               >
                 <span className="grid size-8 shrink-0 place-items-center">{entry.icon("sm")}</span>
-                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                <span className="line-clamp-2 min-w-0 flex-1 leading-tight">{entry.label}</span>
                 <CountBadge count={entry.unread} className="border-0" />
               </BaseTabs.Tab>
             ))}

@@ -132,7 +132,11 @@ export function ManagedAnnouncementsScreen({ search }: { search: ManagedAnnounce
   return (
     <ConsolePage
       title={t("announcements.title")}
-      actions={<NewLink to="/admin/announcements/new">{t("announcements.create")}</NewLink>}
+      actions={
+        <NewLink iconOnPhone to="/admin/announcements/new">
+          {t("announcements.create")}
+        </NewLink>
+      }
     >
       <ChoiceChips<StatusFilter | "all">
         label={t("common:choose.show")}

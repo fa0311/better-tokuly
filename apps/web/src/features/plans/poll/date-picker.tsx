@@ -1,3 +1,4 @@
+import { listed } from "@tokuly/core/format";
 import { useState } from "react";
 import { MonthGrid } from "#/components/ui/month-grid";
 import { useTranslation } from "#/lib/use-translation";
@@ -34,7 +35,7 @@ export function DatePicker({
         const already = existing.has(day);
         const name = formatDay(day, i18n.language);
         return {
-          label: already ? `${name}、${t("poll.form.already")}` : name,
+          label: already ? listed(i18n.language, [name, t("poll.form.already")]) : name,
           onPick: () =>
             onChange(chosen ? value.filter((other) => other !== day) : [...value, day].sort()),
           chosen,

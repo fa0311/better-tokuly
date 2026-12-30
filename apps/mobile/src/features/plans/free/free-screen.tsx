@@ -1,6 +1,6 @@
 import { plans, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
-import { compactAge } from "@tokuly/core/format";
+import { compactAge, quoted } from "@tokuly/core/format";
 import {
   freeBadge,
   freeExpiry,
@@ -151,7 +151,7 @@ function MyStatus({
           className="rounded-2xl bg-white/70 px-4 py-2.5 font-bold"
           style={{ ...ink, borderWidth: 2, borderColor: INK_ON_BRIGHT }}
         >
-          「{status.note}」
+          {quoted(i18n.language, status.note)}
         </Text>
       ) : null}
       <View className="flex-row flex-wrap items-center gap-2">
@@ -285,7 +285,7 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
                 </View>
                 {status.note ? (
                   <Text numberOfLines={1} className="text-sm font-bold text-ink">
-                    「{status.note}」
+                    {quoted(i18n.language, status.note)}
                   </Text>
                 ) : null}
               </View>

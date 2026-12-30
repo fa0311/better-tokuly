@@ -1,4 +1,5 @@
 import { type common, geo, toMillis } from "@tokuly/api";
+import { listed } from "@tokuly/core/format";
 import {
   ACTIVITY_EMOJI,
   circleRing,
@@ -380,7 +381,7 @@ export function GatheringMarker({
   onSelect(): void;
 }) {
   const nameOf = useNameOf();
-  const { t } = useTranslation("map");
+  const { t, i18n } = useTranslation("map");
   const [index, setIndex] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setIndex((i) => i + 1), 1200);
@@ -400,7 +401,10 @@ export function GatheringMarker({
         onClick={onSelect}
         aria-label={t("gathering.label", {
           count: members.length,
-          names: members.map((member) => nameOf({ user: member })).join("、"),
+          names: listed(
+            i18n.language,
+            members.map((member) => nameOf({ user: member })),
+          ),
         })}
         data-testid="gathering-pin"
         className="group flex flex-col items-center outline-none"

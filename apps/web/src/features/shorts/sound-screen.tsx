@@ -47,7 +47,7 @@ export function SoundScreen({ soundId }: { soundId: string }) {
               )}
             </span>
             <div className="min-w-0 flex-1 basis-40">
-              <Heading level={1} data-testid="sound-title">
+              <Heading level={1} className="max-sm:text-lg" data-testid="sound-title">
                 <EmojiText
                   text={
                     sound.title ||

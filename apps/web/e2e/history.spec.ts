@@ -166,8 +166,8 @@ test("a day with two visits shows both in order, the way between them and the ro
   const items = page.getByTestId("day-timeline").getByRole("listitem");
   await expect(items).toHaveCount(3);
   await expect(items.nth(0)).toContainText("あさのカフェ");
-  await expect(items.nth(0)).toContainText(/\d{1,2}:\d{2}–\d{1,2}:\d{2}・\d+分/);
-  await expect(items.nth(1)).toContainText(/徒歩・\d+ m・\d+分/);
+  await expect(items.nth(0)).toContainText(/\d{1,2}:\d{2}–\d{1,2}:\d{2} · \d+分/);
+  await expect(items.nth(1)).toContainText(/徒歩 · \d+ m · \d+分/);
   await expect(items.nth(2)).toContainText("ひるの公園");
   await expect(page.getByRole("list", { name: "この日のまとめ" })).toContainText("2か所");
 

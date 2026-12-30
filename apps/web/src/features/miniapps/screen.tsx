@@ -620,7 +620,7 @@ function Frame({
         open={waiting?.kind === "share"}
         miniApp={miniApp}
         card={waiting?.kind === "share" ? waiting.card : undefined}
-        to={conversationName(conversation.data, me?.user?.id, nameOf)}
+        to={conversationName(i18n.language, conversation.data, me?.user?.id, nameOf)}
         unread={notRead(conversation) && <NotRead query={conversation} loading={null} compact />}
         busy={busy}
         onShare={() => void handing(shareCard)}

@@ -222,7 +222,7 @@ describe("one's own drop", () => {
 
 describe("the gift in one's own drop", () => {
   it.each([
-    [geo.DropGiftState.THERE, /300コインのギフト先着3人でわける・3人中1人が見つけたよ/],
+    [geo.DropGiftState.THERE, /300コインのギフト先着3人でわける · 3人中1人が見つけたよ/],
     [geo.DropGiftState.RETURNED, /残りのコインは戻ってきたよ/],
   ])("says how much and what became of it (%s)", async (state, words) => {
     const gift = { state, coins: 300n, shares: 3, sharesFound: 1 };

@@ -186,7 +186,7 @@ function PlaceEditor({
   });
   const areaName = [area.data?.result?.name, area.data?.result?.region]
     .filter((part, index, all) => part && all.indexOf(part) === index)
-    .join("・");
+    .join(" · ");
 
   const pickPhoto = async (file: File | undefined) => {
     if (!file) return;

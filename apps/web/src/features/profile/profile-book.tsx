@@ -165,7 +165,7 @@ export function ProfileBook({ profile }: ProfileSectionProps) {
         />
       )}
       {extras.qaCards.length > 0 && (
-        <ul className="grid gap-3 sm:grid-cols-2" aria-label={t("cards.title")}>
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label={t("cards.title")}>
           {extras.qaCards.map((card) => (
             <li
               key={card.id}

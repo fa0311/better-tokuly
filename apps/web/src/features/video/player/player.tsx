@@ -623,7 +623,7 @@ export function VideoPlayer({
           <MediaVolumeRange className="mr-1 h-6 w-20 [--media-range-track-height:3px] @max-xl:hidden" />
           <p className="flex min-w-0 items-center truncate px-1.5 text-xs font-bold tabular-nums sm:text-sm">
             <MediaTimeDisplay showDuration className="p-0 [--media-control-padding:0]" />
-            {chapter && <span className="truncate"> ・ {chapter.title}</span>}
+            {chapter && <span className="truncate"> · {chapter.title}</span>}
           </p>
           <span className="flex-1" />
           {subtitles.length > 0 && (

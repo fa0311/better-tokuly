@@ -138,7 +138,7 @@ export async function meetIs(page: Page, variant: string): Promise<void> {
   await people.nth(0).click();
   if (variant !== "meet-one") await people.nth(1).click();
   if (variant === "meet-picking") return;
-  await picker.getByRole("button", { name: /これでOK/ }).click();
+  await picker.getByRole("button", { name: /これでOK|Done/ }).click();
   if (variant === "meet-one" || variant === "meet-ready") return;
   const SEARCH = "**/tokuly.geo.v1.PlaceService/SearchPlaces*";
   if (variant === "meet-loading") await page.route(SEARCH, () => {});

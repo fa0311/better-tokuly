@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
 import { plans } from "@tokuly/api";
+import { quoted } from "@tokuly/core/format";
 import {
   answerPlan,
   canInvite,
@@ -34,7 +35,7 @@ import { OnTheWay, usePlanTrips } from "./on-the-way";
  * each of them; inviting more friends.
  */
 export function Participants({ plan }: { plan: plans.Plan }) {
-  const { t } = useTranslation("plans");
+  const { t, i18n } = useTranslation("plans");
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const trips = usePlanTrips(plan);
@@ -194,7 +195,9 @@ export function Participants({ plan }: { plan: plans.Plan }) {
                   }
                   note={
                     participant.comment ? (
-                      <Text className="text-sm text-ink-soft">「{participant.comment}」</Text>
+                      <Text className="text-sm text-ink-soft">
+                        {quoted(i18n.language, participant.comment)}
+                      </Text>
                     ) : undefined
                   }
                   menu={entriesFor(participant)}

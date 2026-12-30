@@ -207,7 +207,7 @@ export function ChannelAnalytics({ channelId, span }: { channelId: string; span:
                       {summary.title}
                     </Text>
                     <Text numberOfLines={1} className="text-xs text-ink-soft">
-                      {`${t("card.views", { count: Number(views), formatted: writtenViews(i18n.language, views, "analytics") })}・${formatWatchTime(i18n, watchTimeSeconds)}`}
+                      {`${t("card.views", { count: Number(views), formatted: writtenViews(i18n.language, views, "analytics") })} · ${formatWatchTime(i18n, watchTimeSeconds)}`}
                     </Text>
                   </View>
                 </Pressable>

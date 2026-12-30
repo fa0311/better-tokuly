@@ -16,7 +16,7 @@ export function AddressRow({ address }: { address: string }) {
   };
   return (
     <div className="flex items-center gap-3">
-      <code className="min-w-0 flex-1 truncate font-mono text-[15px] font-bold">
+      <code className="min-w-0 flex-1 font-mono text-[15px] font-bold break-all">
         {ownAccount(address)}
       </code>
       <Button

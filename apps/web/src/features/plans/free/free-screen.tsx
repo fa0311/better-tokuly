@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { plans, toMillis } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
+import { quoted } from "@tokuly/core/format";
 import { freeBadge, freeExpiry, freeWhen, hasFreeEnded, isFreeRunning } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { BellPlus, BellRing, CalendarPlus, MapPin, MessageCircle, Pencil, X } from "lucide-react";
@@ -19,6 +20,7 @@ import { Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { openDirectChat } from "#/features/chat";
 import { Nothing } from "#/features/create/nothing";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { compactAge } from "#/lib/format";
 import { say } from "#/lib/say";
@@ -169,7 +171,7 @@ function MyStatus({
       </div>
       {status.note && (
         <p className="mt-3 rounded-2xl border-2 border-[#17122b] bg-white/70 px-4 py-2.5 font-bold">
-          「{status.note}」
+          {quoted(i18n.language, status.note)}
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-sm font-bold">
@@ -280,6 +282,8 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
             <li key={userId}>
               <Row
                 card
+                // On the narrowest phones the words need the whole width: the button goes under them.
+                className="max-[359px]:flex-wrap max-[359px]:pb-4"
                 data-testid="free-friend"
                 onClick={() => setOpened({ userId })}
                 leading={<PulseFace user={status.user} live={isFreeRunning(status, now)} />}
@@ -288,9 +292,10 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
                   <>
                     <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
                       <Chip
-                        className={
-                          isFreeRunning(status, now) ? "bg-lime text-[#17122b]" : undefined
-                        }
+                        className={cn(
+                          "whitespace-nowrap",
+                          isFreeRunning(status, now) && "bg-lime text-[#17122b]",
+                        )}
                       >
                         {freeBadge(i18n, status, planTimeZone(), now)}
                       </Chip>
@@ -300,7 +305,7 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
                     </span>
                     {status.note && (
                       <span className="mt-1 block truncate text-sm font-bold">
-                        「{status.note}」
+                        {quoted(i18n.language, status.note)}
                       </span>
                     )}
                   </>
@@ -309,7 +314,7 @@ function FriendList({ statuses, now }: { statuses: plans.FreeStatus[]; now: numb
                 <Button
                   variant={status.answeredByMe ? "secondary" : "lime"}
                   size="sm"
-                  className="shrink-0"
+                  className="shrink-0 max-[359px]:mx-4"
                   onClick={() =>
                     status.answeredByMe
                       ? setOpened({ userId })
@@ -349,7 +354,7 @@ function Alerts() {
     <section>
       <Heading
         level={3}
-        oneLine
+        icon={<BellRing />}
         className="mb-2 px-1"
         action={
           <Button
@@ -363,10 +368,7 @@ function Alerts() {
           </Button>
         }
       >
-        <span className="flex items-center gap-1.5">
-          <BellRing className="size-4" />
-          {t("free.alerts.title")}
-        </span>
+        {t("free.alerts.title")}
       </Heading>
       {notRead(alerts.query) ? (
         <NotRead

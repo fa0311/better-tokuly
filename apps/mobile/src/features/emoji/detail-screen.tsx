@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { emoji as emojiApi, toDate } from "@tokuly/api";
 import { DECK_MAX, shortcode, toCatalogEmoji } from "@tokuly/core/emoji";
 import { EMOJI_ANSWERS } from "@tokuly/core/emoji/answers";
-import { formatDate } from "@tokuly/core/format";
+import { formatDate, listed } from "@tokuly/core/format";
 import { router } from "expo-router";
 import { Copy } from "lucide-react-native";
 import { useState } from "react";
@@ -47,7 +47,7 @@ export function DetailScreen({ name }: { name: string }) {
   const code = shortcode(entry.name);
   const approved = data.state === EmojiState.APPROVED;
   const facts: [string, string][] = [
-    [t("fields.aliasesShort"), entry.aliases.join("、") || t("detail.none")],
+    [t("fields.aliasesShort"), listed(i18n.language, entry.aliases) || t("detail.none")],
     [t("fields.category"), entry.category || t("browse.uncategorized")],
     [t("detail.author"), nameOf({ user: data.author }) || t("detail.noAuthor")],
     [t("fields.licenseShort"), data.license || t("detail.none")],

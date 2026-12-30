@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { search } from "@tokuly/api";
+import { listed } from "@tokuly/core/format";
 import { searchKeys } from "@tokuly/core/search";
 import { parseSynonyms, synonymsRule } from "@tokuly/core/search/rules";
 import { Pencil, Trash2 } from "lucide-react";
@@ -93,7 +94,7 @@ export function Synonyms() {
               <Button
                 size="icon-sm"
                 variant="ghost"
-                aria-label={t("staff.synonyms.edit", { words: group.words.join(", ") })}
+                aria-label={t("staff.synonyms.edit", { words: listed(i18n.language, group.words) })}
                 onClick={() => setEditing({ group })}
               >
                 <Pencil className="size-4" />
@@ -101,7 +102,9 @@ export function Synonyms() {
               <Button
                 size="icon-sm"
                 variant="ghost"
-                aria-label={t("staff.synonyms.delete", { words: group.words.join(", ") })}
+                aria-label={t("staff.synonyms.delete", {
+                  words: listed(i18n.language, group.words),
+                })}
                 onClick={() => setDeleting(group)}
               >
                 <Trash2 className="size-4" />
@@ -121,7 +124,7 @@ export function Synonyms() {
         open={deleting !== undefined}
         onOpenChange={(open) => !open && setDeleting(undefined)}
         title={t("staff.synonyms.deleteTitle")}
-        description={deleting?.words.join("、")}
+        description={deleting && listed(i18n.language, deleting.words)}
         confirmLabel={t("staff.synonyms.deleteConfirm")}
         danger
         loading={remove.isPending}

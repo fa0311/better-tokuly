@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { identity } from "@tokuly/api";
+import { quoted } from "@tokuly/core/format";
 import {
   freeClock,
   freeExpiry,
@@ -111,7 +112,7 @@ function FreeCard({
         </Text>
         {note ? (
           <Text numberOfLines={1} className="text-sm font-bold" style={ink}>
-            「{note}」
+            {quoted(i18n.language, note)}
           </Text>
         ) : null}
         {when ? (

@@ -232,6 +232,7 @@ channel and a community.
   one look and one place in both apps, on every page that has one. A page whose tabs list different things shows
   the open tab's. It is nowhere else on the page, but a section about a second thing (the assignments beside the
   exams) keeps a quiet button in its heading, and an empty list its invitation.
+  On the web a button in the header whose words would leave the page's title no room on a phone has `iconOnPhone`.
 - **Three rails, three looks, each for one thing**, the same in both apps, so that nobody presses a filter to go
   to another page:
   - the **section switcher** goes to another page of the section: names alone on the header's lower edge, the open

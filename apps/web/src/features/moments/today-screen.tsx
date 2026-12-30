@@ -85,7 +85,7 @@ export function MomentsTodayScreen() {
           query={friends}
           namespace="moments"
           loading={
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Skeleton className="aspect-[3/4]" />
               <Skeleton className="aspect-[3/4]" />
             </div>
@@ -95,7 +95,7 @@ export function MomentsTodayScreen() {
         <Nothing of="friendsMoments" />
       ) : (
         <>
-          <ul className="grid gap-4 sm:grid-cols-2" data-testid="friend-moments">
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2" data-testid="friend-moments">
             {list.map((moment) => (
               <li key={moment.id}>
                 <MomentCard moment={moment} canTake={Boolean(today.data?.day)} />

@@ -125,12 +125,12 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
               )}
             </>
           )}
-          <footer className="mt-1.5 -mx-1.5 flex items-center gap-1">
+          <footer className="mt-1.5 -mx-1.5 flex flex-wrap items-center gap-x-1">
             <a
               href={origin.url}
               target="_blank"
               rel="noopener noreferrer nofollow"
-              className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-full px-2 text-sm font-bold whitespace-nowrap text-ink-soft hover:bg-surface-2 hover:text-ink"
+              className="inline-flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-full px-2 text-sm font-bold whitespace-nowrap text-ink-soft hover:bg-surface-2 hover:text-ink"
             >
               <ExternalLink className="size-4 shrink-0" aria-hidden />
               {t("remote.open")}
@@ -138,11 +138,10 @@ export function RemoteNoteCard({ note, className }: { note: notes.Note; classNam
                 {shownName(hostOf(origin.url))}
               </span>
             </a>
-            <span className="flex-1" />
             <button
               type="button"
               onClick={() => setReporting(true)}
-              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2 text-sm font-bold whitespace-nowrap text-ink-faint hover:bg-surface-2 hover:text-danger"
+              className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2 text-sm font-bold whitespace-nowrap text-ink-faint hover:bg-surface-2 hover:text-danger"
             >
               <Flag className="size-4" aria-hidden />
               {t("remote.report")}

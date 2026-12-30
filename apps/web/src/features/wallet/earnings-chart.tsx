@@ -150,25 +150,27 @@ export function EarningsChart({
         </div>
       </div>
 
-      <table className="sr-only">
-        <caption>{t("earnings.chart.title")}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t("earnings.chart.date")}</th>
-            <th scope="col">{t("earnings.totals.net")}</th>
-            <th scope="col">{t("earnings.totals.count")}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {series.map((point, index) => (
-            <tr key={index}>
-              <th scope="row">{longDate(toDate(point.periodStart))}</th>
-              <td>{formatCoins(point.totals?.net ?? 0n)}</td>
-              <td>{point.totals?.count ?? 0}</td>
+      <div className="sr-only">
+        <table>
+          <caption>{t("earnings.chart.title")}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t("earnings.chart.date")}</th>
+              <th scope="col">{t("earnings.totals.net")}</th>
+              <th scope="col">{t("earnings.totals.count")}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {series.map((point, index) => (
+              <tr key={index}>
+                <th scope="row">{longDate(toDate(point.periodStart))}</th>
+                <td>{formatCoins(point.totals?.net ?? 0n)}</td>
+                <td>{point.totals?.count ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </Card>
   );
 }

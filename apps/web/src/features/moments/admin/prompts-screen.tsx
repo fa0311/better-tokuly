@@ -12,6 +12,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Row } from "#/components/ui/row";
 import { useStaffAccess } from "#/features/admin";
 import { api } from "#/lib/api";
+import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { useTranslation } from "#/lib/use-translation";
 
@@ -83,6 +84,8 @@ function Regions() {
                 <Row
                   title={placeOf(row.region)}
                   twoLines
+                  // On a phone the button goes under the region, whose name needs the width.
+                  className={cn(!sentAt && "max-sm:flex-wrap max-sm:pb-3")}
                   note={
                     <span className="font-mono text-xs">
                       {row.region} · {row.date}
@@ -104,13 +107,15 @@ function Regions() {
                   }
                 >
                   {!sentAt && (
-                    <Button
-                      size="sm"
-                      icon={<Zap className="size-4" />}
-                      onClick={() => setAsking(row)}
-                    >
-                      {t("staff.sendNow")}
-                    </Button>
+                    <div className="max-sm:basis-full max-sm:ps-4">
+                      <Button
+                        size="sm"
+                        icon={<Zap className="size-4" />}
+                        onClick={() => setAsking(row)}
+                      >
+                        {t("staff.sendNow")}
+                      </Button>
+                    </div>
                   )}
                 </Row>
               </li>

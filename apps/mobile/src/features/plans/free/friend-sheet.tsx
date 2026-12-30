@@ -1,5 +1,6 @@
 import type { plans } from "@tokuly/api";
 import { messageTo } from "@tokuly/core/actions";
+import { quoted } from "@tokuly/core/format";
 import { draftFromFreeStatus, freeExpiry, freeWhen, type PlanDraft } from "@tokuly/core/plans";
 import { PLANS_ANSWERS } from "@tokuly/core/plans/answers";
 import { FREE_ANSWER_MAX } from "@tokuly/core/plans/rules";
@@ -93,7 +94,7 @@ export function FreeFriendSheet({
         </View>
         {status.note ? (
           <Text className="rounded-2xl bg-sun px-4 py-3 font-bold" style={{ color: INK_ON_BRIGHT }}>
-            「{status.note}」
+            {quoted(i18n.language, status.note)}
           </Text>
         ) : null}
         <View className="gap-2">

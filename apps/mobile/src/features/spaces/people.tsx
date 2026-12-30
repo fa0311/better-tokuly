@@ -265,7 +265,7 @@ export function PersonSheet({
   return (
     <ActionSheet
       visible
-      title={`${name}・${t(`common:people.role.${stageRole(participant.role)}`)}`}
+      title={`${name} · ${t(`common:people.role.${stageRole(participant.role)}`)}`}
       actions={actions}
       onClose={onClose}
     />

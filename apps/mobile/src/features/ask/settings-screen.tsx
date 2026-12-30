@@ -346,7 +346,7 @@ function SenderBlocks() {
             <Row
               key={block.id}
               title={block.preview}
-              note={`${SOURCES[block.source] ?? ""} ・ ${compactAge(i18n, toMillis(block.createdAt))}`}
+              note={`${SOURCES[block.source] ?? ""} · ${compactAge(i18n, toMillis(block.createdAt))}`}
             >
               <Button
                 testID={`ask-unblock-${block.id}`}

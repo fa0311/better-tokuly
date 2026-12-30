@@ -136,7 +136,7 @@ export function StatsPanel({
                             {meta.emoji} {t(`activity.${meta.key}`)}
                           </span>
                           <span className="text-ink-soft tabular-nums">
-                            {formatDistance(entry.distanceMeters)}・
+                            {formatDistance(entry.distanceMeters)} ·{" "}
                             {compactDuration(i18n.language, Number(entry.durationSeconds) * 1000)}
                           </span>
                         </div>

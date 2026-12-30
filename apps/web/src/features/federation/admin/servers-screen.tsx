@@ -58,6 +58,7 @@ export function ServersScreen() {
       actions={
         access.moderator && (
           <NewButton
+            iconOnPhone
             onClick={() => setDeciding({ host: "", policy: federation.InstancePolicy.SILENCE })}
           >
             {t("staff.decideNew")}

@@ -136,7 +136,7 @@ export function OwnGift({ gift }: { gift: geo.DropGift }) {
         })}
       </p>
       <p className="text-xs font-bold text-ink-soft">
-        {t(key, count)}・
+        {t(key, count)} ·{" "}
         {gift.state === geo.DropGiftState.RETURNED
           ? t("drops.gift.returned")
           : t("drops.gift.foundBy", { found: gift.sharesFound, shares: gift.shares })}

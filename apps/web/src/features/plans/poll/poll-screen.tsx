@@ -2,6 +2,7 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { fromDate, plans, toDate } from "@tokuly/api";
+import { quoted } from "@tokuly/core/format";
 import {
   ANSWER_MARK,
   buildSlots,
@@ -404,7 +405,7 @@ function LoadedPoll({ poll }: { poll: plans.Poll }) {
                     note={
                       <span className="text-sm break-words text-ink-soft">
                         {participant.comment
-                          ? `「${participant.comment}」`
+                          ? quoted(i18n.language, participant.comment)
                           : participant.answers.length > 0
                             ? t("poll.didAnswer")
                             : t("poll.notAnswered")}

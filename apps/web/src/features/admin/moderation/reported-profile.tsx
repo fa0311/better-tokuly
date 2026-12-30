@@ -27,7 +27,7 @@ export function ReportedProfile({ moderationCase }: { moderationCase: admin.Mode
   return (
     <Section title={t("moderation.profileBook.title")}>
       {data && user ? (
-        <>
+        <div className="p-4">
           <ProfileBook
             profile={create(identity.ProfileSchema, { user, extras: data.extras })}
             user={user}
@@ -45,9 +45,9 @@ export function ReportedProfile({ moderationCase }: { moderationCase: admin.Mode
                 ))}
             </Facts>
           )}
-        </>
+        </div>
       ) : (
-        <div className="flex flex-col items-start gap-2">
+        <div className="flex flex-col items-start gap-2 p-4">
           <p className="text-sm text-ink-soft">{t("moderation.profileBook.lead")}</p>
           <Button
             size="sm"

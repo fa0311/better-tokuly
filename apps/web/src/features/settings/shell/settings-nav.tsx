@@ -169,6 +169,7 @@ function RowLink({
         </span>
       }
       title={title}
+      twoLines
       note={attention ? <span className="font-bold text-danger">{hint}</span> : hint}
       trailing={
         attention && <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-pink" />

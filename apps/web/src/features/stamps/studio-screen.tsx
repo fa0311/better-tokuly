@@ -104,7 +104,7 @@ export function StudioScreen() {
               query={packs}
               namespace="stamps"
               loading={
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {[0, 1, 2, 3].map((index) => (
                     <Skeleton key={index} className="h-24" />
                   ))}
@@ -124,7 +124,7 @@ export function StudioScreen() {
             )
           ) : (
             <>
-              <ul className="grid gap-3 md:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {items.map((pack) => (
                   <li key={pack.id}>
                     <MyPackCard pack={pack} />

@@ -148,7 +148,7 @@ function ProviderForm({ config }: { config: chat.AssistProviderConfig }) {
     <form.AppForm>
       <form.Form aria-label={name} className="rounded-2xl border-2 border-line bg-surface">
         <header className="flex flex-wrap items-center gap-2 border-b-2 border-line px-4 py-2">
-          <Heading level={3} oneLine className="flex-1">
+          <Heading level={3} className="flex-auto">
             {name}
           </Heading>
           {config.fromEnvironment && (

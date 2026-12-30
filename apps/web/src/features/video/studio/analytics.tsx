@@ -219,7 +219,7 @@ function TopVideo({
         }
         title={summary.title}
         twoLines
-        note={`${t("card.views", { count: Number(entry.views), formatted: writtenViews(language, entry.views, "analytics") })}・${formatWatchTime(i18n, entry.watchTimeSeconds)}`}
+        note={`${t("card.views", { count: Number(entry.views), formatted: writtenViews(language, entry.views, "analytics") })} · ${formatWatchTime(i18n, entry.watchTimeSeconds)}`}
         link={{
           to: "/studio/videos/$videoId",
           params: { videoId: summary.shortId },

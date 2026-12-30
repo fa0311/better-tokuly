@@ -125,7 +125,7 @@ export function DayPlayer({
         />
         <span
           data-testid="replay-time"
-          className="w-17 shrink-0 text-right text-sm font-black tabular-nums"
+          className="w-19 shrink-0 text-right text-sm font-black whitespace-nowrap tabular-nums"
         >
           {time}
         </span>

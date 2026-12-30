@@ -230,7 +230,9 @@ describe("a press on the map", () => {
   it("opens the point there, named after its area, and leaves the map where it is", async () => {
     await show();
     await press([139.2000049, 35.1]);
-    await waitFor(() => expect(screen.getByTestId("point-area")).toHaveTextContent("神南・渋谷区"));
+    await waitFor(() =>
+      expect(screen.getByTestId("point-area")).toHaveTextContent("神南 · 渋谷区"),
+    );
     expect(mockEaseTo).not.toHaveBeenCalled();
     expect(screen.getByTestId("happened-here")).toHaveTextContent(/まだ何も起きてないよ/);
     expect(actions()).toEqual([

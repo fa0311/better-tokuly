@@ -1,7 +1,7 @@
 import { createLink } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import type { AnchorHTMLAttributes } from "react";
-import { Button, type ButtonProps, buttonLook } from "#/components/ui/button";
+import { Button, type ButtonProps, buttonLook, ICON_ON_PHONE } from "#/components/ui/button";
 import { cn } from "#/lib/cn";
 
 type Look = "className" | "variant" | "size" | "block" | "icon" | "trailing" | "labels";
@@ -17,12 +17,13 @@ export function NewButton(props: Omit<ButtonProps, Look>) {
 /** A `NewButton` whose form is a page of its own. */
 export const NewLink = createLink(function NewAnchor({
   children,
+  iconOnPhone,
   ...props
-}: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "className">) {
+}: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "className"> & Pick<ButtonProps, "iconOnPhone">) {
   return (
-    <a {...props} className={cn(buttonLook({ size: "sm" }))}>
+    <a {...props} className={cn(buttonLook({ size: "sm" }), iconOnPhone && ICON_ON_PHONE)}>
       <Plus className="size-4" />
-      {children}
+      {iconOnPhone ? <span data-words="">{children}</span> : children}
     </a>
   );
 });

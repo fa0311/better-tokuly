@@ -184,7 +184,7 @@ export function OutingStory({ outing }: { outing: Outing }) {
                   >
                     <span aria-hidden>{meta.emoji}</span>
                     <span>
-                      {t(`activity.${meta.key}`)}・{formatDistance(item.distanceMeters)}・
+                      {t(`activity.${meta.key}`)} · {formatDistance(item.distanceMeters)} ·{" "}
                       {compactDuration(i18n.language, item.to - item.from)}
                     </span>
                   </li>
