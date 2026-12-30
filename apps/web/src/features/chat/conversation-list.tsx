@@ -1,10 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { type chat, toMillis } from "@tokuly/api";
 import {
   isGroup,
   isMuted,
   isSecret,
   isUnread,
+  listRowsQueries,
   peerOf,
   personId,
   unsentIn,
@@ -32,17 +33,17 @@ import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { useConversationActions } from "./actions";
 import { AnonymousMark } from "./anonymous";
-import type { ListFilter } from "./api";
+import { conversationClient, type ListFilter } from "./api";
 import { ConversationAvatar } from "./conversation-avatar";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
 import { useConversationList, useUnread, useUnreadOf } from "./conversations";
 import { ListSearch } from "./list-search";
-import { useTyping } from "./live";
+import { useLive, useTyping } from "./live";
 import { useNamedLink } from "./named-link";
 import { NewChatDialog } from "./new-chat-dialog";
 import { NowRow } from "./now-row";
-import { useOutgoing } from "./outbox";
+import { useOutbox, useOutgoing } from "./outbox";
 import { matchesQuery, useTitleOf, useWho } from "./people";
 import { useChatSentences } from "./preview";
 import { useCalled } from "./secret/held";
@@ -74,7 +75,17 @@ export function ConversationList({
   const [dialog, setDialog] = useState<ConversationDialog>(null);
   const unread = useUnread();
   const list = useConversationList(filter);
-  const conversations = list.data?.pages.flatMap((page) => page.conversations) ?? [];
+  const outgoing = useOutbox((state) => state.items);
+  const conversations = useQueries(
+    listRowsQueries(
+      queryClient,
+      conversationClient,
+      useLive.getState(),
+      filter,
+      list.data?.pages.flatMap((page) => page.conversations) ?? [],
+      outgoing,
+    ),
+  );
   const searching = query.trim().length > 0;
   const shown = searching
     ? conversations.filter((conversation) =>

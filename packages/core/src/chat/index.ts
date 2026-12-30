@@ -261,6 +261,7 @@ export {
   unreadQuery,
   unreadTotals,
 } from "./unread";
+export { listRowsQueries } from "./unsent-rows";
 export {
   draftsOf,
   mayShowOnce,
