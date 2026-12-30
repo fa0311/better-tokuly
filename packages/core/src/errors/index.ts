@@ -5,6 +5,7 @@ export {
   durationLimit,
   type ErrorMessageOptions,
   errorMessage,
+  isNetworkFailure,
   reasonText,
 } from "./message";
 export { LocalFileError, NetworkError, TransferError } from "./transfer-error";

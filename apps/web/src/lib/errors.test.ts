@@ -1,6 +1,6 @@
 import { Code, ConnectError } from "@tokuly/api";
 import { AssetFailedError } from "@tokuly/core/errors";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { durationLimit, errorMessage } from "./errors";
 
 /** An API error carrying a reason, as the server sends it. */
@@ -59,6 +59,13 @@ describe("error messages", () => {
     expect(errorMessage(failure("", Code.ResourceExhausted))).toBe(
       "ちょっと待ってから、もう一度ためしてね",
     );
+  });
+
+  it("say that the device is offline, also in a page that was opened so and heard of no change", () => {
+    vi.stubGlobal("navigator", { onLine: false });
+    expect(errorMessage(new TypeError("fetch failed"))).toBe("オフラインだよ");
+    expect(errorMessage(failure("HANDLE_TAKEN"))).toBe("このハンドルはもう使われているよ");
+    vi.unstubAllGlobals();
   });
 
   it("say how long a refused recording may be", () => {

@@ -6,11 +6,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NotRead } from "./not-read";
 
+const device = { offline: false };
 vi.mock("#/lib/use-translation", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 vi.mock("#/lib/errors", () => ({
-  useErrorWords: () => ({ message: () => "what went wrong" }),
+  useErrorWords: () => ({ message: () => "what went wrong", offline: () => device.offline }),
 }));
 vi.mock("#/components/adults-rating", () => ({ AdultsRating: () => null }));
 
@@ -50,6 +51,18 @@ it("shows nothing meanwhile where the place has said so, and a spinner where it 
   act(() => root.render(<NotRead query={read({ isPending: true })} />));
   expect(host.querySelector("[aria-busy]")).not.toBeNull();
 });
+
+it.each([false, true])(
+  "says that it comes by itself when only the network is away (compact: %s)",
+  (compact) => {
+    device.offline = true;
+    show(failed(Code.Unavailable), compact);
+    expect(host.textContent).toContain("state.offlineBody");
+    device.offline = false;
+    show(failed(Code.Unavailable), compact);
+    expect(host.textContent).not.toContain("state.offlineBody");
+  },
+);
 
 it.each([false, true])("says what went wrong and asks again (compact: %s)", (compact) => {
   const query = failed(Code.Unavailable);

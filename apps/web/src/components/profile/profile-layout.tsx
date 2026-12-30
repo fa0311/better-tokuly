@@ -166,8 +166,9 @@ function ProfileSkeleton({ wide }: { wide?: boolean }) {
         <Skeleton className="h-32 w-full rounded-none md:h-48" />
       </div>
       <div className={cn("mx-auto px-4", wide ? "max-w-6xl" : "max-w-2xl")}>
-        <div className="relative -mt-12 md:-mt-14">
+        <div className="relative -mt-12 flex gap-3 md:-mt-14">
           <Skeleton className="size-24 rounded-[1.6rem] ring-4 ring-surface" />
+          <OfflineLine className="mb-3 self-end" />
         </div>
         <Skeleton className="mt-3 w-40 text-2xl leading-tight font-black">&nbsp;</Skeleton>
         <Skeleton className="mt-1 h-5 w-24" />

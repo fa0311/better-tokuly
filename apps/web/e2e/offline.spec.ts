@@ -124,6 +124,8 @@ const appIsKept = (page: Page) =>
 async function onlyWhatIsKept(page: Page) {
   const devtools = await page.context().newCDPSession(page);
   await devtools.send("Network.clearBrowserCache");
+  // While it is open, the pages that come think that they are online.
+  await devtools.detach();
 }
 
 /** Looks at the chats, a conversation, the timeline and the map with a connection, as on any day. */
@@ -327,6 +329,49 @@ test("the offline line covers nothing, and nothing moves when the connection goe
   await expect(said).toHaveCount(0);
   await context.setOffline(true);
   await expect(said).toHaveCount(1);
+});
+
+test("what was never read says offline, not that something went wrong, and comes by itself", async ({
+  page,
+  context,
+  request,
+  me,
+}) => {
+  const { friend, conversationId } = await friendWithNews(request, me, "Mio");
+  const other = await createSharingAccount(request, "Rin");
+  await befriend(request, me, other);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: other.userId },
+    me,
+  );
+  await say(request, other, conversation.id, "はじめまして");
+  await lookAround(page, conversationId, friend);
+  await onlyWhatIsKept(page);
+  await context.setOffline(true);
+
+  const main = page.getByRole("main").last();
+  const wrong = page.getByText(/通信できなかった|うまくいかなかった|読み込めなかった/);
+  const saysOffline = async () => {
+    await expect(main.getByText("電波が戻ったら、ひとりでに出てくるよ").first()).toBeVisible();
+    await expect(wrong).toHaveCount(0);
+  };
+  // A page whose code never arrived.
+  await page.goto("/map");
+  await page
+    .getByRole("navigation", { name: "main" })
+    .getByRole("link", { name: "じぶん", exact: true })
+    .click();
+  await saysOffline();
+  // The notices, and a talk that was never opened.
+  await page.goto("/notifications");
+  await saysOffline();
+  await page.goto(`/chat/${conversation.id}`);
+  await saysOffline();
+
+  await context.setOffline(false);
+  await expect(page.getByTestId("message-list")).toContainText("はじめまして");
 });
 
 test("a conversation read offline takes the changes in place once the connection is back", async ({
