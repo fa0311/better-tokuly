@@ -41,3 +41,18 @@ export async function refuseLater(page: Page, procedure: string): Promise<() => 
   });
   return refuse;
 }
+
+/**
+ * Waits until everything that moves on the page has come to its place, to measure where it stands: a dialog slides in.
+ * What is cancelled on the way (a menu going away) rejects, and is over too.
+ */
+export async function atRest(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((moving) => moving.effect?.getComputedTiming().endTime !== Infinity)
+        .map((moving) => moving.finished),
+    ),
+  );
+}
