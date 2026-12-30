@@ -463,7 +463,7 @@ export function MessageLine({
     >
       {face}
       <div className="relative min-w-0 flex-1">
-        {above && <div className="absolute inset-x-0 -top-2.5">{above}</div>}
+        {above && <div className="absolute inset-x-0 -top-3">{above}</div>}
         <div className="flex items-start gap-1">
           <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
             {name}
@@ -475,12 +475,12 @@ export function MessageLine({
         {children}
         {(foot || answer || footEnd) && (
           // One line, whatever comes at its end: a line that broke would push what is under it.
-          <div className="mt-1 flex items-center gap-1">
+          <div className="mt-1 flex items-center">
             {foot}
             {answer && (
               <button
                 type="button"
-                className="h-8 shrink-0 rounded-full px-3 text-xs font-black text-ink-soft hover:bg-surface-2"
+                className="h-8 shrink-0 rounded-full px-2 text-xs font-black text-ink-soft hover:bg-surface-2"
                 onClick={answer.onSelect}
               >
                 {t("actions.reply")}

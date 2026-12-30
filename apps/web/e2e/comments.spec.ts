@@ -367,7 +367,8 @@ test("somebody else's pin and the first like move nothing that is read; one's ow
   const row = (text: string) => commentWith(page, text).last();
   await expect(row("さんばんめ")).toBeVisible();
   await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
-  await row("にばんめ").scrollIntoViewIfNeeded();
+  // In the middle, clear of the bar at the foot: pressing the like scrolls nothing.
+  await row("にばんめ").evaluate((part) => part.scrollIntoView({ block: "center" }));
   const places = async () => {
     const parts = [
       row("いちばんめ"),

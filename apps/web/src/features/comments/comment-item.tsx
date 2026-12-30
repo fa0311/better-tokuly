@@ -259,8 +259,8 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         edited={comment.edited}
         above={
           comment.pinned && (
-            <p className="flex items-center gap-1 text-xs font-black text-ink-soft">
-              <Pin className="size-3.5" />
+            <p className="flex items-center gap-1 text-[11px] leading-3.5 font-black text-ink-soft">
+              <Pin className="size-3" />
               {t("item.pinned")}
             </p>
           )
@@ -286,7 +286,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
         actions={editing ? [] : actions}
         foot={
           !editing && (
-            <div className="-ml-2 flex shrink-0 items-center gap-0.5">
+            <div className="-ml-2 flex shrink-0 items-center">
               <button
                 type="button"
                 aria-pressed={liked}
@@ -294,7 +294,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                 disabled={!published || !viewer}
                 className={cn(
                   // As wide without a number as with one: the first like moves nothing beside it.
-                  "inline-flex h-8 w-17 items-center gap-1 rounded-full px-2 text-xs font-black hover:bg-surface-2 disabled:opacity-50",
+                  "inline-flex h-8 w-14 items-center gap-1 rounded-full ps-2 text-xs font-black hover:bg-surface-2 disabled:opacity-50",
                   liked ? "text-brand" : "text-ink-soft",
                 )}
                 onClick={() => react.mutate(liked ? null : ReactionKind.LIKE)}
@@ -354,7 +354,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
               <button
                 type="button"
                 aria-expanded={repliesOpen}
-                className="inline-flex h-8 min-w-0 items-center gap-1 rounded-full px-2.5 text-sm font-black text-brand hover:bg-brand-soft"
+                className="inline-flex h-8 min-w-0 items-center gap-0.5 rounded-full px-2 text-xs font-black text-brand hover:bg-brand-soft"
                 onClick={() => {
                   thread.letIn(comment.id);
                   setRepliesOpen((open) => !open);
@@ -376,7 +376,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                   aria-label={t("replies.arrived", { count: arrived })}
                   title={t("replies.arrived", { count: arrived })}
                   data-testid="replies-arrived"
-                  className="h-8 shrink-0 rounded-full bg-brand px-2.5 text-sm font-black text-on-brand tabular-nums"
+                  className="h-8 min-w-8 shrink-0 rounded-full bg-brand px-1.5 text-xs font-black text-on-brand tabular-nums"
                   onClick={() => thread.letIn(comment.id)}
                 >
                   +{formatNumber(i18n.language, arrived)}

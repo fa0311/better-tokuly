@@ -491,7 +491,9 @@ function CommentRow({
         comment.pinned && (
           <View className="flex-row items-center gap-1">
             <Pin size={12} color={colors["ink-soft"]} />
-            <Text className="text-xs font-black text-ink-soft">{t("item.pinned")}</Text>
+            <Text className="text-[11px] leading-[14px] font-black text-ink-soft">
+              {t("item.pinned")}
+            </Text>
           </View>
         )
       }

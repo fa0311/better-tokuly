@@ -354,9 +354,9 @@ export function MessageLine({
     >
       {face}
       <View className="min-w-0 flex-1 gap-1.5">
-        {above && <View className="absolute inset-x-0 -top-2">{above}</View>}
+        {above && <View className="absolute inset-x-0 -top-3">{above}</View>}
         <View className="flex-row items-start gap-1">
-          <View className="min-h-8 min-w-0 flex-1 flex-row flex-wrap items-center gap-x-1.5">
+          <View className="min-h-8 min-w-0 flex-1 flex-row flex-wrap content-center items-center gap-x-1.5">
             {name}
             {badges}
             {when}
