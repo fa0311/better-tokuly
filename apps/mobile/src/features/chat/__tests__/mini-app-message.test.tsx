@@ -71,6 +71,7 @@ async function show(text: string) {
       group={false}
       readers={0}
       menu={() => ({ id: "m", actions: [] })}
+      onJump={() => {}}
       onReact={() => {}}
       onUnsent={() => {}}
     />,

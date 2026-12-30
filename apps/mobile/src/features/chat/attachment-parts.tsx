@@ -15,7 +15,8 @@ import { useTheme } from "#/lib/theme";
 
 /** One attachment of a message each: a picture or a video as a tile, a voice message, a file. */
 
-const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
+/** An address of this server in full. */
+export const absolute = (url: string) => (url.startsWith("/") ? `${SERVER_URL}${url}` : url);
 
 export const isVideo = (attachment: media.Attachment) => attachment.kind === media.AssetKind.VIDEO;
 
@@ -247,9 +248,17 @@ export function VoicePlayer({
         ) : waiting ? (
           <ActivityIndicator size="small" color={mine ? colors.brand : colors["on-brand"]} />
         ) : playing ? (
-          <Pause size={18} color={mine ? colors.brand : colors["on-brand"]} />
+          <Pause
+            size={18}
+            color={mine ? colors.brand : colors["on-brand"]}
+            fill={mine ? colors.brand : colors["on-brand"]}
+          />
         ) : (
-          <Play size={18} color={mine ? colors.brand : colors["on-brand"]} />
+          <Play
+            size={18}
+            color={mine ? colors.brand : colors["on-brand"]}
+            fill={mine ? colors.brand : colors["on-brand"]}
+          />
         )}
       </Pressable>
       <View className="min-w-0 flex-1 gap-0.5">

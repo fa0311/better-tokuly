@@ -806,16 +806,19 @@ function Open({
     switch (item.type) {
       case "day":
         return (
-          <Text className="py-3 text-center text-xs font-black text-ink-faint">
-            {dayLabel(item.at)}
-          </Text>
+          <View className="items-center py-2">
+            {/* Drawn by hand: the day between two messages, which is no chip: nothing is chosen with it. */}
+            <Text className="overflow-hidden rounded-full bg-surface-2 px-3 py-1 text-xs font-bold text-ink-soft">
+              {dayLabel(item.at)}
+            </Text>
+          </View>
         );
       case "unread":
         return (
           <View className="h-10 flex-row items-center gap-2 px-6">
-            <View className="h-px flex-1 bg-brand" />
-            <Text className="text-xs font-black text-brand">{t("message.unreadFrom")}</Text>
-            <View className="h-px flex-1 bg-brand" />
+            <View className="h-0.5 flex-1 rounded-full bg-pink/40" />
+            <Text className="text-xs font-black text-pink">{t("message.unreadFrom")}</Text>
+            <View className="h-0.5 flex-1 rounded-full bg-pink/40" />
             {summary.ask && <SummaryButton onPress={summary.ask} />}
           </View>
         );
@@ -841,7 +844,20 @@ function Open({
                 canCall && (isGroup(conversation) || Boolean(conversation.viewer?.reach?.calls))
               }
               menu={() => menuOf(item.message)}
-              onReact={(emoji) => void run(toggleReaction(queryClient, item.message, emoji))}
+              onReact={
+                item.message.reactions.length > 0 && abilitiesFor(item.message).react
+                  ? (emoji) => void run(toggleReaction(queryClient, item.message, emoji))
+                  : undefined
+              }
+              onJump={jumpTo}
+              onWave={
+                writable && !pendingRequest
+                  ? () => {
+                      send(queryClient, id, { text: "👋" });
+                      toEnd();
+                    }
+                  : undefined
+              }
               onShowReactions={
                 item.message.encrypted ? undefined : () => setReactionsOf(item.message)
               }
