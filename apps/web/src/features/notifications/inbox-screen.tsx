@@ -223,7 +223,7 @@ export function InboxEntries({ tab, categoryLabel }: { tab: InboxTab; categoryLa
   const now = useNow();
   const entries = entriesOf(inbox.data);
 
-  const live = useArrivals(entries, tab);
+  const live = useArrivals(entries, tab, "inbox");
   const hears = useEffectEvent((entry: notify.Notification) => live.arrives(entry.id, false));
   useEffect(() => entryArrivals.hear((entry) => hears(entry)), []);
 
