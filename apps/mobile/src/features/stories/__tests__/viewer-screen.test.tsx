@@ -18,6 +18,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { replyInChat } from "#/features/chat/reply";
 import { forgetEmojiUses } from "#/features/emoji/data";
 import { openTab } from "#/features/navigation/tabs-under";
+import { clearDrafts, useDrafts } from "#/features/session/drafts";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
@@ -204,6 +205,18 @@ describe("StoryViewerScreen", () => {
     await fireEvent.press(screen.getByTestId("composer-send"));
     await waitFor(() => expect(replyInChat).toHaveBeenCalledTimes(3));
     expect(said).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps what is typed under a story from the first key, for when it is opened again", async () => {
+    clearDrafts();
+    await render(frame(<StoryViewerScreen userId="friend" />, setUp()));
+    await fireEvent.changeText(screen.getByTestId("composer-input"), "まだとちゅう");
+    expect(useDrafts.getState().texts).toEqual({ "story:s1": "まだとちゅう" });
+    await screen.unmount();
+    await render(frame(<StoryViewerScreen userId="friend" />, setUp()));
+    expect(screen.getByTestId("composer-input")).toHaveDisplayValue("まだとちゅう");
+    await fireEvent.changeText(screen.getByTestId("composer-input"), "");
+    expect(useDrafts.getState().texts).toEqual({});
   });
 
   it("offers no reply to a friend who takes no messages", async () => {
