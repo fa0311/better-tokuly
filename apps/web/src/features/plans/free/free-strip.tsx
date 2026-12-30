@@ -82,7 +82,8 @@ function useFreeNow() {
  * whatever it holds and while it is read, so the list under it never waits and never moves. While
  * nobody is free it is the way to say so oneself; else pills that scroll sideways, the person's own
  * first, then what its host has to say about now (`children`), then each friend's with its
- * "あそぼ！". The app's `FreeRow` is the same.
+ * "あそぼ！". The person's own is wide with its hint only once nobody else is known to be in it, so it
+ * never grows small again under a finger. The app's `FreeRow` is the same.
  */
 export function FreeRow({
   className,
@@ -101,7 +102,8 @@ export function FreeRow({
   const { t, i18n } = useTranslation("plans");
   // Unread is quiet: the row then offers to say ひま oneself, as it does while nobody is free.
   const { now, board, statuses, mine, say, open, asobo, sheets } = useFreeNow();
-  const quiet = !mine && statuses.length === 0 && !children;
+  const unknown = waiting || board.paging.isLoading;
+  const quiet = !unknown && !mine && statuses.length === 0 && !children;
   return (
     <section
       aria-label={label ?? t("free.strip.title")}
@@ -151,7 +153,7 @@ export function FreeRow({
             )}
           </button>
         )}
-        {(waiting || board.paging.isLoading) && <Held />}
+        {unknown && <Held />}
         {children}
         {statuses.map((status) => (
           <div

@@ -74,7 +74,7 @@ import {
   useGatherings,
   useGhostSettings,
 } from "./data";
-import { DayRow } from "./day-row";
+import { useDayRowOver } from "./day-row";
 import { DropPanel, useDropHead } from "./drops/panel";
 import { EffectsLayer } from "./effects-layer";
 import { FlagCard } from "./flag-card";
@@ -445,6 +445,7 @@ export function MapScreen() {
   const crowded = new Set([...gathered, ...membersOf(crowds)]);
   const alone = pins.filter((location) => !crowded.has(location.userId));
   const readAloud = useScreenReader();
+  const stories = useDayRowOver();
 
   // A sheet about something on the map leaves room for its pin under the status line, which would
   // cover it. The line has its room whether or not anything is in it, so an SOS that starts covers
@@ -984,8 +985,9 @@ export function MapScreen() {
           onLayout={({ nativeEvent: { layout } }) => setTitleTop(layout.y)}
         >
           <MapTitle center={opened ? mapView.center : null} zoom={mapView.zoom} />
-          <DayRow />
+          {stories.row}
           <StatusLine
+            held={stories.held}
             now={now}
             ghost={ghostChip}
             inRoom={overPin}
@@ -993,7 +995,7 @@ export function MapScreen() {
             onPart={openMe}
             onTop={setLineTop}
           />
-          {readAloud && !overPin && (
+          {readAloud && !overPin && !stories.held && (
             <StatusPill
               testID="happenings-list"
               icon={<Sparkles size={14} color={theme.colors.ink} />}

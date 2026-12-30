@@ -44,6 +44,7 @@ export function useStatusRoom(): number {
  * whether or not anything is in it, so an SOS moves nothing and nothing moves it.
  */
 export function StatusLine({
+  held,
   now,
   ghost,
   inRoom,
@@ -51,6 +52,8 @@ export function StatusLine({
   onPart,
   onTop,
 }: {
+  /** What stands over it may still come in and move it: laid out, out of sight until then. */
+  held: boolean;
   now: number;
   /** What ghost mode hides, and from whom; `null` while it is off. */
   ghost: string | null;
@@ -83,9 +86,11 @@ export function StatusLine({
   return (
     <View
       testID="map-status"
-      pointerEvents="box-none"
+      pointerEvents={held ? "none" : "box-none"}
+      accessibilityElementsHidden={held}
+      importantForAccessibility={held ? "no-hide-descendants" : "auto"}
       onLayout={({ nativeEvent: { layout } }) => onTop(layout.y)}
-      style={{ minHeight: height + 4 }}
+      style={{ minHeight: height + 4, opacity: held ? 0 : 1 }}
     >
       {/* What has to be pressed now is under no toast. */}
       <Urgent on={focused && (running !== "" || stopOwed)} pointerEvents="box-none">

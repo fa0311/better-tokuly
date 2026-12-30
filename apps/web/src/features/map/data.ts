@@ -103,6 +103,13 @@ export const useActiveTrips = () => useQuery(activeTripsQuery(tripClient));
 
 export const useActiveSos = () => useQuery(activeSosQuery(safetyClient));
 
+/** Somebody needs help right now, a friend or I. */
+export function useSosRunning(): boolean {
+  // Unread is quiet: the map's status line says what of the map was not read.
+  const { data: sos } = useActiveSos();
+  return Boolean(sos?.mine || sos?.friends.length);
+}
+
 export const usePlaceAlerts = () => useQuery(placeAlertsQuery(safetyClient));
 
 export const useLiveShares = () => useQuery(liveSharesQuery(locationClient));

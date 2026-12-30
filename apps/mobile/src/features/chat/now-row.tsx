@@ -55,7 +55,7 @@ export function NowRow() {
     );
   };
   return (
-    <FreeRow>
+    <FreeRow waiting={together.isLoading || followed.isLoading}>
       {chips.length + threads.length > 0 && (
         <>
           {chips.map(pill)}

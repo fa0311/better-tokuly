@@ -62,6 +62,10 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(() => ({})),
   useNavigation: () => ({ setParams: jest.fn() }),
 }));
+// Nobody posted today, and that is known: what is under the row of stories is not held for it.
+jest.mock("#/features/stories/day", () => ({
+  useDayRow: () => ({ reels: [], isPending: false, unread: [] }),
+}));
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => ({}) }));
 const mockFriendsRead = jest.fn();
 jest.mock("../data", () => ({

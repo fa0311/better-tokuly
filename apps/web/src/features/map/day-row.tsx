@@ -8,17 +8,19 @@ import { useTranslation } from "#/lib/use-translation";
 
 /**
  * The row of ノート over the map: the same people, the same rings and the same player (`useDayRow`),
- * smaller. It has only who posted something today.
+ * smaller. It has only who posted something today, so nobody knows whether it is there before that is
+ * read: what is under it is held until then. An SOS is seen at once instead, and the row stays away
+ * while one runs (`sos`), since it would push it down.
  */
-export function DayRow() {
+export function DayRow({ sos }: { sos: boolean }) {
   const nameOf = useNameOf();
   const { t } = useTranslation("map");
   // Unread is quiet: over the map the row only adds who posted; ノート has the same row and says it there.
   const { reels, isPending, play } = useDayRow();
   const [shown, setShown] = useState(false);
   const some = reels.length > 0;
-  if (some && !isPending && !shown) setShown(true);
-  if (isPending && !shown) return <Held />;
+  if (some && !isPending && !sos && !shown) setShown(true);
+  if (isPending && !sos && !shown) return <Held />;
   // Once there the row keeps its room, also when the last of it leaves: nothing below it moves.
   if (!shown) return null;
   return (

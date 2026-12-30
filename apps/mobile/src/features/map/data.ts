@@ -113,6 +113,13 @@ export const useGhostSettings = (enabled = true) =>
 /** The running SOS the account may see: its own and its friends'. */
 export const useActiveSos = () => useQuery(activeSosQuery(safetyClient));
 
+/** Somebody needs help right now, a friend or I. */
+export function useSosRunning(): boolean {
+  // Unread is quiet: the map's status line says what of the map was not read.
+  const { data: sos } = useActiveSos();
+  return Boolean(sos?.mine || sos?.friends.length);
+}
+
 /** The gatherings the account sees. */
 export const useGatherings = () => useQuery(gatheringsQuery(locationClient));
 

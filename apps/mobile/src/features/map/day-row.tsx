@@ -6,19 +6,26 @@ import { Pressable, ScrollView, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { useDayRow } from "#/features/stories/day";
 import { useTheme } from "#/lib/theme";
+import { useSosRunning } from "./data";
 
 /**
  * The row of ノート over the map, as on the web: the same people, the same rings and the same player
- * (`useDayRow`), smaller. It has only who posted something today.
+ * (`useDayRow`), smaller. It has only who posted something today, so nobody knows whether it is there
+ * before that is read: what is under it is `held` until then. An SOS is seen at once instead, and the
+ * row stays away while one runs, since it would push it down.
  */
-export function DayRow() {
-  const { t } = useTranslation("map");
+export function useDayRowOver() {
   // Unread is quiet: over the map the row only adds who posted; ノート has the same row and says it there.
   const { reels, isPending } = useDayRow();
-  const [shown, setShown] = useState(false);
-  if (reels.length > 0 && !isPending && !shown) setShown(true);
+  const sos = useSosRunning();
   // Once there the row keeps its room, also when the last of it leaves: nothing below it moves.
-  if (!shown) return null;
+  const [shown, setShown] = useState(false);
+  if (reels.length > 0 && !isPending && !sos && !shown) setShown(true);
+  return { row: shown && <DayRow reels={reels} />, held: isPending && !sos && !shown };
+}
+
+function DayRow({ reels }: { reels: readonly DayReel[] }) {
+  const { t } = useTranslation("map");
   return (
     <ScrollView
       horizontal

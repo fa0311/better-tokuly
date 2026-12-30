@@ -1,6 +1,7 @@
 import { create, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { federation } from "@tokuly/api";
+import { discPicture, uploadPicture } from "./pictures";
 import { publishedPack } from "./stamp-packs";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 
@@ -464,3 +465,74 @@ for (const outcome of ["arrives", "fails"] as const)
     }
     expect(await room()).toEqual(before);
   });
+
+/** Holds the answers to `method` back until the returned function is called. */
+async function holdBack(page: Page, method: string): Promise<() => void> {
+  let release = () => {};
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(`**/api/**/${method}*`, async (route) => {
+    await until;
+    await route.continue();
+  });
+  return release;
+}
+
+test("ひま！ stands where it stood once the friends who are free are known", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  await rpc(
+    request,
+    "tokuly.plans.v1.FreeService/SetFreeStatus",
+    { window: "FREE_WINDOW_TODAY", audience: "FREE_AUDIENCE_FRIENDS" },
+    friend,
+  );
+  const release = await holdBack(page, "ListFreeFriends");
+  await page.goto("/chat");
+  const own = page.getByTestId("free-row").getByRole("button", { name: "ひま！" });
+  await expect(own).toBeVisible();
+  const before = await own.boundingBox();
+  await expect(page.getByTestId("free-friend")).toHaveCount(0);
+  release();
+  await expect(page.getByTestId("free-friend")).toBeVisible();
+  expect(await own.boundingBox()).toEqual(before);
+});
+
+test("an SOS is on the map before the stories are read, and they do not push it down", async ({
+  page,
+  request,
+  me,
+}) => {
+  const friend = await createAccount(request, "friend");
+  await befriend(request, me, friend);
+  await rpc(request, "tokuly.geo.v1.SafetyService/TriggerSos", { message: "まよった" }, friend);
+  const assetId = await uploadPicture(
+    request,
+    friend,
+    discPicture("story.png", [79, 195, 255], 256),
+    "ASSET_PURPOSE_STORY",
+  );
+  await rpc(
+    request,
+    "tokuly.notes.v1.StoryService/CreateStory",
+    { title: "あさごはん", items: [{ assetId, caption: "" }] },
+    friend,
+  );
+  const release = await holdBack(page, "GetStoryTray");
+  await page.goto("/map");
+  const sos = page.getByTestId("sos-friend");
+  await expect(sos).toBeVisible();
+  // It slides in.
+  await page.waitForTimeout(1000);
+  const before = await sos.boundingBox();
+  const read = page.waitForResponse("**/GetStoryTray*");
+  release();
+  await read;
+  await page.waitForTimeout(1000);
+  expect(await sos.boundingBox()).toEqual(before);
+});
