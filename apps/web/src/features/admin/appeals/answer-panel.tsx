@@ -39,13 +39,12 @@ type AnswerOutcome = (typeof OUTCOMES)[number];
 export function AnswerPanel({
   appeal,
   action,
-  loading,
   onAnswer,
 }: {
   appeal: admin.Appeal;
   action: admin.ModerationAction;
-  loading: boolean;
-  onAnswer(answer: Answer): void;
+  /** Rejects or resolves with the answer, and says a refusal itself. */
+  onAnswer(answer: Answer): Promise<unknown>;
 }) {
   const { t } = useTranslation("admin");
   const durationLabel = useDurationLabel();
@@ -83,19 +82,18 @@ export function AnswerPanel({
     );
   };
 
-  const submit = () => {
+  const submit = async () => {
     if (outcome === undefined) return;
     const { change, words, note } = form.state.values;
     const changed = outcome === Outcome.CHANGED;
     const seconds = changed && change !== "warn" ? Number(change) : 0;
-    onAnswer({
+    await onAnswer({
       outcome,
       answer: words.trim(),
       note: note.trim(),
       changeTo: !changed ? Kind.UNSPECIFIED : seconds ? Kind.SUSPEND : Kind.WARN,
       suspensionSeconds: seconds,
     });
-    setConfirming(false);
   };
 
   return (
@@ -186,7 +184,7 @@ export function AnswerPanel({
               />
             )}
           </form.AppField>
-          <form.SubmitButton block disabled={outcome === undefined || loading}>
+          <form.SubmitButton block disabled={outcome === undefined}>
             {t("appeals.answer.submit")}
           </form.SubmitButton>
         </form.Form>
@@ -196,8 +194,7 @@ export function AnswerPanel({
         onOpenChange={setConfirming}
         title={t("appeals.answer.confirmTitle")}
         confirmLabel={t("appeals.answer.submit")}
-        loading={loading}
-        onConfirm={submit}
+        send={submit}
       >
         {outcome !== undefined && (
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">

@@ -53,8 +53,8 @@ vi.mock("#/components/ui/sheet", () => ({
 }));
 vi.mock("#/components/ui/menu", () => ({ Menu: () => null }));
 vi.mock("#/components/ui/confirm", () => ({
-  ConfirmDialog: ({ title, onConfirm }: { title: string; onConfirm(): Promise<void> }) => {
-    if (title === "viewer.deleteTitle") confirm = onConfirm;
+  ConfirmDialog: ({ title, send }: { title: string; send(): Promise<void> }) => {
+    if (title === "viewer.deleteTitle") confirm = send;
     return null;
   },
 }));

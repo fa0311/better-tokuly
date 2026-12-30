@@ -71,12 +71,11 @@ const SANCTIONS: readonly ResolveAction[] = [
  */
 export function ResolvePanel({
   moderationCase,
-  loading,
   onResolve,
 }: {
   moderationCase: admin.ModerationCase;
-  loading: boolean;
-  onResolve(resolution: Resolution): void;
+  /** Rejects or resolves with the answer, and says a refusal itself. */
+  onResolve(resolution: Resolution): Promise<unknown>;
 }) {
   const newest = useNewest();
   const { t } = useTranslation("admin");
@@ -127,17 +126,16 @@ export function ResolvePanel({
       ? t("moderation.birthdate.keep")
       : t(actionKey(candidate));
 
-  const submit = () => {
+  const submit = async () => {
     if (action === undefined) return;
     const { reason, note } = form.state.values;
-    onResolve({
+    await onResolve({
       action,
       removeContent: alsoRemoves,
       reason: needsReason || mayGiveReason ? reason.trim() : "",
       note: note.trim(),
       suspensionSeconds: action === admin.ModerationActionKind.SUSPEND ? seconds : 0,
     });
-    setConfirming(false);
   };
 
   return (
@@ -242,7 +240,7 @@ export function ResolvePanel({
                 ? "primary"
                 : "danger"
             }
-            disabled={action === undefined || loading}
+            disabled={action === undefined}
           >
             {t("moderation.resolve.submit")}
           </form.SubmitButton>
@@ -255,8 +253,7 @@ export function ResolvePanel({
         title={t("moderation.resolve.confirmTitle")}
         confirmLabel={t("moderation.resolve.confirm")}
         danger={action !== admin.ModerationActionKind.DISMISS && !aboutBirthdate}
-        loading={loading}
-        onConfirm={submit}
+        send={submit}
       >
         {action !== undefined && (
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">

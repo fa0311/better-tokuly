@@ -57,6 +57,12 @@ export function useOpenBot(): () => Promise<chat.Conversation | undefined> {
   };
 }
 
+/** Who would receive what is asked, and what the yes sends. */
+interface Asked {
+  recipient: chat.AssistRecipient;
+  send(): Promise<unknown>;
+}
+
 /**
  * Switches the bot on for the account, asking first who may receive what they ask it
  * (`question`, which the caller draws). `enable` resolves to whether it is on for them.
@@ -68,15 +74,15 @@ export function useEnableBot(said?: () => void): {
 } {
   const { t } = useTranslation("chat");
   const queryClient = useQueryClient();
-  const [asked, setAsked] = useState<chat.AssistRecipient | null>(null);
-  const waiting = useRef<((yes: boolean) => void) | null>(null);
-  const answer = (yes: boolean) => {
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const waiting = useRef<(() => void) | null>(null);
+  const gone = () => {
     setAsked(null);
-    waiting.current?.(yes);
+    waiting.current?.();
     waiting.current = null;
   };
-  // Left without an answer: no.
-  useEffect(() => () => waiting.current?.(false), []);
+  // Left without an answer: nothing was sent.
+  useEffect(() => () => waiting.current?.(), []);
   const change = useAssistSettingsChange(
     () =>
       enableBot(
@@ -86,10 +92,10 @@ export function useEnableBot(said?: () => void): {
             queryClient.setQueryData(chatKeys.assistSettings, settings);
             return settings;
           },
-          ask: (recipient) =>
+          ask: (recipient, send) =>
             new Promise((resolve) => {
               waiting.current = resolve;
-              setAsked(recipient);
+              setAsked({ recipient, send });
             }),
         },
         (request) => assistClient().setBotEnabled(request),
@@ -107,14 +113,14 @@ export function useEnableBot(said?: () => void): {
     question: (
       <ConfirmDialog
         open={asked !== null}
-        onOpenChange={(open) => !open && answer(false)}
+        onOpenChange={(open) => !open && gone()}
         title={t("bot.consent.title")}
-        description={t("bot.consent.lead", { recipient: shownName(asked?.name ?? "") })}
+        description={t("bot.consent.lead", { recipient: shownName(asked?.recipient.name ?? "") })}
         confirmLabel={t("bot.consent.agree")}
-        onConfirm={() => answer(true)}
+        send={async () => asked?.send()}
       >
         <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm text-ink-soft">
-          {asked && botAgreementPoints(asked).map((key) => <li key={key}>{t(key)}</li>)}
+          {asked && botAgreementPoints(asked.recipient).map((key) => <li key={key}>{t(key)}</li>)}
         </ul>
       </ConfirmDialog>
     ),

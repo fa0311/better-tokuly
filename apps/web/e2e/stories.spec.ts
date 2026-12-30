@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
-import { refuseLater } from "./answers";
+import { holdAnswers, refuseLater } from "./answers";
 import { keepAsIs, mediaEditor } from "./media";
 import { droppableConnection } from "./races";
 import { expectReadOverWhite } from "./readable";
@@ -527,7 +527,25 @@ test("the archive keeps stories by day, and a story is deleted from the viewer",
   await expect(viewer.getByText(title)).toBeVisible();
   await viewer.getByRole("button", { name: "メニュー" }).click();
   await page.getByRole("menuitem", { name: "記憶を削除" }).click();
-  await page.getByRole("dialog").last().getByRole("button", { name: "記憶を削除" }).click();
+  // The question stays in its place, busy, until the server has answered.
+  const said = await holdAnswers(page, `${STORIES}/DeleteStory`);
+  const yes = page.getByRole("dialog").last().getByRole("button", { name: "記憶を削除" });
+  await yes.hover();
+  // Measured once it has come in: it slides to its place.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((moving) => moving.effect?.getComputedTiming().endTime !== Infinity)
+        .map((moving) => moving.finished),
+    ),
+  );
+  const stood = await yes.boundingBox();
+  await yes.click();
+  await expect.poll(said.held).toBe(1);
+  await expect(yes).toHaveAttribute("aria-busy", "true");
+  expect(await yes.boundingBox()).toEqual(stood);
+  await said.release();
   await expect(page.getByText("記憶を削除したよ")).toBeVisible();
   await expect(viewer).toHaveCount(0);
   await expect(tile).toHaveCount(0);

@@ -20,7 +20,7 @@ export interface DialogProps {
   className?: string;
   /**
    * False while it must wait for an answer on its way: outside taps, Escape, back and dragging
-   * leave it open, and it has no close control. The code still closes it.
+   * leave it open, and its close control waits in its place. The code still closes it.
    */
   dismissible?: boolean;
   /** The page's address asks for it (`?panel=`): a followed link to that address leaves it open. */
@@ -34,7 +34,8 @@ export interface DialogProps {
 const header = "flex items-start gap-3 px-6 pt-4 sm:pt-6";
 const titleClass = "text-xl font-black leading-snug";
 const descriptionClass = "mt-1 text-sm text-ink-soft";
-const closeClass = "grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2";
+const closeClass =
+  "grid size-11 shrink-0 place-items-center rounded-full enabled:hover:bg-surface-2 disabled:opacity-50";
 // A field the keyboard brings into view comes whole, not its line of text alone.
 const body =
   "min-h-0 flex-1 scroll-py-20 overflow-y-auto px-6 py-5 cramped:flex-none cramped:overflow-visible";
@@ -105,11 +106,9 @@ function DialogSheet({
             <SheetDescription className={descriptionClass}>{description}</SheetDescription>
           )}
         </div>
-        {dismissible && (
-          <SheetClose aria-label={t("actions.close")} className={closeClass}>
-            <X className="size-5" />
-          </SheetClose>
-        )}
+        <SheetClose aria-label={t("actions.close")} disabled={!dismissible} className={closeClass}>
+          <X className="size-5" />
+        </SheetClose>
       </header>
       <SheetContent className={body}>{children}</SheetContent>
       {footer && <footer className={footerClass}>{footer}</footer>}
@@ -181,16 +180,15 @@ function CentredDialog({
                 </BaseDialog.Description>
               )}
             </div>
-            {dismissible && (
-              <BaseDialog.Close
-                aria-label={t("actions.close")}
-                // The field keeps the focus it has, as of `SheetClose`.
-                onMouseDown={(event) => event.preventDefault()}
-                className={closeClass}
-              >
-                <X className="size-5" />
-              </BaseDialog.Close>
-            )}
+            <BaseDialog.Close
+              aria-label={t("actions.close")}
+              disabled={!dismissible}
+              // The field keeps the focus it has, as of `SheetClose`.
+              onMouseDown={(event) => event.preventDefault()}
+              className={closeClass}
+            >
+              <X className="size-5" />
+            </BaseDialog.Close>
           </header>
           <div className={body}>
             <InOverlay value>{children}</InOverlay>

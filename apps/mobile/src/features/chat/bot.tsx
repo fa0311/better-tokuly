@@ -53,14 +53,14 @@ export function useEnableBot(said?: () => void) {
           queryClient.setQueryData(chatKeys.assistSettings, settings);
           return settings;
         },
-        ask: async (recipient) => {
-          const yes = await confirm({
+        ask: async (recipient, send) => {
+          await confirm({
             title: t("bot.consent.title"),
             description: t("bot.consent.lead", { recipient: shownName(recipient.name) }),
             points: botAgreementPoints(recipient).map((key) => t(key)),
             confirmLabel: t("bot.consent.agree"),
+            send,
           });
-          return yes && mine();
         },
       },
       async (request) => (mine() ? assistClient().setBotEnabled(request) : undefined),

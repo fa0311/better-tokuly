@@ -143,8 +143,10 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
         ...resolution,
         suspensionSeconds: BigInt(resolution.suspensionSeconds),
       }),
-    onSuccess: (response, resolution) => {
+    onSuccess: async (response, resolution) => {
       toast.success(t("moderation.toast.resolved"));
+      // The question goes with the panel it was asked from; what is asked next comes after it.
+      await applied(response.moderationCase);
       const owner = response.moderationCase?.subjectOwner;
       const lockedOut =
         resolution.action === admin.ModerationActionKind.SUSPEND ||
@@ -153,7 +155,6 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
         setSuspended(owner);
         setOffering(true);
       }
-      return applied(response.moderationCase);
     },
     onError,
   });
@@ -241,11 +242,7 @@ function CaseDetail({ caseId, search }: { caseId: string; search: QueueSearch })
                 </p>
               </Section>
             ) : isOpen ? (
-              <ResolvePanel
-                moderationCase={moderationCase}
-                loading={resolve.isPending}
-                onResolve={(resolution) => resolve.mutate(resolution)}
-              />
+              <ResolvePanel moderationCase={moderationCase} onResolve={resolve.mutateAsync} />
             ) : (
               <ResolutionCard moderationCase={moderationCase} onChanged={applied} />
             )}

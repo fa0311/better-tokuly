@@ -147,12 +147,7 @@ export function AppealScreen({ appealId, answered }: { appealId: string; answere
                 </p>
               </Section>
             ) : (
-              <AnswerPanel
-                appeal={appeal}
-                action={action}
-                loading={answer.isPending}
-                onAnswer={(value) => answer.mutate(value)}
-              />
+              <AnswerPanel appeal={appeal} action={action} onAnswer={answer.mutateAsync} />
             )}
           </div>
         </div>

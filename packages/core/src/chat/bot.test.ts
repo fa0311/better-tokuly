@@ -41,7 +41,12 @@ describe("enableBot", () => {
     create(chat.AssistRecipientSchema, { provider: chat.AiProvider.ANTHROPIC, name, ownKey });
   /** A server that sends to `route`, and a person who answers `yes`. */
   const world = (route: chat.AssistRecipient | undefined, yes: boolean, agreed = false) => {
-    const state = { route, asked: [] as string[], enabled: [] as (string | undefined)[] };
+    const state = {
+      route,
+      asked: [] as string[],
+      answered: [] as number[],
+      enabled: [] as (string | undefined)[],
+    };
     const run = () =>
       enableBot(
         {
@@ -50,11 +55,13 @@ describe("enableBot", () => {
               recipient: state.route,
               botRecipientAgreed: agreed,
             }),
-          ask: async (recipient) => {
+          ask: async (recipient, send) => {
             state.asked.push(recipient.name);
             // The operator moves the provider while the question is open.
             if (recipient.name === "old.example") state.route = to("new.example");
-            return yes;
+            // The question stays until the answer is in, and tells no refusal (`sendYes`).
+            if (yes) await send().catch(() => undefined);
+            state.answered.push(state.enabled.length);
           },
         },
         async ({ agreedRecipient, agreedWording }) => {
@@ -76,6 +83,8 @@ describe("enableBot", () => {
     expect(await run()).toBe("on");
     expect(state.asked).toEqual(["old.example", "new.example"]);
     expect(state.enabled).toEqual(["new.example"]);
+    // Each question went with the answer to its own yes, not before it.
+    expect(state.answered).toEqual([0, 1]);
   });
 
   it("changes nothing without a yes", async () => {
