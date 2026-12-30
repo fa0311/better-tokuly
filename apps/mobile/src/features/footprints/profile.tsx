@@ -1,11 +1,9 @@
 import { formatPercent } from "@tokuly/core/footprints";
 import { footprintsPath } from "@tokuly/core/map";
 import { useTranslation } from "react-i18next";
-import { useHeld } from "#/components/held";
 import { ProfileCount, ProfileLink } from "#/components/profile";
 import { openHref } from "#/features/navigation/tabs-under";
 import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
-import { useFootprintStats } from "./data";
 
 /** The owner's footprint numbers, in their own block: they lead to あしあと on the map. */
 function FootprintStats({ profile, isSelf }: ProfileSectionProps) {
@@ -28,12 +26,10 @@ function FootprintStats({ profile, isSelf }: ProfileSectionProps) {
   );
 }
 
-/** Someone else's scratch map, as much of it as they show. Hidden exactly when they hide it. */
+/** Someone else's scratch map, as much of it as they show. */
 function FootprintsLink({ user, isSelf }: ProfileSectionProps) {
   const { t } = useTranslation("footprints");
-  const stats = useFootprintStats(isSelf ? "" : user.id);
-  useHeld(stats);
-  if (isSelf || !stats.data || Number(stats.data.totalCellCount) === 0) return null;
+  if (isSelf) return null;
   return (
     <ProfileLink
       testID="profile-footprints"

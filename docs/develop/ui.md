@@ -131,8 +131,8 @@ the code (addresses, RPCs, enums, keys) are older and stay.
   actions beside it (フォロー for a person; the staff's ways in for a community), and **everything else in
   the more menu**: the features' entries (リストに追加), sharing, ともだちから削除, ブロック and 通報する,
   each danger asked with `ConfirmDialog`. A friend's actions are the model's (`offers` on the surface
-  `profile`, under "Navigation"): its first is the main one, the next two are round icon buttons after フォロー,
-  the rest leads the more menu.
+  `profile`, under "Navigation"): its first is the main one, the next two are round icon buttons between it and the
+  more button, the rest leads the more menu. On a phone フォロー has the row under them, as wide as the page.
 - **What is the owner's business stays theirs**: views of a profile, invites, bumps and how much of the map
   they explored are shown only on their own profile, in the one block that says so (`ProfileOwnerOnly`).
 - **Pages of other areas about the person** (質問箱, クエスト, クリップ, あしあと, a creator's stamps) are

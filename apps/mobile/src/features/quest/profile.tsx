@@ -12,25 +12,18 @@ import type { ProfileSection, ProfileSectionProps } from "#/seams/profile";
 import { BadgeMedal, LevelPill, TitlePill, useBadgeName } from "./parts";
 
 /**
- * A person's quest card, read from their profile (no request of its own):
- * the level and the title they wear, the streak the viewer has with them,
- * and the badges they chose to show. The caller's own empty showcase
- * invites them to fill it; someone who keeps their progress to themselves
- * shows nothing but the streak.
+ * Under the bio, read from the profile (no request of its own): the person's level and the title
+ * (称号) they wear, and, on a friend's profile, the streak the viewer has with them.
  */
-function QuestCard({ profile, user, isSelf }: ProfileSectionProps) {
+function QuestStatus({ profile, user, isSelf }: ProfileSectionProps) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("quest");
-  const { colors } = useTheme();
-  const badgeName = useBadgeName();
-  const read = profileQuest(profile);
-  const streak = !isSelf && read.streakDays > 0;
-  if (!read.shown && !streak) return null;
-  const title = localized(read.title, i18n.language);
-  const showcase = read.shown && (read.showcase.length > 0 || isSelf);
-  const pills = (
-    <View className="flex-row flex-wrap items-center gap-2">
-      {(read.level > 0 || title) && (
+  const { shown, level, title: worn, streakDays: days, streakExpiring } = profileQuest(profile);
+  if (!shown && days === 0) return null;
+  const title = localized(worn, i18n.language);
+  return (
+    <View testID="quest-profile-status" className="flex-row flex-wrap items-center gap-2">
+      {level > 0 && (
         <Pressable
           testID="quest-profile-open"
           accessibilityRole="link"
@@ -39,71 +32,75 @@ function QuestCard({ profile, user, isSelf }: ProfileSectionProps) {
           onPress={() => router.push(`/quest/u/${user.handle}`)}
           className="flex-row items-center gap-2"
         >
-          {read.level > 0 && <LevelPill level={read.level} />}
+          <LevelPill level={level} />
           {title ? <TitlePill title={title} /> : null}
         </Pressable>
       )}
-      {streak && (
-        <Chip>{`${read.streakExpiring ? "⌛ " : "🔥 "}${t(read.streakExpiring ? "profile.streakExpiring" : "common:streak.days", { count: read.streakDays })}`}</Chip>
+      {!isSelf && days > 0 && (
+        <Pressable
+          testID="quest-profile-streak"
+          accessibilityRole="link"
+          hitSlop={8}
+          onPress={() => router.push("/quest/streaks")}
+        >
+          <Chip tone="paper">{`${streakExpiring ? "⌛" : "🔥"} ${t(streakExpiring ? "profile.streakExpiring" : "common:streak.days", { count: days })}`}</Chip>
+        </Pressable>
       )}
     </View>
   );
-  // Only the pills (a level, a title, a streak): they sit under the numbers by themselves, not in a card.
-  if (!showcase)
-    return (
-      <View testID="quest-profile" className="px-1">
-        {pills}
-      </View>
-    );
+}
+
+/** The badges the person chose to show. Their own empty showcase invites them to fill it. */
+function QuestShowcase({ profile, user, isSelf }: ProfileSectionProps) {
+  const { t } = useTranslation("quest");
+  const { colors } = useTheme();
+  const badgeName = useBadgeName();
+  const { shown, showcase } = profileQuest(profile);
+  if (!shown || (showcase.length === 0 && !isSelf)) return null;
   return (
     <Card testID="quest-profile" className="gap-3 p-4">
-      {pills}
-      {showcase && (
-        <>
-          <Pressable
-            testID="quest-profile-badges"
-            accessibilityRole="button"
-            onPress={() => router.push(isSelf ? "/quest/showcase" : `/quest/u/${user.handle}`)}
-          >
-            <Heading
-              level={3}
-              action={
-                <View className="flex-row items-center">
-                  <Text className="text-sm font-black text-brand">
-                    {isSelf ? t("profile.edit") : t("profile.more")}
-                  </Text>
-                  <ChevronRight size={16} color={colors.brand} />
-                </View>
-              }
+      <Pressable
+        testID="quest-profile-badges"
+        accessibilityRole="button"
+        onPress={() => router.push(isSelf ? "/quest/showcase" : `/quest/u/${user.handle}`)}
+      >
+        <Heading
+          level={3}
+          action={
+            <View className="flex-row items-center">
+              <Text className="text-sm font-black text-brand">
+                {isSelf ? t("profile.edit") : t("profile.more")}
+              </Text>
+              <ChevronRight size={16} color={colors.brand} />
+            </View>
+          }
+        >
+          {t("profile.showcase")}
+        </Heading>
+      </Pressable>
+      {/* The empty one has the room of a row: the first badge, which arrives by itself, moves nothing. */}
+      {showcase.length === 0 ? (
+        <View className="min-h-[84px] justify-center">
+          <Text className="text-sm font-bold text-ink-soft">{t("profile.showcaseEmpty")}</Text>
+        </View>
+      ) : (
+        <View className="min-h-[84px] flex-row flex-wrap gap-x-3 gap-y-4">
+          {showcase.map((badge) => (
+            <Pressable
+              key={badge.key}
+              testID={`quest-profile-badge-${badge.key}`}
+              accessibilityRole="button"
+              accessibilityLabel={badgeName(badge)}
+              onPress={() => router.push(`/quest/badges/${encodeURIComponent(badge.key)}`)}
+              className="w-16 items-center gap-1"
             >
-              {t("profile.showcase")}
-            </Heading>
-          </Pressable>
-          {/* The empty one has the room of a row: the first badge, which arrives by itself, moves nothing. */}
-          {read.showcase.length === 0 ? (
-            <View className="min-h-[84px] justify-center">
-              <Text className="text-sm font-bold text-ink-soft">{t("profile.showcaseEmpty")}</Text>
-            </View>
-          ) : (
-            <View className="min-h-[84px] flex-row flex-wrap gap-x-3 gap-y-4">
-              {read.showcase.map((badge) => (
-                <Pressable
-                  key={badge.key}
-                  testID={`quest-profile-badge-${badge.key}`}
-                  accessibilityRole="button"
-                  accessibilityLabel={badgeName(badge)}
-                  onPress={() => router.push(`/quest/badges/${encodeURIComponent(badge.key)}`)}
-                  className="w-16 items-center gap-1"
-                >
-                  <BadgeMedal badge={badge} owned size="sm" />
-                  <Text numberOfLines={2} className="text-center text-[11px] font-bold text-ink">
-                    {badgeName(badge)}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </>
+              <BadgeMedal badge={badge} owned size="sm" />
+              <Text numberOfLines={2} className="text-center text-[11px] font-bold text-ink">
+                {badgeName(badge)}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
       )}
     </Card>
   );
@@ -123,8 +120,8 @@ function QuestLink({ profile, user }: ProfileSectionProps) {
   );
 }
 
-/** Under the numbers of a profile: the person's level, title, streak and showcase. */
 export default [
-  { id: "quest", slot: "card", order: 5, Component: QuestCard },
+  { id: "quest", slot: "status", order: 30, Component: QuestStatus },
   { id: "quest-link", slot: "link", order: 20, Component: QuestLink },
+  { id: "quest-showcase", slot: "card", order: 40, Component: QuestShowcase },
 ] satisfies ProfileSection[];
