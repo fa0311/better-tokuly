@@ -885,8 +885,8 @@ export class SecretEngine {
     const session = this.options.sessionId;
     const held = await this.heldDevice();
     if (held?.session === session) return held;
-    // Its session is over, and it went with it: groups are joined again, what was read stays.
-    if (held) await this.forgetDevice();
+    // Its session is over: the store is of that one, and nothing of it is this one's.
+    if (held) await this.store.write([], await this.store.keys(""));
     const keys = await mls.generateSignatureKeyPair(this.cs);
     const id = await this.api.registerDevice(keys.publicKey);
     const device = { id, session, signKey: keys.signKey, publicKey: keys.publicKey };

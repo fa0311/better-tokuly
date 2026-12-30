@@ -161,7 +161,7 @@ describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
     expect(await texts(alice)).toEqual(["one", "two", "three"]);
   });
 
-  it("is a new device at once in a new session, and asks nothing as the one before", async () => {
+  it("begins anew in a new session, with nothing of the one before, and asks nothing as it", async () => {
     const server = new FakeServer();
     const talk = server.talk(ALICE, BOB);
     const alice = await client(server, ALICE, "a1", talk);
@@ -180,7 +180,7 @@ describe.each(STORES)("secret talk engine, kept in %s", (_, store) => {
     expect(await sync(again)).toBe("ready");
     await say(alice, "two");
     await sync(again);
-    expect(await texts(again)).toEqual(["one", "two"]);
+    expect(await texts(again)).toEqual(["<before>", "two"]);
     expect(server.unknownDevices).toBe(0);
   });
 

@@ -169,8 +169,8 @@ export function startSession({ handedOff = false }: { handedOff?: boolean } = {}
     if (previous.status === "signedIn" && state.status === "signedOut")
       forgetting = Promise.all([
         forgetKept(),
-        forgetSignedOutAccount().catch((error) =>
-          console.error("sign-out: the cleanup could not run", error),
+        forgetSignedOutAccount(everyAccount ? {} : { userId: previous.me.user?.id }).catch(
+          (error) => console.error("sign-out: the cleanup could not run", error),
         ),
       ]).then(() => {});
     // Refused at the start: the session ended while this browser was away.
@@ -255,6 +255,9 @@ export function onBeforeSignOut(hook: BeforeSignOut): () => void {
   return () => beforeSignOut.delete(hook);
 }
 
+/** The sign-out under way is of every account of this browser. */
+let everyAccount = false;
+
 /** How long sign-out waits for a hook. */
 const HOOK_TIMEOUT_MS = 3000;
 
@@ -285,9 +288,11 @@ function runHook(hook: BeforeSignOut): Promise<void> {
  */
 export async function signOut(allSessions = false, allAccountsOnDevice = false): Promise<boolean> {
   await Promise.all([...beforeSignOut].map(runHook));
+  everyAccount = allAccountsOnDevice;
   const ended = await api().session.signOut(allSessions, allAccountsOnDevice);
   // Before the wait: a cleanup that cannot load starts this page anew instead of returning.
   if (allAccountsOnDevice) announceAccountChange();
+  everyAccount = false;
   await forgetting;
   return ended;
 }

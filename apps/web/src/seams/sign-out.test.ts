@@ -74,7 +74,7 @@ describe("signing out", () => {
       local.setItem(name, "1");
       session.setItem(name, "1");
     }
-    await forgetSignedOutAccount([]);
+    await forgetSignedOutAccount({}, []);
 
     for (const left of [local, session]) {
       const kept = Object.keys(left).filter(
@@ -93,7 +93,7 @@ describe("signing out", () => {
     vi.stubGlobal("window", { localStorage: browserStorage(), sessionStorage: browserStorage() });
     vi.spyOn(console, "error").mockImplementation(() => {});
     const after = vi.fn();
-    await forgetSignedOutAccount([
+    await forgetSignedOutAccount({}, [
       cleanup(() => {
         throw new Error("a broken feature");
       }),
@@ -110,12 +110,12 @@ describe("signing out", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
       deleted = true;
     });
-    const done = forgetSignedOutAccount([deleting]).then(() => deleted);
+    const done = forgetSignedOutAccount({}, [deleting]).then(() => deleted);
     await vi.advanceTimersByTimeAsync(100);
     expect(await done).toBe(true);
 
     const returned = vi.fn();
-    void forgetSignedOutAccount([cleanup(() => new Promise(() => {}))]).then(returned);
+    void forgetSignedOutAccount({}, [cleanup(() => new Promise(() => {}))]).then(returned);
     await vi.advanceTimersByTimeAsync(1_999);
     expect(returned).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
@@ -130,7 +130,7 @@ describe("signing out", () => {
       .fn<() => Promise<{ default: SignOutCleanup }>>()
       .mockRejectedValueOnce(new TypeError("Failed to fetch dynamically imported module"))
       .mockImplementation(cleanup(forget));
-    const done = forgetSignedOutAccount([load]);
+    const done = forgetSignedOutAccount({}, [load]);
     await vi.runAllTimersAsync();
     await done;
     expect(forget).toHaveBeenCalledOnce();
@@ -149,7 +149,7 @@ describe("signing out", () => {
     local.setItem("tokuly.chat.draft.c1", "ひみつ");
     const loaded = vi.fn();
     let returned = false;
-    void forgetSignedOutAccount([
+    void forgetSignedOutAccount({}, [
       () => Promise.reject(new TypeError("Failed to fetch dynamically imported module")),
       cleanup(loaded),
     ]).then(() => (returned = true));

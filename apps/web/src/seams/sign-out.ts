@@ -20,9 +20,14 @@
  * whatever is mounted; signing out here returns once it ran, before the next
  * screen.
  */
+export interface SignedOut {
+  /** The account that left; none when every account of this browser did. */
+  userId?: string;
+}
+
 export interface SignOutCleanup {
   /** What the account left in memory: stores, timers, what plays; and a database of the feature's own. */
-  forget(): void | Promise<void>;
+  forget(left: SignedOut): void | Promise<void>;
 }
 
 /**
@@ -84,13 +89,13 @@ const RETRY_DELAYS_MS = [500, 1500];
 const FORGET_WAIT_MS = 2_000;
 
 /** Runs a cleanup to its end. */
-async function runToEnd(cleanup: SignOutCleanup): Promise<void> {
+async function runToEnd(cleanup: SignOutCleanup, left: SignedOut): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, FORGET_WAIT_MS);
   });
   try {
-    await Promise.race([cleanup.forget(), late]);
+    await Promise.race([cleanup.forget(left), late]);
   } catch (error) {
     console.error("sign-out: a cleanup failed", error);
   } finally {
@@ -99,7 +104,7 @@ async function runToEnd(cleanup: SignOutCleanup): Promise<void> {
 }
 
 /** Runs every feature's cleanup that arrives; returns whether every one did. */
-async function forgetInMemory(loads: readonly Load[]): Promise<boolean> {
+async function forgetInMemory(loads: readonly Load[], left: SignedOut): Promise<boolean> {
   let missing = loads;
   for (const delay of [0, ...RETRY_DELAYS_MS]) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
@@ -107,7 +112,7 @@ async function forgetInMemory(loads: readonly Load[]): Promise<boolean> {
     missing = missing.filter((_, index) => results[index]?.status === "rejected");
     await Promise.all(
       results.flatMap((result) =>
-        result.status === "fulfilled" ? [runToEnd(result.value.default)] : [],
+        result.status === "fulfilled" ? [runToEnd(result.value.default, left)] : [],
       ),
     );
     if (missing.length === 0) return true;
@@ -120,10 +125,11 @@ async function forgetInMemory(loads: readonly Load[]): Promise<boolean> {
  * cleanup cannot be loaded, the page loads anew instead and this never returns.
  */
 export async function forgetSignedOutAccount(
+  left: SignedOut,
   loads: readonly Load[] = Object.values(modules),
 ): Promise<void> {
   removeAccountEntries();
-  if (await forgetInMemory(loads)) return;
+  if (await forgetInMemory(loads, left)) return;
   console.error("sign-out: a cleanup could not be loaded; starting the page anew");
   window.location.replace("/");
   await new Promise<never>(() => {});

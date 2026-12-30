@@ -711,8 +711,12 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
 - **Clients.** The engine is one package, `packages/secret-talk` (`@tokuly/secret-talk`): MLS with ts-mls (MIT),
   ciphersuite 1 (X25519, AES-128-GCM, Ed25519), loaded only when a secret talk is opened or changes. A client brings
   its storage (`SecretStore`) and its screens (`features/chat/secret/` of the web and of the app). In a browser an
-  account's keys, group states and what its messages said live in IndexedDB (`tokuly-secret-<user id>`), deleted on
-  sign-out, before the next screen comes. What was typed there and not sent is in the page's memory only. Up to 0.3.0-rc.11 the web wrote it to
+  account's keys, group states and what its messages said live in IndexedDB (`tokuly-secret-<user id>`), deleted
+  with the session: the sign-out waits up to two seconds for it before the next screen comes. What was cut off, and
+  the database of a session that ended while no page was open, goes with the next page: once a start finds nobody
+  signed in, or an account enters, every database of a session this browser no longer has is deleted
+  (`apps/web/src/lib/secret-stores.ts`; the browser names its databases, the server says which accounts are signed in on it).
+  An account set aside for another keeps its own. What was typed there and not sent is in the page's memory only. Up to 0.3.0-rc.11 the web wrote it to
   `localStorage` as any talk's (`tokuly.chat.draft.<user id>.<conversation id>`): the first start of a later version
   takes that away for every account of the browser before the page is used (`apps/web/src/lib/drafts-before.ts`). An
   ordinary talk's words are put back among the drafts once the account's own database here or the server

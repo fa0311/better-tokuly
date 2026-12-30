@@ -14,7 +14,7 @@ import { forgetSecretTalks } from "./secret/talk";
  * keys and what they said, the message that was being answered on a page back.
  */
 export default {
-  forget() {
+  forget({ userId }) {
     clearOutbox();
     forgetDraftsInMemory();
     forgetVisits();
@@ -22,6 +22,6 @@ export default {
     forgetAssist();
     useLive.getState().reset();
     setBadge("chat", 0);
-    return forgetSecretTalks();
+    return forgetSecretTalks(userId);
   },
 } satisfies SignOutCleanup;

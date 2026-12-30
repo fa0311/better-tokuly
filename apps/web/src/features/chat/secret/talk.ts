@@ -6,7 +6,7 @@
 import type { chat } from "@tokuly/api";
 import { isSecret } from "@tokuly/core/chat";
 import { peopleOf, SecretClient } from "@tokuly/secret-talk/client";
-import { deleteSecretDatabases, IdbStore } from "@tokuly/secret-talk/idb";
+import { deleteStores, heldStore, IdbStore } from "@tokuly/secret-talk/idb";
 import { namesIn } from "@tokuly/secret-talk/name";
 import {
   noSecrets,
@@ -59,16 +59,29 @@ export function useWaitedFor(
   return waitedFor;
 }
 
+/** The account's session here. It fails once that is over: its store would be made again. */
+function sessionOf(userId: string): string {
+  const { state } = useSessionStore.getState();
+  if (state.status !== "signedIn" || state.me.user?.id !== userId)
+    throw new Error("the account's secret talks are closed");
+  return state.sessionId;
+}
+
+/** Before the account's store opens: one that an earlier session left goes. Resolves to the session. */
+async function ownStore(userId: string): Promise<string> {
+  const session = sessionOf(userId);
+  const held = await heldStore(userId);
+  if (held?.session && held.session !== session) await deleteStores(userId);
+  return sessionOf(userId);
+}
+
 export const secretTalks = new SecretClient({
   open: async (userId) => {
     const { openTalks } = await loadNow(() => import("./runtime"));
-    // Signed out while it loaded: opened now, the account's store would be made again.
-    const { state } = useSessionStore.getState();
-    if (state.status !== "signedIn" || state.me.user?.id !== userId)
-      throw new Error("the account's secret talks are closed");
-    return openTalks(userId, state.sessionId);
+    return openTalks(userId, await ownStore(userId));
   },
   names: async (userId) => {
+    await ownStore(userId);
     const store = new IdbStore(userId);
     try {
       return await namesIn(store);
@@ -93,9 +106,12 @@ export function currentUserId(): string | undefined {
   return state.status === "signedIn" ? state.me.user?.id : undefined;
 }
 
-/** Signing out: every account's secret-talk keys and what they read leave this browser. */
-export async function forgetSecretTalks(): Promise<void> {
+/**
+ * Signing out: the account's secret-talk keys and what they read leave this browser (every account's
+ * without `userId`). What is cut off goes with the next load (`#/lib/secret-stores`).
+ */
+export async function forgetSecretTalks(userId?: string): Promise<void> {
   await secretTalks.close();
   useSecret.setState(noSecrets());
-  await deleteSecretDatabases();
+  await deleteStores(userId);
 }

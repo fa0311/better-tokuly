@@ -14,6 +14,7 @@ import {
   befriend,
   createAccount,
   laidOut,
+  PASSWORD,
   rpc,
   signInAs,
   test,
@@ -321,6 +322,68 @@ test("signing out leaves nothing of a talk here, and the next sign-in is a new d
   await expect(theirs.getByText("ただいま")).toBeVisible();
   expect(refused).toEqual([]);
   await theirs.context().close();
+});
+
+test("a deletion that a sign-out did not finish is finished by the next page, and another account's talks stay", async ({
+  page,
+  me,
+  request,
+  browser,
+}) => {
+  const { friend, conversationId } = await secretTalk(request, me);
+  const second = await createAccount(request, "ura");
+  const { friend: other, conversationId: secondTalk } = await secretTalk(request, second);
+  const theirs = await browserOf(browser, friend);
+  const others = await browserOf(browser, other);
+  await openTalk(theirs, conversationId);
+  await openTalk(others, secondTalk);
+  await openTalk(page, conversationId);
+  await say(page, "ひとりめの話");
+
+  // A second account beside the first, with a secret talk of its own.
+  await page.goto("/login?add=true", { waitUntil: "networkidle" });
+  await page.getByLabel("メールアドレス または ハンドル").fill(second.handle);
+  await page.getByLabel("パスワード").fill(PASSWORD);
+  await page.getByRole("button", { name: "ログイン", exact: true }).click();
+  await page.waitForURL("**/map");
+  await openTalk(page, secondTalk);
+  await say(page, "ふたりめの話");
+  const both = await keptBy(page);
+  expect(both).toContain("ひとりめの話");
+  expect(both).toContain("ふたりめの話");
+
+  // It signs out of a browser whose storage does not answer.
+  await page.goto("/settings");
+  await page.evaluate(() => {
+    IDBFactory.prototype.deleteDatabase = () => ({}) as IDBOpenDBRequest;
+  });
+  await page.getByRole("button", { name: "ログアウト", exact: true }).first().click();
+  await answerSignOut(page);
+  await expect(page).toHaveURL(/\/$/);
+  expect(await keptBy(page)).toContain("ふたりめの話");
+
+  await page.goto("/login");
+  await expect.poll(() => keptBy(page)).not.toContain("ふたりめの話");
+  expect(await keptBy(page)).toContain("ひとりめの話");
+
+  // The first goes on where it was, on the same device.
+  const refused: string[] = [];
+  page.on("response", (response) => {
+    if (response.status() >= 400 && response.url().includes(".SecretTalkService/"))
+      refused.push(`${response.status()} ${new URL(response.url()).pathname}`);
+  });
+  await page
+    .getByRole("region", { name: "このデバイスのアカウントで続ける" })
+    .getByRole("button", { name: new RegExp(me.handle) })
+    .click();
+  await page.waitForURL("**/map");
+  await openTalk(page, conversationId);
+  await expect(page.getByText("ひとりめの話")).toBeVisible();
+  await say(theirs, "まだいる？");
+  await expect(page.getByText("まだいる？")).toBeVisible();
+  expect(refused).toEqual([]);
+  await theirs.context().close();
+  await others.context().close();
 });
 
 test("two who both came back on new devices are told what they wait for, and talk on once the old ones are signed out", async ({
