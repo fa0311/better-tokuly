@@ -269,29 +269,56 @@ room_for() { # kind
     sum=$((sum + count * JOB_MB))
     [ "$count" = 1 ] && kind=$JOB_ONE || kind="$count $JOB_MANY"
     ROOM_SAYS="${ROOM_SAYS:+$ROOM_SAYS, }$kind ($(gb $((count * JOB_MB))) GB)"
-  done < <(jobs_running | sort | uniq -c)
+  done < <(sort <<<"${ROOM_RUNS-$(jobs_running)}" | uniq -c)
   # Alone everything fits: whatever its size, waiting for nobody would never end.
   [ "$sum" = 0 ] || [ $((sum + need)) -le "$room" ] || {
     ROOM_SAYS="$one ($(gb "$need") GB) does not fit beside $ROOM_SAYS: together more than the $(gb "$room") GB there are for us"
     return 1
   }
 }
-# Waits until one more job of a kind fits. In one line: a big one would never get its turn if small ones passed it by.
-# The line is let go once the job had the time to show itself among those that run. An emulator nobody holds makes way
+# Whether a job has its turn, by the tickets in run/room.line (`<when it came>-<pid>`, with the kind in it): of those
+# that fit, the one that came first. One that does not fit is passed by those that do, but not for ever: once it has
+# waited ten minutes nothing starts before it, so what runs ends and it has its room. ROOM_SAYS is why not.
+ROOM_PATIENCE=600 # seconds
+room_turn() { # kind, its ticket
+  local ticket name waited kind ROOM_RUNS
+  ROOM_RUNS=$(jobs_running)
+  for ticket in "${2%/*}"/*; do
+    [ "$ticket" != "$2" ] || break
+    name=${ticket##*/}; kind=$(cat "$ticket" 2>/dev/null)
+    alive "${name##*-}" && job "$kind" || { rm -f "$ticket"; continue; }
+    waited=$(($(date +%s) - ${name%%-*}))
+    if [ "$waited" -ge "$ROOM_PATIENCE" ]; then ROOM_SAYS="$JOB_ONE has waited $((waited / 60)) minutes and goes next"; return 1; fi
+    if room_for "$kind"; then job "$kind"; ROOM_SAYS="$JOB_ONE came first and fits"; return 1; fi
+  done
+  room_for "$1"
+}
+# Waits until one more job of a kind fits and has its turn. The lock is held for the look alone, and by the one that
+# starts until it had the time to show itself among those that run. An emulator nobody holds makes way
 # (`stop-when-idle` of android.sh looks at run/room.wanted), so what a job waits for always ends.
 wait_for_room() { # kind
-  local said='' run=$MACHINE_HOME/run
+  local said='' why ticket run=$MACHINE_HOME/run
   [ -n "$(room_mb)" ] && [ -d "$run" ] || return 0
-  exec 98>"$run/room.lock"
-  # `wait` ends at once with a signal, which a command in the foreground holds up. What waits here has none of the
-  # caller's locks (an emulator's, a web build's): the caller may be killed, and they are free then.
-  flock -w 2 98 || { echo "room: another job waits for its turn, or has just started; waiting behind it" >&2; flock 98 6>&- 7>&- 8>&- 9>&- & wait "$!"; }
-  until room_for "$1"; do
-    [ -n "$said" ] || echo "room: $ROOM_SAYS; waiting" >&2
-    said=1; touch "$run/room.wanted"
-    sleep "${TOKULY_ROOM_LOOK:-5}" 98>&- 6>&- 7>&- 8>&- 9>&- & wait "$!"
+  mkdir -p "$run/room.line"
+  # The process that waits, also where that is a part of a script.
+  ticket=$run/room.line/$(date +%s)-$(exec sh -c 'echo $PPID'); echo "$1" >"$ticket"
+  while :; do
+    exec 98>"$run/room.lock"
+    # `wait` ends at once with a signal, which a command in the foreground holds up. What waits here has none of the
+    # caller's locks (an emulator's, a web build's): the caller may be killed, and they are free then.
+    flock -w 2 98 || {
+      [ -n "$said" ] || echo "room: another job has just started; waiting until it shows what it takes" >&2
+      said=${said:-start}; flock 98 6>&- 7>&- 8>&- 9>&- & wait "$!"
+    }
+    ! room_turn "$1" "$ticket" || break
+    exec 98>&-
+    # Said again only when it waits for something else: room, or somebody before it.
+    case "$ROOM_SAYS" in *"does not fit"*) why=room ;; *) why=line ;; esac
+    [ "$said" = "$why" ] || echo "room: $ROOM_SAYS; waiting" >&2
+    said=$why; touch "$run/room.wanted"
+    sleep "${TOKULY_ROOM_LOOK:-5}" 6>&- 7>&- 8>&- 9>&- & wait "$!"
   done
-  rm -f "$run/room.wanted"
+  rm -f "$ticket" "$run/room.wanted"
   [ -z "$said" ] || echo "room: there is room now, starting" >&2
   sleep "${TOKULY_ROOM_SETTLE:-10}" >/dev/null 2>&1 </dev/null 6>&- 7>&- 8>&- 9>&- &
   exec 98>&-

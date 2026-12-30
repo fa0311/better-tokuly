@@ -196,7 +196,8 @@ So beside the shared web and Metro there fit:
 - **two emulators** with a Metro each, and the app's tests with a browser test run, **or** an Android build;
 - **one emulator** with a Metro, and an Android build with the app's tests and a web build.
 
-- Who waits stands in one line, so a big job is not passed by small ones. While somebody waits, an emulator nobody holds
+- Who waits stands in one line. A job that fits goes past a bigger one that does not, until that one has waited ten
+  minutes: then nothing starts before it. While somebody waits, an emulator nobody holds
   stops at once instead of after twenty minutes, and `android.sh use` takes one that runs instead of starting another.
 - What is started past the gates (`pnpm exec jest`, `gradlew` of a Gradle home without our settings) is counted and
   does not wait. `TOKULY_ROOM_MB=<n>` is another room for one command; empty, it waits for nothing.
