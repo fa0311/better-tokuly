@@ -72,7 +72,7 @@ self.addEventListener("activate", (event) => {
  * concern it go to the network directly instead of waiting for it to wake up: API
  * calls, media and tiles stay exactly as fast as without a worker. The app's built
  * files come straight from the cache, or from the network where it lacks one: a page
- * asks for 250 of them before it draws, and one by one through the worker they made
+ * asks for hundreds of them before it draws, and one by one through the worker they made
  * the second visit slower than the first. Where the browser cannot be told (no static
  * routing), the routes below do the same.
  */
@@ -242,7 +242,7 @@ registerRoute(
     url.pathname.startsWith("/assets/") &&
     /-[\w-]{8,}\.[a-z0-9]+$/i.test(url.pathname),
   // A file that is there is answered with one look into the cache: the strategy and its plugin would also write
-  // down in a database that it was used and count the cache, 250 times before the page draws.
+  // down in a database that it was used and count the cache, hundreds of times before the page draws.
   async ({ event, request }) =>
     (await (await caches.open(ASSETS_CACHE)).match(request, SAME_FILE)) ??
     newAsset.handle({ event, request }),
