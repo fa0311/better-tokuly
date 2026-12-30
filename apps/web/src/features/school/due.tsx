@@ -20,9 +20,8 @@ import {
   SCHOOL_MEMO_MAX,
   schoolMemoRule,
 } from "@tokuly/core/school/rules";
-import { BellOff, Check, Trash2 } from "lucide-react";
+import { BellOff, Check } from "lucide-react";
 import { useState } from "react";
-import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -279,16 +278,11 @@ export function AssignmentDialog({
           title={assignment ? t("assignments.edit") : t("assignments.add")}
           submitLabel={assignment ? t("common:actions.save") : t("assignments.addAction")}
           aside={
-            assignment && (
-              <Button
-                variant="ghost"
-                className="text-danger"
-                icon={<Trash2 className="size-4" />}
-                onClick={() => setDeleting(true)}
-              >
-                {t("common:actions.delete")}
-              </Button>
-            )
+            assignment && {
+              label: t("common:actions.delete"),
+              removes: true,
+              onClick: () => setDeleting(true),
+            }
           }
         >
           <form.AppField name="title" validators={{ onChange: assignmentTitleRule }}>

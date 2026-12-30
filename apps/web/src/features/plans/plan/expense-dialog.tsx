@@ -23,11 +23,10 @@ import {
   EXPENSE_TITLE_MAX,
   expenseTitleRule,
 } from "@tokuly/core/plans/rules";
-import { Check, Trash2 } from "lucide-react";
+import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { UserName, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { SelectField } from "#/components/ui/select";
@@ -134,17 +133,12 @@ function LoadedExpenseDialog({ plan, expense, open, onOpenChange }: ExpenseDialo
         title={expense ? t("split.form.editTitle") : t("split.form.title")}
         cancelLabel={false}
         aside={
-          expense && (
-            <Button
-              variant="ghost"
-              className="text-danger"
-              icon={<Trash2 className="size-4" />}
-              loading={remove.isPending}
-              onClick={() => remove.mutate()}
-            >
-              {t("split.form.delete")}
-            </Button>
-          )
+          expense && {
+            label: t("split.form.delete"),
+            removes: true,
+            loading: remove.isPending,
+            onClick: () => remove.mutate(),
+          }
         }
         submitLabel={expense ? t("split.form.save") : t("split.form.add")}
         submitProps={{ disabled: remove.isPending }}

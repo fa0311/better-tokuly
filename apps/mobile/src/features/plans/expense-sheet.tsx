@@ -24,13 +24,13 @@ import {
   EXPENSE_TITLE_MAX,
   expenseTitleRule,
 } from "@tokuly/core/plans/rules";
-import { Check, Trash2 } from "lucide-react-native";
+import { Check } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { reasonOf, showRefusal, useAppForm } from "#/components/form";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead } from "#/components/page";
+import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { TextInput } from "#/components/sheet-text";
@@ -168,16 +168,13 @@ function ExpenseForm({
             </form.SubmitButton>
           </form.AppForm>
           {expense && (
-            <Button
+            <RemoveButton
               testID="expense-delete"
-              variant="ghost"
-              block
               loading={remove.isPending}
-              icon={<Trash2 size={16} color={colors.danger} />}
               onPress={() => remove.mutate()}
             >
-              <Text className="font-black text-danger">{t("split.form.delete")}</Text>
-            </Button>
+              {t("split.form.delete")}
+            </RemoveButton>
           )}
         </>
       }

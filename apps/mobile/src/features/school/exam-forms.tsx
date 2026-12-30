@@ -23,11 +23,11 @@ import {
 import { router, useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { Button } from "#/components/button";
 import { FormField, reasonOf, showRefusal, useAppForm, useSubmitting } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, notRead, Page, Section } from "#/components/page";
+import { RemoveButton } from "#/components/remove-button";
 import { FieldRow } from "#/components/text-field";
 import { toast } from "#/components/toast";
 import { errorMessage } from "#/lib/errors";
@@ -304,17 +304,14 @@ function ExamSubjectForm({ exam, item }: { exam: school.Exam; item?: school.Exam
         </form.SubmitButton>
       </form.AppForm>
       {item && (
-        <Button
+        <RemoveButton
           testID="exam-subject-remove"
-          block
-          variant="ghost"
-          tint="danger"
           loading={remove.isPending}
           disabled={submitting}
           onPress={() => remove.mutate()}
         >
           {t("exams.removeSubject")}
-        </Button>
+        </RemoveButton>
       )}
     </Page>
   );
@@ -461,17 +458,14 @@ function ExamResultForm({ item }: { item: school.ExamSubject }) {
         </form.SubmitButton>
       </form.AppForm>
       {item.result && (
-        <Button
+        <RemoveButton
           testID="exam-result-clear"
-          block
-          variant="ghost"
-          tint="danger"
           loading={clear.isPending}
           disabled={submitting}
           onPress={() => clear.mutate()}
         >
           {t("exams.result.clear")}
-        </Button>
+        </RemoveButton>
       )}
     </Page>
   );

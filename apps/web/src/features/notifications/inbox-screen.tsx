@@ -149,7 +149,7 @@ export function InboxScreen({
         </>
       }
     >
-      <div className="lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+      <div className="lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:items-start lg:gap-8">
         {/* Phones: a strip of pills. Wide screens: the same filters as a side list. */}
         <Tabs<InboxTab>
           className="mb-4 lg:hidden"
@@ -177,13 +177,13 @@ export function InboxScreen({
                 key={entry.value}
                 value={entry.value}
                 className={cn(
-                  "flex h-11 items-center gap-3 rounded-2xl border-2 border-transparent px-3 text-left text-[15px] font-bold text-ink-soft transition-colors outline-none hover:bg-surface-2 hover:text-ink",
+                  "flex min-h-11 items-center gap-3 rounded-2xl border-2 border-transparent px-3 text-left text-[15px] font-bold text-ink-soft transition-colors outline-none hover:bg-surface-2 hover:text-ink",
                   "focus-visible:ring-[3px] focus-visible:ring-brand/40",
                   "data-[active]:sticker-sm data-[active]:bg-surface data-[active]:text-ink data-[active]:hover:bg-surface",
                 )}
               >
                 <span className="grid size-8 shrink-0 place-items-center">{entry.icon("sm")}</span>
-                <span className="line-clamp-2 min-w-0 flex-1 leading-tight">{entry.label}</span>
+                <span className="min-w-0 flex-1 leading-tight">{entry.label}</span>
                 <CountBadge count={entry.unread} className="border-0" />
               </BaseTabs.Tab>
             ))}

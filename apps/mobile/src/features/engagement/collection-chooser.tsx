@@ -14,6 +14,7 @@ import {
   COLLECTION_NAME_MAX,
   collectionNameRule,
 } from "@tokuly/core/engagement/rules";
+import { BookmarkX } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -27,6 +28,7 @@ import { Sheet } from "#/components/sheet";
 import { FieldRow } from "#/components/text-field";
 import { asAccount } from "#/features/session/as-account";
 import { say } from "#/lib/say";
+import { useTheme } from "#/lib/theme";
 import { bookmarkClient, refreshBookmarks, useBookmark, useCollectionsFor } from "./bookmarks";
 import { useEngagement } from "./data";
 
@@ -53,6 +55,7 @@ export function CollectionChooser({
   visible: boolean;
   onClose(): void;
 }) {
+  const { colors } = useTheme();
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const collectionName = useCollectionName();
@@ -102,16 +105,22 @@ export function CollectionChooser({
       <FormScrollView
         contentContainerClassName="gap-3 px-4 pb-6"
         footer={
-          <View className="flex-row justify-end gap-2 pt-2">
+          <>
+            <Button testID="collection-done" block onPress={onClose}>
+              {t("bookmarks.done")}
+            </Button>
             {state?.bookmarked ? (
-              <Button variant="ghost" onPress={() => void stopSaving()}>
+              <Button
+                variant="ghost"
+                block
+                tint="danger"
+                icon={<BookmarkX size={16} color={colors.danger} />}
+                onPress={() => void stopSaving()}
+              >
                 {t("bookmarks.remove")}
               </Button>
             ) : null}
-            <Button testID="collection-done" onPress={onClose}>
-              {t("bookmarks.done")}
-            </Button>
-          </View>
+          </>
         }
       >
         <Heading>{t("bookmarks.chooserTitle")}</Heading>

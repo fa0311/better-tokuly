@@ -149,16 +149,11 @@ export function TermDialog({
           submitLabel={term ? t("common:actions.save") : t("terms.createAction")}
           submitProps={{ disabled: draft.weekdays.length === 0 || periods.length === 0 }}
           aside={
-            term && (
-              <Button
-                variant="ghost"
-                className="text-danger"
-                icon={<Trash2 className="size-4" />}
-                onClick={() => setDeleting(true)}
-              >
-                {t("common:actions.delete")}
-              </Button>
-            )
+            term && {
+              label: t("common:actions.delete"),
+              removes: true,
+              onClick: () => setDeleting(true),
+            }
           }
         >
           <form.UnsentFields />

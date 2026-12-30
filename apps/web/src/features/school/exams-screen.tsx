@@ -510,17 +510,12 @@ function ExamSubjectDialog({
         cancelLabel={false}
         submitProps={{ disabled: !chosen }}
         aside={
-          item && (
-            <Button
-              variant="ghost"
-              className="text-danger"
-              icon={<Trash2 className="size-4" />}
-              loading={remove.isPending}
-              onClick={() => remove.mutate()}
-            >
-              {t("exams.removeSubject")}
-            </Button>
-          )
+          item && {
+            label: t("exams.removeSubject"),
+            removes: true,
+            loading: remove.isPending,
+            onClick: () => remove.mutate(),
+          }
         }
       >
         <form.AppField name="subjectId">
@@ -621,16 +616,12 @@ function ResultDialog({ item, onClose }: { item: school.ExamSubject; onClose(): 
         submitLabel={t("common:actions.save")}
         cancelLabel={false}
         aside={
-          item.result && (
-            <Button
-              variant="ghost"
-              className="text-danger"
-              loading={clear.isPending}
-              onClick={() => clear.mutate()}
-            >
-              {t("exams.result.clear")}
-            </Button>
-          )
+          item.result && {
+            label: t("exams.result.clear"),
+            removes: true,
+            loading: clear.isPending,
+            onClick: () => clear.mutate(),
+          }
         }
       >
         <FieldRow className="grid grid-cols-2 gap-3">

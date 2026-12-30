@@ -21,6 +21,7 @@ import { Button } from "#/components/button";
 import { ChoiceChips } from "#/components/choice-chips";
 import { reasonOf, showRefusal, useAppForm } from "#/components/form";
 import { Section } from "#/components/page";
+import { RemoveButton } from "#/components/remove-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { FieldRow, TextField } from "#/components/text-field";
@@ -127,19 +128,15 @@ function StatusSheet({
             <>
               <form.SubmitButton
                 testID="status-save"
+                block
                 disabled={clear.isPending || !(emoji || text.trim())}
               >
                 {t("profile.status.save")}
               </form.SubmitButton>
               {status && (
-                <Button
-                  testID="status-clear"
-                  variant="ghost"
-                  disabled={busy}
-                  onPress={() => clear.mutate()}
-                >
+                <RemoveButton testID="status-clear" disabled={busy} onPress={() => clear.mutate()}>
                   {t("profile.status.clear")}
-                </Button>
+                </RemoveButton>
               )}
             </>
           }

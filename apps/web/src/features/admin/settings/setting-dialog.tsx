@@ -4,7 +4,6 @@ import { toast } from "sonner";
 import * as v from "valibot";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
-import { Button } from "#/components/ui/button";
 import { Dialog } from "#/components/ui/dialog";
 import { refuseField, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
@@ -89,11 +88,11 @@ export function SettingDialog({
         submitProps={{ disabled: reset.isPending }}
         cancelLabel={false}
         aside={
-          saved && (
-            <Button variant="secondary" loading={reset.isPending} onClick={() => reset.mutate()}>
-              {t("settings.reset")}
-            </Button>
-          )
+          saved && {
+            label: t("settings.reset"),
+            loading: reset.isPending,
+            onClick: () => reset.mutate(),
+          }
         }
         formClassName="flex flex-col gap-3"
       >

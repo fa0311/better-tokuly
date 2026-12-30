@@ -67,11 +67,11 @@ export function PinDialog({
         description={t("pin.body")}
         cancelLabel={false}
         aside={
-          space.pin && (
-            <Button variant="ghost" loading={unpin.isPending} onClick={() => unpin.mutate()}>
-              {t("pin.unpin")}
-            </Button>
-          )
+          space.pin && {
+            label: t("pin.unpin"),
+            loading: unpin.isPending,
+            onClick: () => unpin.mutate(),
+          }
         }
         submitLabel={t("pin.save")}
         submitProps={{ disabled: empty || unpin.isPending }}
