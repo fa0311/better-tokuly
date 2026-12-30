@@ -246,6 +246,81 @@ test.describe("on a wide screen", () => {
     await expect(page).toHaveURL(/\/deck$/);
   });
 
+  test("a change whose save the server never got is saved after a reload, not undone", async ({
+    page,
+    request,
+    me,
+  }) => {
+    const service = "tokuly.identity.v1.AccountService";
+    const columns = [
+      { id: "home", kind: "notes-home", width: 360 },
+      { id: "mentions", kind: "notes-mentions", width: 360 },
+    ];
+    await rpc(
+      request,
+      `${service}/UpdateSettings`,
+      { appearanceChange: { deck: { enabled: true, columns } } },
+      me,
+    );
+    /** How many columns the account has. */
+    const onAccount = async () => {
+      const { settings } = await rpc<{
+        settings: { appearance: { deck: { columns: unknown[] } } };
+      }>(request, `${service}/GetSettings`, {}, me);
+      return settings.appearance.deck.columns.length;
+    };
+    await page.goto("/deck");
+    await expect.poll(() => columnNames(page)).toEqual(["ともだち", "メンション"]);
+
+    // The save goes nowhere, and the page stays long enough to keep its settings in the browser.
+    // (The route stays: taking it away would let the held save through.)
+    let lost = true;
+    await page.route("**/UpdateSettings", async (route) => {
+      if (!lost) await route.continue();
+    });
+    await page.keyboard.press("2");
+    await page.keyboard.press("m");
+    await page.getByRole("menuitem", { name: "列をはずす" }).click();
+    await expect.poll(() => columnNames(page)).toEqual(["ともだち"]);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<boolean>((resolve, reject) => {
+              const opening = indexedDB.open("tokuly-kept");
+              opening.onerror = () => reject(opening.error);
+              opening.onsuccess = () => {
+                const read = opening.result.transaction("kept").objectStore("kept").get("queries");
+                read.onerror = () => reject(read.error);
+                read.onsuccess = () => {
+                  opening.result.close();
+                  const text: string = read.result?.text ?? "";
+                  resolve(text.includes("notes-home") && !text.includes("notes-mentions"));
+                };
+              };
+            }),
+        ),
+      )
+      .toBe(true);
+    expect(await onAccount()).toBe(2);
+
+    // The next page has what the browser kept well before the account's own copy.
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route("**/GetSettings", async (route) => {
+      await asked;
+      await route.continue();
+    });
+    lost = false;
+    await page.reload();
+    await expect.poll(() => columnNames(page)).toEqual(["ともだち"]);
+    await expect.poll(onAccount).toBe(1);
+    answer();
+    await expect.poll(() => columnNames(page)).toEqual(["ともだち"]);
+  });
+
   test("two conversations side by side are both being read: what arrives in either is not unread", async ({
     page,
     request,
