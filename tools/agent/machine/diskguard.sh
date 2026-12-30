@@ -230,9 +230,12 @@ round() {
 [ "${1:-}" = --list-earlier ] && { while IFS= read -r dir; do earlier_builds "$dir"; done < <(build_dirs); exit; }
 [ -n "$ONCE" ] && { round; old_temporary | gone "temporary files nobody used for days"; exit; }
 say "diskguard ${DRY:+(dry run) }started (pid $$): makes room below ${THRESHOLD_GB} GB free, $(state) now"
-beat=$SECONDS
-while sleep 60; do
+# When the last hourly round was, as the time of a file: a renewal or a restart does not put the next one off.
+HOURLY=$D/run/diskguard.hourly${DRY:+-dry-run}
+[ -e "$HOURLY" ] || touch "$HOURLY"
+while sleep "${DISKGUARD_LOOK:-60}"; do
   renew "$@"
   round
-  [ $((SECONDS - beat)) -ge 3600 ] && { say "diskguard alive: $(state)"; old_temporary | gone "temporary files nobody used for days"; beat=$SECONDS; }
+  [ $(($(date +%s) - $(mtime "$HOURLY"))) -ge 3600 ] || continue
+  touch "$HOURLY"; say "diskguard alive: $(state)"; old_temporary | gone "temporary files nobody used for days"
 done

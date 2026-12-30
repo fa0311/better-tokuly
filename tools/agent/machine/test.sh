@@ -322,6 +322,13 @@ is "a server's program stays" "$([ -x "$D/target/serving/debug/tokuly" ] && echo
 is "and it says that this was not enough" "$(grep -c 'in use' "$D/run/diskguard.over")$(grep -c 'FAIL no room' "$T/disk.log")" 11
 round >/dev/null
 is "until there is room again" "$([ -e "$D/run/diskguard.over" ] || echo gone)" gone
+hourly() { # when the last round was, in minutes
+  touch -t "$(ago "$1")" "$D/run/diskguard.hourly"
+  DISKGUARD_LOOK=1 bash "$here/diskguard.sh" >"$T/hourly.log" & made+=($!); local guard=$!; disown
+  within "$2" grep -q 'diskguard alive' "$T/hourly.log" && echo done
+  kill "$guard"
+}
+is "a diskguard that starts again keeps the time of its hourly round" "$(hourly 61 20), $(hourly 50 4)" "done, "
 
 # --- build-box.sh: what runs there ends with its connection
 there() { TOKULY_DEV_HOME=$D BUILD_BOX_SILENCE=2 bash "$here/build-box.sh" --there copy "$1"; }
@@ -417,6 +424,8 @@ touch "$D/run/room.wanted"
 gone() { ! emulator_running 1; }
 is "somebody does: it makes way at the next look, and it says so" \
   "$(within 8 gone && echo gone) $(grep -c "nobody held its lock for 0 minutes, and a job waits for its memory" "$T/idle.log")" "gone 1"
+is "and the list of all that was stopped names the rule" \
+  "$(grep -c "android.sh stop emulator-5554 (its idle rule: nobody held its lock for 0 minutes, and a job waits for its memory): pid" "$D/logs/kills.log")" 1
 rm -f "$D/run/emulator.pid" "$D/run/room.wanted" "$D/android/platform-tools/adb"
 [ ! -e "$T/adb.before" ] || mv "$T/adb.before" "$D/android/platform-tools/adb"
 
@@ -577,6 +586,14 @@ within 40 grep -q 'would start the shared servers' "$T/keepalive.log"
 is "keepalive says what it would start" "$(grep -c 'would start the shared servers' "$T/keepalive.log")" 1
 is "and does not" "$([ -e "$D/logs/process-compose.log" ] || echo none)" none
 is "its lock is not keepalive's" "$(flock -n "$D/run/keepalive.lock" echo free)" free
+sleep 300 & stopped=$!; made+=("$stopped"); disown; echo "$stopped" >"$D/run/emulator.pid"; sleep 7
+echo "2026-01-01 00:00:00 android.sh stop emulator-5554 (its idle rule: nobody held its lock for 20 minutes): pid $stopped , asked by pid 1 (a secret)" >>"$D/logs/kills.log"
+kill "$stopped"
+within 5 grep -q "emulator (pid $stopped)" "$T/keepalive.log"
+is "what a tool stopped did not vanish: the log says who stopped it, and why" \
+  "$(sed -n "s/.*emulator (pid $stopped) //p" "$T/keepalive.log")" \
+  "was stopped: android.sh stop emulator-5554 (its idle rule: nobody held its lock for 20 minutes)"
+rm "$D/run/emulator.pid"
 kill "$dry"; within 5 sh -c "! pgrep -g $dry >/dev/null"
 is "it leaves nothing behind when it is stopped" "$(pgrep -g "$dry" | wc -l | tr -d ' ')" 0
 exit "$failed"

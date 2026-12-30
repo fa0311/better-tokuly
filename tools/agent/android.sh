@@ -303,9 +303,9 @@ answers() {
   perl -e 'alarm shift; exec @ARGV or exit 127' 20 adb wait-for-device && return
   echo "$ANDROID_SERIAL runs, but has not answered adb for 20 seconds; see $LOG" >&2; exit 1
 }
-halt() {
+halt() { # [which rule stops it, when nobody asked]
   if running; then
-    echo "$(date '+%F %T') android.sh stop $ANDROID_SERIAL: pid $(cat "$PID") , asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" |
+    echo "$(date '+%F %T') android.sh stop $ANDROID_SERIAL${1:+ ($1)}: pid $(cat "$PID") , asked by pid $PPID ($(ps -o args= -p "$PPID" 2>/dev/null | cut -c1-100))" |
       tee -a "$D/logs/kills.log" >>"$LOG"
     adb emu kill >/dev/null 2>&1 || kill "$(cat "$PID")"
     while kill -0 "$(cat "$PID")" 2>/dev/null; do sleep 1; done
@@ -335,7 +335,7 @@ watch_idle() {
     sh -c 'exec "$1" stop-when-idle "$2" >>"$3" 2>&1' _ "$tools/agent/android.sh" "$N" "$D/logs/emulator-idle.log" >/dev/null)
 }
 stop_when_idle() {
-  local limit=$((${TOKULY_EMULATOR_IDLE_MIN:-20} * 60)) idle=0 look=${TOKULY_EMULATOR_LOOK:-15} seen='' now
+  local limit=$((${TOKULY_EMULATOR_IDLE_MIN:-20} * 60)) idle=0 look=${TOKULY_EMULATOR_LOOK:-15} seen='' now why
   exec 6<>"$PID.watch"; flock -n 6 || return 0
   exec 9<>"$LOCK"
   while running; do
@@ -350,8 +350,9 @@ stop_when_idle() {
     # Somebody waits for the memory of one: it goes at the first look that finds nobody holding it.
     [ "$idle" -ge "$limit" ] || room_wanted || continue
     flock -n 9 || { idle=0; continue; }
-    echo "$(date '+%F %T') stopping $ANDROID_SERIAL: nobody held its lock for $((idle / 60)) minutes$([ "$idle" -ge "$limit" ] || echo ", and a job waits for its memory")"
-    halt
+    why="nobody held its lock for $((idle / 60)) minutes$([ "$idle" -ge "$limit" ] || echo ", and a job waits for its memory")"
+    echo "$(date '+%F %T') stopping $ANDROID_SERIAL: $why"
+    halt "its idle rule: $why"
   done
 }
 # What `use` promises of an emulator: the ports of the shared servers (tools/dev/infra.sh,
