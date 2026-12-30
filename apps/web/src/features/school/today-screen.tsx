@@ -190,7 +190,15 @@ function StudyStrip() {
   const now = useNow(1000);
   // A timer that runs has its own time to show; the streak beside it is the study screen's.
   if (!session && progress.isLoadingError)
-    return <NotRead query={progress} namespace="school" compact />;
+    return (
+      // As high as the strip it stands for, which was there while it was read.
+      <NotRead
+        query={progress}
+        namespace="school"
+        compact
+        loading={<Skeleton className="h-21" />}
+      />
+    );
   return (
     <Link
       to="/school/study"

@@ -206,14 +206,15 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
           <p className="leading-snug font-black break-words">
             {localized(flame.question?.text, i18n.language)}
           </p>
-          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-bold text-ink-soft">
+          <p className="mt-1 flex min-h-5.5 flex-wrap items-center gap-1.5 text-xs font-bold text-ink-soft">
+            <span>{t("flames.from")}</span>
+            <time className="text-ink-faint">{compactAge(i18n, toMillis(flame.createdAt))}</time>
+            {/* Last, in a line of its height: it goes once it was seen, and nothing moves for that. */}
             {!flame.seen && (
               <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
                 {t("flames.new")}
               </span>
             )}
-            <span>{t("flames.from")}</span>
-            <time className="text-ink-faint">{compactAge(i18n, toMillis(flame.createdAt))}</time>
           </p>
         </div>
         <Menu

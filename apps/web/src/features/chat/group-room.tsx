@@ -216,7 +216,8 @@ export function GroupRoomFoot() {
   const { t } = useTranslation("spaces");
   const { conversation } = useConversationContext();
   const { id } = conversation;
-  const room = useVoiceRoom(id).data;
+  // Unread is quiet: the way in stands there without who is inside, and going in says what went wrong.
+  const { data: room, isLoading } = useVoiceRoom(id);
   const audioOff = useSpacesConfig().data?.audioEnabled === false;
   const active = useInRoom(id);
   const { entering, go } = useEnter();
@@ -226,8 +227,9 @@ export function GroupRoomFoot() {
   if (active) return <VoiceBar active={active} />;
   return (
     <VoiceEntrance
-      icon={<DoorOpen className="size-5" />}
-      loading={entering}
+      // What it says depends on who is inside: no word before that is known, the icon neither.
+      icon={isLoading ? undefined : <DoorOpen className="size-5" />}
+      loading={entering || isLoading}
       disabled={!opens}
       hint={t(audioOff ? "audioOff" : "hangout.joinHint")}
       onClick={() => void go()}

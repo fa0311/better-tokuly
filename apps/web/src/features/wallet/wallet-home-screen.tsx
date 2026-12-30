@@ -77,7 +77,11 @@ function BalanceHero() {
               query={balance.read}
               namespace="wallet"
               compact
-              loading={<Skeleton className="h-11 w-40 opacity-40" />}
+              loading={
+                <div className="flex h-14 items-center">
+                  <Skeleton className="h-11 w-40 opacity-40" />
+                </div>
+              }
             />
           </div>
         ) : (

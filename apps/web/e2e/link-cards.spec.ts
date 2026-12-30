@@ -506,6 +506,44 @@ test("a link to a page that cannot be read shows where it leads", async ({ page,
 });
 
 // Texts whose changes nobody pushes: whoever opens one before its site was asked has the card filled in place.
+test("the card of a plan's link that cannot be read says so once, and stays", async ({
+  page,
+  request,
+  me,
+  baseURL,
+}) => {
+  const friend = await createAccount(request, "linkplan");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: friend.userId },
+    me,
+  );
+  await rpc(
+    request,
+    "tokuly.chat.v1.MessageService/SendMessage",
+    {
+      conversationId: conversation.id,
+      text: `${new URL(baseURL ?? "").origin}/plans/${crypto.randomUUID()}`,
+      clientId: crypto.randomUUID(),
+    },
+    friend,
+  );
+  let asked = 0;
+  await page.route("**/*EngagementService/ResolveLinks*", async (route) => {
+    asked += 1;
+    await route.abort();
+  });
+  await openConversation(page, conversation.id);
+  await expect(page.getByTestId("own-page-card")).toBeVisible();
+  const before = asked;
+  // Longer than a read and all its tries take.
+  await page.waitForTimeout(6_000);
+  expect(asked).toBe(before);
+  await expect(page.getByTestId("own-page-card")).toBeVisible();
+});
+
 test("a link in every other text has one card, which moves nothing", async ({ page, request }) => {
   const alice = await createAccount(request, "everyalice");
   const site = linkedSite();
