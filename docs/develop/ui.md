@@ -827,7 +827,7 @@ nobody can see is not worth work.
 - **In the app a full-screen photo or video can be kept**: デバイスに保存 and ほかのアプリに送る stand under the close
   button at the right edge, the same in every viewer (`ViewerControls`, `ViewerActions` of `features/media`; the
   subject `media` of `@tokuly/core/actions`). What came in a message, a disappearing
-  one too, or a note may be kept; of stories and moments only one's own; never a POV answer nobody saved (`isPassing`),
+  one and a POV answer nobody saved too, or a note may be kept; of stories and moments only one's own; never
   what is seen once, or what has no file (a long video only streams).
   On the web the viewer saves where the app's does and leaves
   sending out to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their

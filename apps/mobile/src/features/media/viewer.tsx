@@ -58,8 +58,6 @@ export interface ViewerProps {
   notOpened?(attachment: media.Attachment): { words?: string; read?: TriedRead } | undefined;
   /** A film has loaded and starts. */
   onPlaying?(): void;
-  /** Another one came into view. */
-  onMove?(index: number): void;
   onClose(): void;
 }
 
@@ -89,7 +87,6 @@ function Pages({
   drawnFilm,
   notOpened,
   onPlaying,
-  onMove,
   onClose,
 }: ViewerProps & { first: number }) {
   const { t } = useTranslation("notes");
@@ -134,7 +131,6 @@ function Pages({
             scrollEnabled={!enlarged}
             onPageSelected={({ nativeEvent: { position } }) => {
               setAt(position);
-              onMove?.(position);
             }}
           >
             {attachments.map((attachment, index) => {

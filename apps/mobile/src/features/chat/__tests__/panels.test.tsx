@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, create, fromDate, media } from "@tokuly/api";
+import { chat, create, media } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
@@ -62,7 +62,6 @@ function server(answers: Record<string, unknown>, options: { switchOnWrite?: boo
             : answers.visuals) ?? [],
       page: { nextCursor: "" },
     }),
-    getMessage: async () => ({ message: answers.message }),
     unpinMessage: async (request: { messageId: string }) => {
       sent.push(`unpin ${request.messageId}`);
       if (options.switchOnWrite) {
@@ -161,34 +160,21 @@ describe("the pins", () => {
 });
 
 describe("what was shared", () => {
-  it.each([
-    ["any message", {}, 2],
-    ["one that disappears", { expiresAt: fromDate(new Date(Date.now() + 60_000)) }, 2],
-    ["a POV answer nobody saved", { povReply: { requestId: "r", saved: false } }, 0],
-  ])(
-    "a video plays full screen; may it be kept, its message says: %s",
-    async (_, message, buttons) => {
-      const attachment = {
-        assetId: "v",
-        kind: media.AssetKind.VIDEO,
-        status: media.AssetStatus.READY,
-        video: { hlsUrl: "https://m/v.m3u8", mp4Url: "https://m/v.mp4" },
-      };
-      server({
-        visuals: [create(chat.SharedMediaSchema, { messageId: "m3", senderId: "aoi", attachment })],
-        message: create(chat.MessageSchema, {
-          id: "m3",
-          ...message,
-        }),
-      });
-      await show(<ChatMediaScreen conversationId="c1" />);
-      await fireEvent.press(await screen.findByTestId("media-m3"));
-      expect(await screen.findByTestId("viewer-close")).toBeTruthy();
-      await waitFor(() =>
-        expect(screen.queryAllByTestId(/^media-(keep|sendOut)$/)).toHaveLength(buttons),
-      );
-    },
-  );
+  it("a video plays full screen and may be kept", async () => {
+    const attachment = {
+      assetId: "v",
+      kind: media.AssetKind.VIDEO,
+      status: media.AssetStatus.READY,
+      video: { hlsUrl: "https://m/v.m3u8", mp4Url: "https://m/v.mp4" },
+    };
+    server({
+      visuals: [create(chat.SharedMediaSchema, { messageId: "m3", senderId: "aoi", attachment })],
+    });
+    await show(<ChatMediaScreen conversationId="c1" />);
+    await fireEvent.press(await screen.findByTestId("media-m3"));
+    expect(await screen.findByTestId("viewer-close")).toBeTruthy();
+    expect(screen.getAllByTestId(/^media-(keep|sendOut)$/)).toHaveLength(2);
+  });
 
   it("says there are no photos yet, and lists files: a press downloads one, its button shows it in the conversation", async () => {
     const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);

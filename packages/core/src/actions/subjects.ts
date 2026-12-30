@@ -197,8 +197,6 @@ export interface Said {
     from: "message" | "note" | "story" | "moment";
     /** The viewer posted it. */
     mine: boolean;
-    /** It goes away again unless the one it was made for keeps it (a POV answer nobody saved yet). */
-    passing?: boolean;
   };
 }
 
@@ -719,8 +717,8 @@ const GATHERING: readonly Action<"gathering">[] = [
 /** Shown for a day or to those who posted theirs: for the eyes, and never to be kept by others. */
 const ONLY_TO_SEE: readonly Said["media"]["from"][] = ["story", "moment"];
 
-const mayKeep = ({ from, mine, passing }: Said["media"]): Answer =>
-  when(!passing && (mine || !ONLY_TO_SEE.includes(from)));
+const mayKeep = ({ from, mine }: Said["media"]): Answer =>
+  when(mine || !ONLY_TO_SEE.includes(from));
 
 const hasFile = ({ file }: Subjects["media"]) => Boolean(file);
 
