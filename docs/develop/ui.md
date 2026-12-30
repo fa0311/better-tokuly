@@ -800,8 +800,9 @@ nobody can see is not worth work.
   whatever the map draws, in light and in dark; at 82 % (`glass`) `ink-soft` falls below 4.5.
 - **In the app a full-screen photo or video can be kept**: デバイスに保存 and ほかのアプリに送る stand under the close
   button at the right edge, the same in every viewer (`ViewerControls`, `ViewerActions` of `features/media`; the
-  subject `media` of `@tokuly/core/actions`). What came in a message or a note may be kept; of stories and moments
-  only one's own; never what goes away by itself (`isPassing`: a disappearing message, a POV answer), nor what has no file (a long video only streams).
+  subject `media` of `@tokuly/core/actions`). What came in a message, a disappearing
+  one too, or a note may be kept; of stories and moments only one's own; never a POV answer nobody saved (`isPassing`),
+  what is seen once, or what has no file (a long video only streams).
   The web leaves it to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
   makers have no setting that would allow it.
 - An overlay that closes gives the focus back to where it was opened from, also when a field of its own took the focus
