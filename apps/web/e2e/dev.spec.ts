@@ -11,6 +11,7 @@ import {
   atRest,
   createAccount,
   expect,
+  FIRST_LOAD,
   needsStandIn,
   PASSWORD,
   RpcError,
@@ -144,12 +145,6 @@ function authorizeUrl(clientId: string, challenge: string, extra: Record<string,
   });
   return `/oauth/authorize?${query}`;
 }
-
-/**
- * The first load of a page outside the signed-in layout can take a while on a development
- * server (it compiles the modules on demand), so the first look waits longer.
- */
-const FIRST_LOAD = { timeout: 30_000 };
 
 /** Counts the calls that would approve something, so a test can show there were none. */
 function watchApprovals(page: Page): { count(): number } {

@@ -176,6 +176,25 @@ const withUnreadReply: ThreadPatch = (thread) =>
       }
     : thread;
 
+/** Whether the caller is a member of a community, as far as what is loaded says. */
+const belongsTo = (queryClient: QueryClient, communityId: string): boolean =>
+  queryClient
+    .getQueriesData<community.Community | null>({ queryKey: keys.communities })
+    .some(([, c]) => c?.id === communityId && isMember(c));
+
+/** Whether a thread is loaded: on its page, or on a card in a list. */
+function holdsThread(queryClient: QueryClient, threadUuid: string): boolean {
+  const is = (thread: community.Thread | null | undefined) => thread?.id === threadUuid;
+  return (
+    queryClient
+      .getQueriesData<community.Thread | null>({ queryKey: keys.threadsById })
+      .some(([, thread]) => is(thread)) ||
+    threadLists(queryClient)
+      .flatMap((key) => queryClient.getQueryData<InfiniteData<ThreadPage>>(key)?.pages ?? [])
+      .some((page) => page.items.some(is) || page.pinned?.some(is))
+  );
+}
+
 /** The read of a thread's numbers when they are out of date (`readInTurn`): no push of them is applied meanwhile. */
 const numbersOf = (threadUuid: string) => `thread-counts:${threadUuid}`;
 
@@ -391,8 +410,13 @@ export function applyCommunityEvent(
           patchThread(queryClient, threadId, (thread) => withRepliesOfAll(thread, replyCount)),
         );
       }
-      // Only someone looking at the thread needs the reply itself.
-      if (replyLists(queryClient, threadId).length === 0) break;
+      // Read for whoever looks at the thread, and for a member who has it on a card: the push does not
+      // say whose reply it is, so only the reply tells whether it is unread.
+      const marksUnread =
+        event.case === "replyCreated" &&
+        belongsTo(queryClient, event.value.communityId) &&
+        holdsThread(queryClient, threadId);
+      if (!marksUnread && replyLists(queryClient, threadId).length === 0) break;
       upsertFetchedReply(queryClient, threadId, async () => {
         const { reply } = await boards().getReply({ replyId });
         if (event.case === "replyCreated" && reply && !holdsReply(queryClient, reply))
@@ -400,12 +424,8 @@ export function applyCommunityEvent(
         return reply;
       })
         .then((reply) => {
-          if (event.case !== "replyCreated" || !reply || reply.viewer?.mine) return;
-          const { communityId } = event.value;
-          const member = queryClient
-            .getQueriesData<community.Community | null>({ queryKey: keys.communities })
-            .some(([, c]) => c?.id === communityId && isMember(c));
-          if (member) patchThread(queryClient, threadId, withUnreadReply);
+          if (marksUnread && reply && !reply.viewer?.mine)
+            patchThread(queryClient, threadId, withUnreadReply);
         })
         // Not the caller's to read (a block, a lost membership): nothing to show.
         .catch(() => {});
