@@ -60,13 +60,14 @@ const FRAME =
 export function LinkCard({ actions, className, ...props }: LinkCardProps) {
   const card = useLinkCard(props.url);
   const acted = actions ? actedLink(props.url) : undefined;
-  if (!acted || !card) return <Card {...props} className={className} />;
-  const Actions = card.status === "available" ? LINK_ACTIONS[acted] : undefined;
+  if (!acted) return <Card {...props} className={className} />;
+  const Actions = card?.status === "available" ? LINK_ACTIONS[acted] : undefined;
   return (
     <div className={cn("flex w-80 max-w-full flex-col gap-2", className)}>
-      <Card {...props} />
+      {/* The same card before and after its read: another one would read again what could not be read, without end. */}
+      <Card {...props} pending={<LinkCardPending />} />
       <div className="h-11">
-        {Actions && card.status === "available" && (
+        {Actions && card?.status === "available" && (
           <Suspense fallback={null}>
             <Actions id={card.subject.id} />
           </Suspense>

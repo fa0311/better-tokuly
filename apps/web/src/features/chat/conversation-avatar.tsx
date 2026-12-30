@@ -98,7 +98,13 @@ export function GroupFace({ conversation }: { conversation: chat.Conversation })
     );
   }
   return (
-    <span className={cn(box, "grid-cols-2 gap-px bg-ink", faces.length === 2 && "grid-rows-1")}>
+    <span
+      className={cn(
+        box,
+        "grid-cols-2 gap-px bg-ink",
+        faces.length > 2 ? "grid-rows-2" : "grid-rows-1",
+      )}
+    >
       {faces.map((member, index) => (
         // Three faces: the first takes the whole left half.
         <span

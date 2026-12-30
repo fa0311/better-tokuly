@@ -280,14 +280,15 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
     >
       <div className="flex items-center gap-2">
         <Sender anonymous={response.anonymous} user={response.responder} />
-        {!response.seen && !response.held && (
-          <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
-            {t("prompts.page.new")}
-          </span>
-        )}
         {response.published && (
           <span className="rounded-full bg-lime px-2 py-0.5 text-[11px] font-black text-[#17122b]">
             📌 {t("prompts.page.publishedBadge")}
+          </span>
+        )}
+        {/* After the other: it goes once it was seen. */}
+        {!response.seen && !response.held && (
+          <span className="rounded-full bg-pink px-2 py-0.5 text-[11px] font-black text-white">
+            {t("prompts.page.new")}
           </span>
         )}
         <span className="flex-1" />

@@ -29,7 +29,7 @@ export function BalancePill({ className }: { className?: string }) {
       )}
     >
       {read.isLoadingError ? (
-        <span className="flex items-center gap-1 text-sm font-black text-ink-soft">
+        <span className="flex w-12 items-center gap-1 text-sm font-black text-ink-soft">
           <CoinIcon className="size-4 text-[9px]" />–
         </span>
       ) : coins === undefined ? (
