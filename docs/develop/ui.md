@@ -907,6 +907,10 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   the same toast in both apps: who it is from and what it says, pressed to open it, and a cross to put it away
   ([notify.md](../domains/notify.md#realtime)).
   One that rises over a button of the page while it is pressed does not take the press (`Toaster` on the web).
+- **No toast lies on the field that is typed in**, on the web and in the app: where one would, in a tall sheet or near
+  the edge the toasts are at, it stands past the field (`clearOfField` of `@tokuly/core/toast`, for both). It is asked
+  where the toasts are placed (`Toaster` of each) and once, as the first of them comes: a form that scrolls or a
+  keyboard that goes moves no toast. No screen does anything for it. A field that fills all there is has them on it.
 - **Where a toast does lie on something, a tap goes through it.** It has nothing to tap but its own
   button (a new inbox entry is one as a whole): a tap anywhere else on it is the row's, the button's or the field's under it, as if it were not there. A swipe that begins on it is still
   its own. So no screen moves a control out of a toast's way, and none waits for one to go. It is written once in each
@@ -915,9 +919,7 @@ overlay of the app and cannot hold an icon, a description or a third choice.
   In the app they hang under what stands at the top of the window in front, and lie on none of it: the screen's
   header (its room is kept free where a screen draws its own, or lays its controls over a picture), then the tabs,
   the section's row, the search field and the chips under it that do not scroll away. In a sheet's window nothing
-  stands at the top: there they are above the sheet, not on what it asks. **None lies on the field that is typed in**:
-  where one would, in a tall sheet or near the top of a page, it hangs under the field (`clearOfField`, asked once as
-  it comes: a field that scrolls moves no toast). No screen does anything for it: every screen of a navigator is in a
+  stands at the top: there they are above the sheet, not on what it asks. No screen does anything for it: every screen of a navigator is in a
   `ScreenTop` (`components/screen-top.tsx`), and `Tabs`, `SectionRail`, `SearchField` and `ChoiceChips` say where they
   stand. Where no header has the page's title (the first run, the gates, signing in and up), the page's own does:
   `Heading` of level 1, with its lead, stands there as a header would. Other controls that stand there are put in

@@ -1,3 +1,4 @@
+import { A_TOAST, clearOfField } from "@tokuly/core/toast";
 import {
   createContext,
   type ReactNode,
@@ -23,7 +24,7 @@ import { FullWindowOverlay } from "react-native-screens";
 import { Toaster as SonnerToaster } from "sonner-native";
 import { create } from "zustand";
 import { keyboardNow, typedInNow } from "#/components/keyboard";
-import { A_TOAST, BAR, clearOfField, useTopEnd, useTopSide } from "#/components/stands-on-top";
+import { BAR, useTopEnd, useTopSide } from "#/components/stands-on-top";
 import { ToastArea } from "#/components/toast-area";
 import { sticker, useTheme } from "#/lib/theme";
 
@@ -221,9 +222,8 @@ function usePlace(start: number, height: number) {
       const field = await typedInNow();
       const { start, height } = now.current;
       const floor = height - keyboardNow();
-      const from = clearOfField(start, floor, field);
-      const over = field && field.top > from ? field.top : floor;
-      setPlace({ under: from > start ? from : undefined, end: over, seen: true });
+      const { from, end } = clearOfField(start, floor, field);
+      setPlace({ under: from > start ? from : undefined, end, seen: true });
     };
     return () => {
       there += 1;

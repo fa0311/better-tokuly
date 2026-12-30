@@ -7,6 +7,7 @@ import { postMoment } from "./moments";
 import { discPicture, uploadPicture } from "./pictures";
 import {
   type Account,
+  atRest,
   expect as baseExpect,
   befriend,
   createAccount,
@@ -312,6 +313,50 @@ test("a new notification pops up as a toast wherever you are, and the toast open
   await expect(page).toHaveURL(new RegExp(`/u/${haru.handle}$`));
   await expectUnread(request, me, 0);
   await expect(navBadge(page)).toHaveCount(0);
+});
+
+test("over a phone's keyboard a toast keeps off the field typed in, and stays when the form scrolls", async ({
+  page,
+  request,
+  me,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "phone", "wide screens have room beside a dialog");
+  // What Chrome leaves of the page over Gboard with letters.
+  await page.setViewportSize({ width: 412, height: 474 });
+  await page.goto("/school/timetable");
+  await live(page);
+  await page.getByRole("button", { name: "時間割をつくる" }).click();
+  const sheet = page.getByRole("dialog");
+  await atRest(sheet);
+  const name = sheet.getByLabel("学期のなまえ");
+  await name.click();
+  // The form scrolled a little: the field is where a toast at the top would be.
+  await name.evaluate((element) => {
+    let scrolls = element.parentElement;
+    while (scrolls && !/auto|scroll/.test(getComputedStyle(scrolls).overflowY))
+      scrolls = scrolls.parentElement;
+    scrolls?.scrollBy({ top: element.getBoundingClientRect().top - 70, behavior: "instant" });
+  });
+  const toast = toasts(page).filter({ hasText: "からともだちリクエストが届いたよ" });
+  // One that comes while others show stands with them.
+  await expect(toasts(page)).toHaveCount(0);
+
+  await friendRequestFrom(request, "haru", me);
+  await expect(toast).toBeVisible();
+  await atRest(toast);
+  const field = (await name.boundingBox())!;
+  const said = (await toast.boundingBox())!;
+  expect(field.y).toBeLessThan(80);
+  expect(said.y).toBeGreaterThanOrEqual(field.y + field.height);
+  expect(said.y + said.height).toBeLessThanOrEqual(474);
+
+  // It was placed once: neither the form that scrolls nor the keyboard that goes moves it.
+  await sheet.getByRole("switch").last().scrollIntoViewIfNeeded();
+  expect((await name.boundingBox())!.y).toBeLessThan(field.y);
+  expect((await toast.boundingBox())!.y).toBe(said.y);
+  await name.evaluate((element: HTMLElement) => element.blur());
+  await page.setViewportSize({ width: 412, height: 780 });
+  expect((await toast.boundingBox())!.y).toBe(said.y);
 });
 
 test("what an area says itself is said once: an invitation to a study room", async ({
