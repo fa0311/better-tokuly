@@ -14,28 +14,36 @@ abstract class OneAndroidBuild implements BuildService<BuildServiceParameters.No
     private final FileChannel channel
     private final FileLock lock
     private final Path holder
+    private final Path waiting
 
     OneAndroidBuild() {
         def home = Paths.get(System.getenv("TOKULY_DEV_HOME") ?: System.getProperty("user.home") + "/tokuly-dev")
         def path = home.resolve("run/android-build.lock")
         holder = home.resolve("run/android-build.holder")
-        Files.createDirectories(path.parent)
+        // While it waits, for the build before it or for room, this daemon is no idle one (`jobs_running`).
+        waiting = home.resolve("run/android-build.waiting/${ProcessHandle.current().pid()}")
+        Files.createDirectories(waiting.parent)
+        Files.writeString(waiting, "")
         channel = FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE)
         FileLock held
         try {
-            held = channel.tryLock()
-            if (held == null) {
-                println "Another Android build is running on this machine; waiting for it to finish (one at a time)."
-                held = channel.lock()
+            try {
+                held = channel.tryLock()
+                if (held == null) {
+                    println "Another Android build is running on this machine; waiting for it to finish (one at a time)."
+                    held = channel.lock()
+                }
+            } catch (OverlappingFileLockException ignored) {
+                // This JVM holds it already (a JVM holds a file lock once; asking again throws, it never waits).
+                held = null
             }
-        } catch (OverlappingFileLockException ignored) {
-            // This JVM holds it already (a JVM holds a file lock once; asking again throws, it never waits).
-            held = null
-        }
-        lock = held
-        if (lock != null) {
-            waitForRoom(home.resolve("libexec/machine.sh"))
-            Files.writeString(holder, "pid=${ProcessHandle.current().pid()} since=${new Date().format('yyyy-MM-dd HH:mm:ss')}\n")
+            lock = held
+            if (lock != null) {
+                waitForRoom(home.resolve("libexec/machine.sh"))
+                Files.writeString(holder, "pid=${ProcessHandle.current().pid()} since=${new Date().format('yyyy-MM-dd HH:mm:ss')}\n")
+            }
+        } finally {
+            Files.deleteIfExists(waiting)
         }
     }
 

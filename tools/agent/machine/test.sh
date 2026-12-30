@@ -233,13 +233,9 @@ emulator fits"
   echo "pid=${visible[3]} since=now" >"$D/run/android-build.holder"
   is "a daemon that builds is a build, not an idle one" "$(real_list)" "android-build app-tests browser-tests vite web-build "
   rm "$D/run/android-build.holder"
-  # The gate asks from a child of the daemon.
-  cat >"$D/x/jest/bin/daemon.js" <<'JS'
-const { execFileSync } = require("node:child_process");
-console.log(execFileSync("bash", ["-c", '. "$0"; jobs_running', process.argv[2]]).toString());
-JS
-  is "a build that asks for room does not wait for its own daemon, another's idle one counts" "$(
-    cd "$D/x" && node jest/bin/daemon.js "$here/machine.sh" org.gradle.launcher.daemon.bootstrap.GradleDaemon 9 | grep -c idle-gradle)" 1
+  mkdir "$D/run/android-build.waiting"; touch "$D/run/android-build.waiting/${visible[3]}"
+  is "the daemon of a build that waits is no idle one, for itself and for whoever asks beside it" "$(real_list)" "app-tests browser-tests vite web-build "
+  rm -r "$D/run/android-build.waiting"
   rm "$D"/run/playwright-slots/*.holder
   # One waits until there is room, saying so once, and leaves word that room is wanted.
   waits() { # what runs for two seconds, kind

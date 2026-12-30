@@ -223,7 +223,7 @@ job() { # kind: sets JOB_MB, JOB_ONE and JOB_MANY
 }
 # The kinds of the heavy jobs that run, one line for each. By what they are called with and only ours: the owner's are
 # in what the room leaves out. A test run and an Android build are there from the moment their gate let them in; the
-# build that asks its gate is not there yet, and its daemon, which is this process's own parent, is no idle one.
+# daemon of a build that still waits for its turn or for room is not there yet, and is no idle one either.
 jobs_running() {
   local kind pid file run=$MACHINE_HOME/run builds
   builds=$(sed -n 's/^pid=\([0-9]*\) .*/\1/p' "$run/android-build.holder" 2>/dev/null)
@@ -237,7 +237,7 @@ jobs_running() {
     $2 ~ /\/cargo$/ && $3 ~ /^(build|test|check|clippy|nextest|run)$/ {print "rust-build", $1}' |
     while read -r kind pid; do
       [ "$pid" != "$builds" ] && ours "$pid" || continue
-      [ "$kind" != idle-gradle ] || ! started_by $$ "$pid" || continue
+      [ "$kind" != idle-gradle ] || [ ! -e "$run/android-build.waiting/$pid" ] || continue
       echo "$kind"
     done
   for file in "$run"/playwright-slots/*.holder "$run"/android-build.holder; do
