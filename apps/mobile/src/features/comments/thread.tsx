@@ -31,6 +31,8 @@ import {
   type LineMenuContent,
   LineMenus,
   MessageLine,
+  TIGHT_SLOP,
+  useTightLine,
 } from "#/components/message";
 import { EmptyState, LoadFailed, Spinner } from "#/components/page";
 import { type Part, Reveal, useReveal } from "#/components/reveal";
@@ -430,6 +432,7 @@ function CommentRow({
 }) {
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation("comments");
+  const tight = useTightLine();
   const { colors } = useTheme();
   const [showReplies, setShowReplies] = useState(Boolean(linkedReply));
   const replies = useReplies(subject, comment.id, showReplies);
@@ -521,7 +524,8 @@ function CommentRow({
                   letIn?.(comment.id);
                   setShowReplies((shown) => !shown);
                 }}
-                className="min-h-11 shrink justify-center px-2"
+                hitSlop={tight ? TIGHT_SLOP : undefined}
+                className={`min-h-11 shrink justify-center ${tight ? "px-1" : "px-2"}`}
               >
                 <Text numberOfLines={1} className="text-sm font-black text-brand">
                   {t("replies.toggle", { count: comment.replyCount })}
@@ -532,10 +536,13 @@ function CommentRow({
                   testID={`comment-replies-arrived-${comment.id}`}
                   accessibilityRole="button"
                   accessibilityLabel={t("replies.arrived", { count: arrived })}
+                  hitSlop={tight ? TIGHT_SLOP : undefined}
                   onPress={() => letIn?.(comment.id)}
                   className="min-h-11 justify-center"
                 >
-                  <Text className="overflow-hidden rounded-full bg-brand px-2.5 py-1 text-sm font-black text-on-brand">
+                  <Text
+                    className={`overflow-hidden rounded-full bg-brand py-1 text-sm font-black text-on-brand ${tight ? "px-1" : "px-2.5"}`}
+                  >
                     +{formatNumber(i18n.language, arrived)}
                   </Text>
                 </Pressable>
@@ -631,6 +638,7 @@ function Thumbs({
   const { t, i18n } = useTranslation("comments");
   const { colors } = useTheme();
   const { LIKE, DISLIKE } = engagement.ReactionKind;
+  const tight = useTightLine();
   const held = comment.viewer?.reaction?.kind;
   const likes = Number(comment.likeCount);
   const thumb = (kind: engagement.ReactionKind, Icon: LucideIcon, label: string, id: string) => (
@@ -640,8 +648,9 @@ function Thumbs({
       accessibilityLabel={label}
       accessibilityState={{ selected: held === kind }}
       onPress={() => onReact(comment, held === kind ? undefined : kind)}
+      hitSlop={tight ? TIGHT_SLOP : undefined}
       // As wide without a number as with one: the first like moves nothing beside it.
-      className={`min-h-11 flex-row items-center gap-1 ${kind === LIKE ? "w-[68px] ps-3.5" : "w-11 justify-center"}`}
+      className={`min-h-11 flex-row items-center gap-1 ${kind === LIKE ? `ps-3.5 ${tight ? "w-[63px]" : "w-[68px]"}` : `justify-center ${tight ? "w-8" : "w-11"}`}`}
     >
       <Icon
         size={16}
@@ -663,7 +672,7 @@ function Thumbs({
     />
   );
   return (
-    <View className="-ml-2 flex-row items-center">
+    <View className={`flex-row items-center ${tight ? "-ml-3.5" : "-ml-2"}`}>
       {thumb(LIKE, ThumbsUp, t("actions.like"), "like")}
       {thumb(DISLIKE, ThumbsDown, t("actions.dislike"), "dislike")}
       {comment.viewer?.canModerate ? (
@@ -672,22 +681,21 @@ function Thumbs({
           accessibilityRole="button"
           accessibilityLabel={t("actions.heart")}
           accessibilityState={{ selected: comment.hearted }}
+          hitSlop={tight ? TIGHT_SLOP : undefined}
           onPress={() => onHeart(comment)}
-          className="min-h-11 min-w-11 items-center justify-center"
+          className={`min-h-11 items-center justify-center ${tight ? "w-8" : "w-11"}`}
         >
           {heart}
         </Pressable>
       ) : (
-        comment.hearted && (
-          <View
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={t("item.hearted")}
-            className="min-h-11 min-w-11 items-center justify-center"
-          >
-            {heart}
-          </View>
-        )
+        // Its room is there before it is: it can come while the line is read.
+        <View className={`items-center ${tight ? "w-5" : "w-11"}`}>
+          {comment.hearted && (
+            <View accessible accessibilityRole="image" accessibilityLabel={t("item.hearted")}>
+              {heart}
+            </View>
+          )}
+        </View>
       )}
     </View>
   );

@@ -347,7 +347,7 @@ test("somebody else's comment and reply wait beside what is read, and move none 
   await expect(arrived).toHaveCount(0);
 });
 
-test("somebody else's pin and the first like move nothing that is read; one's own pin moves it", async ({
+test("somebody else's pin, the creator's heart and the first like move nothing that is read; one's own pin moves it", async ({
   page,
   me,
   request,
@@ -391,6 +391,17 @@ test("somebody else's pin and the first like move nothing that is read; one's ow
   await pin("UnpinComment");
   await expect(mark).toHaveCount(0);
   expect(await places()).toEqual(before);
+  const heart = row("にばんめ").getByRole("img", { name: "投稿者がハートをつけたよ" });
+  for (const hearted of [true, false]) {
+    await rpc(
+      request,
+      `${COMMENTS}/SetCommentHeart`,
+      { commentId: written.にばんめ, hearted },
+      owner,
+    );
+    await expect(heart).toHaveCount(hearted ? 1 : 0);
+    expect(await places()).toEqual(before);
+  }
   const like = row("にばんめ").getByRole("button", { name: "いいね" });
   await like.click();
   await expect(like).toHaveText("1");
