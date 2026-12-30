@@ -745,7 +745,9 @@ nobody can see is not worth work.
   list, one that starts below the screen), and one's own always is. What was listed already and comes again on top
   changes where it stands, and goes on top on the press. Badges and counts say it as it arrives. One rule for every
   list (`@tokuly/core/arrivals`, `useArrivals` in each client): comments and replies, a community thread read newest
-  first, the notices. A timeline of notes and a talk have ways of their own.
+  first, the notices. The map's row of today's stories follows it too: a first story that comes while the map is open
+  waits behind a word at the end of the status line under it (`map/day-row`). A timeline of notes and a talk have ways
+  of their own.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route

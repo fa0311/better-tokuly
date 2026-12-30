@@ -416,6 +416,7 @@ export default {
     title: "マップストーリー",
     subtitle: "さいきんの足あと",
     today: "今日の投稿",
+    arrived: "今日の投稿 {{count}}件",
     play: "{{name}}の今日の投稿（{{count}}件）",
     mine: "じぶんのマップストーリー",
     playMine: "ともだちからの見え方をチェック（{{count}}件）",
