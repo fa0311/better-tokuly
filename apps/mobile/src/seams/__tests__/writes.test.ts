@@ -16,8 +16,8 @@ const QUEUES = ["features/chat/outbox.ts", "features/media/background.tsx"];
 const ALLOWED: Record<Problem, string[]> = {
   // The one place that makes the app's query client.
   client: ["lib/query.ts"],
-  // How reads wait.
-  networkMode: ["lib/query.ts"],
+  // How reads wait is written once for both clients: `queryDefaults` of `@tokuly/core/query`.
+  networkMode: [],
   network: [
     ...QUEUES,
     // Tells TanStack Query, the "offline" note and the realtime connection; none of them sends a write.
