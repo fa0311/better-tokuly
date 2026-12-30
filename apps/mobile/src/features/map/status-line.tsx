@@ -17,7 +17,7 @@ import { Urgent } from "#/components/toast";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { openPermissionSettings } from "#/platform/permissions";
-import { useActiveSos, useMapUnknown } from "./data";
+import { useActiveSos } from "./data";
 import {
   confirmStop,
   sharesHere,
@@ -39,11 +39,12 @@ export function useStatusRoom(): number {
 
 /**
  * What is going on right now, as the web's, in one line that scrolls sideways: an SOS first, always,
- * mine and then friends' in the order they started, then that friends still see where this device
- * was, what of the map was not read, ghost mode, the trips that concern me, and why my own pin is missing. The line has its room
- * whether or not anything is in it, so an SOS moves nothing and nothing moves it. Why my own pin is
- * missing comes once it is known what stands before it: its button is not pushed aside.
- * Last is what was posted today since, which moves nothing there.
+ * mine and then friends' in the order they started, then why my own pin is missing or that friends still
+ * see where this device was, what of the map was not read, ghost mode, and the trips that concern me. The line
+ * has its room whether or not anything is in it, so an SOS moves nothing and nothing moves it. The notice of
+ * sharing is known here without any read, so it is there at once, and what is read comes after it: nothing but
+ * an SOS pushes its button aside. Last is what comes and goes by itself and moves nothing there: that positions
+ * do not get through, and what was posted today since.
  */
 export function StatusLine({
   held,
@@ -78,10 +79,9 @@ export function StatusLine({
   const { colors } = useTheme();
   // Unread is quiet: `UnreadStatus` says it in this line.
   const { data: sos } = useActiveSos();
-  const unknown = useMapUnknown();
   const focused = useIsFocused();
   const stopOwed = useSharing((state) => state.stopOwed);
-  const undelivered = useSharingState() === "undelivered";
+  const undelivered = useSharingState() === "undelivered" && !stopOwed;
   const height = useStatusRoom();
   const { width: screen } = useLayout();
   // Beside the round buttons, with the next one peeking in.
@@ -92,7 +92,7 @@ export function StatusLine({
   useEffect(() => {
     if (running) line.current?.scrollTo({ x: 0, animated: false });
   }, [running]);
-  const sharing = (!inRoom || (undelivered && !stopOwed)) && (
+  const sharing = (!inRoom || undelivered) && (
     <SharingStatus width={box.width} onDetails={() => onPart("sharing")} />
   );
   return (
@@ -129,7 +129,7 @@ export function StatusLine({
               <FriendSos sos={each} now={now} onPress={() => onFriend(each)} />
             </View>
           ))}
-          {stopOwed && sharing}
+          {!undelivered && sharing}
           <UnreadStatus />
           {ghost && (
             <StatusPill
@@ -141,7 +141,7 @@ export function StatusLine({
             />
           )}
           <TripStatus now={now} onPress={() => onPart("trips")} />
-          {!stopOwed && !unknown && sharing}
+          {undelivered && sharing}
           {arrived > 0 && (
             <StatusPill
               testID="map-day-arrived"
