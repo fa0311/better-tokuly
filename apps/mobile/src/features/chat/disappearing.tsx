@@ -27,35 +27,45 @@ export function DisappearingMark({ conversation }: { conversation: chat.Conversa
 
 /**
  * How long messages stay in the conversation: a choice for who may set it,
- * the time as it is for the other members.
+ * the time as it is for the other members. What to know about it stands under the time, as on the web.
  */
 export function DisappearingSection({ conversation }: { conversation: chat.Conversation }) {
   const { t } = useTranslation("chat");
   const actions = useConversationActions();
   const seconds = conversation.disappearAfterSeconds;
   if (isSecret(conversation)) return null;
-  if (!canSetDisappearing(conversation))
-    return seconds === 0 ? null : (
-      <Section>
-        <View testID="info-disappearing" className="px-4 py-3">
-          <Text className="text-base font-bold text-ink">{t("disappearing.title")}</Text>
-          <Text className="text-xs text-ink-soft">{t("disappearing.managersOnly")}</Text>
-          <Text className="pt-1 text-sm font-black text-ink">{disappearingTimeText(seconds)}</Text>
-        </View>
-      </Section>
-    );
+  const set = canSetDisappearing(conversation);
+  if (!set && seconds === 0) return null;
   const offered = disappearingTimes(conversation);
   const times = offered.includes(seconds) ? offered : [...offered, seconds];
   return (
-    <Section>
-      <SelectField
-        testID="info-disappearing"
-        label={t("disappearing.title")}
-        hint={`${t("disappearing.lead")}\n${t("disappearing.caution")}`}
-        value={String(seconds)}
-        onChange={(next) => void actions.setDisappearing(conversation, Number(next))}
-        options={times.map((time) => ({ value: String(time), label: disappearingTimeText(time) }))}
-      />
-    </Section>
+    <View className="gap-1.5">
+      <Section>
+        {set ? (
+          <SelectField
+            testID="info-disappearing"
+            label={t("disappearing.title")}
+            value={String(seconds)}
+            onChange={(next) => void actions.setDisappearing(conversation, Number(next))}
+            options={times.map((time) => ({
+              value: String(time),
+              label: disappearingTimeText(time),
+            }))}
+          />
+        ) : (
+          <View testID="info-disappearing" className="px-4 py-3">
+            <Text className="text-base font-bold text-ink">{t("disappearing.title")}</Text>
+            <Text className="pt-1 text-sm font-black text-ink">
+              {disappearingTimeText(seconds)}
+            </Text>
+          </View>
+        )}
+      </Section>
+      <Text className="px-4 text-sm text-ink-soft">
+        {set
+          ? `${t("disappearing.lead")}\n${t("disappearing.caution")}`
+          : t("disappearing.managersOnly")}
+      </Text>
+    </View>
   );
 }
