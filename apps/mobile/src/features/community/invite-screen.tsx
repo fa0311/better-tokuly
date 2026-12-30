@@ -2,14 +2,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
 import { refreshMembership, storeCommunity } from "@tokuly/core/community";
 import { INVITES_ANSWERS } from "@tokuly/core/invites";
+import { Image } from "expo-image";
 import { router } from "expo-router";
+import { Users } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { toast } from "#/components/toast";
 import { InviteFact, InviteLanding, type InviteStanding } from "#/features/invites/landing";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
+import { useTheme } from "#/lib/theme";
 import { asAccount, communityClient, NS, useInvitePreview } from "./data";
 import { CategoryChip, CommunityIcon, useMemberCount, VisibilityChip } from "./parts";
 
@@ -23,6 +27,7 @@ export function InviteScreen({ code }: { code: string }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const members = useMemberCount();
+  const { colors } = useTheme();
   const preview = useInvitePreview(code);
   const [joining, setJoining] = useState(false);
   const open = (handle: string) => router.replace(`/g/${handle}`);
@@ -57,6 +62,14 @@ export function InviteScreen({ code }: { code: string }) {
       namespace={NS}
       invitation={
         c && {
+          cover: (
+            <Image
+              testID="invitation-banner"
+              source={pictureUrl(c.banner, 400)}
+              style={{ height: 112, backgroundColor: colors["brand-soft"] }}
+              contentFit="cover"
+            />
+          ),
           picture: <CommunityIcon community={c} size="lg" />,
           name: c.name,
           inviter: inviter && { user: inviter },
@@ -66,7 +79,7 @@ export function InviteScreen({ code }: { code: string }) {
               {c.visibility !== community.CommunityVisibility.PUBLIC && (
                 <VisibilityChip visibility={c.visibility} />
               )}
-              <InviteFact>{members(c.memberCount)}</InviteFact>
+              <InviteFact icon={Users}>{members(c.memberCount)}</InviteFact>
             </>
           ),
           about: (c.description !== "" || c.rules.length > 0) && (
