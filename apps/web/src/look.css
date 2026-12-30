@@ -146,6 +146,15 @@
 }
 
 @layer base {
+  /*
+   * What names no transition has none. The default is `all`, which the rules for reduced motion at the
+   * end of this file would start on every element: each size written would be read back as the old one.
+   */
+  *,
+  ::before,
+  ::after {
+    transition-property: none;
+  }
   html {
     font-family: var(--font-sans);
     background: var(--bg);
@@ -354,7 +363,10 @@
   padding-top: max(env(safe-area-inset-top), 0.75rem);
 }
 
-/* Respect the OS setting and ドパガキ度 0: no motion at all. */
+/*
+ * Respect the OS setting and ドパガキ度 0: no motion at all. What names a transition or an animation
+ * still has one, too short to be seen: code that waits for its end (`transitionend`) hears of it.
+ */
 @media (prefers-reduced-motion: reduce) {
   /* `[data-dopa]` so this outranks the level rules above. */
   :root,

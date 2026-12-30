@@ -122,12 +122,7 @@ export function FitText({
       ref={box as Ref<HTMLHeadingElement>}
       title={shortened ? said : undefined}
       data-testid={testId}
-      // A size is read back as it is written. With reduced motion every property moves to its value
-      // instead, for a hundredth of a millisecond (`look.css`), and the old size would be measured.
-      className={cn(
-        "line-clamp-2 max-w-full min-w-0 break-words transition-none **:transition-none",
-        className,
-      )}
+      className={cn("line-clamp-2 max-w-full min-w-0 break-words", className)}
     >
       <span ref={whole} className={cn(shortened && "sr-only")}>
         {children}
