@@ -10,7 +10,7 @@ jest.mock("#/features/stories/day", () => ({ useDayRow: () => mockDay() }));
 const mockSos = jest.fn(() => false);
 jest.mock("../data", () => ({
   ...jest.requireActual("../data"),
-  useSosRunning: () => mockSos(),
+  useActiveSos: () => ({ data: { friends: mockSos() ? [{}] : [] } }),
 }));
 
 /** The top of the map: the row, and what is said of what stands under it. */

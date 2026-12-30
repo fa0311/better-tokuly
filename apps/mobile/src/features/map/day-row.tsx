@@ -1,3 +1,4 @@
+import { sosRuns } from "@tokuly/core/map";
 import type { DayReel } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -6,7 +7,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { useDayRow } from "#/features/stories/day";
 import { useTheme } from "#/lib/theme";
-import { useSosRunning } from "./data";
+import { useActiveSos } from "./data";
 import { useSharing } from "./sharing";
 
 /**
@@ -19,8 +20,9 @@ import { useSharing } from "./sharing";
 export function useDayRowOver() {
   // Unread is quiet: over the map the row only adds who posted; ノート has the same row and says it there.
   const { reels, isPending } = useDayRow();
-  const sos = useSosRunning();
-  const urgent = useSharing((state) => state.stopOwed) || sos;
+  // Unread is quiet: the status line under the row says it.
+  const { data: sos } = useActiveSos();
+  const urgent = useSharing((state) => state.stopOwed) || sosRuns(sos);
   // Once there the row keeps its room, also when the last of it leaves: nothing below it moves.
   const [shown, setShown] = useState(false);
   if (reels.length > 0 && !isPending && !urgent && !shown) setShown(true);

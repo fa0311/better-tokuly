@@ -195,6 +195,7 @@ export {
   SOS_TIMEOUT_MS,
   type SosClient,
   sosEnded,
+  sosRuns,
   sosTold,
   sosUserIds,
   withSos,
