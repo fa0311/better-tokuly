@@ -69,12 +69,14 @@ export function useWrite<Asked, Answer>({
      */
     send,
     /** Writes once the person said yes, as the account that was asked: nothing once it has left. */
-    ask: (question: Omit<ConfirmOptions, "onConfirm" | "onCancel">, asked: Asked) => {
+    ask: (question: Omit<ConfirmOptions, "send" | "onConfirm" | "onCancel">, asked: Asked) => {
       if (asking.current || (once && sending.current)) return;
       asking.current = true;
-      void confirm(question).then((yes) => {
+      void confirm({
+        ...question,
+        send: () => send(asked).catch((refused: unknown) => failed(refused, asked)),
+      }).then(() => {
         asking.current = false;
-        if (yes) write(asked);
       });
     },
     isPending,

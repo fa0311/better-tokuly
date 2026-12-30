@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, community, plans, toDate } from "@tokuly/api";
-import { AFTER } from "@tokuly/core/actions";
+import { AFTER, BELONGED } from "@tokuly/core/actions";
 import { can, isMember } from "@tokuly/core/community";
 import { quoted } from "@tokuly/core/format";
 import {
@@ -135,7 +135,7 @@ function LoadedPlan({
     () => next({ plan: planSubject(plan) }),
   );
 
-  const back = c ? `/g/${c.handle}/events` : "/plans";
+  const back = c ? `/g/${c.handle}/events` : BELONGED.plan.list;
   const remove = useWrite({
     scope: `plan-${plan.id}`,
     namespace: "plans",
@@ -155,19 +155,18 @@ function LoadedPlan({
       if (!response) return;
       say(PLANS_ANSWERS, "plan.left");
       forgetPlan(queryClient, plan.id);
-      if (router.canGoBack()) router.back();
-      else router.replace("/plans");
+      if (navigation?.isFocused() ?? true) router.dismissTo(BELONGED.plan.list);
     },
     onError: showPlanError,
   });
 
-  const askFirst = (title: string, body: string, label: string, run: () => void) =>
+  const askFirst = (title: string, body: string, label: string, send: () => Promise<unknown>) =>
     void confirm({
       title: title,
       description: body,
       confirmLabel: label,
       danger: true,
-      onConfirm: run,
+      send,
     });
   const actions: SheetAction[] = [
     ...(runsPlan(plan) && !cancelled
@@ -219,7 +218,7 @@ function LoadedPlan({
                 t("plans:plan.leaveTitle"),
                 t("plans:plan.leaveBody"),
                 t("plans:plan.leaveConfirm"),
-                () => leave.mutate(),
+                () => leave.mutateAsync(),
               ),
           },
         ]),

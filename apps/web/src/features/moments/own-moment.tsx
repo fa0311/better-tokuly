@@ -26,7 +26,6 @@ export function OwnMoment({ moment }: { moment: moments.Moment }) {
     mutationFn: () => momentClient().deleteMoment({ momentId: moment.id }),
     onSuccess: () => {
       removeMoment(queryClient, moment.id);
-      setConfirming(false);
       say(ENGAGEMENT_ANSWERS, "moments:card.deleted");
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -77,8 +76,7 @@ export function OwnMoment({ moment }: { moment: moments.Moment }) {
         description={t("card.deleteBody")}
         confirmLabel={t("card.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </section>
   );

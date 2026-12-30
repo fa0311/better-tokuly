@@ -1,8 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type chat, common, errorReason, identity, toDate } from "@tokuly/api";
+import { type chat, common, identity, toDate } from "@tokuly/api";
 import { accountOf, isGroup, peerOf, personId } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { formatDate } from "@tokuly/core/format";
+import { signOutSessions } from "@tokuly/core/session";
 import { peopleOf } from "@tokuly/secret-talk/client";
 import { talkDevicesQuery } from "@tokuly/secret-talk/devices";
 import { Globe, Laptop, MonitorSmartphone, Smartphone } from "lucide-react-native";
@@ -112,15 +113,10 @@ export function SecretDevicesSheet({
     session?.client?.deviceName || t("secret.devices.unknown");
 
   const signOut = useMutation({
-    mutationFn: async (session: identity.Session) => {
-      try {
-        await asAccount((account) =>
-          account.api.service(identity.AccountService).revokeSession({ sessionId: session.id }),
-        );
-      } catch (error) {
-        if (errorReason(error) !== "SESSION_NOT_FOUND") throw error;
-      }
-    },
+    mutationFn: (session: identity.Session) =>
+      asAccount((account) =>
+        signOutSessions(account.api.service(identity.AccountService), [session]),
+      ),
     onSuccess: () => {
       say(CHAT_ANSWERS, "secret.devices.removed");
       // This phone takes it out of the group now, rather than whichever device syncs next.
@@ -131,14 +127,14 @@ export function SecretDevicesSheet({
   });
   const ask = async (session: identity.Session) => {
     setAsking(true);
-    const yes = await confirm({
+    await confirm({
       title: t("secret.devices.removeTitle", { name: nameOfSession(session) }),
       description: t("secret.devices.removeBody"),
       confirmLabel: t("secret.devices.removeConfirm"),
       danger: true,
+      send: () => signOut.mutateAsync(session),
     });
     setAsking(false);
-    if (yes) signOut.mutate(session);
   };
 
   const since = (deviceId: string) => {

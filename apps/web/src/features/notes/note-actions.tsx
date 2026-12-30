@@ -171,7 +171,6 @@ export function NoteMenu({
   const redraft = useRedraft();
   const muteThread = useMuteThread();
   const hideRenotes = useHideRenotes();
-  const [deleting, setDeleting] = useState(false);
   const mine = Boolean(me?.user && note.author?.id === me.user.id);
   const close = () => setSheet(undefined);
 
@@ -263,13 +262,8 @@ export function NoteMenu({
         description={t("delete.body")}
         confirmLabel={t("delete.confirm")}
         danger
-        loading={deleting}
-        onConfirm={async () => {
-          setDeleting(true);
-          const deleted = await remove(note);
-          setDeleting(false);
-          close();
-          if (deleted) onDeleted?.();
+        send={async () => {
+          if (await remove(note)) onDeleted?.();
         }}
       />
       {sheet === "visibility" && <VisibilityDialog note={note} onClose={close} />}

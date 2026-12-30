@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, type identity, toMillis } from "@tokuly/api";
+import { signOutSessions } from "@tokuly/core/session";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { Globe, Laptop, Smartphone } from "lucide-react";
 import { useState } from "react";
@@ -47,9 +48,7 @@ export function SessionsCard() {
   const revoke = useMutation({
     mutationFn: (target: Target) => {
       const sessions = target.kind === "one" ? [target.session] : target.sessions;
-      return Promise.all(
-        sessions.map((session) => accountClient().revokeSession({ sessionId: session.id })),
-      );
+      return signOutSessions(accountClient(), sessions);
     },
     onSuccess: (_, target) =>
       say(
@@ -57,13 +56,11 @@ export function SessionsCard() {
         target.kind === "one" ? "security.sessions.revoked" : "security.sessions.revokedOthers",
       ),
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
-    onSettled: () => {
-      close();
-      return Promise.all([
+    onSettled: () =>
+      Promise.all([
         queryClient.invalidateQueries({ queryKey: keys.sessions }),
         queryClient.invalidateQueries({ queryKey: keys.securityEvents }),
-      ]);
-    },
+      ]),
   });
 
   // This device first, then the most recently used.
@@ -181,8 +178,7 @@ export function SessionsCard() {
         description={t("security.sessions.revokeBody")}
         confirmLabel={t("security.sessions.revokeConfirm")}
         danger
-        loading={revoke.isPending}
-        onConfirm={() => target && revoke.mutate(target)}
+        send={async () => target && revoke.mutateAsync(target)}
       />
     </Group>
   );

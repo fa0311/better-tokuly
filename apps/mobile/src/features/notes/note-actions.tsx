@@ -132,7 +132,16 @@ export function NoteActions({ note }: { note: notes.Note }) {
  * The three dots at the head of a note, as the web's `NoteMenu`, with the sheets its menu opens. They
  * stand beside the time and not in the row of actions, which is full at 320 px.
  */
-export function NoteMenu({ note, renoter }: { note: notes.Note; renoter?: common.UserSummary }) {
+export function NoteMenu({
+  note,
+  renoter,
+  onDeleted,
+}: {
+  note: notes.Note;
+  renoter?: common.UserSummary;
+  /** The note's own page: it has nothing to show any more. */
+  onDeleted?(): void;
+}) {
   const { t } = useTranslation("notes");
   const { colors } = useTheme();
   const [sheet, setSheet] = useState<"more" | MenuSheet>();
@@ -152,6 +161,7 @@ export function NoteMenu({ note, renoter }: { note: notes.Note; renoter?: common
         <MoreSheet
           note={note}
           renoter={renoter}
+          onDeleted={onDeleted}
           onOpen={setSheet}
           onClose={() => setSheet(undefined)}
         />
@@ -193,12 +203,14 @@ type MenuSheet =
 export function MoreSheet({
   note,
   renoter,
+  onDeleted,
   onOpen,
   onClose,
 }: {
   note: notes.Note;
   renoter?: common.UserSummary;
   /** Opens one of the menu's sheets in place of the menu. */
+  onDeleted?(): void;
   onOpen(sheet: MenuSheet): void;
   onClose(): void;
 }) {
@@ -319,7 +331,9 @@ export function MoreSheet({
             confirmLabel: t("delete.confirm"),
             cancelLabel: t("visibility.cancel"),
             danger: true,
-            onConfirm: () => void remove(note),
+            send: async () => {
+              if (await remove(note)) onDeleted?.();
+            },
           }),
       },
     );

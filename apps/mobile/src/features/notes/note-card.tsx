@@ -56,6 +56,8 @@ export interface NoteCardProps {
   pinned?: boolean;
   /** The note a thread is about: larger, not a link to itself. */
   focused?: boolean;
+  /** Its author deleted it here: the page about it has nothing to show any more. */
+  onDeleted?(): void;
 }
 
 /**
@@ -63,7 +65,13 @@ export interface NoteCardProps {
  * a content warning when it has one), photos or a video, a poll, the note
  * it quotes, a link preview, what Tokuly Bot answered, and the row of actions. A tap opens its thread.
  */
-export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }: NoteCardProps) {
+export const NoteCard = memo(function NoteCard({
+  note,
+  renote,
+  pinned,
+  focused,
+  onDeleted,
+}: NoteCardProps) {
   const nameOf = useNameOf();
   const handleOf = useHandleOf();
   const { t } = useTranslation("notes");
@@ -104,7 +112,7 @@ export const NoteCard = memo(function NoteCard({ note, renote, pinned, focused }
             <AudienceMark note={note} />
             {/* Pushes the menu to the end, with or without words in it. */}
             <Text className="ml-auto text-xs text-ink-faint">{focused ? "" : when}</Text>
-            <NoteMenu note={note} renoter={renote?.user} />
+            <NoteMenu note={note} renoter={renote?.user} onDeleted={onDeleted} />
           </>
         }
       >

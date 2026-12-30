@@ -41,7 +41,7 @@ export function AccountList({ accounts }: { accounts: identity.DeviceAccount[] }
       description: t("removeConfirm"),
       confirmLabel: t("removeAction"),
       danger: true,
-      onConfirm: () => remove.mutate(account),
+      send: () => remove.mutateAsync(account),
     });
 
   return (

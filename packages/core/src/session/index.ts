@@ -13,6 +13,7 @@ export {
   watchTooYoung,
 } from "./birthdate";
 export { type BirthdateEffect, birthdateEffects, moderatedAges } from "./birthdate-change";
+export { signOutSessions } from "./devices";
 export {
   FIRST_RUN_STEPS,
   type FirstRun,

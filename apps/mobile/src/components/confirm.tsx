@@ -1,3 +1,4 @@
+import { sendYes } from "@tokuly/core/actions";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -8,11 +9,20 @@ import { typingNow } from "./keyboard";
 import { FormScrollView } from "./reveal";
 import { currentSheetHost, Sheet, SheetHostScope } from "./sheet";
 
+/** What a yes does: `send` for what goes to the server, `onConfirm` for the rest. */
+type Yes =
+  | {
+      /** Rejects or resolves with the answer, and says a refusal itself. */ send(): Promise<unknown>;
+      onConfirm?: never;
+    }
+  | { onConfirm(): void; send?: never };
+
 /**
  * Asks before doing something that cannot be undone (or costs coins), as the web's
  * `ConfirmDialog`: a sheet with what is asked, a line on what follows, and two buttons. The
- * caller owns `open` and closes it when `onConfirm` has finished; while `loading`, nothing else
- * closes it. For a question asked from a handler, `confirm()` below is shorter.
+ * caller owns `open`. What the yes sends to the server is `send`: the question stays, busy, until the
+ * answer is in, and closes itself (`sendYes` of `@tokuly/core/actions`). For any other yes, `onConfirm`
+ * closes it, and while `loading` nothing else does. For a question asked from a handler, `confirm()` below is shorter.
  */
 export function ConfirmDialog({
   open,
@@ -22,9 +32,11 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   danger,
-  loading,
+  loading: held,
   confirmDisabled,
+  instead,
   onConfirm,
+  send,
   onDismiss,
   children,
   testID = "confirm",
@@ -41,14 +53,47 @@ export function ConfirmDialog({
   loading?: boolean;
   /** Keeps the confirm button from being pressed (say why in `children`). */
   confirmDisabled?: boolean;
-  onConfirm(): void;
+  /** A third answer, between the one that is confirmed and the way out: the three stand one under the other. */
+  instead?: { label: string; onPress(): void };
   /** After the sheet has finished closing (what opens next waits for it). */
   onDismiss?(): void;
   /** Extra content between the description and the buttons (a summary, a reason field). */
   children?: ReactNode;
   testID?: string;
-}) {
+} & Yes) {
   const { t } = useTranslation("common");
+  const [sending, setSending] = useState(false);
+  const said = useRef(false);
+  const loading = held || sending;
+  const yes = () =>
+    send
+      ? void sendYes({ said, busy: setSending, close: () => onOpenChange(false) }, send)
+      : onConfirm();
+  const leave = (
+    <Button
+      variant="secondary"
+      block
+      wrap
+      disabled={loading}
+      onPress={() => onOpenChange(false)}
+      testID={`${testID}-cancel`}
+    >
+      {cancelLabel ?? t("actions.cancel")}
+    </Button>
+  );
+  const go = (
+    <Button
+      variant={danger ? "danger" : "primary"}
+      block
+      wrap
+      loading={loading}
+      disabled={confirmDisabled}
+      onPress={yes}
+      testID={`${testID}-ok`}
+    >
+      {confirmLabel}
+    </Button>
+  );
   return (
     <Sheet
       visible={open}
@@ -60,33 +105,27 @@ export function ConfirmDialog({
       <FormScrollView
         contentContainerClassName="gap-3 px-3 pt-2 pb-1"
         footer={
-          <View className="flex-row items-center gap-3">
-            <View className="flex-1">
+          instead ? (
+            <View className="gap-2">
+              {go}
               <Button
                 variant="secondary"
                 block
                 wrap
                 disabled={loading}
-                onPress={() => onOpenChange(false)}
-                testID={`${testID}-cancel`}
+                onPress={instead.onPress}
+                testID={`${testID}-instead`}
               >
-                {cancelLabel ?? t("actions.cancel")}
+                {instead.label}
               </Button>
+              {leave}
             </View>
-            <View className="flex-1">
-              <Button
-                variant={danger ? "danger" : "primary"}
-                block
-                wrap
-                loading={loading}
-                disabled={confirmDisabled}
-                onPress={onConfirm}
-                testID={`${testID}-ok`}
-              >
-                {confirmLabel}
-              </Button>
+          ) : (
+            <View className="flex-row items-center gap-3">
+              <View className="flex-1">{leave}</View>
+              <View className="flex-1">{go}</View>
             </View>
-          </View>
+          )
         }
       >
         <Heading centered>{title}</Heading>
@@ -107,6 +146,11 @@ export interface ConfirmOptions {
   confirmLabel: string;
   cancelLabel?: string;
   danger?: boolean;
+  /**
+   * What the yes sends to the server: the sheet stays, busy, until the answer is in (`sendYes`), and says a
+   * refusal itself. Not with `onConfirm`, which is for a yes that opens or asks something next.
+   */
+  send?(): Promise<unknown>;
   /** Runs once the person said yes and the sheet has gone. */
   onConfirm?(): void;
   /** Runs once the person said no (cancel, back, a tap outside, dragged down). */
@@ -193,7 +237,11 @@ export function pendingConfirms(): readonly ConfirmOptions[] {
 export function answerConfirm(yes: boolean, which = pending.length - 1) {
   const question = pending[which];
   if (!question) throw new Error("no confirm() is waiting for an answer");
-  settle(question.id, yes);
+  if (!yes || !question.send) return settle(question.id, yes);
+  pending = pending.filter((item) => item !== question);
+  changed();
+  const told = () => question.resolve(true);
+  void question.send().then(told, told);
 }
 
 /** Forgets every open question unanswered (between tests). */
@@ -256,11 +304,20 @@ function Question({ question }: { question: Pending }) {
         confirmLabel={question.confirmLabel}
         cancelLabel={question.cancelLabel}
         danger={question.danger}
-        onConfirm={() => {
-          if (said.current) return;
-          said.current = true;
-          setOpen(false);
-        }}
+        {...(question.send
+          ? {
+              send: () => {
+                said.current = true;
+                return question.send?.() ?? Promise.resolve();
+              },
+            }
+          : {
+              onConfirm: () => {
+                if (said.current) return;
+                said.current = true;
+                setOpen(false);
+              },
+            })}
         // The answer is told once the sheet has gone, so a sheet it opens has the screen.
         onDismiss={() => settle(question.id, said.current)}
       >

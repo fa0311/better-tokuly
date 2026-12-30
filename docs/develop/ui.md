@@ -527,7 +527,9 @@ written in a screen.
   is; left for another page (a link, a notification, a toast's button), the page's question stands for both
   (`apps/web/e2e/one-question.spec.ts`).
 - **What is saved at once asks nothing**: switches, choices, and a list a word or a person is added to by its own button.
-- **A page whose thing was deleted or left goes without a question** (`leave` of the guard).
+- **A page whose thing was deleted or left goes without a question** (`leave` of the guard), to the same place in both
+  apps: `BELONGED` of `@tokuly/core/actions` (a note: the page before; a place, a plan, a community only its members
+  see: their list).
 
 ## Leaving a note that is not posted
 
@@ -772,7 +774,9 @@ nobody can see is not worth work.
 - **Every overlay closes by each of**: a tap outside it, the back button or back gesture, Escape, its close
   control, and on a phone dragging the sheet down. Closing by back never leaves the page under it.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
-  call.
+  call. **A question whose yes is sent to the server** is one, in both apps: it stays, its button busy, and closes
+  with the answer, a refusal too, which a toast says over the page. That is `send` of `ConfirmDialog` and of the app's
+  `confirm()` (`sendYes` of `@tokuly/core/actions`); `onConfirm` is for a yes that opens or asks something next.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
 - **A photo or film of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its
   bottom, a film's clear of the player's controls; in the list of what was shared, who and when. Its place among others
@@ -809,7 +813,7 @@ The app's are its own `MapSheet` (`apps/mobile/src/features/map/map-sheet.tsx`).
 they open, and at a lower one, and are dragged between the two and on down to close.
 Back closes an overlay through `useBackToClose` (`#/lib/overlay-history`), which each primitive calls; the form an
 open overlay keeps comes from `useWideWhileOpen` (`#/lib/media-query`).
-A question with a third answer (`instead` of `ConfirmDialog`) has the three one under the other, the confirmed one first.
+A question with a third answer (`instead` of `ConfirmDialog`, in both apps; signing out is one) has the three one under the other, the confirmed one first.
 So has a form with another way to end it than sending it (`aside` of `FormDialog`: deleting what is edited, a line under
 the save), as the app's forms have; a dialog of its own, or a form in a page (the place of a note), lays such answers in the same `StackedAnswers`. In
 the app the button that deletes is `RemoveButton`. An answer that cannot be given yet is drawn disabled in its line, so
