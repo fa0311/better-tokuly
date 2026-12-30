@@ -353,13 +353,15 @@ test("a toast lies on nothing of the composer of a talk, not while it comes or g
   // Several lines: taller than the tab bar that toasts keep off on other pages.
   await composer(page).fill("あ\nい\nう\nえ");
   await composer(page).blur();
-  // The part of the composer under a toast, in every frame there is one.
+  // The part of the composer under the toast, in every frame there is one.
   await page.evaluate(() => {
     const seen = { frames: 0, onComposer: 0 };
     Object.assign(window, { seen });
     const look = () => {
       const under = document.querySelector('[data-testid="composer"]')!.getBoundingClientRect();
       for (const toast of document.querySelectorAll("[data-sonner-toast]")) {
+        // Another (a mission cleared) may be there from before the lines were written.
+        if (!toast.textContent?.includes("ren")) continue;
         const { top, bottom } = toast.getBoundingClientRect();
         seen.frames += 1;
         seen.onComposer = Math.max(

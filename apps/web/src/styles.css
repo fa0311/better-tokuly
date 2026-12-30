@@ -212,11 +212,13 @@
 /*
  * Toasts (`components/ui/toaster.tsx`) come and go where they stand: sonner slides them in from the edge
  * and out to it, which is across what they keep off (a talk's composer, the tab bar, what is urgent).
+ * `:root`: sonner puts its own rules, of as many attributes, after these.
  */
-[data-sonner-toaster] [data-sonner-toast][data-mounted="false"] {
+:root [data-sonner-toaster] [data-sonner-toast][data-mounted="false"] {
   --y: translateY(0);
 }
-[data-sonner-toaster]
+:root
+  [data-sonner-toaster]
   [data-sonner-toast][data-removed="true"][data-swipe-out="false"]:is(
     [data-front="true"],
     [data-expanded="true"]
