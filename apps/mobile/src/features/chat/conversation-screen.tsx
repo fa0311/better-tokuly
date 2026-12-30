@@ -35,7 +35,7 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Button } from "#/components/button";
@@ -906,28 +906,31 @@ function Open({
             ) : !opening.decided ? (
               <Spinner />
             ) : rows.length === 0 ? (
-              <EmptyState
-                emoji={group ? "🎉" : "👋"}
-                title={
-                  group
-                    ? t("empty.group.title")
-                    : t("empty.direct.title", { name: titleOf(conversation, me.id) })
-                }
-                body={
-                  !group
-                    ? t("empty.direct.body")
-                    : closed
-                      ? closedText(conversation, closed)
-                      : t("empty.group.body")
-                }
-                action={
-                  !group && !secret && writable && !pendingRequest ? (
-                    <Button testID="say-hello" loading={waving} onPress={() => void sayHello()}>
-                      {t("hello.wave")}
-                    </Button>
-                  ) : undefined
-                }
-              />
+              // Scrolls and is tapped as the messages are: a tap puts the keyboard away.
+              <ScrollView keyboardShouldPersistTaps="handled">
+                <EmptyState
+                  emoji={group ? "🎉" : "👋"}
+                  title={
+                    group
+                      ? t("empty.group.title")
+                      : t("empty.direct.title", { name: titleOf(conversation, me.id) })
+                  }
+                  body={
+                    !group
+                      ? t("empty.direct.body")
+                      : closed
+                        ? closedText(conversation, closed)
+                        : t("empty.group.body")
+                  }
+                  action={
+                    !group && !secret && writable && !pendingRequest ? (
+                      <Button testID="say-hello" loading={waving} onPress={() => void sayHello()}>
+                        {t("hello.wave")}
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </ScrollView>
             ) : (
               <>
                 <LineMenus
