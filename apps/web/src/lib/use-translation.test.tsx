@@ -4,13 +4,16 @@ import { act, memo } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nextProvider, initReactI18next } from "react-i18next";
 import { afterEach, expect, it, vi } from "vitest";
+import { lateWords } from "./late-words";
 import { useTranslation } from "./use-translation";
 
 /** As the browser's instance (`lib/i18n.ts`): words of a namespace come when `arrive` is called for it. */
 async function late() {
   const arriving = new Map<string, () => void>();
   const instance = createInstance();
+  const words = lateWords();
   await instance
+    .use(words.module)
     .use({
       type: "backend",
       init() {},
@@ -25,9 +28,7 @@ async function late() {
       lng: "en",
       ns: ["known"],
       fallbackLng: false,
-      react: { bindI18n: "languageChanged loaded" },
-      appendNamespaceToMissingKey: true,
-      parseMissingKeyHandler: () => "",
+      ...words.options,
     });
   return { instance, arrive: (namespace: string) => arriving.get(namespace)?.() };
 }
@@ -93,5 +94,74 @@ it("keeps its `i18n` while nothing arrived", async () => {
       ),
     );
   expect(seen.size).toBe(1);
+  act(() => root.unmount());
+});
+
+it("is not drawn again as words arrive that it never looked for, however many", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { instance, arrive } = await late();
+  let drawn = 0;
+  function Known() {
+    const { t } = useTranslation("known" as never);
+    drawn += 1;
+    return t("said" as never) as string;
+  }
+  /** Looks into an area that is not there, twice at a time. */
+  function Late() {
+    const { t } = useTranslation("known" as never);
+    return (t("sought:said" as never) as string) + (t("sought:age.now" as never) as string);
+  }
+  const place = document.createElement("div");
+  const root = createRoot(place);
+  const show = (late: boolean) =>
+    act(() =>
+      root.render(
+        <I18nextProvider i18n={instance}>
+          <Known />
+          {late && <Late />}
+        </I18nextProvider>,
+      ),
+    );
+  show(false);
+  const others = ["one", "two", "three"];
+  const loaded = instance.loadNamespaces(others);
+  await act(async () => {
+    others.forEach(arrive);
+    await loaded;
+  });
+  expect(drawn).toBe(1);
+
+  const load = vi.spyOn(instance, "loadNamespaces");
+  show(true);
+  expect(load).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    arrive("sought");
+    await load.mock.results[0]?.value;
+  });
+  expect(place.textContent).toBe("known (en)sought (en)now (en)");
+  act(() => root.unmount());
+});
+
+it("draws a component whose own area arrives while others are still on their way", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { instance, arrive } = await late();
+  function Own() {
+    const { t, i18n } = useTranslation("own" as never);
+    return i18n.exists("own:said") ? (t("said" as never) as string) : "…";
+  }
+  const place = document.createElement("div");
+  const root = createRoot(place);
+  // All of them are asked for together, as in the background of a visit.
+  void instance.loadNamespaces(["own", "slow"]);
+  act(() =>
+    root.render(
+      <I18nextProvider i18n={instance}>
+        <Own />
+      </I18nextProvider>,
+    ),
+  );
+  expect(place.textContent).toBe("…");
+  await act(async () => arrive("own"));
+  expect(place.textContent).toBe("own (en)");
   act(() => root.unmount());
 });

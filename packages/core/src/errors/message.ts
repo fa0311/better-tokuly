@@ -27,8 +27,9 @@ export function reasonText(
   reason: string,
   { namespace }: ErrorMessageOptions = {},
 ): string | undefined {
-  if (namespace && i18n.exists(`errors.${reason}`, { ns: namespace }))
-    return i18n.t(`errors.${reason}`, { ns: namespace });
+  // Asked for, not whether it `exists`: only a text looked for in vain is drawn again once its words arrive.
+  const own = namespace && i18n.t(`errors.${reason}`, { ns: namespace, defaultValue: "" });
+  if (own) return own;
   if (i18n.exists(reason, { ns: "errors" })) return i18n.t(reason, { ns: "errors" });
   return undefined;
 }
