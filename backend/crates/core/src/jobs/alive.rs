@@ -237,10 +237,28 @@ struct Taken {
 }
 
 impl Taken {
+    /// As a failed run is said by [`super::worker`]: one that is done again is
+    /// a warning. Every update leaves some behind, since the database is
+    /// restarted with the processes, which then cannot give back what they do.
     fn report(&self) {
         let Self { kind, attempt, tries } = self;
-        count_run(kind, if attempt < tries { "retry" } else { "buried" });
-        tracing::error!(job = kind, attempt, tries, "a process died, or was cut off, while it did a job");
+        if attempt < tries {
+            count_run(kind, "retry");
+            tracing::warn!(
+                job = kind,
+                attempt,
+                tries,
+                "a process stopped, or was cut off, while it did a job; will retry"
+            );
+        } else {
+            count_run(kind, "buried");
+            tracing::error!(
+                job = kind,
+                attempt,
+                tries,
+                "a process stopped, or was cut off, while it did a job for the last time; it is kept (see `tokuly dead-letters list`)"
+            );
+        }
     }
 }
 
@@ -337,4 +355,42 @@ async fn take_over(db: &mut PgConnection, jobs: &Jobs, gone: bool) -> sqlx::Resu
     .await?;
     tx.commit().await?;
     Ok(taken)
+}
+
+#[cfg(test)]
+mod tests {
+    use tracing::{Event, Level, Metadata, Subscriber, span};
+
+    use super::*;
+
+    /// The levels of what this module says while it listens.
+    #[derive(Clone, Default)]
+    struct Levels(Arc<Mutex<Vec<Level>>>);
+
+    impl Subscriber for Levels {
+        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+            module_path!().starts_with(metadata.target())
+        }
+        fn new_span(&self, _: &span::Attributes<'_>) -> span::Id {
+            span::Id::from_u64(1)
+        }
+        fn record(&self, _: &span::Id, _: &span::Record<'_>) {}
+        fn record_follows_from(&self, _: &span::Id, _: &span::Id) {}
+        fn event(&self, event: &Event<'_>) {
+            self.0.lock().push(*event.metadata().level());
+        }
+        fn enter(&self, _: &span::Id) {}
+        fn exit(&self, _: &span::Id) {}
+    }
+
+    #[test]
+    fn a_job_that_is_done_again_is_a_warning_and_one_given_up_on_an_error() {
+        let levels = Levels::default();
+        tracing::subscriber::with_default(levels.clone(), || {
+            for attempt in [1, 4, 5] {
+                Taken { kind: "test.minute".into(), attempt, tries: 5 }.report();
+            }
+        });
+        assert_eq!(*levels.0.lock(), [Level::WARN, Level::WARN, Level::ERROR]);
+    }
 }
