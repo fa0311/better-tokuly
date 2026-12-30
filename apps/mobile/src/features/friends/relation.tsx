@@ -24,7 +24,7 @@ import { asAccount } from "#/features/session/as-account";
 import { requestAnswered } from "#/lib/announced";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { forgetUser } from "#/seams/forget-user";
+import { forgetBlockedUser, forgetUser } from "#/seams/forget-user";
 import { relationChanged } from "#/seams/relation-changed";
 import { followClient, friendClient } from "./data";
 import { FollowPrefs } from "./follow-prefs";
@@ -212,7 +212,7 @@ export function useFriendMenu(
       danger: true,
       send: async () => {
         if (!(await write(() => friendClient().blockUser({ userId: user.id })))) return;
-        forgetUser(queryClient, user.id);
+        forgetBlockedUser(queryClient, user.id);
         say(FRIENDS_ANSWERS, "friends:toast.blocked");
         onChange?.(identity.Relationship.BLOCKED);
         void queryClient.invalidateQueries({ queryKey: friendKeys.all });
