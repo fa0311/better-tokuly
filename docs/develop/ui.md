@@ -818,7 +818,8 @@ as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields sc
 `footer`, which does not. The field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret). A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
-No sheet measures the keyboard itself.
+No sheet measures the keyboard itself. Once an overlay goes, the page under it stands on what its own window says of
+the keyboard (the library's patch), not on what the overlay's saw last.
 `sheet-keyboard.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 A field that takes the focus as its sheet opens (`autoFocus`) brings the keyboard with it: Android shows none for a
 window that has no focus yet, so `NativeSheet` asks again once the sheet is up. A small form of a page whose foot has a bar (the place

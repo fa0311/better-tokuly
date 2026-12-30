@@ -1,5 +1,5 @@
 diff --git a/android/src/main/java/com/reactnativekeyboardcontroller/modal/ModalAttachedWatcher.kt b/android/src/main/java/com/reactnativekeyboardcontroller/modal/ModalAttachedWatcher.kt
-index 155097488c397d15da8b425c49aaa0647e2d00a0..43fc0fe1c6111b841afe075b3da16abd8402814e 100644
+index 155097488c397d15da8b425c49aaa0647e2d00a0..eba2c170747fbb5d422e269395aea9381c164a37 100644
 --- a/android/src/main/java/com/reactnativekeyboardcontroller/modal/ModalAttachedWatcher.kt
 +++ b/android/src/main/java/com/reactnativekeyboardcontroller/modal/ModalAttachedWatcher.kt
 @@ -28,6 +28,9 @@ class ModalAttachedWatcher(
@@ -12,7 +12,7 @@ index 155097488c397d15da8b425c49aaa0647e2d00a0..43fc0fe1c6111b841afe075b3da16abd
    override fun onEventDispatch(event: Event<*>) {
      if (event.eventName != MODAL_SHOW_EVENT) {
        return
-@@ -50,58 +53,73 @@ class ModalAttachedWatcher(
+@@ -50,58 +53,79 @@ class ModalAttachedWatcher(
      val rootView = window?.decorView?.rootView as ViewGroup?
  
      if (rootView != null) {
@@ -51,25 +51,14 @@ index 155097488c397d15da8b425c49aaa0647e2d00a0..43fc0fe1c6111b841afe075b3da16abd
 -        view.post {
 -          callback.syncKeyboardPosition(0.0, false)
 -        }
--      }
--
--      dialog?.setOnDismissListener {
--        callback.syncKeyboardPosition()
--        callback.destroy()
--        eventView.removeSelf()
--        // un-pause it in next frame because straight away `onApplyWindowInsets` will be called
--        view.post {
--          this.callback()?.suspend(false)
--        }
--      }
 +      val leave = follow(rootView)
 +      dialog?.setOnDismissListener { leave() }
- 
-       // imitating edge-to-edge mode behavior
-       window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
-     }
-   }
- 
++
++      // imitating edge-to-edge mode behavior
++      window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
++    }
++  }
++
 +  /**
 +   * Follows the keyboard and the focused input in a window over the app's own: a `Modal`'s, or any other that
 +   * React Native draws in. `rootView`: that window's. What is returned is called once the window goes.
@@ -78,7 +67,7 @@ index 155097488c397d15da8b425c49aaa0647e2d00a0..43fc0fe1c6111b841afe075b3da16abd
 +    val eventView =
 +      ReactViewGroup(reactContext).apply {
 +        layoutParams = ViewGroup.LayoutParams(0, 0)
-+      }
+       }
 +    val callback =
 +      KeyboardAnimationCallback(
 +        view = rootView,
@@ -112,21 +101,36 @@ index 155097488c397d15da8b425c49aaa0647e2d00a0..43fc0fe1c6111b841afe075b3da16abd
 +        callback.syncKeyboardPosition(0.0, false)
 +      }
 +    }
-+
+ 
+-      dialog?.setOnDismissListener {
+-        callback.syncKeyboardPosition()
+-        callback.destroy()
+-        eventView.removeSelf()
+-        // un-pause it in next frame because straight away `onApplyWindowInsets` will be called
 +    return {
 +      val wasOnTop = followed.lastOrNull() === callback
 +      followed.remove(callback)
-+      if (wasOnTop || !areEventsComingFromOwnWindow) callback.syncKeyboardPosition()
 +      callback.destroy()
 +      // not now: the window may be going through its children this moment
 +      rootView.post { eventView.removeSelf() }
-+      // un-pause the window under it in next frame because straight away `onApplyWindowInsets` will be called
-+      view.post {
-+        top()?.suspend(false)
-+      }
-+    }
-+  }
-+
++      if (wasOnTop || !areEventsComingFromOwnWindow) {
++        // in next frame because straight away `onApplyWindowInsets` will be called. What the window that is gone
++        // saw last says nothing any more, and the one under it told nothing meanwhile: it says where the
++        // keyboard is for it, which it would not do by itself where that is as it was before
+         view.post {
+-          this.callback()?.suspend(false)
++          top()?.run {
++            suspend(false)
++            syncKeyboardPosition()
++          }
+         }
+       }
+-
+-      // imitating edge-to-edge mode behavior
+-      window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+     }
+   }
+ 
 +  private fun top(): KeyboardAnimationCallback? = followed.lastOrNull() ?: callback()
 +
    fun enable() {
