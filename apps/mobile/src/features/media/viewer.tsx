@@ -1,8 +1,7 @@
 import { media } from "@tokuly/api";
 import type { TriedRead } from "@tokuly/core/query";
-import { useEvent, useEventListener } from "expo";
 import { Image } from "expo-image";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { VideoView } from "expo-video";
 import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
@@ -14,10 +13,10 @@ import { fitContainer, ResumableZoom, type ResumableZoomRefType } from "react-na
 import { BeingChecked, OwnPicture } from "#/components/being-checked";
 import { FullScreenModal, useScreenInsets } from "#/components/full-screen-modal";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
+import { useShownFilm } from "#/components/shown-film";
 import { SystemBars } from "#/components/system-bars";
 import {
   type ShownPhoto,
-  useShowing,
   useShownPhoto,
   ViewerFailed,
   ViewerWaiting,
@@ -467,28 +466,13 @@ export function Film({
 }) {
   const { t } = useTranslation("media");
   const [drawn, setDrawn] = useState(false);
-  const film = useShowing();
-  const seen = useRef(0);
-  const player = useVideoPlayer(source, (created) => {
-    created.bufferOptions = RECORDED_BUFFER;
-    created.play();
+  const { player, status, ...film } = useShownFilm(source, {
+    setup: (created) => {
+      created.bufferOptions = RECORDED_BUFFER;
+    },
+    onReady: onPlaying,
   });
   useRenditionLimit(player, video);
-  const { status } = useEvent(player, "statusChange", { status: player.status });
-  useEventListener(player, "statusChange", ({ status: now }) => {
-    if (now === "error") {
-      seen.current = player.currentTime || seen.current;
-      film.onFailed();
-    } else if (now === "readyToPlay") {
-      if (film.trying && seen.current > 0) player.currentTime = seen.current;
-      film.onShown();
-      onPlaying?.();
-    }
-  });
-  useEffect(() => {
-    if (film.tries === 0) return;
-    void player.replaceAsync(source).then(() => player.play(), film.onFailed);
-  }, [film.tries]);
   return (
     <>
       <VideoView

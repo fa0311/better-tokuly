@@ -321,6 +321,27 @@ describe("the 2-second vlog", () => {
     mockPlayer.playing = false;
   });
 
+  it("says that the film did not come, in its place, and another try plays it", async () => {
+    mockParams = { id: "a" };
+    serve({ ...noEngagement, getVlog: () => ({ vlog: vlog("a") }) });
+    await show(<VlogDetailScreen />);
+    await screen.findByTestId("vlog-clip");
+    expect(screen.queryByTestId("viewer-failed")).toBeNull();
+
+    await emit("statusChange", { status: "error" });
+    expect(screen.getByText("動画を読み込めなかったよ")).toBeOnTheScreen();
+    mockPlayer.replaceAsync.mockClear();
+    await fireEvent.press(screen.getByTestId("viewer-retry"));
+    expect(screen.getByTestId("viewer-retry")).toBeBusy();
+    expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(1);
+    await emit("statusChange", { status: "readyToPlay" });
+    expect(screen.queryByTestId("viewer-failed")).toBeNull();
+    // A tap is the film's again.
+    mockPlayer.play.mockClear();
+    await fireEvent.press(screen.getByTestId("vlog-clip"));
+    expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+  });
+
   it("says a vlog that is gone can no longer be seen", async () => {
     mockParams = { id: "gone" };
     serve({

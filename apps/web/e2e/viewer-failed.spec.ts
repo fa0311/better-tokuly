@@ -55,6 +55,33 @@ async function talkWith(
   return `/chat/${conversation.id}`;
 }
 
+/** A note of someone else's with the file. */
+async function noteWith(
+  request: APIRequestContext,
+  upload: (author: Account) => Promise<string>,
+): Promise<string> {
+  const author = await createVerifiedAccount(request, "umi");
+  const rules = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, author);
+  await rpc(request, `${NOTES}/AgreeToNoteRules`, { version: rules.version }, author);
+  const post = {
+    text: "海",
+    visibility: "VISIBILITY_PUBLIC",
+    assetIds: [await upload(author)],
+  };
+  let id = "";
+  // A film is looked at first.
+  await expect(async () => {
+    const { note } = await rpc<{ note: { id: string } }>(
+      request,
+      `${NOTES}/CreateNote`,
+      post,
+      author,
+    );
+    id = note.id;
+  }).toPass({ timeout: 60_000 });
+  return `/notes/${id}`;
+}
+
 const wide = () => discPicture("umi.png", [40, 120, 230], 1600);
 const lightbox = (page: Page) => page.getByRole("dialog", { name: "写真・動画ビューア" });
 
@@ -92,22 +119,10 @@ const PLACES = [
   {
     name: "a note's picture",
     words: "写真を読み込めなかったよ",
-    path: async (request: APIRequestContext) => {
-      const author = await createVerifiedAccount(request, "umi");
-      const rules = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, author);
-      await rpc(request, `${NOTES}/AgreeToNoteRules`, { version: rules.version }, author);
-      const { note } = await rpc<{ note: { id: string } }>(
-        request,
-        `${NOTES}/CreateNote`,
-        {
-          text: "海",
-          visibility: "VISIBILITY_PUBLIC",
-          assetIds: [await uploadPicture(request, author, wide(), "ASSET_PURPOSE_NOTE_IMAGE")],
-        },
-        author,
-      );
-      return `/notes/${note.id}`;
-    },
+    path: (request: APIRequestContext) =>
+      noteWith(request, (author) =>
+        uploadPicture(request, author, wide(), "ASSET_PURPOSE_NOTE_IMAGE"),
+      ),
     tile: (page: Page) => page.getByRole("button", { name: /写真を開く/ }).first(),
     viewer: (page: Page) => page.getByTestId("image-viewer"),
     shown: (viewer: Locator) => isPicture(viewer.locator("img")),
@@ -199,3 +214,49 @@ for (const { name, words, path, tile, viewer: viewerOf, shown } of PLACES)
     await expect(failed).toHaveCount(0, { timeout: 30_000 });
     await shown(viewer);
   });
+
+test("a film in a note says that it did not come, and another try plays it where it stands", async ({
+  page,
+  request,
+  me: _,
+}, info) => {
+  const path = await noteWith(request, (author) =>
+    uploadVideoFile(
+      request,
+      author,
+      makeTestVideo("umi", { width: 320, height: 180, seconds: FILM_SECONDS }),
+      "ASSET_PURPOSE_NOTE_VIDEO",
+    ),
+  );
+  let given = false;
+  await page.context().route(
+    (url) => /\.(m3u8|mp4|m4s|ts)$/.test(url.pathname),
+    (route) => (given ? route.continue() : route.abort("connectionrefused")),
+  );
+  await page.goto(path);
+  const film = page.getByTestId("note-video").first();
+  const failed = film.getByTestId("viewer-failed");
+  await expect(failed.getByText("動画を読み込めなかったよ")).toBeVisible({ timeout: 60_000 });
+  await atRest(film);
+  const place = await film.boundingBox();
+  // Nothing of the player's lies over the words.
+  await expect(film.getByRole("button")).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath("failed.png") });
+
+  const again = failed.getByRole("button", { name: "もう一度" });
+  await again.click();
+  await expect(again).not.toHaveAttribute("aria-busy", "true", { timeout: 30_000 });
+  await expect(failed).toBeVisible();
+
+  given = true;
+  await again.click();
+  await expect(failed).toHaveCount(0, { timeout: 30_000 });
+  await expect
+    .poll(() => film.locator("video").evaluate((it: HTMLVideoElement) => it.currentTime))
+    .toBeGreaterThan(0);
+  expect(await film.boundingBox()).toEqual(place);
+
+  // Taken over, the controls are the browser's.
+  await film.locator("video").click();
+  await expect(film.locator("video")).toHaveAttribute("controls");
+});

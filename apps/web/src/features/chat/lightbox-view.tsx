@@ -1,6 +1,6 @@
 import { type common, media } from "@tokuly/api";
 import { ChevronLeft, ChevronRight, Download, MessageSquareShare, X } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import YetAnotherLightbox, { type SlideImage } from "yet-another-react-lightbox";
 import Captions from "yet-another-react-lightbox/plugins/captions";
 import Counter from "yet-another-react-lightbox/plugins/counter";
@@ -9,9 +9,10 @@ import "yet-another-react-lightbox/styles.css";
 import "yet-another-react-lightbox/plugins/captions.css";
 import "yet-another-react-lightbox/plugins/counter.css";
 import { BeingChecked, OwnBackdrop } from "#/components/being-checked";
-import { useShowing, useShownPhoto, ViewerFailed } from "#/components/viewer-failed";
+import { useShownFilm } from "#/components/shown-film";
+import { useShownPhoto, ViewerFailed } from "#/components/viewer-failed";
 import { useCoversScreen } from "#/lib/covers-screen";
-import { attachVideo, useVideoSource } from "#/lib/hls";
+import { useVideoSource } from "#/lib/hls";
 import { pictureUrl } from "#/lib/picture";
 import { useTranslation } from "#/lib/use-translation";
 import type { LightboxProps } from "./lightbox";
@@ -265,20 +266,12 @@ export function LightboxVideo({
 }) {
   const { t } = useTranslation("media");
   const element = useRef<HTMLVideoElement>(null);
-  const film = useShowing();
-  /** How far it was seen, for another try to go on from. */
-  const seen = useRef(0);
   const info = attachment.video;
   // A stream has every quality; a video still being processed, or opened from a secret chat, is one file.
   const hlsUrl = info?.hlsUrl || (isStream(attachment.url) ? attachment.url : "");
   const mp4Url = info?.mp4Url || (hlsUrl === attachment.url ? "" : attachment.url);
   const source = useVideoSource({ hlsUrl, mp4Url });
-
-  const failed = useEffectEvent(film.onFailed);
-  useEffect(() => {
-    if (element.current && source)
-      return attachVideo(element.current, source, { onFail: () => failed() });
-  }, [source, film.tries]);
+  const film = useShownFilm(element, source);
 
   // After the address is set: setting one ends a `play()` from before. A stream gets its own later,
   // when its player has loaded, and starts by `autoPlay`.
@@ -297,13 +290,10 @@ export function LightboxVideo({
         controls={!film.failed}
         autoPlay={current}
         playsInline
-        onLoadedData={({ currentTarget }) => {
-          if (film.trying && seen.current > 0) currentTarget.currentTime = seen.current;
-          film.onShown();
+        {...film.heard}
+        onLoadedData={(event) => {
+          film.heard.onLoadedData(event);
           onPlaying?.();
-        }}
-        onTimeUpdate={({ currentTarget }) => {
-          if (!film.failed) seen.current = currentTarget.currentTime;
         }}
         className="size-full object-contain"
         onPointerDown={(event) => {

@@ -4,7 +4,7 @@ import { wherePath } from "@tokuly/core/map";
 import { vlogWhen } from "@tokuly/core/moments";
 import { useEvent } from "expo";
 import { type Href, router, useLocalSearchParams, useNavigation } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { VideoView } from "expo-video";
 import { MapPin, Play } from "lucide-react-native";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +12,8 @@ import { Pressable, Text, View } from "react-native";
 import { Button } from "#/components/button";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { NotRead, Page } from "#/components/page";
+import { useShownFilm } from "#/components/shown-film";
+import { ViewerFailed } from "#/components/viewer-failed";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
 import { ReactionBar } from "#/features/engagement/reactions";
@@ -135,37 +137,44 @@ function Vlog({ vlog, title }: { vlog: moments.Vlog; title: string }) {
   );
 }
 
-/** The clip on a loop; a tap stops it and starts it again. */
+/** The clip on a loop; a tap stops it and starts it again. One that does not come says so in its place. */
 function Clip({ source }: { source: string }) {
-  const { t } = useTranslation("moments");
-  const player = useVideoPlayer(source, (created) => {
-    created.loop = true;
-    created.play();
+  const { t } = useTranslation(["moments", "media"]);
+  const { player, ...film } = useShownFilm(source, {
+    setup: (created) => {
+      created.loop = true;
+    },
   });
   const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
   return (
-    <Pressable
-      testID="vlog-clip"
-      accessibilityRole="button"
-      accessibilityLabel={t(isPlaying ? "vlog.detail.pause" : "vlog.detail.play")}
-      onPress={() => (player.playing ? player.pause() : player.play())}
+    <View
       style={useUprightClip()}
       className="aspect-[3/4] w-full self-center overflow-hidden rounded-card bg-black"
     >
-      <VideoView
-        player={player}
-        style={{ width: "100%", height: "100%" }}
-        nativeControls={false}
-        contentFit="cover"
-        pointerEvents="none"
-      />
-      {!isPlaying && (
-        <View className="absolute inset-0 items-center justify-center">
-          <View className="rounded-full bg-black/55 p-4">
-            <Play size={28} color="#ffffff" fill="#ffffff" />
+      <Pressable
+        testID="vlog-clip"
+        disabled={film.failed}
+        accessibilityRole="button"
+        accessibilityLabel={t(isPlaying ? "vlog.detail.pause" : "vlog.detail.play")}
+        onPress={() => (player.playing ? player.pause() : player.play())}
+        className="flex-1"
+      >
+        <VideoView
+          player={player}
+          style={{ width: "100%", height: "100%" }}
+          nativeControls={false}
+          contentFit="cover"
+          pointerEvents="none"
+        />
+        {!isPlaying && (
+          <View className="absolute inset-0 items-center justify-center">
+            <View className="rounded-full bg-black/55 p-4">
+              <Play size={28} color="#ffffff" fill="#ffffff" />
+            </View>
           </View>
-        </View>
-      )}
-    </Pressable>
+        )}
+      </Pressable>
+      {film.failed && <ViewerFailed words={t("media:viewer.filmFailed")} read={film.read} />}
+    </View>
   );
 }
