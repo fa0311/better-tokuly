@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { chat, create, media } from "@tokuly/api";
+import { chat, create, fromDate, media } from "@tokuly/api";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
@@ -162,11 +162,12 @@ describe("the pins", () => {
 
 describe("what was shared", () => {
   it.each([
-    [false, 2],
-    [true, 0],
+    ["any message", {}, 2],
+    ["one that disappears", { expiresAt: fromDate(new Date(Date.now() + 60_000)) }, 2],
+    ["a POV answer nobody saved", { povReply: { requestId: "r", saved: false } }, 0],
   ])(
-    "a video plays full screen; may it be kept, its message says (passing: %s)",
-    async (passing, buttons) => {
+    "a video plays full screen; may it be kept, its message says: %s",
+    async (_, message, buttons) => {
       const attachment = {
         assetId: "v",
         kind: media.AssetKind.VIDEO,
@@ -177,7 +178,7 @@ describe("what was shared", () => {
         visuals: [create(chat.SharedMediaSchema, { messageId: "m3", senderId: "aoi", attachment })],
         message: create(chat.MessageSchema, {
           id: "m3",
-          ...(passing ? { povReply: { requestId: "r", saved: false } } : {}),
+          ...message,
         }),
       });
       await show(<ChatMediaScreen conversationId="c1" />);

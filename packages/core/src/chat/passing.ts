@@ -1,9 +1,9 @@
 import type { chat } from "@tokuly/api";
 
 /**
- * Whether what a message shows goes away again by itself: a disappearing message, and a POV
- * answer until the person who asked for it saves it. Nobody is offered to keep it meanwhile
- * (`Said.media` of `../actions`).
+ * Whether what a message shows goes away unless the one it was made for keeps it: a POV answer until the person who
+ * asked for it saves it. Nobody is offered to keep it meanwhile (`Said.media` of `../actions`). A disappearing
+ * message's photos may be saved for as long as it is there.
  */
-export const isPassing = (message: Pick<chat.Message, "povReply" | "expiresAt">): boolean =>
-  message.expiresAt !== undefined || (message.povReply !== undefined && !message.povReply.saved);
+export const isPassing = ({ povReply }: Pick<chat.Message, "povReply">): boolean =>
+  povReply !== undefined && !povReply.saved;
