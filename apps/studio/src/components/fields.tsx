@@ -1,8 +1,17 @@
 import {
+  FIELD_KINDS,
+  type FieldKind,
+  type FieldKindRule,
+  readAs,
+  shownAs,
+  standsAsTyped,
+} from "@tokuly/core/form/kinds";
+import {
   type InputHTMLAttributes,
   type ReactNode,
   type TextareaHTMLAttributes,
   useId,
+  useState,
 } from "react";
 
 const SHAPE = "h-11 min-w-0 rounded-control border-2 bg-surface px-3 font-medium";
@@ -10,8 +19,34 @@ const CONTROL = `${SHAPE} border-line focus:border-brand`;
 /** A control whose value is refused: the border says so even while it has focus. */
 const REFUSED = `${SHAPE} border-danger focus:border-danger`;
 
+/** What the kind of a field says to the input, as on the web (`KindInput`). */
+function ofKind(kind: FieldKind) {
+  const rule: FieldKindRule = FIELD_KINDS[kind];
+  return {
+    type: rule.secret ? "password" : "text",
+    inputMode: rule.inputMode,
+    autoCapitalize: rule.autoCapitalize,
+    autoComplete: rule.autoComplete,
+    autoCorrect: "off",
+    spellCheck: false,
+  } as const;
+}
+
+interface TextInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value"> {
+  label: string;
+  hint?: string;
+  error?: string;
+  /** What is typed into it (`@tokuly/core/form/kinds`), where that is not somebody's own words. */
+  kind?: FieldKind;
+  /** What is not text. A number is a `kind`: the browser's own drops digits typed in full width. */
+  type?: "datetime-local";
+  value: string;
+  /** What is typed says this, read as the `kind` is (`readAs`). */
+  onText?(text: string): void;
+}
+
 /**
- * A labelled text or number input, with an optional hint, or what is wrong
+ * A labelled text input, with an optional hint, or what is wrong
  * with it, below. Both are tied to the input by `aria-describedby`, so they
  * are read after its name rather than as part of it.
  */
@@ -19,9 +54,15 @@ export function TextInput({
   label,
   hint,
   error,
+  kind,
+  value,
+  onText,
+  onChange,
+  onBlur,
   ...input
-}: { label: string; hint?: string; error?: string } & InputHTMLAttributes<HTMLInputElement>) {
+}: TextInputProps) {
   const id = useId();
+  const [typed, setTyped] = useState<string>();
   const note = error ?? hint;
   return (
     <div className="flex flex-col gap-1.5 text-sm font-bold">
@@ -31,7 +72,19 @@ export function TextInput({
         className={error ? REFUSED : CONTROL}
         aria-invalid={error ? true : undefined}
         aria-describedby={note ? `${id}-note` : undefined}
+        {...(kind && ofKind(kind))}
         {...input}
+        value={shownAs(value, typed, (text) => readAs(kind, text))}
+        onChange={(event) => {
+          const text = event.target.value;
+          setTyped(onText && standsAsTyped(text) ? text : undefined);
+          onText?.(readAs(kind, text));
+          onChange?.(event);
+        }}
+        onBlur={(event) => {
+          setTyped(undefined);
+          onBlur?.(event);
+        }}
       />
       {note && (
         <span
