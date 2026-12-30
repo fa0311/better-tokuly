@@ -71,7 +71,10 @@ vi.mock("@tanstack/react-router", async (original) => ({
     return select({ location, resolvedLocation: location });
   },
 }));
-vi.mock("#/lib/toast-room", () => ({ useStandsOnBottom: () => null }));
+vi.mock("#/lib/toast-room", () => ({
+  useStandsOnBottom: () => null,
+  useTakesRoom: () => null,
+}));
 vi.mock("./viewers", () => ({ ViewersDialog: () => null }));
 vi.mock("./api", () => ({
   removeStory: vi.fn(),

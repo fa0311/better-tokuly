@@ -81,6 +81,7 @@ import { motionOff } from "#/lib/motion";
 import { isVideo, pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
 import { useStandsOnBottom } from "#/lib/toast-room";
+import { useBar } from "#/lib/under-bar";
 import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 import { useVisitMemory, useVisitSheet } from "#/lib/visit";
@@ -176,6 +177,8 @@ export function StoryViewer({
 
   const removedUsers = useStoryViewer((state) => state.removedUserIds);
   const popup = useRef<HTMLDivElement>(null);
+  // On a wide screen the stage begins further down than a page.
+  const head = useBar<HTMLDivElement>();
   // Toasts stop above the reactions and the reply.
   const foot = useStandsOnBottom<HTMLDivElement>();
   const gone = (index: number) => removedUsers.has(reels[index]?.user?.id ?? "");
@@ -556,7 +559,7 @@ export function StoryViewer({
               </span>
             ))}
           </div>
-          <div className="pointer-events-auto mt-2.5 flex items-center gap-2.5">
+          <div ref={head} className="pointer-events-auto mt-2.5 flex items-center gap-2.5">
             {reel.user && (
               <UserLink
                 user={reel.user}
