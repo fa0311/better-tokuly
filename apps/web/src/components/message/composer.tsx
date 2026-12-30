@@ -295,7 +295,10 @@ export function MessageComposer({
       className={cn(
         "block min-w-0 resize-none bg-transparent text-[15px] leading-6 outline-none",
         over ? "text-white placeholder:text-white/70" : "placeholder:text-ink-faint",
-        line ? "min-h-10 flex-1 py-2 pr-1 pl-4" : "min-h-11 w-full px-4 py-2.5",
+        line
+          ? "min-h-10 flex-1 py-2 pr-1 pl-4"
+          : // On a phone no taller than leaves its buttons in view over the keyboard, under what sticks to the top.
+            "min-h-11 w-full px-4 py-2.5 max-md:max-h-32",
       )}
     />
   );

@@ -23,7 +23,10 @@ export const useWideScreen = () => useMediaQuery("(min-width: 640px)");
  * A pointer that hovers and a keyboard at hand: shortcuts are worth advertising, and quick actions
  * appear next to a thing instead of in a sheet.
  */
-export const useHasKeyboard = () => useMediaQuery("(hover: hover) and (pointer: fine)");
+export const useHasKeyboard = () => useMediaQuery(HAS_KEYBOARD);
+const HAS_KEYBOARD = "(hover: hover) and (pointer: fine)";
+/** The same, asked once: by a handler. */
+export const hasKeyboard = () => window.matchMedia(HAS_KEYBOARD).matches;
 
 /**
  * Whether an overlay is drawn in its wide-screen form: decided as it opens and kept until it
