@@ -329,6 +329,7 @@ pnpm --filter @tokuly/web screens --dark                    # the dark theme
 pnpm --filter @tokuly/web screens --english                 # in English; with `--dark` both at once
 pnpm --filter @tokuly/web screens --check                   # only the catalogue against the route files
 pnpm --filter @tokuly/web screens --still --project=phone --only wallet   # does anything move while they load?
+pnpm --filter @tokuly/web screens --words --project=phone --only wallet   # does its address name all its words?
 ```
 
 The app's screens go into the same gallery, each beside the web route it is made from, photographed on an
@@ -383,6 +384,10 @@ pnpm --filter @tokuly/mobile screens --check                   # only the catalo
   server). A screen that forbids screenshots (the two-step sign-in's secret) is listed without a picture, and none is
   missing. What is on a screen is read only once it rests, so one that moves for ever cannot be photographed as settled: the
   map rests by itself ([geo.md](../domains/geo.md)), and when the app does not come to rest on it nothing is taken.
+- **`--words` asks whether each address names the words of its page** (`apps/web/screens/words.spec.ts`,
+  `AREAS` in `apps/web/src/lib/page-words.ts`): each screen is opened as on a connection that saves data, where only
+  what is asked for loads, and fails with the name of every area its address lacks. Run it for the areas a change gave
+  a part of another area; it sees what the world holds, at one width, and not the areas the signed-in layout itself asks for.
 - **`--still` measures instead of photographing** (`apps/web/screens/still.spec.ts`): each screen of the
   catalogue is opened with every API answer held back by 0.3 to 1.5 s, always the same for one method, and the
   browser's `layout-shift` entries are summed; `--answers fast`, `reversed` (the slowest first) or `failed` (half of

@@ -246,7 +246,12 @@ type. Two features can be built side by side without touching the same file.
   it. The root route's `beforeLoad` (`wordsFor` in `src/lib/i18n.ts`) starts the namespaces the
   first address names while the page's code loads, loads the rest once the browser is idle, and
   makes every later navigation wait for them (1.5 s at most) with the page being left still on
-  screen. An area whose address is not the name of its namespace is listed in `AREAS` there.
+  screen. The other areas a page has parts of are listed by address in `AREAS`
+  (`src/lib/page-words.ts`), those of parts that
+  are drawn only once their data is there among them: a part whose area is missing is drawn without its words when
+  the answer is quicker than they are, and what is beside it moves as they come (`screens --still
+  --answers fast`). When a page gets a part of another area, `screens --words --only <its area>` fails until the address
+  names it.
   The signed-in layout, which is drawn only in the browser, waits for the words of the first
   address too (`wordsOfPath`), and a page inside it shows once what is on it has its words (`WithWords`). A loading state takes the room of what comes: the frame of the
   card with `<Skeleton>` blocks in it, and `<Skeleton>{words}</Skeleton>` where words will stand
