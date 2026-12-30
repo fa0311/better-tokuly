@@ -505,7 +505,7 @@ describe("ComposeScreen", () => {
     await fireEvent.changeText(screen.getByTestId("note-place-name"), "えき");
     expect(mockLeaveGuard).toBeDefined();
     // Put away, the name is given up with its form.
-    await fireEvent.press(screen.getByTestId("note-add-place"));
+    await fireEvent.press(screen.getByTestId("note-place-cancel"));
     expect(mockLeaveGuard).toBeUndefined();
     await fireEvent.press(screen.getByTestId("note-add-place"));
     expect(screen.getByTestId("note-place-name")).toHaveDisplayValue("");
@@ -653,6 +653,16 @@ describe("a note's place", () => {
     });
   });
 
+  it("is named in a sheet whose buttons stay in view while the field scrolls", async () => {
+    jest.mocked(api).mockReturnValue(account().object as never);
+    await open(<ComposeScreen />);
+    await fireEvent.press(await screen.findByTestId("note-add-place"));
+    const fields = screen.getByTestId("note-place-fields");
+    expect(fields).toContainElement(screen.getByTestId("note-place-name"));
+    for (const button of ["note-place-save", "note-place-pick", "note-place-cancel"])
+      expect(fields).not.toContainElement(screen.getByTestId(button));
+  });
+
   it("stays off when the phone does not know where it is", async () => {
     jest.mocked(positionSoon).mockResolvedValue(null);
     jest.mocked(api).mockReturnValue(account().object as never);
@@ -672,7 +682,7 @@ describe("a note's place", () => {
     await open(<ComposeScreen text="やめた" />);
     await tag("えき");
     await waitFor(() => expect(positionSoon).toHaveBeenCalled());
-    await fireEvent.press(screen.getByTestId("note-add-place"));
+    await fireEvent.press(screen.getByTestId("note-place-cancel"));
     expect(screen.queryByTestId("note-place-form")).toBeNull();
     await act(async () => found({ lat: 35.6, lng: 139.7 }));
     expect(screen.queryByTestId("note-place")).toBeNull();

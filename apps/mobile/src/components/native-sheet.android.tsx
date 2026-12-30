@@ -8,7 +8,8 @@ import {
   RNHostView,
 } from "@expo/ui/jetpack-compose";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
-import { View } from "react-native";
+import { TextInput, View } from "react-native";
+import { focusAgain } from "#/components/keyboard";
 import { Room, useSheetPlace } from "#/lib/layout";
 import type { NativeSheetProps } from "./native-sheet";
 import { WindowKeyboard } from "./window-keyboard";
@@ -56,6 +57,19 @@ export function NativeSheet({
       setOpen(true);
     } else onClosed.current();
   }, [shown]);
+
+  // Android brings no keyboard up in a window that has no focus itself yet, and a field that takes the focus as the
+  // sheet opens (`autoFocus`) asks for it before that: it asks again once the sheet is all up. Only the
+  // first time: a sheet that comes back leaves a keyboard down that was put away.
+  const taken = useRef(false);
+  const onFocus = () => {
+    if (taken.current) return;
+    taken.current = true;
+    const field = TextInput.State.currentlyFocusedInput();
+    void native.current?.expand().then(() => {
+      if (field && field === TextInput.State.currentlyFocusedInput()) focusAgain(field);
+    });
+  };
   useImperativeHandle(ref, () => ({
     close: () => void native.current?.hide().then(() => onClosed.current()),
   }));
@@ -87,7 +101,7 @@ export function NativeSheet({
           >
             <RNHostView matchContents>
               <View style={{ width: place.sheet, paddingLeft: place.left }}>
-                <View style={{ width: place.width }}>
+                <View onFocus={onFocus} style={{ width: place.width }}>
                   <WindowKeyboard />
                   <Room width={place.width}>{children}</Room>
                 </View>

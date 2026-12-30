@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { chromeArgs, fakeDevices } from "./machine-gate";
 import { addMediaSheet, chooseFromLibrary, mediaEditor } from "./media";
 import { discPicture } from "./pictures";
-import { type Account, befriend, createAccount, expect, make, rpc, test } from "./support";
+import { type Account, atRest, befriend, createAccount, expect, make, rpc, test } from "./support";
 
 // Adding media is the same on every surface: one sheet (撮る, ライブラリから選ぶ, ファイル), the
 // general camera and the editor. Chrome's fake camera stands in for the device's.
@@ -82,11 +82,16 @@ test("a note's picture is taken with the camera, cropped and turned, then posted
 
   // Straight into the editor: crop and turn, then the picture is used.
   const editor = mediaEditor(page);
+  // Where its lines are while the editor is at rest: the picture's new shape moves none of them.
+  const reset = editor.getByRole("button", { name: "もとにもどす" });
+  await atRest(reset);
+  const before = await reset.boundingBox();
   await editor.getByRole("button", { name: "切りとる" }).click();
   await editor.getByRole("button", { name: "回転" }).click();
   await editor.getByRole("radio", { name: "正方形" }).click();
   await editor.getByRole("button", { name: "これでOK" }).click();
   await expect(editor.getByTestId("editor-preview")).toBeVisible();
+  await expect.poll(async () => (await reset.boundingBox())?.y).toBeCloseTo(before!.y, 0);
   await editor.getByRole("button", { name: "これでOK" }).click();
   await expect(editor).toHaveCount(0);
 

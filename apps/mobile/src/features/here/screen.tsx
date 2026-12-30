@@ -596,7 +596,7 @@ export function HereScreen({ context }: { context: HereContext }) {
                   <NoteTools
                     options={options}
                     placed={Boolean(notePlace) || placing !== undefined}
-                    onPlace={() => setPlacing(placing === undefined ? "" : undefined)}
+                    onPlace={() => setPlacing("")}
                   />
                 </View>
                 <WarningField options={options} />

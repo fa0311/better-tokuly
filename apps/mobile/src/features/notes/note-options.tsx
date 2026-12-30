@@ -32,7 +32,7 @@ import { useTheme } from "#/lib/theme";
 import { agreeToRules, type NoteContent } from "./actions";
 import { AudienceSheet } from "./audience-sheet";
 import { useDefaultAudience } from "./data";
-import { PlaceChip, PlaceForm } from "./place-field";
+import { PlaceChip, PlaceSheet } from "./place-field";
 import { ResultsElsewhere } from "./results-elsewhere";
 import { canSchedule, proposedTime, ScheduleField } from "./schedule-field";
 
@@ -364,7 +364,7 @@ export function NoteExtras({
   options: NoteOptions;
   place: NotePlace | undefined;
   onPlace(place: NotePlace | undefined): void;
-  /** The name of a place as it is typed, while its form is open. */
+  /** The name of a place as it is typed, while its sheet is open. */
   placing: string | undefined;
   onPlacing(name: string | undefined): void;
 }) {
@@ -388,17 +388,15 @@ export function NoteExtras({
       {place && placing === undefined && (
         <PlaceChip name={place.name} onRemove={() => onPlace(undefined)} />
       )}
-      {placing !== undefined && (
-        <PlaceForm
-          name={placing}
-          onName={onPlacing}
-          onCancel={() => onPlacing(undefined)}
-          onSave={(next) => {
-            onPlace(next);
-            onPlacing(undefined);
-          }}
-        />
-      )}
+      <PlaceSheet
+        name={placing}
+        onName={onPlacing}
+        onClose={() => onPlacing(undefined)}
+        onSave={(next) => {
+          onPlace(next);
+          onPlacing(undefined);
+        }}
+      />
       {scheduleAt !== undefined && (
         <ScheduleField
           value={scheduleAt}

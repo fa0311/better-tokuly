@@ -248,6 +248,10 @@ function FileEditor({
   );
 }
 
+/**
+ * What there is of the file now. The room for it has one height whatever its shape: cropped or turned,
+ * the picture changes and the buttons under it stay where they are.
+ */
 function Preview({ file }: { file: File }) {
   const { t } = useTranslation("media");
   const [url, setUrl] = useState<string | null>(null);
@@ -262,26 +266,22 @@ function Preview({ file }: { file: File }) {
   };
   return (
     <div
-      className="sticker mx-auto grid max-h-[50dvh] w-full place-items-center overflow-hidden rounded-2xl bg-surface"
+      className="sticker w-full shrink-0 overflow-hidden rounded-2xl bg-surface"
       style={checkered}
     >
-      {url &&
-        (kindOf(file) === "video" ? (
-          <video
-            src={url}
-            controls
-            muted
-            playsInline
-            className="max-h-[50dvh] w-full object-contain"
-          />
-        ) : (
-          <img
-            src={url}
-            alt={t("editor.stage")}
-            className="max-h-[50dvh] w-full object-contain"
-            data-testid="editor-preview"
-          />
-        ))}
+      <div className="h-[50dvh]">
+        {url &&
+          (kindOf(file) === "video" ? (
+            <video src={url} controls muted playsInline className="size-full object-contain" />
+          ) : (
+            <img
+              src={url}
+              alt={t("editor.stage")}
+              className="size-full object-contain"
+              data-testid="editor-preview"
+            />
+          ))}
+      </div>
     </div>
   );
 }
