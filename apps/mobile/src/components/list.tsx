@@ -4,6 +4,7 @@ import {
   isValidElement,
   type ReactElement,
   type Ref,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -11,6 +12,7 @@ import {
 import { type ScrollViewInstance, View } from "react-native";
 import { ListHead, useStandsStill } from "#/components/stands-on-top";
 import { useIsCurrentPage } from "#/components/tabs";
+import { useScreenInFront } from "#/lib/screen-in-front";
 
 export type { FlashListRef } from "@shopify/flash-list";
 
@@ -33,13 +35,33 @@ function drawn(head: ComponentType | ReactElement): ReactElement {
   return <Head />;
 }
 
+/** Whether the screen this is in is in front and drawn again: it is off the window until a frame after it comes back. */
+function useBackOnScreen(): boolean {
+  const inFront = useScreenInFront();
+  const [back, setBack] = useState(inFront);
+  if (!inFront && back) setBack(false);
+  useEffect(() => {
+    if (!inFront) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setBack(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [inFront]);
+  return inFront && back;
+}
+
 /**
  * The app's list, `FlashList` with what every screen's has: the controls it begins with (its
  * `ListHeaderComponent`) have the toasts under them for as long as they are in view
  * (`stands-on-top.tsx`), as those have that do not scroll. Where they are is looked at each time the list
  * has come to a stand.
+ *
+ * Under another page it keeps the rows it had, and takes the new ones as that page goes. A list that is
+ * covered is off the window, and Android moves nothing for rows that come above the one being read there
+ * (`MaintainVisibleScrollPositionHelper` stops): they would push it down for whoever comes back.
  */
 export function FlashList<T>({
+  data,
   ListHeaderComponent: head,
   onScroll,
   onScrollEndDrag,
@@ -47,6 +69,9 @@ export function FlashList<T>({
   ...list
 }: FlashListProps<T> & { ref?: Ref<FlashListRef<T>> }) {
   const standsStill = useStandsStill();
+  const inFront = useBackOnScreen();
+  const drawnRows = useRef(data);
+  if (inFront || !drawnRows.current?.length) drawnRows.current = data;
   // A page of a pager beside the one that is seen is drawn too.
   const seen = useIsCurrentPage();
   const scrolled = useRef(0);
@@ -54,6 +79,7 @@ export function FlashList<T>({
   return (
     <Recycler
       {...list}
+      data={drawnRows.current}
       ListHeaderComponent={
         head && (
           <ListHead value={leads}>
