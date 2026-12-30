@@ -19,7 +19,6 @@ export default {
   timeline: {
     new: "新しいノート {{count}}件",
     newMany: "新しいノートがたくさん！",
-    retry: "もう一度",
   },
   empty: {
     write: "ノートを書く",
