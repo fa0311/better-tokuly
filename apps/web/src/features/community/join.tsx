@@ -4,7 +4,8 @@ import { community } from "@tokuly/api";
 import { inviteCodeOf, refreshMembership, storeCommunity } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { JOIN_ANSWER_MAX, joinAnswerRule } from "@tokuly/core/community/rules";
-import { type ReactNode, useState } from "react";
+import { draftKey } from "@tokuly/core/drafts";
+import { type ReactNode, useMemo, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
 import type { RelationState } from "#/components/relation-button";
@@ -13,7 +14,9 @@ import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { draftOf } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
+import { useMe } from "#/stores/session";
 import { communityClient, NS } from "./api";
 
 const S = community.MembershipStatus;
@@ -97,8 +100,15 @@ function JoinRequestDialog({
   onJoined(response: community.JoinCommunityResponse): void;
 }) {
   const { t } = useTranslation(NS);
+  const userId = useMe()?.user?.id;
+  const { id, joinQuestions } = c;
+  // An answer is kept until it is sent, each under its question.
+  const drafts = useMemo(
+    () => joinQuestions.map((question) => draftOf(userId, draftKey.joining(id, question))),
+    [userId, id, joinQuestions],
+  );
   const form = useAppForm({
-    defaultValues: { answers: c.joinQuestions.map(() => ""), code: "" },
+    defaultValues: { answers: joinQuestions.map(() => ""), code: "" },
     onSubmit: async ({ value, formApi }) => {
       const inviteCode = inviteCodeOf(value.code);
       try {
@@ -109,7 +119,7 @@ function JoinRequestDialog({
         });
         onOpenChange(false);
         onJoined(response);
-        formApi.reset();
+        for (const draft of drafts) draft.save("");
       } catch (error) {
         showRefusal(formApi, error, inviteCode ? { INVITE_INVALID: "code" } : {}, NS);
       }
@@ -121,7 +131,7 @@ function JoinRequestDialog({
       <FormDialog
         open={open}
         onOpenChange={onOpenChange}
-        keepTyped
+        startsFrom={() => ({ answers: drafts.map((draft) => draft.load()), code: "" })}
         title={t("join.requestTitle", { name: c.name })}
         description={t("join.requestBody")}
         submitLabel={withCode ? t("join.withCode") : t("join.send")}
@@ -139,6 +149,7 @@ function JoinRequestDialog({
                   ? undefined
                   : reasonOf(joinAnswerRule, value),
             }}
+            listeners={{ onChange: ({ value }) => drafts[index]?.save(value) }}
           >
             {(field) => (
               <field.TextArea
@@ -146,6 +157,7 @@ function JoinRequestDialog({
                 label={question}
                 maxLength={JOIN_ANSWER_MAX}
                 disabled={withCode}
+                data-kept={drafts[index]?.kept ? "" : undefined}
               />
             )}
           </form.AppField>

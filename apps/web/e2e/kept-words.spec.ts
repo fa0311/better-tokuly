@@ -425,6 +425,76 @@ test("a new thread's picture is asked about like its words, and what is given up
   await expect(picture).toBeHidden();
 });
 
+test("answers to a community's questions are kept, and only the code beside them is asked about", async ({
+  page,
+  me: _me,
+  request,
+}) => {
+  const owner = await createAccount(request, "owner");
+  const community = await createCommunity(request, owner, {
+    visibility: "RESTRICTED",
+    joinQuestions: ["すきなねこは？", "いつ来られる？"],
+  });
+  const form = page.getByRole("dialog").filter({ has: page.getByLabel("招待コード") });
+  const come = async () => {
+    await page.goto(`/g/${community.handle}`);
+    await page.getByRole("button", { name: "参加を申請" }).first().click();
+    await expect(form).toBeVisible();
+  };
+  await come();
+  await form.getByLabel("すきなねこは？").fill("まだとちゅう");
+  await form.getByLabel("いつ来られる？").fill("まいにち");
+  await page.keyboard.press("Escape");
+  await expect(form).toBeHidden();
+  await expect(question(page)).toBeHidden();
+  // Opened again on the same page, and on the page loaded anew.
+  await page.getByRole("button", { name: "参加を申請" }).first().click();
+  await expect(form.getByLabel("すきなねこは？")).toHaveValue("まだとちゅう");
+
+  await come();
+  await expect(form.getByLabel("すきなねこは？")).toHaveValue("まだとちゅう");
+  await expect(form.getByLabel("いつ来られる？")).toHaveValue("まいにち");
+  await form.getByLabel("招待コード").fill("abc");
+  await page.keyboard.press("Escape");
+  await question(page).getByRole("button", { name: "消して閉じる" }).click();
+  await expect(form).toBeHidden();
+  await page.getByRole("button", { name: "参加を申請" }).first().click();
+  await expect(form.getByLabel("招待コード")).toHaveValue("");
+  await expect(form.getByLabel("すきなねこは？")).toHaveValue("まだとちゅう");
+
+  await form.getByRole("button", { name: "リクエストを送る" }).click();
+  await expect(form).toBeHidden();
+  await expect
+    .poll(() => page.evaluate(() => JSON.stringify({ ...localStorage })))
+    .not.toContain("まだとちゅう");
+});
+
+test("the words for a talk go with it when one is removed from it", async ({
+  page,
+  me,
+  request,
+}) => {
+  const owner = await createAccount(request, "owner");
+  await befriend(request, me, owner);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/CreateGroup",
+    { name: "放課後メンバー", memberIds: [me.userId] },
+    owner,
+  );
+  await page.goto(`/chat/${conversation.id}`);
+  await page.getByTestId("composer").getByRole("textbox").fill("まだとちゅう");
+  const stored = () => page.evaluate(() => JSON.stringify({ ...localStorage }));
+  await expect.poll(stored).toContain("まだとちゅう");
+  await rpc(
+    request,
+    "tokuly.chat.v1.ConversationService/RemoveMember",
+    { conversationId: conversation.id, userId: me.userId },
+    owner,
+  );
+  await expect.poll(stored).not.toContain("まだとちゅう");
+});
+
 test("the chat of a watch party keeps a line that was not sent", async ({ page, me, request }) => {
   test.setTimeout(150_000);
   const file = makeTestVideo("kept-words", { width: 320, height: 180, seconds: 6 });

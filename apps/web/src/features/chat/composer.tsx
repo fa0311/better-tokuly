@@ -101,7 +101,7 @@ export function Composer({
   // Editing takes over the field with a draft of its own; the talk's comes back afterwards.
   const field = useComposerField({
     draft: editing
-      ? draftKey.message(editing.id, isSecret(conversation))
+      ? draftKey.message(editing, isSecret(conversation))
       : draftKey.talk(conversation.id, isSecret(conversation)),
     initial: editing?.text,
     completes: group ? { mentions: anonymous ? "names" : "handles" } : {},

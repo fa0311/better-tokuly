@@ -126,6 +126,7 @@ export {
   isMuted,
   isNamedGroup,
   isOpen,
+  isOver,
   isSecret,
   isSilenced,
   isUserContent,

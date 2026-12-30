@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type common, stamp, toDate } from "@tokuly/api";
+import { draftKey } from "@tokuly/core/drafts";
 import { formatDate } from "@tokuly/core/format";
 import { patchPack, stampKeys } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
@@ -35,6 +36,7 @@ import { SwitchRow } from "#/components/ui/switch";
 import { Tabs } from "#/components/ui/tabs";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
+import { useDraft } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
 import { useMe } from "#/stores/session";
 import { reviewClient, storeClient } from "./api";
@@ -177,6 +179,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
     },
     onError,
   });
+  const reason = useDraft(draftKey.refusal(summary.id));
   const rejection = useAppForm({
     defaultValues: { reason: "" },
     onSubmit: async ({ value, formApi }) => {
@@ -187,6 +190,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
         // Someone else may have decided meanwhile: show the queue as it is.
         return queryClient.invalidateQueries({ queryKey: stampKeys.review });
       }
+      reason.save("");
       setRejecting(false);
       say(STAMPS_ANSWERS, "toast.rejected", { name: summary.name });
       await decided();
@@ -327,19 +331,24 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
         <FormDialog
           open={rejecting}
           onOpenChange={setRejecting}
+          startsFrom={() => ({ reason: reason.load() })}
           title={t("review.rejectTitle", { name: summary.name })}
           description={t("review.rejectBody")}
           submitLabel={t("review.reject")}
           danger
-          keepTyped
         >
-          <rejection.AppField name="reason" validators={{ onChange: packRejectionRule }}>
+          <rejection.AppField
+            name="reason"
+            validators={{ onChange: packRejectionRule }}
+            listeners={{ onChange: ({ value }) => reason.save(value) }}
+          >
             {(field) => (
               <field.TextArea
                 namespace="stamps"
                 label={t("review.reason")}
                 placeholder={t("review.reasonPlaceholder")}
                 maxLength={PACK_REJECTION_MAX}
+                data-kept={reason.kept ? "" : undefined}
                 rows={3}
                 autoFocus
               />

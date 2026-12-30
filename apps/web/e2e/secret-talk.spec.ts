@@ -157,6 +157,44 @@ test("drafts an older version wrote down are told apart: only the ordinary talk'
   await expect(page.getByTestId("composer").getByRole("textbox")).toHaveValue("ふつうのとちゅう");
 });
 
+test("new words for one's own message are written nowhere, and go with the page", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { conversationId } = await secretTalk(request, me);
+  await openTalk(page, conversationId);
+  await say(page, "さいしょのひとこと");
+  const field = page.getByTestId("composer").getByRole("textbox");
+  const edit = async () => {
+    await openActions(page, "さいしょのひとこと");
+    await page.getByRole("menuitem", { name: "編集" }).click();
+    await expect(page.getByTestId("editing-bar")).toBeVisible();
+  };
+  await edit();
+  await field.fill("ひみつのとちゅう");
+  // Kept while the page lives, without a question. A phone shows the main navigation beside no talk.
+  await page
+    .getByRole("navigation", { name: "main" })
+    .getByRole("link", { name: /^ノート/ })
+    .or(page.getByRole("link", { name: "もどる" }))
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(page.getByTestId("editing-bar")).toBeHidden();
+  await page.goBack();
+  await edit();
+  await expect(field).toHaveValue("ひみつのとちゅう");
+  expect(
+    await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }])),
+  ).not.toContain("ひみつのとちゅう");
+  expect(await keptBy(page)).not.toContain("ひみつのとちゅう");
+
+  await page.reload();
+  await edit();
+  await expect(field).toHaveValue("さいしょのひとこと");
+});
+
 test("a message shows once it is decrypted, and says that it is there when that takes long", async ({
   page,
   browser,

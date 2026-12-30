@@ -3,9 +3,10 @@ import { community, toMillis } from "@tokuly/api";
 import { isStaff, refreshMembership, storeCommunity } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { JOIN_ANSWER_MAX, joinAnswerRule } from "@tokuly/core/community/rules";
+import { draftKey } from "@tokuly/core/drafts";
 import { router } from "expo-router";
 import { Bell } from "lucide-react-native";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
@@ -16,6 +17,7 @@ import { RelationButton } from "#/components/relation-button";
 import { FormScrollView } from "#/components/reveal";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
+import { loadDraft, saveDraft } from "#/features/session/drafts";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -73,6 +75,7 @@ export function useJoin(c: community.Community): {
       () => communityClient().joinCommunity({ communityId: c.id, answers }),
       ({ status: now, community: joined }) => {
         if (joined) storeCommunity(queryClient, joined);
+        for (const question of c.joinQuestions) saveDraft(draftKey.joining(c.id, question), "");
         setAsking(false);
         say(COMMUNITY_ANSWERS, now === S.MEMBER ? "join.welcome" : "join.requested");
       },
@@ -257,6 +260,12 @@ function JoinRequestSheet({
     defaultValues: { answers: c.joinQuestions.map(() => "") },
     onSubmit: ({ value }) => onSend(value.answers.map((answer) => answer.trim())),
   });
+  // An answer is kept until it is sent, each under its question: every opening has them.
+  useEffect(() => {
+    if (!visible) return;
+    const kept = c.joinQuestions.map((question) => loadDraft(draftKey.joining(c.id, question)));
+    form.reset({ answers: kept }, { keepDefaultValues: true });
+  }, [visible]);
   return (
     <Sheet visible={visible} onClose={onClose} testID="join-request-sheet">
       <View className="flex-shrink px-2 pt-1">
@@ -275,6 +284,9 @@ function JoinRequestSheet({
               key={question}
               name={`answers[${index}]`}
               validators={{ onChange: joinAnswerRule }}
+              listeners={{
+                onChange: ({ value }) => saveDraft(draftKey.joining(c.id, question), value),
+              }}
             >
               {(field) => (
                 <field.TextField
@@ -283,6 +295,7 @@ function JoinRequestSheet({
                   label={question}
                   maxLength={JOIN_ANSWER_MAX}
                   multiline
+                  passing
                 />
               )}
             </form.AppField>

@@ -11,8 +11,10 @@ export interface DraftOf {
 }
 
 /** The draft of a field that writes to, or answers, what `key` names (`draftKey` of `@tokuly/core/drafts`). */
-export function useDraft(key: string | undefined): DraftOf {
-  const userId = useMe()?.user?.id;
+export const useDraft = (key: string | undefined): DraftOf => draftOf(useMe()?.user?.id, key);
+
+/** The same for the fields of a form that has as many as its thing asks. */
+export function draftOf(userId: string | undefined, key: string | undefined): DraftOf {
   return {
     kept: key !== undefined && userId !== undefined,
     load: () => (key === undefined ? "" : loadDraft(userId, key)),

@@ -25,13 +25,13 @@ const DraftSchema: v.GenericSchema<unknown, Draft> = v.object({
 const storageKey = (userId: string) => `tokuly.drafts.${userId}`;
 
 /** Drafts of secret talks, by account and key: they go with the page. */
-const inMemory = new Map<string, string>();
+export const inMemory = new Map<string, string>();
 /**
  * Words an older version wrote down for a talk without saying whether it is a secret one (`./drafts-before`),
  * by account and conversation, until that is known: from the server, or from the talk being opened.
  */
 const undecided = new Map<string, string>();
-const memoryKey = (userId: string, key: string) => `${userId} ${key}`;
+export const memoryKey = (userId: string, key: string) => `${userId} ${key}`;
 
 export function readAll(userId: string): Record<string, Draft> {
   return readStorage(() => window.localStorage, storageKey(userId), recordOf(DraftSchema)) ?? {};

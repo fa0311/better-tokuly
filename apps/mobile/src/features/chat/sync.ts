@@ -3,6 +3,7 @@ import { chat, common } from "@tokuly/api";
 import {
   applyChatEvent,
   hasLeft,
+  isOver,
   isSecret,
   noteLive,
   participantState,
@@ -14,6 +15,7 @@ import {
 import { watchDisappearing } from "@tokuly/core/chat/disappeared";
 import { peopleOf } from "@tokuly/secret-talk/client";
 import { useEffect } from "react";
+import { dropTalkDrafts } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { realtime } from "#/lib/realtime";
 import { endIncomingCall } from "#/platform/call-screen";
@@ -103,6 +105,8 @@ export function useChatSync(): void {
         noteSent(queryClient, event, myId);
         noteCall(event, myId);
         noteSecret(queryClient, event, myId);
+        if (event.case === "conversationRemoved" && isOver(event.value))
+          dropTalkDrafts(event.value.conversationId);
         applyChatEvent(queryClient, event, { myId }, chatSync);
       }
     });

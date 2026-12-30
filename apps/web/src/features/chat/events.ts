@@ -82,7 +82,13 @@ export function applyChatEvent(
   noteMessage(queryClient, event, context);
   if (event.case === "secretTalk")
     noteSecretTalk(queryClient, event.value.conversationId, context.myId);
-  if (event.case === "conversationRemoved") noteRemoved(queryClient, event.value, context.myId);
+  if (event.case === "conversationRemoved") {
+    noteRemoved(queryClient, event.value, context.myId);
+    loadModule(
+      () => import("#/lib/drafts-over"),
+      (drafts) => drafts.dropTalkDrafts(context.myId, event.value),
+    );
+  }
   sync.applyChatEvent(queryClient, event, context, chatSync);
   if (event.case === "call" && event.value.call?.state === chat.CallState.ENDED)
     callEnded(event.value.call.id);
