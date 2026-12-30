@@ -439,7 +439,7 @@ repository; jobs stay isolated per runner.
   the API only when the owner asks ([`sdk/README.md`](../../sdk/README.md)), so on any other run they are red.
 - `tools/ci/` holds what the workflows run, each documented in its header: `smoke.sh`, `flow-world.sh` (both call the API through `api.sh`),
   `stack-up.sh`, `backup-roundtrip.sh`, `migrations-upgrade.sh`, `previous-release.sh`,
-  `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh` (with `test-seconds.tsv`),
+  `demo-data.sh`, `native-stack.sh`, `backend-packages.sh`, `test-archive.sh` (with `test-seconds.tsv`, tested by `test-archive-test.sh`),
   `registry-image.sh`, `use-images.sh`, `third-party-notices.sh`, `maestro-shards.py`, `domain-boundaries.py` (tested by `domain-boundaries-test.py`), `test-modules.sh`, `migration-numbers.sh`, `backend-image-files.py`, `unified-features.sh`, `proto-reasons.py`, `api-version.py` (tested by `api-version-test.py`), `doc-links.py`, `npx-versions.sh`, `flow-keyboard.sh`,
   `env-example.sh`.
 - Maestro shards are balanced by each flow's time on CI (`tools/ci/maestro-durations.txt`,
