@@ -181,6 +181,71 @@ test("Escape and then a link, or a new address, end on the new page", async ({ p
   await expect(page.getByTestId("me-hub")).toBeVisible();
 });
 
+for (const [what, { at, opener, dialog: name, words, main }] of Object.entries({
+  "the place of a note": {
+    at: "/notes",
+    opener: "場所をつける",
+    dialog: "場所をつける",
+    words: "ひみつ基地",
+    main: "タグづけ",
+  },
+  "an audience": {
+    at: "/circles",
+    opener: "つくる",
+    dialog: "シェア先をつくる",
+    words: "部活",
+    main: "つくる！",
+  },
+}))
+  test(`${what}: a dialog whose field takes the focus gives it back to what opened it`, async ({
+    page,
+    me,
+    request,
+  }) => {
+    const notes = "tokuly.notes.v1.NoteService";
+    const { version } = await rpc<{ version: number }>(request, `${notes}/GetNoteRules`, {}, me);
+    await rpc(request, `${notes}/AgreeToNoteRules`, { version }, me);
+    await page.goto(at);
+    if (at === "/notes") {
+      await make(page, "ノートを書く");
+      // The note itself takes the focus as it opens.
+      await atRest(page.getByRole("dialog"));
+      await expect(page.getByRole("dialog").getByRole("textbox").first()).toBeFocused();
+    }
+    const button = page
+      .getByRole(at === "/notes" ? "dialog" : "main")
+      .getByRole("button", { name: opener, exact: true })
+      .first();
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    const field = dialog.getByRole("textbox").first();
+    const open = async (how: "Enter" | "click") => {
+      if (how === "click") await button.click();
+      else {
+        await button.focus();
+        await page.keyboard.press("Enter");
+      }
+      await expect(field).toBeFocused();
+      await atRest(dialog);
+    };
+
+    await open("Enter");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+
+    await open("Enter");
+    await dialog.getByRole("button", { name: "閉じる", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+
+    await open("click");
+    await field.fill(words);
+    await dialog.getByRole("button", { name: main, exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(button).toBeFocused();
+  });
+
 test("a menu closes by a tap outside, Escape and back", async ({ page, me: _ }) => {
   await page.goto("/notes");
   await page.goto("/watch");

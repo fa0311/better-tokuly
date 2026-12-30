@@ -2,10 +2,36 @@ diff --git a/.npmignore b/.npmignore
 deleted file mode 100644
 index 43370fa915f41f8f30bc80824ea230c03a680192..0000000000000000000000000000000000000000
 diff --git a/floating-ui-react/components/FloatingFocusManager.js b/floating-ui-react/components/FloatingFocusManager.js
-index 2f60849ba336ae72a6aab12053538f7813e7a498..0233ab8970711ea5724037be4ce799f3e770b1c8 100644
+index 2f60849ba336ae72a6aab12053538f7813e7a498..0dc87d7a0884ed727652103a6e7fbd09d658b71f 100644
 --- a/floating-ui-react/components/FloatingFocusManager.js
 +++ b/floating-ui-react/components/FloatingFocusManager.js
-@@ -530,7 +530,9 @@ function FloatingFocusManager(props) {
+@@ -429,6 +429,15 @@ function FloatingFocusManager(props) {
+   // dependency changed while the popup stayed open, so the cleanup was not a close.
+   const pendingReturnFocusRef = React.useRef(null);
+ 
++  // What had the focus before anything of the popup was there. The effect below comes after the refs of
++  // the popup's content, and one of them may have given a field the focus already.
++  const focusedBeforeMountRef = React.useRef(null);
++  React.useInsertionEffect(() => {
++    if (!disabled) {
++      focusedBeforeMountRef.current = document.activeElement;
++    }
++  }, [disabled]);
++
+   // Track return focus targets and restore focus on unmount/close.
+   (0, _useIsoLayoutEffect.useIsoLayoutEffect)(() => {
+     if (disabled || !floatingFocusElement) {
+@@ -440,7 +449,8 @@ function FloatingFocusManager(props) {
+       pendingReturnFocusRef.current = null;
+     }
+     const doc = (0, _owner.ownerDocument)(floatingFocusElement);
+-    const elementFocusedBeforeOpen = (0, _element.activeElement)(doc);
++    const focusedNow = (0, _element.activeElement)(doc);
++    const elementFocusedBeforeOpen = (0, _element.contains)(floatingFocusElement, focusedNow) ? focusedBeforeMountRef.current : focusedNow;
+     // Only an explicit `null` interaction type represents a programmatic open.
+     // `undefined` is normalized to `''` by the prop default, so it never reaches
+     // here as nullish and is intentionally not treated as programmatic.
+@@ -530,7 +540,9 @@ function FloatingFocusManager(props) {
          const hasExplicitReturnFocus =
          // eslint-disable-next-line react-hooks/exhaustive-deps
          explicitReturnFocusRef.current ?? typeof returnFocusValueOrFn !== 'boolean';
@@ -17,10 +43,36 @@ index 2f60849ba336ae72a6aab12053538f7813e7a498..0233ab8970711ea5724037be4ce799f3
          // since it likely entered a different element which should be
          // respected: https://github.com/floating-ui/floating-ui/issues/2607
 diff --git a/floating-ui-react/components/FloatingFocusManager.mjs b/floating-ui-react/components/FloatingFocusManager.mjs
-index 5d2a271a88933fbf3b7c09504eb85a17a4b085d2..7ea81b92ce81166620502b3a426c237faf622f9c 100644
+index 5d2a271a88933fbf3b7c09504eb85a17a4b085d2..9510dea5250eb31d545d5cb7861e1431a300111c 100644
 --- a/floating-ui-react/components/FloatingFocusManager.mjs
 +++ b/floating-ui-react/components/FloatingFocusManager.mjs
-@@ -524,7 +524,9 @@ export function FloatingFocusManager(props) {
+@@ -423,6 +423,15 @@ export function FloatingFocusManager(props) {
+   // dependency changed while the popup stayed open, so the cleanup was not a close.
+   const pendingReturnFocusRef = React.useRef(null);
+ 
++  // What had the focus before anything of the popup was there. The effect below comes after the refs of
++  // the popup's content, and one of them may have given a field the focus already.
++  const focusedBeforeMountRef = React.useRef(null);
++  React.useInsertionEffect(() => {
++    if (!disabled) {
++      focusedBeforeMountRef.current = document.activeElement;
++    }
++  }, [disabled]);
++
+   // Track return focus targets and restore focus on unmount/close.
+   useIsoLayoutEffect(() => {
+     if (disabled || !floatingFocusElement) {
+@@ -434,7 +443,8 @@ export function FloatingFocusManager(props) {
+       pendingReturnFocusRef.current = null;
+     }
+     const doc = ownerDocument(floatingFocusElement);
+-    const elementFocusedBeforeOpen = activeElement(doc);
++    const focusedNow = activeElement(doc);
++    const elementFocusedBeforeOpen = contains(floatingFocusElement, focusedNow) ? focusedBeforeMountRef.current : focusedNow;
+     // Only an explicit `null` interaction type represents a programmatic open.
+     // `undefined` is normalized to `''` by the prop default, so it never reaches
+     // here as nullish and is intentionally not treated as programmatic.
+@@ -524,7 +534,9 @@ export function FloatingFocusManager(props) {
          const hasExplicitReturnFocus =
          // eslint-disable-next-line react-hooks/exhaustive-deps
          explicitReturnFocusRef.current ?? typeof returnFocusValueOrFn !== 'boolean';
