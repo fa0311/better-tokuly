@@ -1,7 +1,6 @@
 import { type community, toMillis } from "@tokuly/api";
 import {
   canRead,
-  categoryOf,
   isStaff,
   ROLE_KEYS,
   timeoutUntilMs,
@@ -15,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { BeingChecked } from "#/components/being-checked";
 import { Heading } from "#/components/block";
+import { Chip } from "#/components/card";
 import { Fact, Facts } from "#/components/facts";
 import { RoleChip } from "#/components/identity";
 import { FlashList } from "#/components/list";
@@ -40,7 +40,7 @@ import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./
 import { CommunityActions, useMakeHere } from "./community-actions";
 import { itemsOf, NS, useAnnouncements, useChannels, useCommunity } from "./data";
 import { MembershipButton } from "./membership";
-import { CommunityIcon, CommunityMissing, useWhen } from "./parts";
+import { CategoryChip, CommunityIcon, CommunityMissing, useWhen, VisibilityChip } from "./parts";
 import { useCommunitySubject } from "./subject";
 import { useCommunityTopic } from "./topic";
 
@@ -72,7 +72,6 @@ function Header({
 }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const category = categoryOf(c.category);
   const when = useWhen();
   const timedOut = timeoutUntilMs(c.viewer, Date.now());
   // Whoever could have chosen its pictures: only the one who did is told.
@@ -96,10 +95,10 @@ function Header({
         handle={<ProfileHandle text={`+${c.handle}`} />}
         facts={
           <>
-            <Text className="text-sm font-bold text-ink-soft">
-              {`${category.emoji} ${t(`category.${category.key}`)} · ${t(`visibility.${VISIBILITY_KEYS[c.visibility]}`)}`}
-            </Text>
+            <CategoryChip category={c.category} />
+            <VisibilityChip visibility={c.visibility} />
             {c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />}
+            {c.schoolName !== "" && <Chip>{`🏫 ${c.schoolName}`}</Chip>}
           </>
         }
         bio={

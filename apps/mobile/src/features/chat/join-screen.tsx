@@ -10,7 +10,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { TextField } from "#/components/text-field";
 import { toast } from "#/components/toast";
-import { InviteLanding, type InviteStanding } from "#/features/invites/landing";
+import { InviteFact, InviteLanding, type InviteStanding } from "#/features/invites/landing";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { AnonymousNotice } from "./anonymous";
@@ -109,7 +109,9 @@ export function GroupInviteScreen({ code }: { code: string }) {
           inviter: group.inviter && { user: group.inviter },
           // Where links are for friends, a visitor is told who invites and nothing of the group.
           name: group.name || t("group.unnamed"),
-          facts: group.memberCount > 0 ? [t("invite.members", { count: group.memberCount })] : [],
+          facts: group.memberCount > 0 && (
+            <InviteFact>{t("invite.members", { count: group.memberCount })}</InviteFact>
+          ),
           about: group.anonymous && group.standing !== Standing.MEMBER && <AnonymousNotice />,
           standing: standing(group),
         }

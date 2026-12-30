@@ -1,17 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
-import { categoryOf, refreshMembership, storeCommunity } from "@tokuly/core/community";
+import { refreshMembership, storeCommunity } from "@tokuly/core/community";
 import { INVITES_ANSWERS } from "@tokuly/core/invites";
 import { router } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { toast } from "#/components/toast";
-import { InviteLanding, type InviteStanding } from "#/features/invites/landing";
+import { InviteFact, InviteLanding, type InviteStanding } from "#/features/invites/landing";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { asAccount, communityClient, NS, useInvitePreview } from "./data";
-import { CommunityIcon, useMemberCount } from "./parts";
+import { CategoryChip, CommunityIcon, useMemberCount, VisibilityChip } from "./parts";
 
 const S = community.MembershipStatus;
 
@@ -51,18 +51,24 @@ export function InviteScreen({ code }: { code: string }) {
   };
   const c = preview.data?.community;
   const inviter = preview.data?.inviter;
-  const category = c && categoryOf(c.category);
   return (
     <InviteLanding
       query={preview}
       namespace={NS}
       invitation={
-        c &&
-        category && {
+        c && {
           picture: <CommunityIcon community={c} size="lg" />,
           name: c.name,
           inviter: inviter && { user: inviter },
-          facts: [`${category.emoji} ${t(`category.${category.key}`)}`, members(c.memberCount)],
+          facts: (
+            <>
+              <CategoryChip category={c.category} />
+              {c.visibility !== community.CommunityVisibility.PUBLIC && (
+                <VisibilityChip visibility={c.visibility} />
+              )}
+              <InviteFact>{members(c.memberCount)}</InviteFact>
+            </>
+          ),
           about: (c.description !== "" || c.rules.length > 0) && (
             <View className="gap-3">
               {c.description !== "" && (

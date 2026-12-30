@@ -67,7 +67,8 @@ it("says what the room is and who invites, and joining opens it", async () => {
   await show({ kind: RoomKind.SPACE, inviter, title: "放課後", peopleCount: 3 });
   expect(await screen.findByText("放課後")).toBeTruthy();
   expect(screen.getByText("あおいさんからの招待")).toBeTruthy();
-  expect(screen.getByText("音声ルーム · 3人が中にいるよ")).toBeTruthy();
+  expect(screen.getByText("音声ルーム")).toBeTruthy();
+  expect(screen.getByText("3人が中にいるよ")).toBeTruthy();
   await fireEvent.press(screen.getByTestId("invitation-join"));
   await waitFor(() =>
     expect(router.push).toHaveBeenCalledWith({
