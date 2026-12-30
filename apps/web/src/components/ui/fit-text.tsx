@@ -11,6 +11,8 @@ import { useTranslation } from "#/lib/use-translation";
  * A number has a `short` form ("9876.5億"), which stands there when its digits are too long for the
  * smallest size: they are never broken. The pointer and a screen reader say it whole.
  *
+ * A label that `wraps` has its two lines from the start: only its longest word has to fit.
+ *
  * The web's one way to fit a text to its room, as `FitText` is the app's.
  */
 export function FitText({
@@ -18,16 +20,19 @@ export function FitText({
   smallest,
   short,
   said,
+  wraps = false,
   className,
   children,
   "data-testid": testId,
 }: {
-  as: "h1" | "dd" | "p";
+  as: "h1" | "dd" | "p" | "span";
   smallest: number;
   /** Of a number: how it is written where its digits do not fit. */
   short?: ReactNode;
   /** The whole number, for the pointer on its short form. */
   said?: string;
+  /** Written on two lines before it is written smaller, and smaller only so that no word is broken. */
+  wraps?: boolean;
   className?: string;
   children: ReactNode;
   "data-testid"?: string;
@@ -45,11 +50,37 @@ export function FitText({
       if (!whole.current) return;
       line.style.fontSize = "";
       line.style.lineHeight = "";
-      line.style.whiteSpace = "nowrap";
       const full = Number.parseFloat(getComputedStyle(line).fontSize);
+      if (wraps) {
+        const room = line.clientWidth;
+        const longestWord = () => {
+          line.style.width = "min-content";
+          line.style.maxWidth = "none";
+          const { width } = line.getBoundingClientRect();
+          line.style.width = "";
+          line.style.maxWidth = "";
+          return width;
+        };
+        let size = full;
+        for (let word = longestWord(); word > room && size > smallest; word = longestWord()) {
+          // Half a pixel less at least: a word is not always as much narrower as it is smaller.
+          size = Math.max(
+            Math.min(Math.floor(((size * room) / word) * 2) / 2, size - 0.5),
+            smallest,
+          );
+          line.style.fontSize = `${size}px`;
+        }
+        return;
+      }
+      line.style.whiteSpace = "nowrap";
+      // The room is what the whole has: a box that is as wide as its text is narrow around the short form.
+      const short = whole.current.className;
+      whole.current.className = "";
+      const room = line.clientWidth;
+      whole.current.className = short;
       const fitting = (part: HTMLElement) => {
         words.selectNodeContents(part);
-        return (full * line.clientWidth) / (words.getBoundingClientRect().width || 1);
+        return (full * room) / (words.getBoundingClientRect().width || 1);
       };
       let size = fitting(whole.current);
       const tooLong = number && size < smallest;
@@ -65,7 +96,7 @@ export function FitText({
       write();
       // Not all of it has to be as much narrower as it is smaller (a mark's edge).
       words.selectNodeContents(shown);
-      const over = words.getBoundingClientRect().width / line.clientWidth;
+      const over = words.getBoundingClientRect().width / room;
       if (over > 1) {
         size /= over;
         write();
@@ -75,23 +106,28 @@ export function FitText({
       line.style.lineHeight = "1.25";
     };
     fit();
-    const room = new ResizeObserver(fit);
-    room.observe(line);
+    const resized = new ResizeObserver(fit);
+    resized.observe(line);
     // The words may change without this being drawn again (a name that is read).
     const change = new MutationObserver(fit);
     change.observe(line, { childList: true, characterData: true, subtree: true });
     void document.fonts?.ready.then(fit);
     return () => {
-      room.disconnect();
+      resized.disconnect();
       change.disconnect();
     };
-  }, [smallest, number]);
+  }, [smallest, number, wraps]);
   return (
     <Tag
       ref={box as Ref<HTMLHeadingElement>}
       title={shortened ? said : undefined}
       data-testid={testId}
-      className={cn("line-clamp-2 min-w-0 break-words", className)}
+      // A size is read back as it is written. With reduced motion every property moves to its value
+      // instead, for a hundredth of a millisecond (`look.css`), and the old size would be measured.
+      className={cn(
+        "line-clamp-2 max-w-full min-w-0 break-words transition-none **:transition-none",
+        className,
+      )}
     >
       <span ref={whole} className={cn(shortened && "sr-only")}>
         {children}
@@ -111,7 +147,7 @@ export function FitNumber({
   before,
   ...text
 }: {
-  as: "dd" | "p";
+  as: "dd" | "p" | "span";
   smallest: number;
   value: number | bigint;
   /** Stands before the number: a coin, "+". */

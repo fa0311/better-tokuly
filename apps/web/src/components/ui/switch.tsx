@@ -19,7 +19,7 @@ export function SwitchRow({
     // Drawn by hand: the one line with a switch.
     // biome-ignore lint/a11y/noLabelWithoutControl: the switch renders the control inside this label.
     <label className="flex items-center gap-4 rounded-2xl px-3 py-3 hover:bg-surface-2">
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 break-words">
         <span className="block font-bold">{label}</span>
         {hint && <span className="block text-sm text-ink-soft">{hint}</span>}
       </span>

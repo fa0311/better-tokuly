@@ -2,6 +2,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import type { ActionId, Offers, Slot } from "@tokuly/core/actions";
 import { Ellipsis } from "lucide-react";
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import { FitText } from "#/components/ui/fit-text";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { useFormatDistance } from "#/features/settings/preferences";
 import { cn } from "#/lib/cn";
@@ -246,7 +247,11 @@ function Tile({
 
 /** A line of its own even before its words are there: they are other features', and may load later. */
 function TileLabel({ children }: { children: string }) {
-  return <span className="line-clamp-2 min-h-[1lh] max-w-full break-words">{children}</span>;
+  return (
+    <FitText as="span" wraps smallest={9} className="min-h-[1lh] w-full">
+      {children}
+    </FitText>
+  );
 }
 
 /** A model's path for `Link`, which takes the query apart from the address. */
