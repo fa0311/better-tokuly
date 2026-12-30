@@ -844,8 +844,8 @@ No sheet measures the keyboard itself. Once an overlay goes, the page under it s
 the keyboard (the library's patch), not on what the overlay's saw last.
 After a sheet or a full-screen modal closes the page is as it was before: a keyboard that was down stays down. As
 one opens, a field whose keyboard was put away lets go of the focus (`useKeyboardStaysAway`), and while it is up no field
-of the page takes it (`PageUnder`, the same module), which Android would do by itself once a key is typed in the window on
-top. A sheet that is gone asks for no keyboard.
+of the page is given it by Android itself (`PageUnder`, the same module), as it would be once a key is typed in the
+window on top. A sheet that is gone asks for no keyboard.
 `sheet-keyboard.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 A field that takes the focus as its sheet opens (`autoFocus`) brings the keyboard with it: Android shows none for a
 window that has no focus yet, so `NativeSheet` asks again once the sheet is up. A small form of a page whose foot has a bar (the place

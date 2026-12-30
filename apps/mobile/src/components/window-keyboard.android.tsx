@@ -19,9 +19,9 @@ export const WindowKeyboard = () =>
   NativeWindowKeyboard && <NativeWindowKeyboard pointerEvents="none" style={{ height: 0 }} />;
 
 /**
- * In the page a window over it is opened from (a sheet, a full-screen modal): while that is up (`covered`) no field of
- * the page takes the focus. Android gives it by itself once a key is typed in the other window, and would bring the
- * keyboard up over the page when that is gone.
+ * In the page a window over it is opened from (a sheet, a full-screen modal): while that is up (`covered`) Android gives
+ * no field of the page the focus. It would once a key is typed in the other window, and bring the keyboard up over
+ * the page when that is gone.
  */
 export const PageUnder = ({ covered }: { covered: boolean }) =>
   NativePageUnder && (

@@ -108,14 +108,9 @@ class WindowKeyboardView(context: Context, appContext: AppContext) : ExpoView(co
 /** The windows of the sheets that are up, the one opened last at the end. */
 private val sheets = mutableListOf<ViewGroup>()
 
-/** What each window under another let its views do before, and how many are over it. */
-private val held = mutableMapOf<ViewGroup, Held>()
-
-private class Held(val before: Int, var by: Int = 0)
-
 /**
- * Stands, empty, in the page a sheet or a full-screen modal is opened from. While that is up (`covered`) no view of the
- * page, nor of a sheet under it, takes the focus: what has it keeps it.
+ * Stands, empty, in the page a sheet or a full-screen modal is opened from. While that is up (`covered`) Android gives
+ * no view of the page, nor of a sheet under it, the focus by itself.
  *
  * A key typed in the window on top (a keyboard's own, or one an input method sends as a key) ends Android's touch
  * mode, in every window, and a window where nothing has the focus then gives it to the first view in sight that may. A
@@ -124,10 +119,9 @@ private class Held(val before: Int, var by: Int = 0)
 @SuppressLint("ViewConstructor")
 class PageUnderView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
   /** The windows under it, found as it opens: its own is not there yet. */
-  private var under: List<ViewGroup>? = null
+  private var under: List<StillWindow>? = null
   private var holds = false
 
-  /** Set with the views of the same commit: a field focused as the overlay closes is asked for after it. */
   var covered = false
     set(value) {
       field = value
@@ -149,25 +143,32 @@ class PageUnderView(context: Context, appContext: AppContext) : ExpoView(context
     if (hold != holds) {
       holds = hold
       if (hold) {
-        val windows = under ?: (listOfNotNull(rootView as? ViewGroup) + sheets)
+        val windows = under ?: (listOfNotNull(rootView as? ViewGroup) + sheets).map(::StillWindow)
         under = windows
-        windows.forEach(::hold)
+        windows.forEach(StillWindow::hold)
       } else {
-        under?.forEach(::release)
+        under?.forEach(StillWindow::release)
       }
     }
     if (!covered) under = null
   }
+}
 
-  private fun hold(window: ViewGroup) {
-    held.getOrPut(window) { Held(window.descendantFocusability) }.by++
-    window.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
-  }
+/**
+ * While held, the end of the touch mode moves no focus in this window. Android tells of it right before it looks for a
+ * view to give the focus to, and finds none that may have it. Only for that moment: a field that is given the focus by the
+ * app, as the overlay closes, gets it.
+ */
+private class StillWindow(private val window: ViewGroup) : ViewTreeObserver.OnTouchModeChangeListener {
+  fun hold() = window.viewTreeObserver.addOnTouchModeChangeListener(this)
 
-  private fun release(window: ViewGroup) {
-    val was = held[window] ?: return
-    if (--was.by > 0) return
-    held.remove(window)
-    window.descendantFocusability = was.before
+  fun release() = window.viewTreeObserver.removeOnTouchModeChangeListener(this)
+
+  override fun onTouchModeChanged(isInTouchMode: Boolean) {
+    val before = window.descendantFocusability
+    // Two overlays may hold it.
+    if (isInTouchMode || before == ViewGroup.FOCUS_BLOCK_DESCENDANTS) return
+    window.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    window.post { window.descendantFocusability = before }
   }
 }
