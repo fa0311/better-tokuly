@@ -4,7 +4,7 @@ import { realmojiGlyph } from "@tokuly/core/moments";
 import { nextPageOf } from "@tokuly/core/query";
 import { X } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { UserFace, useNameOf } from "#/components/identity";
 import { FlashList } from "#/components/list";
@@ -28,7 +28,6 @@ export function MomentReactionsSheet({
 }) {
   const { t } = useTranslation("moments");
   const queryClient = useQueryClient();
-  const { height } = useWindowDimensions();
   const { colors } = useTheme();
   const reactions = useMomentReactions(moment.id, visible && !moment.locked);
   const close = () => {
@@ -51,52 +50,50 @@ export function MomentReactionsSheet({
   ) : null;
 
   return (
-    <Sheet visible={visible} onClose={close} testID="moment-reactions-sheet">
-      <View className="-mx-2 flex-shrink" style={{ height: height * 0.68 }}>
-        <View className="flex-row items-center justify-between px-5 pb-2">
-          <View>
-            <Heading>{t("reactions.title")}</Heading>
-            <Text className="text-sm text-ink-soft">
-              {t("card.reactions", { count: moment.reactionCount })}
-            </Text>
-          </View>
-          <Pressable
-            testID="moment-reactions-close"
-            accessibilityRole="button"
-            accessibilityLabel={t("reactions.close")}
-            onPress={close}
-            className="items-center justify-center rounded-full bg-surface-2 p-2"
-          >
-            <X size={20} color={colors.ink} />
-          </Pressable>
+    <Sheet visible={visible} onClose={close} testID="moment-reactions-sheet" height={0.68}>
+      <View className="flex-row items-center justify-between px-5 pb-2">
+        <View>
+          <Heading>{t("reactions.title")}</Heading>
+          <Text className="text-sm text-ink-soft">
+            {t("card.reactions", { count: moment.reactionCount })}
+          </Text>
         </View>
-        {loadingFirstPage ? (
-          <View className="flex-1 justify-center">
-            <Spinner />
-          </View>
-        ) : hideCachedRows ? (
-          <NotRead query={reactions} loading={null} />
-        ) : visibleRows.length === 0 ? (
-          <EmptyState emoji="💬" title={t("reactions.empty")} />
-        ) : (
-          <FlashList
-            className="flex-1"
-            data={visibleRows}
-            keyExtractor={(reaction) => reaction.id}
-            onEndReached={() => {
-              if (
-                reactions.hasNextPage &&
-                !reactions.isFetchingNextPage &&
-                !reactions.isFetchNextPageError
-              )
-                void reactions.fetchNextPage();
-            }}
-            onEndReachedThreshold={0.4}
-            ListFooterComponent={footer}
-            renderItem={({ item }) => <ReactionRow reaction={item} />}
-          />
-        )}
+        <Pressable
+          testID="moment-reactions-close"
+          accessibilityRole="button"
+          accessibilityLabel={t("reactions.close")}
+          onPress={close}
+          className="items-center justify-center rounded-full bg-surface-2 p-2"
+        >
+          <X size={20} color={colors.ink} />
+        </Pressable>
       </View>
+      {loadingFirstPage ? (
+        <View className="flex-1 justify-center">
+          <Spinner />
+        </View>
+      ) : hideCachedRows ? (
+        <NotRead query={reactions} loading={null} />
+      ) : visibleRows.length === 0 ? (
+        <EmptyState emoji="💬" title={t("reactions.empty")} />
+      ) : (
+        <FlashList
+          className="flex-1"
+          data={visibleRows}
+          keyExtractor={(reaction) => reaction.id}
+          onEndReached={() => {
+            if (
+              reactions.hasNextPage &&
+              !reactions.isFetchingNextPage &&
+              !reactions.isFetchNextPageError
+            )
+              void reactions.fetchNextPage();
+          }}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={footer}
+          renderItem={({ item }) => <ReactionRow reaction={item} />}
+        />
+      )}
     </Sheet>
   );
 }
