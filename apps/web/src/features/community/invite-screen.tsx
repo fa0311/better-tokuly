@@ -77,7 +77,9 @@ export function InviteScreen({ code }: { code: string }) {
                 <span aria-hidden>{categoryOf(c.category).emoji}</span>
                 {t(`category.${categoryOf(c.category).key}`)}
               </Chip>
-              <VisibilityChip visibility={c.visibility} />
+              {c.visibility !== community.CommunityVisibility.PUBLIC && (
+                <VisibilityChip visibility={c.visibility} />
+              )}
               <MemberCount count={c.memberCount} />
             </>
           ),

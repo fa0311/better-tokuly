@@ -23,6 +23,7 @@ import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { ArrivedPill, useArrivals } from "#/components/arrivals";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { AsksOverAttached } from "#/components/leave-guard";
@@ -397,10 +398,8 @@ function ReplyRow({
       badges={
         <>
           <PostMarks pseudonym={reply.pseudonym} mine={reply.viewer?.mine} />
+          {reply.byThreadAuthor && <Chip tone="lime">{t("reply.byThreadAuthor")}</Chip>}
           <Text className="text-xs font-bold text-ink-faint">{`#${reply.number}`}</Text>
-          {reply.byThreadAuthor && (
-            <Text className="text-xs font-black text-brand">{t("reply.byThreadAuthor")}</Text>
-          )}
         </>
       }
       time={reply.createdAt && toMillis(reply.createdAt)}
