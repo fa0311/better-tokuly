@@ -1,4 +1,5 @@
 import { findLinks } from "../links";
+import { halfWidth } from "../text/half-width";
 
 /**
  * How a note's text is read: its length as people count it, and the
@@ -143,7 +144,7 @@ export interface Completion {
 }
 
 const HASHTAG_AT_CARET = /(?:^|[^\p{Alphabetic}\p{N}_/&])[#＃]([\p{Alphabetic}\p{N}_]{0,50})$/u;
-const MENTION_AT_CARET = /(?:^|[^a-z0-9_/@＠])[@＠]([a-z0-9_-]{0,24})$/i;
+const MENTION_AT_CARET = /(?:^|[^a-z0-9_/@])@([a-z0-9_-]{0,24})$/i;
 
 /** Looks left from the caret for a `#tag` or `@handle` being typed. */
 export function completionAt(text: string, caret: number): Completion | undefined {
@@ -156,7 +157,7 @@ export function completionAt(text: string, caret: number): Completion | undefine
       start: caret - hashtag[1]!.length - 1,
       end: caret,
     };
-  const mention = MENTION_AT_CARET.exec(before);
+  const mention = MENTION_AT_CARET.exec(halfWidth(before));
   if (mention)
     return {
       kind: "mention",

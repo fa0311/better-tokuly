@@ -15,6 +15,13 @@ describe("typingAt", () => {
     expect(typingAt("@ao だよ", 3, handles)).toEqual({ kind: "mention", query: "ao", start: 0 });
   });
 
+  it("reads the full-width letters of a Japanese keyboard as the half-width ones", () => {
+    expect(at("＠", handles)).toEqual({ kind: "mention", query: "", start: 0 });
+    expect(at("ねえ＠ａｏ", handles)).toEqual({ kind: "mention", query: "ao", start: 2 });
+    expect(at("ねえ＠きら", names)).toEqual({ kind: "mention", query: "きら", start: 2 });
+    expect(at("mail＠ao", handles)).toBeNull();
+  });
+
   it("finds nothing in an address, behind a finished one, or where the place takes none", () => {
     for (const text of ["mail@ao", "a.b@ao", "@@ao", "@aoi おはよ", ""])
       expect(at(text, handles)).toBeNull();

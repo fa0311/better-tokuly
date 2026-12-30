@@ -21,6 +21,7 @@ import { BotMentionHint } from "#/features/chat/bot";
 import { compactCount, useEngagement } from "#/features/engagement";
 import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
+import { growWithText } from "#/lib/grow";
 import { isInputMethodKey } from "#/lib/input-method";
 import { say } from "#/lib/say";
 import { useDraft } from "#/lib/use-draft";
@@ -246,10 +247,7 @@ function ReplyBox({ note }: { note: notes.Note }) {
   const agreed = rules.data?.agreed ?? false;
 
   useEffect(() => {
-    const element = field.current;
-    if (!element) return;
-    element.style.height = "auto";
-    element.style.height = `${element.scrollHeight}px`;
+    if (field.current) growWithText(field.current);
   }, [text]);
 
   const send = useMutation({

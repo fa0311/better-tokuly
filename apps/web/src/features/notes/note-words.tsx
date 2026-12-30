@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type common, social } from "@tokuly/api";
+import { shortcodePrefixAt } from "@tokuly/core/emoji";
 import { applyCompletion, type Completion, completionAt } from "@tokuly/core/notes";
 import {
   type ClipboardEvent,
@@ -11,27 +12,19 @@ import {
 } from "react";
 import { useDebounce } from "use-debounce";
 import { useHandleOf, useNameOf } from "#/components/identity";
+import { caretLine, type Suggestion, SuggestionList, useListPlace } from "#/components/message";
 import { Avatar } from "#/components/ui/avatar";
 import { BotMentionHint } from "#/features/chat/bot";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { api, profileClient } from "#/lib/api";
 import { cn } from "#/lib/cn";
 import { focusOnOpen } from "#/lib/focus";
+import { growWithText } from "#/lib/grow";
 import { isInputMethodKey } from "#/lib/input-method";
 import { useTranslation } from "#/lib/use-translation";
 import { useHashtagSearch, useTrendingHashtags } from "./api";
 
 const friendClient = () => api().service(social.FriendService);
-
-/** What the composer offers while a `#tag` or `@handle` is being typed. */
-interface Suggestion {
-  key: string;
-  /** What replaces the token being typed. */
-  insert: string;
-  label: string;
-  detail?: string;
-  user?: common.UserSummary;
-}
 
 /** Hashtags or people matching what is being typed at the caret. */
 function useSuggestions(completion: Completion | undefined): Suggestion[] {
@@ -82,8 +75,8 @@ function useSuggestions(completion: Completion | undefined): Suggestion[] {
 }
 
 /**
- * The words of a note: a field that grows with them and, under it, the emoji, hashtags and people
- * that complete what is being typed at the caret. `plain`: the words are for no note, so only the
+ * The words of a note: a field that grows with them and, at the line being typed, the emoji, hashtags
+ * and people that complete it: however long the note is, they are beside the caret and in view. `plain`: the words are for no note, so only the
  * emoji are offered.
  */
 export function NoteWords({
@@ -118,7 +111,6 @@ export function NoteWords({
   onSubmit(): void;
   className?: string;
 }) {
-  const { t } = useTranslation("notes");
   const field = useRef<HTMLTextAreaElement>(null);
   const [caret, setCaret] = useState(text.length);
   const [dismissedAt, setDismissedAt] = useState<number>();
@@ -130,18 +122,20 @@ export function NoteWords({
     Boolean(completion) && suggestions.length > 0 && dismissedAt !== completion?.start;
   const activeIndex = Math.min(active, suggestions.length - 1);
 
+  // Before the offers are placed: they stand beside a line of it.
+  useLayoutEffect(() => {
+    if (field.current) growWithText(field.current);
+  }, [text]);
+
+  // The offers stand beside the line of the word they are for.
+  const typedFrom = completion?.start ?? shortcodePrefixAt(text, caret)?.start;
+  const place = useListPlace(field, typedFrom, caretLine, "below");
+  const beside = { [place.at === "below" ? "top" : "bottom"]: place.from + 4 };
+
   useEffect(() => {
     if (autoFocus) focusOnOpen(field.current);
     // Once, as it appears.
   }, []);
-
-  // The field grows with the text.
-  useLayoutEffect(() => {
-    const element = field.current;
-    if (!element) return;
-    element.style.height = "auto";
-    element.style.height = `${element.scrollHeight}px`;
-  }, [text]);
 
   const complete = (next: { text: string; caret: number }) => {
     onChange(next.text);
@@ -196,7 +190,7 @@ export function NoteWords({
 
   return (
     <div>
-      <div className="flex gap-3">
+      <div className="relative flex gap-3">
         {avatar && <Avatar user={avatar} />}
         <textarea
           // Both composers keep the words as a draft when they close.
@@ -222,40 +216,24 @@ export function NoteWords({
             className,
           )}
         />
+        {/* `:` autocomplete: custom and Unicode emoji by name. */}
+        <div className="absolute inset-x-0 z-30" style={beside}>
+          <EmojiSuggestBar text={text} caret={caret} onComplete={complete} />
+        </div>
+        {suggesting && (
+          <SuggestionList
+            suggestions={suggestions}
+            active={activeIndex}
+            onActive={setActive}
+            onPick={accept}
+            height={place.height}
+            className="inset-x-0"
+            style={beside}
+          />
+        )}
       </div>
 
-      {/* `:` autocomplete: custom and Unicode emoji by name. */}
-      <EmojiSuggestBar text={text} caret={caret} className="mt-1" onComplete={complete} />
-
       {!plain && text.includes("@") && <BotMentionHint text={text} className="mt-2 rounded-xl" />}
-
-      {suggesting && (
-        <div
-          role="listbox"
-          aria-label={t("compose.suggestions")}
-          className="sticker-sm mt-1 overflow-hidden rounded-2xl bg-surface"
-        >
-          {suggestions.map((suggestion, index) => (
-            <button
-              key={suggestion.key}
-              type="button"
-              role="option"
-              aria-selected={index === activeIndex}
-              // Keep the caret in the text field while a suggestion is picked.
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => accept(suggestion)}
-              className={cn(
-                "flex w-full items-center gap-2.5 px-3 py-2 text-left",
-                index === activeIndex ? "bg-brand-soft" : "hover:bg-surface-2",
-              )}
-            >
-              {suggestion.user && <Avatar user={suggestion.user} size="sm" />}
-              <span className="min-w-0 flex-1 truncate font-black">{suggestion.label}</span>
-              <span className="shrink-0 text-sm text-ink-faint">{suggestion.detail}</span>
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
