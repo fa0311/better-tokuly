@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
-import { answerNextConfirm, said } from "#/testing/overlays";
+import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { BlockedUsersScreen } from "../blocked-users-screen";
 
@@ -34,7 +34,7 @@ function service(onUnblock = () => {}) {
 }
 
 describe("blocked users settings", () => {
-  it("lists blocked users and unblocks one after asking", async () => {
+  it("lists blocked users and unblocks one after asking, the question staying until the answer", async () => {
     const calls = service();
     await render(
       <QueryClientProvider client={testQueryClient()}>
@@ -45,6 +45,7 @@ describe("blocked users settings", () => {
     expect(await screen.findByText("AOI")).toBeOnTheScreen();
     expect(screen.getByText("REN")).toBeOnTheScreen();
     fireEvent.press(screen.getByTestId("unblock-aoi"));
+    await waitFor(() => expect(pendingConfirms()[0]?.send).toBeDefined());
     await answerNextConfirm(true);
 
     await waitFor(() =>

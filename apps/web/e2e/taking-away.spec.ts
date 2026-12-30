@@ -1,5 +1,5 @@
 import { refuseLater } from "./answers";
-import { expect, rpc, test } from "./support";
+import { createAccount, expect, rpc, test } from "./support";
 
 const NOTES = "tokuly.notes.v1.NoteService";
 
@@ -45,4 +45,32 @@ test("a note's deletion: the question waits for the answer, a refusal keeps the 
   await yes.click();
   await expect(page).not.toHaveURL(new RegExp(note.id));
   await expect(question).toHaveCount(0);
+});
+
+test("an unblocking: the question waits for the answer, and a refusal closes it with the row left there", async ({
+  page,
+  request,
+  me,
+}) => {
+  const other = await createAccount(request, "Unblocked");
+  await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: other.userId }, me);
+  await page.goto("/settings/privacy/blocked");
+  const row = page.getByTestId("blocked-user");
+  const question = page.getByRole("dialog");
+  const yes = question.getByRole("button", { name: "ブロックを解除" });
+
+  const refuse = await refuseLater(page, "tokuly.social.v1.FriendService/UnblockUser");
+  await row.getByRole("button", { name: "ブロックを解除" }).click();
+  await yes.click();
+  await expect(yes).toHaveAttribute("aria-busy", "true");
+  refuse();
+  await expect(question).toHaveCount(0);
+  await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+  await expect(row).toHaveCount(1);
+
+  await page.unroute("**/api/tokuly.social.v1.FriendService/UnblockUser");
+  await row.getByRole("button", { name: "ブロックを解除" }).click();
+  await yes.click();
+  await expect(question).toHaveCount(0);
+  await expect(row).toHaveCount(0);
 });
