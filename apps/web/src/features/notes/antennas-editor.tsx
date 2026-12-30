@@ -24,7 +24,7 @@ import { useId } from "react";
 import { toast } from "sonner";
 import { PeopleField } from "#/components/people-picker";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { reasonOf, refuseFields, useAppForm } from "#/components/ui/form";
 import { SwitchRow } from "#/components/ui/switch";
 import { cn } from "#/lib/cn";
@@ -296,9 +296,11 @@ function AntennaForm({ antenna, onDone }: { antenna?: notes.Antenna; onDone(): v
           ))}
         </div>
 
-        <form.SubmitButton block>
-          {antenna ? t("antennaEditor.save") : t("antennaEditor.create")}
-        </form.SubmitButton>
+        <DialogActions>
+          <form.SubmitButton block>
+            {antenna ? t("antennaEditor.save") : t("antennaEditor.create")}
+          </form.SubmitButton>
+        </DialogActions>
       </form.Form>
     </form.AppForm>
   );

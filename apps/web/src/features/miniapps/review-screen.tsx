@@ -15,7 +15,7 @@ import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Card, Chip } from "#/components/ui/card";
 import { ChoiceChips } from "#/components/ui/choice-chips";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { Fact, Facts } from "#/components/ui/facts";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { LoadMore } from "#/components/ui/load-more";
@@ -383,7 +383,7 @@ function TakeDown({ appId, name }: { appId: string; name: string }) {
                 />
               )}
             </form.AppField>
-            <div className="flex justify-end gap-2">
+            <DialogActions>
               <Button variant="ghost" onClick={() => setOpen(false)} disabled={sending}>
                 {tc("actions.cancel")}
               </Button>
@@ -394,7 +394,7 @@ function TakeDown({ appId, name }: { appId: string; name: string }) {
                   </form.SubmitButton>
                 )}
               </form.Subscribe>
-            </div>
+            </DialogActions>
           </form.Form>
         </form.AppForm>
       </Dialog>

@@ -35,7 +35,10 @@ const header = "flex items-start gap-3 px-6 pt-4 sm:pt-6";
 const titleClass = "text-xl font-black leading-snug";
 const descriptionClass = "mt-1 text-sm text-ink-soft";
 const closeClass = "grid size-11 shrink-0 place-items-center rounded-full hover:bg-surface-2";
-const body = "min-h-0 flex-1 overflow-y-auto px-6 py-5";
+// A field the keyboard brings into view comes whole, not its line of text alone.
+const body =
+  "min-h-0 flex-1 scroll-py-20 overflow-y-auto px-6 py-5 cramped:flex-none cramped:overflow-visible";
+const whole = "cramped:scroll-py-4 cramped:overflow-y-auto";
 const footerClass = "flex flex-wrap justify-end gap-2 px-6 pb-6 pb-safe";
 
 /**
@@ -45,6 +48,29 @@ const footerClass = "flex flex-wrap justify-end gap-2 px-6 pb-6 pb-safe";
  */
 export function Dialog(props: DialogProps) {
   return useWideWhileOpen(props.open) ? <CentredDialog {...props} /> : <DialogSheet {...props} />;
+}
+
+/**
+ * The buttons at the end of a form that is all of a dialog: in view while its fields scroll under them, as a
+ * `footer` is, down to the edge of the body (its padding is part of what they stick to). `FormDialog` has them already.
+ */
+export function DialogActions({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "sticky -bottom-5 z-10 -mx-6 -mt-2 -mb-5 flex shrink-0 flex-wrap justify-end gap-2 bg-surface px-6 pt-2 pb-safe cramped:static",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
 }
 
 function DialogSheet({
@@ -70,7 +96,7 @@ function DialogSheet({
       named={named}
       finalFocus={finalFocus}
       layer={layer}
-      className={className}
+      className={cn(whole, className)}
     >
       <header className={header}>
         <div className="min-w-0 flex-1">
@@ -139,7 +165,9 @@ function CentredDialog({
           finalFocus={finalFocus}
           className={cn(
             "sticker-lg fixed top-1/2 left-1/2 z-50 flex max-h-[92dvh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[2rem] bg-surface outline-none",
-            "transition-all duration-300 ease-out-soft data-[ending-style]:-translate-y-[45%] data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-[45%] data-[starting-style]:opacity-0",
+            // Its height follows a keyboard at once: easing after it, a field just brought into view would slide out again.
+            "transition-[opacity,translate] duration-300 ease-out-soft data-[ending-style]:-translate-y-[45%] data-[ending-style]:opacity-0 data-[starting-style]:-translate-y-[45%] data-[starting-style]:opacity-0",
+            whole,
             layer,
             className,
           )}

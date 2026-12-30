@@ -18,7 +18,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -337,14 +337,14 @@ function SubtitleForm({
             </field.Control>
           )}
         </form.AppField>
-        <div className="flex justify-end gap-2 pb-safe">
+        <DialogActions>
           <Button variant="ghost" onClick={onCancel}>
             {t("actions.cancel")}
           </Button>
           <form.SubmitButton disabled={!content.trim()}>
             {track ? t("actions.save") : t("studio.subtitles.add")}
           </form.SubmitButton>
-        </div>
+        </DialogActions>
       </form.Form>
     </form.AppForm>
   );

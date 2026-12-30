@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { createButton, dragDown, expect, test } from "./support";
+import { atRest, createButton, dragDown, expect, test } from "./support";
 
 // Every overlay closes by a tap outside it, Escape, its close control, the back button (without
 // leaving the page under it) and, as a sheet on a phone, by being dragged down
@@ -309,4 +309,91 @@ test("a picker closes by a tap outside, Escape, back and dragging down", async (
   await page.goBack();
   await expect(picker).toBeHidden();
   await expect(page).toHaveURL(/\/emoji\/my-deck$/);
+});
+
+// A phone's keyboard, as the browser gives it to the page (`docs/develop/ui.md`, "The keyboard"): the page is shorter
+// (`interactive-widget` of the viewport), or where the browser does not know that, only what is seen of it is.
+
+/** The editor of who can see what, its name in hand. */
+async function openCircleEditor(page: Page) {
+  await page.goto("/circles");
+  await page.getByRole("main").getByRole("button", { name: "つくる" }).first().click();
+  const editor = page.getByRole("dialog", { name: "シェア先をつくる" });
+  await atRest(editor);
+  const name = editor.getByRole("textbox").first();
+  await name.click();
+  return { editor, name, save: editor.locator("button[type=submit]") };
+}
+
+test("over a keyboard a sheet stands whole, and the tabs make way for as long as it is up", async ({
+  page,
+  me: _,
+}) => {
+  test.skip(!isPhone(page), "a wide screen has no keyboard on it");
+  const { name, save } = await openCircleEditor(page);
+  await expect(page.locator("meta[name=viewport]")).toHaveAttribute(
+    "content",
+    /interactive-widget=resizes-content/,
+  );
+  const tabs = page.getByRole("navigation", { name: "main", includeHidden: true }).last();
+  await expect(tabs).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 430 });
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await expect(tabs).toBeHidden();
+  // Put away with the field still in hand.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(tabs).toBeVisible();
+});
+
+test("over a keyboard the buttons of a form stay in view while its fields scroll", async ({
+  page,
+  me: _,
+}) => {
+  test.skip(!isPhone(page), "a wide screen has no keyboard on it");
+  await page.goto("/settings/profile");
+  await page.getByRole("button", { name: "設定する" }).first().click();
+  const status = page.getByRole("dialog");
+  await atRest(status);
+  const words = status.getByRole("textbox").last();
+  await words.fill("あそぼ");
+  await page.setViewportSize({ width: 390, height: 380 });
+  await expect(words).toBeInViewport({ ratio: 1 });
+  const share = status.locator("button[type=submit]");
+  await expect(share).toBeInViewport({ ratio: 1 });
+  // At the very foot: no field shows under them.
+  const { y, height } = (await share.boundingBox())!;
+  expect(380 - y - height).toBeLessThan(24);
+});
+
+test("a keyboard laid over the page has the sheet on top of it", async ({ page, me: _ }) => {
+  test.skip(!isPhone(page), "a wide screen has no keyboard on it");
+  const { editor, name, save } = await openCircleEditor(page);
+  const seen = (height?: number) =>
+    page.evaluate((height) => {
+      if (height)
+        Object.defineProperty(visualViewport, "height", { value: height, configurable: true });
+      else delete (visualViewport as { height?: number }).height;
+      visualViewport?.dispatchEvent(new Event("resize"));
+    }, height);
+  const foot = () => editor.evaluate((sheet) => Math.round(sheet.getBoundingClientRect().bottom));
+  await seen(430);
+  await expect.poll(foot).toBe(430);
+  for (const part of [name, save])
+    expect(await part.evaluate((each) => each.getBoundingClientRect().bottom)).toBeLessThan(430);
+  await seen();
+  await expect.poll(foot).toBe(844);
+});
+
+test("on a phone held sideways, over its keyboard, a dialog scrolls as a whole to its button", async ({
+  page,
+  me: _,
+}) => {
+  await page.setViewportSize({ width: 880, height: 330 });
+  const { name, save } = await openCircleEditor(page);
+  await page.setViewportSize({ width: 880, height: 120 });
+  await name.pressSequentially("部");
+  await expect(name).toBeInViewport({ ratio: 0.9 });
+  await save.scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport({ ratio: 0.9 });
 });

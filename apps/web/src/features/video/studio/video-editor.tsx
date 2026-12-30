@@ -251,7 +251,7 @@ function Editor({
                 />
                 <div
                   className={cn(
-                    "sticky bottom-24 z-10 mt-5 flex items-center justify-end gap-3 md:bottom-4",
+                    "sticky bottom-24 typing:bottom-2 z-10 mt-5 flex items-center justify-end gap-3 md:bottom-4",
                     !dirty && "pointer-events-none opacity-0",
                   )}
                   aria-hidden={!dirty}

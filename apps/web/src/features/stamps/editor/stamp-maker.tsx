@@ -8,7 +8,7 @@ import { type DragEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UploadVeil } from "#/components/being-checked";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { CutoutEditor, type MediaRules, useAddMedia } from "#/features/media";
 import { cn } from "#/lib/cn";
@@ -157,12 +157,12 @@ export function StampMaker({ open, onOpenChange, title, submitLabel, onSubmit }:
               {busy && <UploadVeil {...sending.state} />}
             </div>
             <StampMetaFields form={form} />
-            <div className="flex justify-end gap-2">
+            <DialogActions>
               <Button variant="ghost" onClick={() => setStep("edit")} disabled={busy}>
                 {t("common:actions.back")}
               </Button>
               <form.SubmitButton variant="lime">{submitLabel}</form.SubmitButton>
-            </div>
+            </DialogActions>
           </form.Form>
         </form.AppForm>
       )}

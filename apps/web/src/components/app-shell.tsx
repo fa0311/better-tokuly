@@ -234,7 +234,7 @@ function TabBar({ current }: { current: PrimaryNav }) {
   return (
     <nav
       aria-label="main"
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center gap-2 px-3 pb-safe max-[359px]:px-1.5 md:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center gap-2 px-3 pb-safe max-[359px]:px-1.5 md:hidden typing:hidden"
     >
       <div className="glass sticker pointer-events-auto flex items-center gap-1 rounded-full p-1.5">
         {PRIMARY.map((item) => {

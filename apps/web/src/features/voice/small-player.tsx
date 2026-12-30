@@ -32,7 +32,7 @@ export function SmallPlayer({
   return (
     <div
       ref={stands}
-      className="sticker fixed bottom-24 left-3 z-40 flex max-w-[calc(100vw-1.5rem)] animate-pop-in items-center gap-1.5 rounded-full bg-[#17122b] py-1.5 pr-1.5 pl-3 text-white md:right-3 md:bottom-20 md:left-auto"
+      className="sticker fixed bottom-24 left-3 z-40 flex typing:hidden max-w-[calc(100vw-1.5rem)] animate-pop-in items-center gap-1.5 rounded-full bg-[#17122b] py-1.5 pr-1.5 pl-3 text-white md:right-3 md:bottom-20 md:left-auto"
       data-testid="small-player"
       data-phase={active.phase}
       data-kind={active.kind}

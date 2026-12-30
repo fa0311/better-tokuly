@@ -8,7 +8,7 @@ import { CalendarClock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { accountClient } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
@@ -165,14 +165,14 @@ export function DeletionDialog({ me, onClose }: { me: identity.Me; onClose(): vo
               />
             )}
           </form.AppField>
-          <div className="flex justify-end gap-2">
+          <DialogActions>
             <Button variant="ghost" onClick={onClose} disabled={sending}>
               {t("settings:data.deletion.keep")}
             </Button>
             <form.SubmitButton variant="danger" disabled={!confirmed}>
               {t("settings:data.deletion.confirm")}
             </form.SubmitButton>
-          </div>
+          </DialogActions>
         </form.Form>
       </form.AppForm>
     </Dialog>

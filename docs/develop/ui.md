@@ -807,6 +807,17 @@ as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields sc
 `footer`, which does not. A question with a field (`ConfirmDialog`) is one too. No sheet measures the keyboard itself.
 `sheet-keyboard.test.tsx` checks it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 
+**On the web the same holds in a phone's browser**: the page ends where the keyboard begins
+(`interactive-widget=resizes-content` in the viewport of `routes/__root.tsx`: Chrome 108, Firefox 133, Safari
+27.3), so a sheet stands on it, a dialog is centred in what is left and `dvh` counts from it. An older Safari
+lays the keyboard over the page; there `Sheet` stands on it through Base UI's `Drawer.VirtualKeyboardProvider`,
+and Safari itself brings a field of the page into view. No screen measures the keyboard. What floats at the foot
+of the page (the primary items, an offer, the small player) makes way for as long as it is up (`typing:`), and a
+dialog with too little height for its title and its buttons scrolls as a whole (`cramped:`; both in `look.css`).
+The buttons of a dialog are its `footer`, or `DialogActions` at the end of a form that is all of it, so they are
+in view over a keyboard while the fields scroll. `e2e/overlays.spec.ts` checks it, with a page as short as a
+keyboard leaves it.
+
 In the app they are the primitives of `apps/mobile/src/components`: `Sheet` (the platform's own bottom
 sheet, which closes by drag, back and a tap outside), `ActionSheet` for a list of choices, and
 `ConfirmDialog` with its `confirm()` for a question asked from a handler, `SelectField` for one choice

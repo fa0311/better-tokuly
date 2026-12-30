@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -294,12 +294,12 @@ function PersonalStampForm({
       <form.Form className="flex flex-col gap-4">
         {image}
         <StampMetaFields form={form} autoFocus />
-        <div className="flex justify-end gap-2">
+        <DialogActions>
           <Button variant="ghost" onClick={onCancel} disabled={saving}>
             {t("common:actions.cancel")}
           </Button>
           <form.SubmitButton>{t("common:actions.save")}</form.SubmitButton>
-        </div>
+        </DialogActions>
       </form.Form>
     </form.AppForm>
   );
