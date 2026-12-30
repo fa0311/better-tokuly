@@ -1,0 +1,43 @@
+diff --git a/lib/coreBundle.js b/lib/coreBundle.js
+index cd5de244e6eab5f89c904f92904d8c87a4591fb9..20cd9daf1317d0ba4822cf03a16d78eb1b45b3e4 100644
+--- a/lib/coreBundle.js
++++ b/lib/coreBundle.js
+@@ -10621,7 +10621,7 @@ var init_processLauncher = __esm({
+ });
+ 
+ // packages/utils/serializedFS.ts
+-var import_fs7, yazl, APPEND_CHUNK_SIZE, SerializedFS;
++var import_fs7, yazl, APPEND_CHUNK_SIZE, pendingWrites, SerializedFS;
+ var init_serializedFS = __esm({
+   "packages/utils/serializedFS.ts"() {
+     "use strict";
+@@ -10629,6 +10629,7 @@ var init_serializedFS = __esm({
+     init_manualPromise();
+     yazl = require("./utilsBundle").yazl;
+     APPEND_CHUNK_SIZE = 64 * 1024;
++    pendingWrites = /* @__PURE__ */ new Map();
+     SerializedFS = class {
+       constructor() {
+         this._buffers = /* @__PURE__ */ new Map();
+@@ -10719,10 +10720,17 @@ var init_serializedFS = __esm({
+           }
+           case "writeFile": {
+             if (op.skipIfExists) {
+-              await import_fs7.default.promises.writeFile(op.file, op.content, { flag: "wx" }).catch((error) => {
+-                if (error.code !== "EEXIST")
+-                  throw error;
+-              });
++              // Two contexts of a browser write their resources into one directory: whoever finds a file being
++              // written waits for it, or its zip has half of it. As in 1.67 (this patch goes with that version).
++              let write = pendingWrites.get(op.file);
++              if (!write) {
++                write = import_fs7.default.promises.writeFile(op.file, op.content, { flag: "wx" }).catch((error) => {
++                  if (error.code !== "EEXIST")
++                    throw error;
++                }).finally(() => pendingWrites.delete(op.file));
++                pendingWrites.set(op.file, write);
++              }
++              await write;
+             } else {
+               await import_fs7.default.promises.writeFile(op.file, op.content);
+             }

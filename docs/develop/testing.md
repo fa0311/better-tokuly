@@ -264,6 +264,10 @@ TOKULY_WEB_URL=http://xn--y8j6b9ett.xn--w8j2f.localhost:<web port> pnpm exec pla
 ```
 
 `e2e/japanese-name.spec.ts` is `@stand-in` ([above](#web)) and fails on any other name; the other specs take the same address.
+CI runs it in the whole run's job "stand-in", whose stack has this name.
+
+Node asks the system's resolver, and in a container that may not know the name (`getent hosts a.localhost` says nothing;
+the tests end with `ENOTFOUND`): put `NODE_OPTIONS="--require=$PWD/../../tools/dev/localhost-lookup.cjs"` before the last line.
 
 Android's resolver does not know the name. `tools/dev/localhost-names.mjs` answers for it while a command runs, and
 puts the emulator's settings back:

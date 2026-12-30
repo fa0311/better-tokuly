@@ -354,6 +354,7 @@ patchedDependencies:
   expo-navigation-bar@58.0.4: 7550cd0d990033b145f7749cc99bc003f71bdf4c8cd8a1e5c0cee8418d382559
   expo@58.1.3: 309c3dcbd213ec327d40489deabac4b743a6e1f6ca49d5a65a732b84a27db377
   hls.js@1.7.5: fc9e67f594acfacbd48871cb8e53cf42e64261492a7f16e0ec483882f6dcd3a0
+  playwright-core@1.66.1: 73c9f208f7c30490343c627c7320f41235ced328406b4b8a324ab670098b4eea
   react-native-keyboard-controller@1.25.1: 7e037fbaa7774599ed5c1803b56a6056b704e1d197e71923e17336aced7b05fe
   react-native-screens@4.30.1: bfd84edbf44b78bd0d6b511c9bd73b1f56c0c9feddb4264d3a0260cc1c47e74e
   react-native-webview@14.0.1: 3aecabf78cf00286dc9fd4fe2ed7c8e8d4e1b9935cbc3646424fe282127b7718
@@ -17903,11 +17904,11 @@ snapshots:
     dependencies:
       find-up: 4.1.0
 
-  playwright-core@1.66.1: {}
+  playwright-core@1.66.1(patch_hash=73c9f208f7c30490343c627c7320f41235ced328406b4b8a324ab670098b4eea): {}
 
   playwright@1.66.1:
     dependencies:
-      playwright-core: 1.66.1
+      playwright-core: 1.66.1(patch_hash=73c9f208f7c30490343c627c7320f41235ced328406b4b8a324ab670098b4eea)
 
   plist@3.1.1:
     dependencies:
