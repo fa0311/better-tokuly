@@ -1143,6 +1143,8 @@ never uses the system's `Alert` for either (`apps/mobile/lint/no-alert.grit`).
   stands around them (`LineMenus`) and says which messages it still has (`holds`), as a line may go before its menu.
 - **Reactions one tap away stand over the actions** where the room takes them (`QuickReactions`).
 - What an entry leads to (who has read it, reporting it, asking before it is deleted) belongs to the room.
+- **What stands around a talk's messages is the same in both clients.** The bars between its head and its messages come in the
+  order of `TALK_BARS` of `@tokuly/core/chat`, whenever each of them comes; messages that do not fill the list stand at its top.
 - Sending and the room's rules stay with the room; [its words are kept](#words-not-sent-yet) until they go. A secret talk seals what it sends itself; only what a
   person sees and presses is shared.
 

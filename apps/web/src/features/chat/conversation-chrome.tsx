@@ -9,6 +9,8 @@ import {
   peerOf,
   pinnedQuery,
   shownSender,
+  TALK_BARS,
+  type TalkBar,
   type Who,
   whoById,
 } from "@tokuly/core/chat";
@@ -25,6 +27,7 @@ import {
   Search,
   Video,
 } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
 import { type NameOf, UserName, useHandleOf, useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { CountBadge } from "#/components/ui/badge";
@@ -456,14 +459,13 @@ export function ConversationBanners({
   onPanel(panel: PanelKind): void;
   onJump(messageId: string): void;
 }) {
-  return (
-    <>
-      <SecretBanner />
-      <CallBanner />
-      <PovBanner onOpen={onJump} />
-      <PinnedBar onOpen={() => onPanel("pinned")} />
-    </>
-  );
+  const bars: Record<TalkBar, ReactNode> = {
+    secret: <SecretBanner />,
+    call: <CallBanner />,
+    pov: <PovBanner onOpen={onJump} />,
+    pinned: <PinnedBar onOpen={() => onPanel("pinned")} />,
+  };
+  return TALK_BARS.map((bar) => <Fragment key={bar}>{bars[bar]}</Fragment>);
 }
 
 /** In place of the composer while a message request waits for the viewer's answer. */

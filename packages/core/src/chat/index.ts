@@ -35,6 +35,7 @@ export {
   classifyAttachment,
   needsConversion,
 } from "./attachments";
+export { TALK_BARS, type TalkBar } from "./bars";
 export { type Beside, besideOf, readersOf } from "./beside";
 export {
   BOT_TOOL_SWITCHES,

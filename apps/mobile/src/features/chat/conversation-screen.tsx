@@ -15,6 +15,8 @@ import {
   type Row,
   readersOf,
   storeCreated,
+  TALK_BARS,
+  type TalkBar,
   viewerShown,
   whoById,
   whyNotWrite,
@@ -33,7 +35,7 @@ import {
   Search,
   Timer,
 } from "lucide-react-native";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -882,6 +884,15 @@ function Open({
     }
   };
 
+  const bars: Record<TalkBar, ReactNode> = {
+    secret: secret && !pendingRequest && <SecretBanner conversation={conversation} myId={me.id} />,
+    // A running call is joined from the head of the talk and from its message.
+    call: null,
+    pov: <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />,
+    // The server cannot pin what a secret talk says.
+    pinned: !secret && <PinnedBar conversation={conversation} myId={me.id} />,
+  };
+
   return (
     <PovProvider
       value={{
@@ -895,10 +906,9 @@ function Open({
       <Screen testID="conversation-screen">
         <KeyboardAvoidingView className="flex-1">
           <Header conversation={conversation} myId={me.id} onRequestPov={requestPov} />
-          <PovBanner conversationId={id} myId={me.id} onOpen={jumpTo} />
-          {secret && !pendingRequest && <SecretBanner conversation={conversation} myId={me.id} />}
-          {/* The server cannot pin what a secret talk says. */}
-          {!secret && <PinnedBar conversation={conversation} myId={me.id} />}
+          {TALK_BARS.map((bar) => (
+            <Fragment key={bar}>{bars[bar]}</Fragment>
+          ))}
           <View className="flex-1">
             {window.unread ? (
               <NotRead query={window.timeline} namespace="chat" />
@@ -947,6 +957,8 @@ function Open({
                     showsVerticalScrollIndicator={Platform.OS !== "android"}
                     // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
                     keyboardShouldPersistTaps="handled"
+                    // The end of an inverted list is its top: messages that do not fill the screen stand there.
+                    contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
                     data={rows}
                     CellRendererComponent={ListRow}
                     keyExtractor={(row) => row.key}
