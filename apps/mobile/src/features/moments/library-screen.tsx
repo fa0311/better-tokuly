@@ -7,8 +7,9 @@ import { Image } from "expo-image";
 import { Camera, Trash2 } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Modal, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "#/components/button";
+import { FullScreenModal } from "#/components/full-screen-modal";
 import { IconButton } from "#/components/icon-button";
 import { NotRead, Page, Spinner } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -182,7 +183,7 @@ export function MomentLibraryScreen() {
           );
         })}
       </View>
-      <Modal visible={taking !== null} animationType="slide" onRequestClose={() => setTaking(null)}>
+      <FullScreenModal visible={taking !== null} onClose={() => setTaking(null)}>
         {taking !== null && (
           <CameraScreen
             key={taking}
@@ -206,7 +207,7 @@ export function MomentLibraryScreen() {
             onClose={() => setTaking(null)}
           />
         )}
-      </Modal>
+      </FullScreenModal>
     </Page>
   );
 }

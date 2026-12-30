@@ -19,6 +19,9 @@ class TokulyWindowKeyboardModule : Module() {
 
     View(WindowKeyboardView::class) {}
 
+    // Its view is what is told of the keyboard in its window; before, the page was.
+    Constant("ownKeyboard") { true }
+
     // A build from before the second view does not have it.
     Constant("pageUnder") { true }
 
@@ -97,7 +100,7 @@ class WindowKeyboardView(context: Context, appContext: AppContext) : ExpoView(co
     window?.let(sheets::remove)
     window = rootView as? ViewGroup
     window?.let(sheets::add)
-    leave = window?.let { EdgeToEdgeViewRegistry.get()?.followWindow(it) }
+    leave = window?.let { EdgeToEdgeViewRegistry.get()?.followWindow(it, this) }
   }
 
   override fun onDetachedFromWindow() {

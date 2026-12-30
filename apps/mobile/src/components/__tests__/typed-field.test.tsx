@@ -67,17 +67,17 @@ async function keyboardUp(typedIn: unknown = input) {
   jest
     .spyOn(TextInput.State, "currentlyFocusedInput")
     .mockReturnValue(typedIn as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
-  jest
-    .spyOn(Controller, "useKeyboardState")
-    .mockImplementation(((select: (state: object) => unknown) =>
-      select({ isVisible: true, height: Dimensions.get("window").height - 260 })) as never);
   const handler = jest.spyOn(Controller, "useKeyboardHandler");
   await render(
     <KeyboardAwareScrollView>
       <View />
     </KeyboardAwareScrollView>,
   );
-  await act(async () => handler.mock.lastCall?.[0].onEnd?.({ height: 300 } as never));
+  const event = { height: Dimensions.get("window").height - 260 } as never;
+  for (const told of ["onStart", "onEnd"] as const)
+    await act(async () => {
+      for (const [one] of [...handler.mock.calls]) one[told]?.(event);
+    });
 }
 
 it("brings the whole field typed in on a page above the keyboard", async () => {

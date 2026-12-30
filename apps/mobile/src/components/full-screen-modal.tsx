@@ -19,7 +19,7 @@ import { SheetTexts, type TypedTexts } from "./sheet-text";
 import { OnNoScreen } from "./stands-on-top";
 import { SystemBars } from "./system-bars";
 import { WindowToaster } from "./toast";
-import { PageUnder } from "./window-keyboard";
+import { OwnKeyboard, PageUnder, WindowKeyboard } from "./window-keyboard";
 
 /** The whole screen's insets, for a part of it that has fewer (a page above the tab bar). */
 export const ScreenInsets = createContext<EdgeInsets | null>(null);
@@ -123,13 +123,14 @@ export function FullScreenModal({
   useKeyboardStaysAway(visible);
   useClosedByLink(visible && dismissible && !stays, () => void leave());
   return (
-    <>
+    <OwnKeyboard>
       <PageUnder covered={visible} />
       <Modal visible={visible} animationType={animation} onRequestClose={() => void leave()}>
         {visible && (
           // A modal is a window of its own: its gestures need their own root.
           <GestureHandlerRootView style={{ flex: 1 }} onStartShouldSetResponder={staysHere}>
             <SystemBars />
+            <WindowKeyboard />
             <SafeAreaInsetsContext.Provider value={insets}>
               {/* It has the whole window, whatever column what opened it stands in. */}
               <Room width={null}>
@@ -148,6 +149,6 @@ export function FullScreenModal({
           </GestureHandlerRootView>
         )}
       </Modal>
-    </>
+    </OwnKeyboard>
   );
 }

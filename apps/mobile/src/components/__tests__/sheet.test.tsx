@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react-native";
 import { NavigationContext } from "expo-router/react-navigation";
 import { type ComponentProps, useState } from "react";
 import { Keyboard, Text, TextInput, View } from "react-native";
-import { KeyboardController } from "react-native-keyboard-controller";
+import { KeyboardController, useKeyboardContext } from "react-native-keyboard-controller";
 import { answerConfirm, pendingConfirms } from "../confirm";
 import { FullScreenModal } from "../full-screen-modal";
 import { SearchField } from "../search-field";
@@ -53,7 +53,8 @@ describe("Sheet", () => {
     async (_, Over) => {
       const blur = jest.fn();
       jest.spyOn(TextInput.State, "currentlyFocusedInput").mockReturnValue({ blur } as never);
-      const up = jest.spyOn(Keyboard, "isVisible").mockReturnValue(true);
+      const { result } = await renderHook(() => useKeyboardContext());
+      const room = jest.mocked(result.current.reanimated.height.get).mockReturnValue(-300);
       const app = (open: boolean) => (
         <Over visible={open} onClose={() => {}}>
           <Text>people</Text>
@@ -62,7 +63,7 @@ describe("Sheet", () => {
       const { rerender } = await render(app(true));
       expect(blur).not.toHaveBeenCalled();
       await rerender(app(false));
-      up.mockReturnValue(false);
+      room.mockReturnValue(0);
       await rerender(app(true));
       expect(blur).toHaveBeenCalledTimes(1);
       jest.restoreAllMocks();

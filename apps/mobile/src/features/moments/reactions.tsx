@@ -15,7 +15,8 @@ import { Image } from "expo-image";
 import { Sticker } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Modal, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { FullScreenModal } from "#/components/full-screen-modal";
 import { UserFace } from "#/components/identity";
 import { NotRead } from "#/components/page";
 import { toast } from "#/components/toast";
@@ -389,7 +390,7 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
       >
         <Text className="text-sm font-bold text-ink-soft">{t("react.remove")}</Text>
       </Pressable>
-      <Modal visible={taking !== null} animationType="slide" onRequestClose={() => setTaking(null)}>
+      <FullScreenModal visible={taking !== null} onClose={() => setTaking(null)}>
         {taking !== null && (
           <CameraScreen
             key={taking}
@@ -416,7 +417,7 @@ export function MomentReactionPicker({ moment }: { moment: moments.Moment }) {
             onClose={() => setTaking(null)}
           />
         )}
-      </Modal>
+      </FullScreenModal>
       <StampPicker
         visible={stampPickerVisible}
         onPick={chooseStamp}

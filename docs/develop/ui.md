@@ -863,15 +863,19 @@ fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none
 
 **An overlay of the app stands above the keyboard**: the field typed in and the button that sends are both in
 view while it is up, and nothing of the overlay lies behind it. One mechanism does it for all of them. Android tells
-of the keyboard only in the window that has it, and a sheet is a window of its own: `WindowKeyboard`
-(`modules/tokuly-window-keyboard`) has `react-native-keyboard-controller` listen in a sheet's window as it does in the
-app's and a full-screen modal's, so `components/keyboard.tsx` holds everywhere. The `Sheet` gets lower frame by frame
+of the keyboard only in the window that has it, and a sheet or a full-screen modal is a window of its own:
+`WindowKeyboard` (`modules/tokuly-window-keyboard`) has `react-native-keyboard-controller` listen there as it does in the
+app's, so `components/keyboard.tsx` holds everywhere. The `Sheet` gets lower frame by frame
 as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields scroll, and what sends it is its
 `footer`, which does not. The field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret). A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
-No sheet measures the keyboard itself. Once an overlay goes, the page under it stands on what its own window says of
-the keyboard (the library's patch), not on what the overlay's saw last.
+No sheet measures the keyboard itself.
+**The page under an overlay stands still**: what is heard of the keyboard in the overlay's window is told only in there
+(`OwnKeyboard`, around what a `Sheet` and a `FullScreenModal` draw), so the page keeps the room it had as the overlay
+opened. Once the overlay has gone the page is told once: where the keyboard that comes back to its field will stand, or
+that none does (the library's patch). A `Modal` of React Native's own has neither: a screen over everything is a
+`FullScreenModal`.
 After a sheet or a full-screen modal closes the page is as it was before: a keyboard that was down stays down. As
 one opens, a field whose keyboard was put away lets go of the focus (`useKeyboardStaysAway`), and while it is up no field
 of the page is given it by Android itself (`PageUnder`, the same module), as it would be once a key is typed in the
