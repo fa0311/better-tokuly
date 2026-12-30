@@ -321,10 +321,11 @@ impl Community {
 
     /// Announces a reply on the community's topic. Who is in a block with its
     /// author never counts it: they read the thread's numbers again, since
-    /// everybody's grew by something theirs did not.
+    /// everybody's grew by something theirs did not. Its author hears of it
+    /// apart, as of nothing new to them; only their own connections learn that.
     pub(crate) async fn push_reply_created(&self, community: &CommunityRow, reply: &ReplyRow) {
         let away = self.away_from_reply(reply).await;
-        let event = pb::ReplyCreated {
+        let theirs = pb::ReplyCreated {
             community_id: community.id.to_string(),
             thread_id: reply.thread_id.to_string(),
             reply_id: reply.id.to_string(),
@@ -332,8 +333,14 @@ impl Community {
             reply_count: self.reply_count(reply.thread_id).await,
             ..Default::default()
         };
-        self.push_topic_except(community.id, event, away.known()).await;
-        self.push_counted_otherwise(reply).await;
+        let event = pb::ReplyCreated { unread: matches!(away, Away::Known(_)), ..theirs.clone() };
+        self.push_topic_except(community.id, event, &[away.known(), &[reply.author_id]].concat()).await;
+        self.push_topic_only(community.id, theirs, &[reply.author_id]).await;
+        match away {
+            Away::Known(_) => self.push_counted_otherwise(reply).await,
+            // Nobody was told whether it is new to them: everybody reads it.
+            Away::TooMany => self.push_counts_outdated(reply, &Away::TooMany).await,
+        }
     }
 
     /// Whom a reply is not there for: neither is one below a thread that is not.

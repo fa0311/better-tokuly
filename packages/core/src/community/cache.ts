@@ -176,24 +176,30 @@ const withUnreadReply: ThreadPatch = (thread) =>
       }
     : thread;
 
-/** Whether the caller is a member of a community, as far as what is loaded says. */
+/**
+ * A thread as unread as `read` says by its new replies. That something else happened in it (a reply the
+ * caller is not to hear of moves it too) marks nothing that was not marked.
+ */
+const withUnreadOf = (
+  thread: community.Thread,
+  { viewer: read }: community.Thread,
+): community.Thread =>
+  thread.viewer && read
+    ? {
+        ...thread,
+        viewer: {
+          ...thread.viewer,
+          unread: read.unread && (thread.viewer.unread || read.unreadReplyCount > 0),
+          unreadReplyCount: read.unreadReplyCount,
+        },
+      }
+    : thread;
+
+/** Whether the caller is a member of a community, as far as what is loaded says: nothing is unread to a visitor. */
 const belongsTo = (queryClient: QueryClient, communityId: string): boolean =>
   queryClient
     .getQueriesData<community.Community | null>({ queryKey: keys.communities })
     .some(([, c]) => c?.id === communityId && isMember(c));
-
-/** Whether a thread is loaded: on its page, or on a card in a list. */
-function holdsThread(queryClient: QueryClient, threadUuid: string): boolean {
-  const is = (thread: community.Thread | null | undefined) => thread?.id === threadUuid;
-  return (
-    queryClient
-      .getQueriesData<community.Thread | null>({ queryKey: keys.threadsById })
-      .some(([, thread]) => is(thread)) ||
-    threadLists(queryClient)
-      .flatMap((key) => queryClient.getQueryData<InfiniteData<ThreadPage>>(key)?.pages ?? [])
-      .some((page) => page.items.some(is) || page.pinned?.some(is))
-  );
-}
 
 /** The read of a thread's numbers when they are out of date (`readInTurn`): no push of them is applied meanwhile. */
 const numbersOf = (threadUuid: string) => `thread-counts:${threadUuid}`;
@@ -405,28 +411,21 @@ export function applyCommunityEvent(
     case "replyUpdated": {
       const { threadId, replyId } = event.value;
       if (event.case === "replyCreated") {
-        const replyCount = event.value.replyCount;
+        const { communityId, replyCount, unread } = event.value;
         pushInTurn(queryClient, numbersOf(threadId), () =>
           patchThread(queryClient, threadId, (thread) => withRepliesOfAll(thread, replyCount)),
         );
+        if (unread && belongsTo(queryClient, communityId))
+          patchThread(queryClient, threadId, withUnreadReply);
       }
-      // Read for whoever looks at the thread, and for a member who has it on a card: the push does not
-      // say whose reply it is, so only the reply tells whether it is unread.
-      const marksUnread =
-        event.case === "replyCreated" &&
-        belongsTo(queryClient, event.value.communityId) &&
-        holdsThread(queryClient, threadId);
-      if (!marksUnread && replyLists(queryClient, threadId).length === 0) break;
+      // Only someone looking at the thread needs the reply itself.
+      if (replyLists(queryClient, threadId).length === 0) break;
       upsertFetchedReply(queryClient, threadId, async () => {
         const { reply } = await boards().getReply({ replyId });
         if (event.case === "replyCreated" && reply && !holdsReply(queryClient, reply))
           replyArrivals.tell(reply);
         return reply;
       })
-        .then((reply) => {
-          if (marksUnread && reply && !reply.viewer?.mine)
-            patchThread(queryClient, threadId, withUnreadReply);
-        })
         // Not the caller's to read (a block, a lost membership): nothing to show.
         .catch(() => {});
       break;
@@ -558,7 +557,8 @@ function refreshThread(queryClient: QueryClient, threadUuid: string): void {
 
 /**
  * Everybody's number of replies of a thread moved by one the caller's did not, or the other way
- * round. Only the numbers are read, for wherever the thread is shown: nothing on screen moves.
+ * round. Only the numbers are read, that of the new replies too, for wherever the thread is shown: nothing on
+ * screen moves.
  */
 async function rereadThreadCounts(
   queryClient: QueryClient,
@@ -576,7 +576,7 @@ async function rereadThreadCounts(
       if (!read) return undefined;
       const { replyCount, replyCountApart, commentCount, likeCount } = read;
       const patch: ThreadPatch = (thread) => ({
-        ...thread,
+        ...withUnreadOf(thread, read),
         replyCount,
         replyCountApart,
         commentCount,

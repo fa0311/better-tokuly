@@ -447,8 +447,10 @@ async fn blocks_do_not_filter_anonymous_posts() {
     // And the post travels on the topic like any anonymous post.
     let mut topic = ctx.app.listen_topic(&format!("community:{}", s.community.id)).await;
     let later = ctx.reply(&s.author, &anonymous, "ブロック後の返信").await;
-    assert!(pushes(&mut topic).await.iter().any(|push| matches!(push, Pushed::ReplyCreated(created)
-        if created.reply_id == later.id && created.reply.as_option().is_some())));
+    // Whether it is new to them is told to each: to its author alone that it is not.
+    let people = [Some(s.author.id), Some(s.reader.id), None];
+    let told = told_unread(&mut topic, &people, &later.id).await;
+    assert_eq!(told, [vec![false], vec![true], vec![true]]);
     let _ = mentioning;
 
     // The other way round too: the author blocks the reader, and the reader

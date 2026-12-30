@@ -389,3 +389,48 @@ async fn who_comes_is_counted_as_listed() {
     let updated = ctx.update_plan(&owner, &request).await;
     assert_eq!((updated.places_left, updated.counts.going), (None, 4));
 }
+
+/// The push of a reply says to each who hears of it whether it is new to them, and to nobody whose it is.
+#[tokio::test]
+async fn a_new_reply_is_pushed_as_unread_to_everybody_but_who_wrote_it() {
+    let ctx = start().await;
+    let owner = ctx.app.user("owner").await;
+    let community = ctx.public(&owner).await;
+    let writes = ctx.member(&owner, &community, "writes").await;
+    let reads = ctx.member(&owner, &community, "reads").await;
+    let apart = ctx.member(&owner, &community, "apart").await;
+    ctx.block(&apart, &writes).await;
+    let general = ctx.general(&owner, &community).await;
+    let thread = ctx.thread(&owner, &general, "みんなの", "x").await;
+    let mut topic = ctx.app.listen_topic(&format!("community:{}", community.id)).await;
+    let people = [Some(writes.id), Some(reads.id), Some(apart.id), None];
+    let reply = ctx.reply(&writes, &thread, "とどくかな").await;
+    let heard = told_unread(&mut topic, &people, &reply.id).await;
+    assert_eq!(heard, [vec![false], vec![true], vec![], vec![true]]);
+
+    // More people in a block than a push can leave out: it says so to nobody, and everybody reads.
+    sqlx::query(
+        "WITH crowd AS (
+             INSERT INTO users (handle, display_name)
+             SELECT $2 || n, 'crowd' FROM generate_series(1, $3::int) AS n RETURNING id)
+         INSERT INTO user_blocks (blocker_id, blocked_id) SELECT id, $1 FROM crowd",
+    )
+    .bind(writes.id)
+    .bind(format!("c{}_", tokuly_core::ids::random_base62(6).to_lowercase()))
+    .bind(tokuly_core::realtime::MAX_EXCEPT as i32)
+    .execute(&ctx.app.core.db)
+    .await
+    .unwrap();
+    // One block through the API: who is in a block with them is read anew.
+    ctx.block(&writes, &ctx.app.user("last").await).await;
+    let reply = ctx.reply(&writes, &thread, "おおぜい").await;
+    let theirs = topic.events_for::<CommunityEvent>(&people, Duration::from_millis(500)).await;
+    for events in theirs {
+        let events: Vec<_> = events.into_iter().filter_map(|event| event.event).collect();
+        assert!(events.iter().any(|event| matches!(event, Pushed::ReplyCreated(created)
+            if created.reply_id == reply.id && !created.unread && created.reply.as_option().is_none())));
+        assert!(events.iter().any(|event| matches!(event, Pushed::ThreadCountsOutdated(_))));
+    }
+    assert_eq!(ctx.get_thread(Some(&reads), &thread.id).await.unwrap().viewer.unread_reply_count, 2);
+    assert_eq!(ctx.get_thread(Some(&apart), &thread.id).await.unwrap().viewer.unread_reply_count, 0);
+}

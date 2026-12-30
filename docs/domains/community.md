@@ -228,9 +228,11 @@ access. **Nobody hears of a named post across a block**, nor of a reply below su
 the reply gets `thread_counts_outdated`, and so do its author and the staff alone when a reply is held, hidden or
 deleted while hidden. A reply that quotes somebody with a block in place travels as an ID, since what of the quote is
 shown differs. Where more people are apart than a push can leave out, everybody gets IDs, and the fetch refuses those
-it is not for. A client adds `Thread.reply_count_apart` to a number of the topic. `reply_created` does not say whose reply it is to
-the reader: a member's client reads the reply of a thread it shows, on its page or on a card, and marks the thread
-unread unless the reply is the reader's own. To single users: `membership_changed` (their
+it is not for. A client adds `Thread.reply_count_apart` to a number of the topic. `reply_created`
+says to each whether the reply is new to them (`unread`): its author gets the push apart, on their own connections,
+so nothing in it says whose an anonymous reply is, and a member's client marks the thread by it with no request. Where
+more people are apart than a push can leave out it says so to nobody, and everybody gets `thread_counts_outdated`: the
+number of unread replies is read with the others. To single users: `membership_changed` (their
 own standing), `staff_queue_changed` and `author_revealed` (staff).
 
 In an open thread read newest first, somebody's new reply waits behind 「新しい返信 N件」 while the start of the list is
