@@ -141,7 +141,7 @@ type OfKind = "inputMode" | "autoCapitalize" | "autoCorrect" | "spellCheck";
  * `type="url"`: the browser would refuse a Japanese address before the form's own rule is asked, and
  * `inputMode` brings the same keyboard.
  */
-export function keyboardOf(kind: FieldKind, revealed = false) {
+function keyboardOf(kind: FieldKind, revealed = false) {
   const rule: FieldKindRule = FIELD_KINDS[kind];
   return {
     type: rule.secret && !revealed ? "password" : "text",
@@ -153,9 +153,8 @@ export function keyboardOf(kind: FieldKind, revealed = false) {
   } as const;
 }
 
-export interface TextFieldProps
-  extends Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "type" | "value" | OfKind>,
-    FieldShellProps {
+interface KindInputProps
+  extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | OfKind> {
   /**
    * What is typed into it (`@tokuly/core/form/kinds`), where that is not somebody's own words: it decides
    * the phone's keyboard and what is filled in. `autoComplete` says it more closely where it has to.
@@ -168,35 +167,58 @@ export interface TextFieldProps
   input?: (text: string) => string;
   /** A `kind` that is hidden shows what is typed. */
   revealed?: boolean;
-  /** What is not text. */
-  type?: "number" | "date" | "time" | "datetime-local" | "month" | "color" | "text";
-  /** Element rendered inside the control on the right (e.g. a show-password toggle). */
-  trailing?: ReactNode;
+  /**
+   * What is not text. A number is a `kind`: the browser's own drops digits typed in full width, and
+   * changes under the wheel.
+   */
+  type?: "date" | "time" | "datetime-local" | "month" | "color" | "text";
   /** The input itself, to put the focus in it. */
   ref?: Ref<HTMLInputElement>;
 }
 
-/** `autoFocus` focuses the field as it appears without moving the page (`focusOnOpen`). */
-export function TextField(given: TextFieldProps) {
-  const {
-    label,
-    hint,
-    error,
-    className,
-    trailing,
-    id,
-    autoFocus,
-    kind,
-    revealed,
-    value,
-    onText,
-    input,
-    onChange,
-    onBlur,
-    ...props
-  } = given;
+/**
+ * The input of a `kind`, without a label or a look: for one that stands in a row of its own, where a
+ * `TextField` has no place.
+ */
+export function KindInput({
+  kind,
+  revealed,
+  value,
+  onText,
+  input,
+  onChange,
+  onBlur,
+  ...props
+}: KindInputProps) {
   const says = (text: string) => (input ?? String)(readAs(kind, text));
   const [typed, setTyped] = useState<string>();
+  return (
+    <input
+      {...(kind && keyboardOf(kind, revealed))}
+      {...props}
+      value={value === undefined ? undefined : shownAs(value, typed, says)}
+      onChange={(event) => {
+        const text = event.target.value;
+        setTyped(onText && standsAsTyped(text) ? text : undefined);
+        onText?.(says(text));
+        onChange?.(event);
+      }}
+      onBlur={(event) => {
+        setTyped(undefined);
+        onBlur?.(event);
+      }}
+    />
+  );
+}
+
+export interface TextFieldProps extends Omit<KindInputProps, "className">, FieldShellProps {
+  /** Element rendered inside the control on the right (e.g. a show-password toggle). */
+  trailing?: ReactNode;
+}
+
+/** `autoFocus` focuses the field as it appears without moving the page (`focusOnOpen`). */
+export function TextField(given: TextFieldProps) {
+  const { label, hint, error, className, trailing, id, autoFocus, ...props } = given;
   const generated = useId();
   const fieldId = id ?? generated;
   return (
@@ -209,25 +231,13 @@ export function TextField(given: TextFieldProps) {
       id={fieldId}
     >
       <div className="relative">
-        <input
+        <KindInput
           ref={autoFocus ? focusOnOpen : undefined}
           id={fieldId}
           className={cn(control, "h-12", trailing && "pr-12")}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${fieldId}-error` : hint ? `${fieldId}-hint` : undefined}
-          {...(kind && keyboardOf(kind, revealed))}
           {...props}
-          value={value === undefined ? undefined : shownAs(value, typed, says)}
-          onChange={(event) => {
-            const text = event.target.value;
-            setTyped(onText && standsAsTyped(text) ? text : undefined);
-            onText?.(says(text));
-            onChange?.(event);
-          }}
-          onBlur={(event) => {
-            setTyped(undefined);
-            onBlur?.(event);
-          }}
         />
         {trailing && (
           <div className="absolute inset-y-0 right-1.5 flex items-center">{trailing}</div>

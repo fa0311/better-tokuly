@@ -69,10 +69,10 @@ function layoutOf(kind: FieldKind): Pick<TextInputProps, "inputMode" | "keyboard
 }
 
 /**
- * What a kind of field gives a text input, for one that is not a `TextField`. `textContentType` is left
- * out, as React Native asks: beside `autoComplete`, which says the same on both systems, it would win.
+ * What a kind of field gives a text input. `textContentType` is left out, as React Native asks: beside
+ * `autoComplete`, which says the same on both systems, it would win.
  */
-export function keyboardOf(kind: FieldKind) {
+function keyboardOf(kind: FieldKind) {
   const rule: FieldKindRule = FIELD_KINDS[kind];
   return {
     ...layoutOf(kind),
@@ -86,10 +86,7 @@ export function keyboardOf(kind: FieldKind) {
   } as const;
 }
 
-export interface TextFieldProps
-  extends Omit<TextInputProps, OfKind>,
-    SheetTextProps,
-    FieldMessages {
+interface KindInputProps extends Omit<TextInputProps, OfKind>, SheetTextProps {
   /**
    * What is typed into it (`@tokuly/core/form/kinds`), where that is not somebody's own words: it decides
    * the keyboard and what is filled in. `autoComplete` says it more closely where it has to.
@@ -98,6 +95,40 @@ export interface TextFieldProps
   /** What the field keeps of what is typed (`handleInput`). */
   input?: (text: string) => string;
   ref?: ComponentProps<typeof TextInput>["ref"];
+}
+
+/**
+ * The text input of a `kind`, without a label or a look: for one that stands in a row of its own, where
+ * a `TextField` has no place. `onChangeText` gets what the typed text says (`readAs`).
+ */
+export function KindInput({
+  kind,
+  input: kept,
+  value,
+  onChangeText,
+  onBlur,
+  ...input
+}: KindInputProps) {
+  const says = (text: string) => (kept ?? String)(readAs(kind, text));
+  const [typed, setTyped] = useState<string>();
+  return (
+    <TextInput
+      onBlur={(event) => {
+        setTyped(undefined);
+        onBlur?.(event);
+      }}
+      value={value === undefined ? undefined : shownAs(value, typed, says)}
+      onChangeText={(text) => {
+        setTyped(standsAsTyped(text) ? text : undefined);
+        onChangeText?.(says(text));
+      }}
+      {...(kind && keyboardOf(kind))}
+      {...input}
+    />
+  );
+}
+
+export interface TextFieldProps extends KindInputProps, FieldMessages {
   label: string;
   /** The label is only read out: the field stands in a row whose place says what it is. */
   labelHidden?: boolean;
@@ -294,16 +325,10 @@ export function TextField(given: TextFieldProps) {
     hintGood,
     error,
     frame,
-    kind,
-    input: kept,
-    value,
-    onChangeText,
     onFocus,
     onBlur,
     ...input
   } = given;
-  const says = (text: string) => (kept ?? String)(readAs(kind, text));
-  const [typed, setTyped] = useState<string>();
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const border = error ? "border-danger" : focused ? "border-brand" : "border-line";
@@ -319,7 +344,7 @@ export function TextField(given: TextFieldProps) {
       frame={frame}
       {...("error" in given && { error })}
     >
-      <TextInput
+      <KindInput
         accessibilityLabel={label}
         // React Native has no `aria-invalid`: whoever comes to the field hears what is wrong with it.
         accessibilityHint={error}
@@ -332,15 +357,8 @@ export function TextField(given: TextFieldProps) {
         }}
         onBlur={(event) => {
           setFocused(false);
-          setTyped(undefined);
           onBlur?.(event);
         }}
-        value={value === undefined ? undefined : shownAs(value, typed, says)}
-        onChangeText={(text) => {
-          setTyped(standsAsTyped(text) ? text : undefined);
-          onChangeText?.(says(text));
-        }}
-        {...(kind && keyboardOf(kind))}
         {...input}
       />
     </Field>
