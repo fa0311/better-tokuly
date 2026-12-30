@@ -90,6 +90,31 @@ describe("where toasts are drawn", () => {
     expect(screen.getAllByTestId("toasts")).toHaveLength(1);
   });
 
+  it("is as far down over a sheet as on the page under it, and at the top only over a tall one", async () => {
+    jest.replaceProperty(Platform, "OS", "android");
+    jest
+      .spyOn(View.prototype as never as { measureInWindow: unknown }, "measureInWindow" as never)
+      .mockImplementation(((done: (...box: number[]) => void) => done(0, 100, 300, 60)) as never);
+    const offset = () => screen.getByTestId("toasts").props.accessibilityValue.now;
+    const page = (open: boolean) => (
+      <>
+        <Urgent testID="urgent" />
+        {app(open, false)}
+      </>
+    );
+    const { rerender } = await render(page(false));
+    await act(async () => {});
+    expect(offset()).toBe(168);
+    await rerender(page(true));
+    expect(offset()).toBe(168);
+    const tall = (height: number) =>
+      fireEvent(screen.getByTestId("first"), "layout", { nativeEvent: { layout: { height } } });
+    await tall(200);
+    expect(offset()).toBe(168);
+    await tall(1200);
+    expect(offset()).toBeUndefined();
+  });
+
   it("is one under the other, so that each button is free, but over a tall sheet", async () => {
     jest.replaceProperty(Platform, "OS", "android");
     const stand = () => screen.getByTestId("toasts").props.accessibilityValue.text;

@@ -446,6 +446,7 @@ jest.mock("react-native-reanimated", () => {
     withSequence: <T>(...values: T[]) => values.at(-1),
     withRepeat: <T>(value: T) => value,
     cancelAnimation: () => {},
+    LayoutAnimationConfig: ({ children }: { children?: import("react").ReactNode }) => children,
     runOnJS:
       <A extends unknown[]>(fn: (...args: A) => unknown) =>
       (...args: A) =>
