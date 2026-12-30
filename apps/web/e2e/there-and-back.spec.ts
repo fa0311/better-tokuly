@@ -28,11 +28,12 @@ async function writeNote(
   request: APIRequestContext,
   author: Account,
   text: string,
+  more: { replyToId?: string } = {},
 ): Promise<{ id: string }> {
   const { note } = await rpc<{ note: { id: string } }>(
     request,
     `${NOTES}/CreateNote`,
-    { text, visibility: "VISIBILITY_PUBLIC" },
+    { text, visibility: "VISIBILITY_PUBLIC", ...more },
     author,
   );
   return note;
@@ -209,4 +210,39 @@ test("a timeline read further down is at the same note after a while away, and w
   await page.goBack();
   await expect(page.getByRole("button", { name: /新しいノート/ })).toBeVisible();
   expect(Math.abs((await top()) - before)).toBeLessThan(3);
+});
+
+test("the notices read further down are at the same one after a page, and what is new waits", async ({
+  page,
+  me,
+  request,
+}) => {
+  const hina = await createAccount(request, "Hina");
+  await befriend(request, me, hina);
+  await agreeToNotes(request, me);
+  await agreeToNotes(request, hina);
+  const mine = await writeNote(request, me, "わたしのノート");
+  const answer = (text: string) => writeNote(request, hina, text, { replyToId: mine.id });
+  for (let index = 0; index < 20; index++) await answer(`へんじ ${index}番`);
+
+  await page.goto("/notifications");
+  const notice = page.getByRole("listitem").filter({ hasText: "へんじ 6番" });
+  await expect(notice).toBeAttached();
+  await notice.evaluate((row) => row.scrollIntoView({ block: "center" }));
+  const top = async () => Math.round((await notice.boundingBox())?.y ?? -9999);
+  const before = await top();
+  await notice.getByText("へんじ 6番").click();
+  await expect(page).toHaveURL(/\/notes\//);
+  await expect(notice).toHaveCount(0);
+
+  await answer("るすのあいだのへんじ");
+  // The list hears of it while it is not on screen.
+  await page.waitForTimeout(1500);
+  await page.goBack();
+  await expect(page.getByTestId("inbox-arrived")).toBeVisible();
+  expect(Math.abs((await top()) - before)).toBeLessThan(3);
+  await page.getByTestId("inbox-arrived").click();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: "るすのあいだのへんじ" }).first(),
+  ).toBeInViewport();
 });

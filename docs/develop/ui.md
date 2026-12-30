@@ -755,7 +755,8 @@ nobody can see is not worth work.
 - What arrives at the start of a list that is being read waits behind one word over that start
   (「新しい返信 2件」: `ArrivedPill`) and is shown on the press; it is shown at once where that moves nothing (an empty
   list, one that starts below the screen), and one's own always is. What was listed already and comes again on top
-  changes where it stands, and goes on top on the press. Badges and counts say it as it arrives. One rule for every
+  changes where it stands, and goes on top on the press. A page come back to is no different: what arrived while
+  another page lay over it waits too. Badges and counts say it as it arrives. One rule for every
   list (`@tokuly/core/arrivals`, `useArrivals` in each client): comments and replies, a community thread read newest
   first, the notices. The map's row of today's stories follows it too: a first story that comes while the map is open
   waits behind a word at the end of the status line under it (`map/day-row`). A timeline of notes and a talk have ways
