@@ -8,6 +8,11 @@ export default {
   twoStep: {
     recovery: "Use a recovery code",
     authenticator: "Use a code from your authenticator app",
+    /** Under the field, which of them it takes now. */
+    takes: {
+      authenticator: "The 6 digits in your authenticator app",
+      recovery: "Given when you turned two-factor on",
+    },
   },
   document: {
     title: "Tokuly — Share your location with friends!",

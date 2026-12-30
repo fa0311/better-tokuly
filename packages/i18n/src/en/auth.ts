@@ -47,7 +47,6 @@ export default {
     noAccount: "No account yet?",
     toSignUp: "Create one",
     totpTitle: "Enter your code",
-    totpHint: "The 6-digit code from your authenticator app, or a recovery code",
     totpCode: "Authentication code",
     identifierRequired: "Enter your email or handle",
     passwordRequired: "Enter your password",

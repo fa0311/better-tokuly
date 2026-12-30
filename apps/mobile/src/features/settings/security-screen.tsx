@@ -134,7 +134,6 @@ function DisableTotp({ onClose }: { onClose(): void }) {
             namespace="settings"
             testID="totp-disable-code"
             label={t("settings:security.totp.disableCode")}
-            hint={t("settings:security.totp.disableCodeHint")}
           />
         )}
       </form.AppField>

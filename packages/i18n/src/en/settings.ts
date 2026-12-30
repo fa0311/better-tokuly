@@ -231,7 +231,6 @@ export default {
       disableTitle: "Turn off two-step verification",
       disableLead: "After this, your password alone is enough to sign in.",
       disableCode: "Verification code",
-      disableCodeHint: "The 6-digit code from your authenticator app, or a recovery code",
       disableConfirm: "Turn off",
       disabled: "Two-step verification turned off",
     },

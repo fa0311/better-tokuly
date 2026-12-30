@@ -127,10 +127,18 @@ function Login() {
     );
   }
 
+  const send = (
+    <>
+      <FormError error={error} />
+      <form.SubmitButton size="lg" block disabled={passkeyBusy}>
+        {t("signIn.submit")}
+      </form.SubmitButton>
+    </>
+  );
   return (
     <AuthLayout
       title={needsTotp ? t("signIn.totpTitle") : addAccount ? ta("addTitle") : t("signIn.title")}
-      lead={needsTotp ? t("signIn.totpHint") : addAccount ? ta("addLead") : undefined}
+      lead={!needsTotp && addAccount ? ta("addLead") : undefined}
       footer={
         <>
           {t("signIn.noAccount")}{" "}
@@ -153,7 +161,9 @@ function Login() {
         <form.Form className="flex flex-col gap-4">
           {needsTotp ? (
             <form.AppField name="totpCode" validators={{ onChange: totpOrRecoveryCodeRule }}>
-              {(field) => <field.TwoStepCode label={t("signIn.totpCode")} />}
+              {(field) => (
+                <field.TwoStepCode label={t("signIn.totpCode")}>{send}</field.TwoStepCode>
+              )}
             </form.AppField>
           ) : (
             <>
@@ -178,16 +188,15 @@ function Login() {
                   onChange: ({ value }) => (value ? undefined : t("signIn.passwordRequired")),
                 }}
               >
-                {(field) => <field.TextField kind="password" label={t("signIn.password")} />}
+                {(field) => (
+                  <field.TextField kind="password" label={t("signIn.password")} enterKeyHint="go" />
+                )}
               </form.AppField>
             </>
           )}
-          <FormError error={error} />
-          <form.SubmitButton size="lg" block disabled={passkeyBusy}>
-            {t("signIn.submit")}
-          </form.SubmitButton>
           {!needsTotp && (
             <>
+              {send}
               {capabilities.isLoading && <Held />}
               {passkeys && (
                 <Button

@@ -304,7 +304,6 @@ function TotpDisableDialog({ onClose }: { onClose(): void }) {
               <field.TwoStepCode
                 namespace="settings"
                 label={t("settings:security.totp.disableCode")}
-                hint={t("settings:security.totp.disableCodeHint")}
               />
             )}
           </form.AppField>

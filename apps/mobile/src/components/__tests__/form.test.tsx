@@ -46,7 +46,7 @@ function Names({
     <form.AppForm>
       {!late && (
         <form.AppField name="first" validators={{ onChange: required }}>
-          {(field) => <field.TextField testID="first" label="first" />}
+          {(field) => <field.TextField testID="first" label="first" next="last" />}
         </form.AppField>
       )}
       <form.AppField name="last" validators={{ onChange: required }}>
@@ -99,6 +99,21 @@ it("goes to the first field that is wrong, and says why under every one", async 
   await type("last", "b");
   await fireEvent.press(screen.getByTestId("day"));
   expect(screen.getAllByText("まだだよ")).toHaveLength(1);
+});
+
+it("goes on to the next field by the keyboard's own key, and sends from the last", async () => {
+  const send = jest.fn(async () => {});
+  await show(<Names send={send} />);
+  await type("first", "a");
+  await fireEvent(screen.getByTestId("first"), "submitEditing");
+  expect(focused()).toEqual(["last"]);
+  expect(send).not.toHaveBeenCalled();
+  await type("last", "b");
+  await fireEvent(screen.getByTestId("last"), "submitEditing");
+  await settled();
+  expect(send).toHaveBeenCalledTimes(1);
+  // The keyboard stays up for what comes in the form's place (a code).
+  expect(screen.getByTestId("last").props.submitBehavior).toBe("submit");
 });
 
 it("finds the first one from the top, whichever came to the form first", async () => {

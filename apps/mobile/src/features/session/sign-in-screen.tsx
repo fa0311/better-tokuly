@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { Button } from "#/components/button";
-import { refuseFields, submitForm, useAppForm, useSubmitting } from "#/components/form";
+import { refuseFields, useAppForm, useSubmitting } from "#/components/form";
 import { Page } from "#/components/page";
 import { FormError } from "#/components/text-field";
 import { SuspendedAccount } from "#/features/decisions/suspended-account";
@@ -118,16 +118,22 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
       />
     );
 
+  const send = (
+    <>
+      <FormError testID="sign-in-problem">{error}</FormError>
+      <form.AppForm>
+        <form.SubmitButton testID="sign-in-submit" size="lg" block disabled={passkeyBusy}>
+          {t("signIn.submit")}
+        </form.SubmitButton>
+      </form.AppForm>
+    </>
+  );
   return (
     <Page testID="sign-in-screen">
       <Text className="text-2xl font-black text-ink">
         {needsTotp ? t("signIn.totpTitle") : add ? ta("addTitle") : t("signIn.title")}
       </Text>
-      {(needsTotp || add) && (
-        <Text className="text-sm text-ink-soft">
-          {needsTotp ? t("signIn.totpHint") : ta("addLead")}
-        </Text>
-      )}
+      {!needsTotp && add && <Text className="text-sm text-ink-soft">{ta("addLead")}</Text>}
       {needsTotp ? (
         <form.AppField name="totpCode" validators={{ onChange: totpOrRecoveryCodeRule }}>
           {(field) => (
@@ -135,7 +141,9 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
               namespace="accounts"
               testID="sign-in-totp"
               label={t("signIn.totpCode")}
-            />
+            >
+              {send}
+            </field.TwoStepCode>
           )}
         </form.AppField>
       ) : (
@@ -150,6 +158,7 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
               <field.TextField
                 kind="login"
                 testID="sign-in-identifier"
+                next="password"
                 label={t("signIn.identifier")}
               />
             )}
@@ -166,18 +175,13 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
                 kind="password"
                 testID="sign-in-password"
                 label={t("signIn.password")}
-                onSubmitEditing={() => void submitForm(form)}
+                sends
               />
             )}
           </form.AppField>
+          {send}
         </>
       )}
-      <FormError testID="sign-in-problem">{error}</FormError>
-      <form.AppForm>
-        <form.SubmitButton testID="sign-in-submit" size="lg" block disabled={passkeyBusy}>
-          {t("signIn.submit")}
-        </form.SubmitButton>
-      </form.AppForm>
       {!needsTotp && (
         // As on the web: a forgotten password is reset there (the mail's link opens it), and
         // whoever has no account yet goes on to sign up. Adding an account offers neither.
