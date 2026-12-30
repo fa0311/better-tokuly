@@ -119,13 +119,12 @@ describe("what the bar says", () => {
 });
 
 describe("the viewer's own way", () => {
-  const read = { data: undefined, isLoadingError: false, isPaused: false };
+  const read = { data: undefined, isLoadingError: false };
 
   it("is waited for, but not when it cannot come", () => {
     expect(ownWay(read)).toBe("pending");
     expect(ownWay({ ...read, data: { points: [] } })).toBe("read");
     expect(ownWay({ ...read, isLoadingError: true })).toBe("failed");
-    expect(ownWay({ ...read, isPaused: true })).toBe("failed");
   });
 });
 

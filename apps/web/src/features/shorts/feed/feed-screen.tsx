@@ -246,6 +246,23 @@ const Loading = () => (
   </div>
 );
 
+function Failed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t } = useTranslation("shorts");
+  const errorWords = useErrorWords();
+  const offline = errorWords.offline(error);
+  return (
+    <Message
+      emoji={offline ? "📡" : "😵‍💫"}
+      title={errorWords.message(error, { namespace: "shorts" })}
+      body={offline ? t("common:state.offlineBody") : undefined}
+    >
+      <Button variant="secondary" onClick={onRetry}>
+        {t("feed.retry")}
+      </Button>
+    </Message>
+  );
+}
+
 /** Loads a feed's list (and the short to open on) and hands both to the pager once it knows where to start. */
 function Feed({ context, startId }: { context: FeedContext; startId?: string }) {
   const { t } = useTranslation("shorts");
@@ -269,13 +286,7 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
     );
   }
   if (startId && unreadBecause(start) === "failed") {
-    return (
-      <Message emoji="😵‍💫" title={errorWords.message(start.error, { namespace: "shorts" })}>
-        <Button variant="secondary" onClick={() => void start.refetch()}>
-          {t("feed.retry")}
-        </Button>
-      </Message>
-    );
+    return <Failed error={start.error} onRetry={() => void start.refetch()} />;
   }
   if (startId && !start.data) {
     return (
@@ -294,13 +305,7 @@ function Feed({ context, startId }: { context: FeedContext; startId?: string }) 
   // Opened by its link, the short plays at once and the feed behind it may still be loading.
   if (query.isPending && !(start.data && context.kind === "link")) return <Loading />;
   if (query.isLoadingError && !start.data) {
-    return (
-      <Message emoji="😵‍💫" title={errorWords.message(query.error, { namespace: "shorts" })}>
-        <Button variant="secondary" onClick={() => void query.refetch()}>
-          {t("feed.retry")}
-        </Button>
-      </Message>
-    );
+    return <Failed error={query.error} onRetry={() => void query.refetch()} />;
   }
   return (
     <>

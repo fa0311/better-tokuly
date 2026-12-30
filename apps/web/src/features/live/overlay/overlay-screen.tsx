@@ -43,10 +43,9 @@ const widgetQuery = (token: string) => ({
   queryFn: async ({ signal }: { signal: AbortSignal }) =>
     toState(await overlayClient().getOverlay({ token }, { signal })),
   persister: journal,
+  // Offline or not, it keeps asking: nobody looks at an OBS source to press "retry".
   retry: (_failures: number, error: unknown) => errorReason(error) !== "OVERLAY_NOT_FOUND",
   retryDelay: (failures: number) => Math.min(1000 * 2 ** failures, 30_000),
-  // Offline or not, it keeps asking: nobody looks at an OBS source to press "retry".
-  networkMode: "always" as const,
   staleTime: Number.POSITIVE_INFINITY,
   structuralSharing: false,
 });

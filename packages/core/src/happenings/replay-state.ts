@@ -77,18 +77,13 @@ export function showsDay(
 
 /**
  * How the read of the viewer's own way stands. The day is made (`replayOf`) once this is not pending: it
- * may be all there is of the day, or its beginning, and a day begins to play only once. A read that waits
- * for the network does not hold back what is there.
+ * may be all there is of the day, or its beginning, and a day begins to play only once.
  */
 export type OwnWay = "pending" | "failed" | "read";
 
-export function ownWay(read: {
-  data: unknown;
-  isLoadingError: boolean;
-  isPaused: boolean;
-}): OwnWay {
+export function ownWay(read: { data: unknown; isLoadingError: boolean }): OwnWay {
   if (read.data !== undefined) return "read";
-  return read.isLoadingError || read.isPaused ? "failed" : "pending";
+  return read.isLoadingError ? "failed" : "pending";
 }
 
 /** The one line the bar says about the day, the most important first; none when all of it plays. */

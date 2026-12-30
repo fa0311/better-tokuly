@@ -2,20 +2,67 @@ import {
   MutationObserver,
   type MutationObserverOptions,
   onlineManager,
+  type QueryClient,
+  QueryObserver,
+  type QueryObserverOptions,
 } from "@tanstack/react-query";
 import { journal } from "@tokuly/core/query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { useSessionStore } from "#/stores/session";
 import { answersOf, createQueryClient, takeAnswers } from "./query";
 
 describe("the app's query client", () => {
-  it("lets a journaled query wait for the network like any other", () => {
-    const options = createQueryClient().defaultQueryOptions({
-      queryKey: ["journaled"],
-      queryFn: () => 1,
-      persister: journal,
+  const lost = new TypeError("Failed to fetch");
+  const network = (on: boolean) => {
+    vi.stubGlobal("navigator", { onLine: on });
+    onlineManager.setOnline(on);
+  };
+  const watch = (client: QueryClient, options: QueryObserverOptions) => {
+    const observer = new QueryObserver(client, options);
+    onTestFinished(observer.subscribe(() => {}));
+    return observer;
+  };
+  afterEach(() => {
+    network(true);
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ["a read", undefined],
+    ["a journaled read", journal],
+  ])(
+    "ends %s at once without a network, and makes it again when it is back",
+    async (_, persister) => {
+      const client = createQueryClient();
+      client.mount();
+      onTestFinished(() => client.unmount());
+      network(false);
+      const queryFn = vi.fn().mockRejectedValueOnce(lost).mockResolvedValue("read");
+      const read = watch(client, { queryKey: ["read"], queryFn, persister });
+      await vi.waitFor(() => expect(read.getCurrentResult().isLoadingError).toBe(true));
+      expect(queryFn).toHaveBeenCalledTimes(1);
+      network(true);
+      await vi.waitFor(() => expect(read.getCurrentResult().data).toBe("read"));
+    },
+  );
+
+  it("does not try a read again that was under way when the network went", async () => {
+    const queryFn = vi.fn(async () => {
+      network(false);
+      throw lost;
     });
-    expect(options.networkMode).toBe("online");
+    const read = watch(createQueryClient(), { queryKey: ["read"], queryFn });
+    await vi.waitFor(() => expect(read.getCurrentResult().isLoadingError).toBe(true));
+    expect(queryFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what was read when it cannot be read again", async () => {
+    const client = createQueryClient();
+    client.setQueryData(["read"], "before", { updatedAt: 1 });
+    network(false);
+    const read = watch(client, { queryKey: ["read"], queryFn: () => Promise.reject(lost) });
+    await vi.waitFor(() => expect(read.getCurrentResult().isError).toBe(true));
+    expect(read.getCurrentResult()).toMatchObject({ data: "before", isLoadingError: false });
   });
 });
 

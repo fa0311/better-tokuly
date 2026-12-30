@@ -1,4 +1,4 @@
-import type { APIRequestContext, BrowserContext, Page } from "@playwright/test";
+import type { APIRequestContext, BrowserContext, Page, Route } from "@playwright/test";
 import {
   type Account,
   answerSignOut,
@@ -372,6 +372,43 @@ test("what was never read says offline, not that something went wrong, and comes
 
   await context.setOffline(false);
   await expect(page.getByTestId("message-list")).toContainText("はじめまして");
+});
+
+test("a page that was open when the connection went says the same as one opened without it", async ({
+  page,
+  context,
+  request,
+  me,
+}) => {
+  await friendWithNews(request, me, "Nao");
+  const main = page.getByRole("main").last();
+  const comesByItself = main.getByText("電波が戻ったら、ひとりでに出てくるよ").first();
+  const waits = main.locator("[aria-busy=true], .animate-pulse").filter({ visible: true });
+  // The code of the pages that are gone to below is here: only what they read is missing.
+  for (const path of ["/notes/lists", "/notes"]) {
+    await page.goto(path);
+    await expect(waits).toHaveCount(0);
+  }
+  // The timeline is on its way when the connection goes, and is lost with it.
+  const underWay: Route[] = [];
+  await context.route("**/tokuly.notes.v1.*/**", (route) => void underWay.push(route));
+  await page.goto("/notes");
+  await expect(waits.first()).toBeVisible();
+  await context.setOffline(true);
+  for (const read of underWay) await read.abort("internetdisconnected");
+  await context.unroute("**/tokuly.notes.v1.*/**");
+  await expect(comesByItself).toBeVisible();
+  await expect(waits).toHaveCount(0);
+  // A page gone to from there.
+  await main.getByRole("link", { name: "リスト", exact: true }).click();
+  await expect(page).toHaveURL(/\/notes\/lists/);
+  await expect(comesByItself).toBeVisible();
+  await expect(waits).toHaveCount(0);
+
+  await context.setOffline(false);
+  await expect(comesByItself).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByText("きょうの夕焼けやばい")).toBeVisible();
 });
 
 test("a conversation read offline takes the changes in place once the connection is back", async ({
