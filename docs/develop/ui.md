@@ -854,6 +854,8 @@ After a sheet or a full-screen modal closes the page is as it was before: a keyb
 one opens, a field whose keyboard was put away lets go of the focus (`useKeyboardStaysAway`), and while it is up no field
 of the page is given it by Android itself (`PageUnder`, the same module), as it would be once a key is typed in the
 window on top. A sheet that is gone asks for no keyboard.
+"Reply" and "edit" in a message's sheet lead to the field with its keyboard up (`focus` of a `ComposerField`, through
+`typeOn`): Android shows none for the page before the sheet is gone, so it is asked for then.
 `sheet-keyboard.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 A field that takes the focus as its sheet opens (`autoFocus`) brings the keyboard with it: Android shows none for a
 window that has no focus yet, so `NativeSheet` asks again once the sheet is up. A small form of a page whose foot has a bar (the place

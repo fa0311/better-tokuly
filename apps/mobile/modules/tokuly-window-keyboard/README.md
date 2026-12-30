@@ -22,7 +22,8 @@ the app itself gives the focus to, such as the field of a reply as the message's
 ## `typeOn(field)`
 
 Brings the keyboard back to a field, with its caret where it is, once the window the field is in has the focus: after
-a question over it (`discardsUnsent` in `src/components/confirm.tsx`). Android shows the keyboard only for the
+a question over it (`discardsUnsent` in `src/components/confirm.tsx`), or as a message's sheet closes on "reply" or "edit"
+(`focus` of `src/components/message/field.ts`). Android shows the keyboard only for the
 window that has the focus
 ([waiting for it](https://developer.android.com/develop/ui/views/touch-and-input/keyboard-input/visibility)), and
 JavaScript hears nothing of that; a sheet that was put away has no window at all until it is back.

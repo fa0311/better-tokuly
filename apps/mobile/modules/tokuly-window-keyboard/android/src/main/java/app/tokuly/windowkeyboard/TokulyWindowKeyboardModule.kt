@@ -30,8 +30,12 @@ class TokulyWindowKeyboardModule : Module() {
     /** The keyboard is up again for this field, with the caret where it is now, as soon as its window is the one in front. */
     AsyncFunction("typeOn") { field: Int ->
       appContext.findView<ReactEditText>(field)?.let { input ->
-        val (start, end) = input.selectionStart to input.selectionEnd
+        val caret = input.selectionStart to input.selectionEnd
+        val words = input.text.toString()
         OnceInFront(input) {
+          // Other words were put in it meanwhile (a message to edit): the caret is where they left it.
+          val (start, end) =
+            if (input.text.toString() == words) caret else input.selectionStart to input.selectionEnd
           input.requestFocusFromJS()
           // The focus puts the caret where the field was tapped last.
           if (start in 0..input.length() && end in 0..input.length()) input.setSelection(start, end)
