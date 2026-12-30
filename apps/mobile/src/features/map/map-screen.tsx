@@ -269,11 +269,16 @@ export function MapScreen() {
   const openMe = (part: MePart) => setPanel({ kind: "me", part });
   const pushPanel = (next: Panel) => setStack((open) => [...open, next]);
   /** Another part of my own sheet, in the place of the one that is open. */
-  const turnMe = (part: MePart) => setStack((open) => [...open.slice(0, -1), { kind: "me", part }]);
-  const turnNumbers = (part: NumbersPart) =>
-    setStack((open) => [...open.slice(0, -1), { kind: "footprints", part }]);
+  const turnMe = (part: MePart) => turn({ kind: "me", part });
+  const turnNumbers = (part: NumbersPart) => turn({ kind: "footprints", part });
   /** How far down each sheet of the stack was read: back leads to the same line of it. */
   const read = useRef(new WeakMap<Panel, number>()).current;
+  /** Those left at their lower height: back leads to that too. */
+  const low = useRef(new WeakSet<Panel>()).current;
+  const turn = (next: Panel) => {
+    if (panel && low.has(panel)) low.add(next);
+    setStack((open) => [...open.slice(0, -1), next]);
+  };
   const gatheringsRead = useGatherings();
   const { data: gatherings = [] } = gatheringsRead;
   const [friendSearch, setFriendSearch] = useState("");
@@ -1234,7 +1239,9 @@ export function MapScreen() {
                     : undefined
               }
               startsAt={read.get(panel)}
+              startsLow={low.has(panel)}
               onScroll={(y) => read.set(panel, y)}
+              onRest={(isLow) => (isLow ? low.add(panel) : low.delete(panel))}
               onBack={stack.length > 1 ? backPanel : undefined}
               onClose={closePanel}
             >

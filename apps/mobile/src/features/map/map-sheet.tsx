@@ -15,6 +15,7 @@ import { type HostInstance, Keyboard, Text, View } from "react-native";
 import { Gesture, GestureDetector, type GestureType } from "react-native-gesture-handler";
 import Animated, {
   scrollTo,
+  useAnimatedReaction,
   useAnimatedRef,
   useAnimatedStyle,
   useScrollOffset,
@@ -66,7 +67,9 @@ export function MapSheet({
   tabs,
   view,
   startsAt = 0,
+  startsLow = false,
   onScroll,
+  onRest,
   onBack,
   onClose,
   children,
@@ -88,7 +91,11 @@ export function MapSheet({
   view?: string;
   /** How far down it opens. */
   startsAt?: number;
+  /** It opens at its lower height: it was left there. */
+  startsLow?: boolean;
   onScroll(y: number): void;
+  /** Where a drag let it rest: at its lower height or not. */
+  onRest?(low: boolean): void;
   onBack?(): void;
   /** Its ✕, and dragging it down. */
   onClose(): void;
@@ -109,9 +116,15 @@ export function MapSheet({
   }, [content, view]);
   const height = useSharedValue(0);
   const top = useSharedValue(0);
-  /** How far below its full height it is. */
-  const lowered = useSharedValue(0);
-  const resting = useSharedValue<"full" | "peek">("full");
+  /** How far below its full height it is; out of sight until its height is known, where it opens lower. */
+  const lowered = useSharedValue(startsLow ? maxHeight : 0);
+  const resting = useSharedValue<"full" | "peek">(startsLow ? "peek" : "full");
+  useAnimatedReaction(
+    () => resting.value,
+    (now, before) => {
+      if (before !== null && now !== before && onRest) scheduleOnRN(onRest, now === "peek");
+    },
+  );
   /** The drag under way: whether it holds the sheet's top, and where the sheet and the finger were. */
   const drag = useSharedValue<{ byTop: boolean; sheet: number; finger: number } | null>(null);
 

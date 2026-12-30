@@ -39,6 +39,14 @@ export type Panel =
 /** What of the map is covered; `tabs`: from the top down to the end of the search field and the tabs, within `top`. */
 export type Side = "top" | "bottom" | "left" | "tabs";
 
+type Height = number | string;
+/** The height the sheet of each panel was left at, for when it is come back to. */
+const heights = new WeakMap<Panel, Height>();
+export const heightOf = (panel: Panel | undefined) => panel && heights.get(panel);
+export function leaveAt(panel: Panel | undefined, height: Height | null | undefined): void {
+  if (panel && height != null) heights.set(panel, height);
+}
+
 interface MapUiStore {
   /** Panels opened on top of each other; "back" pops one. */
   stack: Panel[];
@@ -60,7 +68,11 @@ export const useMapUi = create<MapUiStore>((set) => ({
   insets: {},
   open: (panel) => set({ stack: [panel] }),
   push: (panel) => set((state) => ({ stack: [...state.stack, panel] })),
-  turn: (panel) => set((state) => ({ stack: [...state.stack.slice(0, -1), panel] })),
+  turn: (panel) =>
+    set(({ stack }) => {
+      leaveAt(panel, heightOf(stack.at(-1)));
+      return { stack: [...stack.slice(0, -1), panel] };
+    }),
   back: () => set((state) => ({ stack: state.stack.slice(0, -1) })),
   close: () => set({ stack: [] }),
   setInset: (id, side, size) =>

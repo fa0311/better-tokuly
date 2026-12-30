@@ -955,11 +955,17 @@ export const test = base.extend<{
 /**
  * A finger dragging the element down from its top edge, slowly, by more than half its height
  * (or by `distance` pixels): what dismisses a sheet without relying on the speed of a flick.
+ * With `rests` it stops there before it lets go, so that only how far it went counts.
  * The finger goes down only once that point is the element's: a touch belongs to whatever is
  * under it when it starts, and something passing over the spot (a badge's card and its button)
  * would take the whole drag. Playwright checks the same before a click.
  */
-export async function dragDown(page: Page, target: Locator, distance?: number): Promise<void> {
+export async function dragDown(
+  page: Page,
+  target: Locator,
+  distance?: number,
+  { rests = false } = {},
+): Promise<void> {
   // Standing still: measured while it slides up, it would be dragged too short a way to close.
   await target.hover({ trial: true });
   let box = await target.boundingBox();
@@ -984,7 +990,7 @@ export async function dragDown(page: Page, target: Locator, distance?: number): 
       .toBe("free");
     return start;
   };
-  await pointerDrag(page, "finger", free, { x: 0, y: distance });
+  await pointerDrag(page, "finger", free, { x: 0, y: distance }, rests ? 20 : 1);
 }
 
 /**
@@ -1000,6 +1006,8 @@ async function pointerDrag(
   pointer: "finger" | "mouse",
   at: { x: number; y: number } | (() => Promise<{ x: number; y: number }>),
   by: { x: number; y: number },
+  /** Frames between the last step and letting go. */
+  held = 1,
 ): Promise<void> {
   const steps = 12;
   const cdp = await page.context().newCDPSession(page);
@@ -1011,7 +1019,7 @@ async function pointerDrag(
       x: Math.round(from.x + (by.x * step) / steps),
       y: Math.round(from.y + (by.y * step) / steps),
     };
-    const timestamp = (start + (step + (phase === "up" ? 1 : 0)) * FRAME_MS) / 1000;
+    const timestamp = (start + (step + (phase === "up" ? held : 0)) * FRAME_MS) / 1000;
     sent.push(
       pointer === "finger"
         ? cdp.send("Input.dispatchTouchEvent", {
@@ -1037,7 +1045,7 @@ async function pointerDrag(
     await page.waitForTimeout(FRAME_MS);
     send("move", step);
   }
-  await page.waitForTimeout(FRAME_MS);
+  await page.waitForTimeout(held * FRAME_MS);
   send("up", steps);
   await Promise.all(sent);
   await cdp.detach();

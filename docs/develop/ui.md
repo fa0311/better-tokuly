@@ -740,11 +740,15 @@ nobody can see is not worth work.
 
 - A page opens at its top. Going back returns to where the person was. Another thing shown (another profile,
   another channel) or another filter starts at the top.
+- A sheet over the map that is come back to, from a page or from another sheet opened out of it, is as far up and
+  as far read as it was left.
 - A tab changes only what is under it: what is above the tabs, and the tabs under the finger, stay where they
   are, also when the new view is shorter than the page was scrolled. A tab list in a header stuck to the top
   of the page brings the page back to the top of the new view.
 - A conversation opens at the first unread message, or at the newest one, and stays there while older
-  messages load above it. In the app its list is `inverted`, the newest message first: the end it opens at is
+  messages load above it. After back it is at the message it was left at, whatever arrived meanwhile: in the app it
+  stays drawn under what covers it, on the web `features/chat/left-at.ts` keeps that message for each entry of the
+  history. In the app its list is `inverted`, the newest message first: the end it opens at is
   where a list starts, so no scroll has to find it among rows whose heights are not known yet. A first unread
   message further up than the first screen is walked to behind a cover, over rows that hold still: older and
   newer pages, and what arrives, join once the list stands (`features/chat/opening.ts`).
