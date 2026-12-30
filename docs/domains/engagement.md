@@ -36,14 +36,16 @@ owner can approve. Hidden and held comments never appear on a realtime topic.
 
 **While a thread is open** both clients follow its subject's topic with one piece of code
 (`@tokuly/core/comments/thread`): a comment that arrives goes on top under the pinned one and a reply last under what
-it answers, a change is made in place, what is removed goes. One's own comment shows at once. Somebody
-else's waits, already read, behind 「新しいコメント N件」 over the start of the list (a reply: behind a 「+N」 beside the
-number of replies) whenever showing it would push what is on screen, and is shown at once where nothing is (nobody
-wrote yet, or the list starts below the screen): `@tokuly/core/arrivals`, the rule of every such list. A pin somebody else gives or takes
+it answers, a change is made in place, what is removed goes. One's own comment shows at once. Somebody else's waits,
+already read, behind 「新しいコメント N件」 over the start of the list (a reply: behind a 「+N」 beside the number of replies)
+whenever showing it would push what is on screen, and is shown at once where nothing is (nobody wrote yet, or the list
+starts below the screen): `@tokuly/core/arrivals`, the rule of every such list. A pin somebody else gives or takes
 back changes the mark where the comment stands, and the comment goes to its place with the next read; one's own pin
-moves it at once (`movePin`). What goes, or gets other words, above what is on screen leaves the reader where they
-are: `KeepsPlace` in both clients (`@tokuly/core/keep-place`; browsers hold only some of it by themselves) and, for
-whole rows of a sheet in the app, its list.
+moves it at once (`movePin`). The likes of a comment are told on the comment's own topic, which its row follows: the
+number changes where it stands, and nothing is read. Rows take the topics other cards leave (`CardTopics`, `spare`),
+those mounted last first; one that has none shows what was read. What goes, or gets other words, above what is on
+screen leaves the reader where they are: `KeepsPlace` in both clients (`@tokuly/core/keep-place`; browsers hold only
+some of it by themselves) and, for whole rows of a sheet in the app, its list.
 
 **Reactions.** A reaction is a like, a dislike or an emoji: Unicode or a custom emoji of the emoji domain, stored
 as its lowercase shortcode (`:neko:`). One person holds one reaction on content made for an audience (videos,

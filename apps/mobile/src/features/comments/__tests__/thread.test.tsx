@@ -44,10 +44,10 @@ const SUBJECT = { type: common.SubjectType.SHORT, id: "5f0c1a52-6a0e-4d8e-9f57-0
  * What the subject's topic says while the thread is open. The screen follows in its own time (the
  * query cache tells it later): each test waits for what is seen of it.
  */
-const push = (event: engagement.EngagementEvent["event"]) =>
+const push = (event: engagement.EngagementEvent["event"], subject = SUBJECT) =>
   act(async () => {
     for (const listener of mockListeners)
-      listener({ body: { case: "engagement", value: { subject: SUBJECT, event } } });
+      listener({ body: { case: "engagement", value: { subject, event } } });
   });
 const arrives = (added: engagement.Comment) =>
   push({
@@ -528,6 +528,25 @@ describe("while the thread is open", () => {
     expect(rows()).toEqual(["c1", "c2"]);
     await goes("c1");
     await waitFor(() => expect(rows()).toEqual(["c2"]));
+  });
+
+  it("changes the number of likes where the comment stands, as its own topic tells", async () => {
+    const status = engagement.CommentStatus.PUBLISHED;
+    const listed = ["c1", "c2"].map((id) => comment(id, YUI, `言葉 ${id}`, { status }));
+    server({ listed });
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByText("言葉 c2");
+    const { COMMENT } = common.SubjectType;
+    await waitFor(() => expect([...mockFollowed.keys()]).toContain(`subject:${COMMENT}:c2`));
+    await push(
+      {
+        case: "countersChanged",
+        value: create(engagement.CountersChangedSchema, { reactions: { likeCount: 7n } }),
+      },
+      { type: COMMENT, id: "c2" },
+    );
+    expect(await within(screen.getByTestId("comment-like-c2")).findByText("7")).toBeOnTheScreen();
+    expect(rows()).toEqual(["c1", "c2"]);
   });
 
   it("marks a pin somebody else gives where the comment stands, and moves one's own on top", async () => {

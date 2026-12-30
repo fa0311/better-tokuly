@@ -57,3 +57,45 @@ it("stops short of what a connection may follow, and has room again when a card 
   vi.advanceTimersByTime(1_000);
   expect(followed).toContain("note:later");
 });
+
+const SPARE = { spare: true };
+
+it("gives the rows of a long list the room that is left, those that came last first", () => {
+  const { topics, followed } = connected();
+  const nothing = () => {};
+  const rows = Array.from({ length: 50 }, (_, index) =>
+    topics.follow(`row:${index}`, nothing, SPARE),
+  );
+  vi.advanceTimersByTime(1_000);
+  expect(followed).toHaveLength(44);
+  expect(followed).toContain("row:49");
+  expect(followed).not.toContain("row:5");
+
+  // Any other card has the room of a row, and gives it back.
+  const leave = topics.follow("note:1", nothing);
+  vi.advanceTimersByTime(1_000);
+  expect(followed).toHaveLength(44);
+  expect(followed).toContain("note:1");
+  expect(followed).not.toContain("row:6");
+  leave();
+  vi.advanceTimersByTime(1_000);
+  expect(followed).toHaveLength(44);
+  expect(followed).toContain("row:6");
+
+  // The list goes: nothing of it is followed on the way out, or after.
+  for (const stop of rows) stop();
+  expect(followed).toEqual([]);
+  vi.advanceTimersByTime(1_000);
+  expect(followed).toEqual([]);
+});
+
+it("takes no topic from a card that a row follows as well", () => {
+  const { topics, followed } = connected();
+  const nothing = () => {};
+  topics.follow("both", nothing, SPARE);
+  topics.follow("both", nothing);
+  for (let index = 0; index < 50; index++) topics.follow(`row:${index}`, nothing, SPARE);
+  vi.advanceTimersByTime(1_000);
+  expect(new Set(followed).size).toBe(44);
+  expect(followed).toContain("both");
+});

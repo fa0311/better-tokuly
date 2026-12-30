@@ -3,7 +3,7 @@ import { common, engagement, toMillis } from "@tokuly/api";
 import { NONE_WAITING, shownOf, showsAtOnce, type Waiting } from "@tokuly/core/arrivals";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import { holdsReply, isOwnArriving, threadUuid } from "@tokuly/core/comments/thread";
-import { compactCount, type Subject } from "@tokuly/core/engagement";
+import { compactCount, type Subject, subjectTopic } from "@tokuly/core/engagement";
 import { durationClock, formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
 import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide-react-native";
@@ -35,6 +35,7 @@ import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { SentStamp } from "#/features/stamps/sent-stamp";
+import { useCardTopic } from "#/lib/card-topic";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CommentText } from "./comment-text";
@@ -448,6 +449,14 @@ function CommentRow({
   const reveal = useContext(Reveal);
   const revealed = useRef(false);
   const held = comment.status === engagement.CommentStatus.HELD;
+  // Its likes, as others give them.
+  useCardTopic(
+    comment.status === engagement.CommentStatus.PUBLISHED
+      ? subjectTopic(common.SubjectType.COMMENT, comment.id)
+      : undefined,
+    undefined,
+    true,
+  );
   const { stamp } = comment;
   return (
     <MessageLine

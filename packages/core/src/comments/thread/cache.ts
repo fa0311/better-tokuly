@@ -221,6 +221,17 @@ export function withPatchedReply(
   );
 }
 
+/** Changes one comment in what was read for a link: the one it pointed at, or the one that answers. */
+export function withPatchedFocused(
+  data: engagement.GetCommentResponse,
+  commentId: string,
+  patch: (comment: Comment) => Comment,
+): engagement.GetCommentResponse {
+  const { comment, parent } = data;
+  if (comment?.id === commentId) return { ...data, comment: patch(comment) };
+  return parent?.id === commentId ? { ...data, parent: patch(parent) } : data;
+}
+
 export function withoutReply(data: ReplyPages, replyId: string): ReplyPages {
   if (!hasReply(data, replyId)) return data;
   return mapReplies(data, (replies) => replies.filter((item) => item.id !== replyId));
