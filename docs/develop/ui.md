@@ -724,7 +724,8 @@ nobody can see is not worth work.
 - **Nothing starts by itself under the person's hands**: while someone writes, or has something open over the page,
   the next video waits (`@tokuly/core/attention`; a composer says so with `useAttention`), and so does the card of a
   new badge or level, and the full screen of a countdown's day. A card that is up steps back when they go into a field
-  or open something, and comes again for its whole time once they are done (`usePersonBusy` of each app).
+  or open something, and comes again for its whole time once they are done (`usePersonBusy` of each app). Words left in
+  a field that was left hold back neither: a draft may lie there for days.
 - **Nothing is read, and nobody is "here", behind another page**: what a screen marks as read, seen or open because the
   person looks at it goes by `useLookedAt`. A layer of its own that hides the whole screen says so with
   `useCoversScreen` (the shared ones, `FullScreenModal` and the web's `Sheet` with `fullScreen`, do).

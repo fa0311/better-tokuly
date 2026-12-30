@@ -23,7 +23,15 @@ const typedIn = new Set<HTMLElement>();
 const cameTo = new WeakMap<EventTarget, string>();
 
 /** Controls whose value nobody typed, and searches, which are typed again in a moment. */
-const NOT_TEXT = new Set(["button", "checkbox", "color", "radio", "range", "search", "submit"]);
+export const NOT_TEXT: ReadonlySet<string> = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "radio",
+  "range",
+  "search",
+  "submit",
+]);
 
 function noteTyping({ target }: Event): void {
   for (const field of typedIn) if (!field.isConnected) typedIn.delete(field);
@@ -75,25 +83,4 @@ export function pageHeld(): boolean {
 function wordsLeft(): boolean {
   for (const field of typedIn) if (field.isConnected && textOf(field).trim() !== "") return true;
   return false;
-}
-
-/** Whether the person is in a field that is written in, a search too and an empty one too. */
-function writing(): boolean {
-  const field = document.activeElement;
-  if (field instanceof HTMLInputElement)
-    return field.type === "search" || !NOT_TEXT.has(field.type);
-  return (
-    field instanceof HTMLTextAreaElement ||
-    (field instanceof HTMLElement && field.isContentEditable)
-  );
-}
-
-/**
- * Whether the person is in the middle of something: they are in a field, there is text in one, or
- * something is open over the page. What would come up by itself waits (a badge's card,
- * `features/quest`); an upload or a call that goes on beside them does not hold it back. A component
- * asks with `usePersonBusy` (`lib/person-busy.ts`).
- */
-export function personBusy(): boolean {
-  return attentionHeld() || writing() || wordsLeft();
 }

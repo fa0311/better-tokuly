@@ -3,8 +3,23 @@ import { holdAttention } from "@tokuly/core/attention";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { holdPage, pageHeld, personBusy, watchTyping } from "./page-held";
-import { usePersonBusy } from "./person-busy";
+import { holdPage, pageHeld, watchTyping } from "./page-held";
+import { personBusy, usePersonBusy } from "./person-busy";
+
+// What is open is told by the history of overlays, which needs a router.
+const overlays = vi.hoisted(() => ({ open: 0, changed: () => {} }));
+vi.mock("./overlay-history", () => ({
+  openOverlays: () => overlays.open,
+  watchOverlays: (listener: () => void) => {
+    overlays.changed = listener;
+    return () => {};
+  },
+}));
+/** So many sheets, menus and dialogs are open. */
+function open(count: number) {
+  overlays.open = count;
+  overlays.changed();
+}
 
 let field: HTMLTextAreaElement;
 let unwatch: () => void;
@@ -28,15 +43,20 @@ it("is held by what the page would otherwise act over", () => {
   expect([pageHeld(), personBusy()]).toEqual([true, false]);
   uploaded();
   const done = holdAttention();
-  expect([pageHeld(), personBusy()]).toEqual([true, true]);
+  // A composer with a draft in it says so.
+  expect([pageHeld(), personBusy()]).toEqual([true, false]);
   done();
-  // A field they are in holds only what comes up over it; words in it hold both.
+  open(1);
+  expect(personBusy()).toBe(true);
+  open(0);
+  // A field they are in holds what comes up over it; words left in it hold the page alone.
   field.focus();
   expect([pageHeld(), personBusy()]).toEqual([false, true]);
   field.value = "書いている";
   field.dispatchEvent(new Event("input", { bubbles: true }));
-  field.blur();
   expect([pageHeld(), personBusy()]).toEqual([true, true]);
+  field.blur();
+  expect([pageHeld(), personBusy()]).toEqual([true, false]);
   field.value = "";
   expect([pageHeld(), personBusy()]).toEqual([false, false]);
 });
@@ -57,12 +77,9 @@ it("tells what waits: at once when they begin, soon after when they are done", (
     vi.advanceTimersByTime(500);
   });
   expect(busy).toBe(false);
-  let done = () => {};
-  act(() => {
-    done = holdAttention();
-  });
+  act(() => open(1));
   expect(busy).toBe(true);
-  act(() => done());
+  act(() => open(0));
   expect(busy).toBe(false);
 
   // Nothing waits: nothing is looked at.

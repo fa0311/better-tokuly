@@ -1,8 +1,27 @@
-import { watchAttention } from "@tokuly/core/attention";
 import { useCallback, useSyncExternalStore } from "react";
-import { personBusy } from "./page-held";
+import { openOverlays, watchOverlays } from "./overlay-history";
+import { NOT_TEXT } from "./page-held";
 
-/** How often it is looked whether they are done: a field that goes, or is emptied, tells nobody. */
+/** Whether the person is in a field that is written in, a search too and an empty one too. */
+function writing(): boolean {
+  const field = document.activeElement;
+  if (field instanceof HTMLInputElement)
+    return field.type === "search" || !NOT_TEXT.has(field.type);
+  return (
+    field instanceof HTMLTextAreaElement ||
+    (field instanceof HTMLElement && field.isContentEditable)
+  );
+}
+
+/**
+ * Whether the person is in the middle of something: they are in a field, or something is open over
+ * the page. What would come up by itself waits (a badge's card, `features/quest`), as with the app's
+ * function of the same name. Words left in a field that was left hold nothing back: a draft may lie in
+ * a talk's field for days. They do hold the page (`pageHeld`), which would lose them.
+ */
+export const personBusy = (): boolean => writing() || openOverlays() > 0;
+
+/** How often it is looked whether they are done: a field that is left or goes tells nobody. */
 const LOOK_AGAIN_MS = 500;
 
 /**
@@ -14,7 +33,7 @@ export function usePersonBusy(asked: boolean): boolean {
     (changed: () => void) => {
       if (!asked) return () => {};
       const timer = setInterval(changed, LOOK_AGAIN_MS);
-      const unwatch = watchAttention(changed);
+      const unwatch = watchOverlays(changed);
       document.addEventListener("focusin", changed);
       return () => {
         clearInterval(timer);

@@ -5,7 +5,7 @@ import { footprintMoments, LANDED_GLYPHS } from "@tokuly/core/footprints/live";
 import { footprintsOf } from "@tokuly/core/map";
 import { useEffect } from "react";
 import i18n from "#/lib/i18n";
-import { personBusy } from "#/lib/page-held";
+import { personBusy } from "#/lib/person-busy";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";

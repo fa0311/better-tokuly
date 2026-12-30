@@ -564,10 +564,7 @@ test("a badge's card waits while the person writes, and steps back when they beg
   // Long enough for the card to have come up; looked at once, as it would also leave by itself.
   await page.waitForTimeout(1_500);
   expect(await reveal.count()).toBe(0);
-  await name.fill("");
-  // Emptied, but they are still in it.
-  await page.waitForTimeout(1_500);
-  expect(await reveal.count()).toBe(0);
+  // Left, the words in it hold nothing back.
   await name.blur();
   await expect(reveal).toContainText("イベント入賞", { timeout: SETTLE });
 
