@@ -33,6 +33,17 @@ export const inMemory = new Map<string, string>();
 const undecided = new Map<string, string>();
 export const memoryKey = (userId: string, key: string) => `${userId} ${key}`;
 
+const followers = new Set<() => void>();
+/** Runs `listener` whenever a draft changed (`useKept` of `./use-draft`). Returns what ends it. */
+export function onDraftsChange(listener: () => void): () => void {
+  followers.add(listener);
+  return () => void followers.delete(listener);
+}
+/** To be called after drafts were changed, never by a read: it happens while a component draws. */
+export function draftsChanged(): void {
+  for (const listener of [...followers]) listener();
+}
+
 export function readAll(userId: string): Record<string, Draft> {
   return readStorage(() => window.localStorage, storageKey(userId), recordOf(DraftSchema)) ?? {};
 }
@@ -51,7 +62,10 @@ export function writeAll(userId: string, drafts: Record<string, Draft>): void {
   }
 }
 
-/** The words kept under `key`; empty when there are none, or nobody is signed in. */
+/**
+ * The words kept under `key`; empty when there are none, or nobody is signed in. For what happens later:
+ * a component follows them with `useDraft`.
+ */
 export function loadDraft(userId: string | undefined, key: string): string {
   if (!userId) return "";
   if (staysInMemory(key)) {
@@ -65,7 +79,7 @@ export function loadDraft(userId: string | undefined, key: string): string {
   const kept = readAll(userId)[key]?.text;
   if (kept !== undefined) return kept;
   const words = takeUndecided(userId, key) ?? "";
-  if (words) saveDraft(userId, key, words);
+  if (words) keep(userId, key, words);
   return words;
 }
 
@@ -96,6 +110,11 @@ export function saveDraft(
   set?: unknown,
 ): void {
   if (!userId) return;
+  keep(userId, key, text, set);
+  draftsChanged();
+}
+
+function keep(userId: string, key: string, text: string, set?: unknown): void {
   if (staysInMemory(key)) {
     if (text.trim()) inMemory.set(memoryKey(userId, key), text);
     else inMemory.delete(memoryKey(userId, key));
@@ -113,4 +132,5 @@ export function saveDraft(
 export function forgetDraftsInMemory(): void {
   inMemory.clear();
   undecided.clear();
+  draftsChanged();
 }

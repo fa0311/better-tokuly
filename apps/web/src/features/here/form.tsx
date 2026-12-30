@@ -53,7 +53,7 @@ import { dropClient } from "#/features/map/data";
 import { GiftFields, useGiftChoice } from "#/features/map/drops/gift";
 import { useMapUi } from "#/features/map/ui-store";
 import { useAddMedia, videoLimitOf } from "#/features/media";
-import { discardDraft, loadDraft, saveDraft } from "#/features/notes/drafts";
+import { discardDraft, saveDraft, useNoteDraft } from "#/features/notes/drafts";
 import {
   keepWritten,
   NoteExtras,
@@ -109,7 +109,8 @@ export function HereForm({ context, user }: { context: HereContext; user: common
   const router = useRouter();
   const textMessage = useId();
 
-  const [draft] = useState(() => loadDraft(user.id, UNSENT));
+  // As it was at the opening: what is typed from then on is kept there too.
+  const [draft] = useState(useNoteDraft(user.id, UNSENT));
   const [restored, setRestored] = useState(Boolean(draft));
   const [touched, setTouched] = useState(false);
   const [text, setText] = useState(draft?.text ?? "");

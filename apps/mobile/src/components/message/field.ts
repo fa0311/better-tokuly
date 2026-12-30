@@ -52,7 +52,7 @@ export function useComposerField({
   const draft = useDraft(key, (words) => {
     if (text === first()) show(words);
   });
-  const begin = () => draft.load() || first();
+  const begin = () => draft.text || first();
   // What the field starts with is no draft.
   const keep = (next: string) => draft.save(next === first() ? "" : next);
   const [text, setText] = useState(begin);

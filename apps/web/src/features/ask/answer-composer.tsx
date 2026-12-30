@@ -36,7 +36,7 @@ export function AnswerComposer({ question, onClose }: { question: ask.Question; 
   const existing = question.answer;
   // An answer not sent yet is kept; one that is there already is only changed.
   const draft = useDraft(existing ? undefined : draftKey.answer(question.id));
-  const [text, setText] = useState(existing?.text ?? draft.load());
+  const [text, setText] = useState(existing?.text ?? draft.text);
   const [audience, setAudience] = useState(existing?.audience || ask.AnswerAudience.PUBLIC);
   const [stamp, setStamp] = useState<common.StampRef | undefined>(existing?.stamp);
   // The picture already on the answer stays until it is taken out or replaced.

@@ -32,7 +32,7 @@ import { takeShared } from "#/lib/shared-in";
 import { askUnsent } from "#/lib/unsent";
 import { useTranslation } from "#/lib/use-translation";
 import { type ComposeContext, closeCompose } from "./compose-store";
-import { discardDraft, loadDraft, saveDraft } from "./drafts";
+import { discardDraft, saveDraft, useNoteDraft } from "./drafts";
 import { NoteBody } from "./note-card";
 import {
   keepWritten,
@@ -66,7 +66,8 @@ export function Composer({ context, user }: { context: ComposeContext; user: com
   const navigate = useNavigate();
   const rules = useNoteRules();
   const key = draftKey.note(context);
-  const [draft] = useState(() => loadDraft(user.id, key));
+  // As it was at the opening: what is typed from then on is kept there too.
+  const [draft] = useState(useNoteDraft(user.id, key));
 
   const [text, setText] = useState(
     withSharedLink(draft?.text ?? context.text ?? "", context.share ?? ""),

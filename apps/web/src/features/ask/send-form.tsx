@@ -55,8 +55,9 @@ export function SendForm({
   useEffect(() => {
     if (initialText) draft.save(initialText);
   }, []);
+  const [defaultValues] = useState({ text: initialText || draft.text, signed: false });
   const form = useAppForm({
-    defaultValues: { text: initialText || draft.load(), signed: false },
+    defaultValues,
     onSubmit: async ({ value, formApi }) => {
       try {
         await onSend({

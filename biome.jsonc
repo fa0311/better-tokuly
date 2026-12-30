@@ -143,6 +143,21 @@
       "plugins": ["./apps/web/lint/no-drawn-error-message.grit"]
     },
     {
+      "includes": [
+        "apps/web/src/**",
+        "!apps/web/src/**/*.test.ts",
+        "!apps/web/src/**/*.test.tsx",
+        // What the components follow the drafts with.
+        "!apps/web/src/lib/use-draft.ts",
+        "!apps/web/src/features/notes/drafts.ts"
+      ],
+      "plugins": ["./apps/web/lint/no-draft-in-render.grit"]
+    },
+    {
+      "includes": ["apps/mobile/src/**", "!apps/mobile/src/**/__tests__/**"],
+      "plugins": ["./apps/mobile/lint/no-draft-in-render.grit"]
+    },
+    {
       "includes": ["apps/web/src/**", "!apps/web/src/components/ui/**"],
       "plugins": ["./apps/web/lint/no-hand-rolled-overlay.grit"]
     },

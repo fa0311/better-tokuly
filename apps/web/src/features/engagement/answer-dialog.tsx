@@ -5,6 +5,7 @@ import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import type { momentReply } from "@tokuly/core/moments";
 import { STORY_REPLY_MAX, type storyReply } from "@tokuly/core/stories";
 import { Send } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import { MessageComposer, useComposerField } from "#/components/message";
@@ -37,8 +38,9 @@ export function AnswerDialog({
   const queryClient = useQueryClient();
   const name = nameOf({ user: to });
   const draft = useDraft(key);
+  const [defaultValues] = useState({ text: draft.text });
   const form = useAppForm({
-    defaultValues: { text: draft.load() },
+    defaultValues,
     onSubmit: async ({ value }) => {
       try {
         const { sendDirect } = await loadNow(() => import("#/features/chat"));

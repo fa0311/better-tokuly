@@ -47,7 +47,7 @@ function AnswerForm({ question }: { question: ask.Question }) {
   const draft = useDraft(existing ? undefined : draftKey.answer(question.id), (words) => {
     if (!text) setText(words);
   });
-  const [text, setText] = useState(existing?.text ?? draft.load());
+  const [text, setText] = useState(existing?.text ?? draft.text);
   const guard = useUnsavedGuard(
     existing !== undefined && (text !== existing.text || audience !== before),
   );

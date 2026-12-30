@@ -331,7 +331,7 @@ function ReviewCard({ item }: { item: stamp.ReviewItem }) {
         <FormDialog
           open={rejecting}
           onOpenChange={setRejecting}
-          startsFrom={() => ({ reason: reason.load() })}
+          startsFrom={() => ({ reason: reason.text })}
           title={t("review.rejectTitle", { name: summary.name })}
           description={t("review.rejectBody")}
           submitLabel={t("review.reject")}

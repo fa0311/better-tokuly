@@ -1,6 +1,6 @@
 import { draftKey } from "@tokuly/core/drafts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { forgetDraftsInMemory, loadDraft, loadDraftSet, saveDraft } from "./drafts";
+import { forgetDraftsInMemory, loadDraft, loadDraftSet, onDraftsChange, saveDraft } from "./drafts";
 import { dropDrafts } from "./drafts-over";
 
 /** A browser's storage, as far as drafts use it. */
@@ -91,4 +91,22 @@ it("takes what was kept of a talk out of the storage when it turns out to be a s
   saveDraft("sora", "s1", "ひみつ");
   expect(loadDraft("sora", draftKey.talk("s1", true))).toBe("ひみつ");
   expect(JSON.stringify({ ...window.localStorage })).not.toContain("ひみつ");
+});
+
+it("tells who follows them of every change, and of no read", () => {
+  const heard = vi.fn();
+  const stop = onDraftsChange(heard);
+  saveDraft("aoi", "talk", "a");
+  saveDraft("aoi", draftKey.talk("talk", true), "b");
+  dropDrafts("aoi", "talk", "talk");
+  forgetDraftsInMemory();
+  expect(heard).toHaveBeenCalledTimes(4);
+  // Words of a talk that turns out to be a secret one move as they are read: a component is drawing then.
+  saveDraft("aoi", "s", "c");
+  heard.mockClear();
+  expect(loadDraft("aoi", draftKey.talk("s", true))).toBe("c");
+  expect(heard).not.toHaveBeenCalled();
+  stop();
+  saveDraft("aoi", "talk", "d");
+  expect(heard).not.toHaveBeenCalled();
 });

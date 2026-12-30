@@ -720,7 +720,7 @@ function EditReplyForm({ reply, onClose }: { reply: community.Reply; onClose(): 
   const draft = useDraft(key);
   // What was there when it was opened: an edit from elsewhere does not change what is typed.
   const [before] = useState(reply.body);
-  const [defaultValues] = useState(() => ({ body: draft.load() || before }));
+  const [defaultValues] = useState({ body: draft.text || before });
   const form = useAppForm({
     defaultValues,
     onSubmit: async ({ value, formApi }) => {

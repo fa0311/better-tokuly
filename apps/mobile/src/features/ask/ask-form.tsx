@@ -34,8 +34,9 @@ export function AskForm({ box }: { box: ask.QuestionBox }) {
   const draft = useDraft(draftKey.question(owner.id), (words) => {
     if (!form.state.values.text) form.setFieldValue("text", words);
   });
+  const [defaultValues] = useState({ text: draft.text, signed: false });
   const form = useAppForm({
-    defaultValues: { text: draft.load(), signed: false },
+    defaultValues,
     onSubmit: async ({ value, formApi }) => {
       const { account, client } = boxAs();
       try {

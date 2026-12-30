@@ -50,7 +50,7 @@ import { Field, FormError } from "#/components/text-field";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import type { Account } from "#/features/session/account";
-import { dropDraftsOf, loadDraft, saveDraft } from "#/features/session/drafts";
+import { dropDraftsOf, saveDraft, useDraft } from "#/features/session/drafts";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
@@ -462,7 +462,8 @@ function EditReplySheet({ reply, onClose }: { reply: community.Reply; onClose():
   const queryClient = useQueryClient();
   const key = draftKey.change("reply", reply.id);
   const [before] = useState(reply.body);
-  const [defaultValues] = useState(() => ({ body: loadDraft(key) || before }));
+  const draft = useDraft(key);
+  const [defaultValues] = useState({ body: draft.text || before });
   const [error, setError] = useState<string>();
   const save = useStaffWrite(
     `reply-${reply.id}`,
