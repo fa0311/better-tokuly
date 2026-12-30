@@ -216,6 +216,7 @@ export function GroupRoomFoot() {
   const { t } = useTranslation("spaces");
   const { conversation } = useConversationContext();
   const { id } = conversation;
+  // Unread is quiet: the way in stands there without who is inside, and going in says what went wrong.
   const { data: room, isLoading } = useVoiceRoom(id);
   const audioOff = useSpacesConfig().data?.audioEnabled === false;
   const active = useInRoom(id);
