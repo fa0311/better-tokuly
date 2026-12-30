@@ -37,6 +37,18 @@ export function endOf(start: number, parts: readonly Part[]): number {
   return end;
 }
 
+/** What a toast with a button takes, with the edges of two that wait behind it and what is left free over it. */
+const A_WHOLE_TOAST = 128;
+
+/**
+ * Where toasts hang that would hang from `start`: under the field that is typed in, where it leaves them no
+ * room above it. One that fills all there is down to `floor`, where the keyboard begins, has them on it.
+ */
+export function clearOfField(start: number, floor: number, field: Part | undefined): number {
+  if (!field || field.bottom <= start || field.top - start >= A_WHOLE_TOAST) return start;
+  return floor - field.bottom >= A_TOAST ? field.bottom : start;
+}
+
 /** Down to where each screen in front has controls, and how wide a column of them is on its right. */
 export const useTops = create<{ tops: Record<string, { end: number; side: number }> }>(() => ({
   tops: {},

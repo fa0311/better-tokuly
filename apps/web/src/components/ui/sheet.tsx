@@ -213,5 +213,8 @@ export function Sheet({
  */
 export const SheetContent = Drawer.Content;
 export const SheetTitle = Drawer.Title;
-export const SheetClose = Drawer.Close;
+/** Pressed, it leaves the focus with the field that is typed in: over words not sent it asks, and may not close. */
+export function SheetClose(props: ComponentProps<typeof Drawer.Close>) {
+  return <Drawer.Close onMouseDown={(event) => event.preventDefault()} {...props} />;
+}
 export const SheetDescription = Drawer.Description;

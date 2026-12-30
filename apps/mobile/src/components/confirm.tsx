@@ -4,6 +4,7 @@ import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import i18n from "#/lib/i18n";
 import { Button } from "./button";
+import { typingNow } from "./keyboard";
 import { FormScrollView } from "./reveal";
 import { currentSheetHost, Sheet, SheetHostScope } from "./sheet";
 
@@ -151,14 +152,21 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
   });
 }
 
-/** Asks whether what was typed and not sent may go: `true` when it may. */
-export const discardsUnsent = (): Promise<boolean> =>
-  confirm({
+/**
+ * Asks whether what was typed and not sent may go: `true` when it may. Whoever was typing when it was asked and
+ * keeps the words goes on where they were: the keyboard is up again, with the caret in its place.
+ */
+export async function discardsUnsent(): Promise<boolean> {
+  const goOn = typingNow();
+  const discard = await confirm({
     title: i18n.t("common:unsent.title"),
     confirmLabel: i18n.t("common:unsent.discard"),
     cancelLabel: i18n.t("common:unsent.keep"),
     danger: true,
   });
+  if (!discard) goOn?.();
+  return discard;
+}
 
 function settle(id: number, yes: boolean) {
   const entry = pending.find((item) => item.id === id);
