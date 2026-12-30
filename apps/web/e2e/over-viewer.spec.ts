@@ -143,6 +143,15 @@ test("a call that rings comes over the photo and is answered there", async ({
   // The call's screen comes over the photo too.
   const end = page.getByRole("button", { name: "通話を終了" });
   await expect(end).toBeVisible({ timeout: 30_000 });
+  // Made small it is in the viewer, under its bar, and leads back to the call.
+  await page.getByRole("button", { name: "小さくする" }).click();
+  const small = viewer.getByTestId("small-player");
+  await expect(small).toBeVisible();
+  await atRest(small);
+  await page.screenshot({ path: info.outputPath("small.png") });
+  await viewer.getByRole("link", { name: "デバイスに保存" }).click({ trial: true });
+  await viewer.getByRole("button", { name: "閉じる" }).click({ trial: true });
+  await small.getByRole("button", { name: "通話画面にもどる" }).click();
   await end.click();
   await expect(page.getByTestId("call-screen")).toHaveCount(0);
   await expect(viewerOf(page)).toBeVisible();
