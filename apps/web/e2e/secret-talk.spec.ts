@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { build, type Rolldown } from "vite";
 import { chromeArgs, fakeDevices } from "./machine-gate";
 import { keepAsIs } from "./media";
 import { expectViewerReadOverWhite } from "./readable";
@@ -982,27 +984,39 @@ test("a file of many records goes in parts and comes out the same, and a damaged
   await theirs.context().close();
 });
 
-/** The files of secret talks the browser keeps, as Latin-1 text. */
-const keptFiles = (page: Page): Promise<string[]> =>
-  page.evaluate(async () => {
-    const files: string[] = [];
-    for (const { name } of await indexedDB.databases()) {
-      if (!name?.startsWith("tokuly-secret-")) continue;
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(name);
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      const request = db
-        .transaction("kv")
-        .objectStore("kv")
-        .getAll(IDBKeyRange.bound("file/", "file0"));
-      await new Promise((resolve) => {
-        request.onsuccess = resolve;
-      });
-      for (const file of request.result as Blob[])
+/** The app's own store of secret talks, as a script for a page: `idb` is what it exports. */
+const storeScript = () =>
+  build({
+    configFile: false,
+    logLevel: "error",
+    build: {
+      write: false,
+      lib: {
+        entry: createRequire(import.meta.url).resolve("@tokuly/secret-talk/idb"),
+        formats: ["iife"],
+        name: "idb",
+      },
+    },
+  }).then((built) => ([built].flat()[0] as Rolldown.RolldownOutput).output[0].code);
+let script: Promise<string> | undefined;
+
+/**
+ * The files of secret talks the browser keeps, as Latin-1 text. Read through the app's own store: how a
+ * file lies in the database is the store's to say, and what it hands out is a `Blob`.
+ */
+async function keptFiles(page: Page): Promise<string[]> {
+  script ??= storeScript();
+  return page.evaluate(`(async () => {
+    ${await script}
+    const files = [];
+    for (const { userId } of await idb.heldStores()) {
+      const store = new idb.IdbStore(userId);
+      for (const [key, file] of await store.list("file/")) {
+        if (!(file instanceof Blob)) throw new Error(key + " is not handed out as a Blob");
         files.push(new TextDecoder("latin1").decode(await file.arrayBuffer()));
-      db.close();
+      }
+      await store.close();
     }
     return files;
-  });
+  })()`);
+}
