@@ -200,9 +200,15 @@ test("the note composer keeps words with what was set for them, and asks over th
   await make(page, "ノートを書く");
   await expect(words).toHaveValue("");
 
-  // The name of a place that is still being typed is kept nowhere, so no draft is offered over it.
-  const place = composer.getByRole("textbox", { name: "場所のなまえ (例: 渋谷駅)" });
+  // The name of a place that is still being typed is kept nowhere, so no draft is offered over it. Given up,
+  // the note is as it was.
+  const naming = page.getByRole("dialog", { name: "場所をつける" });
+  const place = naming.getByRole("textbox", { name: "場所のなまえ (例: 渋谷駅)" });
   await words.fill("ついた");
+  await tool("場所をつける").click();
+  await page.keyboard.press("Escape");
+  await expect(naming).toBeHidden();
+  await expect(question(page)).toHaveCount(0);
   await tool("場所をつける").click();
   await place.fill("いつもの");
   await page.keyboard.press("Escape");
@@ -211,9 +217,8 @@ test("the note composer keeps words with what was set for them, and asks over th
   await expect(place).toHaveValue("いつもの");
   await page.keyboard.press("Escape");
   await discard(page).click();
-  await expect(composer).toBeHidden();
-  await make(page, "ノートを書く");
-  await expect(words).toHaveValue("");
+  await expect(naming).toBeHidden();
+  await expect(words).toHaveValue("ついた");
 });
 
 test("words for a topic wait in that topic, those of an ordinary note in the composer", async ({

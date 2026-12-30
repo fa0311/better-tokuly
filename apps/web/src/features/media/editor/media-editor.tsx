@@ -249,7 +249,7 @@ function FileEditor({
 }
 
 /**
- * What there is of the file now. The room for it has one height whatever its shape: cropped or turned,
+ * What there is of the picture now (a video has one tool and never comes here). The room for it has one height whatever its shape: cropped or turned,
  * the picture changes and the buttons under it stay where they are.
  */
 function Preview({ file }: { file: File }) {
@@ -270,17 +270,14 @@ function Preview({ file }: { file: File }) {
       style={checkered}
     >
       <div className="h-[50dvh]">
-        {url &&
-          (kindOf(file) === "video" ? (
-            <video src={url} controls muted playsInline className="size-full object-contain" />
-          ) : (
-            <img
-              src={url}
-              alt={t("editor.stage")}
-              className="size-full object-contain"
-              data-testid="editor-preview"
-            />
-          ))}
+        {url && (
+          <img
+            src={url}
+            alt={t("editor.stage")}
+            className="size-full object-contain"
+            data-testid="editor-preview"
+          />
+        )}
       </div>
     </div>
   );
