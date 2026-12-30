@@ -25,6 +25,7 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from
 import { toast } from "sonner";
 import { OwnPicture } from "#/components/being-checked";
 import { UserFace, UserLink, UserName, useNameOf } from "#/components/identity";
+import { KeepsPlace } from "#/components/keep-place";
 import {
   copyLine,
   type LineAction,
@@ -73,6 +74,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   const nameOf = useNameOf();
   const { t, i18n } = useTranslation(["comments", "stamps", "message"]);
   const thread = useThread();
+  const { place } = thread;
   const queryClient = useQueryClient();
   const root = useRef<HTMLElement>(null);
   const isReply = comment.parentId !== "";
@@ -99,8 +101,10 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
 
   // Before it is painted: the page is first seen with the comment in view.
   useLayoutEffect(() => {
-    if (focused) root.current?.scrollIntoView({ block: "center" });
-  }, [focused]);
+    if (!focused) return;
+    place.taken();
+    root.current?.scrollIntoView({ block: "center" });
+  }, [focused, place]);
 
   const onError = (error: unknown) => toast.error(errorMessage(error, { namespace: "comments" }));
   const liked = viewer?.reaction?.kind === ReactionKind.LIKE;
@@ -171,6 +175,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
       else await commentClient().unpinComment({ commentId: comment.id });
     },
     onSuccess: (_response, pinned) => {
+      place.letGo();
       movePin(queryClient, thread.subject, comment.id, pinned);
       say(COMMENTS_ANSWERS, pinned ? "toast.pinned" : "toast.unpinned");
     },
@@ -724,14 +729,16 @@ function Replies({
 
   return (
     <div className="mt-2 flex flex-col gap-3">
-      {replies.map((reply) => (
-        <CommentItem
-          key={reply.id}
-          comment={reply}
-          focused={reply.id === focusReply?.id}
-          onReply={onReply}
-        />
-      ))}
+      <KeepsPlace>
+        {replies.map((reply) => (
+          <CommentItem
+            key={reply.id}
+            comment={reply}
+            focused={reply.id === focusReply?.id}
+            onReply={onReply}
+          />
+        ))}
+      </KeepsPlace>
       {query.isPending && (
         <div className="grid h-10 place-items-center text-ink-faint">
           <Spinner />

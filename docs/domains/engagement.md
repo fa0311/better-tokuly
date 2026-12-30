@@ -42,7 +42,8 @@ number of replies) whenever showing it would push what is on screen, and is show
 wrote yet, or the list starts below the screen): `showsAtOnce`. A pin somebody else gives or takes
 back changes the mark where the comment stands, and the comment goes to its place with the next read; one's own pin
 moves it at once (`movePin`). What goes, or gets other words, above what is on screen leaves the reader where they
-are: the browser does that on the web, in the app `KeepsPlace` and, for whole rows of a sheet, its list.
+are: `KeepsPlace` in both clients (`@tokuly/core/keep-place`; browsers hold only some of it by themselves) and, for
+whole rows of a sheet in the app, its list.
 
 **Reactions.** A reaction is a like, a dislike or an emoji: Unicode or a custom emoji of the emoji domain, stored
 as its lowercase shortcode (`:neko:`). One person holds one reaction on content made for an audience (videos,

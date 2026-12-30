@@ -299,8 +299,9 @@
     }
   },
   {
-    "reason": "The platform's own around what packages/core decides: its toast, clipboard, connection, links and loaded words.",
+    "reason": "The platform's own around what packages/core decides: its toast, clipboard, connection, links, loaded words and what it scrolls.",
     "copies": {
+      "components": ["KeepsPlace"],
       "engagement": ["useNextStep", "useReason"],
       "lib": ["copyAndSay", "realtime", "reasonText", "say"],
       "media": ["useLimitsText"]

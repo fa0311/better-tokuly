@@ -15,6 +15,8 @@ import { formatNumber } from "@tokuly/core/format";
 import { journal } from "@tokuly/core/query";
 import { ArrowUp, MessageSquareOff, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { KeepsPlace, PagePlace, usePlace } from "#/components/keep-place";
 import { UnsavedForms } from "#/components/leave-guard";
 import { LineMenus } from "#/components/message";
 import { Heading } from "#/components/ui/block";
@@ -135,6 +137,8 @@ export function CommentThread({
     (comment) => !seen.has(comment.id) && seen.add(comment.id),
   );
   const start = useRef<HTMLDivElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const place = usePlace(section);
   const live = useThreadRealtime(key, threadUuid(key, listed), canModerate, (comment, parentId) => {
     const top = start.current?.getBoundingClientRect().top;
     return showsAtOnce(comment, parentId, {
@@ -167,10 +171,12 @@ export function CommentThread({
         defaultChannelId,
         waiting: live.waiting,
         letIn: live.letIn,
+        place,
       }}
     >
       <UnsavedForms>
         <section
+          ref={section}
           aria-label={t("title")}
           data-testid="comment-thread"
           className={cn("fills-down flex flex-col gap-4", className)}
@@ -263,7 +269,9 @@ export function CommentThread({
                       data-testid="comments-arrived"
                       className="sticker pressable pointer-events-auto inline-flex h-10 animate-pop-in items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-black text-on-brand"
                       onClick={() => {
-                        live.letIn("");
+                        place.letGo();
+                        // Drawn first: a browser would hold what it was scrolled to before.
+                        flushSync(() => live.letIn(""));
                         start.current?.scrollIntoView({ block: "nearest" });
                       }}
                     >
@@ -273,14 +281,18 @@ export function CommentThread({
                   </div>
                 )}
                 <div className="flex flex-col gap-5">
-                  {ordered.map((comment) => (
-                    <CommentItem
-                      key={comment.id}
-                      comment={comment}
-                      focused={comment.id === focusRoot?.id && !focusReply}
-                      focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
-                    />
-                  ))}
+                  <PagePlace value={place}>
+                    <KeepsPlace>
+                      {ordered.map((comment) => (
+                        <CommentItem
+                          key={comment.id}
+                          comment={comment}
+                          focused={comment.id === focusRoot?.id && !focusReply}
+                          focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
+                        />
+                      ))}
+                    </KeepsPlace>
+                  </PagePlace>
                   <LoadMore query={query} />
                 </div>
               </div>
