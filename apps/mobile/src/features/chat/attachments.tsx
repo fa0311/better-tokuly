@@ -45,6 +45,8 @@ function Visuals({
   if (visuals.length === 0) return null;
   const said: MediaSaid = { from: "message", mine };
   const single = visuals.length === 1;
+  // Two or four stand in twos, the rest in threes.
+  const columns = visuals.length === 2 || visuals.length === 4 ? 2 : 3;
   const viewer = {
     attachments: visuals,
     index: shown,
@@ -63,7 +65,9 @@ function Visuals({
           attachment,
           mine,
           single,
-          width: single ? VISUALS_WIDTH : (VISUALS_WIDTH - VISUALS_GAP) / 2,
+          width: single
+            ? VISUALS_WIDTH
+            : Math.floor((VISUALS_WIDTH - VISUALS_GAP * (columns - 1)) / columns),
           label: isVideo(attachment)
             ? t("media.openVideo")
             : tn("media.open", { index: index + 1, count: visuals.length }),

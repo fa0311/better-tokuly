@@ -58,6 +58,7 @@ async function show(text = "", attachments = [photo]) {
           group={false}
           readers={0}
           menu={menu}
+          onJump={() => {}}
           onReact={() => {}}
           onUnsent={() => {}}
         />
