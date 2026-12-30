@@ -22,7 +22,7 @@ export function CoinIcon({ className }: { className?: string }) {
   );
 }
 
-/** The coin before the number of a `StatTile`, as tall as the number is written. */
+/** The coin before a fitted number (`StatTile`, `FitNumber`), as tall as the number is written. */
 export const TileCoin = () => (
   <span className="me-[0.2em] inline-block align-[-0.12em] leading-none">
     <CoinIcon className="size-[1.7em] align-top text-[0.55em]" />

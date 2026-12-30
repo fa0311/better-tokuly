@@ -1,5 +1,7 @@
+import { compactNumber, formatNumber } from "@tokuly/core/format";
 import { type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "#/lib/cn";
+import { useTranslation } from "#/lib/use-translation";
 
 /**
  * A text on one line that is written smaller where its room is too narrow, never under `smallest`:
@@ -20,7 +22,7 @@ export function FitText({
   children,
   "data-testid": testId,
 }: {
-  as: "h1" | "dd";
+  as: "h1" | "dd" | "p";
   smallest: number;
   /** Of a number: how it is written where its digits do not fit. */
   short?: ReactNode;
@@ -57,7 +59,8 @@ export function FitText({
       if (shown !== whole.current) size = fitting(shown);
       if (size >= full) return;
       const write = () => {
-        line.style.fontSize = `${Math.max(size, smallest)}px`;
+        // A little less than fits, so that the last letter does too.
+        line.style.fontSize = `${Math.max(Math.floor(size * 0.99 * 2) / 2, smallest)}px`;
       };
       write();
       // Not all of it has to be as much narrower as it is smaller (a mark's edge).
@@ -99,5 +102,38 @@ export function FitText({
         </span>
       )}
     </Tag>
+  );
+}
+
+/** A number as `FitText` writes it, with its short form. */
+export function FitNumber({
+  value,
+  before,
+  ...text
+}: {
+  as: "dd" | "p";
+  smallest: number;
+  value: number | bigint;
+  /** Stands before the number: a coin, "+". */
+  before?: ReactNode;
+  className?: string;
+  "data-testid"?: string;
+}) {
+  const { i18n } = useTranslation();
+  const written = formatNumber(i18n.language, value);
+  return (
+    <FitText
+      {...text}
+      short={
+        <>
+          {before}
+          {compactNumber(i18n.language, value)}
+        </>
+      }
+      said={`${typeof before === "string" ? before : ""}${written}`}
+    >
+      {before}
+      {written}
+    </FitText>
   );
 }

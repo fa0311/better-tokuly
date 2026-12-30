@@ -103,7 +103,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
       <Page title={t("title")} back="/places" wide>
         <NotRead
           loading={
-            <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">
               <Skeleton className="h-64 lg:h-[calc(100dvh-9rem)]" />
               <Skeleton className="h-48" />
             </div>
@@ -162,7 +162,7 @@ export function PlaceScreen({ placeId }: { placeId: string }) {
         ) : undefined
       }
     >
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] lg:items-start">
         <div className="lg:sticky lg:top-20">
           <MapFrame
             center={center}

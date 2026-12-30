@@ -56,7 +56,7 @@ export function useSlotMenu(slots: readonly Slot[], runs: ActionRuns): MenuActio
 }
 
 const TILE =
-  "pressable sticker-sm flex h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-1 text-center text-[11px] leading-tight font-black";
+  "pressable sticker-sm flex h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 text-center text-[11px] leading-tight font-black";
 
 /**
  * What `offers` of `@tokuly/core/actions` gives a card: four tiles a row, the last one 「もっと」
