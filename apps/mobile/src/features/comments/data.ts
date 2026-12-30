@@ -5,6 +5,7 @@ import { nextCursor } from "@tokuly/core/query";
 import { toast } from "#/components/toast";
 import { AccountChanged } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
+import { dropDraftsOf } from "#/features/session/drafts";
 import { api } from "#/lib/api";
 import { errorMessage } from "#/lib/errors";
 
@@ -142,8 +143,11 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
     /** Writes a comment, or a reply to `parentId`; the answer, or `null` when nothing was written. */
     write: (written: CommentDraft) =>
       run((service) => service.createComment({ subject, ...written })),
-    remove: (comment: engagement.Comment) =>
-      run((service) => service.deleteComment({ commentId: comment.id })),
+    remove: async (comment: engagement.Comment) => {
+      const removed = await run((service) => service.deleteComment({ commentId: comment.id }));
+      if (removed) dropDraftsOf("comment", comment.id);
+      return removed;
+    },
     /** New words for one's own comment. */
     edit: (comment: engagement.Comment, text: string) =>
       run((service) => service.updateComment({ commentId: comment.id, text })),

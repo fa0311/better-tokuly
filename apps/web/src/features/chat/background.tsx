@@ -48,7 +48,7 @@ export default function ChatBackground() {
       switch (frame.body.case) {
         case "welcome":
           // Whatever happened while the connection was down (or not up yet) is caught up here.
-          resynchronize(queryClient);
+          resynchronize(queryClient, userId);
           break;
         case "chat":
           applyChatEvent(queryClient, frame.body.value.event, { myId: userId });

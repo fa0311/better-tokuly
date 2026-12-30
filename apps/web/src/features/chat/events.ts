@@ -2,8 +2,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import { chat } from "@tokuly/api";
 import * as sync from "@tokuly/core/chat";
 import { personId, viewerIdIn } from "@tokuly/core/chat";
+import { hasDrafts } from "#/lib/drafts";
+import { dropDraftsOf } from "#/lib/drop-drafts";
 import { loadModule } from "#/lib/load-module";
-import { chatKeys } from "./api";
+import { chatKeys, conversationClient } from "./api";
 import { callEnded } from "./calls/session";
 import { fetchConversation, readConversation } from "./conversations";
 import { useLive } from "./live";
@@ -39,6 +41,7 @@ function noteMessage(
     if (personId(message.sender) === viewerIdIn(conversation, context.myId))
       settle(message.conversationId, message.clientId);
   }
+  if (message.deleted) dropDraftsOf("message", message.id);
   // An unsent secret message comes back as a tombstone, without its ciphertext.
   if (message.encrypted || message.kind === chat.MessageKind.ENCRYPTED)
     secretMessage(message, context.myId);
@@ -84,10 +87,7 @@ export function applyChatEvent(
     noteSecretTalk(queryClient, event.value.conversationId, context.myId);
   if (event.case === "conversationRemoved") {
     noteRemoved(queryClient, event.value, context.myId);
-    loadModule(
-      () => import("#/lib/drafts-over"),
-      (drafts) => drafts.dropTalkDrafts(context.myId, event.value),
-    );
+    if (sync.isOver(event.value)) dropDraftsOf("talk", event.value.conversationId);
   }
   sync.applyChatEvent(queryClient, event, context, chatSync);
   if (event.case === "call" && event.value.call?.state === chat.CallState.ENDED)
@@ -103,8 +103,14 @@ export function watchDisappearing(queryClient: QueryClient): () => void {
 }
 
 /** After the realtime connection (re)opened: everything that may have been missed is read again. */
-export function resynchronize(queryClient: QueryClient): void {
-  sync.resynchronize(queryClient, chatSync);
+export function resynchronize(queryClient: QueryClient, myId: string): void {
+  void sync.resynchronize(queryClient, chatSync).then(() => {
+    if (hasDrafts(myId))
+      loadModule(
+        () => import("#/lib/drafts-over"),
+        (drafts) => void drafts.dropEndedTalks(queryClient, conversationClient, myId),
+      );
+  });
   // Announced to nobody, what a secret talk missed is read by its keys too; none open, none load.
   const open = queryClient.getQueryCache().findAll({ queryKey: chatKeys.timelines });
   const isOpenSecret = ({ queryKey }: { queryKey: readonly unknown[] }) => {

@@ -50,7 +50,7 @@ import { Field, FormError } from "#/components/text-field";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import type { Account } from "#/features/session/account";
-import { loadDraft, saveDraft } from "#/features/session/drafts";
+import { dropDraftsOf, loadDraft, saveDraft } from "#/features/session/drafts";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { NS } from "./data";
@@ -135,6 +135,7 @@ export function ThreadMenu({
     () => {
       close();
       dropThread(queryClient, thread);
+      dropDraftsOf("thread", thread.id);
       say(COMMUNITY_ANSWERS, "thread.deleted");
       // Their own goes while they may already be on another page: that one stays.
       if (navigation?.isFocused() ?? true) router.dismissTo(`/g/${c.handle}`);
@@ -252,6 +253,7 @@ export function useReplyMenu(
     (_answer, { reply }) => {
       close();
       dropReply(queryClient, reply);
+      dropDraftsOf("reply", reply.id);
       say(COMMUNITY_ANSWERS, "reply.deleted");
     },
     { once: true },

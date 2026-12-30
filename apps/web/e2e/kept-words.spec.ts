@@ -469,31 +469,42 @@ test("answers to a community's questions are kept, and only the code beside them
     .not.toContain("まだとちゅう");
 });
 
-test("the words for a talk go with it when one is removed from it", async ({
-  page,
-  me,
-  request,
-}) => {
-  const owner = await createAccount(request, "owner");
-  await befriend(request, me, owner);
-  const { conversation } = await rpc<{ conversation: { id: string } }>(
+for (const away of [false, true])
+  test(`the words for a talk go with it when one is removed from it${away ? " while the page is closed, not when it is hidden" : ""}`, async ({
+    page,
+    me,
     request,
-    "tokuly.chat.v1.ConversationService/CreateGroup",
-    { name: "放課後メンバー", memberIds: [me.userId] },
-    owner,
-  );
-  await page.goto(`/chat/${conversation.id}`);
-  await page.getByTestId("composer").getByRole("textbox").fill("まだとちゅう");
-  const stored = () => page.evaluate(() => JSON.stringify({ ...localStorage }));
-  await expect.poll(stored).toContain("まだとちゅう");
-  await rpc(
-    request,
-    "tokuly.chat.v1.ConversationService/RemoveMember",
-    { conversationId: conversation.id, userId: me.userId },
-    owner,
-  );
-  await expect.poll(stored).not.toContain("まだとちゅう");
-});
+  }) => {
+    const owner = await createAccount(request, "owner");
+    await befriend(request, me, owner);
+    const CONVERSATIONS = "tokuly.chat.v1.ConversationService";
+    const group = async (name: string) => {
+      const { conversation } = await rpc<{ conversation: { id: string } }>(
+        request,
+        `${CONVERSATIONS}/CreateGroup`,
+        { name, memberIds: [me.userId] },
+        owner,
+      );
+      return { conversationId: conversation.id };
+    };
+    const stored = () => page.evaluate(() => JSON.stringify({ ...localStorage }));
+    const field = page.getByTestId("composer").getByRole("textbox");
+    const write = async ({ conversationId }: { conversationId: string }, words: string) => {
+      await page.goto(`/chat/${conversationId}`);
+      await field.fill(words);
+      await expect.poll(stored).toContain(words);
+    };
+    const [over, hidden] = [await group("放課後メンバー"), await group("ひるやすみ")];
+    await write(hidden, "あとでおくる");
+    await write(over, "まだとちゅう");
+    if (away) await page.goto("about:blank");
+    await rpc(request, `${CONVERSATIONS}/HideConversation`, hidden, me);
+    await rpc(request, `${CONVERSATIONS}/RemoveMember`, { ...over, userId: me.userId }, owner);
+    if (away) await page.goto(`/chat/${hidden.conversationId}`);
+    if (away) await expect(field).toHaveValue("あとでおくる");
+    await expect.poll(stored).not.toContain("まだとちゅう");
+    expect(await stored()).toContain("あとでおくる");
+  });
 
 test("the chat of a watch party keeps a line that was not sent", async ({ page, me, request }) => {
   test.setTimeout(150_000);

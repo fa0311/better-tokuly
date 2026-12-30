@@ -1,4 +1,5 @@
-import { DRAFTS_MAX, isOfTalk, staysInMemory } from "@tokuly/core/drafts";
+import { DRAFTS_MAX, staysInMemory } from "@tokuly/core/drafts";
+import { type DraftedKind, isAbout } from "@tokuly/core/drafts/gone";
 import type { HereKind } from "@tokuly/core/here";
 import type { Audience } from "@tokuly/core/notes";
 import { fromKeptText, toKeptText } from "@tokuly/core/query";
@@ -85,11 +86,25 @@ export function saveDraft(key: string, text: string, noteChoices?: NoteChoices):
   timer ??= setTimeout(write, WRITE_AFTER_MS);
 }
 
-/** Takes away the drafts of a talk that is over (`isOver`): nobody could open it to find them. */
-export function dropTalkDrafts(conversationId: string): void {
+/**
+ * Called where the app learns that something is gone for good, not only out of public view: takes away
+ * what was being written to it, as nobody could open it to find the words.
+ */
+export function dropDraftsOf(kind: DraftedKind, id: string): void {
   for (const key of Object.keys(useDrafts.getState().texts))
-    if (isOfTalk(key, conversationId)) saveDraft(key, "");
+    if (isAbout(key, kind, id)) saveDraft(key, "");
 }
+
+/** Resolves once what the device kept is in memory, at once when it is. */
+export const draftsReady = (): Promise<void> =>
+  new Promise((resolve) => {
+    if (useDrafts.getState().ready) return resolve();
+    const stop = useDrafts.subscribe(({ ready }) => {
+      if (!ready) return;
+      stop();
+      resolve();
+    });
+  });
 
 /**
  * The draft of a field that writes to, or answers, what `key` names; without one nothing is kept. What

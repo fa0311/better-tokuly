@@ -5,6 +5,7 @@ import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { router, usePathname } from "expo-router";
 import { useEffect, useRef } from "react";
+import { dropDraftsOf } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
@@ -28,6 +29,7 @@ export function useMomentsSync(): void {
       if (frame.body.case === "moments") {
         const { event } = frame.body.value;
         applyMomentsEvent(queryClient, event);
+        if (event.case === "deleted") dropDraftsOf("moment", event.value.momentId);
         if (event.case === "prompt" && page.current !== "/moments")
           say(
             MOMENTS_ANSWERS,

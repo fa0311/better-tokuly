@@ -21,6 +21,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { SearchField } from "#/components/ui/search-field";
 import { Tabs } from "#/components/ui/tabs";
 import { ReportDialog } from "#/features/engagement";
+import { dropDraftsOf } from "#/lib/drop-drafts";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
@@ -191,6 +192,7 @@ function Received({ queue }: { queue?: boolean }) {
     onSuccess: (_response, original) => {
       setConfirming(null);
       patchRow(original.id, null);
+      dropDraftsOf("comment", original.id);
       refreshCounts();
       say(COMMENTS_ANSWERS, "toast.deleted");
     },
@@ -412,6 +414,7 @@ function MyComments() {
       commentClient().deleteComment({ commentId: comment.id }),
     onSuccess: (_response, comment) => {
       setDeleting(null);
+      dropDraftsOf("comment", comment.id);
       queryClient.setQueryData<InfiniteData<engagement.ListMyCommentsResponse>>(
         commentKeys.mine,
         (data) =>

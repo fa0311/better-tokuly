@@ -215,8 +215,8 @@ export function applyChatEvent(
  * device keeps (`../query/persist`). One left in the middle of the history is
  * forgotten.
  */
-export function resynchronize(queryClient: QueryClient, sync: ChatSync): void {
-  void reread(queryClient, [
+export function resynchronize(queryClient: QueryClient, sync: ChatSync): Promise<void> {
+  const listsRead = reread(queryClient, [
     chatKeys.lists,
     chatKeys.unread,
     chatKeys.conversations,
@@ -239,4 +239,5 @@ export function resynchronize(queryClient: QueryClient, sync: ChatSync): void {
         refetchType: "none",
       });
   }
+  return listsRead;
 }

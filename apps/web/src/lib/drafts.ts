@@ -81,6 +81,10 @@ export function takeUndecided(userId: string, conversationId: string): string | 
   return text;
 }
 
+/** Whether anything is kept for the account, in memory too. */
+export const hasDrafts = (userId: string): boolean =>
+  inMemory.size > 0 || undecided.size > 0 || Object.keys(readAll(userId)).length > 0;
+
 /** What was set beside the words kept under `key`. */
 export const loadDraftSet = (userId: string, key: string): unknown => readAll(userId)[key]?.set;
 

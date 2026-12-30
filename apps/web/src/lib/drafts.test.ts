@@ -1,8 +1,7 @@
-import { chat, create } from "@tokuly/api";
 import { draftKey } from "@tokuly/core/drafts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetDraftsInMemory, loadDraft, loadDraftSet, saveDraft } from "./drafts";
-import { dropTalkDrafts } from "./drafts-over";
+import { dropDrafts } from "./drafts-over";
 
 /** A browser's storage, as far as drafts use it. */
 function storage(): Storage {
@@ -45,11 +44,7 @@ describe("a talk that is over", () => {
     for (const key of [...keys, change("s", true), draftKey.talk("other", false)])
       saveDraft("aoi", key, "とちゅう");
     saveDraft("ren", draftKey.talk("talk", false), "とちゅう");
-    const reason = chat.ConversationRemovalReason.LEFT;
-    dropTalkDrafts(
-      "aoi",
-      create(chat.ConversationRemovedSchema, { conversationId: "talk", reason }),
-    );
+    dropDrafts("aoi", "talk", "talk");
     for (const key of [...keys, change("s", true)]) expect(loadDraft("aoi", key)).toBe("");
     expect(loadDraft("aoi", draftKey.talk("other", false))).toBe("とちゅう");
     expect(loadDraft("ren", draftKey.talk("talk", false))).toBe("とちゅう");
