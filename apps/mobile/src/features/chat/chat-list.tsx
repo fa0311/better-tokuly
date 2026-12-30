@@ -1,6 +1,6 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import type { chat } from "@tokuly/api";
-import { type ListFilter, matchesQuery, whoIn } from "@tokuly/core/chat";
+import { type ListFilter, listRowsQueries, matchesQuery, whoIn } from "@tokuly/core/chat";
 import { router } from "expo-router";
 import {
   Archive,
@@ -32,7 +32,7 @@ import { useConversationActions } from "./actions";
 import { type ConversationDialog, ConversationDialogs } from "./conversation-dialogs";
 import { useConversationMenu } from "./conversation-menu";
 import { ConversationRow } from "./conversation-row";
-import { useConversationList, useUnread } from "./data";
+import { conversationClient, useConversationList, useUnread } from "./data";
 import {
   ListSearchFooter,
   type SearchItem,
@@ -41,7 +41,9 @@ import {
   useListSearch,
 } from "./list-search";
 import { keepPlace, placeOf, useListView } from "./list-view";
+import { useLive } from "./live";
 import { NowRow } from "./now-row";
+import { useOutbox } from "./outbox";
 import { useCalled } from "./secret/held";
 import { useTitleOf } from "./text";
 
@@ -131,7 +133,17 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
   const queryClient = useQueryClient();
   const list = useConversationList(filter);
   const refresh = usePullRefresh(() => list.refetch());
-  const held = list.data?.pages.flatMap((page) => page.conversations) ?? [];
+  const outgoing = useOutbox((state) => state.items);
+  const held = useQueries(
+    listRowsQueries(
+      queryClient,
+      conversationClient,
+      useLive.getState(),
+      filter,
+      list.data?.pages.flatMap((page) => page.conversations) ?? [],
+      outgoing,
+    ),
+  );
   const conversations = query
     ? held.filter((each) =>
         matchesQuery(called(each, myId), myId, query, whoIn(queryClient, each.id)),

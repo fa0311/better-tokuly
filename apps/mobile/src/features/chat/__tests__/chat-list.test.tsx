@@ -34,6 +34,8 @@ let found: chat.SearchAllMessagesResponse;
 const searchAllMessages = jest.fn(async (_: { query: string }) => found);
 const openDirect = jest.fn(async (_: { userId: string }) => ({ conversation: { id: "d1" } }));
 let conversations: chat.Conversation[] = [];
+/** Talks the server has and lists nowhere. */
+let unlisted: chat.Conversation[] = [];
 const setMarkedUnread = jest.fn(async (request: { conversationId: string }) => ({
   state: readState({ ...request, version: 2n, markedUnread: true }),
 }));
@@ -60,12 +62,17 @@ const direct = (handle: string) =>
 beforeEach(() => {
   jest.clearAllMocks();
   conversations = [];
+  unlisted = [];
   found = create(chat.SearchAllMessagesResponseSchema);
   useJump.getState().done();
   forgetListView();
   useOutbox.setState({ items: {} });
   jest.mocked(api).mockReturnValue({
     service: () => ({
+      getConversation: async ({ conversationId }: { conversationId: string }) =>
+        create(chat.GetConversationResponseSchema, {
+          conversation: unlisted.find(({ id }) => id === conversationId),
+        }),
       listConversations: async ({ filter }: { filter: chat.ConversationFilter }) =>
         create(chat.ListConversationsResponseSchema, {
           conversations: filter === chat.ConversationFilter.INBOX ? conversations : [],
@@ -231,4 +238,27 @@ test("a talk's row says that a message in it is not sent, before what was said l
   expect(screen.getByTestId("conversation-aoi")).toHaveTextContent(/送信できなかったよ/);
   await hold({ status: "sending" });
   expect(screen.getByTestId("conversation-aoi")).not.toHaveTextContent(/送/);
+});
+
+test("a talk nobody has written in has its row while its first message is not sent", async () => {
+  conversations = [direct("ren")];
+  unlisted = [{ ...direct("aoi"), lastSeq: 0n }];
+  await show();
+  await screen.findByTestId("conversation-ren");
+  expect(screen.queryByTestId("conversation-aoi")).toBeNull();
+  const hold = (items: Partial<Outgoing>[]) =>
+    act(async () =>
+      useOutbox.setState({
+        items: {
+          "with-aoi": items.map(
+            (item) => ({ files: [], createdAt: Date.now(), ...item }) as unknown as Outgoing,
+          ),
+        },
+      }),
+    );
+  await hold([{ status: "failed" }]);
+  expect(await screen.findByTestId("conversation-aoi")).toHaveTextContent(/送信できなかったよ/);
+  // Given up, the talk is as empty as before.
+  await hold([]);
+  expect(screen.queryByTestId("conversation-aoi")).toBeNull();
 });

@@ -174,7 +174,8 @@ writing assistant and Tokuly Bot.
   that it waits for a connection, or that it was not sent and why, with もう一度送る and やめる in both cases and for
   every kind of message; one that fails again says the new reason. The talk's row in the list says it too (`unsentIn`),
   in place of what was said last and of who is typing, and not of one on its first way, which is there in a moment. The
-  row keeps its place in the list.
+  row keeps its place in the list. A direct talk nobody has written in is in no list; with a first message that is not
+  sent it has its row, where that message puts it (`withUnsent`).
 - **Looked at**: what counts as read, "being read on screen" and "has the conversation open" all go by one rule on
   both clients, `isLookedAt` (`@tokuly/core/attention`; each app's `useLookedAt`): the app or the tab is the one
   in use, no other page lies over the conversation (on the web's deck: its column is in view), and nothing covers it

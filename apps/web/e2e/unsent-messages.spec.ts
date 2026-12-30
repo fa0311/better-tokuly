@@ -173,6 +173,30 @@ test("a message that was not sent says so in its talk and in the list, again aft
   await expect(row).toContainText("とどくかな");
 });
 
+test("a talk nobody has written in is in the list while its first message is not sent", async ({
+  page,
+  request,
+  me,
+}) => {
+  await open(page, request, me);
+  const sending = "**/api/tokuly.chat.v1.MessageService/SendMessage";
+  await page.route(sending, (route) =>
+    route.fulfill({ status: 403, json: { code: "permission_denied", message: "no" } }),
+  );
+  await send(page, "はじめまして");
+  const failed = page.getByTestId("message-failed");
+  await expect(failed).toBeVisible();
+  const narrow = (page.viewportSize()?.width ?? 0) < 768;
+  if (narrow) await page.getByRole("link", { name: "もどる" }).click();
+  const row = page.getByTestId("conversation-row").filter({ hasText: "Aoi" });
+  await expect(row).toContainText("送信できなかったよ");
+  if (narrow) await row.click();
+  await failed.getByRole("button", { name: "やめる" }).click();
+  await expect(failed).toHaveCount(0);
+  if (narrow) await page.getByRole("link", { name: "もどる" }).click();
+  await expect(row).toHaveCount(0);
+});
+
 test("the list says that a message waits for the network, also of a secret talk", async ({
   page,
   context,
