@@ -15,6 +15,7 @@ export function FitText({
   as: Tag,
   smallest,
   short,
+  said,
   className,
   children,
   "data-testid": testId,
@@ -23,6 +24,8 @@ export function FitText({
   smallest: number;
   /** Of a number: how it is written where its digits do not fit. */
   short?: ReactNode;
+  /** The whole number, for the pointer on its short form. */
+  said?: string;
   className?: string;
   children: ReactNode;
   "data-testid"?: string;
@@ -31,7 +34,6 @@ export function FitText({
   const whole = useRef<HTMLSpanElement>(null);
   const brief = useRef<HTMLSpanElement>(null);
   const [shortened, setShortened] = useState(false);
-  const [title, setTitle] = useState<string>();
   const number = short !== undefined;
   useLayoutEffect(() => {
     const line = box.current;
@@ -51,10 +53,20 @@ export function FitText({
       const tooLong = number && size < smallest;
       // Drawn again before it is seen, and measured again then.
       setShortened(tooLong);
-      setTitle(tooLong ? (whole.current.textContent ?? undefined) : undefined);
-      if (tooLong && brief.current) size = fitting(brief.current);
+      const shown = (tooLong && brief.current) || whole.current;
+      if (shown !== whole.current) size = fitting(shown);
       if (size >= full) return;
-      line.style.fontSize = `${Math.max(size, smallest)}px`;
+      const write = () => {
+        line.style.fontSize = `${Math.max(size, smallest)}px`;
+      };
+      write();
+      // Not all of it has to be as much narrower as it is smaller (a mark's edge).
+      words.selectNodeContents(shown);
+      const over = words.getBoundingClientRect().width / line.clientWidth;
+      if (over > 1) {
+        size /= over;
+        write();
+      }
       if (size >= smallest || number) return;
       line.style.whiteSpace = "";
       line.style.lineHeight = "1.25";
@@ -74,7 +86,7 @@ export function FitText({
   return (
     <Tag
       ref={box as Ref<HTMLHeadingElement>}
-      title={title}
+      title={shortened ? said : undefined}
       data-testid={testId}
       className={cn("line-clamp-2 min-w-0 break-words", className)}
     >

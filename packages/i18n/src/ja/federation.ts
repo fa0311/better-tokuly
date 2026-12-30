@@ -59,7 +59,7 @@ export default {
     empty: "まだだれもフォローしていないよ",
     search: "ほかのサーバーのアカウントを探す",
     searchHint: "Misskey や Mastodon のアドレスを入れてね！",
-    placeholder: "@name@server.example",
+    placeholder: "@name@server",
     openAddress: "{{address}} をほかのサーバーで見る",
     find: "探す",
   },

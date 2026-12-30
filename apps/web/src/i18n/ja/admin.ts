@@ -42,7 +42,7 @@ export default {
     reasonHint: "相手に表示されるよ。500文字まで。",
     note: "内部メモ",
     noteHint: "スタッフだけが見られるよ。2000文字まで。",
-    userSearchPlaceholder: "なまえ・ID",
+    userSearchPlaceholder: "だれ",
     searching: "さがしているよ...",
     noUsers: "見つからなかったよ",
     clearFilter: "この絞り込みを外す",

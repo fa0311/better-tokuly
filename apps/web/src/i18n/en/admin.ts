@@ -42,7 +42,7 @@ export default {
     reasonHint: "The user sees this. Up to 500 characters.",
     note: "Internal note",
     noteHint: "Only staff see this. Up to 2000 characters.",
-    userSearchPlaceholder: "Name, ID",
+    userSearchPlaceholder: "Who",
     searching: "Searching...",
     noUsers: "No one found",
     clearFilter: "Remove this filter",
@@ -959,7 +959,7 @@ export default {
     filters: {
       targetType: "Target type",
       targetId: "Target ID",
-      targetIdPlaceholder: "ID / flag name",
+      targetIdPlaceholder: "ID or flag",
       since: "From",
       until: "Until",
     },

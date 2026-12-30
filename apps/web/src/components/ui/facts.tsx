@@ -112,6 +112,7 @@ export function StatTile({
 }) {
   const { i18n } = useTranslation();
   const counts = typeof value === "number" || typeof value === "bigint";
+  const written = counts ? formatNumber(i18n.language, value) : value;
   const box = cn(
     "relative flex min-w-0 flex-col-reverse justify-end rounded-2xl border-2 bg-surface px-3 py-2.5",
     alert ? "border-danger" : "border-line",
@@ -141,11 +142,12 @@ export function StatTile({
             </>
           ) : undefined
         }
+        said={counts ? `${typeof before === "string" ? before : ""}${written}` : undefined}
         className="min-h-7 text-xl leading-7 font-black tabular-nums"
         data-testid={testId}
       >
         {before}
-        {counts ? formatNumber(i18n.language, value) : value}
+        {written}
       </FitText>
     </div>
   );

@@ -124,7 +124,7 @@ export default {
     cancelEdit: "編集をやめる",
   },
   hub: {
-    search: "ひと、タグ、機能をさがす",
+    search: "ひとやタグをさがす",
     sections: { connect: "つながる", fun: "たのしむ", create: "クリエイト", account: "アカウント" },
   },
   settingsGroups: {

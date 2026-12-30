@@ -46,7 +46,7 @@ test("the hub groups every area into named sections, with search on top", async 
   await expect(account.getByRole("link", { name: "管理" })).toHaveCount(0);
 
   // The search field of the hub opens the quick search: this is the way in on phones.
-  await main.getByRole("button", { name: "ひと、タグ、機能をさがす" }).click();
+  await main.getByRole("button", { name: "ひとやタグをさがす" }).click();
   const palette = page.getByRole("dialog", { name: "クイック検索" });
   await expect(palette.getByRole("combobox")).toBeFocused();
 

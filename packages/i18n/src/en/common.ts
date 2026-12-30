@@ -127,7 +127,7 @@ export default {
     cancelEdit: "Cancel editing",
   },
   hub: {
-    search: "People, tags, features",
+    search: "Find people, tags",
     sections: { connect: "Connect", fun: "Have fun", create: "Create", account: "Account" },
   },
   settingsGroups: {

@@ -60,7 +60,7 @@ export default {
     empty: "You don't follow anyone there yet",
     search: "Find someone on another server",
     searchHint: "Enter a Misskey or Mastodon address!",
-    placeholder: "@name@server.example",
+    placeholder: "@name@server",
     openAddress: "See {{address}} on its server",
     find: "Find",
   },
