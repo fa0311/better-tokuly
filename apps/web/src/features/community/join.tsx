@@ -5,7 +5,7 @@ import { inviteCodeOf, refreshMembership, storeCommunity } from "@tokuly/core/co
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { JOIN_ANSWER_MAX, joinAnswerRule } from "@tokuly/core/community/rules";
 import { draftKey } from "@tokuly/core/drafts";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import * as v from "valibot";
 import type { RelationState } from "#/components/relation-button";
@@ -14,9 +14,8 @@ import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
-import { draftOf } from "#/lib/use-draft";
+import { useDrafts } from "#/lib/use-draft";
 import { useTranslation } from "#/lib/use-translation";
-import { useMe } from "#/stores/session";
 import { communityClient, NS } from "./api";
 
 const S = community.MembershipStatus;
@@ -100,13 +99,9 @@ function JoinRequestDialog({
   onJoined(response: community.JoinCommunityResponse): void;
 }) {
   const { t } = useTranslation(NS);
-  const userId = useMe()?.user?.id;
-  const { id, joinQuestions } = c;
+  const { joinQuestions } = c;
   // An answer is kept until it is sent, each under its question.
-  const drafts = useMemo(
-    () => joinQuestions.map((question) => draftOf(userId, draftKey.joining(id, question))),
-    [userId, id, joinQuestions],
-  );
+  const drafts = useDrafts(joinQuestions.map((question) => draftKey.joining(c.id, question)));
   const form = useAppForm({
     defaultValues: { answers: joinQuestions.map(() => ""), code: "" },
     onSubmit: async ({ value, formApi }) => {
@@ -131,7 +126,7 @@ function JoinRequestDialog({
       <FormDialog
         open={open}
         onOpenChange={onOpenChange}
-        startsFrom={() => ({ answers: drafts.map((draft) => draft.load()), code: "" })}
+        startsFrom={() => ({ answers: drafts.map((draft) => draft.text), code: "" })}
         title={t("join.requestTitle", { name: c.name })}
         description={t("join.requestBody")}
         submitLabel={withCode ? t("join.withCode") : t("join.send")}

@@ -233,12 +233,12 @@ function ReplyBox({ note }: { note: notes.Note }) {
   const rules = useNoteRules();
   // The composer's own draft of an answer to this note.
   const draft = useDraft(draftKey.note({ replyTo: note }));
-  const [text, setText] = useState(draft.load);
+  const [text, setText] = useState(draft.text);
   const composing = useCompose(({ open }) => open);
-  // What the composer did with the words is so here too.
+  // What the composer did with the words is so here too; it keeps them as it closes.
   useEffect(() => {
-    if (!composing) setText(draft.load());
-  }, [composing]);
+    if (!composing) setText(draft.text);
+  }, [composing, draft.text]);
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const field = useRef<HTMLTextAreaElement>(null);
   const length = charCount(text.trim());

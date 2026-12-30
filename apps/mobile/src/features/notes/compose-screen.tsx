@@ -35,11 +35,7 @@ import { PhotoStrip } from "#/features/media/photo-strip";
 import { type PendingPhoto, usePhotoUploads } from "#/features/media/photos";
 import { currentAccount } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
-import {
-  saveDraft as keepUnsent,
-  loadNoteChoices,
-  loadDraft as loadUnsent,
-} from "#/features/session/drafts";
+import { saveDraft as keepUnsent, useNoteDraft } from "#/features/session/drafts";
 import { useHanded } from "#/features/share/shared";
 import { useStamp } from "#/features/stamps/data";
 import { StampPicker } from "#/features/stamps/picker";
@@ -196,17 +192,16 @@ function Composer({
   const inChannel = postsIntoChannel(channelId, replyTo);
   const unsent = unsentKey({ draft, replyTo, quote, channelId: forChannel });
   // Words left unsent last time come back, unless the composer was opened with words of its own.
-  const [restored, setRestored] = useState(
-    () => !content && !startText && Boolean(unsent && loadUnsent(unsent)),
-  );
+  const unsentNote = useNoteDraft(unsent);
+  const [restored, setRestored] = useState(!content && !startText && Boolean(unsentNote.text));
   // What was set for those words comes back with them.
-  const [setBefore] = useState(() => (restored && unsent ? loadNoteChoices(unsent) : {}));
+  const [setBefore] = useState(restored ? unsentNote.choices : {});
   const forgetUnsent = () => {
     if (unsent) keepUnsent(unsent, "");
   };
   const [touched, setTouched] = useState(false);
   const words = useNoteWords(
-    () => content?.text ?? startText ?? (unsent ? loadUnsent(unsent) : ""),
+    () => content?.text ?? startText ?? unsentNote.text,
     () => setTouched(true),
   );
   const { text } = words;

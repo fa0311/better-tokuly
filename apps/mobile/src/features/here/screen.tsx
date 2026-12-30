@@ -83,11 +83,7 @@ import { useNamed } from "#/features/notes/place-field";
 import { useSaysKept } from "#/features/notes/says-kept";
 import { placeClient } from "#/features/places/data";
 import { asAccount } from "#/features/session/as-account";
-import {
-  saveDraft as keepUnsent,
-  loadNoteChoices,
-  loadDraft as loadUnsent,
-} from "#/features/session/drafts";
+import { saveDraft as keepUnsent, useNoteDraft } from "#/features/session/drafts";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
@@ -126,13 +122,14 @@ export function HereScreen({ context }: { context: HereContext }) {
   const queryClient = useQueryClient();
 
   const [touched, setTouched] = useState(false);
+  const kept = useNoteDraft(UNSENT);
   const words = useNoteWords(
-    () => loadUnsent(UNSENT),
+    () => kept.text,
     () => setTouched(true),
   );
   const { text } = words;
   const [restored, setRestored] = useState(() => text !== "");
-  const [setBefore] = useState(() => (restored ? loadNoteChoices(UNSENT) : {}));
+  const [setBefore] = useState(restored ? kept.choices : {});
   const [stamp, setStamp] = useState<common.StampRef>();
   const [people, setPeople] = useState<common.UserSummary[]>([]);
   const [pickingEmoji, setPickingEmoji] = useState(false);

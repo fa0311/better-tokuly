@@ -1,7 +1,8 @@
 import { common } from "@tokuly/api";
 import type { Audience } from "@tokuly/core/notes";
 import * as v from "valibot";
-import { loadDraft as load, loadDraftSet, saveDraft as save } from "#/lib/drafts";
+import { loadDraft, loadDraftSet, saveDraft as save } from "#/lib/drafts";
+import { useKept } from "#/lib/use-draft";
 
 /**
  * What is kept of a note that was started and not posted: its words, with the account's other drafts
@@ -38,10 +39,13 @@ const SetSchema = v.object({
   kinds: v.fallback(v.optional(v.array(v.string())), undefined),
 });
 
-export function loadDraft(userId: string, key: string): Draft | undefined {
-  const text = load(userId, key);
+/** What is kept of the note under `key`, as it is now; a composer starts from it. */
+export function useNoteDraft(userId: string, key: string): Draft | undefined {
+  const [text, before]: [string, unknown] = JSON.parse(
+    useKept(() => JSON.stringify([loadDraft(userId, key), loadDraftSet(userId, key) ?? null])),
+  );
   if (!text) return undefined;
-  const set = v.safeParse(SetSchema, loadDraftSet(userId, key));
+  const set = v.safeParse(SetSchema, before);
   return { ...(set.success ? set.output : {}), text };
 }
 

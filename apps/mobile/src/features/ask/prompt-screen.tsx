@@ -459,8 +459,9 @@ function RespondForm({ prompt }: { prompt: ask.Prompt }) {
   const draft = useDraft(draftKey.prompt(prompt.id), (words) => {
     if (!form.state.values.text) form.setFieldValue("text", words);
   });
+  const [defaultValues] = useState({ text: draft.text, signed: false });
   const form = useAppForm({
-    defaultValues: { text: draft.load(), signed: false },
+    defaultValues,
     onSubmit: async ({ value, formApi }) => {
       const client = promptClient();
       try {

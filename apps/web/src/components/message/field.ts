@@ -52,7 +52,7 @@ export function useComposerField({
   const input = useRef<HTMLTextAreaElement>(null);
   const draft = useDraft(key);
   const first = () => (typeof initial === "string" ? initial : initial());
-  const begin = () => draft.load() || first();
+  const begin = () => draft.text || first();
   // What the field starts with is no draft.
   const keep = (next: string) => draft.save(next === first() ? "" : next);
   const [text, setText] = useState(begin);

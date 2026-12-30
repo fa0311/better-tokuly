@@ -57,14 +57,13 @@ function write(): void {
   );
 }
 
-/** The words kept under `key`; empty when there are none. */
+/**
+ * The words kept under `key`; empty when there are none. For what happens later: while a component
+ * draws, the React Compiler would read it only once (`lint/no-draft-in-render.grit`), so it follows
+ * them with `useDraft`.
+ */
 export function loadDraft(key: string): string {
   return useDrafts.getState().texts[key] ?? "";
-}
-
-/** What was set for the note kept under `key`, besides its words. */
-export function loadNoteChoices(key: string): NoteChoices {
-  return useDrafts.getState().choices[key] ?? {};
 }
 
 /**
@@ -111,20 +110,28 @@ export const draftsReady = (): Promise<void> =>
  * the device kept arrives a moment after a cold start: `restore` is given it then, for a field that is
  * still as it began.
  */
-export function useDraft(key: string | undefined, restore: (text: string) => void) {
+export function useDraft(key: string | undefined, restore?: (text: string) => void) {
   const ready = useDrafts((state) => state.ready);
   const late = useRef(!ready);
   useEffect(() => {
     if (!ready || !late.current) return;
     late.current = false;
     const text = key === undefined ? "" : loadDraft(key);
-    if (text) restore(text);
+    if (text) restore?.(text);
   }, [ready]);
   return {
     kept: key !== undefined,
-    load: () => (key === undefined ? "" : loadDraft(key)),
+    /** The words kept as they are now, empty when there are none; a field starts from them. */
+    text: useDrafts(({ texts }) => (key === undefined ? "" : (texts[key] ?? ""))),
     save: (text: string) => key !== undefined && saveDraft(key, text),
   };
+}
+
+/** What is kept of a note as it is now: its words, and what was set for them. */
+export function useNoteDraft(key: string | undefined): { text: string; choices: NoteChoices } {
+  const text = useDrafts(({ texts }) => (key === undefined ? "" : (texts[key] ?? "")));
+  const choices = useDrafts((state) => (key === undefined ? undefined : state.choices[key]));
+  return { text, choices: choices ?? {} };
 }
 
 /**

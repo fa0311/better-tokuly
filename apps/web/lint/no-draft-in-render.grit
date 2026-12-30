@@ -1,0 +1,16 @@
+// The React Compiler reads a plain call once while a component draws and keeps the answer: a field
+// would start with the words that were kept long ago. A component follows them (`useDraft`,
+// `useDrafts`, `useNoteDraft`); the bare read is for what happens later, in an effect.
+language js
+
+or {
+  `loadDraft($...)`,
+  `loadDraftSet($...)`
+} as $call where {
+  not $call <: within or {
+    `useEffect($...)`,
+    `useLayoutEffect($...)`,
+    `useEffectEvent($...)`
+  },
+  register_diagnostic(span=$call, message="Read while drawing, a draft is read only once: the React Compiler keeps the answer. Use `useDraft`/`useDrafts` of `#/lib/use-draft` (a note: `useNoteDraft`), or read it in an effect.", severity="error")
+}

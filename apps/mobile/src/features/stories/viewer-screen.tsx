@@ -351,12 +351,10 @@ function Player({
   const reactToStory = useReactToStory();
   const mine = Boolean(me?.user && reel.user?.id === me.user.id);
   const owner = useFriendsById()[reel.user?.id ?? ""];
-  const draft = useDraft(story && draftKey.passing("story", story.id), () =>
-    setReply({ ...reply }),
-  );
+  const draft = useDraft(story && draftKey.passing("story", story.id));
   const written = reply.storyId === story?.id ? reply.text : undefined;
   // Words kept from another time hold nothing up until they are gone on with.
-  const words = written ?? draft.load();
+  const words = written ?? draft.text;
   const paused =
     holding ||
     keeping ||

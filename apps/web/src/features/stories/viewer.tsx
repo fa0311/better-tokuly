@@ -185,7 +185,7 @@ export function StoryViewer({
   const owner = useFriendsById()[reel.user?.id ?? ""];
   const draft = useDraft(story && draftKey.passing("story", story.id));
   const written = reply.storyId === story?.id ? reply.text : undefined;
-  const words = written ?? draft.load();
+  const words = written ?? draft.text;
   // Words kept from another time hold nothing up until they are gone on with.
   const writing = typing || Boolean(written);
   const covered = sheet !== undefined || share.isOpen;

@@ -11,6 +11,7 @@ import {
   dropDraftsOf,
   loadDraft,
   saveDraft,
+  useDraft,
   useDrafts,
 } from "#/features/session/drafts";
 import { testQueryClient } from "#/testing/query";
@@ -98,4 +99,13 @@ it("empties only the words an answer was for, when it came after another was tur
   await act(() => sent.put(""));
   expect(result.current.text).toBe("べつの");
   expect(loadDraft("a")).toBe("");
+});
+
+it("is followed: a component has the words as they are now", async () => {
+  const key = draftKey.talk("c1", false);
+  const { result } = await renderHook(() => useDraft(key));
+  await act(() => result.current.save("とちゅう"));
+  expect(result.current.text).toBe("とちゅう");
+  await act(() => dropDraftsOf("talk", "c1"));
+  expect(result.current.text).toBe("");
 });

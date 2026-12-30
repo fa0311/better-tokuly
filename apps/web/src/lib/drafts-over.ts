@@ -3,7 +3,7 @@ import { dropEndedTalks as dropEnded } from "@tokuly/core/chat/ended";
 import { type DraftedKind, isAbout } from "@tokuly/core/drafts/gone";
 import type { conversationClient } from "#/features/chat/api";
 import { useSessionStore } from "#/stores/session";
-import { inMemory, memoryKey, readAll, takeUndecided, writeAll } from "./drafts";
+import { draftsChanged, inMemory, memoryKey, readAll, takeUndecided, writeAll } from "./drafts";
 
 /**
  * Drafts whose thing is gone. Apart from `./drafts`, as it is loaded when something goes
@@ -26,6 +26,7 @@ export function dropDrafts(userId: string, kind: DraftedKind, id: string): void 
   const all = Object.entries(readAll(userId));
   const others = all.filter(([key]) => !isAbout(key, kind, id));
   if (others.length < all.length) writeAll(userId, Object.fromEntries(others));
+  draftsChanged();
 }
 
 /** The same for the talks that ended while this page was away, once the lists were read again. */
