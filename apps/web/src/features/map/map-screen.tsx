@@ -99,7 +99,7 @@ import { endReplay, isLivePanel, startReplay, useReplay, useReplaying } from "./
 import { SosSheet } from "./safety";
 import { useCoveredInset, useIsWide } from "./sheet";
 import { CalmBar } from "./state-bar";
-import { StatusLine } from "./status-line";
+import { StatusLine, useStopFailed } from "./status-line";
 import { StoryPanel } from "./stories";
 import { OpenSubject } from "./subject";
 import { TripLayer } from "./trips";
@@ -889,6 +889,7 @@ function TopChrome(opening: Opening) {
   const ref = useCoveredInset<HTMLDivElement>("top");
   const tabs = useCoveredInset<HTMLDivElement>("tabs");
   const sos = useSosRunning();
+  const urgent = useStopFailed() || sos;
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 md:left-[25.5rem]">
       <div ref={ref} className="fills-down flex flex-col gap-2 p-4 pt-safe pr-20 md:p-6 md:pr-24">
@@ -897,8 +898,8 @@ function TopChrome(opening: Opening) {
           <MapSections />
         </div>
         <MapTitle {...opening} />
-        <Suspense fallback={!sos && <Held />}>
-          <DayRow sos={sos} />
+        <Suspense fallback={!urgent && <Held />}>
+          <DayRow urgent={urgent} />
         </Suspense>
         <StatusLine />
         <LocationAppCard />

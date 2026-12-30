@@ -75,6 +75,9 @@ export const useMapReads = () => [
   useActiveTrips(),
 ];
 
+/** Any of `useMapReads` may still answer or fail: nobody knows yet what the status line has to say of them. */
+export const useMapUnknown = () => useMapReads().some((read) => read.isPending);
+
 /** The caller's friends by user ID (every page of them). */
 export function useFriendsById(): Record<string, social.Friend> {
   const { data } = useAllFriends();

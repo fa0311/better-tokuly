@@ -7,21 +7,24 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { useDayRow } from "#/features/stories/day";
 import { useTheme } from "#/lib/theme";
 import { useSosRunning } from "./data";
+import { useSharing } from "./sharing";
 
 /**
  * The row of ノート over the map, as on the web: the same people, the same rings and the same player
  * (`useDayRow`), smaller. It has only who posted something today, so nobody knows whether it is there
- * before that is read: what is under it is `held` until then. An SOS is seen at once instead, and the
- * row stays away while one runs, since it would push it down.
+ * before that is read: what is under it is `held` until then. What has to be pressed now is seen at once
+ * instead (an SOS, or that friends still see where this device was), and the row stays away while it
+ * is there, since it would push it down.
  */
 export function useDayRowOver() {
   // Unread is quiet: over the map the row only adds who posted; ノート has the same row and says it there.
   const { reels, isPending } = useDayRow();
   const sos = useSosRunning();
+  const urgent = useSharing((state) => state.stopOwed) || sos;
   // Once there the row keeps its room, also when the last of it leaves: nothing below it moves.
   const [shown, setShown] = useState(false);
-  if (reels.length > 0 && !isPending && !sos && !shown) setShown(true);
-  return { row: shown && <DayRow reels={reels} />, held: isPending && !sos && !shown };
+  if (reels.length > 0 && !isPending && !urgent && !shown) setShown(true);
+  return { row: shown && <DayRow reels={reels} />, held: isPending && !urgent && !shown };
 }
 
 function DayRow({ reels }: { reels: readonly DayReel[] }) {

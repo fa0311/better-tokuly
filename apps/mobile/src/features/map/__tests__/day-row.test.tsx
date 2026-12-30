@@ -1,13 +1,17 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { Text } from "react-native";
 import { useDayRowOver } from "../day-row";
+import { useSharing } from "../sharing";
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 const mockDay = jest.fn();
 jest.mock("#/features/stories/day", () => ({ useDayRow: () => mockDay() }));
 const mockSos = jest.fn(() => false);
-jest.mock("../data", () => ({ useSosRunning: () => mockSos() }));
+jest.mock("../data", () => ({
+  ...jest.requireActual("../data"),
+  useSosRunning: () => mockSos(),
+}));
 
 /** The top of the map: the row, and what is said of what stands under it. */
 function DayRow() {
@@ -73,6 +77,15 @@ describe("the row of today over the map", () => {
     mockSos.mockReturnValue(false);
     await screen.rerender(<DayRow />);
     expect(screen.getByTestId("map-day-row")).toBeTruthy();
+  });
+
+  it("lets it be seen at once that friends still see where this device was", async () => {
+    useSharing.setState({ stopOwed: true });
+    mockDay.mockReturnValue({ reels: [], isPending: true });
+    await render(<DayRow />);
+    expect(screen.getByText("seen")).toBeTruthy();
+    await act(async () => useSharing.setState({ stopOwed: false }));
+    expect(screen.getByText("held")).toBeTruthy();
   });
 
   it("keeps its room once it was there", async () => {

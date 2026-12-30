@@ -68,10 +68,12 @@ jest.mock("#/features/stories/day", () => ({
 }));
 jest.mock("#/lib/map-style", () => ({ useMapStyle: () => ({}) }));
 const mockFriendsRead = jest.fn();
+const mockUnknown = jest.fn();
 jest.mock("../data", () => ({
   ...jest.requireActual("../data"),
   useAllFriends: () => mockFriendsRead(),
   useMapReads: () => [mockFriendsRead()],
+  useMapUnknown: () => mockUnknown(),
   useFriendsById: jest.fn(),
   useGhostSettings: () => ({ data: undefined }),
   useActiveSos: () => ({ data: undefined }),
@@ -137,6 +139,7 @@ const NOTHING = { happenings: [], rooms: new Set() };
 beforeEach(() => {
   jest.clearAllMocks();
   mockSources.mockReturnValue(NOTHING);
+  mockUnknown.mockReturnValue(false);
   clearHappenings();
   useLocations.getState().clear();
   jest.mocked(useFriendsById).mockReturnValue({});
@@ -209,6 +212,16 @@ describe("MapScreen", () => {
     await fireEvent.press(screen.getByTestId("sharing-status-needsConsent"));
     expect(screen.getByTestId("sharing-needsConsent")).toBeOnTheScreen();
     expect(useSharing.getState().choice).toBeNull();
+  });
+
+  it("shows the notice of sharing once it is known what stands before it in the line", async () => {
+    mockUnknown.mockReturnValue(true);
+    await renderMap();
+    expect(screen.queryByTestId("sharing-status-needsConsent")).toBeNull();
+    mockUnknown.mockReturnValue(false);
+    await screen.unmount();
+    await renderMap();
+    expect(screen.getByTestId("sharing-status-needsConsent")).toBeOnTheScreen();
   });
 
   it("turns sharing on from its notice at once, then offers to go on with the app closed", async () => {
