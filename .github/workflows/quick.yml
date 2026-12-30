@@ -71,6 +71,8 @@ jobs:
       - run: tools/ci/npx-versions.sh
       # Nor does a phone flow press Back to put away a keyboard that is down already.
       - run: tools/ci/flow-keyboard.sh
+      # Nor is a squash that undoes merged work found only after the checks were waited for.
+      - run: tools/agent/merge-pr-test.sh
       - uses: $/.github/actions/setup-js
       - run: pnpm lint:web
       - run: pnpm --filter @tokuly/mobile lint
