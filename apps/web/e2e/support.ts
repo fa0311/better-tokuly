@@ -740,9 +740,10 @@ export async function backOnline(page: Page): Promise<void> {
 /**
  * Makes the code of the page `routes/_app/<file>` fail to arrive. The
  * development server serves the page's code under the file's path; a build
- * names its chunk after the file (`announcements.index-<hash>.js`). Routed on
- * the context, so the chunk is blocked when the service worker fetches it
- * too. Returns what lets it through again, once the app has asked for it.
+ * names its chunk after the file (`announcements.index-<hash>.js`). The test
+ * blocks the service worker: while it takes the page over, a chunk comes
+ * through it past any route. Returns what lets it through again, once the app
+ * has asked for it.
  */
 export async function failToLoadPage(page: Page, file: string): Promise<() => Promise<void>> {
   const source = `/src/routes/_app/${file}`;

@@ -655,32 +655,38 @@ test("a redirect that would leave the app is ignored", async ({ page }) => {
   await expect(page).toHaveURL(/\/login$/);
 });
 
-test("a page whose code cannot load says so inside the app, with the navigation, and loads when tried again", async ({
-  page,
-  me: _me,
-}) => {
-  await page.goto("/notifications");
-  await expect(page.getByRole("heading", { level: 1, name: "お知らせ" })).toBeVisible();
-  // The page's code fails to arrive, as when the connection drops right as it is opened.
-  const letThrough = await failToLoadPage(page, "announcements.index.tsx");
-  let navigations = 0;
-  page.on("request", (request) => {
-    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations += 1;
+test.describe("without the service worker", () => {
+  // It takes the page over some time after the start, and what the page asks of it in that moment passes by the
+  // test's route: the code that is to fail then arrives.
+  test.use({ serviceWorkers: "block" });
+
+  test("a page whose code cannot load says so inside the app, with the navigation, and loads when tried again", async ({
+    page,
+    me: _me,
+  }) => {
+    await page.goto("/notifications");
+    await expect(page.getByRole("heading", { level: 1, name: "お知らせ" })).toBeVisible();
+    // The page's code fails to arrive, as when the connection drops right as it is opened.
+    const letThrough = await failToLoadPage(page, "announcements.index.tsx");
+    let navigations = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) navigations += 1;
+    });
+
+    await page
+      .getByRole("navigation", { name: "お知らせのメニュー" })
+      .getByRole("link", { name: "アップデート情報" })
+      .click();
+    await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "main" })).toBeVisible();
+    expect(navigations).toBe(0);
+
+    await letThrough();
+    await page.getByRole("button", { name: "もう一度ためす" }).click();
+    await expect(page).toHaveURL(/\/announcements$/);
+    await expect(page.getByRole("heading", { level: 1, name: "お知らせ" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toHaveCount(0);
   });
-
-  await page
-    .getByRole("navigation", { name: "お知らせのメニュー" })
-    .getByRole("link", { name: "アップデート情報" })
-    .click();
-  await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "main" })).toBeVisible();
-  expect(navigations).toBe(0);
-
-  await letThrough();
-  await page.getByRole("button", { name: "もう一度ためす" }).click();
-  await expect(page).toHaveURL(/\/announcements$/);
-  await expect(page.getByRole("heading", { level: 1, name: "お知らせ" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "うまくいかなかったよ" })).toHaveCount(0);
 });
 
 test("a page the server rendered is taken over as it is, its words loaded first", async ({
