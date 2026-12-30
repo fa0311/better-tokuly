@@ -823,7 +823,7 @@ of a note) is a sheet of its own: under the bar its buttons would be out of sigh
 27.3), so a sheet stands on it, a dialog is centred in what is left and `dvh` counts from it. An older Safari
 lays the keyboard over the page; there `Sheet` stands on it through Base UI's `Drawer.VirtualKeyboardProvider`,
 and Safari itself brings a field of the page into view. No screen measures the keyboard. What floats at the foot
-of the page (the primary items, an offer, the small player) makes way for as long as it is up (`typing:`), and a
+of the page (the primary items, an offer, the small player, the notice of a new version) makes way for as long as it is up (`typing:`), and a
 dialog with too little height for its title and its buttons scrolls as a whole (`cramped:`; both in `look.css`).
 The buttons of a dialog are its `footer`, or `DialogActions` at the end of a form that is all of it, so they are
 in view over a keyboard while the fields scroll. `e2e/overlays.spec.ts` checks it, with a page as short as a

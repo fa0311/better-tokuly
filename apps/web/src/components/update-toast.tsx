@@ -14,6 +14,8 @@ export function offerReload(Words: () => { text: string; reload: string; later: 
   toast.custom(() => <UpdateToast useWords={Words} />, {
     id: TOAST_ID,
     duration: Number.POSITIVE_INFINITY,
+    // It can wait: over a keyboard it would lie on what is being written. Unseen, not gone: sonner measures it.
+    className: "typing:invisible!",
   });
 }
 

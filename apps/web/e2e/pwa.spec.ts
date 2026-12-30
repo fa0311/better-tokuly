@@ -1,6 +1,7 @@
 import { type APIRequestContext, test as base, type Page } from "@playwright/test";
 import {
   expect as baseExpect,
+  befriend,
   createAccount,
   openSettingsRow,
   pressInToast,
@@ -479,6 +480,33 @@ test("'later' leaves the running version alone, and the app page keeps offering 
     /\/sw\.js$/,
   );
   await expect(page.getByRole("main").getByRole("button", { name: "更新する" })).toBeVisible();
+});
+
+test("over a keyboard the offer of a new version makes way for what is written, and comes back after it", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 640, "a wide screen has no keyboard on it");
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: friend.userId },
+    me,
+  );
+  await page.goto(`/chat/${conversation.id}`);
+  await controlled(page);
+  await page.evaluate(() => navigator.serviceWorker.register("/sw.js?version=next"));
+  const offer = toast(page, "新しいバージョンがあるよ！");
+  await expect(offer).toBeVisible();
+  const whole = page.viewportSize()!;
+  await page.getByRole("textbox").first().click();
+  await page.setViewportSize({ width: whole.width, height: 430 });
+  await expect(offer).toBeHidden();
+  await page.setViewportSize(whole);
+  await expect(offer).toBeVisible();
 });
 
 // ── Installing ──────────────────────────────────────────────────────

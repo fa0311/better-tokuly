@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { Dimensions, ScrollView, Text, TextInput, View } from "react-native";
+import * as Controller from "react-native-keyboard-controller";
+import { KeyboardAwareScrollView } from "../keyboard";
 import { FormScrollView } from "../reveal";
 
 /** From the window's top: what is seen of the form, all of the form, and the field typed in. */
@@ -57,5 +59,35 @@ it("leaves a field taller than the room to the caret", async () => {
 
 it("does nothing while nothing is typed in", async () => {
   await lower(null);
+  expect(scrollTo).not.toHaveBeenCalled();
+});
+
+/** On a page: the keyboard over it is up, or has gone to another field. Its top is 260 from the window's. */
+async function keyboardUp(typedIn: unknown = input) {
+  jest
+    .spyOn(TextInput.State, "currentlyFocusedInput")
+    .mockReturnValue(typedIn as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+  jest
+    .spyOn(Controller, "useKeyboardState")
+    .mockImplementation(((select: (state: object) => unknown) =>
+      select({ isVisible: true, height: Dimensions.get("window").height - 260 })) as never);
+  const handler = jest.spyOn(Controller, "useKeyboardHandler");
+  await render(
+    <KeyboardAwareScrollView>
+      <View />
+    </KeyboardAwareScrollView>,
+  );
+  await act(async () => handler.mock.lastCall?.[0].onEnd?.({ height: 300 } as never));
+}
+
+it("brings the whole field typed in on a page above the keyboard", async () => {
+  field = { top: 170, bottom: 270, height: 100 };
+  await keyboardUp();
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 10 + 48, animated: false });
+});
+
+it("leaves a field of a page that the keyboard does not reach", async () => {
+  field = { top: 150, bottom: 250, height: 100 };
+  await keyboardUp();
   expect(scrollTo).not.toHaveBeenCalled();
 });

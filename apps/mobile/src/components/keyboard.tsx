@@ -18,7 +18,7 @@ import {
 } from "react-native-keyboard-controller";
 import { scheduleOnRN } from "react-native-worklets";
 import { PagePlace } from "#/components/keep-place";
-import { type Part, Reveal, ROOM_UNDER, useReveal } from "#/components/reveal";
+import { type Part, Reveal, ROOM_UNDER, useKept, useReveal } from "#/components/reveal";
 
 /**
  * The soft keyboard, for every screen, through react-native-keyboard-controller (its
@@ -66,22 +66,25 @@ type AwareProps = ComponentProps<typeof AwareScrollView> & {
 /**
  * A scrolling form: the field being typed in is scrolled above the keyboard, with room under it,
  * and the first field that is wrong into view (`Reveal`). The library only follows the caret, which
- * in a tall field stands far above what is said under it: once the keyboard is up, the whole field
- * is brought into view again.
+ * in a tall field stands far above its lower edge and what is said under it: whenever the keyboard has
+ * come, has got taller or has gone to another field, the whole field is brought into view.
  */
 export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
   const scroller = useRef<ComponentRef<typeof AwareScrollView>>(null);
   const { height } = useWindowDimensions();
-  const reveal = useReveal(scroller, height - useKeyboardHeight());
+  const floor = height - useKeyboardHeight();
+  const reveal = useReveal(scroller, floor);
+  const keep = useKept(scroller, floor);
   const last = useRef<Part>(null);
-  const now = useRef(reveal);
+  const now = useRef({ reveal, keep });
   useEffect(() => {
-    now.current = reveal;
+    now.current = { reveal, keep };
   });
   // At the very end: until then the library scrolls with the keyboard, over whatever is asked here.
   const [again] = useState(() => () => {
     const typedIn = TextInput.State.currentlyFocusedInput();
-    if (typedIn && last.current?.contains(typedIn)) now.current(last.current, true);
+    if (typedIn && last.current?.contains(typedIn)) now.current.reveal(last.current, true);
+    else now.current.keep();
   });
   useKeyboardHandler(
     {
