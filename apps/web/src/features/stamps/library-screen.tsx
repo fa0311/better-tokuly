@@ -40,6 +40,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { libraryClient, useInstallPack, useUninstallPack } from "./api";
 import { PersonalStampMaker } from "./editor/stamp-maker";
 import { PackRow, StampGrid, StampTile } from "./parts";
@@ -53,8 +54,8 @@ type OpenStamp = (stampId: string | undefined) => void;
 export function LibraryScreen({ tab }: { tab: LibraryTab }) {
   const { t } = useTranslation("stamps");
   const navigate = useNavigate();
-  const [text, setText] = useState("");
-  const [query, setQuery] = useState("");
+  const [text, setText] = useVisitState("my stamps words", "");
+  const [query, setQuery] = useVisitState("my stamps query", "");
   const [openStamp, setOpenStamp] = useState<string>();
   const [making, setMaking] = useState(false);
   useEffect(() => {

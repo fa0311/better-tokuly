@@ -21,6 +21,7 @@ import { StudioPage } from "#/features/creator-studio/studio-page";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { submissionClient } from "./api";
 import { EmojiImage } from "./emoji";
 import { StateChip } from "./parts";
@@ -39,7 +40,7 @@ const FILTER_STATES: Record<Filter, emojiApi.EmojiState> = {
 /** "My submissions": every emoji the person sent in, with where each stands and what the moderators said. */
 export function SubmissionsScreen() {
   const { t } = useTranslation("emoji");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useVisitState<Filter>("emoji submissions", "all");
   const profile = useSubmitterProfile();
   const state = FILTER_STATES[filter];
   const list = useInfiniteQuery({

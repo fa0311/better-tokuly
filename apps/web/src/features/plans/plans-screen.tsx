@@ -11,6 +11,7 @@ import { EmptyState, Page, Skeleton } from "#/components/ui/page";
 import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { useCountdowns, usePlanList, usePolls } from "./api";
 import { Moments } from "./countdown/moments";
 import { FreeFriendsStrip } from "./free/free-strip";
@@ -131,7 +132,7 @@ type Filter = keyof typeof PLAN_FILTERS;
 
 function PlansTabBody({ invitedCount }: { invitedCount: number }) {
   const { t } = useTranslation("plans");
-  const [filter, setFilter] = useState<Filter>("upcoming");
+  const [filter, setFilter] = useVisitState<Filter>("plans", "upcoming");
   const list = usePlanList(PLAN_FILTERS[filter]);
 
   return (

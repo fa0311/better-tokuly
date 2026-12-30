@@ -38,6 +38,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { useWatchedAsset } from "#/lib/withheld";
 import {
   channelClient,
@@ -150,7 +151,7 @@ function VideoList({ channelId }: { channelId: string }) {
   const { t, i18n } = useTranslation("video");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useVisitState<Filter>("my videos", "all");
   const [deleting, setDeleting] = useState<video.VideoSummary | null>(null);
   const list = useInfiniteQuery({
     queryKey: videoKeys.studioVideos(channelId, FILTER_STATUS[filter]),

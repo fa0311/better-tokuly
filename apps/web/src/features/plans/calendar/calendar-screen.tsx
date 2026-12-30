@@ -35,6 +35,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { planClient, useCalendar } from "../api";
 import { CountdownDialog } from "../countdown/countdown-dialog";
 import { localized } from "../countdown/model";
@@ -80,7 +81,7 @@ export function CalendarScreen({
   const queryClient = useQueryClient();
   const calendar = useCalendar(month);
   const [counting, setCounting] = useState(false);
-  const [chosen, setChosen] = useState<ChosenKinds>([]);
+  const [chosen, setChosen] = useVisitState<ChosenKinds>("calendar", []);
   const today = todayYmd();
   const entries = calendar.data ?? [];
   const shown = entriesOfKinds(entries, chosen);

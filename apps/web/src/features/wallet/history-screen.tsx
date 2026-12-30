@@ -6,13 +6,13 @@ import {
   uniqueById,
   walletQueries,
 } from "@tokuly/core/wallet";
-import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { PAGE_SIZE, walletClient } from "./api";
 import { BalancePill } from "./balance-pill";
 import { LedgerList } from "./ledger";
@@ -20,7 +20,7 @@ import { LedgerList } from "./ledger";
 /** Every movement of the user's coins and earnings, newest first. */
 export function HistoryScreen() {
   const { t } = useTranslation("wallet");
-  const [filter, setFilter] = useState<LedgerFilter>("all");
+  const [filter, setFilter] = useVisitState<LedgerFilter>("wallet history", "all");
   const account = LEDGER_ACCOUNTS[filter];
   const query = useInfiniteQuery(walletQueries.ledger(walletClient, account, PAGE_SIZE));
   const entries = uniqueById(query.data?.pages.flatMap((page) => page.entries) ?? []);

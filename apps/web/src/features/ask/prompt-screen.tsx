@@ -29,6 +29,7 @@ import { ReportButton, ReportDialog } from "#/features/engagement";
 import { compactAge } from "#/lib/format";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import {
   boxClient,
@@ -106,7 +107,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
   const { t } = useTranslation("ask");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<ResponseTab>("received");
+  const [tab, setTab] = useVisitState<ResponseTab>(`prompt ${prompt.id}`, "received");
   const [confirm, setConfirm] = useState<"close" | "delete" | null>(null);
   const query = usePromptResponses(prompt.id, RESPONSE_FILTERS[tab], true);
   const responses = query.data?.pages.flatMap((page) => page.responses) ?? [];

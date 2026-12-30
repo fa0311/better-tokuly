@@ -1,11 +1,11 @@
 import { shorts, type video } from "@tokuly/api";
-import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { NewLink } from "#/components/ui/new-button";
 import { EmptyState } from "#/components/ui/page";
 import { Nothing } from "#/features/create/nothing";
 import type { ChannelTab } from "#/features/video";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { ShortList } from "./short-tile";
 
 const { ChannelShortSort } = shorts;
@@ -13,7 +13,10 @@ const { ChannelShortSort } = shorts;
 /** The channel page's shorts: pinned ones first, then the newest; or the most viewed. */
 function ChannelShorts({ channel }: { channel: video.Channel }) {
   const { t } = useTranslation("shorts");
-  const [sort, setSort] = useState<shorts.ChannelShortSort>(ChannelShortSort.LATEST);
+  const [sort, setSort] = useVisitState<shorts.ChannelShortSort>(
+    `channel shorts ${channel.summary?.id}`,
+    ChannelShortSort.LATEST,
+  );
   const handle = channel.summary?.handle ?? "";
   const own = channel.viewer?.isOwner ?? false;
   return (

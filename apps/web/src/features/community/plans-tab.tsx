@@ -1,7 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
 import { planQueries } from "@tokuly/core/plans";
-import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -10,13 +9,14 @@ import { Nothing } from "#/features/create/nothing";
 import { planClient } from "#/features/plans/api";
 import { PlanCard } from "#/features/plans/plan/plan-card";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { NS } from "./api";
 import { useMakeHere } from "./community-actions";
 
 /** The community's calendar: its plans that are coming, and those that are over. */
 export function PlansTab({ community: c }: { community: community.Community }) {
   const { t } = useTranslation(NS);
-  const [past, setPast] = useState(false);
+  const [past, setPast] = useVisitState(`community plans ${c.id}`, false);
   const list = useInfiniteQuery(planQueries.ofCommunity(planClient, c.id, past));
   const plans = list.data?.pages.flatMap((page) => page.plans);
   const make = useMakeHere(c, "communityPlan");

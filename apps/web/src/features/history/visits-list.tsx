@@ -4,7 +4,6 @@ import { toDate } from "@tokuly/api";
 import { formatDate } from "@tokuly/core/format";
 import { dayRange, formatDay, historyQueries } from "@tokuly/core/history";
 import { placeEmoji, placeQueries } from "@tokuly/core/places";
-import { useState } from "react";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { FieldRow, TextField } from "#/components/ui/field";
 import { Held } from "#/components/ui/held";
@@ -22,6 +21,7 @@ import {
   zonedMoment,
 } from "#/lib/account-time";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { historyClient } from "./api";
 import { VisitCard } from "./visit-card";
 
@@ -33,10 +33,10 @@ export function VisitsList() {
   const { t, i18n } = useTranslation("history");
   const zone = useAccountTimeZone();
   const today = useAccountToday();
-  const [period, setPeriod] = useState<Period>("all");
-  const [placeId, setPlaceId] = useState(ANY_PLACE);
-  const [customFrom, setCustomFrom] = useState(today);
-  const [customTo, setCustomTo] = useState(today);
+  const [period, setPeriod] = useVisitState<Period>("visits period", "all");
+  const [placeId, setPlaceId] = useVisitState("visits place", ANY_PLACE);
+  const [customFrom, setCustomFrom] = useVisitState("visits from", today);
+  const [customTo, setCustomTo] = useVisitState("visits to", today);
 
   // Unread is quiet: a choice less over the visits, which say themselves when they were not read.
   const places = useQuery(placeQueries.mine(placeClient));

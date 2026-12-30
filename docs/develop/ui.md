@@ -740,6 +740,9 @@ nobody can see is not worth work.
 
 - A page opens at its top. Going back returns to where the person was. Another thing shown (another profile,
   another channel) or another filter starts at the top.
+- What a page was put to (its tab, a filter, an order, the words a list is narrowed by) is as it was left after back:
+  the address says it (`?tab=`), or `useVisitState` of the web keeps it for that entry of the history. In the app the
+  page stays drawn under what covers it. Opened anew it is at the first one again.
 - A sheet over the map that is come back to, from a page or from another sheet opened out of it, is as far up and
   as far read as it was left.
 - A tab changes only what is under it: what is above the tabs, and the tabs under the finger, stay where they
