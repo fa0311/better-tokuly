@@ -22,7 +22,10 @@ function watched(key = "a") {
   return {
     calls,
     look,
-    again: () => (look(), anotherTry(held, [observer.getCurrentResult()])),
+    again() {
+      look();
+      return anotherTry(held, [observer.getCurrentResult()]);
+    },
     read: () => observer.getCurrentResult(),
     show(name: string, thing = "") {
       of = thing;
