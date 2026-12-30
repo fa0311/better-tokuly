@@ -354,16 +354,16 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
               <button
                 type="button"
                 aria-expanded={repliesOpen}
-                className="inline-flex h-8 min-w-0 items-center gap-0.5 rounded-full px-2 text-xs font-black text-brand hover:bg-brand-soft"
+                className="inline-flex h-8 min-w-0 items-center gap-0.5 rounded-full px-1 text-xs font-black text-brand hover:bg-brand-soft"
                 onClick={() => {
                   thread.letIn(comment.id);
                   setRepliesOpen((open) => !open);
                 }}
               >
                 {repliesOpen ? (
-                  <ChevronUp className="size-4 shrink-0" />
+                  <ChevronUp className="size-3.5 shrink-0" />
                 ) : (
-                  <ChevronDown className="size-4 shrink-0" />
+                  <ChevronDown className="size-3.5 shrink-0" />
                 )}
                 <span className="truncate">
                   {t("replies.toggle", { count: Math.max(comment.replyCount, focusReply ? 1 : 0) })}
@@ -376,7 +376,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                   aria-label={t("replies.arrived", { count: arrived })}
                   title={t("replies.arrived", { count: arrived })}
                   data-testid="replies-arrived"
-                  className="h-8 min-w-8 shrink-0 rounded-full bg-brand px-1.5 text-xs font-black text-on-brand tabular-nums"
+                  className="-mr-1 h-7 min-w-7 shrink-0 rounded-full bg-brand px-1 text-xs font-black text-on-brand tabular-nums"
                   onClick={() => thread.letIn(comment.id)}
                 >
                   +{formatNumber(i18n.language, arrived)}
