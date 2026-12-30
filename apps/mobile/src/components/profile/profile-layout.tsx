@@ -16,11 +16,11 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
 import { HeldBack, HeldScope } from "#/components/held";
 import { FlashList } from "#/components/list";
+import { SafeAreaView } from "#/components/safe-area";
 import { Tabs } from "#/components/tabs";
 import { mediaUrl } from "#/lib/config";
 import { sticker, useTheme } from "#/lib/theme";

@@ -20,7 +20,6 @@ import { ArrowDownUp, Bell, BellOff, ImagePlus } from "lucide-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, useWindowDimensions, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { ArrivedPill, useArrivals } from "#/components/arrivals";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
@@ -40,6 +39,7 @@ import {
 import { Notice } from "#/components/notice";
 import { NotRead, notRead, Spinner } from "#/components/page";
 import type { Part } from "#/components/reveal";
+import { SafeAreaView } from "#/components/safe-area";
 import { toast } from "#/components/toast";
 import { TextLinkCard, useTextInLine } from "#/features/engagement/link-card";
 import { ReactionBar } from "#/features/engagement/reactions";

@@ -25,7 +25,6 @@ import { CalendarClock, Eye, EyeOff, Play, Rocket, Trash2 } from "lucide-react-n
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { AudienceField } from "#/components/audience-field";
 import { BeingChecked } from "#/components/being-checked";
 import { Heading } from "#/components/block";
@@ -37,6 +36,7 @@ import { KeyboardFormWithBar } from "#/components/keyboard";
 import { type UnsavedGuard, useUnsavedGuard } from "#/components/leave-guard";
 import { NotRead, Page, Row, Section } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
+import { SafeAreaView } from "#/components/safe-area";
 import { Sheet } from "#/components/sheet";
 import { SteadyText } from "#/components/steady-text";
 import { Tabs } from "#/components/tabs";
