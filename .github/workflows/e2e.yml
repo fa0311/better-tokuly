@@ -283,15 +283,21 @@ jobs:
           gateway="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}' "$(docker compose ps -q api)")"
           echo "TOKULY_E2E_HOST_FROM_API=$gateway" >> "$GITHUB_ENV"
 
+      # Makes and measures the tests' videos. The server's own, out of the image under test, which is here already:
+      # nothing is downloaded, and it needs glibc alone (infra/docker/backend.Dockerfile).
+      - name: Take ffmpeg out of the image under test
+        run: |
+          for tool in ffmpeg ffprobe; do
+            docker compose cp "media:/usr/local/bin/$tool" "$RUNNER_TEMP/$tool"
+            sudo install -m 0755 "$RUNNER_TEMP/$tool" "/usr/local/bin/$tool"
+            "$tool" -version
+          done
+
       - uses: $/.github/actions/setup-js
       # The tests use Google Chrome (channel "chrome"), which GitHub's runner image already has;
       # installing it again took three minutes per shard.
       - name: Install the browser (when the runner has none)
         run: google-chrome --version || pnpm --filter @tokuly/web exec playwright install --with-deps chrome
-
-      # Makes the tests' videos.
-      - name: Install ffmpeg
-        run: tools/ci/apt-install.sh ffmpeg
 
       - name: Browser tests
         if: matrix.shard != 'studio' && matrix.shard != 'stand-in'
