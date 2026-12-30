@@ -60,7 +60,7 @@ function SentRow({ question }: { question: ask.Question }) {
       description: t("sent.confirmWithdraw.body"),
       confirmLabel: t("sent.confirmWithdraw.confirm"),
       danger: true,
-      onConfirm: async () => {
+      send: async () => {
         const { account, client } = boxAs();
         try {
           await client.withdrawQuestion({ questionId: question.id });

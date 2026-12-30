@@ -784,7 +784,8 @@ nobody can see is not worth work.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
   call. **A question whose yes is sent to the server** is one, in both apps: it stays, its button busy, and closes
   with the answer, a refusal too, which a toast says over the page. That is `send` of `ConfirmDialog` and of the app's
-  `confirm()` (`sendYes` of `@tokuly/core/actions`); `onConfirm` is for a yes that opens or asks something next.
+  `confirm()` (`sendYes` of `@tokuly/core/actions`); `onConfirm` is for a yes that opens or asks something next,
+  and for a question with something to fill in or a price to agree to anew, which a refusal keeps open with what it says.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
 - **A photo or film of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its
   bottom, a film's clear of the player's controls; in the list of what was shared, who and when. Its place among others

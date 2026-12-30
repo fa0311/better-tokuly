@@ -381,7 +381,6 @@ function StatusCard({
   const remove = useMutation({
     mutationFn: () => videoClient().deleteVideo({ videoId: summary.id }),
     onSuccess: () => {
-      setDeleting(false);
       removeVideoEverywhere(queryClient, summary.id);
       queryClient.removeQueries({ queryKey: videoKeys.video(videoKey) });
       void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
@@ -389,7 +388,6 @@ function StatusCard({
       void leave(() => navigate({ to: "/studio/videos" }));
     },
     onError: (error) => {
-      setDeleting(false);
       onError(error);
     },
   });
@@ -485,8 +483,7 @@ function StatusCard({
         description={t("studio.confirmDeleteBody")}
         confirmLabel={t("actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </section>
   );

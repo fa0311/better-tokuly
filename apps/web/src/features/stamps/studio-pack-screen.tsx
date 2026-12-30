@@ -110,7 +110,6 @@ export function StudioPackScreen({ packId }: { packId: string }) {
     mutationFn: () => studioClient().unpublishPack({ packId: summary!.id }),
     onSuccess: (response) => {
       apply(response.pack);
-      setConfirmUnpublish(false);
       say(STAMPS_ANSWERS, "toast.unpublished");
     },
     onError,
@@ -118,7 +117,6 @@ export function StudioPackScreen({ packId }: { packId: string }) {
   const remove = useMutation({
     mutationFn: () => studioClient().deletePack({ packId: summary!.id }),
     onSuccess: async () => {
-      setConfirmDelete(false);
       say(STAMPS_ANSWERS, "toast.packDeleted");
       await navigate({ to: "/stamps/studio" });
       await queryClient.invalidateQueries({ queryKey: stampKeys.all });
@@ -458,8 +456,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
         description={t("studio.pack.deleteBody", { name: summary.name })}
         confirmLabel={t("studio.pack.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       <ConfirmDialog
         open={confirmUnpublish}
@@ -467,8 +464,7 @@ export function StudioPackScreen({ packId }: { packId: string }) {
         title={t("studio.pack.unpublishTitle")}
         description={t("studio.pack.unpublishBody")}
         confirmLabel={t("studio.pack.unpublish")}
-        loading={unpublish.isPending}
-        onConfirm={() => unpublish.mutate()}
+        send={() => unpublish.mutateAsync()}
       />
     </Page>
   );
@@ -732,8 +728,7 @@ function StampEditor({
         description={t("studio.pack.removeStampBody")}
         confirmLabel={t("studio.pack.removeStamp")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate(undefined, { onSettled: () => setConfirmRemove(false) })}
+        send={() => remove.mutateAsync()}
       />
     </>
   );

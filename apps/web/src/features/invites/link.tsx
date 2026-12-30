@@ -347,12 +347,10 @@ function LinkDialog({
   const confirmed = async () => {
     if (asking === "reset") {
       const next = await change.renew.mutateAsync(link);
-      setConfirming(false);
       if (next) onRenewed(next);
       return;
     }
     await change.end.mutateAsync(link);
-    setConfirming(false);
     onOpenChange(false);
   };
   return (
@@ -401,9 +399,7 @@ function LinkDialog({
         description={asking === "reset" ? t("link.resetBody") : t("link.revokeBody")}
         confirmLabel={asking === "reset" ? t("link.reset") : t("link.revokeAction")}
         danger
-        loading={change.end.isPending || change.renew.isPending}
-        // What went wrong is said by the change itself.
-        onConfirm={() => void confirmed().catch(() => {})}
+        send={confirmed}
       />
     </>
   );

@@ -293,8 +293,7 @@ function EditForm({
         description={t("studio.deleteBody")}
         confirmLabel={t("studio.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </div>
   );

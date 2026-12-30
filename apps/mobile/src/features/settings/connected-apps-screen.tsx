@@ -126,7 +126,7 @@ function ConnectedApp({ row, app }: { row: dev.AuthorizedApp; app: dev.PublicApp
             description: t("revokeBody"),
             confirmLabel: t("revoke"),
             danger: true,
-            onConfirm: () => revoke.mutate(),
+            send: () => revoke.mutateAsync(),
           })
         }
       >

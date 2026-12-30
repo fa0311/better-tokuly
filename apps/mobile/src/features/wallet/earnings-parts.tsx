@@ -80,7 +80,7 @@ export function useCancelPayout(payout: wallet.PayoutRequest | null | undefined)
   const ask = async () => {
     if (!payout || asking.current || queryClient.isMutating({ mutationKey }) > 0) return;
     asking.current = true;
-    const yes = await confirm({
+    await confirm({
       title: t("payout.cancelConfirm.title"),
       description: t("payout.cancelConfirm.body", {
         count: Number(payout.coins),
@@ -88,9 +88,9 @@ export function useCancelPayout(payout: wallet.PayoutRequest | null | undefined)
       }),
       confirmLabel: t("payout.cancelConfirm.confirm"),
       danger: true,
+      send: () => cancel.mutateAsync(payout.id),
     });
     asking.current = false;
-    if (yes) cancel.mutate(payout.id);
   };
   return { pending, ask: () => void ask() };
 }

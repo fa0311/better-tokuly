@@ -138,7 +138,7 @@ function TermForm({ term, start }: { term: school.Term | undefined; start: TermD
       description: t("terms.deleteBody"),
       confirmLabel: t("common:actions.delete"),
       danger: true,
-      onConfirm: () => remove.mutate(),
+      send: () => remove.mutateAsync(),
     });
 
   const named = (text: { ja?: string; en?: string } | undefined) =>

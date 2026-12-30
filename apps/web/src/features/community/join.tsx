@@ -51,7 +51,6 @@ export function useJoin(c: community.Community): {
   const cancel = useMutation({
     mutationFn: () => communityClient().cancelJoinRequest({ communityId: c.id }),
     onSuccess: () => {
-      setWithdrawing(false);
       refreshMembership(queryClient, c.id);
       say(COMMUNITY_ANSWERS, "join.cancelled");
     },
@@ -75,8 +74,7 @@ export function useJoin(c: community.Community): {
           title={t("join.cancelTitle")}
           description={t("join.cancelBody", { name: c.name })}
           confirmLabel={t("join.cancelConfirm")}
-          loading={cancel.isPending}
-          onConfirm={() => cancel.mutate()}
+          send={() => cancel.mutateAsync()}
         />
         {status !== S.MEMBER && status !== S.BANNED && (
           <JoinRequestDialog community={c} open={asking} onOpenChange={setAsking} onJoined={done} />

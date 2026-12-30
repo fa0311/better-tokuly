@@ -7,7 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { currentAccount, isActive } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { screenFor } from "#/seams/links";
-import { answerNextConfirm, said } from "#/testing/overlays";
+import { answerNextConfirm, pendingConfirms, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { LookbackScreen } from "../month-screen";
 
@@ -225,6 +225,7 @@ describe("one's own log", () => {
     await show({ kind: "log" });
     expect(await screen.findByTestId("activity-a1")).toHaveTextContent(/ともだち/);
     await fireEvent.press(screen.getByTestId("activity-delete-a1"));
+    await waitFor(() => expect(pendingConfirms()[0]?.send).toBeDefined());
     await answerNextConfirm(true);
     await waitFor(() => expect(screen.queryByTestId("activity-a1")).toBeNull());
     expect(calls.deleteActivity).toHaveBeenCalledWith({ activityId: "a1" });

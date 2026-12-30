@@ -153,7 +153,7 @@ export function useResults(asked: Asked, kind: Kind | undefined, enabled = true)
 export function useHistoryActions() {
   const queryClient = useQueryClient();
   const recent = () => recentSearches(queryClient, searchClient());
-  const { mutate } = useMutation({
+  const { mutate, mutateAsync } = useMutation({
     mutationFn: ({ change }: { change: () => Promise<void>; said?: () => void }) => change(),
     onSuccess: (_, { said }) => said?.(),
     onError: fail,
@@ -165,7 +165,8 @@ export function useHistoryActions() {
     },
     clear: () => {
       const { clear } = recent();
-      return () => mutate({ change: clear, said: () => say(SEARCH_ANSWERS, "recent.cleared") });
+      return () =>
+        mutateAsync({ change: clear, said: () => say(SEARCH_ANSWERS, "recent.cleared") });
     },
     setPaused: (paused: boolean) => {
       const { setPaused } = recent();

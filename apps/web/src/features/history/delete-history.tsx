@@ -179,8 +179,7 @@ export function DeleteHistoryDialog({
         description={t("delete.sureBody")}
         confirmLabel={t("delete.sureConfirm")}
         danger
-        loading={removeAll.isPending}
-        onConfirm={() => removeAll.mutate()}
+        send={() => removeAll.mutateAsync()}
       />
     </>
   );

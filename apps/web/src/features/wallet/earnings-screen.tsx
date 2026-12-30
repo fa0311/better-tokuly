@@ -288,8 +288,7 @@ function PayoutCard({ payout }: { payout: wallet.PayoutRequest }) {
         })}
         confirmLabel={t("payout.cancelConfirm.confirm")}
         danger
-        loading={cancel.isPending}
-        onConfirm={() => cancel.mutate(payout.id, { onSettled: () => setConfirming(false) })}
+        send={() => cancel.mutateAsync(payout.id)}
       />
     </Card>
   );

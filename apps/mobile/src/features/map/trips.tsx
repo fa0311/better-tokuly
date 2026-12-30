@@ -164,7 +164,6 @@ export function TripsPanel({
     mutationFn: (trip: geo.Trip) => endTrip(queryClient, tripClient, trip),
     onSuccess: () => {
       say(MAP_ANSWERS, "trips.ended");
-      setEnding(null);
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "map" })),
   });
@@ -230,8 +229,7 @@ export function TripsPanel({
         title={t("trips.endTitle")}
         description={t("trips.endBody")}
         confirmLabel={t("trips.end")}
-        loading={end.isPending}
-        onConfirm={() => ending && end.mutate(ending)}
+        send={async () => ending && end.mutateAsync(ending)}
       />
     </View>
   );

@@ -39,7 +39,6 @@ export function CollectionHeader({
   const remove = useMutation({
     mutationFn: () => bookmarkClient().deleteCollection({ collectionId: collection.id }),
     onSuccess: async () => {
-      setDeleting(false);
       onDeleted();
       await refreshBookmarks(queryClient);
       say(ENGAGEMENT_ANSWERS, "bookmarks.collectionDeleted");
@@ -106,8 +105,7 @@ export function CollectionHeader({
         description={t("bookmarks.deleteCollectionBody")}
         confirmLabel={t("bookmarks.deleteCollection")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </div>
   );

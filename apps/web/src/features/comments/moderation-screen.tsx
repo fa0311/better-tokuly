@@ -190,14 +190,12 @@ function Received({ queue }: { queue?: boolean }) {
     mutationFn: (comment: engagement.Comment) =>
       commentClient().deleteComment({ commentId: comment.id }),
     onSuccess: (_response, original) => {
-      setConfirming(null);
       patchRow(original.id, null);
       dropDraftsOf("comment", original.id);
       refreshCounts();
       say(COMMENTS_ANSWERS, "toast.deleted");
     },
     onError: (error) => {
-      setConfirming(null);
       onError(error);
     },
   });
@@ -205,7 +203,6 @@ function Received({ queue }: { queue?: boolean }) {
     mutationFn: (comment: engagement.Comment) =>
       moderationClient().blockCommenter({ target: { case: "commentId", value: comment.id } }),
     onSuccess: (_response, original) => {
-      setConfirming(null);
       // Their comments leave these lists altogether.
       void queryClient.invalidateQueries({ queryKey: commentKeys.received });
       void queryClient.invalidateQueries({ queryKey: commentKeys.blocked });
@@ -213,7 +210,6 @@ function Received({ queue }: { queue?: boolean }) {
       say(COMMENTS_ANSWERS, "toast.blocked", { name: nameOf({ author: original.author }) });
     },
     onError: (error) => {
-      setConfirming(null);
       onError(error);
     },
   });
@@ -378,8 +374,7 @@ function Received({ queue }: { queue?: boolean }) {
         description={t("confirm.deleteBody")}
         confirmLabel={t("message:actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => confirming && remove.mutate(confirming.comment)}
+        send={async () => confirming && remove.mutateAsync(confirming.comment)}
       />
       <ConfirmDialog
         open={confirming?.kind === "block"}
@@ -390,8 +385,7 @@ function Received({ queue }: { queue?: boolean }) {
         description={t("confirm.blockBody")}
         confirmLabel={t("message:actions.block")}
         danger
-        loading={block.isPending}
-        onConfirm={() => confirming && block.mutate(confirming.comment)}
+        send={async () => confirming && block.mutateAsync(confirming.comment)}
       />
     </div>
   );
@@ -483,8 +477,7 @@ function MyComments() {
         description={t("confirm.deleteBody")}
         confirmLabel={t("message:actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting)}
+        send={async () => deleting && remove.mutateAsync(deleting)}
       />
     </div>
   );

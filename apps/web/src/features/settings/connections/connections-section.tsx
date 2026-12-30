@@ -101,7 +101,6 @@ function ProviderCard({
       return queryClient.invalidateQueries({ queryKey: keys.connections });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
-    onSettled: () => setConfirming(false),
   });
 
   const name = t(`connections.providers.${provider}.name`);
@@ -175,8 +174,7 @@ function ProviderCard({
         description={t("connections.disconnectBody")}
         confirmLabel={t("connections.disconnect")}
         danger
-        loading={disconnect.isPending}
-        onConfirm={() => disconnect.mutate()}
+        send={() => disconnect.mutateAsync()}
       />
     </div>
   );

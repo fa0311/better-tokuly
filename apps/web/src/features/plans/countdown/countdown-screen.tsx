@@ -222,8 +222,7 @@ export function CountdownScreen({ countdownId }: { countdownId: string }) {
         description={t("countdown.deleteBody")}
         confirmLabel={t("countdown.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       <TodayMoment
         open={celebrating}

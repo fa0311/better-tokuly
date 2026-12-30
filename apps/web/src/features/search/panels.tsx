@@ -142,8 +142,7 @@ export function RecentPanel({ className }: { className?: string }) {
         description={t("recent.clearBody")}
         confirmLabel={t("recent.clearConfirm")}
         danger
-        loading={clear.isPending}
-        onConfirm={() => clear.mutate(undefined, { onSettled: () => setConfirming(false) })}
+        send={() => clear.mutateAsync()}
       />
     </section>
   );

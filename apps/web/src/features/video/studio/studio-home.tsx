@@ -200,13 +200,11 @@ function VideoList({ channelId }: { channelId: string }) {
   const remove = useMutation({
     mutationFn: (summary: video.VideoSummary) => videoClient().deleteVideo({ videoId: summary.id }),
     onSuccess: (_response, summary) => {
-      setDeleting(null);
       removeVideoEverywhere(queryClient, summary.id);
       void queryClient.invalidateQueries({ queryKey: videoKeys.channels });
       say(VIDEO_ANSWERS, "studio.toast.deleted");
     },
     onError: (error) => {
-      setDeleting(null);
       onError(error);
     },
   });
@@ -377,8 +375,7 @@ function VideoList({ channelId }: { channelId: string }) {
         description={t("studio.confirmDeleteBody")}
         confirmLabel={t("actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting)}
+        send={async () => deleting && remove.mutateAsync(deleting)}
       />
     </section>
   );

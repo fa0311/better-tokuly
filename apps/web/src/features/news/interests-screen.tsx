@@ -38,7 +38,6 @@ export function InterestsScreen() {
       return queryClient.invalidateQueries({ queryKey: newsKeys.all });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "news" })),
-    onSettled: () => setConfirming(false),
   });
   const interests = tags.data?.interests ?? [];
   const avoided = tags.data?.avoided ?? [];
@@ -132,8 +131,7 @@ export function InterestsScreen() {
         description={t("interests.resetConfirmBody")}
         confirmLabel={t("interests.reset")}
         danger
-        loading={reset.isPending}
-        onConfirm={() => reset.mutate()}
+        send={() => reset.mutateAsync()}
       >
         <SwitchRow
           label={t("interests.clearHistory")}

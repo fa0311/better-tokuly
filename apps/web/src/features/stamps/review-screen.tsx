@@ -601,13 +601,8 @@ function CreatorMenu({ creator }: { creator: common.UserSummary }) {
         }
         description={asking ? t("review.trustHint") : t("review.untrustHint")}
         confirmLabel={asking ? t("review.trustCreator") : t("review.untrustCreator")}
-        loading={trust.isPending}
-        onConfirm={() =>
-          asking !== null &&
-          trust.mutate(
-            { userId: creator.id, trusted: asking },
-            { onSettled: () => setAsking(null) },
-          )
+        send={async () =>
+          asking !== null && trust.mutateAsync({ userId: creator.id, trusted: asking })
         }
       />
     </>

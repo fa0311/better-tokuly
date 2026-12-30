@@ -487,10 +487,7 @@ function ManageHighlights({ userId, onClose }: { userId: string; onClose(): void
         description={t("highlights.deleteBody")}
         confirmLabel={t("highlights.delete")}
         danger
-        onConfirm={async () => {
-          if (deleting) await deleteHighlight(deleting);
-          setDeleting(undefined);
-        }}
+        send={async () => deleting && deleteHighlight(deleting)}
       />
     </Dialog>
   );

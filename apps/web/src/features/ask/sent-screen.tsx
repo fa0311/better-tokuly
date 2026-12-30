@@ -63,7 +63,6 @@ function SentRow({ question }: { question: ask.Question }) {
     mutationFn: () => boxClient().withdrawQuestion({ questionId: question.id }),
     onSuccess: () => {
       say(ASK_ANSWERS, "sent.withdrawn");
-      setConfirming(false);
     },
     onError: toastError,
     // Also after a failure: "already answered" means the list is out of date.
@@ -135,8 +134,7 @@ function SentRow({ question }: { question: ask.Question }) {
         description={t("sent.confirmWithdraw.body")}
         confirmLabel={t("sent.confirmWithdraw.confirm")}
         danger
-        loading={withdraw.isPending}
-        onConfirm={() => withdraw.mutate()}
+        send={() => withdraw.mutateAsync()}
       />
     </article>
   );

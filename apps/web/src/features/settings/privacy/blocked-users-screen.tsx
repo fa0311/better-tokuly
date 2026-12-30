@@ -125,8 +125,7 @@ export function BlockedUsersScreen() {
         title={t("privacy.blocked.unblockTitle", { name: nameOf({ user: confirming.user }) })}
         description={t("privacy.blocked.unblockBody")}
         confirmLabel={t("privacy.blocked.unblock")}
-        loading={unblock.isPending}
-        onConfirm={() => confirming.user && unblock.mutate(confirming.user)}
+        send={async () => confirming.user && unblock.mutateAsync(confirming.user)}
       />
     </SettingsPage>
   );

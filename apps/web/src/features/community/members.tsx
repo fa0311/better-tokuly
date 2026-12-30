@@ -184,7 +184,6 @@ function MemberRow({
     mutationFn: () => communityClient().transferOwnership({ communityId: c.id, userId }),
     onSuccess: ({ community: next }) => {
       if (next) storeCommunity(queryClient, next);
-      setDialog(null);
       refreshMembership(queryClient, c.id);
       say(COMMUNITY_ANSWERS, "members.transferDone", { name: nameOf({ user }) });
     },
@@ -308,8 +307,7 @@ function MemberRow({
         description={t("members.transferBody")}
         confirmLabel={t("common:people.giveOwner")}
         danger
-        loading={transfer.isPending}
-        onConfirm={() => transfer.mutate()}
+        send={() => transfer.mutateAsync()}
       />
     </>
   );

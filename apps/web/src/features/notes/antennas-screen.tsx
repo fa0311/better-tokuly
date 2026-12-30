@@ -160,7 +160,6 @@ function AntennaMenu({ antenna }: { antenna: notes.Antenna }) {
   const remove = useMutation({
     mutationFn: () => antennaClient().deleteAntenna({ antennaId: antenna.id }),
     onSuccess: async () => {
-      setDeleting(false);
       say(NOTES_ANSWERS, "notelists:toast.antennaDeleted");
       await dropAntenna(queryClient, antenna.id);
       void navigate({ to: "/notes/antennas" });
@@ -198,8 +197,7 @@ function AntennaMenu({ antenna }: { antenna: notes.Antenna }) {
         description={t("antennas.deleteConfirm.body")}
         confirmLabel={t("antennas.deleteConfirm.confirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </>
   );

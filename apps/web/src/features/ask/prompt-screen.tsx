@@ -123,7 +123,6 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
     onSuccess: () => {
       refreshPrompt(queryClient, prompt.id);
       say(ASK_ANSWERS, "prompts.page.closedToast");
-      setConfirm(null);
     },
     onError: toastError,
   });
@@ -219,8 +218,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
         title={t("prompts.page.confirmClose.title")}
         description={t("prompts.page.confirmClose.body")}
         confirmLabel={t("prompts.page.confirmClose.confirm")}
-        loading={close.isPending}
-        onConfirm={() => close.mutate()}
+        send={() => close.mutateAsync()}
       />
       <ConfirmDialog
         open={confirm === "delete"}
@@ -229,8 +227,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
         description={t("prompts.page.confirmDelete.body")}
         confirmLabel={t("prompts.page.confirmDelete.confirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </Page>
   );
@@ -268,7 +265,6 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
       say(ASK_ANSWERS, "inbox.toast.blocked");
-      setDialog(null);
     },
     onError: toastError,
   });
@@ -353,8 +349,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         description={t("prompts.page.confirmDeleteResponse.body")}
         confirmLabel={t("prompts.page.confirmDeleteResponse.confirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       <ConfirmDialog
         open={dialog === "block"}
@@ -363,8 +358,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
         description={t("inbox.confirmBlock.body")}
         confirmLabel={t("inbox.confirmBlock.confirm")}
         danger
-        loading={block.isPending}
-        onConfirm={() => block.mutate()}
+        send={() => block.mutateAsync()}
       />
       <ReportDialog
         subject={receivedSubject(response.id)}

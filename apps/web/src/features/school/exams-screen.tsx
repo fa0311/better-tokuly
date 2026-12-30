@@ -448,8 +448,7 @@ export function ExamScreen({ examId }: { examId: string }) {
         description={t("exams.deleteBody")}
         confirmLabel={t("common:actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </SchoolPage>
   );

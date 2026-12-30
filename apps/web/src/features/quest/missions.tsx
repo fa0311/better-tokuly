@@ -82,11 +82,9 @@ export function Missions() {
       missionClient().rerollMission({ missionId: mission.id }),
     onSuccess: (response) => {
       showReroll(queryClient, response);
-      setRerolling(null);
       say(QUEST_ANSWERS, "missions.rerolled");
     },
     onError: (error) => {
-      setRerolling(null);
       toast.error(errorMessage(error, { namespace: "quest" }));
       void missions.refetch();
     },
@@ -192,8 +190,7 @@ export function Missions() {
         title={t("missions.rerollConfirm.title")}
         description={t("missions.rerollConfirm.body")}
         confirmLabel={t("missions.rerollConfirm.action")}
-        loading={reroll.isPending}
-        onConfirm={() => rerolling && reroll.mutate(rerolling)}
+        send={async () => rerolling && reroll.mutateAsync(rerolling)}
       />
     </div>
   );

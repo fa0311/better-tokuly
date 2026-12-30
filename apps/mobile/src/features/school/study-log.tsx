@@ -305,7 +305,7 @@ function SessionForm({ session, onDone }: { session: school.StudySession; onDone
       description: t("log.deleteBody"),
       confirmLabel: t("common:actions.delete"),
       danger: true,
-      onConfirm: () => remove.mutate(),
+      send: () => remove.mutateAsync(),
     });
 
   return (

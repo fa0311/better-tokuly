@@ -33,7 +33,6 @@ export function FollowSettingsScreen() {
     mutationFn: (lock: boolean) =>
       followClient().updateFollowSettings({ settings: { locked: lock } }),
     onSuccess: (response) => {
-      setConfirmUnlock(false);
       queryClient.setQueryData(followKeys.settings, {
         ...settings.data,
         settings: response.settings,
@@ -49,7 +48,6 @@ export function FollowSettingsScreen() {
       return refreshFollows(queryClient);
     },
     onError: (error) => {
-      setConfirmUnlock(false);
       toast.error(errorMessage(error, { namespace: "follows" }));
     },
   });
@@ -107,8 +105,7 @@ export function FollowSettingsScreen() {
           count: pending,
         })}
         confirmLabel={t("settings.unlockConfirm")}
-        loading={update.isPending}
-        onConfirm={() => update.mutate(false)}
+        send={() => update.mutateAsync(false)}
       />
     </Page>
   );

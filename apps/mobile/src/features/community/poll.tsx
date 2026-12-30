@@ -3,8 +3,10 @@ import type { community } from "@tokuly/api";
 import { endsPoll, patchThread, pollOfThread, voteInThread } from "@tokuly/core/community";
 import { useTranslation } from "react-i18next";
 import { confirm } from "#/components/confirm";
+import { toast } from "#/components/toast";
 import { PollCard } from "#/features/polls";
 import { currentAccount } from "#/features/session/account";
+import { errorMessage } from "#/lib/errors";
 import { asAccount, boardClient, NS } from "./data";
 
 /** The poll of a thread. */
@@ -31,12 +33,15 @@ export function ThreadPoll({
   const close = async () => {
     // The question can outlive the account that was asked.
     const owner = currentAccount();
-    const yes = await confirm({
+    await confirm({
       title: t("poll.closeTitle"),
       description: t("poll.closeBody"),
       confirmLabel: t("poll.close"),
+      send: () =>
+        asAccount(() => boardClient().closePoll({ threadId }), owner)
+          .then(store)
+          .catch((error: unknown) => toast.error(errorMessage(error, { namespace: NS }))),
     });
-    if (yes) store(await asAccount(() => boardClient().closePoll({ threadId }), owner));
   };
   return (
     <PollCard

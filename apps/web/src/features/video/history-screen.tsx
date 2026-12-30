@@ -64,14 +64,12 @@ export function HistoryScreen() {
   const clear = useMutation({
     mutationFn: () => playbackClient().clearWatchHistory({}),
     onSuccess: () => {
-      setClearing(false);
       setPages((page) => ({ ...page, items: [], page: undefined }));
       // Resume positions went with it: cards elsewhere lose their progress bars.
       void queryClient.invalidateQueries({ queryKey: videoKeys.feeds });
       say(VIDEO_ANSWERS, "history.cleared");
     },
     onError: (error) => {
-      setClearing(false);
       onError(error);
     },
   });
@@ -180,8 +178,7 @@ export function HistoryScreen() {
         description={t("history.confirmClearBody")}
         confirmLabel={t("history.clear")}
         danger
-        loading={clear.isPending}
-        onConfirm={() => clear.mutate()}
+        send={() => clear.mutateAsync()}
       />
     </Page>
   );

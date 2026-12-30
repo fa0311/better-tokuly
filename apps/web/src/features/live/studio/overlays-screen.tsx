@@ -350,7 +350,6 @@ function OverlayEditor({
     mutationFn: () => overlayClient().rotateOverlayToken({ overlayId: overlay.id }),
     onSuccess: (response) => {
       store(response.overlay);
-      setRotating(false);
       say(LIVE_ANSWERS, "overlays.rotated");
     },
     onError: fail,
@@ -480,8 +479,7 @@ function OverlayEditor({
         description={t("overlays.rotateBody")}
         confirmLabel={t("overlays.rotate")}
         danger
-        loading={rotate.isPending}
-        onConfirm={() => rotate.mutate()}
+        send={() => rotate.mutateAsync()}
       />
       <ConfirmDialog
         open={deleting}
@@ -490,8 +488,7 @@ function OverlayEditor({
         description={t("overlays.deleteBody")}
         confirmLabel={t("common:actions.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </div>
   );

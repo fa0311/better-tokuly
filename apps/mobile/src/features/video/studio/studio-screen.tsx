@@ -200,7 +200,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
       description: t("studio.confirmDeleteBody"),
       confirmLabel: t("actions.delete"),
       danger: true,
-      onConfirm: () => void actions.remove(summary.id).catch(alertError),
+      send: () => actions.remove(summary.id).catch(alertError),
     });
   const menu = (summary: video.VideoSummary): SheetAction[] => [
     {

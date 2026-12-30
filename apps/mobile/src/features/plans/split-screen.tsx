@@ -99,7 +99,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
         amount: money(transfer.amount, currency),
       }),
       confirmLabel: t("plans:split.received"),
-      onConfirm: () => settle.mutate({ transfer, currency }),
+      send: () => settle.mutateAsync({ transfer, currency }),
     });
   const confirmUndo = (settlement: plans.Settlement) =>
     void confirm({
@@ -110,7 +110,7 @@ function CostSplit({ plan }: { plan: plans.Plan }) {
       }),
       confirmLabel: t("plans:split.undo"),
       danger: true,
-      onConfirm: () => undo.mutate(settlement),
+      send: () => undo.mutateAsync(settlement),
     });
 
   const splits = split.data?.splits ?? [];

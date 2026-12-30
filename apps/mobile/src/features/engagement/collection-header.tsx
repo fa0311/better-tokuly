@@ -17,14 +17,10 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
 import { Heading } from "#/components/block";
-import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
 import { useNewest } from "#/components/identity";
 import { StandsOnTop } from "#/components/stands-on-top";
-import { toast } from "#/components/toast";
-import { currentAccount } from "#/features/session/account";
-import { asAccount } from "#/features/session/as-account";
-import { errorMessage } from "#/lib/errors";
+import { useWrite } from "#/features/session/use-write";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { bookmarkClient, refreshBookmarks } from "./bookmarks";
@@ -50,28 +46,27 @@ export function CollectionHeader({
   const share = useShareLink(`/collections/${collection.id}`, name);
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
-  const remove = async () => {
-    const owner = currentAccount();
-    const yes = await confirm({
-      title: t("bookmarks.deleteCollectionTitle", { name }),
-      description: t("bookmarks.deleteCollectionBody"),
-      confirmLabel: t("bookmarks.deleteCollection"),
-      danger: true,
-    });
-    if (!yes) return;
-    try {
-      const done = await asAccount(
-        () => bookmarkClient().deleteCollection({ collectionId: collection.id }),
-        owner,
-      );
-      if (!done) return;
+  const deletion = useWrite({
+    scope: `delete-collection-${collection.id}`,
+    namespace: "engagement",
+    once: true,
+    send: () => bookmarkClient().deleteCollection({ collectionId: collection.id }),
+    done: () => {
       onDeleted();
-      await refreshBookmarks(queryClient);
+      void refreshBookmarks(queryClient);
       say(ENGAGEMENT_ANSWERS, "bookmarks.collectionDeleted");
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "engagement" }));
-    }
-  };
+    },
+  });
+  const remove = () =>
+    deletion.ask(
+      {
+        title: t("bookmarks.deleteCollectionTitle", { name }),
+        description: t("bookmarks.deleteCollectionBody"),
+        confirmLabel: t("bookmarks.deleteCollection"),
+        danger: true,
+      },
+      undefined,
+    );
   const actions: SheetAction[] = [];
   if (mine)
     actions.push({
@@ -93,7 +88,7 @@ export function CollectionHeader({
       label: t("bookmarks.deleteCollection"),
       icon: <Trash2 size={20} color={colors.danger} />,
       destructive: true,
-      onPress: () => void remove(),
+      onPress: remove,
     });
   const Audience = collection.public ? Globe : Lock;
   const { owner } = collection;

@@ -102,7 +102,7 @@ function ProviderCard({
       description: t("connections.disconnectBody"),
       confirmLabel: t("connections.disconnect"),
       danger: true,
-      onConfirm: async () => {
+      send: async () => {
         try {
           const done = await asAccount((account) =>
             account.api.service(identity.AccountService).deleteConnection({ provider }),

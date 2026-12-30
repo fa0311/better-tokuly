@@ -86,7 +86,7 @@ export function AssignmentRow({ assignment }: { assignment: school.Assignment })
       description: assignment.title,
       confirmLabel: t("common:actions.delete"),
       danger: true,
-      onConfirm: () => remove.mutate(),
+      send: () => remove.mutateAsync(),
     });
   return (
     // Drawn by hand: a line of a list with its box to tick before the words

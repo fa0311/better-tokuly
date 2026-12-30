@@ -111,7 +111,7 @@ export function StampEditor({
       description: t("studio.pack.removeStampBody"),
       confirmLabel: t("studio.pack.removeStamp"),
       danger: true,
-      onConfirm: () => remove.mutate(),
+      send: () => remove.mutateAsync(),
     });
 
   const busy = submitting || cover.isPending || remove.isPending;

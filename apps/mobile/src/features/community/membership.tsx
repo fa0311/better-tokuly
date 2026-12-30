@@ -94,8 +94,8 @@ export function useJoin(c: community.Community): {
       description: t("join.cancelBody", { name: c.name }),
       confirmLabel: t("join.cancelConfirm"),
       cancelLabel: t("cancel"),
-      onConfirm: () =>
-        void run(
+      send: () =>
+        run(
           () => communityClient().cancelJoinRequest({ communityId: c.id }),
           () => say(COMMUNITY_ANSWERS, "join.cancelled"),
         ),

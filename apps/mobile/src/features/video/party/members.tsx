@@ -80,7 +80,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
             title: t("common:people.giveHostTitle", { name: member.name }),
             description: t("party.members.confirmHandOverBody"),
             confirmLabel: t("common:people.giveHost"),
-            onConfirm: () => void setRole(member, PartyRole.HOST),
+            send: () => setRole(member, PartyRole.HOST),
           }),
       });
     if (powers.remove)
@@ -95,7 +95,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
             description: t("party.members.confirmRemoveBody"),
             confirmLabel: t("common:people.remove"),
             danger: true,
-            onConfirm: () => void remove(member),
+            send: () => remove(member),
           }),
       });
     return actions;

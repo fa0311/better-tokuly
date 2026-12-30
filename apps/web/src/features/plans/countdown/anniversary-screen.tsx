@@ -333,8 +333,7 @@ function LoadedAnniversary({ anniversary }: { anniversary: plans.Anniversary }) 
         description={t("anniv.endBody", { name })}
         confirmLabel={t("anniv.end")}
         danger
-        loading={end.isPending}
-        onConfirm={() => end.mutate()}
+        send={() => end.mutateAsync()}
       />
       <TodayMoment
         open={celebrating}

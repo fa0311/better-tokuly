@@ -85,7 +85,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
       description: t("studio.subtitles.confirmDeleteBody"),
       confirmLabel: t("actions.delete"),
       danger: true,
-      onConfirm: async () => {
+      send: async () => {
         try {
           const done = await asAccount(() =>
             videoClient().deleteSubtitle({ subtitleId: track.id }),
