@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 import { ChoiceChips, FilterChip } from "#/components/choice-chips";
+import { CORNER_ROOM } from "#/components/corner-count";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { Nothing } from "#/features/create/nothing";
 import { useMakeHere } from "./community-actions";
@@ -47,7 +48,12 @@ export function BoardControls({ communityId, board }: { communityId: string; boa
   const current = channels.data?.find((channel) => channel.id === board.channelId);
   return (
     <View className="gap-3 pb-3">
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        className={CORNER_ROOM.rail}
+        contentContainerClassName={CORNER_ROOM.content}
+      >
         <View className="flex-row gap-2 px-4">
           {chip("", t("channel.all"))}
           {(channels.data ?? []).map((channel) =>
