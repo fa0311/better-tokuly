@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { PublicBoxScreen } from "#/features/ask/public-box-screen";
+import { WithWords } from "#/lib/words";
 
 /**
  * `/q/<handle>`: the link people put in their stories and bios. It shows the
@@ -17,5 +18,9 @@ export const Route = createFileRoute("/q/$handle")({
 function PublicBoxPage() {
   const { handle } = Route.useParams();
   const { a } = Route.useSearch();
-  return <PublicBoxScreen key={handle} handle={handle} answerId={a} />;
+  return (
+    <WithWords>
+      <PublicBoxScreen key={handle} handle={handle} answerId={a} />
+    </WithWords>
+  );
 }

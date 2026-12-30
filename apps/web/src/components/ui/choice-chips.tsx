@@ -173,7 +173,7 @@ export function ChoiceChips<T extends Value>({
   options: readonly {
     value: T;
     label: ReactNode;
-    /** A small count of what waits behind the choice. */
+    /** A small count of what waits behind the choice, on the chip's corner: it comes and goes without moving a chip. */
     badge?: number;
     "aria-label"?: string;
   }[];
@@ -191,18 +191,22 @@ export function ChoiceChips<T extends Value>({
       {...choosing}
       ref={row}
       label={label}
-      className={cn("flex gap-2", rail ? "scrollbar-none overflow-x-auto" : "flex-wrap", className)}
+      className={cn(
+        "flex gap-2", // The room above is for the counts, which a rail would cut.
+        rail ? "scrollbar-none -mt-1 overflow-x-auto pt-1" : "flex-wrap",
+        className,
+      )}
     >
       {options.map((option) => (
         <Choice
           key={String(option.value)}
           value={option.value}
           aria-label={option["aria-label"]}
-          className={chipClass}
+          className={(checked) => cn("relative", chipClass(checked))}
         >
           {option.label}
           {option.badge ? (
-            <span className="rounded-full bg-pink px-1.5 text-[11px] font-black text-white tabular-nums">
+            <span className="absolute -top-1 -right-0.5 min-w-4 rounded-full bg-pink px-1 text-center text-[10px] leading-4 font-black text-white tabular-nums">
               {option.badge}
             </span>
           ) : null}
