@@ -16,7 +16,7 @@ import {
 import { useState } from "react";
 import { AudienceField } from "#/components/audience-field";
 import { PeopleField } from "#/components/people-picker";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { FieldRow } from "#/components/ui/field";
 import { reasonOf, showRefusal, useAppForm } from "#/components/ui/form";
 import { SelectField } from "#/components/ui/select";
@@ -307,9 +307,11 @@ export function SpaceFields({
           </form.AppField>
         )}
 
-        <form.SubmitButton size="lg" block disabled={!space && mode === "now" && audioOff}>
-          {space ? t("form.save") : mode === "now" ? t("form.start") : t("form.schedule")}
-        </form.SubmitButton>
+        <DialogActions>
+          <form.SubmitButton size="lg" block disabled={!space && mode === "now" && audioOff}>
+            {space ? t("form.save") : mode === "now" ? t("form.start") : t("form.schedule")}
+          </form.SubmitButton>
+        </DialogActions>
       </form.Form>
     </form.AppForm>
   );

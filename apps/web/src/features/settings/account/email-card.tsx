@@ -8,7 +8,7 @@ import { BadgeCheck, MailWarning } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Notice } from "#/components/ui/notice";
 import { accountClient, authClient } from "#/lib/api";
@@ -154,12 +154,12 @@ function ChangeEmailDialog({
               )}
             </form.AppField>
           )}
-          <div className="flex justify-end gap-2">
+          <DialogActions>
             <Button variant="ghost" onClick={onClose} disabled={sending}>
               {t("common:actions.cancel")}
             </Button>
             <form.SubmitButton>{t("settings:account.email.changeSubmit")}</form.SubmitButton>
-          </div>
+          </DialogActions>
         </form.Form>
       </form.AppForm>
     </Dialog>

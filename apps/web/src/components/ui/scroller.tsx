@@ -145,9 +145,10 @@ export function Scroller({
         else if (ref) ref.current = node;
       }}
       data-scroll-restoration-id={id}
+      // Over a phone's keyboard a field comes into view whole (`scroll-pb`).
       // The deck's keyboard scrolling finds the view of a column by this.
       data-deck-scroll=""
-      className={cn("h-full overflow-x-hidden overflow-y-auto", className)}
+      className={cn("h-full overflow-x-hidden overflow-y-auto typing:scroll-pb-20", className)}
     >
       <ScrollerContext.Provider value={{ element, id }}>{children}</ScrollerContext.Provider>
     </div>

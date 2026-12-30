@@ -44,7 +44,7 @@ export function FloatingOffer({
   return (
     <aside
       aria-label={label}
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+5rem)] md:pb-6"
+      className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex justify-center px-4 typing:hidden pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+5rem)] md:pb-6"
     >
       <div
         ref={stands}

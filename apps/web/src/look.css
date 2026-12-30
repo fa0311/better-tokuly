@@ -45,6 +45,21 @@
 }
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/*
+ * A phone's keyboard is up: a field has the focus and what is left of the page is about as wide as it is
+ * high, which no phone held upright is without one (what a phone says of its pointer is no help: some call
+ * a finger fine). What stands on the page's foot makes way
+ * (docs/develop/ui.md, "The keyboard").
+ */
+@custom-variant typing {
+  @media (min-aspect-ratio: 7 / 10) and (width < 48rem) {
+    :root:has(:read-write:focus) & {
+      @slot;
+    }
+  }
+}
+/* Too little height for a dialog's title and buttons to stand still over its content: all of it scrolls. */
+@custom-variant cramped (@media (max-height: 16rem));
 
 @theme inline {
   --font-sans:

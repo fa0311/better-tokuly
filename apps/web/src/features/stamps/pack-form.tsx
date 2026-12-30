@@ -22,7 +22,7 @@ import { toast } from "sonner";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { Button } from "#/components/ui/button";
 import { Coins } from "#/components/ui/coins";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { TextField } from "#/components/ui/field";
 import {
   reasonOf,
@@ -210,12 +210,12 @@ function PackFields({
             )}
           </form.AppField>
         </fieldset>
-        <div className="flex justify-end gap-2">
+        <DialogActions>
           <Button variant="ghost" onClick={onCancel} disabled={saving}>
             {t("common:actions.cancel")}
           </Button>
           <form.SubmitButton>{submitLabel}</form.SubmitButton>
-        </div>
+        </DialogActions>
       </form.Form>
     </form.AppForm>
   );

@@ -376,7 +376,7 @@ function Upload({ job }: { job: UploadJob }) {
 
       <div
         ref={foot}
-        className="sticker sticky bottom-24 z-10 flex flex-col gap-3 rounded-card bg-surface p-3 md:bottom-4"
+        className="sticker sticky bottom-24 typing:bottom-2 z-10 flex flex-col gap-3 rounded-card bg-surface p-3 md:bottom-4"
       >
         <OnTheMapSwitch place={map} />
         <div className="flex items-center gap-3">

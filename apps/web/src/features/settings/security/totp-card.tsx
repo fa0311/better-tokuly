@@ -13,7 +13,7 @@ import { Copy, Download, ShieldCheck, ShieldOff } from "lucide-react";
 import QRCode from "qrcode";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { FormError, refuseFields, useAppForm } from "#/components/ui/form";
 import { NotRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
@@ -198,14 +198,14 @@ function TotpSetupDialog({ me, onClose }: { me: identity.Me; onClose(): void }) 
               </form.AppField>
             )}
             <FormError error={error} />
-            <div className="flex justify-end gap-2">
+            <DialogActions>
               <Button variant="ghost" onClick={onClose} disabled={enabling}>
                 {t("common:actions.cancel")}
               </Button>
               <form.SubmitButton disabled={!setup.data}>
                 {t("settings:security.totp.confirm")}
               </form.SubmitButton>
-            </div>
+            </DialogActions>
           </form.Form>
         </form.AppForm>
       )}
@@ -312,14 +312,14 @@ function TotpDisableDialog({ onClose }: { onClose(): void }) {
             )}
           </form.AppField>
           <FormError error={error} />
-          <div className="flex justify-end gap-2">
+          <DialogActions>
             <Button variant="ghost" onClick={onClose} disabled={disabling}>
               {t("common:actions.cancel")}
             </Button>
             <form.SubmitButton variant="danger">
               {t("settings:security.totp.disableConfirm")}
             </form.SubmitButton>
-          </div>
+          </DialogActions>
         </form.Form>
       </form.AppForm>
     </Dialog>

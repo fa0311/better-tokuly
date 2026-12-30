@@ -34,7 +34,7 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { Coins } from "#/components/ui/coins";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { Dialog } from "#/components/ui/dialog";
+import { Dialog, DialogActions } from "#/components/ui/dialog";
 import { refuseFields, useAppForm } from "#/components/ui/form";
 import { Menu } from "#/components/ui/menu";
 import { NotRead, notRead } from "#/components/ui/not-read";
@@ -696,7 +696,7 @@ function StampEditor({
               <StampMetaFields form={form} />
             )}
             {!locked && (
-              <div className="flex flex-wrap justify-between gap-2">
+              <DialogActions className="items-center justify-between">
                 <div className="flex gap-1">
                   <Button
                     variant="ghost"
@@ -720,7 +720,7 @@ function StampEditor({
                   </Button>
                 </div>
                 <form.SubmitButton>{t("common:actions.save")}</form.SubmitButton>
-              </div>
+              </DialogActions>
             )}
           </form.Form>
         </form.AppForm>

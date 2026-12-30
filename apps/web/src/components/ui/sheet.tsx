@@ -162,43 +162,46 @@ export function Sheet({
             )}
           />
         )}
-        <Drawer.Viewport
-          className={cn(
-            "fixed inset-0 z-50 flex items-end justify-center",
-            !modal && "pointer-events-none",
-            layer,
-            viewportClassName,
-          )}
-        >
-          <Drawer.Popup
-            ref={sheet}
-            initialFocus={initialFocus}
-            finalFocus={finalFocus}
-            {...rest}
+        {/* For a browser that lays the keyboard over the page (Safari before iOS 27.3): the sheet stands on it. */}
+        <Drawer.VirtualKeyboardProvider>
+          <Drawer.Viewport
             className={cn(
-              "flex w-full flex-col outline-none",
-              fullScreen
-                ? "h-dvh bg-black text-white"
-                : "sticker-lg max-h-[92dvh] rounded-t-[2rem] bg-surface",
-              "pointer-events-auto touch-auto overscroll-contain",
-              "[transform:translateY(calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
-              "transition-transform duration-300 ease-out-soft data-[swiping]:select-none data-[swiping]:duration-0",
-              "data-[ending-style]:[transform:translateY(100%)] data-[starting-style]:[transform:translateY(100%)]",
-              "data-[ending-style]:duration-[calc(var(--drawer-swipe-strength,1)*300ms)]",
-              className,
+              "fixed inset-x-0 top-0 bottom-[var(--drawer-keyboard-inset,0px)] z-50 flex items-end justify-center",
+              !modal && "pointer-events-none",
+              layer,
+              viewportClassName,
             )}
           >
-            {!fullScreen && (
-              <span
-                aria-hidden
-                data-sheet-grabber=""
-                className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-surface-3"
-              />
-            )}
-            {title !== undefined && <Drawer.Title className="sr-only">{title}</Drawer.Title>}
-            <InOverlay value>{children}</InOverlay>
-          </Drawer.Popup>
-        </Drawer.Viewport>
+            <Drawer.Popup
+              ref={sheet}
+              initialFocus={initialFocus}
+              finalFocus={finalFocus}
+              {...rest}
+              className={cn(
+                "flex w-full flex-col outline-none",
+                fullScreen
+                  ? "h-dvh max-h-full bg-black text-white"
+                  : "sticker-lg max-h-[min(92dvh,100%)] rounded-t-[2rem] bg-surface",
+                "pointer-events-auto touch-auto overscroll-contain",
+                "[transform:translateY(calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
+                "transition-transform duration-300 ease-out-soft data-[swiping]:select-none data-[swiping]:duration-0",
+                "data-[ending-style]:[transform:translateY(100%)] data-[starting-style]:[transform:translateY(100%)]",
+                "data-[ending-style]:duration-[calc(var(--drawer-swipe-strength,1)*300ms)]",
+                className,
+              )}
+            >
+              {!fullScreen && (
+                <span
+                  aria-hidden
+                  data-sheet-grabber=""
+                  className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-surface-3"
+                />
+              )}
+              {title !== undefined && <Drawer.Title className="sr-only">{title}</Drawer.Title>}
+              <InOverlay value>{children}</InOverlay>
+            </Drawer.Popup>
+          </Drawer.Viewport>
+        </Drawer.VirtualKeyboardProvider>
       </Drawer.Portal>
     </Drawer.Root>
   );
