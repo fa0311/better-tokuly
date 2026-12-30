@@ -37,6 +37,7 @@ import { EmojiText } from "#/features/emoji";
 import { ReportDialog, TextLinkCard } from "#/features/engagement";
 import { SentStamp, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
+import { dropDraftsOf } from "#/lib/drop-drafts";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { say } from "#/lib/say";
@@ -209,6 +210,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
     onSuccess: ({ removedCount }) => {
       setConfirming(null);
       dropComment(queryClient, thread.subject, comment, removedCount);
+      dropDraftsOf("comment", comment.id);
       void queryClient.invalidateQueries({ queryKey: commentKeys.mine });
       say(COMMENTS_ANSWERS, "toast.deleted");
     },

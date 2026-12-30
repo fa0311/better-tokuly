@@ -22,6 +22,7 @@ import {
 import { nextCursor } from "@tokuly/core/query";
 import { useTranslation } from "react-i18next";
 import { asAccount } from "#/features/session/as-account";
+import { dropDraftsOf } from "#/features/session/drafts";
 import { api } from "#/lib/api";
 
 export { asAccount };
@@ -192,6 +193,7 @@ export function markNoteDeleted(queryClient: QueryClient, noteId: string): void 
   queryClient.setQueryData<readonly string[]>(DELETED, (ids = []) =>
     ids.includes(noteId) ? ids : [...ids, noteId],
   );
+  dropDraftsOf("note", noteId);
 }
 
 /** The IDs of the notes known to be gone. */

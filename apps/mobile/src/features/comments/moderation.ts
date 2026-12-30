@@ -13,6 +13,7 @@ import { nextCursor, pushTo } from "@tokuly/core/query";
 import { useNameOf } from "#/components/identity";
 import type { Account } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
+import { dropDraftsOf } from "#/features/session/drafts";
 import { api } from "#/lib/api";
 import { say } from "#/lib/say";
 import { commentClient, showCommentError } from "./data";
@@ -129,6 +130,7 @@ export function useDecision() {
     }) => {
       const done = await asAccount((account) => decide(account, decision, comment.id));
       if (!done) return;
+      if (decision === "delete") dropDraftsOf("comment", comment.id);
       say(COMMENTS_ANSWERS, DONE[decision], { name: nameOf(comment) });
       await queryClient.invalidateQueries({ queryKey: ALL });
     },

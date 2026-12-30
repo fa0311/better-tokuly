@@ -1,18 +1,41 @@
 import { QueryClient } from "@tanstack/react-query";
-import { chat, common, create, fromDate, type MessageInitShape } from "@tokuly/api";
+import {
+  Code,
+  ConnectError,
+  chat,
+  common,
+  create,
+  fromDate,
+  type MessageInitShape,
+} from "@tokuly/api";
 import { accountPerson, type Timeline } from "@tokuly/core/chat";
 import { draftKey } from "@tokuly/core/drafts";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { loadDraft, saveDraft } from "#/lib/drafts";
+import { useSessionStore } from "#/stores/session";
+import * as chatApi from "./api";
 import { chatKeys } from "./api";
 import { type ListPage, readConversation } from "./conversations";
-import { applyChatEvent } from "./events";
+import { applyChatEvent, resynchronize } from "./events";
 import { useLive } from "./live";
 import { make } from "./test-support";
 
 const ME = "me";
 const user = (id: string) => create(common.UserSummarySchema, { id, handle: id, displayName: id });
 const person = (id: string) => accountPerson(user(id));
+
+/** Someone is signed in, in a browser that keeps drafts. */
+function signedInWithStorage(): void {
+  const values = new Map<string, string>();
+  vi.stubGlobal("window", {
+    localStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => void values.set(key, value),
+      removeItem: (key: string) => void values.delete(key),
+    },
+  });
+  useSessionStore.setState({ state: { status: "signedIn", me: { user: user(ME) } } as never });
+}
 
 function conversation(
   id: string,
@@ -178,14 +201,7 @@ describe("chat events", () => {
   });
 
   it("takes the drafts of a talk along when it is over, not when it is only hidden", async () => {
-    const values = new Map<string, string>();
-    vi.stubGlobal("window", {
-      localStorage: {
-        getItem: (key: string) => values.get(key) ?? null,
-        setItem: (key: string, value: string) => void values.set(key, value),
-        removeItem: (key: string) => void values.delete(key),
-      },
-    });
+    signedInWithStorage();
     const { LEFT, REMOVED, CLOSED, HIDDEN } = chat.ConversationRemovalReason;
     for (const [reason, kept] of [
       [LEFT, ""],
@@ -200,6 +216,22 @@ describe("chat events", () => {
       await import("#/lib/drafts-over");
       await vi.waitFor(() => expect(loadDraft(ME, draftKey.talk("c1", false))).toBe(kept));
     }
+    vi.unstubAllGlobals();
+  });
+
+  it("takes them along when the talk ended while this page was away", async () => {
+    signedInWithStorage();
+    vi.spyOn(chatApi, "conversationClient").mockReturnValue({
+      getConversation: () =>
+        Promise.reject(
+          new ConnectError("no", Code.NotFound, { "x-tokuly-error": "CONVERSATION_NOT_FOUND" }),
+        ),
+    } as never);
+    const gone = draftKey.talk("gone", false);
+    saveDraft(ME, gone, "とちゅう");
+    resynchronize(client([]), ME);
+    await vi.waitFor(() => expect(loadDraft(ME, gone)).toBe(""));
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 

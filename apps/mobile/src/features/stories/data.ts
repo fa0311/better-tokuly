@@ -3,6 +3,7 @@ import { notes } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { applyStoryEvent, storyKeys, storyQueries } from "@tokuly/core/stories";
 import { useEffect } from "react";
+import { dropDraftsOf } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { api } from "#/lib/api";
 import { notThere } from "#/lib/errors";
@@ -80,7 +81,10 @@ export function useStoriesSync(): void {
     const offWelcome = rereadOnWelcome(queryClient, client, [storyKeys.tray]);
     const off = client.onFrame((frame) => {
       if (frame.topic) return;
-      if (frame.body.case === "notes") applyStoryEvent(queryClient, frame.body.value.event, myId);
+      if (frame.body.case !== "notes") return;
+      const { event } = frame.body.value;
+      applyStoryEvent(queryClient, event, myId);
+      if (event.case === "storyDeleted") dropDraftsOf("story", event.value.storyId);
     });
     client.start();
     return () => {

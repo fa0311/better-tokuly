@@ -553,8 +553,13 @@ written in a screen.
 - **One store per client and account** (`src/lib/drafts.ts` of the web, `features/session/drafts.ts` of the app), which
   goes when the account signs out. A field takes part with `draft: draftKey.…` in `useMessageField`, or `useDraft`.
 - **A secret talk's words stay in memory** (`staysInMemory`) and are never written to the device.
-- **A talk's drafts go with it** (`dropTalkDrafts`), the changes to its messages too: when the person left or was
-  removed, or it was closed for everybody (`isOver` of `@tokuly/core/chat`). One that was only hidden keeps them.
+- **A draft goes with its thing** (`dropDraftsOf` of each client, `isAbout` of `@tokuly/core/drafts/gone`), where the
+  client learns that it is gone for good: a deleted note, story or moment, an unsent message, a comment, thread or answer
+  deleted here. What only left public view (a comment held for its review, a thread the staff hid) may come back, and
+  keeps them.
+- **A talk's drafts go with it**, the changes to its messages too: when the person left or was removed, or it was closed
+  for everybody (`isOver` of `@tokuly/core/chat`). One that was only hidden keeps them. What ended while the client was
+  away is found on every new connection, once the lists were read again (`dropEndedTalks` of `@tokuly/core/chat/ended`).
 - **A field that is no draft is empty the next time**: 「消して閉じる」 deletes what it asked about, in every `FormDialog`.
 - **New words for one's own message, comment or answer in a thread are a draft too** (`draftKey.message`, `.change`):
   they are there when 「編集する」 is chosen again. Saving them, emptying the field or typing back what it says ends it, and

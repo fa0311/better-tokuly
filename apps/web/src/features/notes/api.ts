@@ -13,6 +13,7 @@ import {
 } from "@tokuly/core/notes";
 import { create as createStore } from "zustand";
 import { api } from "#/lib/api";
+import { dropDraftsOf } from "#/lib/drop-drafts";
 
 export const noteClient = () => api().service(notes.NoteService);
 export const draftClient = () => api().service(notes.NoteDraftService);
@@ -70,7 +71,9 @@ export const useDeletedNotes = createStore<{ ids: ReadonlySet<string> }>(() => (
 
 export function markNoteDeleted(noteId: string): void {
   const { ids } = useDeletedNotes.getState();
-  if (!ids.has(noteId)) useDeletedNotes.setState({ ids: new Set(ids).add(noteId) });
+  if (ids.has(noteId)) return;
+  useDeletedNotes.setState({ ids: new Set(ids).add(noteId) });
+  dropDraftsOf("note", noteId);
 }
 
 export function useIsDeleted(noteId: string | undefined): boolean {

@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { storyKeys } from "@tokuly/core/stories/keys";
 import { useEffect } from "react";
+import { dropDraftsOf } from "#/lib/drop-drafts";
 import { onFramesLoading, realtime } from "#/lib/realtime";
 import { useSessionStore } from "#/stores/session";
 import { StoryViewerHost } from "./viewer-host";
@@ -26,6 +27,7 @@ export default function StoriesBackground() {
           event,
           session.status === "signedIn" ? (session.me.user?.id ?? "") : "",
         );
+        if (event.case === "storyDeleted") dropDraftsOf("story", event.value.storyId);
       }),
     );
     client.start();

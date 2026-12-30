@@ -13,16 +13,18 @@ import {
   viewerIdIn,
 } from "@tokuly/core/chat";
 import { watchDisappearing } from "@tokuly/core/chat/disappeared";
+import { dropEndedTalks } from "@tokuly/core/chat/ended";
 import { peopleOf } from "@tokuly/secret-talk/client";
 import { useEffect } from "react";
-import { dropTalkDrafts } from "#/features/session/drafts";
+import { currentAccount, isActive } from "#/features/session/account";
+import { draftsReady, dropDraftsOf, useDrafts } from "#/features/session/drafts";
 import { useMe } from "#/features/session/store";
 import { realtime } from "#/lib/realtime";
 import { endIncomingCall } from "#/platform/call-screen";
 import { platform } from "#/platform/device";
 import { useAfterFirstScreen } from "#/seams/background";
 import { callEnded } from "./calls/session";
-import { callClient, chatSync, useConversationList } from "./data";
+import { callClient, chatSync, conversationClient, useConversationList } from "./data";
 import { useLive } from "./live";
 import { clearOutbox, settle } from "./outbox";
 import { secretTalks } from "./secret/talk";
@@ -78,6 +80,19 @@ function noteCall(event: chat.ChatEvent["event"], accountId: string): void {
     endIncomingCall(call.id);
 }
 
+/** The drafts of talks that ended while the app was away go, once what the phone kept of them was read. */
+async function forgetEnded(queryClient: QueryClient): Promise<void> {
+  const account = currentAccount();
+  if (!account) return;
+  await draftsReady();
+  if (!isActive(account)) return;
+  await dropEndedTalks(queryClient, conversationClient, {
+    keys: Object.keys(useDrafts.getState().texts),
+    current: () => isActive(account),
+    drop: (conversationId) => dropDraftsOf("talk", conversationId),
+  });
+}
+
 /**
  * Chat, for as long as an account is signed in, whatever screen is open:
  * every realtime chat event goes into the cache (lists, open conversations,
@@ -95,7 +110,7 @@ export function useChatSync(): void {
     const off = client.onFrame((frame) => {
       if (frame.topic) return;
       if (frame.body.case === "welcome") {
-        resynchronize(queryClient, chatSync);
+        void resynchronize(queryClient, chatSync).then(() => forgetEnded(queryClient));
         secretTalks.resynchronize();
       } else if (frame.body.case === "presence")
         useLive.getState().setOnline(frame.body.value.userId, frame.body.value.online);
@@ -106,7 +121,9 @@ export function useChatSync(): void {
         noteCall(event, myId);
         noteSecret(queryClient, event, myId);
         if (event.case === "conversationRemoved" && isOver(event.value))
-          dropTalkDrafts(event.value.conversationId);
+          dropDraftsOf("talk", event.value.conversationId);
+        if (event.case === "messageUpdated" && event.value.message?.deleted)
+          dropDraftsOf("message", event.value.message.id);
         applyChatEvent(queryClient, event, { myId }, chatSync);
       }
     });

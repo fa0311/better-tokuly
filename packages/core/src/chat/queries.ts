@@ -12,7 +12,7 @@ import { noting } from "./unread";
  * only the pages of a conversation read is in `./contents`.
  */
 
-type Conversations = ClientSource<typeof chat.ConversationService>;
+export type Conversations = ClientSource<typeof chat.ConversationService>;
 
 interface Read {
   pageParam: string;

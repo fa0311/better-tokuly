@@ -62,6 +62,7 @@ import { ReactionBar, ReportDialog } from "#/features/engagement";
 import { useTextInLine } from "#/features/engagement/link-target";
 import { SentStamp, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
+import { dropDraftsOf } from "#/lib/drop-drafts";
 import { errorMessage } from "#/lib/errors";
 import { focusOnOpen } from "#/lib/focus";
 import { useLookedAt } from "#/lib/looked-at";
@@ -392,6 +393,7 @@ function ThreadActions({
     onSuccess: () => {
       setDeleting(false);
       dropThread(queryClient, thread);
+      dropDraftsOf("thread", thread.id);
       say(COMMUNITY_ANSWERS, "thread.deleted");
       void navigate({ to: "/g/$handle", params: { handle: c.handle } });
     },
@@ -573,6 +575,7 @@ function ReplyItem({
     onSuccess: () => {
       setDeleting(false);
       dropReply(queryClient, reply);
+      dropDraftsOf("reply", reply.id);
       say(COMMUNITY_ANSWERS, "reply.deleted");
     },
   });

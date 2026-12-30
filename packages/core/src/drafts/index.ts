@@ -73,11 +73,5 @@ export const draftKey = {
  */
 export const staysInMemory = (key: string): boolean => key.startsWith(SECRET);
 
-/** Whether a draft is of a talk: what is written to it, or new words for a message in it. */
-export function isOfTalk(key: string, conversationId: string): boolean {
-  const open = staysInMemory(key) ? key.slice(SECRET.length) : key;
-  return open === conversationId || open.startsWith(`${MESSAGE}${conversationId}:`);
-}
-
 /** The key an earlier version of the web wrote such a draft under, in the clear. */
 export const writtenBefore = (key: string): string => key.slice(SECRET.length);

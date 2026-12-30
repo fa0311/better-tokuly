@@ -5,6 +5,7 @@ import { momentKeys, vlogKeys } from "@tokuly/core/moments/keys";
 import { SAID_BY, saysItself } from "@tokuly/core/notifications/said-here";
 import { rereadOnWelcome } from "@tokuly/core/query";
 import { useEffect } from "react";
+import { dropDraftsOf } from "#/lib/drop-drafts";
 import { onFramesLoading, realtime } from "#/lib/realtime";
 import { say } from "#/lib/say";
 
@@ -26,6 +27,7 @@ export default function MomentsBackground() {
     const offEvents = onFramesLoading("moments", () =>
       import("@tokuly/core/moments").then(({ applyMomentsEvent }) => ({ event }) => {
         applyMomentsEvent(queryClient, event);
+        if (event.case === "deleted") dropDraftsOf("moment", event.value.momentId);
         if (event.case !== "prompt" || router.state.location.pathname === "/moments/camera") return;
         say(
           MOMENTS_ANSWERS,
