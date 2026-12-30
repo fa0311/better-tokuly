@@ -696,6 +696,46 @@ for (const way of ["pressed", "button"] as const)
     await expect(menu).toBeHidden();
   });
 
+test("a long press opens a message's menu, and letting go picks nothing of it", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) >= 1024, "a finger's press, on a phone");
+  const { friend, conversationId } = await withFriend(request, me);
+  // A talk as long as the screen: its newest message stands at the foot, where the sheet comes up.
+  await sendText(request, friend, conversationId, Array(20).fill("もちもの").join("\n"));
+  await openConversation(page, conversationId);
+  await send(page, "あとでね");
+  const words = bubble(page, "あとでね").getByText("あとでね").first();
+  await expectMessage(request, friend, conversationId, (message) => message.text === "あとでね");
+  // Standing still at the foot, and nothing over it.
+  await words.hover({ trial: true });
+  const box = (await words.boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest("[role=menu]")),
+        at,
+      ),
+    )
+    .toBe(true);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  // The click a browser makes of a release comes after it: nothing to wait for but time.
+  await page.waitForTimeout(500);
+  await expect(menu).toBeVisible();
+
+  // The next press is one again.
+  await menu.getByRole("menuitem", { name: "返信する" }).tap();
+  await expect(menu).toBeHidden();
+  await expect(composer(page)).toBeFocused();
+});
+
 test("a message's menu from its hover button stays at the button, and unsends from there", async ({
   page,
   request,
