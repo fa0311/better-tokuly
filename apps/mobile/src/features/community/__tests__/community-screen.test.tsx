@@ -83,6 +83,7 @@ function server(
             id: "t1",
             shortId: "abc",
             communityId: "c1",
+            channelId: "ch1",
             title: "はじめまして！",
             replyCount: 2,
           }),
@@ -94,7 +95,7 @@ function server(
   return { joined, left, topics };
 }
 
-async function show() {
+async function show(channel?: string) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -103,7 +104,7 @@ async function show() {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <CommunityScreen handle="neko" />
+        <CommunityScreen handle="neko" channel={channel} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -126,6 +127,17 @@ describe("CommunityScreen", () => {
     await fireEvent.press(await screen.findByTestId("community-joined"));
     expect(await screen.findByTestId("sheet-read-all")).toBeOnTheScreen();
     expect(screen.queryByTestId("sheet-leave")).toBeNull();
+  });
+
+  it("names the channel of each thread where they are mixed, and opens on the one a link names", async () => {
+    server(community.CommunityVisibility.PUBLIC);
+    await show();
+    expect(await screen.findByTestId("thread-channel")).toHaveTextContent("雑談");
+    await screen.unmount();
+    await show("ch1");
+    expect(await screen.findByText("はじめまして！")).toBeOnTheScreen();
+    expect(await screen.findByTestId("channel-ch1")).toBeSelected();
+    expect(screen.queryByTestId("thread-channel")).toBeNull();
   });
 
   it("shows a public community's board, follows its topic, and joins it", async () => {

@@ -152,6 +152,13 @@ export function Byline({
   );
 }
 
+/** The channel a thread is in. */
+export function ChannelChip({ channel }: { channel: community.Channel }) {
+  return (
+    <Chip testID="thread-channel">{`${channel.emoji ? `${channel.emoji} ` : ""}${channel.name}`}</Chip>
+  );
+}
+
 /** What state a thread is in: pinned, an announcement, locked, waiting for review. */
 export function ThreadFlags({ thread }: { thread: community.Thread }) {
   const { t } = useTranslation(NS);
@@ -177,7 +184,16 @@ export function ThreadFlags({ thread }: { thread: community.Thread }) {
 }
 
 /** One thread on a board: its flags, title, a first look at the text and its counts. */
-export function ThreadCard({ thread, handle }: { thread: community.Thread; handle: string }) {
+export function ThreadCard({
+  thread,
+  handle,
+  channel,
+}: {
+  thread: community.Thread;
+  handle: string;
+  /** Shown when the list mixes channels. */
+  channel?: community.Channel;
+}) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
   const unread = thread.viewer?.unreadReplyCount ?? 0;
@@ -189,12 +205,21 @@ export function ThreadCard({ thread, handle }: { thread: community.Thread; handl
       className="mx-4 mb-3 gap-2 rounded-card bg-surface p-4 active:bg-surface-2"
     >
       <ThreadFlags thread={thread} />
-      <Byline
-        author={thread.author}
-        pseudonym={thread.pseudonym}
-        mine={thread.viewer?.mine}
-        at={thread.lastActivityAt}
-      />
+      <View className="flex-row items-center gap-2">
+        <View className="min-w-0 flex-1">
+          <Byline
+            author={thread.author}
+            pseudonym={thread.pseudonym}
+            mine={thread.viewer?.mine}
+            at={thread.lastActivityAt}
+          />
+        </View>
+        {channel && (
+          <View className="max-w-[45%]">
+            <ChannelChip channel={channel} />
+          </View>
+        )}
+      </View>
       <Text numberOfLines={2} className="text-base font-black text-ink">
         {thread.title}
       </Text>
