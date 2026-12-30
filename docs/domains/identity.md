@@ -172,8 +172,8 @@ beside rotating refresh tokens.
   client that made the rotation may present the replaced token again and gets the same new one, however often and
   however much later: the answer may have been lost on its way, and a device can be offline for days. An access token
   names the rotation it was issued with (`rot`), and the first request with it says that the answer arrived
-  (`sessions.rotation_used_at`). After that the replaced token is taken for 60 seconds more, for the tabs of a
-  browser, which send the same cookie together (an answer is taken for 30, `packages/api/src/session.ts`). The same
+  (`sessions.rotation_used_at`). After that the replaced token is taken for 60 seconds more, for a
+  request that was on its way by then (an answer is taken for 30, `packages/api/src/session.ts`). The same
   client means the same kind (web or app) and user agent without its version numbers (`sessions.rotated_by`: it may be
   updated while it is offline), not the same address: a phone loses answers while it changes networks. Both can be
   copied, so this stops a stolen token used without that care, not a thief who knows the client. A stolen token that
@@ -182,6 +182,15 @@ beside rotating refresh tokens.
   period, from another client, or with an older token, it is a replay: the session is revoked for
   everyone (`REFRESH_TOKEN_REUSE` in the security log). A refresh that failed for a reason that says nothing about
   the session (the database did not answer) leaves the browser its cookie.
+- **One refresh at a time on a device.** The tabs of a browser and its service worker share the cookie, and neither the
+  order in which their requests arrive nor whose answer sets the cookie last is known: a request that arrives after two
+  others were answered, or an answer that puts an older cookie back, would end the session of the person themselves. So
+  whatever gets the browser another token (a refresh, a sign-in, a switch) does it in turn, under one
+  [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API), and tells the others the answer
+  (`packages/api/src/browser-session.ts`): who waited goes on with that token and asks for none. A page that goes gives
+  its turn up, so its refresh ends with it (never `keepalive`), and one the system put to sleep in the middle of its turn
+  loses it after 35 seconds. Browsers have no locks at an address without https: there each asks as it needs. The app has
+  one session object for its screens, its tasks in the background and its widget, which refreshes once for all.
 - **Signing out.** `SignOut` ends the session of the access token, or without a valid one (it ran out) that of the
   refresh token, in the body or the cookie. It follows OAuth's token revocation (RFC 7009): the session's access
   tokens stop with it, a token that names no live session is answered with a yes as well, and without an answer the

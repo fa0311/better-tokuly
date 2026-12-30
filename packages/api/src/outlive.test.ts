@@ -41,6 +41,19 @@ it("lets a write outlive its page, and leaves reads and streams as they are", ()
   ]);
 });
 
+it("ends what gets a session's tokens with its page: the browser's next one asks then", () => {
+  const { sent, fetch } = browser();
+  const send = outliving(fetch);
+  for (const method of ["RefreshToken", "SignIn", "SwitchAccount", "SignOut"])
+    void send(`https://tokuly.test/api/tokuly.identity.v1.AuthService/${method}`, unary());
+  expect(sent).toEqual([
+    ["RefreshToken", false],
+    ["SignIn", false],
+    ["SwitchAccount", false],
+    ["SignOut", true],
+  ]);
+});
+
 it("sends what the browser would refuse for its size as any other request", async () => {
   const { sent, fetch, answer } = browser();
   const send = outliving(fetch);

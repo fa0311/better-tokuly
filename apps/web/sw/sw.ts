@@ -22,6 +22,7 @@
  *   { type: "tokuly:send-late", ...LateWrites }   from a page that goes: nobody waits for an answer;
  *                                            every page hears { type: "tokuly:late-sent" } once they went out
  */
+import { browserSession } from "@tokuly/api/browser-session";
 import { API_MAJOR } from "@tokuly/api/version";
 import { hasEnded } from "@tokuly/core/notifications/ended";
 import { CacheExpiration, ExpirationPlugin } from "workbox-expiration";
@@ -457,8 +458,11 @@ self.addEventListener("pushsubscriptionchange", (event) => {
 
 // ── 6. Messages from pages ──────────────────────────────────────────
 
+/** The session the pages and this worker share. */
+const browser = browserSession();
+
 async function sendForPageGone(late: LateWrites): Promise<void> {
-  if (!(await sendLate(late, (input, init) => fetch(input, init)))) return;
+  if (!(await sendLate(late, (input, init) => fetch(input, init), browser))) return;
   for (const page of await self.clients.matchAll({ type: "window" }))
     page.postMessage({ type: "tokuly:late-sent" });
 }

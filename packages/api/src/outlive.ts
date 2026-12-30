@@ -12,6 +12,12 @@ const READS =
  */
 const ROOM = 48 * 1024;
 
+/**
+ * What answers with a session's tokens. Such a call ends with its page: the next one of the browser starts then
+ * (`BrowserSession`), and the server repeats an answer that never arrived.
+ */
+const SESSIONS = /^(RefreshToken|SignIn|SignUp|SwitchAccount|FinishPasskeySignIn)$/;
+
 const isWrite = (method: string) => !READS.test(method);
 
 /** A write that waits for the next access token, as it is to be sent once there is one. */
@@ -65,7 +71,7 @@ export class WaitingWrites {
 /**
  * `fetch`, whose small writes the browser finishes when their page is gone before the answer (left,
  * reloaded, closed): what a person changed was shown to them at once, and is not to be lost. A read,
- * a stream and a body there is no room for go as they are.
+ * a stream, a session's tokens and a body there is no room for go as they are.
  */
 export function outliving(fetch: typeof globalThis.fetch): typeof globalThis.fetch {
   let underWay = 0;
@@ -74,7 +80,8 @@ export function outliving(fetch: typeof globalThis.fetch): typeof globalThis.fet
     const size = body instanceof Uint8Array ? body.byteLength : Number.POSITIVE_INFINITY;
     const method = String(input).split("/").pop() ?? "";
     const stream = new Headers(headers).get("content-type") !== "application/proto";
-    if (stream || !isWrite(method) || underWay + size > ROOM) return fetch(input, init);
+    if (stream || !isWrite(method) || SESSIONS.test(method) || underWay + size > ROOM)
+      return fetch(input, init);
     underWay += size;
     try {
       return await fetch(input, { ...init, keepalive: true });

@@ -57,6 +57,8 @@ is its own duty:
 
 ## Tokens
 
+- One `api()` serves the screens, the tasks in the background and the widget, in one JavaScript world, so the session
+  is refreshed by one place. A task that made an API of its own would be a second one, and could end the session.
 - The access token lives in memory, refresh tokens in secure storage. Nothing but
   `features/session` reads the vault's tokens, and parked tokens go through one queue: a
   replaced refresh token sent again once the new tokens are in use revokes its session

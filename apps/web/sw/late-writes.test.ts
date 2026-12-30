@@ -1,3 +1,4 @@
+import type { BrowserSession, SessionAnswer } from "@tokuly/api";
 import { expect, it } from "vitest";
 import { sendLate } from "./late-writes";
 
@@ -13,6 +14,26 @@ function server(answer: object, status = 200) {
   return { asked, fetch };
 }
 
+/** The pages beside the worker: one of them may be told `renewed` while the worker waits for its turn. */
+function pages(renewed?: SessionAnswer) {
+  const told: SessionAnswer[] = [];
+  let listener: ((answer: SessionAnswer) => void) | undefined;
+  const session: BrowserSession = {
+    alone: async (work) => {
+      if (renewed) listener?.(renewed);
+      return work();
+    },
+    tell: (answer) => told.push(answer),
+    hear: (to) => {
+      listener = to;
+      return () => {
+        listener = undefined;
+      };
+    },
+  };
+  return { told, session };
+}
+
 const write = (method: string) => ({
   url: `https://tokuly.test/api/tokuly.engagement.v1.EngagementService/${method}`,
   headers: [
@@ -26,7 +47,9 @@ const RENEWAL = "/api/tokuly.identity.v1.AuthService/RefreshToken";
 
 it("asks for a token and sends each write with it", async () => {
   const { asked, fetch } = server({ accessToken: "at", sessionId: "s1" });
-  expect(await sendLate(late, fetch)).toBe(true);
+  const { told, session } = pages();
+  expect(await sendLate(late, fetch, session)).toBe(true);
+  expect(told).toEqual([{ accessToken: "at", sessionId: "s1" }]);
   expect(asked).toEqual([
     [RENEWAL, null],
     ["/api/tokuly.engagement.v1.EngagementService/Like", "Bearer at"],
@@ -41,7 +64,22 @@ it("sends nothing as another account, nor once the session is over", async () =>
     [{ code: "unauthenticated" }, 401],
   ] as const) {
     const { asked, fetch } = server(answer, status);
-    expect(await sendLate(late, fetch)).toBe(false);
+    expect(await sendLate(late, fetch, pages().session)).toBe(false);
     expect(asked).toEqual([[RENEWAL, null]]);
   }
+});
+
+it("asks for none when a page was given one meanwhile, unless it is of another session", async () => {
+  const own = server({ accessToken: "at", sessionId: "s1" });
+  const given = pages({ accessToken: "of the page", sessionId: "s1" });
+  expect(await sendLate(late, own.fetch, given.session)).toBe(true);
+  expect(own.asked.map(([path, token]) => [path.split("/").pop(), token])).toEqual([
+    ["Like", "Bearer of the page"],
+    ["MarkRead", "Bearer of the page"],
+  ]);
+
+  const other = server({ accessToken: "at", sessionId: "s1" });
+  const elsewhere = pages({ accessToken: "somebody else's", sessionId: "s2" });
+  expect(await sendLate(late, other.fetch, elsewhere.session)).toBe(true);
+  expect(other.asked[0]).toEqual([RENEWAL, null]);
 });

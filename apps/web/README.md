@@ -276,6 +276,9 @@ type. Two features can be built side by side without touching the same file.
   (`outlive.ts` of `@tokuly/api`), the token is renewed ahead of time while the page is in front (`src/lib/token-ahead.ts`),
   and a write that still waits for a token as the page goes is left to the worker (`src/lib/late-writes.ts`).
   `e2e/leaving.spec.ts`.
+- **The tabs and the worker renew the session one at a time** (`browserSession` of `@tokuly/api`, why:
+  [identity](../../docs/domains/identity.md), "One refresh at a time"). Whatever else gets the browser a session's
+  tokens goes through it too. `e2e/one-renewal.spec.ts`.
 - **Closing the tab over an unsent message asks where the browser can** (`useAsksOverUnsent` of `features/chat/outbox.ts`).
   The words of the question are the browser's own, and it asks only on a page the person has touched. Safari on an iPhone
   or iPad knows no `beforeunload` ([MDN](https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event)):
