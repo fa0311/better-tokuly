@@ -14,7 +14,7 @@ import profile from "#/generated/seams/profile";
  * and the profile screen places them by `slot` and `order`:
  *
  *   export default [
- *     { id: "quest", slot: "card", order: 5, Component: QuestCard },
+ *     { id: "quest", slot: "status", order: 30, Component: QuestStatus },
  *     { id: "ask", slot: "link", order: 10, Component: AskLink },          // a <ProfileLink>
  *     { id: "ask-answers", slot: "tab", order: 60, label: "ask:profile.title", Component: ProfileAnswers },
  *     { id: "notes-add-to-list", slot: "menu", order: 10, label: "notelists:profile.addToList",

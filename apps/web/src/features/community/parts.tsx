@@ -7,10 +7,12 @@ import {
   pseudonymName,
   safeColor,
   splitMentions,
+  VISIBILITY_KEYS,
 } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
+import { authorMarks } from "@tokuly/core/community/posts";
 import { formatNearDate, formatNumber } from "@tokuly/core/format";
-import { EyeOff, Lock, Users } from "lucide-react";
+import { EyeOff, Globe, Lock, Users } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { OwnPicture } from "#/components/being-checked";
 import { UserFace, UserLink, UserName } from "#/components/identity";
@@ -27,6 +29,8 @@ import { compactAge } from "#/lib/format";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { NS } from "./api";
+
+const V = community.CommunityVisibility;
 
 // ───────────── Words for enums ─────────────
 
@@ -99,24 +103,23 @@ export function CommunityIcon({
   );
 }
 
-/** "🔒 承認制" / "🙈 招待のみ"; nothing for a public community. */
+const VISIBILITY_ICONS = {
+  [V.UNSPECIFIED]: Globe,
+  [V.PUBLIC]: Globe,
+  [V.RESTRICTED]: Lock,
+  [V.HIDDEN]: EyeOff,
+};
+
+/** Who may join: "だれでもOK", "承認制", "招待のみ". */
 export function VisibilityChip({ visibility }: { visibility: community.CommunityVisibility }) {
   const { t } = useTranslation(NS);
-  if (visibility === community.CommunityVisibility.RESTRICTED)
-    return (
-      <Chip>
-        <Lock className="size-3" />
-        {t("visibility.restricted")}
-      </Chip>
-    );
-  if (visibility === community.CommunityVisibility.HIDDEN)
-    return (
-      <Chip>
-        <EyeOff className="size-3" />
-        {t("visibility.hidden")}
-      </Chip>
-    );
-  return null;
+  const Icon = VISIBILITY_ICONS[visibility];
+  return (
+    <Chip>
+      <Icon className="size-3" />
+      {t(`visibility.${VISIBILITY_KEYS[visibility]}`)}
+    </Chip>
+  );
 }
 
 export function MemberCount({ count }: { count: number }) {
@@ -179,7 +182,7 @@ export function CommunityCard({
             <span aria-hidden>{category.emoji}</span>
             {t(`category.${category.key}`)}
           </Chip>
-          <VisibilityChip visibility={c.visibility} />
+          {c.visibility !== V.PUBLIC && <VisibilityChip visibility={c.visibility} />}
           <MemberCount count={c.memberCount} />
         </div>
         {footer}
@@ -258,8 +261,15 @@ export function PostName({ author, pseudonym, mine }: PostBy) {
   return (
     <>
       <span className="truncate font-bold">{pseudonymName(pseudonym, i18n.language)}</span>
-      <Chip>{t("anonymous.chip")}</Chip>
-      {mine && <Chip className="bg-brand-soft text-brand-strong">{t("post.mine")}</Chip>}
+      {authorMarks({ pseudonym, mine }).map((mark) =>
+        mark === "mine" ? (
+          <Chip key={mark} className="bg-brand-soft text-brand-strong">
+            {t("post.mine")}
+          </Chip>
+        ) : (
+          <Chip key={mark}>{t("anonymous.chip")}</Chip>
+        ),
+      )}
     </>
   );
 }
@@ -431,30 +441,4 @@ export function useImageAttachments(max: number) {
     full: room === 0,
     room,
   };
-}
-
-/** A line of small print that explains something; `tone` picks the colour. */
-export function Notice({
-  icon,
-  children,
-  tone = "soft",
-  className,
-}: {
-  icon?: ReactNode;
-  children: ReactNode;
-  tone?: "soft" | "warn";
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-sm leading-relaxed",
-        tone === "warn" ? "bg-sun text-[#17122b]" : "bg-surface-2 text-ink-soft",
-        className,
-      )}
-    >
-      {icon && <span className="mt-0.5 shrink-0 [&>svg]:size-4">{icon}</span>}
-      <div className="min-w-0 flex-1">{children}</div>
-    </div>
-  );
 }

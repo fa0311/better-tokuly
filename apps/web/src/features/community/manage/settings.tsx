@@ -22,12 +22,12 @@ import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { TextField } from "#/components/ui/field";
 import { refuseFields, useAppForm } from "#/components/ui/form";
+import { Notice } from "#/components/ui/notice";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS } from "../api";
 import { CommunityFields } from "../community-form";
-import { Notice } from "../parts";
 
 /** The community's profile, rules, join questions, visibility and switches; closing it for good. */
 export function SettingsSection({ community: c }: { community: community.Community }) {

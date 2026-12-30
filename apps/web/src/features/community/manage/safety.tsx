@@ -17,13 +17,14 @@ import { FieldRow } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { Held } from "#/components/ui/held";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS, useChannels, useSafetySettings } from "../api";
-import { Notice, useDurationLabel } from "../parts";
+import { useDurationLabel } from "../parts";
 
 /** Muted words, the auto-hide threshold and each channel's slow mode. */
 export function SafetySection({ community: c }: { community: community.Community }) {

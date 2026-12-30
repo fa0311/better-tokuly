@@ -256,12 +256,14 @@ export function FollowButton({
   relation,
   quiet,
   size,
+  block,
   testID = "follow-button",
 }: {
   user: common.UserSummary;
   relation: social.FollowRelation | undefined;
   quiet?: boolean;
   size?: "sm" | "md";
+  block?: boolean;
   testID?: string;
 }) {
   const nameOf = useNameOf();
@@ -310,6 +312,7 @@ export function FollowButton({
       kind="follow"
       quiet={quiet}
       size={size}
+      block={block}
       state={following ? (followsYou ? "mutual" : "active") : requested ? "requested" : "none"}
       reverse={followsYou}
       loading={busy}
@@ -348,11 +351,15 @@ export function FollowButton({
 export function ProfileFollowButton({
   profile,
   size,
+  block,
 }: {
   profile: identity.Profile;
   size?: "sm" | "md";
+  block?: boolean;
 }) {
   const summary = summaryFromProfile(profile);
   if (!profile.user || !summary || takesNoFollow(profile, summary)) return null;
-  return <FollowButton user={profile.user} relation={summary.relation} size={size} quiet />;
+  return (
+    <FollowButton user={profile.user} relation={summary.relation} size={size} block={block} quiet />
+  );
 }

@@ -99,7 +99,7 @@ function PersonProfile({
   // they take from me stands beside it.
   const [first, ...rest] = person.offers.front;
   const main = isFriend ? first : undefined;
-  const beside = main ? rest : person.offers.front;
+  const beside = isSelf || blocked ? [] : main ? rest : person.offers.front;
   const entries = useSlotActions(person.offers.more, person.runs);
   const report = entries.filter(({ key }) => key === "report");
   const tabs = hub || blocked ? [] : profileTabs(section);
@@ -175,17 +175,10 @@ function PersonProfile({
         </ProfileCounts>
       }
       primary={primary}
-      secondary={
-        !isSelf &&
-        !blocked && (
-          <>
-            <ProfileFollowButton profile={profile} />
-            <ActionButtons look="raised" slots={beside} runs={person.runs} />
-          </>
-        )
-      }
+      secondary={!isSelf && !blocked && <ProfileFollowButton profile={profile} block />}
       more={
         <>
+          <ActionButtons look="raised" slots={beside} runs={person.runs} />
           <ProfileMoreButton actions={more} title={nameOf({ user })} />
           {features.dialogs}
           {person.sheets}

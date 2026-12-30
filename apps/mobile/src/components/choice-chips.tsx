@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { CORNER_ROOM, CornerCount } from "#/components/corner-count";
 import { useStandsOnTop } from "#/components/stands-on-top";
 
 /**
@@ -26,7 +27,7 @@ export function FilterChip({
   label: string;
   /** A face or an icon before the words. */
   leading?: ReactNode;
-  /** A count of what waits behind the choice. */
+  /** A count of what waits behind the choice, on the chip's corner: it takes no room. */
   badge?: number;
   /** Something new is behind the choice. */
   dot?: boolean;
@@ -48,12 +49,8 @@ export function FilterChip({
       >
         {label}
       </Text>
-      {badge > 0 && (
-        <View className="rounded-full bg-pink px-1.5">
-          <Text className="text-[11px] font-black text-white">{badge}</Text>
-        </View>
-      )}
       {dot && <View className="size-2 rounded-full bg-pink" />}
+      {badge > 0 && <CornerCount count={badge} />}
     </Pressable>
   );
 }
@@ -124,8 +121,8 @@ export function ChoiceChips<T extends string | number>({
         testID={testID}
         accessibilityRole="radiogroup"
         accessibilityLabel={label}
-        className="-mx-4 grow-0"
-        contentContainerClassName="gap-2 px-4"
+        className={`-mx-4 grow-0 ${CORNER_ROOM.rail}`}
+        contentContainerClassName={`gap-2 px-4 ${CORNER_ROOM.content}`}
       >
         {chips}
       </ScrollView>

@@ -487,7 +487,7 @@ describe("MiniAppScreen", () => {
     signIn();
     await open();
     await ask("1", { method: "getProfile" });
-    await act(() => fireEvent.press(screen.getByTestId("mini-app-deny")));
+    await act(() => fireEvent.press(screen.getByTestId("mini-app-sheet-close")));
     expect(answerTo("1")?.error?.code).toBe("CONSENT_DENIED");
     await ask("2", { method: "pickFriends", max: 3 });
     expect(answerTo("2")?.error?.code).toBe("BUSY");
@@ -601,6 +601,7 @@ describe("MiniAppScreen", () => {
     // A tap outside, or "not now", while the grant is on its way: the sheet stays.
     await act(() => fireEvent.press(screen.getByTestId("sheet-outside")));
     expect(screen.getByTestId("mini-app-deny")).toBeDisabled();
+    expect(screen.getByTestId("mini-app-sheet-close")).toBeDisabled();
     await act(() => fireEvent.press(screen.getByTestId("mini-app-deny")));
     expect(answerTo("1")).toBeUndefined();
     expect(screen.getByTestId("mini-app-consent")).toBeOnTheScreen();

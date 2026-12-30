@@ -6,13 +6,13 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FullScreenOverAll } from "#/components/full-screen-modal";
 import { useNameOf } from "#/components/identity";
 import { SystemBars } from "#/components/system-bars";
 import { VoiceBar, VoiceButton } from "#/features/voice/bar";
 import { useCamera } from "#/features/voice/camera";
 import { voice } from "#/features/voice/session";
 import { SmallPlayer } from "#/features/voice/small-player";
-import { useCoversScreen } from "#/lib/looked-at";
 import { useConversation } from "../data";
 import { useLive } from "../live";
 import { useTitleOf } from "../text";
@@ -49,7 +49,6 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
   const front = useCamera((state) => state.front);
   const [view, setView] = useState<CallView>("speaker");
   const connected = active.phase === "connected" || active.phase === "reconnecting";
-  useCoversScreen(!active.minimized);
   const tiles = callTiles<Track>({
     room: (connected && voice.connection()) || undefined,
     call,
@@ -61,22 +60,12 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
   const elapsed = useElapsed(line.kind === "talking" ? line.since : 0);
   const status = line.kind === "talking" ? playTime(elapsed) : t(`call.status.${line.kind}`);
 
-  if (active.minimized)
-    return (
-      <SmallPlayer
-        active={active}
-        title={title}
-        line={status}
-        onOpen={() => voice.setMinimized(false)}
-      />
-    );
-
   const grid = view === "grid" && canGrid(tiles);
-  return (
+  const shown = (
     <View
       testID="call-screen"
-      className="absolute inset-0 bg-[#17122b]"
-      style={{ zIndex: 50, elevation: 10, paddingTop: insets.top + 8 }}
+      className="flex-1 bg-[#17122b]"
+      style={{ paddingTop: insets.top + 8 }}
     >
       <SystemBars on="dark" />
       {/* Drawn by hand: the bar over a call. */}
@@ -121,5 +110,24 @@ export function CallScreen({ active, me }: { active: ActiveCall; me: common.User
       </View>
       <VoiceBar active={active} />
     </View>
+  );
+  return (
+    <>
+      <FullScreenOverAll
+        visible={!active.minimized}
+        onClose={() => voice.setMinimized(true)}
+        animation="fade"
+      >
+        {shown}
+      </FullScreenOverAll>
+      {active.minimized && (
+        <SmallPlayer
+          active={active}
+          title={title}
+          line={status}
+          onOpen={() => voice.setMinimized(false)}
+        />
+      )}
+    </>
   );
 }

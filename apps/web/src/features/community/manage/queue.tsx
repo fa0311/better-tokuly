@@ -10,6 +10,7 @@ import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
@@ -17,7 +18,7 @@ import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS, useReviewQueue } from "../api";
 import { ContentHistoryDialog, ReasonDialog, RevealAuthorDialog } from "../mod-dialogs";
-import { Notice, PostAuthor, PostBody, PostImages } from "../parts";
+import { PostAuthor, PostBody, PostImages } from "../parts";
 
 /** Hidden posts waiting for a decision: put back, or removed for good. */
 export function QueueSection({ community: c }: { community: community.Community }) {

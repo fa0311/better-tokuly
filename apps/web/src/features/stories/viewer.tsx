@@ -46,6 +46,7 @@ import {
   useState,
 } from "react";
 import { toast } from "sonner";
+import { BeingChecked } from "#/components/being-checked";
 import { UserLink, UserName, useHandleOf, useNameOf, useNewest } from "#/components/identity";
 import { useShownFilm } from "#/components/shown-film";
 import { Avatar } from "#/components/ui/avatar";
@@ -53,7 +54,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Menu, type MenuAction } from "#/components/ui/menu";
 import { Sheet, SheetClose } from "#/components/ui/sheet";
 import { Spinner } from "#/components/ui/spinner";
-import { ViewerFailed } from "#/components/viewer-failed";
+import { useShownPhoto, ViewerFailed } from "#/components/viewer-failed";
 import { EmojiText, recordEmojiUse } from "#/features/emoji";
 import { useQuickEmoji } from "#/features/emoji/quick";
 import {
@@ -486,6 +487,7 @@ export function StoryViewer({
               key={segment.key}
               attachment={attachment}
               caption={caption}
+              mine={mine}
               video={video}
               muted={muted}
               ready={ready}
@@ -735,6 +737,7 @@ export function StoryViewer({
 
 interface SegmentMediaProps {
   attachment: media.Attachment;
+  mine: boolean;
   video: RefObject<HTMLVideoElement | null>;
   muted: boolean;
   /** It can be shown. */
@@ -744,20 +747,48 @@ interface SegmentMediaProps {
 
 /** One photo or video, filling the stage. It says when it can be shown, which is when its time starts. */
 function SegmentMedia({ caption, ...props }: SegmentMediaProps & { caption: string }) {
-  const { attachment, ready, onReady } = props;
-  if (isVideo(attachment)) return <SegmentFilm {...props} />;
+  if (isVideo(props.attachment)) return <SegmentFilm {...props} />;
+  return <SegmentPhoto {...props} caption={caption} />;
+}
+
+/** The photo of a story. While it says that it did not come, the story waits. */
+function SegmentPhoto({
+  attachment: { image },
+  mine,
+  ready,
+  onReady,
+  caption,
+}: SegmentMediaProps & { caption: string }) {
+  const { t } = useTranslation("media");
+  const photo = useShownPhoto(image, mine);
+  const goOn = useEffectEvent(() => onReady(true));
+  useEffect(() => {
+    if (photo.withheld) goOn();
+  }, [photo.withheld]);
+  if (photo.withheld) return <BeingChecked className="bg-black text-white/80" />;
   return (
     <>
       <img
-        src={pictureUrl(attachment.image, 720)}
+        key={photo.tries}
+        src={pictureUrl(image, 720)}
         alt={caption}
         draggable={false}
-        onLoad={() => onReady(true)}
-        onError={() => onReady(true)}
+        onLoad={() => {
+          photo.onShown();
+          onReady(true);
+        }}
+        onError={() => {
+          photo.onFailed();
+          onReady(false);
+        }}
         className="size-full object-contain"
-        style={{ background: attachment.image?.dominantColor || undefined }}
+        style={{ background: image?.dominantColor || undefined }}
       />
-      {!ready && <OnItsWay />}
+      {photo.failed ? (
+        <ViewerFailed words={t("viewer.photoFailed")} read={photo.read} />
+      ) : (
+        !ready && <OnItsWay />
+      )}
     </>
   );
 }

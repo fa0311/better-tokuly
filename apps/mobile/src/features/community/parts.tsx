@@ -1,18 +1,34 @@
-import { type common, community, toMillis } from "@tokuly/api";
+import type { common, community } from "@tokuly/api";
 import { categoryOf, durationParts, pseudonymName, safeColor } from "@tokuly/core/community";
+import {
+  authorMarks,
+  type ThreadFlag,
+  threadCard,
+  threadFlags,
+} from "@tokuly/core/community/posts";
+import { compactCount } from "@tokuly/core/engagement";
 import { compactAge, formatNearDate, formatNumber } from "@tokuly/core/format";
+import { Image } from "expo-image";
 import { router } from "expo-router";
-import { Lock, Megaphone, MessageCircle, Pin } from "lucide-react-native";
-import type { ReactNode } from "react";
+import {
+  BarChart3,
+  Heart,
+  Lock,
+  type LucideIcon,
+  Megaphone,
+  MessageCircle,
+  Pin,
+  ShieldQuestion,
+} from "lucide-react-native";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { OwnPicture } from "#/components/being-checked";
-import { Chip } from "#/components/card";
+import { Chip, type ChipTone } from "#/components/card";
 import { UserFace, UserName } from "#/components/identity";
 import { NotRead, type notRead, Row } from "#/components/page";
 import { useAccountTimeZone } from "#/features/history/data";
 import { pictureUrl } from "#/lib/picture";
-import { useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
 import { NS } from "./data";
 
 const ICON_PIXELS = { sm: 40, md: 52, lg: 76, xl: 96 } as const;
@@ -118,69 +134,114 @@ export function PostName({ author, pseudonym }: PostBy) {
   );
 }
 
-/** That the viewer wrote it: the author alone sees it, also of an anonymous post. */
-export function PostMine() {
+/** Beside that name: that it is a pseudonym, and that the viewer is behind it. */
+export function PostMarks(by: Pick<PostBy, "pseudonym"> & { mine?: boolean }) {
   const { t } = useTranslation(NS);
-  return <Text className="text-xs font-bold text-brand">{t("post.mine")}</Text>;
+  return authorMarks(by).map((mark) =>
+    mark === "mine" ? (
+      <Chip key={mark} testID="post-mine" tone="brandSoft">
+        {t("post.mine")}
+      </Chip>
+    ) : (
+      <Chip key={mark}>{t("anonymous.chip")}</Chip>
+    ),
+  );
 }
 
-/** Who wrote a post and when, over a post that is not a line. */
+/** Who wrote a post, and under the name when, over a post that is not a line. */
 export function Byline({
   mine,
   at,
   edited,
-  extra,
   ...by
 }: PostBy & {
   mine?: boolean;
-  at?: community.Thread["createdAt"];
+  at: number;
   edited?: boolean;
-  extra?: ReactNode;
 }) {
   const { t, i18n } = useTranslation(NS);
   return (
     <View className="flex-row items-center gap-2">
       <PostFace {...by} />
-      <View className="flex-1 flex-row flex-wrap items-center gap-x-1.5">
-        <PostName {...by} />
-        {mine && <PostMine />}
-        {extra}
-        {at && <Text className="text-xs text-ink-faint">{compactAge(i18n, toMillis(at))}</Text>}
-        {edited && <Text className="text-xs text-ink-faint">{t("post.edited")}</Text>}
+      <View className="min-w-0 flex-1">
+        <View className="flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <PostName {...by} />
+          <PostMarks pseudonym={by.pseudonym} mine={mine} />
+        </View>
+        <Text className="text-xs text-ink-faint">
+          {compactAge(i18n, at)}
+          {edited && ` · ${t("post.edited")}`}
+        </Text>
       </View>
     </View>
   );
 }
 
+/** The channel a thread is in. */
+export function ChannelChip({ channel }: { channel: community.Channel }) {
+  return (
+    <Chip testID="thread-channel">{`${channel.emoji ? `${channel.emoji} ` : ""}${channel.name}`}</Chip>
+  );
+}
+
+const FLAGS: Record<ThreadFlag, { tone?: ChipTone; Icon: LucideIcon }> = {
+  pinned: { tone: "sun", Icon: Pin },
+  announcement: { tone: "sky", Icon: Megaphone },
+  locked: { Icon: Lock },
+  hidden: { tone: "coral", Icon: ShieldQuestion },
+};
+
 /** What state a thread is in: pinned, an announcement, locked, waiting for review. */
 export function ThreadFlags({ thread }: { thread: community.Thread }) {
   const { t } = useTranslation(NS);
   const { colors } = useTheme();
-  const hidden = thread.state === community.PostState.HIDDEN;
-  if (!thread.pinned && !thread.announcement && !thread.locked && !hidden) return null;
+  const flags = threadFlags(thread);
+  if (flags.length === 0) return null;
   return (
     <View testID="thread-flags" className="flex-row flex-wrap gap-1.5">
-      {thread.pinned && (
-        <Chip icon={<Pin size={11} color={colors["ink-soft"]} />}>{t("thread.pinned")}</Chip>
-      )}
-      {thread.announcement && (
-        <Chip icon={<Megaphone size={11} color={colors["ink-soft"]} />}>
-          {t("thread.announcement")}
-        </Chip>
-      )}
-      {thread.locked && (
-        <Chip icon={<Lock size={11} color={colors["ink-soft"]} />}>{t("thread.locked")}</Chip>
-      )}
-      {hidden && <Chip>{t("thread.hidden")}</Chip>}
+      {flags.map((flag) => {
+        const { tone, Icon } = FLAGS[flag];
+        const color = !tone ? colors["ink-soft"] : tone === "coral" ? "#ffffff" : INK_ON_BRIGHT;
+        return (
+          <Chip key={flag} tone={tone} icon={<Icon size={11} color={color} />}>
+            {t(`thread.${flag}`)}
+          </Chip>
+        );
+      })}
     </View>
   );
 }
 
-/** One thread on a board: its flags, title, a first look at the text and its counts. */
-export function ThreadCard({ thread, handle }: { thread: community.Thread; handle: string }) {
-  const { t } = useTranslation(NS);
+/** A number of a thread's card, after its icon. */
+function CardFact({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
   const { colors } = useTheme();
-  const unread = thread.viewer?.unreadReplyCount ?? 0;
+  return (
+    <View className="flex-row items-center gap-1">
+      <Icon size={14} color={colors["ink-soft"]} />
+      <Text numberOfLines={1} className="text-xs font-bold text-ink-soft">
+        {children}
+      </Text>
+    </View>
+  );
+}
+
+/** The side of a card's picture. */
+const PICTURE = 72;
+
+/** One thread on a board: who, its title, a first look at it, how busy it is (`threadCard`). */
+export function ThreadCard({
+  thread,
+  handle,
+  channel,
+}: {
+  thread: community.Thread;
+  handle: string;
+  /** Shown when the list mixes channels. */
+  channel?: community.Channel;
+}) {
+  const { t, i18n } = useTranslation(NS);
+  const { at, picture, replies, likes, voters, tags, unread } = threadCard(thread);
+  const url = pictureUrl(picture, PICTURE);
   return (
     <Pressable
       testID={`thread-${thread.shortId}`}
@@ -188,35 +249,64 @@ export function ThreadCard({ thread, handle }: { thread: community.Thread; handl
       onPress={() => router.push(`/g/${handle}/t/${thread.shortId}`)}
       className="mx-4 mb-3 gap-2 rounded-card bg-surface p-4 active:bg-surface-2"
     >
-      <ThreadFlags thread={thread} />
-      <Byline
-        author={thread.author}
-        pseudonym={thread.pseudonym}
-        mine={thread.viewer?.mine}
-        at={thread.lastActivityAt}
-      />
-      <Text numberOfLines={2} className="text-base font-black text-ink">
-        {thread.title}
-      </Text>
-      {thread.body !== "" && (
-        <Text numberOfLines={2} className="text-sm leading-5 text-ink-soft">
-          {thread.body}
-        </Text>
-      )}
-      <View className="flex-row items-center gap-3">
-        <View className="flex-row items-center gap-1">
-          <MessageCircle size={14} color={colors["ink-soft"]} />
-          <Text className="text-xs font-bold text-ink-soft">
-            {t("thread.replies", { count: thread.replyCount })}
-          </Text>
+      <View className="flex-row items-center gap-2">
+        <View className="min-w-0 flex-1">
+          <Byline
+            author={thread.author}
+            pseudonym={thread.pseudonym}
+            mine={thread.viewer?.mine}
+            at={at}
+          />
         </View>
-        {unread > 0 && (
-          <Text className="text-xs font-black text-pink">
-            {t("thread.unreadReplies", { count: unread })}
-          </Text>
+        {channel && (
+          <View className="max-w-[45%]">
+            <ChannelChip channel={channel} />
+          </View>
         )}
-        {thread.poll && (
-          <Text className="text-xs font-bold text-ink-soft">📊 {t("polls:title")}</Text>
+      </View>
+      <View className="flex-row gap-3">
+        <View className="min-w-0 flex-1 gap-1">
+          <ThreadFlags thread={thread} />
+          <Text className="text-base font-black text-ink">{thread.title}</Text>
+          {thread.body !== "" && (
+            <Text numberOfLines={2} className="text-sm leading-5 text-ink-soft">
+              {thread.body}
+            </Text>
+          )}
+        </View>
+        {url && (
+          <View
+            testID="thread-picture"
+            className="overflow-hidden rounded-2xl border-2 border-line bg-surface-3"
+            style={{ width: PICTURE, height: PICTURE }}
+          >
+            <Image source={url} style={{ width: "100%", height: "100%" }} contentFit="cover" />
+          </View>
+        )}
+      </View>
+      {/* One line: the tags give way to the unread mark, which comes and goes with nothing moving. */}
+      <View className="flex-row items-center gap-3">
+        <View className="min-w-0 flex-1 flex-row items-center gap-3">
+          <CardFact icon={MessageCircle}>{t("thread.replies", { count: replies })}</CardFact>
+          <CardFact icon={Heart}>{compactCount(likes, i18n.language)}</CardFact>
+          {voters !== undefined && (
+            <View className="shrink">
+              <CardFact icon={BarChart3}>{t("poll.voters", { count: voters })}</CardFact>
+            </View>
+          )}
+          {tags.length > 0 && (
+            <Text numberOfLines={1} className="min-w-0 flex-1 text-xs font-bold text-ink-faint">
+              {tags.map((tag) => `#${tag}`).join(" ")}
+            </Text>
+          )}
+        </View>
+        {unread && (
+          <View testID="thread-unread" className="flex-row items-center gap-1">
+            <View className="size-2 rounded-full bg-pink" />
+            <Text className="text-xs font-bold text-pink">
+              {t(unread.label, { count: unread.count })}
+            </Text>
+          </View>
         )}
       </View>
     </Pressable>

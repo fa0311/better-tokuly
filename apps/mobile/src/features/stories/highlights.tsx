@@ -67,7 +67,7 @@ function Circle({ cover, children }: { cover?: common.Image; children?: ReactNod
   );
 }
 
-/** One round entry of the highlights row: a highlight, 新規, 編集. */
+/** One round entry of the highlights row: a highlight, 新しいハイライト, 編集. */
 function Entry({
   label,
   onPress,
@@ -78,7 +78,7 @@ function Entry({
   label: string;
   onPress(): void;
   testID?: string;
-  /** Not a highlight: an action of the owner. */
+  /** Not a highlight: an action of the owner. Its word stands whole, and the entry is as wide as it needs. */
   quiet?: boolean;
   children: ReactNode;
 }) {
@@ -88,12 +88,12 @@ function Entry({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      className="w-[76px] items-center gap-1 active:opacity-70"
+      className={`items-center gap-1 active:opacity-70 ${quiet ? "min-w-[76px]" : "w-[76px]"}`}
     >
       {children}
       <Text
         numberOfLines={1}
-        className={`w-full text-center text-xs font-bold ${quiet ? "text-ink-soft" : "text-ink"}`}
+        className={`text-center text-xs font-bold ${quiet ? "text-ink-soft" : "w-full text-ink"}`}
       >
         {label}
       </Text>
@@ -127,7 +127,7 @@ export function ProfileHighlights({ user, isSelf }: { user: common.UserSummary; 
         <Entry
           quiet
           testID="highlight-new"
-          label={t("highlights.new")}
+          label={t("highlights.createTitle")}
           onPress={() => router.push("/stories/highlights/edit")}
         >
           <View className="size-16 items-center justify-center rounded-full border-2 border-dashed border-line">
@@ -233,7 +233,7 @@ export function HighlightPickerSheet({
               <Plus size={20} color={colors.ink} />
             </View>
           }
-          title={t("highlights.new")}
+          title={t("highlights.createTitle")}
           onPress={() => {
             onClose();
             router.push({ pathname: "/stories/highlights/edit", params: { storyId } });

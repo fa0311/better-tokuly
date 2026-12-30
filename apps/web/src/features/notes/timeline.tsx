@@ -88,6 +88,11 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
   const { t } = useTranslation("notes");
   const queryClient = useQueryClient();
   const { element: scroller } = useScroller();
+  // As it is when a look is answered: at the first drawing, when a timeline come back to looks, it is not there yet.
+  const page = useRef(scroller);
+  useEffect(() => {
+    page.current = scroller;
+  });
   const query = useTimeline(source);
   const deleted = useDeletedNotes((state) => state.ids);
   // The look waiting behind the "new notes" pill: `take(true)` puts its notes on top.
@@ -137,7 +142,7 @@ export function Timeline({ source, live = false, empty, ref }: TimelineProps) {
         lastCheck.current = Date.now();
         // A newer look replaces the one behind the pill.
         pill.current?.(false);
-        const atTop = (scroller?.scrollTop ?? 0) < TOP_ZONE;
+        const atTop = (page.current?.scrollTop ?? 0) < TOP_ZONE;
         return count === 0 || force || atTop || behindPill(count);
       });
     } catch (error) {

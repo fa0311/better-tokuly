@@ -568,7 +568,8 @@ is "one that ended is not" "$(bash "$T/up.sh" "$T/up" 1 2>&1; echo $?)" "$(print
 # A repository of its own with the scripts, a "web" that runs from its tree, Metro's real door with Metros behind it that
 # answer with the app they were started with, and stand-ins that write what was started.
 P=$T/pull; mkdir -p "$P/bin" "$P/main/tools/agent/machine" "$P/main/packages/api/src/gen" "$P/main/proto" "$P/main/apps/mobile" "$P/main/apps/web"
-cp "$here/../pull-main.sh" "$P/main/tools/agent/"; cp "$here"/{emulators,machine,served,debug-build}.sh "$here/metro-door.mjs" "$P/main/tools/agent/machine/"
+cp "$here/../pull-main.sh" "$P/main/tools/agent/"; cp "$here"/{emulators,machine,served,debug-build,own-start}.sh "$here/metro-door.mjs" "$P/main/tools/agent/machine/"
+mkdir "$P/main/tools/dev"; cp "$here/../../dev/detached" "$P/main/tools/dev/"
 cat >"$P/main/tools/agent/machine/dev.sh" <<K
 #!/bin/bash
 [ "\$1" != metro-at ] || exec node "$P/metro.mjs" "\$2" "\$3"
@@ -672,12 +673,15 @@ debug_build() { PATH=$P/bin:$PATH TOKULY_DEV_HOME=$D bash "$P/main/tools/agent/m
 apks() { (cd "$D/android/builds" && for apk in *; do echo "$apk $(cat "$apk")"; done); }
 commit() { git -C "$P/origin.git" rev-parse --short=8 main; }
 mkdir -p "$D/android/builds"; echo old >"$D/android/builds/tokuly-debug-00000000.apk"
-first=$(commit); debug_build >"$P/first" & made+=($!)
+is "it returns at once, and says where the result is" "$(debug_build | grep -c "is being built.*--wait.*$D/logs/debug-build.log")" 1
 within 10 test -s "$P/builds"; arrives apps/mobile/a seven
-is "a second build waits for the first, whose checkout stands, and then builds main" \
-  "$(debug_build | sed -E 's/\(.*\)/(…)/; s|: /.*/|: |'; sed 's|: /.*/|: |' "$P/first"; apks)" \
-  "$(printf 'debug-build: waiting for the one that runs (…)\ndebug-build: tokuly-debug-%s.apk\ndebug-build: tokuly-debug-%s.apk\ntokuly-debug-%s.apk seven' "$(commit)" "$first" "$(commit)")"
-is "one that is there is not built again, unless asked" "$(debug_build | grep -c 'is there'; debug_build --force >/dev/null; wc -l <"$P/builds" | tr -d ' ')" "$(printf '1\n3')"
+debug_build >/dev/null
+is "a second build waits for the first, whose checkout stands, and then builds main; --wait waits for both" \
+  "$(debug_build --wait | sed 's|: /.*/|: |'; apks; wc -l <"$P/builds" | tr -d ' ')" \
+  "$(printf 'debug-build: tokuly-debug-%s.apk\ntokuly-debug-%s.apk seven\n2' "$(commit)" "$(commit)")"
+is "one that is there is not built again, unless asked" "$(debug_build | grep -c 'is there'; debug_build --force >/dev/null; debug_build --wait >/dev/null; wc -l <"$P/builds" | tr -d ' ')" "$(printf '1\n3')"
+printf '#!/bin/bash\nexit 3\n' >"$P/bin/pnpm"
+is "one that fails says so" "$(debug_build --force >/dev/null; debug_build --wait; echo $?)" "$(printf 'debug-build: FAILED, exit 3\n1')"
 is "for this machine's processor alone" "$(sort -u "$P/builds" | grep -cE '^assembleDebug -PreactNativeArchitectures=(arm64-v8a|x86_64)$')" 1
 
 # --- own-start.sh: what an agent has started outlives the agent, whose every process is ended as T3 Code does it:

@@ -210,6 +210,20 @@ describe("StoryViewerScreen", () => {
     await waitFor(() => expect(markStoryViewed).toHaveBeenCalledWith({ storyId: "s1" }));
   });
 
+  it("says that a story's photo did not come, and is watched once another try brings it", async () => {
+    const queryClient = setUp();
+    await render(frame(<StoryViewerScreen userId="friend" />, queryClient));
+    await fireEvent(screen.getByTestId("story-picture"), "error", { nativeEvent: {} });
+    expect(screen.getByText("写真を読み込めなかったよ")).toBeOnTheScreen();
+    expect(markStoryViewed).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId("viewer-retry"));
+    expect(screen.getByTestId("viewer-retry")).toBeBusy();
+    await fireEvent(screen.getByTestId("story-picture"), "load", { nativeEvent: { source: {} } });
+    expect(screen.queryByTestId("viewer-failed")).toBeNull();
+    await waitFor(() => expect(markStoryViewed).toHaveBeenCalledWith({ storyId: "s1" }));
+  });
+
   it("reacts with any emoji from the picker, and lights it in the row", async () => {
     const queryClient = setUp();
     const reactToStory = jest.fn(async () => ({}));

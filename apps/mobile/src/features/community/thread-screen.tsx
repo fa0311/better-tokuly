@@ -19,10 +19,11 @@ import { router, Stack } from "expo-router";
 import { ArrowDownUp, Bell, BellOff, ImagePlus } from "lucide-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { ArrivedPill, useArrivals } from "#/components/arrivals";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
+import { Chip } from "#/components/card";
 import { useNameOf } from "#/components/identity";
 import { KeyboardAvoidingView } from "#/components/keyboard";
 import { AsksOverAttached } from "#/components/leave-guard";
@@ -37,7 +38,7 @@ import {
   usePeopleSuggestions,
 } from "#/components/message";
 import { Notice } from "#/components/notice";
-import { NotRead, notRead, Spinner } from "#/components/page";
+import { NotRead, notRead, Skeleton, Spinner } from "#/components/page";
 import type { Part } from "#/components/reveal";
 import { SafeAreaView } from "#/components/safe-area";
 import { toast } from "#/components/toast";
@@ -62,7 +63,7 @@ import {
   useReplies,
   useThread,
 } from "./data";
-import { Byline, PostFace, PostMine, PostName, ThreadFlags } from "./parts";
+import { Byline, ChannelChip, PostFace, PostMarks, PostName, ThreadFlags } from "./parts";
 import { ThreadPoll } from "./poll";
 import { PostBody, PostImages } from "./post-body";
 import { ThreadMenu, useReplyMenu } from "./post-menu";
@@ -268,6 +269,9 @@ function ThreadHead({
   const queryClient = useQueryClient();
   const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
   const following = thread.viewer?.following ?? false;
+  // Unread is quiet: the thread is read and answered without the name of its channel.
+  const channels = useChannels(c?.id ?? "", Boolean(c));
+  const channel = channels.data?.find((each) => each.id === thread.channelId);
 
   const follow = async () => {
     try {
@@ -294,13 +298,26 @@ function ThreadHead({
             author={thread.author}
             pseudonym={thread.pseudonym}
             mine={thread.viewer?.mine}
-            at={thread.createdAt}
+            at={toMillis(thread.createdAt)}
             edited={Boolean(thread.editedAt)}
           />
         </View>
         {c && <ThreadMenu community={c} thread={thread} />}
       </View>
-      <ThreadFlags thread={thread} />
+      <View className="min-h-6 flex-row flex-wrap gap-1.5">
+        {channels.isLoading && <Skeleton className="h-6 w-20 rounded-full" />}
+        {c && channel && (
+          <Pressable
+            testID="thread-channel-open"
+            accessibilityRole="link"
+            hitSlop={8}
+            onPress={() => router.push(`/g/${c.handle}?channel=${channel.id}`)}
+          >
+            <ChannelChip channel={channel} />
+          </Pressable>
+        )}
+        <ThreadFlags thread={thread} />
+      </View>
       <Heading level={1} selectable testID="thread-title">
         {thread.title}
       </Heading>
@@ -380,11 +397,9 @@ function ReplyRow({
       name={<PostName author={reply.author} pseudonym={reply.pseudonym} />}
       badges={
         <>
-          {reply.viewer?.mine && <PostMine />}
+          <PostMarks pseudonym={reply.pseudonym} mine={reply.viewer?.mine} />
+          {reply.byThreadAuthor && <Chip tone="lime">{t("reply.byThreadAuthor")}</Chip>}
           <Text className="text-xs font-bold text-ink-faint">{`#${reply.number}`}</Text>
-          {reply.byThreadAuthor && (
-            <Text className="text-xs font-black text-brand">{t("reply.byThreadAuthor")}</Text>
-          )}
         </>
       }
       time={reply.createdAt && toMillis(reply.createdAt)}

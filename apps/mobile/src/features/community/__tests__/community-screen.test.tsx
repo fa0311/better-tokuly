@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { community, create } from "@tokuly/api";
 import { draftKey } from "@tokuly/core/drafts";
 import { router } from "expo-router";
@@ -83,8 +83,13 @@ function server(
             id: "t1",
             shortId: "abc",
             communityId: "c1",
+            channelId: "ch1",
             title: "はじめまして！",
             replyCount: 2,
+            likeCount: 3n,
+            tags: ["旅行"],
+            images: [{ url: "/m/1.jpg" }],
+            viewer: { mine: true, unread: true, unreadReplyCount: 1 },
           }),
         ],
       }),
@@ -94,7 +99,7 @@ function server(
   return { joined, left, topics };
 }
 
-async function show() {
+async function show(channel?: string) {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -103,7 +108,7 @@ async function show() {
       }}
     >
       <QueryClientProvider client={testQueryClient()}>
-        <CommunityScreen handle="neko" />
+        <CommunityScreen handle="neko" channel={channel} />
       </QueryClientProvider>
     </SafeAreaProvider>,
   );
@@ -126,6 +131,30 @@ describe("CommunityScreen", () => {
     await fireEvent.press(await screen.findByTestId("community-joined"));
     expect(await screen.findByTestId("sheet-read-all")).toBeOnTheScreen();
     expect(screen.queryByTestId("sheet-leave")).toBeNull();
+  });
+
+  it("names the channel of each thread where they are mixed, and opens on the one a link names", async () => {
+    server(community.CommunityVisibility.PUBLIC);
+    await show();
+    expect(await screen.findByTestId("thread-channel")).toHaveTextContent("雑談");
+    await screen.unmount();
+    await show("ch1");
+    expect(await screen.findByText("はじめまして！")).toBeOnTheScreen();
+    expect(await screen.findByTestId("channel-ch1")).toBeSelected();
+    expect(screen.queryByTestId("thread-channel")).toBeNull();
+  });
+
+  it("says of a thread what it is about and what is new in it, and not that a named one is the viewer's", async () => {
+    server(community.CommunityVisibility.PUBLIC, [], community.MemberRole.OWNER);
+    await show();
+    const card = within(await screen.findByTestId("thread-abc"));
+    expect(card.getByText("返信 2")).toBeOnTheScreen();
+    expect(card.getByText("3")).toBeOnTheScreen();
+    expect(card.getByText("#旅行")).toBeOnTheScreen();
+    expect(card.getByTestId("thread-picture")).toBeOnTheScreen();
+    expect(card.getByTestId("thread-unread")).toHaveTextContent("新着 1");
+    expect(card.queryByTestId("post-mine")).toBeNull();
+    expect(screen.getByText("オーナー")).toBeOnTheScreen();
   });
 
   it("shows a public community's board, follows its topic, and joins it", async () => {

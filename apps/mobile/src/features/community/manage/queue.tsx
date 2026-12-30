@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { community } from "@tokuly/api";
+import { community, toMillis } from "@tokuly/api";
 import { can, communityKeys, dropFromList, reviewedPost } from "@tokuly/core/community";
 import { COMMUNITY_ANSWERS } from "@tokuly/core/community/answers";
 import { router } from "expo-router";
@@ -79,7 +79,7 @@ function QueueItem({
   return (
     <View testID={`queue-${post.id}`} className="gap-3 rounded-card bg-surface p-4">
       <View className="flex-row flex-wrap gap-1.5">
-        <Chip tone="danger">
+        <Chip tone="coral">
           {item.reason === community.HiddenReason.MUTED_WORD
             ? t("manage.queue.mutedWord")
             : t("manage.queue.reports", { count: item.reportCount })}
@@ -97,7 +97,7 @@ function QueueItem({
         author={post.author}
         pseudonym={post.pseudonym}
         mine={post.viewer?.mine}
-        at={post.createdAt}
+        at={toMillis(post.createdAt)}
       />
       <PostBody text={post.body} mentions={post.mentions} preview={post.linkPreview} />
       <PostImages images={post.images} />

@@ -3,6 +3,7 @@ import {
   canRead,
   categoryOf,
   isStaff,
+  ROLE_KEYS,
   timeoutUntilMs,
   VISIBILITY_KEYS,
 } from "@tokuly/core/community";
@@ -15,6 +16,7 @@ import { ScrollView, Text, View } from "react-native";
 import { BeingChecked } from "#/components/being-checked";
 import { Heading } from "#/components/block";
 import { Fact, Facts } from "#/components/facts";
+import { RoleChip } from "#/components/identity";
 import { FlashList } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { Notice } from "#/components/notice";
@@ -36,7 +38,7 @@ import { useTheme } from "#/lib/theme";
 import { useOwnPicture } from "#/lib/withheld";
 import { BoardControls, BoardEmpty, boardRows, renderThread, useBoard } from "./board";
 import { CommunityActions, useMakeHere } from "./community-actions";
-import { itemsOf, NS, useAnnouncements, useCommunity } from "./data";
+import { itemsOf, NS, useAnnouncements, useChannels, useCommunity } from "./data";
 import { MembershipButton } from "./membership";
 import { CommunityIcon, CommunityMissing, useWhen } from "./parts";
 import { useCommunitySubject } from "./subject";
@@ -44,8 +46,11 @@ import { useCommunityTopic } from "./topic";
 
 type Tab = "boards" | "news" | "about";
 
-/** `/g/<handle>`: a community — its front, its board, its announcements and what it is about. */
-export function CommunityScreen({ handle }: { handle: string }) {
+/**
+ * `/g/<handle>`: a community — its front, its board, its announcements and what it is about.
+ * `channel` (`?channel=`) is the one its board opens on.
+ */
+export function CommunityScreen({ handle, channel }: { handle: string; channel?: string }) {
   const query = useCommunity(handle);
   const c = query.data;
   useCommunitySubject(c);
@@ -53,7 +58,7 @@ export function CommunityScreen({ handle }: { handle: string }) {
   useCommunityTopic(c);
 
   if (!c) return <CommunityMissing query={query} />;
-  return <>{readable ? <Inside community={c} /> : <FrontDoor community={c} />}</>;
+  return <>{readable ? <Inside community={c} channel={channel} /> : <FrontDoor community={c} />}</>;
 }
 
 /** The community in the one profile layout: banner, icon, name, what it is, the caller's membership as the main action, and what can be done in it. */
@@ -66,6 +71,7 @@ function Header({
   channelId?: string;
 }) {
   const { t } = useTranslation(NS);
+  const { colors } = useTheme();
   const category = categoryOf(c.category);
   const when = useWhen();
   const timedOut = timeoutUntilMs(c.viewer, Date.now());
@@ -77,7 +83,7 @@ function Header({
       <ProfileHeader
         banner={{
           url: pictureUrl(c.banner, 400),
-          color: c.icon?.dominantColor,
+          color: colors["brand-soft"],
           onError: banner.onError,
           over: banner.withheld && <BeingChecked />,
         }}
@@ -89,9 +95,12 @@ function Header({
         }
         handle={<ProfileHandle text={`+${c.handle}`} />}
         facts={
-          <Text className="text-sm font-bold text-ink-soft">
-            {`${category.emoji} ${t(`category.${category.key}`)} · ${t(`visibility.${VISIBILITY_KEYS[c.visibility]}`)}`}
-          </Text>
+          <>
+            <Text className="text-sm font-bold text-ink-soft">
+              {`${category.emoji} ${t(`category.${category.key}`)} · ${t(`visibility.${VISIBILITY_KEYS[c.visibility]}`)}`}
+            </Text>
+            {c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />}
+          </>
         }
         bio={
           c.description !== "" ? (
@@ -162,10 +171,11 @@ function Links({ community: c }: { community: community.Community }) {
   );
 }
 
-function Inside({ community: c }: { community: community.Community }) {
+function Inside({ community: c, channel }: { community: community.Community; channel?: string }) {
   const { t } = useTranslation(NS);
   const [tab, setTab] = useState<Tab>("boards");
-  const board = useBoard(c.id);
+  const board = useBoard(c.id, channel);
+  const channels = useChannels(c.id).data;
   const makeNews = useMakeHere(c, "thread");
   const news = useAnnouncements(c.id, tab === "news");
   const rows = tab === "boards" ? boardRows(board) : tab === "news" ? itemsOf(news.data) : [];
@@ -176,7 +186,11 @@ function Inside({ community: c }: { community: community.Community }) {
       <FlashList
         data={rows}
         keyExtractor={(thread) => thread.id}
-        renderItem={renderThread(c.handle)}
+        renderItem={renderThread(
+          c.handle,
+          tab === "boards" && board.channelId === "" ? channels : undefined,
+        )}
+        extraData={channels}
         refreshControl={<PullRefreshControl refresh={() => list.refetch()} />}
         onEndReached={() => {
           if (tab !== "about") loadMore(list);

@@ -34,7 +34,7 @@ import { sticker, useTheme } from "#/lib/theme";
  *   banner (picture or colour)
  *   face · name with its marks · handle · `facts`
  *   bio · `counts` (`ProfileCounts`)
- *   one `primary` action, at most two `secondary` ones, the `more` button
+ *   one `primary` action with the round buttons and the `more` one, a quieter `secondary` under it
  *   `about`, `links` (`ProfileLinks`), `ownerOnly` (`ProfileOwnerOnly`), `cards`
  *   `tabs` (`ProfileTabs`)
  *
@@ -89,14 +89,14 @@ export function ProfileHeader({
           {bio ? <View className="mt-3">{bio}</View> : null}
           {counts}
           {primary || secondary || more ? (
-            // The quieter actions have a row of their own under the main one, which is never cut; the
-            // more button stays at its end.
+            // The quieter action has a row of its own under the main one, which is never cut; the round
+            // buttons stay at its end.
             <View testID="profile-actions" className="mt-4 gap-2">
               <View className="flex-row items-center gap-2">
                 {primary ? <View className="flex-1">{primary}</View> : null}
                 {more}
               </View>
-              {secondary ? <View className="flex-row flex-wrap gap-2">{secondary}</View> : null}
+              {secondary}
             </View>
           ) : null}
         </View>
@@ -133,7 +133,7 @@ export interface ProfileHeaderProps {
   counts?: ReactNode;
   /** The one main action, full width: a `RelationButton`, メッセージ, プロフィールを編集. */
   primary?: ReactNode;
-  /** One or two quieter actions beside it. */
+  /** The quieter action under it, as wide as the page (フォロー). */
   secondary?: ReactNode;
   /** Everything else one can do: `ProfileMoreButton`. */
   more?: ReactNode;

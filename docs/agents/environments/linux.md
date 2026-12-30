@@ -344,7 +344,9 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   When a native module, a patch of one, `app.config.ts` or the Expo SDK changed since the APK on disk (a change of JavaScript
   alone needs no build: Metro serves it), once that is on `main`: `tools/agent/machine/debug-build.sh`. It builds `origin/main` in a
   worktree of its own (`$TOKULY_DEV_HOME/wt/debug-apk`), for this machine's processor only, and puts the APK in the place of the one before; the next
-  `android.sh use` on each emulator installs it by itself. One at a time, checkout and build together: a second one waits. Nobody
+  `android.sh use` on each emulator installs it by itself. It runs on without the agent that asked; `debug-build.sh --wait` says how it
+  ended (cut short, it is asked again), as does the last line of `$TOKULY_DEV_HOME/logs/debug-build.log`. One at a time, checkout and build
+  together: a second one waits. Nobody
   checks out or builds in that worktree by hand. From nothing a build takes 8 minutes, and with what the last one left less.
   Gradle takes a machine-wide lock besides (`one-android-build.gradle`), for the builds of every checkout; no emulator is needed to build.
 - **Docker**: a Debian VM with Docker Engine: `vm/create-vm.sh` once (a minute), then `$TOKULY_DEV_HOME/vm/start-vm.sh`

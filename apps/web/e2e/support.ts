@@ -26,6 +26,12 @@ const ADMIN_EMAIL = process.env.TOKULY_E2E_ADMIN_EMAIL ?? "e2e-admin@e2e.tokuly.
 const ADMIN_HANDLE = "e2e_admin";
 
 /** An account created for a test, with a token for calling the API as it. */
+/**
+ * The first look at a page after `page.goto`: a development server sends its modules one by one,
+ * and compiles them on demand, which on a busy machine takes longer than anything a page does later.
+ */
+export const FIRST_LOAD = { timeout: 30_000 };
+
 export interface Account {
   userId: string;
   handle: string;

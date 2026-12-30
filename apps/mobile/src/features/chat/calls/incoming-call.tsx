@@ -4,10 +4,10 @@ import { isGroup } from "@tokuly/core/chat";
 import { Phone, PhoneOff, Video } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, Vibration, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, Text, Vibration, View } from "react-native";
+import { Pressable } from "react-native-gesture-handler";
 import { UserFace, UserName, useNameOf } from "#/components/identity";
-import { Urgent } from "#/components/toast";
+import { UrgentCard } from "#/components/urgent";
 import { useTheme } from "#/lib/theme";
 import { useConversation } from "../data";
 import { useTitleOf } from "../text";
@@ -16,13 +16,12 @@ import { declineCall, joinCall } from "./session";
 /** Vibrate, pause, again: while a call rings. */
 const RING = [0, 800, 800];
 
-/** The banner that rings for an incoming call: who calls, decline, accept. */
+/** The card that rings for an incoming call, over everything: who calls, decline, accept. */
 export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) {
   const titleOf = useTitleOf();
   const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const conversation = useConversation(call.conversationId).data;
   const [answered, setAnswered] = useState(false);
@@ -46,13 +45,11 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
   const caller = call.startedBy;
   const group = conversation && isGroup(conversation);
   return (
-    // Drawn by hand: the card of a call that rings.
-    <Urgent
+    <UrgentCard
       testID="incoming-call"
       accessibilityRole="alert"
       accessibilityLabel={t("call.incoming.label", { name: nameOf({ user: caller }) })}
-      className="absolute inset-x-3 flex-row items-center gap-3 rounded-[28px] bg-surface p-3"
-      style={{ top: insets.top + 8, zIndex: 60, elevation: 12 }}
+      className="flex-row items-center gap-3"
     >
       <UserFace link={false} user={caller} size="md" />
       <View className="flex-1">
@@ -73,7 +70,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
           setAnswered(true);
           void declineCall(call.id);
         }}
-        className="size-12 items-center justify-center rounded-full bg-danger"
+        style={[styles.answer, { backgroundColor: colors.danger }]}
       >
         <PhoneOff size={22} color={colors["on-brand"]} />
       </Pressable>
@@ -85,7 +82,7 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
           // Rings on, for the caller too, while the microphone is being asked for.
           void joinCall(queryClient, call, () => setAnswered(true));
         }}
-        className="size-12 items-center justify-center rounded-full bg-success"
+        style={[styles.answer, { backgroundColor: colors.success }]}
       >
         {call.video ? (
           <Video size={22} color={colors["on-brand"]} />
@@ -93,6 +90,16 @@ export function IncomingCall({ call, myId }: { call: chat.Call; myId: string }) 
           <Phone size={22} color={colors["on-brand"]} />
         )}
       </Pressable>
-    </Urgent>
+    </UrgentCard>
   );
 }
+
+const styles = StyleSheet.create({
+  answer: {
+    width: 48,
+    height: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 24,
+  },
+});

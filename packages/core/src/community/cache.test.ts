@@ -129,6 +129,45 @@ describe("what is unread of a thread", () => {
     expect(await open(NONE).comes()).toEqual([false, 0]);
   });
 
+  it("a reply that comes to a thread only seen on a card is, for a member, unless they wrote it", async () => {
+    const options = { channelId: "", sort: 0, window: 0, tag: "" };
+    const key = communityKeys.threads("c1", options);
+    const card = async (status: community.MembershipStatus, mine: boolean, pinned = false) => {
+      const { queryClient, shown, comes } = open(status);
+      const held = [shown()];
+      queryClient.clear();
+      queryClient.setQueryData(
+        communityKeys.community("neko"),
+        create(community.CommunitySchema, { id: "c1", handle: "neko", viewer: { status } }),
+      );
+      queryClient.setQueryData(key, {
+        pages: [{ items: pinned ? [] : held, pinned: pinned ? held : [], nextCursor: "" }],
+        pageParams: [""],
+      });
+      await comes(mine);
+      const [page] =
+        queryClient.getQueryData<{
+          pages: { items: community.Thread[]; pinned: community.Thread[] }[];
+        }>(key)?.pages ?? [];
+      const seen = page?.items[0] ?? page?.pinned[0];
+      return [seen?.replyCount, seen?.viewer?.unread, seen?.viewer?.unreadReplyCount];
+    };
+    expect(await card(MEMBER, false)).toEqual([2, true, 1]);
+    expect(await card(MEMBER, false, true)).toEqual([2, true, 1]);
+    expect(await card(MEMBER, true)).toEqual([2, false, 0]);
+    expect(await card(NONE, false)).toEqual([2, false, 0]);
+  });
+
+  it("a reply to a thread shown nowhere is not read", () => {
+    const { queryClient } = open(MEMBER);
+    const value = { communityId: "c1", threadId: "t2", replyId: "r1", replyCount: 2 };
+    const event = {
+      case: "replyCreated" as const,
+      value: create(community.ReplyCreatedSchema, value),
+    };
+    expect(() => applyCommunityEvent(queryClient, event, noBoards)).not.toThrow();
+  });
+
   it("nothing is once it was read, but a reply that came meanwhile", async () => {
     const { queryClient, boards, read, shown, comes } = open(MEMBER);
     await comes();

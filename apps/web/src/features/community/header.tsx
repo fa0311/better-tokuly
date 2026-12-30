@@ -26,6 +26,7 @@ import { Chip } from "#/components/ui/card";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import type { MenuAction } from "#/components/ui/menu";
+import { Notice } from "#/components/ui/notice";
 import { SelectField } from "#/components/ui/select";
 import { SwitchRow } from "#/components/ui/switch";
 import { EmojiText } from "#/features/emoji";
@@ -36,7 +37,7 @@ import { useTranslation } from "#/lib/use-translation";
 import { boardClient, communityClient, NS } from "./api";
 import { CommunityActions } from "./community-actions";
 import { useJoin } from "./join";
-import { CommunityIcon, Notice, TagList, useWhen, VisibilityChip } from "./parts";
+import { CommunityIcon, TagList, useWhen, VisibilityChip } from "./parts";
 
 const S = community.MembershipStatus;
 const V = community.CommunityVisibility;

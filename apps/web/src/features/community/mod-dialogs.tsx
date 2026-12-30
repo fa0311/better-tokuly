@@ -15,12 +15,13 @@ import { Dialog } from "#/components/ui/dialog";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { Skeleton } from "#/components/ui/page";
 import { SelectField } from "#/components/ui/select";
 import { EmojiText } from "#/features/emoji";
 import { useTranslation } from "#/lib/use-translation";
 import { moderationClient, NS } from "./api";
-import { Notice, useDurationLabel, useWhen } from "./parts";
+import { useDurationLabel, useWhen } from "./parts";
 
 /** A confirmation that takes a reason (deleting someone's post, banning, cancelling an event). */
 export function ReasonDialog({

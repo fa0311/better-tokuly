@@ -1,11 +1,11 @@
 import { Lock } from "lucide-react";
 import { Heading } from "#/components/ui/block";
+import { Notice } from "#/components/ui/notice";
 import { useTranslation } from "#/lib/use-translation";
 import { CommunityFacts, Rules } from "./about";
 import { NS } from "./api";
 import { useCurrentCommunity } from "./context";
 import { CommunityProfile } from "./header";
-import { Notice } from "./parts";
 
 /**
  * What someone sees of a community they may not read: its front page (what

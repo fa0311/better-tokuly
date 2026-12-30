@@ -8,13 +8,14 @@ import { Button } from "#/components/ui/button";
 import { Fact, Facts } from "#/components/ui/facts";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
+import { Notice } from "#/components/ui/notice";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { EmojiText } from "#/features/emoji";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
 import { communityClient, NS, useJoinRequests } from "../api";
-import { Age, Notice } from "../parts";
+import { Age } from "../parts";
 
 /** People asking to join, oldest first, with their answers. */
 export function RequestsSection({ community: c }: { community: community.Community }) {

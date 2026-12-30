@@ -187,16 +187,23 @@ export function StageSettings({
               value={draft.adultsOnly}
               onChange={(adultsOnly) => set({ adultsOnly })}
             />
-            {!ended && (
-              <>
-                <TextField
-                  kind="verbatim"
-                  testID="form-tags"
-                  label={t("form.tags")}
-                  hint={t("form.tagsHint")}
-                  value={draft.tags}
-                  onChangeText={(tags) => set({ tags })}
-                />
+          </View>
+          {!ended && (
+            <>
+              <SelectField
+                testID="form-category"
+                label={t("form.category")}
+                value={String(draft.category)}
+                options={[
+                  { value: "0", label: t("form.noCategory") },
+                  ...STREAM_CATEGORIES.map((entry) => ({
+                    value: String(entry.value),
+                    label: `${entry.emoji} ${t(`category.${entry.key}`)}`,
+                  })),
+                ]}
+                onChange={(value) => set({ category: Number(value) as video.VideoCategory })}
+              />
+              <View className="gap-4 p-4">
                 <TextField
                   testID="form-game"
                   label={t("form.game")}
@@ -204,6 +211,14 @@ export function StageSettings({
                   maxLength={100}
                   placeholder={t("form.gamePlaceholder")}
                   onChangeText={(game) => set({ game })}
+                />
+                <TextField
+                  kind="verbatim"
+                  testID="form-tags"
+                  label={t("form.tags")}
+                  hint={t("form.tagsHint")}
+                  value={draft.tags}
+                  onChangeText={(tags) => set({ tags })}
                 />
                 <StreamThumbnail
                   picture={picture}
@@ -213,23 +228,8 @@ export function StageSettings({
                     set({ thumbnailAssetId: assetId });
                   }}
                 />
-              </>
-            )}
-          </View>
-          {!ended && (
-            <SelectField
-              testID="form-category"
-              label={t("form.category")}
-              value={String(draft.category)}
-              options={[
-                { value: "0", label: t("form.noCategory") },
-                ...STREAM_CATEGORIES.map((entry) => ({
-                  value: String(entry.value),
-                  label: `${entry.emoji} ${t(`category.${entry.key}`)}`,
-                })),
-              ]}
-              onChange={(value) => set({ category: Number(value) as video.VideoCategory })}
-            />
+              </View>
+            </>
           )}
         </Group>
         {status === StreamStatus.UPCOMING && (
