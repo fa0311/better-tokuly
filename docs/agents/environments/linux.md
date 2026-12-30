@@ -399,7 +399,8 @@ all of them.
 
 Every `android.sh use`, `small` and `fold` begins with the system and its keyboard in English (en-US, as on CI), the light theme,
 navigation by gestures, fonts, display and animations at their normal size and speed, turning with the device, the
-network on, no accessibility service or colours, and the app in the system's language
+network on, no accessibility service or colours, no dialog that a system app "keeps stopping" (Bluetooth's and the launcher's
+do in this image; a crash of the app is in `logcat -b crash`), and the app in the system's language
 ([`emulator-state.sh`](../../../tools/agent/machine/emulator-state.sh)). What the command changes of it is put back as it ends; a
 command that was killed is made up for by the next `use`, and either says what it put back. Looking takes half a second,
 another language about ten, since the system starts again for it.

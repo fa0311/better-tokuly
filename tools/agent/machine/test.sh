@@ -233,6 +233,13 @@ emulator fits"
   echo "pid=${visible[3]} since=now" >"$D/run/android-build.holder"
   is "a daemon that builds is a build, not an idle one" "$(real_list)" "android-build app-tests browser-tests vite web-build "
   rm "$D/run/android-build.holder"
+  # The gate asks from a child of the daemon.
+  cat >"$D/x/jest/bin/daemon.js" <<'JS'
+const { execFileSync } = require("node:child_process");
+console.log(execFileSync("bash", ["-c", '. "$0"; jobs_running', process.argv[2]]).toString());
+JS
+  is "a build that asks for room does not wait for its own daemon, another's idle one counts" "$(
+    cd "$D/x" && node jest/bin/daemon.js "$here/machine.sh" org.gradle.launcher.daemon.bootstrap.GradleDaemon 9 | grep -c idle-gradle)" 1
   rm "$D"/run/playwright-slots/*.holder
   # One waits until there is room, saying so once, and leaves word that room is wanted.
   waits() { # what runs for two seconds, kind
@@ -434,7 +441,8 @@ rm -f "$D/run/emulator.pid" "$D/run/room.wanted" "$D/android/platform-tools/adb"
 V=$T/device; mkdir -p "$V/bin" "$V/state"
 device() { printf '#!/bin/bash\ncd "%s/state"\n%s\n' "$V" "$2" >"$V/bin/$1"; chmod +x "$V/bin/$1"; }
 device settings 'case $1 in get) cat "$3" 2>/dev/null || echo null ;; put) echo "$4" >"$3"; echo "$3" >>../touched ;; delete) rm -f "$3"; echo "$3" >>../touched ;; esac'
-device am 'l=$(cat persist.sys.locale 2>/dev/null || echo en-US); echo "config: mcc310-${l%-*}-r${l#*-}-ldltr-v34"'
+device dumpsys 'cat dialog 2>/dev/null || true'
+device am '[ "$1" != broadcast ] || { rm -f dialog; exit; }; l=$(cat persist.sys.locale 2>/dev/null || echo en-US); echo "config: mcc310-${l%-*}-r${l#*-}-ldltr-v34"'
 device sleep :
 device su 'shift 2; echo "$2" >"$1"'
 device svc 'echo "$*" >>../touched'
@@ -445,11 +453,13 @@ device cmd 'case "$*" in
   *get-app-locales*) echo "Locales for the app are [$(cat app 2>/dev/null)]" ;; *set-app-locales*) rm app ;;
   "connectivity airplane-mode disable") rm airplane_mode_on ;; esac'
 state() { rm -f "$V/touched"; PATH=$V/bin:$PATH bash "$here/emulator-state.sh" "$@" | tr '\n' ';'; }
+echo 1 >"$V/state/hide_error_dialogs"
 is "an emulator that is as it should be is left alone" "$(state en-US; cat "$V/touched" 2>/dev/null)" ""
 (cd "$V/state"; echo 1.3 >font_scale; echo yes >night; echo 0 >navigation_mode; echo ja-JP >persist.sys.locale; echo ja >app
-  echo 1 >airplane_mode_on; echo 0 >animator_duration_scale; touch density; echo talkback >enabled_accessibility_services)
+  echo 1 >airplane_mode_on; echo 0 >animator_duration_scale; touch density; echo talkback >enabled_accessibility_services
+  rm hide_error_dialogs; echo "Window{1 u0 Application Error: com.google.android.bluetooth}" >dialog)
 is "what a run changed is put back, each said" "$(state en-US)" \
-  "font_scale was 1.3;animator_duration_scale was 0;enabled_accessibility_services was talkback;airplane mode was on;the theme was dark;the navigation was by buttons;the display had another density;the app had a language of its own;the language was ja-JP;language;"
+  "font_scale was 1.3;animator_duration_scale was 0;enabled_accessibility_services was talkback;dialogs about crashes were shown;a crash dialog was in front;airplane mode was on;the theme was dark;the navigation was by buttons;the display had another density;the app had a language of its own;the language was ja-JP;language;"
 is "and then it is right" "$(state en-US)" ""
 echo 1.3 >"$V/state/font_scale"
 is "a run that asks for a language gets it, in the middle of the run that alone" "$(state ja-JP only; cat "$V/state/font_scale")" "the language was en-US;language;1.3"
