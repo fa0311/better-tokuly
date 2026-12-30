@@ -42,10 +42,15 @@ export interface Invitation {
   name: string;
   /** Who invites: the maker of the link, or `says` where it is said another way (a party's host). */
   inviter?: { user?: common.UserSummary; face?: ReactNode; says?: string };
-  /** What kind of room, how many are in it. */
-  facts: readonly string[];
+  /** What kind of room, how many are in it: `InviteFact`s, or chips. */
+  facts?: ReactNode;
   about?: ReactNode;
   standing: InviteStanding;
+}
+
+/** One of the `facts`, in words. */
+export function InviteFact({ children }: { children: string }) {
+  return <Text className="text-center text-sm font-bold text-ink-soft">{children}</Text>;
 }
 
 /**
@@ -138,9 +143,14 @@ function InviteCard({
         <Heading level={1} centered testID="invitation-name">
           {emoji(name, 26)}
         </Heading>
-        <Text testID="invitation-facts" className="text-center text-sm font-bold text-ink-soft">
-          {facts.join(" · ")}
-        </Text>
+        {facts && (
+          <View
+            testID="invitation-facts"
+            className="max-w-full flex-row flex-wrap items-center justify-center gap-x-2 gap-y-1.5"
+          >
+            {facts}
+          </View>
+        )}
         {about && <View className="w-full">{about}</View>}
         <View className="mt-3 w-full gap-3">
           <WayIn standing={standing} />

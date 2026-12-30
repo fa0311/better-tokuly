@@ -1,5 +1,11 @@
-import type { common, community } from "@tokuly/api";
-import { categoryOf, durationParts, pseudonymName, safeColor } from "@tokuly/core/community";
+import { type common, community } from "@tokuly/api";
+import {
+  categoryOf,
+  durationParts,
+  pseudonymName,
+  safeColor,
+  VISIBILITY_KEYS,
+} from "@tokuly/core/community";
 import {
   authorMarks,
   type ThreadFlag,
@@ -12,6 +18,8 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import {
   BarChart3,
+  EyeOff,
+  Globe,
   Heart,
   Lock,
   type LucideIcon,
@@ -28,8 +36,10 @@ import { UserFace, UserName } from "#/components/identity";
 import { NotRead, type notRead, Row } from "#/components/page";
 import { useAccountTimeZone } from "#/features/history/data";
 import { pictureUrl } from "#/lib/picture";
-import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { NS } from "./data";
+
+const V = community.CommunityVisibility;
 
 const ICON_PIXELS = { sm: 40, md: 52, lg: 76, xl: 96 } as const;
 
@@ -45,11 +55,16 @@ export function CommunityIcon({
   mine?: boolean;
 }) {
   const pixels = ICON_PIXELS[size];
+  const { colors } = useTheme();
   const url = pictureUrl(c.icon, pixels);
   return (
     <View
-      className="items-center justify-center overflow-hidden bg-surface-3"
-      style={{ width: pixels, height: pixels, borderRadius: Math.round(pixels * 0.3) }}
+      className="items-center justify-center overflow-hidden bg-surface-2"
+      style={[
+        { width: pixels, height: pixels, borderRadius: Math.round(pixels * 0.3) },
+        sticker(colors, "sm"),
+        c.icon?.dominantColor ? { backgroundColor: c.icon.dominantColor } : null,
+      ]}
     >
       {url ? (
         <OwnPicture
@@ -63,6 +78,32 @@ export function CommunityIcon({
         <Text style={{ fontSize: Math.round(pixels * 0.5) }}>{categoryOf(c.category).emoji}</Text>
       )}
     </View>
+  );
+}
+
+/** What a community is about: "🎽 部活・サークル". */
+export function CategoryChip({ category }: { category: community.CommunityCategory }) {
+  const { t } = useTranslation(NS);
+  const { emoji, key } = categoryOf(category);
+  return <Chip>{`${emoji} ${t(`category.${key}`)}`}</Chip>;
+}
+
+const VISIBILITY_ICONS = {
+  [V.UNSPECIFIED]: Globe,
+  [V.PUBLIC]: Globe,
+  [V.RESTRICTED]: Lock,
+  [V.HIDDEN]: EyeOff,
+};
+
+/** Who may join: "だれでもOK", "承認制", "招待のみ". */
+export function VisibilityChip({ visibility }: { visibility: community.CommunityVisibility }) {
+  const { t } = useTranslation(NS);
+  const { colors } = useTheme();
+  const Icon = VISIBILITY_ICONS[visibility];
+  return (
+    <Chip icon={<Icon size={12} color={colors["ink-soft"]} />}>
+      {t(`visibility.${VISIBILITY_KEYS[visibility]}`)}
+    </Chip>
   );
 }
 

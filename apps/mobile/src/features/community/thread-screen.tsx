@@ -391,7 +391,12 @@ function ReplyRow({
       menuTestID={`reply-more-${reply.number}`}
       menuLabel={t("reply.more", { number: reply.number })}
       replyLabel={t("reply.replyTo", { number: reply.number })}
-      className="border-b border-line px-4 py-3"
+      // Held back, it stands in a frame of its own; its words stay in line with the others'.
+      className={
+        reply.state === community.PostState.HIDDEN
+          ? "mx-2 my-1 rounded-card border-2 border-dashed border-coral px-1.5 py-1.5"
+          : "border-b border-line px-4 py-3"
+      }
       lit={lit}
       face={<PostFace author={reply.author} pseudonym={reply.pseudonym} />}
       name={<PostName author={reply.author} pseudonym={reply.pseudonym} />}

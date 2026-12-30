@@ -95,7 +95,7 @@
             // These set the text they are given themselves.
             "noReactNativeRawText": {
               "level": "error",
-              "options": { "skip": ["Chip", "Fact", "Heading", "Notice"] }
+              "options": { "skip": ["Chip", "Fact", "Heading", "InviteFact", "Notice"] }
             }
           }
         }
