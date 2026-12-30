@@ -18,6 +18,7 @@ import {
   ChevronDown,
   Eye,
   Images,
+  Info,
   MoreVertical,
   Phone,
   Pin,
@@ -142,6 +143,7 @@ export function ConversationHeader({
   const menu: MenuAction[] = [
     ...(group && calls ? [videoCall(notYet)] : []),
     ...groupMenu,
+    { label: t("panel.info"), icon: <Info />, onSelect: () => onPanel("info") },
     ...(secret
       ? []
       : [

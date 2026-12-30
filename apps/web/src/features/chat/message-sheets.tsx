@@ -2,19 +2,19 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { type chat, toMillis } from "@tokuly/api";
 import { personId } from "@tokuly/core/chat";
 import { useState } from "react";
-import { useNameOf } from "#/components/identity";
-import { Avatar } from "#/components/ui/avatar";
+import { UserRow } from "#/components/identity";
 import { Dialog } from "#/components/ui/dialog";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { Skeleton } from "#/components/ui/page";
-import { Row } from "#/components/ui/row";
 import { Tabs } from "#/components/ui/tabs";
 import { useTranslation } from "#/lib/use-translation";
 import type { SheetPlace } from "#/lib/visit";
 import { chatKeys, messageClient } from "./api";
 import { useConversationContext } from "./conversation-context";
 import { useChatTimes } from "./text";
+
+const ROW = "rounded-2xl px-3 py-1.5 hover:bg-surface-2";
 
 function RowsSkeleton() {
   return (
@@ -36,7 +36,6 @@ export function ReactionsSheet({
   place?: SheetPlace;
   onClose(): void;
 }) {
-  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { who } = useConversationContext();
   // The last message stays while the sheet animates out.
@@ -81,12 +80,13 @@ export function ReactionsSheet({
       ) : (
         <div className="-mx-3" data-testid="reaction-list">
           {rows.map((reaction) => (
-            <Row
+            <UserRow
               key={`${personId(reaction.user)}:${reaction.emoji}`}
-              leading={<Avatar user={who(reaction.user)} size="sm" />}
-              title={nameOf({ user: who(reaction.user) })}
-              trailing={<span className="text-2xl">{reaction.emoji}</span>}
-            />
+              user={who(reaction.user)}
+              className={ROW}
+            >
+              <span className="text-2xl">{reaction.emoji}</span>
+            </UserRow>
           ))}
           <LoadMore query={reactions} />
         </div>
@@ -105,7 +105,6 @@ export function ReceiptsSheet({
   place?: SheetPlace;
   onClose(): void;
 }) {
-  const nameOf = useNameOf();
   const { t } = useTranslation("chat");
   const { dateTime } = useChatTimes();
   const [shown, setShown] = useState(message);
@@ -140,11 +139,11 @@ export function ReceiptsSheet({
       ) : receipts.data && receipts.data.receipts.length > 0 ? (
         <div className="-mx-3" data-testid="receipt-list">
           {receipts.data.receipts.map((receipt) => (
-            <Row
+            <UserRow
               key={receipt.user?.id}
-              leading={<Avatar user={receipt.user} size="sm" />}
-              title={nameOf({ user: receipt.user })}
-              note={dateTime(toMillis(receipt.readAt))}
+              user={receipt.user}
+              detail={dateTime(toMillis(receipt.readAt))}
+              className={ROW}
             />
           ))}
         </div>
