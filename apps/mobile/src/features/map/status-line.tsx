@@ -17,7 +17,7 @@ import { Urgent } from "#/components/toast";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
 import { openPermissionSettings } from "#/platform/permissions";
-import { useActiveSos } from "./data";
+import { useActiveSos, useMapUnknown } from "./data";
 import {
   confirmStop,
   sharesHere,
@@ -41,9 +41,11 @@ export function useStatusRoom(): number {
  * What is going on right now, as the web's, in one line that scrolls sideways: an SOS first, always,
  * mine and then friends' in the order they started, then that friends still see where this device
  * was, what of the map was not read, ghost mode, the trips that concern me, and why my own pin is missing. The line has its room
- * whether or not anything is in it, so an SOS moves nothing and nothing moves it.
+ * whether or not anything is in it, so an SOS moves nothing and nothing moves it. Why my own pin is
+ * missing comes once it is known what stands before it: its button is not pushed aside.
  */
 export function StatusLine({
+  held,
   now,
   ghost,
   inRoom,
@@ -51,6 +53,8 @@ export function StatusLine({
   onPart,
   onTop,
 }: {
+  /** What stands over it may still come in and move it: laid out, out of sight until then. */
+  held: boolean;
   now: number;
   /** What ghost mode hides, and from whom; `null` while it is off. */
   ghost: string | null;
@@ -64,6 +68,7 @@ export function StatusLine({
   const { colors } = useTheme();
   // Unread is quiet: `UnreadStatus` says it in this line.
   const { data: sos } = useActiveSos();
+  const unknown = useMapUnknown();
   const focused = useIsFocused();
   const stopOwed = useSharing((state) => state.stopOwed);
   const undelivered = useSharingState() === "undelivered";
@@ -83,9 +88,11 @@ export function StatusLine({
   return (
     <View
       testID="map-status"
-      pointerEvents="box-none"
+      pointerEvents={held ? "none" : "box-none"}
+      accessibilityElementsHidden={held}
+      importantForAccessibility={held ? "no-hide-descendants" : "auto"}
       onLayout={({ nativeEvent: { layout } }) => onTop(layout.y)}
-      style={{ minHeight: height + 4 }}
+      style={{ minHeight: height + 4, opacity: held ? 0 : 1 }}
     >
       {/* What has to be pressed now is under no toast. */}
       <Urgent on={focused && (running !== "" || stopOwed)} pointerEvents="box-none">
@@ -121,7 +128,7 @@ export function StatusLine({
             />
           )}
           <TripStatus now={now} onPress={() => onPart("trips")} />
-          {!stopOwed && sharing}
+          {!stopOwed && !unknown && sharing}
         </ScrollView>
       </Urgent>
     </View>

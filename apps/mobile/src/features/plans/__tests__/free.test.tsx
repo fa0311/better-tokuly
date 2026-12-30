@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, fromDate, plans, toMillis } from "@tokuly/api";
 import { router } from "expo-router";
+import { Text } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { rememberSession } from "#/features/session/kept";
 import { useSessionStore } from "#/features/session/store";
@@ -13,7 +14,7 @@ import { said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { takePlanDraft } from "../draft";
 import { FreeScreen } from "../free/free-screen";
-import { FreeStrip } from "../free/strip";
+import { FreeRow, FreeStrip } from "../free/strip";
 
 jest.mock("#/lib/api", () => ({ api: jest.fn(), apiWith: jest.fn(), authClient: jest.fn() }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), back: jest.fn() } }));
@@ -279,6 +280,47 @@ describe("ひま", () => {
     const [request] = sets;
     expect(request?.window).toBe(plans.FreeWindow.CUSTOM);
     expect(toMillis(request?.endsAt) - toMillis(request?.startsAt)).toBe(3 * hour);
+  });
+});
+
+describe("the row above the conversations", () => {
+  it("offers ひま in its small form until it is known that nobody else is there", async () => {
+    server();
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    jest.mocked(api).mockReturnValue({
+      service: () => ({
+        listFreeFriends: async () => {
+          await asked;
+          return { statuses: [], page: { nextCursor: "" } };
+        },
+      }),
+    } as never);
+    await strip(<FreeRow />);
+    expect(screen.getByTestId("free-set")).toBeOnTheScreen();
+    expect(screen.queryByText("みんなに知らせる")).toBeNull();
+    await act(async () => answer());
+    expect(await screen.findByText("みんなに知らせる")).toBeOnTheScreen();
+  });
+
+  it("shows nobody before its host knows what stands in front of them", async () => {
+    server();
+    const host = (waiting: boolean) => (
+      <FreeRow waiting={waiting}>
+        <Text>通話中</Text>
+      </FreeRow>
+    );
+    await strip(host(true));
+    // The friends are read by now, and still what comes before them is not.
+    await act(async () => {});
+    expect(screen.queryByTestId("free-friend-aoi")).toBeNull();
+    expect(screen.queryByText("みんなに知らせる")).toBeNull();
+    await screen.unmount();
+    await strip(host(false));
+    expect(await screen.findByTestId("free-friend-aoi")).toBeOnTheScreen();
+    expect(screen.getByText("通話中")).toBeOnTheScreen();
   });
 });
 
