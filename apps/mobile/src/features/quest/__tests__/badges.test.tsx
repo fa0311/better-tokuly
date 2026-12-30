@@ -5,6 +5,7 @@ import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
+import type { ProfileSectionProps } from "#/seams/profile";
 import { testQueryClient } from "#/testing/query";
 import { BadgeScreen } from "../badge-screen";
 import { BadgesScreen } from "../badges-screen";
@@ -150,8 +151,12 @@ describe("badges", () => {
   });
 });
 
-describe("the quest card on a profile", () => {
-  const Card = profile[0]?.Component as NonNullable<(typeof profile)[0]>["Component"];
+describe("the quest of a profile", () => {
+  /** What it adds besides its link. */
+  const Quest = (props: ProfileSectionProps) =>
+    profile
+      .filter(({ slot }) => slot !== "link")
+      .map(({ id, Component }) => <Component key={id} {...props} />);
   const person = (cards: { kind: string; data: Record<string, string> }[]) => {
     const user = { id: "u2", handle: "hana", displayName: "はな" };
     return { profile: create(identity.ProfileSchema, { user, cards }), user: user as never };
@@ -171,7 +176,7 @@ describe("the quest card on a profile", () => {
       },
       { kind: "quest.streak", data: { days: "7", state: "1" } },
     ]);
-    await show(<Card profile={p} user={user} isSelf={false} isFriend />);
+    await show(<Quest profile={p} user={user} isSelf={false} isFriend />);
     expect(screen.getByText("Lv.12")).toBeTruthy();
     expect(screen.getByText("👑 旅人")).toBeTruthy();
     expect(screen.getByText(/7日連続/)).toBeTruthy();
@@ -181,7 +186,8 @@ describe("the quest card on a profile", () => {
 
   it("shows nothing for someone who keeps their progress to themselves", async () => {
     const { profile: p, user } = person([]);
-    await show(<Card profile={p} user={user} isSelf={false} isFriend={false} />);
+    await show(<Quest profile={p} user={user} isSelf={false} isFriend={false} />);
+    expect(screen.queryByTestId("quest-profile-status")).toBeNull();
     expect(screen.queryByTestId("quest-profile")).toBeNull();
   });
 });
