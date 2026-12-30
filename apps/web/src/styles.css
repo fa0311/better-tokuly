@@ -210,13 +210,13 @@
 }
 
 /*
- * Toasts beside something urgent (`components/ui/toaster.tsx`) come and go where they stand: sonner
- * slides them in from the edge and out to it, which is across what they keep off.
+ * Toasts (`components/ui/toaster.tsx`) come and go where they stand: sonner slides them in from the edge
+ * and out to it, which is across what they keep off (a talk's composer, the tab bar, what is urgent).
  */
-.toasts-in-place [data-sonner-toast][data-mounted="false"] {
+[data-sonner-toaster] [data-sonner-toast][data-mounted="false"] {
   --y: translateY(0);
 }
-.toasts-in-place
+[data-sonner-toaster]
   [data-sonner-toast][data-removed="true"][data-swipe-out="false"]:is(
     [data-front="true"],
     [data-expanded="true"]
