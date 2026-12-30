@@ -8,7 +8,9 @@ export {
   type LineMenuContent,
   LineMenus,
   MessageLine,
+  TIGHT_SLOP,
   useLineMenu,
+  useTightLine,
 } from "./line";
 export { usePeopleSuggestions } from "./people";
 export { type Speaker, SpeakerChoice } from "./speaker";

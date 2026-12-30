@@ -183,6 +183,15 @@ export function LineMenuButton({
   );
 }
 
+/**
+ * Whether the line under a post is short of room: on a narrow phone what stands in it stands closer, so
+ * that its words are whole. Each part keeps its reach to the finger with `TIGHT_SLOP`.
+ */
+export const useTightLine = () => useLayout().width < 400;
+export const TIGHT_SLOP = 6;
+/** Narrower than this it starts under the face, whose column is empty there. */
+const UNDER_FACE = 360;
+
 export interface MessageLineProps {
   /**
    * `bubble`: between people, one's own on the other side (a talk, a party). `post`: under a thing,
@@ -261,7 +270,9 @@ export function MessageLine({
   ref,
 }: MessageLineProps) {
   const { t, i18n } = useTranslation("message");
-  const wide = useLayout().widthClass !== "compact";
+  const { widthClass, width } = useLayout();
+  const wide = widthClass !== "compact";
+  const tight = useTightLine();
   const press = useLineMenu(menu);
   const said = typeof children === "function" ? children(press) : children;
   const line = {
@@ -365,7 +376,9 @@ export function MessageLine({
         </View>
         {said}
         {(foot || answer) && (
-          <View className="flex-row items-center gap-1">
+          <View
+            className={`flex-row items-center ${tight ? "" : "gap-1"} ${face && width < UNDER_FACE ? "-ml-[42px]" : ""}`}
+          >
             <View className="min-w-0 flex-1 flex-row items-center">{foot}</View>
             {answer && (
               <Pressable
@@ -373,7 +386,8 @@ export function MessageLine({
                 accessibilityRole="button"
                 accessibilityLabel={replyLabel ?? t("actions.reply")}
                 onPress={answer.onPress}
-                className="min-h-11 justify-center px-2"
+                hitSlop={tight ? TIGHT_SLOP : undefined}
+                className={`min-h-11 justify-center ${tight ? "px-1" : "px-2"}`}
               >
                 <Text className="text-sm font-bold text-ink-soft">{t("actions.reply")}</Text>
               </Pressable>

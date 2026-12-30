@@ -338,16 +338,14 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                   <Heart className={cn("size-4", comment.hearted && "fill-current")} />
                 </button>
               ) : (
-                comment.hearted && (
-                  <span
-                    className="grid size-8 place-items-center text-pink"
-                    role="img"
-                    aria-label={t("item.hearted")}
-                    title={t("item.hearted")}
-                  >
-                    <Heart className="size-4 fill-current" />
-                  </span>
-                )
+                // Its room is there before it is: it can come while the line is read.
+                <span className="grid size-8 place-items-center text-pink">
+                  {comment.hearted && (
+                    <span role="img" aria-label={t("item.hearted")} title={t("item.hearted")}>
+                      <Heart className="size-4 fill-current" />
+                    </span>
+                  )}
+                </span>
               )}
             </div>
           )
