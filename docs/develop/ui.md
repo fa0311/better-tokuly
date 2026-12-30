@@ -759,6 +759,8 @@ nobody can see is not worth work.
   message first: the end it opens at is where a list starts, so no scroll has to find it among rows whose heights are not known yet. A first unread
   message further up than the first screen is walked to behind a cover, over rows that hold still: older and
   newer pages, and what arrives, join once the list stands (`features/chat/opening.ts`).
+  Away from the newest message a round button over the list's foot leads back to it and counts what others wrote
+  meanwhile (`arrivedAfter` in `@tokuly/core/chat`); who is typing is said there too. Neither takes room.
 - What arrives at the start of a list that is being read waits behind one word over that start
   (「新しい返信 2件」: `ArrivedPill`) and is shown on the press; it is shown at once where that moves nothing (an empty
   list, one that starts below the screen), and one's own always is. What was listed already and comes again on top

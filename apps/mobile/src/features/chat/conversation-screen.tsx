@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason, identity, toMillis } from "@tokuly/api";
-import { refusedBy } from "@tokuly/core/actions";
+import { REFUSED, refusedBy } from "@tokuly/core/actions";
 import {
   abilitiesOf,
   canWrite,
@@ -103,6 +103,7 @@ import { ForwardSheet, ReactionsSheet, ReceiptsSheet } from "./message-sheets";
 import { useMessageWindow } from "./message-window";
 import { useOpening } from "./opening";
 import { discard, retry, send, useOutgoing } from "./outbox";
+import { JumpToLatest, TypingPill } from "./over-list";
 import { PinnedBar } from "./pinned-bar";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { SecretBanner } from "./secret/banner";
@@ -639,6 +640,10 @@ function Open({
     };
   }, [reading, id]);
   const newest = window.newest;
+  /** The newest message there was when the reader was last at the end. */
+  const leftAt = useRef<bigint>(undefined);
+  if (newest && ((atEnd && !window.hasNewer) || leftAt.current === undefined))
+    leftAt.current = newest.seq;
   const { readSeq } = useUnreadOf(conversation);
   useOpened(id, lookedAt);
   useEffect(() => {
@@ -685,9 +690,11 @@ function Open({
     );
   /**
    * To the newest message, one's own that was just sent: the list counts as being at the end at once,
-   * or it would hold what is on screen in place when the new row comes in, after this.
+   * or it would hold what is on screen in place when the new row comes in, after this. From the history
+   * the newest are read first.
    */
-  const toEnd = () => {
+  const toEnd = async () => {
+    if (window.hasNewer && (await run(window.showNewest())) === REFUSED) return;
     setAtEnd(true);
     requestAnimationFrame(() => list.current?.scrollToOffset({ offset: 0, animated: true }));
   };
@@ -953,6 +960,13 @@ function Open({
               </>
             )}
             {!pendingRequest && <AiLeftOutBanner conversation={conversation} />}
+            <TypingPill conversation={conversation} myId={me.id} />
+            {placed && rows.length > 0 && (!atEnd || window.hasNewer) && (
+              <JumpToLatest
+                count={window.arrivedAfter(leftAt.current ?? 0n)}
+                onPress={() => void toEnd()}
+              />
+            )}
           </View>
           <BotOffBanner peer={peerOf(conversation, me.id)} />
           {pendingRequest ? (
