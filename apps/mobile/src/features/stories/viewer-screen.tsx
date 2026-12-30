@@ -30,6 +30,7 @@ import {
   ChevronRight,
   Ellipsis,
   Eye,
+  ImageOff,
   LockKeyhole,
   MessageCircle,
   Share2,
@@ -129,7 +130,13 @@ function videoSource(segment: DaySegment): string | undefined {
   return mediaUrl(video?.hlsUrl || video?.mp4Url || attachment?.url);
 }
 
-function pictureOf(segment: DaySegment) {
+/** The big picture: of a moment the one of the back camera, or of the `front`. None of one that is locked. */
+function pictureOf(segment: DaySegment, front: boolean) {
+  if (segment.kind === "moment") {
+    const { locked, ...moment } = segment.moment;
+    const image = locked ? undefined : front ? moment.front : moment.back;
+    return { image, url: pictureUrl(image, 720) };
+  }
   const attachment = segment.kind === "story" ? itemMedia(segment.item) : undefined;
   const image = attachment?.video?.poster ?? attachment?.image;
   return { image, url: mediaUrl(image?.url || attachment?.url) };
@@ -378,7 +385,7 @@ function Player({
     onFailed: () => setReady(false),
   });
 
-  const picture = segment && !video ? pictureOf(segment) : undefined;
+  const picture = segment && !video ? pictureOf(segment, swapped === segment.key) : undefined;
   const photo = useShownPhoto(picture?.image, mine);
   // Nothing comes of one that is being checked: the story goes on after it.
   useEffect(() => {
@@ -596,13 +603,8 @@ function Player({
             </View>
           ) : thing ? (
             <StoryGround />
-          ) : segment.kind === "moment" ? (
-            <MomentPicture
-              key={segment.key}
-              moment={segment.moment}
-              front={swapped === segment.key}
-              onReady={() => setReady(true)}
-            />
+          ) : locked ? (
+            <LockedPicture moment={segment.moment} />
           ) : photo.withheld ? (
             <BeingChecked wide onDark />
           ) : (
@@ -610,6 +612,10 @@ function Player({
               key={photo.tries}
               testID="story-picture"
               source={picture?.url}
+              placeholder={
+                picture?.image?.thumbhash ? { thumbhash: picture.image.thumbhash } : undefined
+              }
+              placeholderContentFit="contain"
               style={{ flex: 1 }}
               contentFit="contain"
               onLoad={() => {
@@ -733,6 +739,7 @@ function Player({
                 <MomentInset
                   moment={segment.moment}
                   front={swapped !== segment.key}
+                  mine={mine}
                   onPress={() => setSwapped(swapped === segment.key ? "" : segment.key)}
                 />
               ) : null}
@@ -961,45 +968,33 @@ function SegmentThing({
   );
 }
 
-/** The big picture of a moment, over the whole screen; locked, the blurred stand-in the server gives. */
-function MomentPicture({
-  moment,
-  front,
-  onReady,
-}: {
-  moment: moments.Moment;
-  /** The front camera's picture is the big one. */
-  front: boolean;
-  onReady(): void;
-}) {
-  const image = front ? moment.front : moment.back;
-  const url = moment.locked ? undefined : pictureUrl(image, 720);
+/** What stands in for a moment that is locked: the blurred picture the server gives. */
+function LockedPicture({ moment: { back } }: { moment: moments.Moment }) {
   return (
     <Image
-      testID={moment.locked ? "moment-blur" : "story-picture"}
-      source={url ? { uri: url } : undefined}
-      placeholder={image?.thumbhash ? { thumbhash: image.thumbhash } : undefined}
-      placeholderContentFit={moment.locked ? "cover" : "contain"}
-      contentFit="contain"
+      testID="moment-blur"
+      placeholder={back?.thumbhash ? { thumbhash: back.thumbhash } : undefined}
+      placeholderContentFit="cover"
       style={{ flex: 1 }}
-      onLoad={onReady}
-      onError={onReady}
     />
   );
 }
 
-/** The other picture of a moment, small: a tap puts it in the big one's place. */
+/** The other picture of a moment, small: a tap puts it in the big one's place. What it did not bring is said there. */
 function MomentInset({
   moment,
   front,
+  mine,
   onPress,
 }: {
   moment: moments.Moment;
   front: boolean;
+  mine: boolean;
   onPress(): void;
 }) {
   const { t } = useTranslation("moments");
   const image = front ? moment.front : moment.back;
+  const photo = useShownPhoto(image, mine);
   return (
     <Pressable
       testID="moment-inset"
@@ -1009,11 +1004,23 @@ function MomentInset({
       className="aspect-[3/4] w-24 overflow-hidden rounded-2xl border-2 border-black bg-black/55"
     >
       <Image
+        key={photo.tries}
+        testID="moment-inset-picture"
         source={{ uri: pictureUrl(image, 96) }}
+        onLoad={photo.onShown}
+        onError={photo.onFailed}
         placeholder={image?.thumbhash ? { thumbhash: image.thumbhash } : undefined}
         contentFit="cover"
         style={{ flex: 1 }}
       />
+      {(photo.failed || photo.withheld) && (
+        <View
+          testID="moment-inset-failed"
+          className="absolute inset-0 items-center justify-center bg-black"
+        >
+          <ImageOff size={32} color="white" />
+        </View>
+      )}
     </Pressable>
   );
 }
