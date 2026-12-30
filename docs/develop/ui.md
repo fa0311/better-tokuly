@@ -670,6 +670,9 @@ nobody can see is not worth work.
   time. A submit that is refused, by the form or by the server, keeps everything typed, says why under the field it
   is about and puts the focus there; one press sends it once. Both clients have a layer that does it, on TanStack Form
   ([web](../../apps/web/README.md#forms), [app](../../apps/mobile/README.md#forms)); what is typed and sent goes through it.
+- **A press sends what was there when it was made, or nothing** (`asPressed` of `@tokuly/core/form`). While the server is
+  still asked about a field (a handle, an emoji's name) the button is busy and the press waits; whoever changes something
+  meanwhile is writing again, so nothing goes by itself once the last fault is corrected: they press again.
 - **A menu, sheet or dialog stays open and in place** until the person closes it or its answer arrives, whatever is
   read again behind it; if what it is about is gone while its page stays, it says so inside itself. When what the
   page itself is about is gone, the page says so, with the way on to where it belonged, and what lay over it closes.

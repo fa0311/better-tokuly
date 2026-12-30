@@ -83,6 +83,52 @@ test("the community form says what is wrong before sending: a tag with a symbol,
   await expect(page.getByRole("button", { name: "コミュニティをつくる！" })).toBeEnabled();
 });
 
+test("a community is not made by itself while its form is still being corrected", async ({
+  page,
+  me: _me,
+}) => {
+  // The answer about the handle comes when the test says so, once the button was pressed.
+  let answer = () => {};
+  let pressed = false;
+  let asked = () => {};
+  const waiting = new Promise<void>((resolve) => (asked = resolve));
+  await page.route("**/tokuly.community.v1.CommunityService/CheckHandle", async (route) => {
+    if (pressed) {
+      asked();
+      await new Promise<void>((resolve) => (answer = resolve));
+    }
+    await route.continue();
+  });
+  const MAKING = "**/tokuly.community.v1.CommunityService/CreateCommunity";
+  let made = 0;
+  await page.route(MAKING, (route) => {
+    made++;
+    return route.continue();
+  });
+  const make = page.getByRole("button", { name: "コミュニティをつくる！" });
+  await page.goto("/communities/new");
+  await page.getByLabel("なまえ", { exact: true }).fill("放課後ねこ部");
+  await page.getByLabel("ハンドル").fill(`e2e_${unique()}`);
+  await expect(page.getByText("このハンドル、使えるよ！")).toBeVisible();
+  await page.getByLabel("タグ", { exact: true }).fill("#ねこ! 写真");
+  pressed = true;
+  await make.click();
+  await waiting;
+  await page.getByLabel("タグ", { exact: true }).fill("#ねこ 写真");
+  await expect(page.getByText("使えないタグがあるよ（1つ30文字まで）")).toBeHidden();
+  pressed = false;
+  answer();
+
+  // It was corrected and nothing went: the next press makes it.
+  await expect(make).toBeEnabled();
+  await expect(page).toHaveURL(/\/communities\/new$/);
+  expect(made).toBe(0);
+  const making = page.waitForResponse(MAKING);
+  await make.click();
+  expect((await making).ok()).toBe(true);
+  expect(made).toBe(1);
+});
+
 test("create a community, post a thread with a poll; a friend joins by invite code, votes and replies", async ({
   page,
   me,

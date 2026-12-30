@@ -1,6 +1,7 @@
 import {
   type AnyFieldMeta,
   defaultValidationLogic,
+  evaluate,
   type ValidationLogicFn,
 } from "@tanstack/form-core";
 import { errorReason } from "@tokuly/api";
@@ -81,13 +82,14 @@ const refusalsStay: ValidationLogicFn = (props) =>
 export const FORM_OPTIONS = {
   validationLogic: refusalsStay,
   // Every press runs every rule, so it says everything that is wrong, and is not dropped while a
-  // check (a handle asked about a moment ago) runs: it waits for the answer. What is typed
-  // meanwhile is asked about too, and that answer is the one that counts
+  // check (a handle asked about a moment ago) runs: it waits for the answer, busy, and sends what
+  // was there at the press (`asPressed`). What is typed meanwhile is asked about too
   // (`patches/@tanstack__form-core@1.33.6.patch`, TanStack/form#2515).
   canSubmitWhenInvalid: true,
 } as const;
 
-const sending = new WeakSet<object>();
+/** What was in each form on its way at the last press, by its store. */
+const presses = new WeakMap<object, unknown>();
 
 /** The button that was pressed in a form with two ways to send it: the field it answers, and its answer. */
 export interface Pressed {
@@ -97,28 +99,47 @@ export interface Pressed {
 
 /**
  * Sends the form: its rules, then its `onSubmit`. One press at a time: another one while the first
- * is on its way is that press again, and `false`. What was `pressed` is part of what is sent, as
- * the button of HTML's form data set.
+ * is on its way is that press again, for what is there now, and `false`. What was `pressed` is part
+ * of what is sent, as the button of HTML's form data set.
  */
 export async function submitOnce(
   form: {
     /** What makes a form that form: React's `useForm` gives a copy of the form its fields hold. */
-    store: object;
+    store: { readonly state: { values: unknown } };
     handleSubmit(): Promise<unknown>;
     setFieldValue(name: never, value: never): void;
   },
   pressed?: Pressed,
 ): Promise<boolean> {
-  if (sending.has(form.store)) return false;
-  sending.add(form.store);
+  const { store } = form;
+  if (presses.has(store)) {
+    presses.set(store, store.state.values);
+    return false;
+  }
+  if (pressed) form.setFieldValue(pressed.name as never, pressed.value as never);
+  presses.set(store, store.state.values);
   try {
-    if (pressed) form.setFieldValue(pressed.name as never, pressed.value as never);
     await form.handleSubmit();
   } finally {
-    sending.delete(form.store);
+    presses.delete(store);
   }
   return true;
 }
+
+/**
+ * The `onSubmit` of every form: a press sends what was there when it was made, or nothing. Whoever
+ * changed something while a check was still running is writing again, so the form does not go by
+ * itself once the last fault is out of it: they press again.
+ */
+export const asPressed =
+  <Sent extends { value: unknown; formApi: { store: object } }, Answer>(
+    onSubmit: ((sent: Sent) => Answer) | undefined,
+  ) =>
+  (sent: Sent): Answer | undefined => {
+    const { store } = sent.formApi;
+    const same = !presses.has(store) || evaluate(presses.get(store), sent.value);
+    return same ? onSubmit?.(sent) : undefined;
+  };
 
 /** A form whose fields can be marked refused. */
 export interface RefusableForm<Name extends string> {

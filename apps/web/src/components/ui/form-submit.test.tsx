@@ -202,4 +202,47 @@ describe("sending a form", () => {
     });
     expect(send).toHaveBeenCalledTimes(1);
   });
+
+  it("does not go by itself when its last fault is corrected while a check runs", async () => {
+    const send = vi.fn(async () => {});
+    let pass = () => {};
+    function Community() {
+      const form = useAppForm({ defaultValues: { first: "", last: "" }, onSubmit: send });
+      return (
+        <form.AppForm>
+          <form.Form>
+            <form.AppField
+              name="first"
+              validators={{
+                onChangeAsync: () => new Promise<undefined>((r) => (pass = () => r(undefined))),
+              }}
+            >
+              {(field) => <field.TextField label="first" />}
+            </form.AppField>
+            <form.AppField
+              name="last"
+              validators={{ onChange: ({ value }) => (value === "b" ? undefined : "TAG_INVALID") }}
+            >
+              {(field) => <field.TextField label="last" />}
+            </form.AppField>
+          </form.Form>
+        </form.AppForm>
+      );
+    }
+    act(() => root.render(<Community />));
+    const answered = () =>
+      act(async () => {
+        pass();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+    type("first", "a");
+    type("last", "b!");
+    await submit();
+    type("last", "b");
+    await answered();
+    expect(send).not.toHaveBeenCalled();
+    await submit();
+    await answered();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 });

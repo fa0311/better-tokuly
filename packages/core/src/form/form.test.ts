@@ -3,6 +3,7 @@ import { Code, ConnectError } from "@tokuly/api";
 import * as v from "valibot";
 import { describe, expect, it, vi } from "vitest";
 import {
+  asPressed,
   FORM_OPTIONS,
   isBroken,
   refusedField,
@@ -139,7 +140,10 @@ describe("a submit during a check", () => {
     const form = new FormApi({
       ...FORM_OPTIONS,
       defaultValues: { handle: "" },
-      onSubmit: ({ value }) => void sent.push(value.handle),
+      onSubmit: asPressed(
+        ({ value }: { value: { handle: string }; formApi: { store: object } }) =>
+          void sent.push(value.handle),
+      ),
     });
     form.mount();
     const field = new FieldApi({
@@ -161,15 +165,28 @@ describe("a submit during a check", () => {
     ["before the submit has asked", () => Promise.resolve()],
     ["while the answer is on its way", () => wait(15)],
   ] as const) {
-    it(`sends what is typed ${when}, once that was checked`, async () => {
+    it(`does not send what is typed ${when} until the next press`, async () => {
       const { form, field, sent } = handle();
       field.handleChange("haru");
       const done = submitOnce(form);
       await pause();
       field.handleChange("haruka");
       await done;
-      expect(sent).toEqual(["haruka"]);
+      expect(sent).toEqual([]);
       expect(form.state.isSubmitting).toBe(false);
+      await submitOnce(form);
+      expect(sent).toEqual(["haruka"]);
+    });
+
+    it(`sends what is typed ${when} once it was pressed again`, async () => {
+      const { form, field, sent } = handle();
+      field.handleChange("haru");
+      const done = submitOnce(form);
+      await pause();
+      field.handleChange("haruka");
+      expect(await submitOnce(form)).toBe(false);
+      await done;
+      expect(sent).toEqual(["haruka"]);
     });
 
     it(`says why not when what is typed ${when} is refused`, async () => {
@@ -184,6 +201,30 @@ describe("a submit during a check", () => {
       expect(form.state.isSubmitting).toBe(false);
     });
   }
+
+  it("sends what was there at the press on that one press", async () => {
+    const { form, field, sent } = handle();
+    field.handleChange("haru");
+    await submitOnce(form);
+    expect(sent).toEqual(["haru"]);
+  });
+
+  it("does not send by itself when the last fault is corrected meanwhile", async () => {
+    const { form, field, sent } = handle();
+    const tag = new FieldApi({
+      form,
+      name: "tag" as never,
+      validators: { onChange: ({ value }) => (value === "ok" ? undefined : "TAG") },
+    });
+    tag.mount();
+    tag.handleChange("no!" as never);
+    field.handleChange("haru");
+    const done = submitOnce(form);
+    await wait(15);
+    tag.handleChange("ok" as never);
+    await done;
+    expect(sent).toEqual([]);
+  });
 
   it("ends when the field goes away before its check was asked", async () => {
     const { form, field } = handle();
