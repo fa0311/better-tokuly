@@ -79,6 +79,19 @@ async function friendRequestFrom(
   return sender;
 }
 
+/**
+ * Today's first visit earns XP, and a toast says so seconds later: among the toasts a test counts and places it would
+ * be one more, in front of the one the finger is meant for. At a low ドパガキ度 only the quest pages say it.
+ */
+async function withoutXpToasts(request: APIRequestContext, me: Account): Promise<void> {
+  await rpc(
+    request,
+    "tokuly.identity.v1.AccountService/UpdateSettings",
+    { appearanceChange: { dopamineLevel: 1 } },
+    me,
+  );
+}
+
 /** Two friend requests for `me`, from "haru" (older) and "sora" (newer), both arrived. */
 async function twoRequests(
   request: APIRequestContext,
@@ -1303,6 +1316,7 @@ test("a toast stays where it came while others come and go, and each one's butto
   me,
 }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, "on wide screens a mouse opens the stack");
+  await withoutXpToasts(request, me);
   await page.goto("/me");
   await live(page);
   await keepTheMouse(page);
@@ -1355,6 +1369,7 @@ test("in a stack that a mouse holds open a toast stays under it while others com
   me,
 }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 768, "on phones they are spread from the start");
+  await withoutXpToasts(request, me);
   await page.goto("/me");
   await live(page);
   await keepTheMouse(page);
@@ -1396,6 +1411,7 @@ test("over a tall sheet, where they lie behind each other, a new toast goes behi
   me,
 }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 768, "on wide screens a mouse opens the stack");
+  await withoutXpToasts(request, me);
   await page.goto("/map");
   await live(page);
   await page.getByRole("button", { name: "ともだち", exact: true }).click();
