@@ -118,7 +118,6 @@ export function HighlightEditorScreen({
               data={waiting || failed ? [] : rows}
               keyExtractor={(row) => row[0]?.id ?? ""}
               extraData={selected}
-              keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24 }}
               onEndReached={() => loadMore(archive)}
               ListHeaderComponent={

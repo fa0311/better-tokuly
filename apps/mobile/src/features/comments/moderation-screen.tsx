@@ -371,7 +371,6 @@ function CommentList({
       keyExtractor={(entry) => entry.comment?.id ?? ""}
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 48 }}
       ItemSeparatorComponent={() => <View className="h-3" />}
-      keyboardShouldPersistTaps="handled"
       {...refresh}
       onEndReached={() => loadMore(list)}
       ListHeaderComponent={header}

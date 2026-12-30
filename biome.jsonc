@@ -312,6 +312,15 @@
       "plugins": ["./apps/mobile/lint/no-bare-list.grit"]
     },
     {
+      "includes": [
+        "apps/mobile/src/**",
+        "apps/mobile/app/**",
+        "!apps/mobile/src/**/__tests__/**",
+        "!apps/mobile/src/components/scroll-view.tsx"
+      ],
+      "plugins": ["./apps/mobile/lint/no-bare-scroll.grit"]
+    },
+    {
       "includes": ["apps/mobile/src/**", "apps/mobile/app/**"],
       "plugins": ["./apps/mobile/lint/no-bare-fit.grit"]
     },

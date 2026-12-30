@@ -84,7 +84,6 @@ function FriendList() {
       ) : (
         <FlashList
           data={data?.friends ?? []}
-          keyboardShouldPersistTaps="handled"
           keyExtractor={(friend) => friend.user?.id ?? ""}
           renderItem={({ item }) => (
             <UserRow user={item.user} online={item.online} nickname={item.nickname}>

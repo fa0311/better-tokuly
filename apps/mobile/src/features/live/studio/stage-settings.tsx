@@ -11,7 +11,7 @@ import {
 import { combine, formatDay, timeOf, ymd } from "@tokuly/core/plans";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { AdultsOnlySwitch } from "#/components/adults-only";
 import { AudienceField } from "#/components/audience-field";
 import { Heading } from "#/components/block";
@@ -20,6 +20,7 @@ import { SelectField, SwitchRow } from "#/components/form-rows";
 import { Row } from "#/components/page";
 import { PickerSheet } from "#/components/picker-sheet";
 import { FormScrollView } from "#/components/reveal";
+import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { UnsentChoices } from "#/components/sheet-text";
 import { TextField } from "#/components/text-field";

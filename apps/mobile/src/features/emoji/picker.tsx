@@ -11,8 +11,9 @@ import {
 import { Star } from "lucide-react-native";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { EmptyState, NotRead, Spinner } from "#/components/page";
+import { FlatList, ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { tilesAcross, useLayout } from "#/lib/layout";
@@ -250,7 +251,6 @@ function EmojiPanel({
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
           className="grow-0"
           contentContainerClassName="gap-0.5 px-2 pb-1"
           accessibilityRole="tablist"
@@ -290,7 +290,6 @@ function EmojiPanel({
           key={searching ? "found" : shownTab}
           data={lines}
           keyExtractor={(line) => line.key}
-          keyboardShouldPersistTaps="handled"
           contentContainerClassName="px-3 pb-4"
           initialNumToRender={12}
           renderItem={({ item: line }) =>

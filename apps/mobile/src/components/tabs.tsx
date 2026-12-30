@@ -12,20 +12,14 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  type HostInstance,
-  Pressable,
-  ScrollView,
-  type ScrollViewInstance,
-  Text,
-  View,
-} from "react-native";
+import { type HostInstance, Pressable, type ScrollViewInstance, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import PagerView from "react-native-pager-view";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { CORNER_ROOM, CornerCount } from "#/components/corner-count";
+import { ScrollView } from "#/components/scroll-view";
 import { useStandsOnTop } from "#/components/stands-on-top";
 import { useTheme } from "#/lib/theme";
 

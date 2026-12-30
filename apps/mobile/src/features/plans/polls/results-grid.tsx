@@ -2,9 +2,10 @@ import { plans } from "@tokuly/api";
 import { ANSWER_MARK, slotLabel } from "@tokuly/core/plans";
 import { Crown } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { UserFace, UserName } from "#/components/identity";
+import { ScrollView } from "#/components/scroll-view";
 import { useTheme } from "#/lib/theme";
 import { CHOICES } from "./answer-panel";
 

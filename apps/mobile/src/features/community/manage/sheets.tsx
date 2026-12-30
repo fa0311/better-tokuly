@@ -4,7 +4,7 @@ import { REASON_FIELD_OF_REASON, staffReasonRule } from "@tokuly/core/community/
 import { Eye } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { ConfirmDialog } from "#/components/confirm";
@@ -13,6 +13,7 @@ import { RoleChip, UserRow } from "#/components/identity";
 import { Notice } from "#/components/notice";
 import { NotRead, RowBlock, Skeleton } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
+import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { FormError } from "#/components/text-field";
 import { useTheme } from "#/lib/theme";

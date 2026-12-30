@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import { FlatList } from "#/components/scroll-view";
 import { Heading } from "./block";
 
 /** A block of a screen whose things stand side by side and scroll sideways; nothing when there are none. */

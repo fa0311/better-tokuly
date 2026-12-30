@@ -4,11 +4,12 @@ import { type FoundPlace, placeQueries } from "@tokuly/core/places";
 import { MapPinned } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { Button } from "#/components/button";
 import { FilterChip } from "#/components/choice-chips";
 import { Notice } from "#/components/notice";
 import { NotRead, Spinner } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { Field } from "#/components/text-field";
 import { GazetteerCredit } from "#/features/history/parts";
 import { isRecent, placeClient, useDevicePosition } from "#/features/places/data";
@@ -82,7 +83,6 @@ export function HerePlaceField({ place }: { place: ReturnType<typeof useHerePlac
               testID="here-places"
               horizontal
               showsHorizontalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
               accessibilityRole="radiogroup"
               contentContainerClassName="gap-2"
             >

@@ -4,11 +4,12 @@ import { aiMessageUseAnswer, asksAiMessageUse, chatKeys, putAnswer } from "@toku
 import { ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SwitchRow } from "#/components/form-rows";
 import { NotRead, notRead, Skeleton } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { useWrite } from "#/features/session/use-write";
 import { INK_ON_BRIGHT } from "#/lib/theme";

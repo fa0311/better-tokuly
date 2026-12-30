@@ -9,9 +9,10 @@ import {
 } from "@tokuly/core/notes";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { Button } from "#/components/button";
+import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { useCustomCircles } from "./data";
 import { NamedPeople } from "./named-people";

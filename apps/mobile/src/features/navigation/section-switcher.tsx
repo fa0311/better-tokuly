@@ -7,7 +7,8 @@ import {
 import { router } from "expo-router";
 import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, type ScrollViewInstance, Text, View } from "react-native";
+import { Pressable, type ScrollViewInstance, Text, View } from "react-native";
+import { ScrollView } from "#/components/scroll-view";
 import { useStandsOnTop } from "#/components/stands-on-top";
 import { sticker, useTheme } from "#/lib/theme";
 import { coversTabBar, SCREENS } from "#/seams/screens";

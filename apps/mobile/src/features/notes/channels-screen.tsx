@@ -13,7 +13,7 @@ import { router, Stack } from "expo-router";
 import { Settings } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Button } from "#/components/button";
 import { IconButton } from "#/components/icon-button";
@@ -23,6 +23,7 @@ import { NewButton } from "#/components/new-button";
 import { EmptyState, Gone, NotRead, notRead, Page, Row, Spinner } from "#/components/page";
 import { RelationButton } from "#/components/relation-button";
 import { SafeAreaView } from "#/components/safe-area";
+import { ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { toast } from "#/components/toast";
@@ -68,11 +69,7 @@ export function ChannelsScreen() {
           {t("create")}
         </NewButton>
       )}
-      <ScrollView
-        testID="channels"
-        contentContainerClassName="gap-3 px-4 pt-4 pb-12"
-        keyboardShouldPersistTaps="handled"
-      >
+      <ScrollView testID="channels" contentContainerClassName="gap-3 px-4 pt-4 pb-12">
         <Text className="px-1 text-sm font-bold text-ink-soft">{t("lead")}</Text>
         <SearchField
           testID="channels-search"

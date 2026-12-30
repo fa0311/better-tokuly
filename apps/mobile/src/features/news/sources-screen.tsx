@@ -1,8 +1,9 @@
 import * as WebBrowser from "expo-web-browser";
 import { ExternalLink } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { EmptyState, NotRead, notRead, Row, Section } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { PullRefreshControl } from "#/lib/pull-refresh";
 import { useTheme } from "#/lib/theme";
 import { NS, useNewsSources } from "./data";

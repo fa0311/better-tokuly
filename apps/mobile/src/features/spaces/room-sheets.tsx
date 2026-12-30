@@ -12,7 +12,7 @@ import {
   pinUrlRule,
 } from "@tokuly/core/spaces/rules";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
 import { SentFields, showRefusal, useAppForm, useSubmitting } from "#/components/form";
@@ -20,6 +20,7 @@ import { UserRow } from "#/components/identity";
 import { LoadMore } from "#/components/load-more";
 import { NotRead, notRead } from "#/components/page";
 import { FormScrollView } from "#/components/reveal";
+import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { toast } from "#/components/toast";
 import { roomInviteClient } from "#/features/invites/client";

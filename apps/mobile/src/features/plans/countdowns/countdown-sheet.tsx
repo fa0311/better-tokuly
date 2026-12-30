@@ -19,13 +19,14 @@ import {
 import { profileKeys } from "@tokuly/core/profile";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { AudienceField } from "#/components/audience-field";
 import { showRefusal, useAppForm } from "#/components/form";
 import { SwitchRow } from "#/components/form-rows";
 import { Section } from "#/components/page";
 import { PeopleField } from "#/components/people-picker";
 import { FormScrollView } from "#/components/reveal";
+import { ScrollView } from "#/components/scroll-view";
 import { Sheet } from "#/components/sheet";
 import { say } from "#/lib/say";
 import { sticker, useTheme } from "#/lib/theme";

@@ -246,7 +246,6 @@ function ConversationList({ filter, query }: { filter: ListFilter; query: string
         onEndReached={() => loadMore(query ? search.messages : list)}
         onRefresh={refresh.onRefresh}
         refreshing={refresh.refreshing}
-        keyboardShouldPersistTaps="handled"
         // It scrolls away with the list, and makes room for what a search finds.
         ListHeaderComponent={
           filter === "inbox" && !query ? (

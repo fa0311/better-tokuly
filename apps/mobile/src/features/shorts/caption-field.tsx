@@ -1,8 +1,9 @@
 import { completeToken, MAX_CAPTION, tokenAtCaret } from "@tokuly/core/shorts";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { UserFace, useHandleOf } from "#/components/identity";
+import { ScrollView } from "#/components/scroll-view";
 import { TextField } from "#/components/text-field";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import { useMentionSearch } from "#/features/notes/data";
@@ -58,7 +59,6 @@ export function CaptionField({
       {(tags.length > 0 || users.length > 0) && (
         <ScrollView
           horizontal
-          keyboardShouldPersistTaps="always"
           showsHorizontalScrollIndicator={false}
           accessibilityLabel={t("form.suggestions")}
           testID="caption-suggestions"

@@ -10,8 +10,9 @@ import {
 } from "@tokuly/core/shorts";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FlatList, View } from "react-native";
+import { View } from "react-native";
 import { NotRead } from "#/components/page";
+import { FlatList, type FlatListRef } from "#/components/scroll-view";
 import { useIsCurrentPage } from "#/components/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { useAppInFront } from "#/lib/app-state";
@@ -93,7 +94,7 @@ function Pager({
 }) {
   const [height, setHeight] = useState(0);
   const [current, setCurrent] = useState(start);
-  const pages = useRef<FlatList<FeedSlide>>(null);
+  const pages = useRef<FlatListRef<FeedSlide>>(null);
   const shown = useRef(start);
   shown.current = current;
   // The slides are as tall as the feed: in a window of another height the same short stays on screen.

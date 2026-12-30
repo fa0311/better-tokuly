@@ -1,11 +1,12 @@
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { HeaderTitle } from "#/components/header-title";
 import { EmptyState } from "#/components/page";
 import { BackBeside, ScreenHeader } from "#/components/screen-header";
+import { ScrollView } from "#/components/scroll-view";
 import { Room, usePanes } from "#/lib/layout";
 import { ChatList, ChatListActions } from "./chat-list";
 import { OpenBeside } from "./open-beside";

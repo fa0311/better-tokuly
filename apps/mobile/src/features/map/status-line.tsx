@@ -5,14 +5,8 @@ import { useIsFocused } from "expo-router";
 import { ArrowUp, Ghost } from "lucide-react-native";
 import { type RefObject, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Pressable,
-  ScrollView,
-  type ScrollViewInstance,
-  Text,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { Pressable, type ScrollViewInstance, Text, useWindowDimensions, View } from "react-native";
+import { ScrollView } from "#/components/scroll-view";
 import { Urgent } from "#/components/urgent";
 import { useLayout } from "#/lib/layout";
 import { sticker, useTheme } from "#/lib/theme";
@@ -110,7 +104,6 @@ export function StatusLine({
           ref={line}
           horizontal
           showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
           // As wide as what is in it, so that the map beside it is free: Android does not scroll a
           // scroller whose own surface lets touches through.
           className="max-w-full grow-0 self-start"

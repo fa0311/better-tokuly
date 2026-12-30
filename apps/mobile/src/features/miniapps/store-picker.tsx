@@ -64,7 +64,6 @@ export function MiniAppPicker({
           <FlashList
             data={miniApps}
             keyExtractor={(miniApp) => miniApp.appId}
-            keyboardShouldPersistTaps="handled"
             onEndReached={() => loadMore(results)}
             ListEmptyComponent={
               <Text className="py-8 text-center text-sm font-bold text-ink-soft">

@@ -5,7 +5,7 @@ import { DIRECTORY_SORTS, type DirectorySortKey } from "@tokuly/core/community/b
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
@@ -14,6 +14,7 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { PersonFilter } from "#/components/profile";
+import { FlatList, ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import { Shelf } from "#/components/shelf";
 import { TabPages, Tabs } from "#/components/tabs";
@@ -311,7 +312,6 @@ function Find() {
       testID="community-directory"
       data={results}
       keyExtractor={(c) => c.id}
-      keyboardShouldPersistTaps="handled"
       renderItem={({ item }) => (
         <CommunityRow community={item} testID={`community-${item.handle}`} />
       )}

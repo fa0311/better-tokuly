@@ -53,7 +53,6 @@ export function StoreScreen({ query: initial = "" }: { query?: string }) {
           data={lines}
           keyExtractor={(line) => line.key}
           getItemType={(line) => ("miniApp" in line ? "row" : "heading")}
-          keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 24 }}
           onEndReached={() => loadMore(store)}
           ListFooterComponent={

@@ -5,11 +5,12 @@ import { canWrite, isGroup, isSecret, matchesQuery, peerOf, whoIn } from "@tokul
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { UserRow } from "#/components/identity";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import { useFriends } from "#/features/friends/data";
 import type { Account } from "#/features/session/account";
@@ -89,7 +90,6 @@ export function TargetPicker({
         <EmptyState emoji="🫥" title={t("share.empty")} />
       ) : (
         <ScrollView
-          keyboardShouldPersistTaps="handled"
           className="flex-1"
           onScroll={({ nativeEvent }) => {
             const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;

@@ -11,10 +11,11 @@ import {
 } from "@tokuly/core/school";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, type ScrollViewInstance, Text, View } from "react-native";
+import { type ScrollViewInstance, Text, View } from "react-native";
 import { ChoiceChips } from "#/components/choice-chips";
 import { StatTile, StatTiles } from "#/components/facts";
 import { NotRead, notRead } from "#/components/page";
+import { ScrollView } from "#/components/scroll-view";
 import { notThere } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { NS, studyClient, useAccountNow } from "./data";

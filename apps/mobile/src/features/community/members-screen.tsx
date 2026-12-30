@@ -54,7 +54,6 @@ export function MembersScreen({ handle }: { handle: string }) {
       <FlashList
         data={members}
         keyExtractor={(member) => member.user?.id ?? ""}
-        keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => (
           <MemberRow
             member={item}

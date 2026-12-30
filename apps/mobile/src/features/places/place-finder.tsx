@@ -6,7 +6,7 @@ import type { Href } from "expo-router";
 import { Check, LocateFixed, MapPinned } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useDebounce } from "use-debounce";
 import { Heading } from "#/components/block";
 import { Button } from "#/components/button";
@@ -16,6 +16,7 @@ import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
 import { askPermission } from "#/components/permission";
 import { Row } from "#/components/row";
 import { BackMark } from "#/components/screen-header";
+import { ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import { Sheet } from "#/components/sheet";
 import { Nothing } from "#/features/create/nothing";
@@ -138,7 +139,7 @@ export function PlaceFinder({
           {shown ? (
             <OnMap place={shown} onBack={() => setShown(null)} onPick={() => onPick(shown)} />
           ) : (
-            <ScrollView keyboardShouldPersistTaps="handled">{list()}</ScrollView>
+            <ScrollView>{list()}</ScrollView>
           )}
         </View>
       )}

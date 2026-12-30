@@ -3,12 +3,13 @@ import { activeHighlights, canSendGift, mentionOf, pollVisible } from "@tokuly/c
 import { Pin, X } from "lucide-react-native";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { useNameOf, useNewest } from "#/components/identity";
 import { LineMenus } from "#/components/message";
 import { EmptyState, NotRead, notRead } from "#/components/page";
+import { FlatList, ScrollView } from "#/components/scroll-view";
 import { toast } from "#/components/toast";
 import { asAccount } from "#/features/session/as-account";
 import { useMe } from "#/features/session/store";
@@ -187,7 +188,6 @@ export function LiveChat({
               inverted
               data={lines}
               keyExtractor={(message) => message.id}
-              keyboardShouldPersistTaps="handled"
               contentContainerClassName="py-2"
               renderItem={({ item }) => (
                 <ChatLine

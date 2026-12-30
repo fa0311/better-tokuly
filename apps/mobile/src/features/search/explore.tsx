@@ -6,10 +6,11 @@ import { formatCount } from "@tokuly/core/video";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { FillsDown, useHeld } from "#/components/held";
 import { UserFace, UserName, useHandleOf } from "#/components/identity";
+import { ScrollView } from "#/components/scroll-view";
 import { friendClient } from "#/features/friends/data";
 import { FriendButton } from "#/features/friends/relation";
 import { ArticleRow } from "#/features/news/article-row";
@@ -121,7 +122,6 @@ function PeopleYouMayKnow() {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
         contentContainerClassName="gap-3 px-4 pt-1 pb-2"
       >
         {people.map((suggestion) => (

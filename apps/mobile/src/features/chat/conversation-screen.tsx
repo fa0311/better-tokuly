@@ -955,8 +955,6 @@ function Open({
                     inverted
                     // Android turns an inverted list all the way round, its bar to the left edge.
                     showsVerticalScrollIndicator={Platform.OS !== "android"}
-                    // With the keyboard up, a press on a message is a press on it, not only "close the keyboard".
-                    keyboardShouldPersistTaps="handled"
                     // The end of an inverted list is its top: messages that do not fill the screen stand there.
                     contentContainerStyle={{ flexGrow: 1, justifyContent: "flex-end" }}
                     data={rows}

@@ -19,7 +19,7 @@ import { type Href, router } from "expo-router";
 import { Clock, Globe, Search, TrendingUp } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { Heading } from "#/components/block";
 import { confirm } from "#/components/confirm";
 import { FillsDown, useHeld } from "#/components/held";
@@ -27,6 +27,7 @@ import { FlashList } from "#/components/list";
 import { LoadMore, loadMore } from "#/components/load-more";
 import { NotRead, notRead, Spinner } from "#/components/page";
 import { Row } from "#/components/row";
+import { ScrollView } from "#/components/scroll-view";
 import { SearchField } from "#/components/search-field";
 import { Tabs } from "#/components/tabs";
 import { NAV_ICONS } from "#/features/navigation/nav-icon";
@@ -251,7 +252,7 @@ function Idle({ onSearch }: { onSearch(query: string): void }) {
     });
   };
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="pb-12">
+    <ScrollView contentContainerClassName="pb-12">
       <FillsDown>
         <Awaited query={recent}>
           <ListHeading
@@ -339,11 +340,7 @@ function Typeahead({
   const { t } = useTranslation("search");
   const history = useHistoryActions();
   return (
-    <ScrollView
-      testID="search-suggestions"
-      keyboardShouldPersistTaps="handled"
-      contentContainerClassName="pb-12"
-    >
+    <ScrollView testID="search-suggestions" contentContainerClassName="pb-12">
       {useTypeahead(text, near).map(({ id, items, room = 0, pending }) => (
         <View key={id} testID={`search-section-${id}`}>
           <ListHeading title={t(`sections.${id}`)} />
@@ -477,7 +474,6 @@ function Results({
           data={rows}
           keyExtractor={(row) => row.id}
           getItemType={(row) => row.type}
-          keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <Filters
               asked={asked}

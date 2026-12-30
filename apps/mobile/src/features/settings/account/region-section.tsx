@@ -166,7 +166,6 @@ function ZoneList({
       <FlashList
         data={shown}
         keyExtractor={(zone) => zone}
-        keyboardShouldPersistTaps="handled"
         renderItem={({ item: zone }) => (
           <Pressable
             testID={`account-zone-${zone}`}

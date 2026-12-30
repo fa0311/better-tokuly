@@ -1,7 +1,8 @@
 import { Check } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useRef } from "react";
-import { Pressable, ScrollView, Text } from "react-native";
+import { Pressable, Text } from "react-native";
+import { ScrollView } from "#/components/scroll-view";
 
 import { useTheme } from "#/lib/theme";
 import { Sheet, type SheetRef } from "./sheet";

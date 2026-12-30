@@ -907,6 +907,9 @@ from a `style` of its own: the `Sheet` takes from it what the keyboard needs, an
 field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret). A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
+A tap counts with the keyboard up, as in a browser: what scrolls is `ScrollView`, `AnimatedScrollView` and `FlatList` of
+`components/scroll-view.tsx` and `FlashList` of `components/list.tsx`, and the lint rules `no-bare-scroll.grit` and
+`no-bare-list.grit` of `apps/mobile/lint` fail on the libraries' own, which take the first tap to put the keyboard away.
 No sheet measures the keyboard itself.
 **The page under an overlay stands still**: what is heard of the keyboard in the overlay's window is told only in there
 (`OwnKeyboard`, around what a `Sheet` and a `FullScreenModal` draw), so the page keeps the room it had as the overlay

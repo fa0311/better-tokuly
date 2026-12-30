@@ -1,8 +1,9 @@
 import type { common } from "@tokuly/api";
 import { Hash } from "lucide-react-native";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { UserFace } from "#/components/identity";
+import { ScrollView } from "#/components/scroll-view";
 import { EmojiSuggestBar } from "#/features/emoji/suggest-bar";
 import type { ComposerField } from "./field";
 
@@ -37,7 +38,6 @@ export function Suggestions({
         <ScrollView
           testID="composer-suggestions"
           accessibilityLabel={t("composer.suggestions")}
-          keyboardShouldPersistTaps="handled"
           nestedScrollEnabled
           className="max-h-[172px] flex-grow-0 rounded-2xl border-2 border-line bg-surface"
           contentContainerClassName="p-1.5"
