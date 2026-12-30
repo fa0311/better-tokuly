@@ -203,6 +203,11 @@ hold_any() { # ready|stopped, what for…
   # Whoever is choosing has the line for a moment; whoever waits for an emulator keeps it.
   flock -w 2 8 || { said=1; echo "all $COUNT emulators in use by other agents; waiting…" >&2; flock 8; }
   while :; do
+    # The first that is let go is not for this one (`stop-when-idle` stops it).
+    if emulators_make_way; then
+      [ "$said" = way ] || echo "$ROOM_SAYS: the first that is free makes way; waiting…" >&2
+      said=way; sleep "${TOKULY_ROOM_LOOK:-5}" 8>&-; continue
+    fi
     for n in $(order "$want"); do
       on "$n"
       exec 9<>"$LOCK"
