@@ -47,18 +47,24 @@ C
 cc -o "$T/idle" "$T/idle.c"
 mkdir -p "$D/bin" "$T/elsewhere"; cp "$T/idle" "$D/bin/rustc"; cp "$T/idle" "$D/bin/postgres"; cp "$T/idle" "$T/elsewhere/rustc"
 real_ps=$(command -v ps); real_pgrep=$(command -v pgrep)
-# Only the processes the test made, for a listing of all; `ps -p` and `pgrep -P` are about one and stay.
+# Only the processes the test made, for a listing of all; `ps -p` and `pgrep -P` are about one and stay. On macOS the
+# listing has no memory for any, as the real one after half a minute without work: the guard asks the kernel.
 cat >"$T/bin/ps" <<P
 #!/bin/bash
 case " \$* " in *" -p "*) exec $real_ps "\$@" ;; esac
-$real_ps "\$@" | awk 'NR==FNR {ok[\$1]=1; next} \$1 in ok' $T/visible -
+case "$OSTYPE \$*" in darwin*rss=*) forget='\$3=0' ;; *) forget= ;; esac
+$real_ps "\$@" | awk "NR==FNR {ok[\\\$1]=1; next} \\\$1 in ok {\$forget; print}" $T/visible -
+P
+cat >"$T/bin/top" <<P
+#!/bin/bash
+$(command -v top) "\$@" | awk 'NR==FNR {ok[\$1]=1; next} int(\$1) in ok' $T/visible -
 P
 cat >"$T/bin/pgrep" <<P
 #!/bin/bash
 case " \$* " in *" -P "*) exec $real_pgrep "\$@" ;; esac
 exit 1
 P
-chmod +x "$T/bin/ps" "$T/bin/pgrep"
+chmod +x "$T/bin/"*
 "$D/bin/postgres" 40 & made+=($!); postgres=$!; disown
 "$D/bin/rustc" 40 & made+=($!); older=$!; disown
 sleep 1.2
@@ -67,26 +73,29 @@ sleep 1.2
 # Without a parent: what this shell starts belongs to the agent that runs the test.
 stranger=$(cd "$T/elsewhere" && { ./rustc 40 >/dev/null 2>&1 & echo $!; }); made+=("$stranger")
 printf '%s\n' "$postgres" "$older" "$younger" "$stranger" >"$T/visible"
-guard() { # seconds, arguments…: memguard while memory is as short as can be
-  # shellcheck disable=SC2016
+# memguard while memory is as short as can be, until it has said something and a moment (or some seconds) longer: how
+# long a round takes is the machine's to say. What it says is in guard.log.
+guard() { # what it says (extended regular expression), seconds longer, arguments…
+  local pid
   PATH=$T/bin:$PATH TOKULY_MEMGUARD_MB=99999999 TOKULY_MEMGUARD_FLOOR_MB=99999999 TOKULY_MEMGUARD_SWAP_MB=0 \
-    timeout "$1" bash "$T/guard/memguard.sh" "${@:2}" 2>&1
+    bash "$T/guard/memguard.sh" "${@:3}" >"$T/guard.log" 2>&1 & pid=$!; made+=("$pid"); disown
+  within 30 grep -qE "$1" "$T/guard.log"; sleep "$2"; kill_tree "$pid"
 }
 mkdir "$T/guard"; cp "$here/memguard.sh" "$here/machine.sh" "$T/guard/"
 # macOS cannot be made short of memory by a setting: the kernel's word comes from the test.
 [ -d /proc/self ] || echo 'memory_level() { echo 4; }' >>"$T/guard/machine.sh"
 # On Linux everything is ours, and the youngest is the stranger.
 first=$younger; [ -d /proc/self ] && first=$stranger
-is "a dry run names the youngest compiler" "$(guard 6 --dry-run | grep -cE "would stop compiler .*rustc.* pid $first\$")" 1
+is "a dry run names the youngest compiler" "$(guard "would stop" 1 --dry-run; grep -cE "would stop compiler .*rustc.* pid $first\$" "$T/guard.log")" 1
 is "and stops nothing" "$(kill -0 "$postgres" && kill -0 "$older" && kill -0 "$younger" && kill -0 "$stranger" && echo all)" all
-guard 5 >"$T/guard.log"
+guard ": stopping " 1
 is "then it is stopped" "$(kill -0 "$first" 2>/dev/null || echo gone)" gone
 is "one in a round" "$(grep -c stopping "$T/guard.log"), $(kill -0 "$older" && echo older runs)" "1, older runs"
 [ -d /proc/self ] || is "another project's compiler is left alone" "$(kill -0 "$stranger" && echo runs)" runs
 is "a database is left alone" "$(kill -0 "$postgres" && echo runs)" runs
 printf '%s\n' "$postgres" >"$T/visible"
 is "with only that left it says so once, and what is largest" \
-  "$(guard 6 | grep -cE "nothing left that may be stopped; the largest are .*postgres \(0.0 GB\) pid $postgres\$")" 1
+  "$(guard "nothing left" 3; grep -cE "nothing left that may be stopped; the largest are .*postgres \(0.0 GB\) pid $postgres\$" "$T/guard.log")" 1
 printf '%s\n' "$postgres" "$older" "$younger" "$stranger" >"$T/visible"
 
 # A server holds its memory in what it started (pnpm and Vite), and only one worth stopping is stopped.
@@ -94,7 +103,7 @@ printf '%s\n' "$postgres" "$older" "$younger" "$stranger" >"$T/visible"
 printf '%s\n' "$web" "$older" >"$T/visible"
 echo "$web" >"$D/run/web-mine.pid"; LC_ALL=C ps -o lstart= -p "$web" | tr -s ' ' >"$D/run/web-mine.start"
 mkdir -p "$D/logs"; echo "Listening" >"$D/logs/web-mine.log"
-guard 5 >"$T/guard.log"
+guard ": stopping " 1
 is "the biggest goes first, and the guard names the server it stops" \
   "$(sed -n 's/.*: stopping \([a-z -]*\), .*/\1/p' "$T/guard.log"; kill -0 "$older" && echo the compiler runs)" "$(printf 'extra web server web-mine\nthe compiler runs')"
 is "a checkout's web server that is stopped has it in its own log" \
@@ -106,14 +115,14 @@ serve() { "${@:2}" & made+=($!); echo $! >"$D/run/$1.pid"; LC_ALL=C ps -o lstart
 serve web-a "$T/idle" 310; small=$(cat "$D/run/web-a.pid")
 serve web-b bash -c "'$T/idle' 420 & wait"; big=$(cat "$D/run/web-b.pid"); sleep 1
 printf '%s\n' "$small" "$big" "$(pgrep -P "$big")" >"$T/visible"
-guard 5 >"$T/guard.log"
+guard ": stopping " 1
 is "of two the one that holds more goes first, with what it started" \
   "$(grep -c "stopping extra web server web-b, bash (0.4 GB with what it started) pid $big" "$T/guard.log"), $(kill -0 "$small" && echo the other runs)" "1, the other runs"
 rm "$D"/run/web-[ab].*
 kill "$small"
 serve web-c "$T/idle" 60; tiny=$(cat "$D/run/web-c.pid"); sleep 1
 printf '%s\n' "$tiny" >"$T/visible"
-is "a server that holds next to nothing stays" "$(guard 5 | grep -c 'nothing left that may be stopped') $(kill -0 "$tiny" && echo runs)" "1 runs"
+is "a server that holds next to nothing stays" "$(guard "nothing left" 1; grep -c 'nothing left that may be stopped' "$T/guard.log") $(kill -0 "$tiny" && echo runs)" "1 runs"
 rm "$D"/run/web-c.*
 
 # --- a guard whose script changed
@@ -208,13 +217,16 @@ if [ ! -d /proc/self ]; then
   )
   three="emulator emulator emulator"
   is "three emulators with a Metro each, the shared servers and a web build fit" "$(room "$three metro metro metro vite" web-build)" "web-build fits"
-  is "three emulators and the app's tests fit; with a web build they do not, and it says so" \
-    "$(room "$three metro" app-tests; room "$three metro app-tests" web-build)" "app-tests fits
-a web build (2.3 GB) does not fit beside a run of the app's tests (6.3 GB), 3 emulators (18.5 GB), a Metro (1.2 GB): together more than the 28.0 GB there are for us"
+  is "three emulators and the app's tests fit; with an Android build they do not, and it says so" \
+    "$(room "$three metro" app-tests; room "$three metro app-tests" android-build)" "app-tests fits
+an Android build (9.2 GB) does not fit beside a run of the app's tests (6.3 GB), 3 emulators (18.5 GB), a Metro (1.2 GB): together more than the 32.0 GB there are for us"
+  is "a browser test run counts by its workers" "$(room "$three metro metro metro metro vite vite" browser-tests-3 browser-tests-6 | cut -c1-55)" "browser-tests-3 fits
+a browser test run with 6 at once (7.9 GB) does not fit"
   fits_beside() { [ "$(room "metro vite $1" "$2")" = "$2 fits" ] || echo "$2 does not fit beside $1"; }
   is "the combinations mac.md names fit beside the shared web and Metro" "$(
-    fits_beside "$three metro metro metro" web-build; fits_beside "$three metro metro metro" browser-tests
-    fits_beside "emulator emulator metro metro app-tests" browser-tests; fits_beside "emulator emulator metro metro" android-build
+    fits_beside "$three metro metro metro vite browser-tests-1 browser-tests-1" web-build
+    fits_beside "$three metro metro metro web-build" browser-tests-2
+    fits_beside "emulator emulator metro metro app-tests" browser-tests-2; fits_beside "emulator emulator metro metro" android-build
     fits_beside "emulator metro android-build app-tests" web-build)" ""
   is "alone everything fits" "$(room "" android-build emulator)" "android-build fits
 emulator fits"
@@ -226,15 +238,15 @@ emulator fits"
     # shellcheck disable=SC2086 # a command line
     pid=$(cd "$T/elsewhere" && { node $one >/dev/null 2>&1 & echo $!; }); made+=("$pid"); visible+=("$pid")
   done
-  echo "pid=${visible[0]} since=now" >"$D/run/playwright-slots/1.holder"; echo "pid=999999 since=now" >"$D/run/playwright-slots/2.holder"
+  echo "pid=${visible[0]} workers=2 since=now" >"$D/run/playwright-slots/1.holder"; echo "pid=999999 since=now" >"$D/run/playwright-slots/2.holder"
   sleep 1
   real_list() { printf '%s\n' "${visible[@]}" >"$T/visible"; (ps() { case " $* " in *" -p "*) command ps "$@" ;; *) command ps "$@" | awk 'NR==FNR {ok[$1]=1; next} $1 in ok' "$T/visible" - ;; esac; }; jobs_running | sort | tr '\n' ' '); }
-  is "what runs is known by its command, a stranger's build left out" "$(real_list)" "app-tests browser-tests idle-gradle vite web-build "
+  is "what runs is known by its command, a stranger's build left out" "$(real_list)" "app-tests browser-tests-2 idle-gradle vite web-build "
   echo "pid=${visible[3]} since=now" >"$D/run/android-build.holder"
-  is "a daemon that builds is a build, not an idle one" "$(real_list)" "android-build app-tests browser-tests vite web-build "
+  is "a daemon that builds is a build, not an idle one" "$(real_list)" "android-build app-tests browser-tests-2 vite web-build "
   rm "$D/run/android-build.holder"
   mkdir "$D/run/android-build.waiting"; touch "$D/run/android-build.waiting/${visible[3]}"
-  is "the daemon of a build that waits is no idle one, for itself and for whoever asks beside it" "$(real_list)" "app-tests browser-tests vite web-build "
+  is "the daemon of a build that waits is no idle one, for itself and for whoever asks beside it" "$(real_list)" "app-tests browser-tests-2 vite web-build "
   rm -r "$D/run/android-build.waiting"
   rm "$D"/run/playwright-slots/*.holder
   # One waits until there is room, saying so once, and leaves word that room is wanted.
