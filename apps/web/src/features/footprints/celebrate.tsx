@@ -1,3 +1,4 @@
+import { screenCovered, watchCover } from "@tokuly/core/attention";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { onDemand } from "#/components/on-demand";
 import { dopamineFactor } from "#/lib/appearance";
@@ -32,7 +33,10 @@ export interface Shower {
 
 const Falling = onDemand(() => import("./falling").then((module) => module.Falling));
 
-/** Where `celebrate()` draws. Mounted once for the signed-in app. */
+/**
+ * Where `celebrate()` draws. Mounted once for the signed-in app. It falls down the page: under what covers that whole
+ * (a photo or a film that fills the screen, a call) nothing is seen of it, as in the app.
+ */
 export function CelebrationLayer() {
   const [shower, setShower] = useState<Shower | null>(null);
   const count = useRef(0);
@@ -43,7 +47,7 @@ export function CelebrationLayer() {
       const factor = window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 0
         : dopamineFactor();
-      if (factor <= 0 || glyphs.length === 0) return;
+      if (factor <= 0 || glyphs.length === 0 || screenCovered()) return;
       const amount = Math.round(14 + 16 * factor);
       const seconds = 1.6 + 0.6 * factor;
       setShower({
@@ -63,8 +67,10 @@ export function CelebrationLayer() {
       timer.current = setTimeout(() => setShower(null), (seconds + 0.6) * 1000);
     };
     listeners.add(listener);
+    const unwatch = watchCover(() => screenCovered() && setShower(null));
     return () => {
       listeners.delete(listener);
+      unwatch();
       clearTimeout(timer.current);
     };
   }, []);

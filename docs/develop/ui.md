@@ -795,7 +795,9 @@ nobody can see is not worth work.
   web, whatever they are part of (a message, a note, a comment, a post, a moment, a drop). A place that shows them
   gives it the list and which one was pressed; it draws none of its own. It goes from one to the next (a swipe; on the web
   the arrow keys and, from `sm`, arrows), enlarges a photo, and plays a film with the player's own controls. On the web it
-  stands in the kit's `Sheet`, and a press beside the photo closes it too.
+  stands in the kit's `Sheet`, and a press beside the photo closes it too. While it is open a toast comes over it, a
+  card (a level, a badge) and what falls with it wait or go, and on the web a call that rings comes over it and is
+  answered there.
 - **A photo or film of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its
   bottom, a film's clear of the player's controls; in the list of what was shared, who and when. Its place among others
   ("2 / 3") is shown where there are others, and counts the photos and films of one message together: one viewer goes

@@ -4,7 +4,11 @@ import type { Shower } from "./celebrate";
 /** One shower of glyphs falling down the screen. */
 export function Falling({ shower }: { shower: Shower }) {
   return (
-    <div className="pointer-events-none fixed inset-0 z-[70] overflow-hidden" aria-hidden>
+    <div
+      className="pointer-events-none fixed inset-0 z-[70] overflow-hidden"
+      aria-hidden
+      data-testid="falling"
+    >
       {shower.pieces.map((piece) => (
         <motion.span
           key={piece.id}

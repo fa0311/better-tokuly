@@ -1,0 +1,145 @@
+import type { APIRequestContext, Page } from "@playwright/test";
+import { chromeArgs, fakeDevices } from "./machine-gate";
+import { discPicture, uploadPicture } from "./pictures";
+import { pushes } from "./races";
+import {
+  type Account,
+  adminAccount,
+  atRest,
+  befriend,
+  createAccount,
+  expect,
+  rpc,
+  test,
+} from "./support";
+import { isPicture, noteWith, photoIn, viewerOf } from "./viewers";
+
+/**
+ * What comes by itself while a photo fills the screen: a card waits until it is closed, a toast and a
+ * call that rings come over it, and none of the viewer's buttons is under them for good.
+ */
+test.describe.configure({ timeout: 120_000 });
+// The call is answered with Chrome's fake microphone.
+test.use({
+  permissions: ["microphone"],
+  launchOptions: { args: chromeArgs(...fakeDevices) },
+});
+
+const award = async (request: APIRequestContext, { userId }: Account, badgeKey: string) =>
+  rpc(
+    request,
+    "tokuly.quest.v1.QuestAdminService/AwardBadge",
+    { userId, badgeKey, reason: "e2e: while a photo is looked at" },
+    await adminAccount(request),
+  );
+
+/** A note with a photo, on its page. */
+async function openNote(page: Page, request: APIRequestContext) {
+  await page.goto(
+    await noteWith(request, async (author) => [
+      await uploadPicture(
+        request,
+        author,
+        discPicture("umi.png", [40, 120, 230], 1600),
+        "ASSET_PURPOSE_NOTE_IMAGE",
+      ),
+    ]),
+  );
+  const tile = page.getByRole("button", { name: /写真を開く/ }).first();
+  await isPicture(tile.locator("img").first());
+  return tile;
+}
+
+async function openPhoto(page: Page, request: APIRequestContext) {
+  const tile = await openNote(page, request);
+  await tile.click();
+  const viewer = viewerOf(page);
+  await isPicture(photoIn(viewer));
+  await atRest(viewer);
+  return viewer;
+}
+
+test("a badge's card and what falls with it wait until the photo is closed", async ({
+  page,
+  request,
+  me,
+}) => {
+  const awarded = await pushes(page, "event_winner");
+  const viewer = await openPhoto(page, request);
+  await award(request, me, "event_winner");
+  await expect.poll(awarded, { timeout: 30_000 }).toBeGreaterThan(0);
+  const card = page.getByTestId("quest-reveal");
+  await page.waitForTimeout(1_500);
+  expect(await card.count()).toBe(0);
+  expect(await page.getByTestId("falling").count()).toBe(0);
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect(card).toContainText("イベント入賞", { timeout: 30_000 });
+});
+
+test("what falls goes as a photo opens over it", async ({ page, request, me }) => {
+  const tile = await openNote(page, request);
+  await award(request, me, "event_winner");
+  await expect(page.getByTestId("falling")).toBeVisible({ timeout: 30_000 });
+  await tile.evaluate((button: HTMLElement) => button.click());
+  await expect(viewerOf(page)).toBeVisible();
+  expect(await page.getByTestId("falling").count()).toBe(0);
+});
+
+test("a toast comes over the photo, and beside the viewer's buttons", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const viewer = await openPhoto(page, request);
+  await award(request, me, "event_winner");
+  const toast = page.getByText("🎉 バッジ「イベント入賞」をゲット！");
+  await expect(toast).toBeVisible({ timeout: 30_000 });
+  await atRest(toast);
+  // Nothing of the viewer lies on it. It is asked, not pressed: a tap on a toast is for what lies under it, and beside
+  // the photo that closes the viewer.
+  const inFront = await toast.evaluate((it) => {
+    const { x, y, width, height } = it.getBoundingClientRect();
+    return it.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+  expect(inFront).toBe(true);
+  // And it lies on none of the viewer's buttons.
+  await page.screenshot({ path: info.outputPath("toast.png") });
+  await viewer.getByRole("link", { name: "デバイスに保存" }).click({ trial: true });
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect(viewer).toHaveCount(0);
+});
+
+test("a call that rings comes over the photo and is answered there", async ({
+  page,
+  request,
+  me,
+}, info) => {
+  const friend = await createAccount(request, "aoi");
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    "tokuly.chat.v1.ConversationService/OpenDirect",
+    { userId: me.userId },
+    friend,
+  );
+  await openPhoto(page, request);
+  await rpc(
+    request,
+    "tokuly.chat.v1.CallService/StartCall",
+    { conversationId: conversation.id },
+    friend,
+  );
+  const ringing = page.getByTestId("incoming-call");
+  await expect(ringing).toBeVisible({ timeout: 30_000 });
+  await atRest(ringing);
+  await page.screenshot({ path: info.outputPath("rings.png") });
+  // An open sheet hides what is beside it from the reader of the screen, a ringing call too.
+  await ringing.getByRole("button", { name: "応答する", includeHidden: true }).click();
+  // The call's screen comes over the photo too.
+  const end = page.getByRole("button", { name: "通話を終了" });
+  await expect(end).toBeVisible({ timeout: 30_000 });
+  await end.click();
+  await expect(page.getByTestId("call-screen")).toHaveCount(0);
+  await expect(viewerOf(page)).toBeVisible();
+});
