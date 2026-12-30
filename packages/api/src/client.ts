@@ -8,8 +8,9 @@ import {
   type Transport,
 } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
+import type { BrowserSession } from "./browser-session.js";
 import { isAccountTooYoung, isNoAnswer, isStaleToken } from "./errors.js";
-import { AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
+import { AuthResponseSchema, AuthService } from "./gen/tokuly/identity/v1/identity_pb.js";
 import { outliving, type WaitingWrite, WaitingWrites } from "./outlive.js";
 import { ServerReach } from "./reach.js";
 import { type OwedSignOut, type RefreshTokenStore, Session } from "./session.js";
@@ -27,6 +28,8 @@ export interface ApiOptions {
   refreshTokenStore?: RefreshTokenStore;
   /** For `web`: where a sign-out the server did not answer is noted, to be tried again. */
   owedSignOut?: OwedSignOut;
+  /** For `web`: what the tabs and the worker of the browser share, whose session is one. */
+  browserSession?: BrowserSession;
   /** Custom fetch (React Native streaming fetch, tests). Defaults to the global one. */
   fetch?: typeof globalThis.fetch;
   /** Preferred language sent as `Accept-Language`. */
@@ -130,7 +133,12 @@ export function createApi(options: ApiOptions): Api {
     fetch: withCredentials,
     interceptors: [common],
   });
-  const session = new Session(bare, options.refreshTokenStore, options.owedSignOut);
+  const session = new Session(
+    bare,
+    options.refreshTokenStore,
+    options.owedSignOut,
+    options.browserSession,
+  );
 
   const waiting = new WaitingWrites();
   const authenticate: Interceptor = (next) => async (request) => {
@@ -177,11 +185,18 @@ export function createApi(options: ApiOptions): Api {
     return response;
   };
 
+  // A sign-in or a switch puts another cookie in the place of the browser's: not in the middle of a refresh, whose
+  // answer would put the one before back.
+  const aloneInBrowser: Interceptor = (next) => (request) =>
+    options.browserSession && request.method.output.typeName === AuthResponseSchema.typeName
+      ? options.browserSession.alone(() => next(request))
+      : next(request);
+
   const connect = createConnectTransport({
     baseUrl: options.baseUrl,
     useBinaryFormat: true,
     fetch: withCredentials,
-    interceptors: [common, authenticate, tellAnswers],
+    interceptors: [common, authenticate, tellAnswers, aloneInBrowser],
   });
   const transport = options.answerLimitMs
     ? withAnswerLimit(connect, options.answerLimitMs)

@@ -1,10 +1,9 @@
 import { fromBinary, toBinary } from "@bufbuild/protobuf";
-import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { identity } from "@tokuly/api";
 import { createCommunity, createThread, firstChannelId } from "./communities";
-import { type Account, expect, rpc, test } from "./support";
-
-const NOTES = "tokuly.notes.v1.NoteService";
+import { likedNote } from "./notes";
+import { expect, rpc, test } from "./support";
 
 // What a person changed is shown at once, and the server has it also when they left the page before
 // it answered.
@@ -55,28 +54,6 @@ test("a thread that was followed stays followed", async ({ page, request, me }) 
     })
     .toBe(false);
 });
-
-/** A note of `me` and whether they like it, as the server has it. */
-async function likedNote(request: APIRequestContext, me: Account) {
-  const { version } = await rpc<{ version: string }>(request, `${NOTES}/GetNoteRules`, {}, me);
-  await rpc(request, `${NOTES}/AgreeToNoteRules`, { version }, me);
-  const { note } = await rpc<{ note: { id: string } }>(
-    request,
-    `${NOTES}/CreateNote`,
-    { text: "きょうの夕焼けすごい", visibility: "VISIBILITY_FRIENDS" },
-    me,
-  );
-  const liked = async () => {
-    const read = await rpc<{ note: { viewer?: { liked?: boolean } } }>(
-      request,
-      `${NOTES}/GetNote`,
-      { noteId: note.id },
-      me,
-    );
-    return read.note.viewer?.liked ?? false;
-  };
-  return { path: `/notes/${note.id}`, liked };
-}
 
 test("a note that was liked stays liked", async ({ page, request, me }) => {
   const { path, liked } = await likedNote(request, me);

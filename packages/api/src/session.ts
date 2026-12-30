@@ -1,6 +1,14 @@
+import { fromJson, type JsonValue, toJson } from "@bufbuild/protobuf";
 import { type Client, Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
+import { after } from "./after.js";
+import type { BrowserSession, SessionAnswer } from "./browser-session.js";
 import { errorReason, isRateLimited, isUnauthenticated, retryAfterMs } from "./errors.js";
-import { type AuthResponse, AuthService, type Me } from "./gen/tokuly/identity/v1/identity_pb.js";
+import {
+  type AuthResponse,
+  AuthResponseSchema,
+  AuthService,
+  type Me,
+} from "./gen/tokuly/identity/v1/identity_pb.js";
 import { untilNextTry } from "./reach.js";
 import { toMillis } from "./time.js";
 import { versionMismatch } from "./version.js";
@@ -106,9 +114,6 @@ const SIGN_OUT_WAIT_MS = 10_000;
  */
 const REMEMBERED_WAIT_MS = 3_000;
 
-/** A timer this late did not run on time: the device slept, or the app was in the background. */
-const SLEPT_MS = 2_000;
-
 /**
  * How `restore()` waits on a rate limit: `unnamed` when the server names no
  * wait, never less than `shortest` or more than `longest` at a time, and
@@ -128,19 +133,6 @@ type Refreshed =
 
 /** What a refused connection gives, which is how every caller treats it. */
 const noAnswer = () => ConnectError.from(new TypeError("Network request failed"));
-
-/**
- * Runs `giveUp` after `ms`; returns what cancels it. After a sleep an answer may have
- * arrived and not been read yet, so the time is given once more then.
- */
-function after(ms: number, giveUp: () => void): () => void {
-  const armedAtMs = Date.now();
-  let timer = setTimeout(() => {
-    if (Date.now() - armedAtMs > ms + SLEPT_MS) timer = setTimeout(giveUp, ms);
-    else giveUp();
-  }, ms);
-  return () => clearTimeout(timer);
-}
 
 /** `call`, whose signal it is given, answered within `ms`; past that it fails like a refused connection. */
 async function answeredWithin<T>(
@@ -194,8 +186,8 @@ function isUnanswered(error: unknown): error is ConnectError {
  * token although no answer comes at all; it takes the previous one again,
  * however much later, until the new access token is used, and answers with the
  * same new one.
- * Tabs of a browser, which share the cookie, need nothing else to refresh at
- * the same time.
+ * The tabs of a browser and its service worker share the cookie: they refresh
+ * one at a time, and each goes on with what another was given (`BrowserSession`).
  */
 export class Session {
   private accessTokenValue: string | null = null;
@@ -242,13 +234,16 @@ export class Session {
    * @param transport A transport WITHOUT the auth interceptor (refresh must
    *   not recurse into itself).
    * @param owed For a client without a `store`.
+   * @param browser For a client whose session others of the same browser refresh too.
    */
   constructor(
     transport: Transport,
     private readonly store?: RefreshTokenStore,
     private readonly owed?: OwedSignOut,
+    private readonly browser?: BrowserSession,
   ) {
     this.auth = createClient(AuthService, transport);
+    browser?.hear((answer) => void this.adoptOfAnother(answer));
   }
 
   get state(): SessionState {
@@ -333,6 +328,22 @@ export class Session {
     this.abortRequests();
     this.setState({ status: "signedIn", me: response.me, sessionId: response.sessionId });
     return true;
+  }
+
+  /**
+   * Goes on with the tokens another tab (or the worker) was given for this session, so that this one need not ask.
+   * Those of another session are not for it: that the account changed is told by who changed it.
+   */
+  private async adoptOfAnother(answer: SessionAnswer): Promise<void> {
+    const { current } = this;
+    const same = current.status === "signedIn" && current.sessionId === answer.sessionId;
+    const starting = current.status === "unknown" && this.underWay.size > 0;
+    // Asking by now, it is given a newer one.
+    if ((!same && !starting) || this.requests.size > 0 || this.owed?.read()) return;
+    const response = fromJson(AuthResponseSchema, answer as JsonValue, {
+      ignoreUnknownFields: true,
+    });
+    await this.adoptUnlessOver(response, this.signOuts, this.signIns);
   }
 
   /** The session went stale: another account became the active one. */
@@ -535,9 +546,19 @@ export class Session {
     }
   }
 
-  private async doRefresh(): Promise<Refreshed> {
+  private doRefresh(): Promise<Refreshed> {
     const { signOuts, signIns, adoptions } = this;
-    /** Other tokens came meanwhile: a sign-in, or an earlier refresh answered late. */
+    const ask = () => this.askForTokens(signOuts, signIns, adoptions);
+    return this.browser ? this.browser.alone(ask) : ask();
+  }
+
+  /** A refresh that was asked for after so many sign-outs, sign-ins and adopted tokens. */
+  private async askForTokens(
+    signOuts: number,
+    signIns: number,
+    adoptions: number,
+  ): Promise<Refreshed> {
+    /** Other tokens came meanwhile: a sign-in, another tab's, or an earlier refresh answered late. */
     const superseded = () => signIns !== this.signIns || adoptions !== this.adoptions;
     if (this.signedOutOnDevice()) return false;
     try {
@@ -557,7 +578,9 @@ export class Session {
         if (signOuts === this.signOuts) this.forget(response.sessionId);
         return false;
       }
-      return await this.adoptUnlessOver(response, signOuts, signIns);
+      const adopted = await this.adoptUnlessOver(response, signOuts, signIns);
+      if (adopted) this.browser?.tell(toJson(AuthResponseSchema, response) as SessionAnswer);
+      return adopted;
     } catch (error) {
       // Signed out meanwhile: the answer is about a session that is gone here.
       if (signOuts !== this.signOuts) return false;

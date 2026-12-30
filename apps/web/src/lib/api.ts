@@ -1,4 +1,4 @@
-import { type Api, createApi, identity } from "@tokuly/api";
+import { type Api, browserSession, createApi, identity } from "@tokuly/api";
 import i18n from "#/lib/i18n";
 import { owedSignOut } from "#/lib/owed-sign-out";
 
@@ -19,6 +19,7 @@ export function api(): Api {
       baseUrl: `${window.location.origin}${API_PATH}`,
       client: "web",
       owedSignOut,
+      browserSession: browserSession(),
       language: () => i18n.language,
     });
   }
