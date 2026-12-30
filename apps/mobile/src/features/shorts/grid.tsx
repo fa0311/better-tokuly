@@ -3,6 +3,7 @@ import { compactCount } from "@tokuly/core/engagement";
 import { type FeedContext, searchOfContext } from "@tokuly/core/shorts";
 import { Image } from "expo-image";
 import { router } from "expo-router";
+import { Pin } from "lucide-react-native";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
@@ -10,6 +11,7 @@ import { FlashList } from "#/components/list";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { tilesAcross, useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
+import { INK_ON_BRIGHT } from "#/lib/theme";
 
 /** How many shorts stand in a row of every grid of them, and how wide each is: three on a phone. */
 export function useShortTiles() {
@@ -18,16 +20,8 @@ export function useShortTiles() {
   return { columns, size: (width - 4) / columns };
 }
 
-/** One tile: the cover, the views, and (for the creator's own list) the state. */
-export function ShortTile({
-  short,
-  onPress,
-  status,
-}: {
-  short: shorts.Short;
-  onPress(): void;
-  status?: string;
-}) {
+/** One tile: the cover, the caption, the views, and the mark of a pinned one. */
+export function ShortTile({ short, onPress }: { short: shorts.Short; onPress(): void }) {
   const { t, i18n } = useTranslation("shorts");
   const { size } = useShortTiles();
   const cover = pictureUrl(short.cover, size);
@@ -59,11 +53,17 @@ export function ShortTile({
             ▶ {compactCount(Number(short.viewCount), i18n.language)}
           </Text>
         </View>
-        {status ? (
-          <Text className="absolute top-1 left-1 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-black text-white">
-            {status}
-          </Text>
-        ) : null}
+        {short.pinned && (
+          <View
+            testID="short-tile-pinned"
+            className="absolute top-1.5 left-1.5 flex-row items-center gap-1 rounded-full bg-sun px-2 py-0.5"
+          >
+            <Pin size={12} color={INK_ON_BRIGHT} />
+            <Text className="text-[11px] font-black" style={{ color: INK_ON_BRIGHT }}>
+              {t("tile.pinned")}
+            </Text>
+          </View>
+        )}
       </View>
     </Pressable>
   );
@@ -88,14 +88,12 @@ export function ShortGrid({
   empty,
   onEnd,
   onPress,
-  statusOf,
 }: {
   shorts: shorts.Short[];
   header?: ReactElement;
   empty?: ReactElement;
   onEnd?: () => void;
   onPress(short: shorts.Short): void;
-  statusOf?: (short: shorts.Short) => string | undefined;
 }) {
   const { columns } = useShortTiles();
   return (
@@ -106,9 +104,7 @@ export function ShortGrid({
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
       onEndReached={onEnd}
-      renderItem={({ item }) => (
-        <ShortTile short={item} onPress={() => onPress(item)} status={statusOf?.(item)} />
-      )}
+      renderItem={({ item }) => <ShortTile short={item} onPress={() => onPress(item)} />}
     />
   );
 }
