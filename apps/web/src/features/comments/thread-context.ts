@@ -1,4 +1,5 @@
 import type { common } from "@tokuly/api";
+import type { Waiting } from "@tokuly/core/comments/thread";
 import type { Subject } from "@tokuly/core/engagement";
 import { createContext, useContext } from "react";
 
@@ -21,6 +22,9 @@ export interface ThreadContextValue {
   video?: CommentVideoBridge;
   /** The channel new comments are written as unless the person picks another identity. */
   defaultChannelId?: string;
+  /** The comments and replies that arrived and are not shown yet, and what shows those under a comment. */
+  waiting: Waiting;
+  letIn(parentId: string): void;
 }
 
 export const ThreadContext = createContext<ThreadContextValue | null>(null);

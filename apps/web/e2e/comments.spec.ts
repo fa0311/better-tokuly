@@ -272,11 +272,79 @@ test("people in a block each see the number of the comments they are shown, also
   await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
 
   // One of theirs changes nothing here; the next one of somebody else counts one more.
+  await commentWith(page, "みえるコメント").scrollIntoViewIfNeeded();
   await writeComment(request, blocked, video.id, "これもみえない");
   await writeComment(request, other, video.id, "もうひとつのコメント");
-  await expect(commentWith(page, "もうひとつのコメント")).toBeVisible();
   await expect(count).toHaveText("2件");
+  const arrived = thread(page).getByTestId("comments-arrived");
+  await expect(arrived).toHaveText("新しいコメント 1件");
+  await arrived.click();
+  await expect(arrived).toHaveCount(0);
+  await expect(commentWith(page, "もうひとつのコメント")).toBeVisible();
   await expect(thread(page).getByTestId("comment")).toHaveCount(2);
+});
+
+test("somebody else's comment and reply wait beside what is read, and move none of it", async ({
+  page,
+  me,
+  request,
+}) => {
+  const { video } = await makeCreator(request);
+  const fan = await createAccount(request, "fan");
+  // A narrow phone, and numbers of two digits: the line under a comment is nearly full.
+  await page.setViewportSize({ width: 360, height: 740 });
+  const quiet = await writeComment(request, fan, video.id, "まだ返信がない");
+  const asked = await writeComment(request, fan, video.id, "どこで撮ったの？");
+  for (let i = 0; i < 9; i++)
+    await writeComment(request, fan, video.id, `へえ ${i}`, { parentId: asked.id });
+  await writeComment(request, fan, video.id, "うみだよ", { parentId: asked.id });
+  await signInAs(page, me);
+  const connected = await pushes(page);
+  await openThread(page, video.shortId);
+  const row = (text: string) => commentWith(page, text).last();
+  const toggle = (text: string) => row(text).getByRole("button", { name: /^返信 \d+件$/ });
+  await toggle("どこで撮ったの？").click();
+  await expect(row("うみだよ")).toBeVisible();
+  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+  await row("まだ返信がない").scrollIntoViewIfNeeded();
+  const field = thread(page).getByLabel("コメントを書く…");
+  await field.fill("かきかけ");
+  const places = async () => {
+    const parts = [
+      field,
+      row("うみだよ"),
+      row("まだ返信がない"),
+      row("まだ返信がない").getByRole("button", { name: "返信する" }),
+    ];
+    const boxes = await Promise.all(parts.map((part) => part.boundingBox()));
+    return boxes.map((box) => box && [Math.round(box.x), Math.round(box.y)]);
+  };
+  const before = await places();
+
+  // A comment, a reply under the open one, and the first reply to one that had none.
+  await writeComment(request, fan, video.id, "あたらしいよ");
+  await writeComment(request, fan, video.id, "やまもだよ", { parentId: asked.id });
+  await writeComment(request, fan, video.id, "はじめての返信", { parentId: quiet.id });
+  const arrived = thread(page).getByTestId("comments-arrived");
+  await expect(arrived).toHaveText("新しいコメント 1件");
+  const more = thread(page).getByRole("button", { name: "新しい返信 1件" });
+  await expect(more).toHaveText("+1");
+  await expect(toggle("まだ返信がない")).toHaveText("返信 1件");
+  await expect(commentWith(page, "あたらしいよ")).toHaveCount(0);
+  await expect(commentWith(page, "やまもだよ")).toHaveCount(0);
+  expect(await places()).toEqual(before);
+
+  // One's own shows at once, and lets nothing else in.
+  await post(page, "わたしのコメント");
+  await expect(commentWith(page, "わたしのコメント")).toBeVisible();
+  await expect(arrived).toHaveText("新しいコメント 1件");
+
+  await more.click();
+  await expect(row("やまもだよ")).toBeVisible();
+  await expect(more).toHaveCount(0);
+  await arrived.click();
+  await expect(commentWith(page, "あたらしいよ")).toBeVisible();
+  await expect(arrived).toHaveCount(0);
 });
 
 test("a comment or reply removed while the thread is read stays removed", async ({

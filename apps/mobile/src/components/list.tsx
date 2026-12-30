@@ -6,12 +6,25 @@ import {
   type Ref,
   useMemo,
   useRef,
+  useState,
 } from "react";
-import { View } from "react-native";
+import { type ScrollViewInstance, View } from "react-native";
 import { ListHead, useStandsStill } from "#/components/stands-on-top";
 import { useIsCurrentPage } from "#/components/tabs";
 
 export type { FlashListRef } from "@shopify/flash-list";
+
+/** A list's `ref`, and what scrolls in it, for what works on any scrolling view (`useReveal`, `PagePlace`). */
+export function useListScroller<T>() {
+  const list = useRef<FlashListRef<T>>(null);
+  const [scroller] = useState(() => ({
+    get current() {
+      // The scroll view itself; FlashList's types name the component instead.
+      return (list.current?.getNativeScrollRef() ?? null) as ScrollViewInstance | null;
+    },
+  }));
+  return { list, scroller };
+}
 
 /** What a list begins with, as the library takes it: an element or a component. */
 function drawn(head: ComponentType | ReactElement): ReactElement {

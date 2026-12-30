@@ -4,6 +4,7 @@ import { keepAsIs } from "./media";
 import { promptReached } from "./moment-prompt";
 import { postMoment } from "./moments";
 import { discPicture, uploadPicture } from "./pictures";
+import { pushes } from "./races";
 import { createChannel, createStream } from "./streams";
 import { type Account, befriend, createAccount, expect, rpc, test } from "./support";
 import { makeTestVideo, makeVideo, makeVideoChannel } from "./videos";
@@ -567,6 +568,32 @@ for (const [what, { at, field, open, down }] of Object.entries(TAKEN_DOWN))
     await expect.poll(stored).toContain("まだとちゅう");
     await down(page, request, other, path);
     await expect.poll(stored).not.toContain("まだとちゅう");
+  });
+
+for (const [when, away] of Object.entries({
+  "while another page is open": false,
+  "while no page is": true,
+}))
+  test(`the words over a note go with it when it is deleted ${when}`, async ({
+    page,
+    me,
+    request,
+  }) => {
+    const other = await createAccount(request, "other");
+    const { at, field, down } = TAKEN_DOWN.note as (typeof TAKEN_DOWN)[string];
+    const path = await at(request, me, other);
+    const stored = () => page.evaluate(() => JSON.stringify({ ...localStorage }));
+    const told = await pushes(page, path.split("/").at(-1));
+    await page.goto(path);
+    await field(page).fill("まだとちゅう");
+    await expect.poll(stored).toContain("まだとちゅう");
+    const before = told();
+    await page.goto(away ? "about:blank" : "/settings");
+    // The page that is open now hears of the note.
+    if (!away) await expect.poll(told, { timeout: 20_000 }).toBeGreaterThan(before);
+    await down(page, request, other, path);
+    if (away) await page.goto("/settings");
+    await expect.poll(stored, { timeout: 15_000 }).not.toContain("まだとちゅう");
   });
 
 test("the chat of a watch party keeps a line that was not sent", async ({ page, me, request }) => {

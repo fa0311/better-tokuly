@@ -263,6 +263,8 @@ export interface MessageLineProps
   beside?: ReactNode;
   /** Under what it says: reactions, likes. The answer button stands at the end of it. */
   foot?: ReactNode;
+  /** After the answer button: what can come while the message is read, and moves nothing there. */
+  footEnd?: ReactNode;
   /** Under all of it: its answers, that it failed. */
   under?: ReactNode;
   /** The message, as `LineMenus` asks the room for it. */
@@ -295,6 +297,7 @@ export function MessageLine({
   children,
   beside,
   foot,
+  footEnd,
   under,
   actions = [],
   quick,
@@ -470,7 +473,7 @@ export function MessageLine({
           <LineMenuButton {...menu} />
         </div>
         {children}
-        {(foot || answer) && (
+        {(foot || answer || footEnd) && (
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {foot}
             {answer && (
@@ -482,6 +485,7 @@ export function MessageLine({
                 {t("actions.reply")}
               </button>
             )}
+            {footEnd}
           </div>
         )}
         {under}

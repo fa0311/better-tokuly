@@ -17,6 +17,7 @@ import {
   useWindowDimensions,
 } from "react-native-keyboard-controller";
 import { scheduleOnRN } from "react-native-worklets";
+import { PagePlace } from "#/components/keep-place";
 import { type Part, Reveal, ROOM_UNDER, useReveal } from "#/components/reveal";
 
 /**
@@ -98,12 +99,14 @@ export function KeyboardAwareScrollView(props: Omit<AwareProps, "ref">) {
         reveal(part);
       }}
     >
-      <AwareScrollView
-        ref={scroller}
-        bottomOffset={ROOM_UNDER}
-        keyboardShouldPersistTaps="handled"
-        {...props}
-      />
+      <PagePlace scroller={scroller}>
+        <AwareScrollView
+          ref={scroller}
+          bottomOffset={ROOM_UNDER}
+          keyboardShouldPersistTaps="handled"
+          {...props}
+        />
+      </PagePlace>
     </Reveal>
   );
 }

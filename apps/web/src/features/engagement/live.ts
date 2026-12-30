@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent } from "react";
 import { realtime } from "#/lib/realtime";
 import { useEngagement } from "./api";
 
-const topics = new CardTopics(realtime);
+export const cardTopics = new CardTopics(realtime);
 
 /**
  * Follows a realtime topic for as long as the calling card is mounted, within the budget
@@ -14,7 +14,7 @@ const topics = new CardTopics(realtime);
  */
 export function useCardTopic(topic: string | undefined, readAgain?: () => void): void {
   const again = useEffectEvent(() => readAgain?.());
-  useEffect(() => (topic ? topics.follow(topic, () => again()) : undefined), [topic]);
+  useEffect(() => (topic ? cardTopics.follow(topic, () => again()) : undefined), [topic]);
 }
 
 /**

@@ -7,7 +7,8 @@ import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "#/components/button";
 import { useNewest } from "#/components/identity";
-import { FlashList } from "#/components/list";
+import { PagePlace } from "#/components/keep-place";
+import { FlashList, useListScroller } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, Gone, NotRead, notRead, Spinner } from "#/components/page";
 import { Tabs } from "#/components/tabs";
@@ -42,6 +43,7 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   const newest = useNewest();
   const { t } = useTranslation("notes");
   const thread = useThread(noteId);
+  const { list, scroller } = useListScroller<Row>();
   const [tab, setTab] = useState<ThreadTab>("replies");
   const quotes = useQuotes(noteId, tab === "quotes");
   const read = () => Promise.all([thread.refetch(), tab === "quotes" && quotes.refetch()]);
@@ -85,81 +87,94 @@ export function NoteScreen({ noteId }: { noteId: string }) {
   return (
     <SafeAreaView edges={["bottom"]} className="flex-1 bg-bg" testID="note-screen">
       <RefreshInHeader refresh={read} />
-      <FlashList
-        data={rows}
-        keyExtractor={rowKey}
-        renderItem={({ item }) =>
-          item.kind === "tabs" ? (
-            <View className="gap-2 px-4 pt-4 pb-2">
-              <Tabs<ThreadTab>
-                testID="thread-tab"
-                value={tab}
-                onChange={setTab}
-                items={[
-                  {
-                    value: "replies",
-                    label:
-                      replyCount > 0
-                        ? t("thread.repliesCount", { count: replyCount })
-                        : t("thread.replies"),
-                  },
-                  {
-                    value: "quotes",
-                    label:
-                      quoteCount > 0
-                        ? t("thread.quotesCount", { count: quoteCount })
-                        : t("thread.quotes"),
-                  },
-                ]}
+      <PagePlace scroller={scroller}>
+        <FlashList
+          ref={list}
+          data={rows}
+          keyExtractor={rowKey}
+          renderItem={({ item }) =>
+            item.kind === "tabs" ? (
+              <View className="gap-2 px-4 pt-4 pb-2">
+                <Tabs<ThreadTab>
+                  testID="thread-tab"
+                  value={tab}
+                  onChange={setTab}
+                  items={[
+                    {
+                      value: "replies",
+                      label:
+                        replyCount > 0
+                          ? t("thread.repliesCount", { count: replyCount })
+                          : t("thread.replies"),
+                    },
+                    {
+                      value: "quotes",
+                      label:
+                        quoteCount > 0
+                          ? t("thread.quotesCount", { count: quoteCount })
+                          : t("thread.quotes"),
+                    },
+                  ]}
+                />
+                {tab === "replies" && remoteReplies > 0 && (
+                  <Text testID="remote-replies" className="text-xs text-ink-soft">
+                    🌐 {t("thread.remoteReplies", { count: remoteReplies })}
+                  </Text>
+                )}
+              </View>
+            ) : (
+              <NoteCard note={item.note} focused={item.kind === "focus"} />
+            )
+          }
+          onEndReached={() => loadMore(shown)}
+          onRefresh={refresh.onRefresh}
+          refreshing={refresh.refreshing}
+          ListFooterComponent={
+            shown.isFetchingNextPage ? (
+              <Spinner />
+            ) : tab === "quotes" ? (
+              notRead(quotes) ? (
+                <NotRead query={quotes} compact />
+              ) : rows.at(-1)?.kind !== "quote" ? (
+                <EmptyState
+                  emoji="🗯️"
+                  title={t("thread.noQuotes")}
+                  body={t("thread.noQuotesBody")}
+                />
+              ) : null
+            ) : !thread.hasNextPage && engagement.isLoadingError ? (
+              <View className="px-4 pt-6 pb-4">
+                <NotRead query={engagement} compact />
+              </View>
+            ) : replies.length === 0 && earlierComments === 0 && replyCount === 0 ? (
+              <EmptyState
+                emoji="💬"
+                title={t("thread.noReplies")}
+                body={t("thread.noRepliesBody")}
               />
-              {tab === "replies" && remoteReplies > 0 && (
-                <Text testID="remote-replies" className="text-xs text-ink-soft">
-                  🌐 {t("thread.remoteReplies", { count: remoteReplies })}
-                </Text>
-              )}
-            </View>
-          ) : (
-            <NoteCard note={item.note} focused={item.kind === "focus"} />
-          )
-        }
-        onEndReached={() => loadMore(shown)}
-        onRefresh={refresh.onRefresh}
-        refreshing={refresh.refreshing}
-        ListFooterComponent={
-          shown.isFetchingNextPage ? (
-            <Spinner />
-          ) : tab === "quotes" ? (
-            notRead(quotes) ? (
-              <NotRead query={quotes} compact />
-            ) : rows.at(-1)?.kind !== "quote" ? (
-              <EmptyState emoji="🗯️" title={t("thread.noQuotes")} body={t("thread.noQuotesBody")} />
+            ) : !thread.hasNextPage && earlierComments > 0 ? (
+              // A note's comments are its replies; those written before stay readable here until none are left.
+              <View className="px-4 pt-6 pb-4" testID="earlier-comments">
+                <CommentThread
+                  subject={noteSubject(note.id)}
+                  closedNotice={t("thread.earlierComments")}
+                />
+              </View>
             ) : null
-          ) : !thread.hasNextPage && engagement.isLoadingError ? (
-            <View className="px-4 pt-6 pb-4">
-              <NotRead query={engagement} compact />
-            </View>
-          ) : replies.length === 0 && earlierComments === 0 && replyCount === 0 ? (
-            <EmptyState emoji="💬" title={t("thread.noReplies")} body={t("thread.noRepliesBody")} />
-          ) : !thread.hasNextPage && earlierComments > 0 ? (
-            // A note's comments are its replies; those written before stay readable here until none are left.
-            <View className="px-4 pt-6 pb-4" testID="earlier-comments">
-              <CommentThread
-                subject={noteSubject(note.id)}
-                closedNotice={t("thread.earlierComments")}
-              />
-            </View>
-          ) : null
-        }
-        viewabilityConfig={VIEWABILITY}
-        onViewableItemsChanged={({ changed }) =>
-          reportViewed(
-            changed.flatMap((token) =>
-              token.isViewable && token.item && token.item.kind !== "tabs" ? [token.item.note] : [],
-            ),
-            myId,
-          )
-        }
-      />
+          }
+          viewabilityConfig={VIEWABILITY}
+          onViewableItemsChanged={({ changed }) =>
+            reportViewed(
+              changed.flatMap((token) =>
+                token.isViewable && token.item && token.item.kind !== "tabs"
+                  ? [token.item.note]
+                  : [],
+              ),
+              myId,
+            )
+          }
+        />
+      </PagePlace>
       {/* The earlier comments come after every reply; a link to one of them does not wait for that. */}
       {thread.hasNextPage && earlierComments > 0 && (
         <CommentsSheet

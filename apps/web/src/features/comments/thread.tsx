@@ -4,6 +4,8 @@ import { type common, engagement } from "@tokuly/api";
 import {
   findComment,
   holdsReply,
+  shownOf,
+  showsAtOnce,
   threadUuid,
   updateThread,
   withComment,
@@ -11,8 +13,8 @@ import {
 import type { Subject } from "@tokuly/core/engagement";
 import { formatNumber } from "@tokuly/core/format";
 import { journal } from "@tokuly/core/query";
-import { MessageSquareOff, Settings2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUp, MessageSquareOff, Settings2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { UnsavedForms } from "#/components/leave-guard";
 import { LineMenus } from "#/components/message";
 import { Heading } from "#/components/ui/block";
@@ -129,9 +131,23 @@ export function CommentThread({
   }, [focusRoot, loaded, queryClient, subject.type, subject.id]);
 
   const seen = new Set<string>();
-  const comments = (query.data?.pages.flatMap((page) => page.comments) ?? []).filter(
+  const listed = (query.data?.pages.flatMap((page) => page.comments) ?? []).filter(
     (comment) => !seen.has(comment.id) && seen.add(comment.id),
   );
+  const start = useRef<HTMLDivElement>(null);
+  const live = useThreadRealtime(key, threadUuid(key, listed), canModerate, (comment, parentId) => {
+    const top = start.current?.getBoundingClientRect().top;
+    return showsAtOnce(comment, parentId, {
+      writing: queryClient.isMutating({ mutationKey: commentKeys.writing(key) }) > 0,
+      myId: me?.user?.id,
+      empty: listed.length === 0,
+      below: top !== undefined && top >= window.innerHeight,
+    });
+  });
+  const { shown: comments, arrived } = shownOf(listed, live.waiting);
+  // Everything that was there went: what waits moves nothing any more.
+  if (arrived > 0 && comments.length === 0) live.letIn("");
+
   // Pinned first, then the comment the link pointed at, then the rest in server order.
   const ordered = focusRoot
     ? [
@@ -143,9 +159,6 @@ export function CommentThread({
       ]
     : comments;
 
-  const uuid = threadUuid(key, comments);
-  useThreadRealtime(key, uuid, canModerate);
-
   return (
     <ThreadContext
       value={{
@@ -155,6 +168,8 @@ export function CommentThread({
         subjectAuthor,
         video,
         defaultChannelId,
+        waiting: live.waiting,
+        letIn: live.letIn,
       }}
     >
       <UnsavedForms>
@@ -198,7 +213,10 @@ export function CommentThread({
               <ChoiceChips<SortTab>
                 label={t("common:choose.order")}
                 value={sort}
-                onChange={setSort}
+                onChange={(next) => {
+                  live.letIn("");
+                  setSort(next);
+                }}
                 options={[
                   { value: "top", label: t("sort.top") },
                   { value: "new", label: t("sort.new") },
@@ -233,16 +251,41 @@ export function CommentThread({
                 <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
               )
             ) : (
-              <div className="flex flex-col gap-5">
-                {ordered.map((comment) => (
-                  <CommentItem
-                    key={comment.id}
-                    comment={comment}
-                    focused={comment.id === focusRoot?.id && !focusReply}
-                    focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
-                  />
-                ))}
-                <LoadMore query={query} />
+              <div>
+                <div ref={start} />
+                {arrived > 0 && (
+                  // Over the start of the list, where it takes no room; in a sheet it stays in view further down.
+                  <div
+                    className={cn(
+                      "pointer-events-none z-10 flex h-0 justify-center",
+                      variant === "sheet" ? "sticky top-2" : "relative top-2",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      data-testid="comments-arrived"
+                      className="sticker pressable pointer-events-auto inline-flex h-10 animate-pop-in items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-black text-on-brand"
+                      onClick={() => {
+                        live.letIn("");
+                        start.current?.scrollIntoView({ block: "nearest" });
+                      }}
+                    >
+                      <ArrowUp className="size-4" strokeWidth={3} />
+                      {t("arrived", { count: arrived })}
+                    </button>
+                  </div>
+                )}
+                <div className="flex flex-col gap-5">
+                  {ordered.map((comment) => (
+                    <CommentItem
+                      key={comment.id}
+                      comment={comment}
+                      focused={comment.id === focusRoot?.id && !focusReply}
+                      focusReply={comment.id === focusRoot?.id ? focusReply : undefined}
+                    />
+                  ))}
+                  <LoadMore query={query} />
+                </div>
               </div>
             )}
           </LineMenus>
