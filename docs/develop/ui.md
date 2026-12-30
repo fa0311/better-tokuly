@@ -904,6 +904,10 @@ After a sheet or a full-screen modal closes the page is as it was before: a keyb
 one opens, a field whose keyboard was put away lets go of the focus (`useKeyboardStaysAway`), and while it is up no field
 of the page is given it by Android itself (`PageUnder`, the same module), as it would be once a key is typed in the
 window on top. A sheet that is gone asks for no keyboard.
+Who was typing in the page goes on with the keyboard up, and React Native is told that the field has the focus again
+(the same hook): it knows only of the field typed in last, the overlay's, and would put no keyboard away by a tap
+beside the field or `Keyboard.dismiss()`. One listener for the whole app waits for that keyboard, and the next sheet takes
+it over: none is left behind when the keyboard never comes back.
 "Reply" and "edit" in a message's sheet lead to the field with its keyboard up (`focus` of a `ComposerField`, through
 `typeOn`): Android shows none for the page before the sheet is gone, so it is asked for then.
 `sheet-keyboard.test.tsx`, `native-sheet.android.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
