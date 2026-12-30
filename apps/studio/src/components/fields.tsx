@@ -6,6 +6,7 @@ import {
   shownAs,
   standsAsTyped,
 } from "@tokuly/core/form/kinds";
+import { type TypedNumber, typeNumber } from "@tokuly/core/form/number";
 import {
   type InputHTMLAttributes,
   type ReactNode,
@@ -96,6 +97,45 @@ export function TextInput({
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * The field of a whole number within bounds (`@tokuly/core/form/number`): it stands as typed until it
+ * is left, or sent. `onNumber` is called with a number within the bounds, at every key that changes it.
+ */
+export function NumberInput({
+  label,
+  hint,
+  value,
+  min,
+  max,
+  onNumber,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  min: number;
+  max: number;
+  onNumber(value: number): void;
+}) {
+  const [typed, setTyped] = useState<TypedNumber>();
+  return (
+    <TextInput
+      kind="whole"
+      label={label}
+      hint={hint}
+      value={typed?.text ?? String(value)}
+      onText={(text) => {
+        const next = typeNumber(text, { typed, value, min, max });
+        setTyped(next.typed);
+        if (next.value !== value) onNumber(next.value);
+      }}
+      onBlur={() => setTyped(undefined)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) setTyped(undefined);
+      }}
+    />
   );
 }
 

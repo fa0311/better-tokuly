@@ -462,6 +462,12 @@ test.describe("feature flags", () => {
       await create.getByLabel("フラグ名").fill(name);
       await create.getByLabel("説明").fill("e2e: 作ってすぐ消すフラグ");
       await create.getByRole("switch", { name: /有効にする/ }).click();
+      // A share stands as typed, and is within its bounds once the field is left.
+      const share = create.getByRole("textbox", { name: /^公開率/ });
+      await share.fill("150");
+      await expect(share).toHaveValue("150");
+      await share.blur();
+      await expect(share).toHaveValue("100");
       await create.getByRole("button", { name: "作成する" }).click();
       await expect(page.getByText("フラグを作成したよ！")).toBeVisible();
       await page.getByRole("searchbox", { name: "フラグ名でさがす" }).fill(name);

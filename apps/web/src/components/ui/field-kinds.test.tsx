@@ -4,7 +4,7 @@ import { totpOrRecoveryCodeRule } from "@tokuly/core/session/rules";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { KindInput } from "./field";
+import { KindInput, NumberField } from "./field";
 import { useAppForm } from "./form";
 
 vi.mock("#/lib/use-translation", async () => {
@@ -139,4 +139,40 @@ it("types a recovery code on a keyboard with letters", () => {
   expect(sent).toBe("k3f9-x2mq");
   act(() => host.querySelector("button")!.click());
   expect(input().getAttribute("inputmode")).toBe("numeric");
+});
+
+it("a number within bounds stands as typed until the field is left, or sent", () => {
+  let kept = 0;
+  function Seconds() {
+    const [value, setValue] = useState(6);
+    kept = value;
+    return <NumberField label="text" value={value} min={2} max={30} onNumber={setValue} />;
+  }
+  act(() => root.render(<Seconds />));
+  const says = () => [input().value, kept];
+  const leave = () =>
+    act(() => void input().dispatchEvent(new Event("focusout", { bubbles: true })));
+
+  type("1");
+  expect(says()).toEqual(["1", 2]);
+  type("12");
+  expect(says()).toEqual(["12", 12]);
+  leave();
+  expect(says()).toEqual(["12", 12]);
+
+  // In full width, and over the most.
+  type("９９");
+  expect(says()).toEqual(["９９", 30]);
+  act(
+    () => void input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+  );
+  expect(kept).toBe(30);
+  leave();
+  expect(says()).toEqual(["30", 30]);
+
+  // Emptied and left: what it was.
+  type("");
+  expect(says()).toEqual(["", 30]);
+  leave();
+  expect(says()).toEqual(["30", 30]);
 });

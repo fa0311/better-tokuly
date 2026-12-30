@@ -2,7 +2,6 @@ import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live } from "@tokuly/api";
 import {
-  boundedNumber,
   liveQueries,
   OVERLAY_KINDS,
   OVERLAY_LIMIT,
@@ -28,7 +27,7 @@ import { toast } from "sonner";
 import { type LeaveGuard, useLeaveGuard } from "#/components/leave-guard";
 import { Button } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
-import { FieldRow, TextField } from "#/components/ui/field";
+import { FieldRow, NumberField, TextField } from "#/components/ui/field";
 import { showRefusal, useAppForm } from "#/components/ui/form";
 import { FormDialog } from "#/components/ui/form-dialog";
 import { NewButton } from "#/components/ui/new-button";
@@ -126,18 +125,20 @@ function SettingsFields({
     return (
       <>
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField
+          <NumberField
             label={t("overlays.chatBox.maxMessages")}
-            kind="whole"
-            value={String(value.maxMessages || 20)}
-            onText={(text) => set({ maxMessages: boundedNumber(text, 1, 50) })}
+            value={value.maxMessages || 20}
+            min={1}
+            max={50}
+            onNumber={(maxMessages) => set({ maxMessages })}
           />
-          <TextField
+          <NumberField
             label={t("overlays.chatBox.fadeSeconds")}
             hint={t("overlays.chatBox.fadeHint")}
-            kind="whole"
-            value={String(value.fadeSeconds)}
-            onText={(text) => set({ fadeSeconds: boundedNumber(text, 0, 600) })}
+            value={value.fadeSeconds}
+            min={0}
+            max={600}
+            onNumber={(fadeSeconds) => set({ fadeSeconds })}
           />
         </div>
         <div className="-mx-3 flex flex-col">
@@ -189,17 +190,19 @@ function SettingsFields({
           />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <TextField
+          <NumberField
             label={t("overlays.alertBox.minCoins")}
-            kind="whole"
-            value={String(value.minGiftCoins)}
-            onText={(text) => set({ minGiftCoins: BigInt(boundedNumber(text, 0, 100_000)) })}
+            value={Number(value.minGiftCoins)}
+            min={0}
+            max={100_000}
+            onNumber={(coins) => set({ minGiftCoins: BigInt(coins) })}
           />
-          <TextField
+          <NumberField
             label={t("overlays.alertBox.duration")}
-            kind="whole"
-            value={String(value.durationSeconds || 6)}
-            onText={(text) => set({ durationSeconds: boundedNumber(text, 2, 30) })}
+            value={value.durationSeconds || 6}
+            min={2}
+            max={30}
+            onNumber={(durationSeconds) => set({ durationSeconds })}
           />
         </div>
         <TextField
@@ -246,11 +249,12 @@ function SettingsFields({
             value={value.title}
             onChange={(event) => set({ title: event.target.value })}
           />
-          <TextField
+          <NumberField
             label={t("overlays.goal.target")}
-            kind="whole"
-            value={String(value.target)}
-            onText={(text) => set({ target: BigInt(boundedNumber(text, 1, 1_000_000_000)) })}
+            value={Number(value.target)}
+            min={1}
+            max={1_000_000_000}
+            onNumber={(target) => set({ target: BigInt(target) })}
           />
         </div>
         <div className="-mx-3">

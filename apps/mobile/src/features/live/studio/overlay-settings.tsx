@@ -1,5 +1,5 @@
 import { live } from "@tokuly/api";
-import { boundedNumber } from "@tokuly/core/live";
+import { type TypedNumber, typeNumber } from "@tokuly/core/form/number";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ChoiceChips } from "#/components/choice-chips";
@@ -9,7 +9,7 @@ import { Field, TextField } from "#/components/text-field";
 
 const { GoalKind } = live;
 
-/** A whole number within bounds. What is typed stays as typed until the field is left. */
+/** A whole number within bounds (`@tokuly/core/form/number`): it stands as typed until the field is left. */
 function NumberField({
   label,
   hint,
@@ -27,19 +27,19 @@ function NumberField({
   onChange(value: number): void;
   testID: string;
 }) {
-  const [typed, setTyped] = useState<string>();
+  const [typed, setTyped] = useState<TypedNumber>();
   return (
     <TextField
       kind="whole"
       testID={testID}
       label={label}
       hint={hint}
-      value={typed ?? String(value)}
+      value={typed?.text ?? String(value)}
       maxLength={String(max).length}
       onChangeText={(text) => {
-        setTyped(text);
-        // An empty field, or one still too small, is a number on its way.
-        if (/^\d+$/.test(text) && Number(text) >= min) onChange(boundedNumber(text, min, max));
+        const next = typeNumber(text, { typed, value, min, max });
+        setTyped(next.typed);
+        if (next.value !== value) onChange(next.value);
       }}
       onBlur={() => setTyped(undefined)}
     />

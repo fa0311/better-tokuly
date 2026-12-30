@@ -1,7 +1,6 @@
 import { live } from "@tokuly/api";
-import { boundedNumber } from "@tokuly/core/live";
 import { useTranslation } from "react-i18next";
-import { CheckRow, Pair, SelectInput, TextInput } from "#/components/fields";
+import { CheckRow, NumberInput, Pair, SelectInput, TextInput } from "#/components/fields";
 
 const { GoalKind } = live;
 
@@ -24,18 +23,20 @@ export function SettingsFields({
     return (
       <>
         <Pair>
-          <TextInput
+          <NumberInput
             label={t("overlays.chatBox.maxMessages")}
-            kind="whole"
-            value={String(value.maxMessages || 20)}
-            onText={(text) => set({ maxMessages: boundedNumber(text, 1, 50) })}
+            value={value.maxMessages || 20}
+            min={1}
+            max={50}
+            onNumber={(maxMessages) => set({ maxMessages })}
           />
-          <TextInput
+          <NumberInput
             label={t("overlays.chatBox.fadeSeconds")}
             hint={t("overlays.chatBox.fadeHint")}
-            kind="whole"
-            value={String(value.fadeSeconds)}
-            onText={(text) => set({ fadeSeconds: boundedNumber(text, 0, 600) })}
+            value={value.fadeSeconds}
+            min={0}
+            max={600}
+            onNumber={(fadeSeconds) => set({ fadeSeconds })}
           />
         </Pair>
         <div className="flex flex-col">
@@ -88,17 +89,19 @@ export function SettingsFields({
           />
         </div>
         <Pair>
-          <TextInput
+          <NumberInput
             label={t("overlays.alertBox.minCoins")}
-            kind="whole"
-            value={String(value.minGiftCoins)}
-            onText={(text) => set({ minGiftCoins: BigInt(boundedNumber(text, 0, 100_000)) })}
+            value={Number(value.minGiftCoins)}
+            min={0}
+            max={100_000}
+            onNumber={(coins) => set({ minGiftCoins: BigInt(coins) })}
           />
-          <TextInput
+          <NumberInput
             label={t("overlays.alertBox.duration")}
-            kind="whole"
-            value={String(value.durationSeconds || 6)}
-            onText={(text) => set({ durationSeconds: boundedNumber(text, 2, 30) })}
+            value={value.durationSeconds || 6}
+            min={2}
+            max={30}
+            onNumber={(durationSeconds) => set({ durationSeconds })}
           />
         </Pair>
         <TextInput
@@ -146,11 +149,12 @@ export function SettingsFields({
             value={value.title}
             onChange={(event) => set({ title: event.target.value })}
           />
-          <TextInput
+          <NumberInput
             label={t("overlays.goal.target")}
-            kind="whole"
-            value={String(value.target)}
-            onText={(text) => set({ target: BigInt(boundedNumber(text, 1, 1_000_000_000)) })}
+            value={Number(value.target)}
+            min={1}
+            max={1_000_000_000}
+            onNumber={(target) => set({ target: BigInt(target) })}
           />
         </Pair>
         <CheckRow

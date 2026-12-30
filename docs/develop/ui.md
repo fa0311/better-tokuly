@@ -704,6 +704,8 @@ nobody can see is not worth work.
   time. A submit that is refused, by the form or by the server, keeps everything typed, says why under the field it
   is about and puts the focus there; one press sends it once. Both clients have a layer that does it, on TanStack Form
   ([web](../../apps/web/README.md#forms), [app](../../apps/mobile/README.md#forms)); what is typed and sent goes through it.
+- **A number held within bounds stands as it is typed** and shows what it is held to once its field is left or sent; an
+  emptied one that is left has its number again (`@tokuly/core/form/number`; the web's `NumberField`).
 - **A press sends what was there when it was made, or nothing** (`asPressed` of `@tokuly/core/form`). While the server is
   still asked about a field (a handle, an emoji's name) the button is busy and the press waits; whoever changes something
   meanwhile is writing again, so nothing goes by itself once the last fault is corrected: they press again.
