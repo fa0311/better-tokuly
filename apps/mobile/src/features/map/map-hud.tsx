@@ -14,6 +14,9 @@ import { sticker, useTheme } from "#/lib/theme";
 import { useFriendName } from "./data";
 import { useLocations } from "./locations-store";
 
+/** Words over the map are read over its own names and lines too, at 4.5 to 1 over the darkest of them. */
+const GROUND = "bg-surface/90";
+
 /**
  * The place at the centre of the map; no name before the map is where it opens (`center` is `null`)
  * and the first answer is there, so that nobody reads one that is about to change. Round to keep
@@ -28,7 +31,6 @@ export function MapTitle({
 }) {
   const { t, i18n } = useTranslation("map");
   const { t: common } = useTranslation("common");
-  const { colors } = useTheme();
   const online = useOnline();
   const precision = zoom >= 12 ? 3 : zoom >= 8 ? 2 : 1;
   const longitude = center && Number(center[0].toFixed(precision));
@@ -64,32 +66,27 @@ export function MapTitle({
     settledCenter === null ? t("world") : place?.name || place?.region || common("nav.map");
   const subtitle = place?.region !== name ? place?.region : undefined;
   return (
-    <View pointerEvents="none">
-      {/* Drawn by hand: the name of the place on the map itself. */}
+    <View pointerEvents="none" className="items-start">
+      {/* Drawn by hand: the name of the place on the map itself. Each line has a ground as wide as its words. */}
       <Text
         accessibilityRole="header"
         accessibilityLabel={name}
         numberOfLines={1}
-        className="text-2xl font-black tracking-tight text-ink"
-        style={{
-          textShadowColor: colors.surface,
-          textShadowOffset: { width: 0, height: 2 },
-          textShadowRadius: 2,
-        }}
+        className={`max-w-full rounded-xl px-2.5 text-2xl font-black tracking-tight text-ink ${waiting ? "" : GROUND}`}
       >
         {waiting ? "\u00a0" : name}
       </Text>
       {/* The line is always there; what a place was called when the phone was online waits for it. */}
-      <View className="justify-center">
+      <View className="max-w-full justify-center">
         <Text
           numberOfLines={1}
           accessibilityElementsHidden={!subtitle || !online}
           importantForAccessibility={subtitle && online ? "auto" : "no-hide-descendants"}
-          className="text-sm font-bold text-ink-soft"
+          className={`rounded-lg px-2.5 text-sm font-bold text-ink-soft ${online && subtitle ? GROUND : ""}`}
         >
           {(online && subtitle) || "\u00a0"}
         </Text>
-        <OfflineLine className="absolute" />
+        <OfflineLine className={`absolute rounded-lg px-2.5 ${GROUND}`} />
       </View>
     </View>
   );
