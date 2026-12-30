@@ -204,8 +204,8 @@ context() { printf 'load %s, memory left %s MB, oom_kill %s' "$(load_now)" "$(me
 # A service's process vanishing is seen within a fifth of a second and everything running then is
 # written to logs/deaths/<time>-<service>.txt: whoever sent the signal is often still there, in the
 # command line of the agent's shell that ran it. A process one of the tools stopped (logs/kills.log
-# names its PID) is not a death. A checkout's own server has a line in its own log as well: one that is killed writes
-# nothing itself, and whoever finds it gone looks there.
+# names its PID) is not a death: the log says which tool it was. A checkout's own server has a line in its own log as
+# well: one that is killed writes nothing itself, and whoever finds it gone looks there.
 watched_pids() { # name pid, one per line
   local p n pid
   pid=$(postmaster_pid); [ -n "$pid" ] && echo "postgres $pid"
@@ -216,7 +216,7 @@ watched_pids() { # name pid, one per line
   done
 }
 deathwatch() {
-  local n i=0 name pid file names=''
+  local n i=0 name pid file by names=''
   mkdir -p "$LOGS/deaths"
   while sleep 0.2; do
     if [ $((i % 25)) -eq 0 ]; then
@@ -231,7 +231,9 @@ deathwatch() {
       pid=$(get seen "$name")
       { [ -z "$pid" ] || alive "$pid"; } && continue
       put seen "$name" ""
-      tail -20 "$LOGS/kills.log" 2>/dev/null | grep -q "pid $pid " && continue
+      by=$(tail -20 "$LOGS/kills.log" 2>/dev/null | grep "pid $pid " | tail -1)
+      # Up to the PID: command lines may come after it.
+      if [ -n "$by" ]; then by=${by#* * }; say "$name (pid $pid) was stopped: ${by%%: pid "$pid" *}"; continue; fi
       file="$LOGS/deaths/$(date +%F-%H%M%S)-$name.txt"
       { echo "$name pid $pid vanished at $(date '+%F %T.%N')"; echo "load $(load_now)"; echo "--- memory"; memory_report
         echo "--- processes (pid ppid session or group, age, state, command)"; process_report | cut -c1-400; } >"$file" 2>&1
