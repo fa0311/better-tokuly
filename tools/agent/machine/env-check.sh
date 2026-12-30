@@ -9,6 +9,8 @@ set -u
 . "$(dirname "$(readlink -f "$0")")/machine.sh"
 # shellcheck source=tools/agent/machine/servers.sh
 . "$(dirname "$(readlink -f "$0")")/servers.sh"
+# shellcheck source=tools/agent/machine/emulators.sh
+. "$(dirname "$(readlink -f "$0")")/emulators.sh"
 fail=0
 ok()   { printf 'ok    %s\n' "$1"; }
 bad()  { printf 'FAIL  %s\n' "$1"; fail=1; }
@@ -177,9 +179,10 @@ if [ -f "$prom" ]; then
   recent=$(awk -F'\t' -v since="$(( $(date +%s) - 3600 ))" '$1 >= since' "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/logs/oom-counters.tsv" 2>/dev/null | wc -l)
   ! linux || { [ "$recent" -eq 0 ] && ok "the kernel's OOM killer did not run in the last hour" || bad "the kernel's OOM killer ran $recent time(s) in the last hour (logs/oom-counters.tsv, memguard.log)"; }
 else bad "memguard does not write run/memory.prom: restart it ($guards)"; fi
-# One Metro for everybody (:58085), and at most one extra server of each kind besides the shared ones.
+# One Metro for everybody (:58085; two for as long as one takes over from the other), and one extra for each emulator.
 metros=$(pgrep -f 'expo/bin/cli start' 2>/dev/null | wc -l | tr -d ' ')
-[ "${metros:-0}" -le 2 ] && note "Metro servers running: ${metros:-0} (the shared one, and at most one extra)" || bad "${metros} Metro processes: more than one extra server (dev.sh metro-here)"
+metros_most=$(($(emulator_count) + 1)); [ ! -e "${TOKULY_DEV_HOME:-$HOME/tokuly-dev}/run/metro.turn" ] || metros_most=$((metros_most + 1))
+[ "${metros:-0}" -le "$metros_most" ] && note "Metro servers running: ${metros:-0} (the shared one, and at most one extra for each emulator)" || bad "${metros} Metro processes, $metros_most at most: one was started past dev.sh metro-here"
 
 # The map: the shared web's /tiles reaches the tile server infra.sh starts (TOKULY_DEV_TILES=1).
 curl -fsS -m 10 -o /dev/null http://127.0.0.1:$P_WEB/tiles/world.json 2>/dev/null && ok "the map's tiles answer through the shared web (/tiles/world.json on :$P_WEB)" \

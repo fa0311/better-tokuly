@@ -125,9 +125,12 @@ extra_server_gate() { # kind (web | metro), name: waits, then holds the lock whi
 # (Metro puts the address into the bundle). It serves the checkout as it was at the start: a Metro
 # that follows the files (`--watch` as $2) reloads the running app at every edit, pull or generated
 # file, and a Maestro flow then finds itself back on the first screen. `CI` is Expo's own switch for it.
+# The bundle is whole: by itself Metro leaves out what the app imports later, and the app asks for it then, of a Metro
+# that may be of another commit by now.
 metro_settings() {
   if [ "${2:-}" = --watch ]; then unset CI; else export CI=1; fi
   cd "$1/apps/mobile"; pnpm run --silent generated >/dev/null
+  export EXPO_NO_METRO_LAZY=1
   export EXPO_PUBLIC_TOKULY_URL=${TOKULY_DEV_APP_SERVER:-http://localhost:$P_WEB} EXPO_PUBLIC_TOUCH_LOG=1 EXPO_PUBLIC_HIDE_LOGBOX=1
 }
 # Expo rewrites the tracked tsconfig.json when it starts; the checkout $1 stays clean. Waits until the log $2
@@ -316,21 +319,18 @@ run_shared() {
         tree=$(served_tree "$1")
         [ -e "$tree/.git" ] || serve_commit "$1" "$REPO" "$(git -C "$(main_checkout "$REPO")" rev-parse HEAD)"
       fi
-      # pull-main.sh starts it again once main has moved on from it.
-      git -C "$tree" rev-parse HEAD >"$RUN/$1.of" ;;
+      # pull-main.sh compares it with main; Metro's door says it itself, once it is so.
+      if [ "$1" = metro ]; then echo "$(git -C "$tree" rev-parse HEAD) $tree" >"$RUN/metro.next"
+      else git -C "$tree" rev-parse HEAD >"$RUN/$1.of"; fi ;;
     *) echo "dev.sh run: no shared server $1" >&2; exit 2 ;;
   esac
   # Vite and Expo without pnpm between: the process that is waited for is the one that has the port.
   case "$1" in
     api) api_settings; exec "$TOKULY_DEV_HOME/target/main/debug/tokuly" all ;;
     web) vite_settings 58081 "$tree"; exec node_modules/.bin/vite dev --port "$P_WEB" --strictPort --host 127.0.0.1 ;;
-    metro)
-      # The app's debug build (an Android dev client, android/builds/tokuly-debug-*.apk) loads its
-      # JavaScript from here, over `adb reverse tcp:58085`.
-      metro_settings "$tree"
-      from=$(wc -c 2>/dev/null <"$LOGS/metro.log" || echo 0)
-      keep_tsconfig "$tree" "$LOGS/metro.log" "$from" >/dev/null 2>&1 &
-      exec node_modules/.bin/expo start --dev-client --port 58085 --host localhost ;;
+    # The app's debug build (an Android dev client, android/builds/tokuly-debug-*.apk) loads its
+    # JavaScript from here, over `adb reverse tcp:58085`.
+    metro) exec "$SERVERS_DIR/metro-door.mjs" ;;
   esac
 }
 # Makes a database that is not there yet.
@@ -410,6 +410,13 @@ case "${1:-}" in
     echo "dev.sh: the backing services do not all answer: $LOGS/infra.log" >&2; exit 1 ;;
   stop) servers_end ;;
   run) run_shared "${2:?name}" ;;
+  # One of the two Metros behind the shared one's door (metro-door.mjs calls this and nobody else): the app's addresses
+  # are the door's.
+  metro-at)
+    [ "${4:-}" != beside ] || wait_for_room metro
+    metro_settings "${2:?tree}"; export EXPO_PACKAGER_PROXY_URL=http://localhost:${TOKULY_METRO_PORT:-58085}
+    keep_tsconfig "$2" "$LOGS/metro.log" "$(wc -c 2>/dev/null <"$LOGS/metro.log" || echo 0)" >/dev/null 2>&1 &
+    exec node_modules/.bin/expo start --dev-client --port "${3:?port}" --host localhost ;;
   metro-here)
     # Metro for this worktree's JavaScript besides the shared one: one extra per emulator (the next waits).
     #   dev.sh metro-here <name> <port> [--watch]      stop: metro-here-stop <name>
