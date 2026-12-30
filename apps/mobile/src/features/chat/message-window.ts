@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
 import {
   accountPerson,
+  arrivedAfter,
   buildRows,
   goneRowsAfter,
   goneRowsNear,
@@ -96,6 +97,8 @@ export function useMessageWindow(
     missed,
     hasOlder: loaded?.hasOlder ?? false,
     hasNewer: loaded?.hasNewer ?? false,
+    /** How many the others sent after `seq`. */
+    arrivedAfter: (seq: bigint) => arrivedAfter(messages, seq, myId),
     /** The newest message that is drawn: one that is still being decrypted is not read yet. */
     newest: messages.findLast((message) => message.seq > 0n),
     /** Closes the rooms of messages that disappeared which are not among the rows in view and next to it. */
@@ -103,6 +106,7 @@ export function useMessageWindow(
     loadOlder: () => {
       if (loaded?.hasOlder) void pager.loadOlder(queryClient, conversationId).catch(() => {});
     },
+    showNewest: () => pager.showNewest(queryClient, conversationId),
     loadNewer: () => {
       if (loaded?.hasNewer) void pager.loadNewer(queryClient, conversationId).catch(() => {});
     },
