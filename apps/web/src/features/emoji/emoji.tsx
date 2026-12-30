@@ -17,6 +17,10 @@ export interface EmojiImageProps {
   still?: boolean;
 }
 
+/** Its room in the line is there before the picture, and stays when the picture does not load. */
+const BOX = "h-[1.35em] w-[calc(1.35em*var(--ratio,1))]";
+const room = (ratio?: number) => ({ "--ratio": ratio }) as CSSProperties;
+
 /**
  * The picture of a custom emoji. An animated one moves only while it is on
  * screen and only if the person did not ask for less movement; otherwise its
@@ -38,11 +42,8 @@ export function EmojiImage({ emoji, size = 24, className, reveal, still }: Emoji
   const code = `:${emoji.name}:`;
   const src = mayMove && visible ? emoji.url : stillUrl(emoji, size);
   const [failed, setFailed] = useState<string>();
-  // Its room in the line is there before the picture, and stays when the picture does not load.
-  const room = { "--ratio": emoji.ratio } as CSSProperties;
-  const box = "h-[1.35em] w-[calc(1.35em*var(--ratio,1))]";
   if (failed === src)
-    return <MissingEmoji code={code} style={room} className={cn(box, className)} />;
+    return <MissingEmoji code={code} style={room(emoji.ratio)} className={cn(BOX, className)} />;
   return (
     <img
       ref={image}
@@ -56,10 +57,10 @@ export function EmojiImage({ emoji, size = 24, className, reveal, still }: Emoji
       loading="lazy"
       decoding="async"
       draggable={false}
-      style={room}
+      style={room(emoji.ratio)}
       className={cn(
         "inline-block max-w-none object-contain align-[-0.3em]",
-        box,
+        BOX,
         emoji.sensitive && !reveal && !showSensitive && "blur-[0.22em]",
         className,
       )}
@@ -68,13 +69,22 @@ export function EmojiImage({ emoji, size = 24, className, reveal, still }: Emoji
 }
 
 /**
- * The picture of an emoji this server's catalogue does not have (another server's), as tall as the
- * text around it. What its proxy hands out says no size, so it has the room of a square one: from
- * the start, and when it does not load.
+ * The picture of an emoji this server's catalogue does not have (another server's, or one a form is
+ * making), as tall as the text around it. Without a `ratio` (another server's proxy says no size) it has
+ * the room of a square one: from the start, and when it does not load.
  */
-export function EmojiPicture({ code, url }: { code: string; url: string }) {
+export function EmojiPicture({
+  code,
+  url,
+  ratio,
+}: {
+  code: string;
+  url: string;
+  /** Its width over its height. */
+  ratio?: number;
+}) {
   const [failed, setFailed] = useState<string>();
-  if (failed === url) return <MissingEmoji code={code} className="size-[1.35em]" />;
+  if (failed === url) return <MissingEmoji code={code} style={room(ratio)} className={BOX} />;
   return (
     <img
       src={url}
@@ -82,7 +92,9 @@ export function EmojiPicture({ code, url }: { code: string; url: string }) {
       alt={code}
       title={code}
       loading="lazy"
-      className="inline-block size-[1.35em] max-w-none overflow-hidden object-contain align-[-0.3em]"
+      draggable={false}
+      style={room(ratio)}
+      className={cn("inline-block max-w-none overflow-hidden object-contain align-[-0.3em]", BOX)}
     />
   );
 }

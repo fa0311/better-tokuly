@@ -1,6 +1,7 @@
 import type { emoji } from "@tokuly/api";
 import * as v from "valibot";
 import { cleanLine, cleanText, codePoints, textRule } from "../text-rules";
+import { pictureRatio } from "./catalog";
 
 /** What someone may send in as a custom emoji: the server's rules, for forms that check while typing. */
 
@@ -50,6 +51,8 @@ export interface EmojiPicture {
   assetId?: string;
   /** What to show: a local file's address, or the emoji's current picture. */
   url?: string;
+  /** Its width over its height, where it was measured: its room in a line before it is drawn. */
+  ratio?: number;
 }
 /** What the form of an emoji edits. */
 export interface EmojiDraft {
@@ -78,7 +81,7 @@ export const EMPTY_DRAFT: EmojiDraft = {
 /** What a form starts from that changes an emoji. */
 export const draftOf = (changed: emoji.CustomEmoji, license: string): EmojiDraft => ({
   name: changed.name,
-  picture: { url: changed.image?.url },
+  picture: { url: changed.image?.url, ratio: pictureRatio(changed.image) },
   category: changed.category,
   aliases: [...changed.aliases],
   license,
