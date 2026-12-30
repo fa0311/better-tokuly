@@ -99,6 +99,12 @@ test("a community is not made by itself while its form is still being corrected"
     }
     await route.continue();
   });
+  const MAKING = "**/tokuly.community.v1.CommunityService/CreateCommunity";
+  let made = 0;
+  await page.route(MAKING, (route) => {
+    made++;
+    return route.continue();
+  });
   const make = page.getByRole("button", { name: "コミュニティをつくる！" });
   await page.goto("/communities/new");
   await page.getByLabel("なまえ", { exact: true }).fill("放課後ねこ部");
@@ -116,8 +122,11 @@ test("a community is not made by itself while its form is still being corrected"
   // It was corrected and nothing went: the next press makes it.
   await expect(make).toBeEnabled();
   await expect(page).toHaveURL(/\/communities\/new$/);
+  expect(made).toBe(0);
+  const making = page.waitForResponse(MAKING);
   await make.click();
-  await expect(page.getByRole("heading", { name: "放課後ねこ部", level: 1 })).toBeVisible();
+  expect((await making).ok()).toBe(true);
+  expect(made).toBe(1);
 });
 
 test("create a community, post a thread with a poll; a friend joins by invite code, votes and replies", async ({
