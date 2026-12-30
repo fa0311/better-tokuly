@@ -51,7 +51,6 @@ export function Documents() {
       return queryClient.invalidateQueries({ queryKey: searchKeys.all });
     },
     onError: (error) => toast.error(staffErrorMessage(error)),
-    onSettled: () => setTarget(undefined),
   });
   const kindName = (kind: search.SearchKind) =>
     isKind(kind) ? t(`kinds.${kindSlug(kind)}`) : String(kind);
@@ -133,8 +132,7 @@ export function Documents() {
         description={t("staff.documents.confirmBody")}
         confirmLabel={t("staff.documents.remove")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => target && remove.mutate(target)}
+        send={async () => target && remove.mutateAsync(target)}
       >
         {target && (
           <p className="rounded-2xl bg-surface-2 px-3 py-2.5 text-sm">

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { create, media, type moments, type notes } from "@tokuly/api";
-import { messageTo } from "@tokuly/core/actions";
+import { messageTo, REFUSED } from "@tokuly/core/actions";
 import { draftKey } from "@tokuly/core/drafts";
 import { QUICK_COUNT } from "@tokuly/core/emoji";
 import { latenessText } from "@tokuly/core/moments";
@@ -695,7 +695,9 @@ export function StoryViewer({
         confirmLabel={t("highlights.delete")}
         danger
         send={async () => {
-          if (reel.highlight && (await deleteHighlight(reel.highlight))) close();
+          if (!reel.highlight) return;
+          if (!(await deleteHighlight(reel.highlight))) return REFUSED;
+          close();
         }}
       />
       <ConfirmDialog
@@ -714,6 +716,7 @@ export function StoryViewer({
             say(STORIES_ANSWERS, "viewer.deleted");
           } catch (error) {
             toast.error(errorMessage(error, { namespace: "stories" }));
+            return REFUSED;
           }
         }}
       />

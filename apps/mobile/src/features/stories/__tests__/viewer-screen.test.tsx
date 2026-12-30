@@ -379,11 +379,14 @@ describe("StoryViewerScreen", () => {
       expect(router.back).toHaveBeenCalledTimes(1);
     });
 
-    it("says a refusal over the story, which goes on", async () => {
+    it("says a refusal over the question, and the story goes on once that is left", async () => {
       const { answer } = await story();
       await act(async () => answer.reject(new ConnectError("no", Code.Unavailable)));
-      expect(screen.queryByTestId("confirm-ok")).toBeNull();
       expect(said).toHaveBeenCalledTimes(1);
+      await aWhile();
+      expect(router.back).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByTestId("confirm-cancel"));
+      expect(screen.queryByTestId("confirm-ok")).toBeNull();
       expect(screen.getByText("記憶a")).toBeOnTheScreen();
       expect(router.back).not.toHaveBeenCalled();
       await aWhile();

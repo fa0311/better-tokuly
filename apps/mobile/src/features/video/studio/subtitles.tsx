@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { video } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import {
   SUBTITLE_FILE_MAX_BYTES,
   SUBTITLE_LANGUAGES,
@@ -95,6 +96,7 @@ export function SubtitlesTab({ videoId }: { videoId: string }) {
           say(VIDEO_ANSWERS, "studio.subtitles.deleted");
         } catch (error) {
           sayWhy(error);
+          return REFUSED;
         }
       },
     });

@@ -61,10 +61,7 @@ function Regions() {
     mutationFn: (region: string) => adminClient().sendPromptNow({ region }),
     onSuccess: (_, region) => toast.success(t("staff.sent", { place: placeOf(region) })),
     onError: (error) => toast.error(errorMessage(error)),
-    onSettled: () => {
-      setAsking(undefined);
-      return queryClient.invalidateQueries({ queryKey: REGIONS_KEY });
-    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: REGIONS_KEY }),
   });
 
   if (notRead(regions)) return <NotRead query={regions} loading={<Skeleton className="h-96" />} />;
@@ -125,12 +122,11 @@ function Regions() {
       </section>
       <ConfirmDialog
         open={asking !== undefined}
-        onOpenChange={(open) => !open && !send.isPending && setAsking(undefined)}
+        onOpenChange={(open) => !open && setAsking(undefined)}
         title={t("staff.confirmTitle", { place: asking ? placeOf(asking.region) : "" })}
         description={t("staff.confirmBody")}
         confirmLabel={t("staff.confirm")}
-        loading={send.isPending}
-        onConfirm={() => asking && send.mutate(asking.region)}
+        send={async () => asking && send.mutateAsync(asking.region)}
       />
     </div>
   );

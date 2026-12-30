@@ -186,10 +186,8 @@ export function SignOutButton({ className }: { className?: string }) {
   const { t } = useTranslation("settings");
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
   const { here, everywhere } = SIGN_OUT.choices;
   const signOut = async (choice: typeof here | typeof everywhere) => {
-    setBusy(true);
     const ended = await signOutOfApp(choice.everywhere);
     // Here it is done either way; elsewhere it is not yet.
     if (choice.everywhere && !ended) say(SETTINGS_ANSWERS, "data.signOut.everywherePending");
@@ -212,10 +210,9 @@ export function SignOutButton({ className }: { className?: string }) {
         title={t("home.signOut")}
         description={t(SIGN_OUT.ask)}
         confirmLabel={t(here.label)}
-        instead={{ label: t(everywhere.label), onClick: () => void signOut(everywhere) }}
+        instead={{ label: t(everywhere.label), send: () => signOut(everywhere) }}
         danger
-        loading={busy}
-        onConfirm={() => void signOut(here)}
+        send={() => signOut(here)}
       />
     </>
   );

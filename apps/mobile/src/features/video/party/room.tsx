@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { maxItems, video } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { unreadBecause } from "@tokuly/core/query";
 import {
   differsFromShared,
@@ -113,6 +114,7 @@ export function PartyRoomView({
       await room.client.endParty({ partyId: party.id });
     } catch (error) {
       alertError(error);
+      return REFUSED;
     }
   };
   const setGuests = async (allowGuests: boolean) => {

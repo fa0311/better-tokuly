@@ -33,7 +33,7 @@ export {
   SURFACES,
   type Surface,
 } from "./offers";
-export { type Question, sendYes } from "./question";
+export { type Question, REFUSED, refusedBy, sendYes } from "./question";
 export { placeOffers } from "./spots";
 export {
   type Action,

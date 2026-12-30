@@ -129,7 +129,6 @@ function CloseCommunity({
     (account) =>
       account.api.service(community.CommunityService).deleteCommunity({ communityId: c.id }),
     () => {
-      setOpen(false);
       dropClosedCommunity(queryClient, c.id);
       say(COMMUNITY_ANSWERS, "manage.settings.closed");
       onClosed();
@@ -164,9 +163,8 @@ function CloseCommunity({
         description={t("manage.settings.closeConfirm", { handle: c.handle })}
         confirmLabel={t("manage.settings.close")}
         danger
-        loading={close.isPending}
         confirmDisabled={handle.trim() !== c.handle}
-        onConfirm={() => close.write(undefined)}
+        send={() => close.send(undefined)}
       >
         <TextField
           kind="handle"

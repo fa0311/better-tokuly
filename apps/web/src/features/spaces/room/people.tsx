@@ -147,7 +147,7 @@ export function PersonSheet({
     run(action).catch(() => {});
     onClose();
   };
-  const actAsked = (action: RoomAction) => run(action).finally(onClose);
+  const actAsked = (action: RoomAction) => run(action).then(onClose);
 
   return (
     <>

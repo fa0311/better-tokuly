@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { chat, common, errorReason, identity, toMillis } from "@tokuly/api";
+import { refusedBy } from "@tokuly/core/actions";
 import {
   abilitiesOf,
   canWrite,
@@ -648,11 +649,13 @@ function Open({
   }, [reading, newest, readSeq, id, queryClient]);
 
   const run = (work: Promise<unknown>) =>
-    work.catch((error) =>
-      toast.error(
-        errorReason(error) === "MESSAGE_NOT_FOUND"
-          ? t("message.notAvailable")
-          : errorMessage(error, { namespace: "chat" }),
+    work.catch(
+      refusedBy((error) =>
+        toast.error(
+          errorReason(error) === "MESSAGE_NOT_FOUND"
+            ? t("message.notAvailable")
+            : errorMessage(error, { namespace: "chat" }),
+        ),
       ),
     );
 

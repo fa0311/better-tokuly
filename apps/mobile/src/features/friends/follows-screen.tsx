@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { errorReason, identity, type social } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { followKeys, refreshFollows } from "@tokuly/core/friends";
 import { FRIENDS_ANSWERS } from "@tokuly/core/friends/answers";
 import { FOLLOW_LISTS, type FollowListTab, followTabs } from "@tokuly/core/friends/follow-lists";
@@ -128,6 +129,7 @@ function FollowList({
           await refreshFollows(queryClient);
         } catch (error) {
           toast.error(errorMessage(error, { namespace: "follows" }));
+          return REFUSED;
         }
       },
     });

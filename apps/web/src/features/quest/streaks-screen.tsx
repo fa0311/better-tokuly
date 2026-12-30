@@ -57,7 +57,6 @@ export function StreaksScreen() {
     mutationFn: ({ streak, cost }: { streak: quest.Streak; cost: number }) =>
       streakClient().restoreStreak({ userId: streak.friend?.id ?? "", expectedPrice: cost }),
     onSuccess: (response, { streak }) => {
-      setRestoring(null);
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       void queryClient.invalidateQueries({ queryKey: questKeys.profiles });
       void balance.refresh();
@@ -77,7 +76,6 @@ export function StreaksScreen() {
           );
         return;
       }
-      setRestoring(null);
       void queryClient.invalidateQueries({ queryKey: questKeys.streaks });
       if (restoreFailure(errorReason(error)) === "buy")
         say(
@@ -184,9 +182,8 @@ export function StreaksScreen() {
         })}
         description={t("streaks.restoreConfirm.body")}
         confirmLabel={t("streaks.restoreConfirm.action")}
-        loading={restore.isPending}
         confirmDisabled={confirm !== "ready"}
-        onConfirm={() => restoring && restore.mutate(restoring)}
+        send={async () => restoring && restore.mutateAsync(restoring)}
       >
         <Facts className="rounded-2xl bg-surface-2 px-4 py-2">
           <Fact label={t("streaks.restoreConfirm.cost")} data-testid="restore-cost">

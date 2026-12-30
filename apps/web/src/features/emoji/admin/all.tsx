@@ -110,7 +110,6 @@ export function AllEmoji({
     mutationFn: () => emojiAdminClient().bulkDeleteEmoji({ emojiIds: selected }),
     onSuccess: async ({ deletedCount }) => {
       toast.success(t("admin.bulkDeleted", { count: deletedCount }));
-      setDeleting(false);
       setSelected([]);
       await refresh();
     },
@@ -242,8 +241,7 @@ export function AllEmoji({
         description={t("admin.deleteBody")}
         confirmLabel={t("admin.delete")}
         danger
-        loading={bulkDelete.isPending}
-        onConfirm={() => bulkDelete.mutate()}
+        send={() => bulkDelete.mutateAsync()}
       />
     </>
   );
@@ -371,8 +369,7 @@ function EmojiRow({
         description={t("admin.deleteBody")}
         confirmLabel={t("admin.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       <Dialog
         open={dialog === "history"}

@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { stamp, toDate } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { formatDate } from "@tokuly/core/format";
 import { contextKey, dropRecent, refreshRecents, usageDays } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
@@ -408,6 +409,7 @@ function Uninstall({ pack }: { pack: stamp.PackSummary }) {
       await setInstalled(queryClient, pack.id, false);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: NS }));
+      return REFUSED;
     } finally {
       setBusy(false);
     }

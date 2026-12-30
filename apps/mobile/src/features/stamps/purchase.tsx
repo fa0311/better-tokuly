@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { errorReason, type stamp } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { unreadBecause } from "@tokuly/core/query";
 import { stampKeys, stampQueries } from "@tokuly/core/stamps";
 import { STAMPS_ANSWERS } from "@tokuly/core/stamps/answers";
@@ -45,21 +46,20 @@ export function PurchaseSheet({
   const [repriced, setRepriced] = useState(false);
   const price = BigInt(offered);
   const short = coins !== undefined && coins < price ? price - coins : 0n;
-  const [busy, setBusy] = useState(false);
 
   const buy = async () => {
-    setBusy(true);
     setRepriced(false);
     try {
       if (await purchasePack(queryClient, pack.id, offered)) {
         say(STAMPS_ANSWERS, "toast.purchased", { name: pack.name });
-        onOpenChange(false);
       }
       void balance.refetch();
     } catch (error) {
       void balance.refetch();
-      if (errorReason(error) !== "PRICE_CHANGED")
-        return void toast.error(errorMessage(error, { namespace: NS }));
+      if (errorReason(error) !== "PRICE_CHANGED") {
+        toast.error(errorMessage(error, { namespace: NS }));
+        return REFUSED;
+      }
       // The new price takes the old one's place, and is agreed to anew.
       const now = await queryClient
         .fetchQuery({ ...stampQueries.pack(storeClient, pack.id), staleTime: 0 })
@@ -67,8 +67,7 @@ export function PurchaseSheet({
       if (now?.summary) setOffered(now.summary.price);
       setRepriced(true);
       void queryClient.invalidateQueries({ queryKey: stampKeys.all });
-    } finally {
-      setBusy(false);
+      return REFUSED;
     }
   };
 
@@ -76,19 +75,20 @@ export function PurchaseSheet({
     <ConfirmDialog
       testID="purchase"
       open={open}
-      onOpenChange={(next) => !busy && onOpenChange(next)}
+      onOpenChange={onOpenChange}
       title={t("purchase.title")}
       description={t("purchase.lead")}
       cancelLabel={t("purchase.cancel")}
       confirmLabel={short > 0n ? t("purchase.topUp") : t("purchase.confirm")}
-      loading={busy}
       confirmDisabled={coins === undefined}
-      onConfirm={() => {
-        if (short > 0n) {
-          onOpenChange(false);
-          router.push("/wallet/buy");
-        } else void buy();
-      }}
+      {...(short > 0n
+        ? {
+            onConfirm: () => {
+              onOpenChange(false);
+              router.push("/wallet/buy");
+            },
+          }
+        : { send: buy })}
     >
       <View className="rounded-2xl bg-surface-2 px-4 py-2">
         <Facts>

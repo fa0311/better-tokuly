@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
+import { refusedBy } from "@tokuly/core/actions";
 import { offeredAudiences, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { beingChecked } from "@tokuly/core/media";
 import {
@@ -200,7 +201,7 @@ function VideoList({ channelId, header }: { channelId: string; header: React.Rea
       description: t("studio.confirmDeleteBody"),
       confirmLabel: t("actions.delete"),
       danger: true,
-      send: () => actions.remove(summary.id).catch(alertError),
+      send: () => actions.remove(summary.id).catch(refusedBy(alertError)),
     });
   const menu = (summary: video.VideoSummary): SheetAction[] => [
     {

@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ask, errorReason, wallet } from "@tokuly/api";
+import { refusedBy } from "@tokuly/core/actions";
 import {
   askKeys,
   flameQueries,
@@ -181,7 +182,7 @@ function FlameRow({ flame }: { flame: ask.Flame }) {
             void queryClient.invalidateQueries({ queryKey: askKeys.blocks });
             say(ASK_ANSWERS, "inbox.toast.blocked");
           })
-          .catch(showAskError),
+          .catch(refusedBy(showAskError)),
     });
   // The price confirmed is the one the server has now, not the one this list was loaded with.
   const openPurchase = async () => {

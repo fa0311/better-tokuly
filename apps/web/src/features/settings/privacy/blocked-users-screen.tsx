@@ -61,15 +61,11 @@ export function BlockedUsersScreen() {
             : data,
       );
       say(SETTINGS_ANSWERS, "privacy.blocked.unblocked", { name: nameOf({ user }) });
-      close();
       relationChanged(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["social"] });
       void queryClient.invalidateQueries({ queryKey: profileKeys.profiles });
     },
-    onError: (error) => {
-      close();
-      toast.error(errorMessage(error, { namespace: "settings" }));
-    },
+    onError: (error) => toast.error(errorMessage(error, { namespace: "settings" })),
   });
 
   const users = query.data?.pages.flatMap((page) => page.users) ?? [];

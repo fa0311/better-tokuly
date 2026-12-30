@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ask } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { askKeys } from "@tokuly/core/ask";
 import { ASK_ANSWERS } from "@tokuly/core/ask/answers";
 import { router } from "expo-router";
@@ -67,9 +68,11 @@ function SentRow({ question }: { question: ask.Question }) {
           if (stillActive(account)) say(ASK_ANSWERS, "sent.withdrawn");
         } catch (error) {
           if (stillActive(account)) showAskError(error);
+          return REFUSED;
+        } finally {
+          // Also after a failure: "already answered" means the list is out of date.
+          if (stillActive(account)) void queryClient.invalidateQueries({ queryKey: askKeys.asked });
         }
-        // Also after a failure: "already answered" means the list is out of date.
-        if (stillActive(account)) void queryClient.invalidateQueries({ queryKey: askKeys.asked });
       },
     });
 

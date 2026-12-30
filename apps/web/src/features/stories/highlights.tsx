@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { common, notes } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { formatDate } from "@tokuly/core/format";
 import {
   HIGHLIGHT_FIELD_OF_REASON,
@@ -487,7 +488,7 @@ function ManageHighlights({ userId, onClose }: { userId: string; onClose(): void
         description={t("highlights.deleteBody")}
         confirmLabel={t("highlights.delete")}
         danger
-        send={async () => deleting && deleteHighlight(deleting)}
+        send={async () => !deleting || (await deleteHighlight(deleting)) || REFUSED}
       />
     </Dialog>
   );

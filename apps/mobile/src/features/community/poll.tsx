@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { community } from "@tokuly/api";
+import { refusedBy } from "@tokuly/core/actions";
 import { endsPoll, patchThread, pollOfThread, voteInThread } from "@tokuly/core/community";
 import { useTranslation } from "react-i18next";
 import { confirm } from "#/components/confirm";
@@ -40,7 +41,7 @@ export function ThreadPoll({
       send: () =>
         asAccount(() => boardClient().closePoll({ threadId }), owner)
           .then(store)
-          .catch((error: unknown) => toast.error(errorMessage(error, { namespace: NS }))),
+          .catch(refusedBy((error) => toast.error(errorMessage(error, { namespace: NS })))),
     });
   };
   return (

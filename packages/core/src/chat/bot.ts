@@ -41,7 +41,7 @@ export interface BotAgreementHost {
   read(): Promise<chat.AssistSettings | undefined>;
   /**
    * Asks the person whether what they ask the bot may go there (`botAgreementPoints`), with `send` as what
-   * the yes sends. Resolves once the question has gone.
+   * the yes sends. Resolves once the question has gone. A refusal is said there: `send` rejects with it.
    */
   ask(recipient: chat.AssistRecipient, send: () => Promise<unknown>): Promise<void>;
 }
@@ -64,21 +64,31 @@ export async function enableBot<T>(
   for (let tried = 1; ; tried++) {
     const settings = await host.read();
     const recipient = settings?.recipient;
-    const sent: { answer?: Promise<T> } = {};
-    const send = () => {
-      sent.answer = enable({
-        enabled: true,
-        ...(recipient && { agreedRecipient: recipient, agreedWording: BOT_AGREEMENT_WORDING }),
-      });
-      return sent.answer;
+    const agreed: { sending?: Promise<void>; answer?: { of: T }; moved?: boolean } = {};
+    const keep = async () => {
+      try {
+        const of = await enable({
+          enabled: true,
+          ...(recipient && { agreedRecipient: recipient, agreedWording: BOT_AGREEMENT_WORDING }),
+        });
+        agreed.answer = { of };
+      } catch (error) {
+        // Asked again below, for the new one: this question is over.
+        if (!isNotAgreed(error) || tried === TRIES) throw error;
+        agreed.moved = true;
+      }
     };
-    try {
-      if (!recipient || settings.botRecipientAgreed) return await send();
+    const send = () => {
+      agreed.sending = keep();
+      return agreed.sending;
+    };
+    if (recipient && !settings.botRecipientAgreed) {
       await host.ask(recipient, send);
-      return await sent.answer;
-    } catch (error) {
-      if (!isNotAgreed(error) || tried === TRIES) throw error;
-    }
+      // The place it was asked in can go before the answer is in; a refusal was said there.
+      await agreed.sending?.catch(() => undefined);
+    } else await send();
+    if (agreed.answer) return agreed.answer.of;
+    if (!agreed.moved) return undefined;
   }
 }
 

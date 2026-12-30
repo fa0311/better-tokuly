@@ -480,7 +480,6 @@ function PublishPanel({
       }),
     onSuccess: (response) => {
       toast.success(t(later ? "announcements.toast.scheduled" : "announcements.toast.published"));
-      setConfirming(null);
       form.setFieldValue("when", "");
       return onStored(response.announcement);
     },
@@ -490,7 +489,6 @@ function PublishPanel({
     mutationFn: () => announcementAdminClient().unpublishAnnouncement({ id: announcement.id }),
     onSuccess: (response) => {
       toast.success(t("announcements.toast.unpublished"));
-      setConfirming(null);
       return onStored(response.announcement);
     },
     onError,
@@ -499,7 +497,6 @@ function PublishPanel({
     mutationFn: () => announcementAdminClient().deleteAnnouncement({ id: announcement.id }),
     onSuccess: async () => {
       toast.success(t("announcements.toast.deleted"));
-      setConfirming(null);
       await leave(() => navigate({ to: "/admin/announcements" }));
       await onStored(undefined);
     },
@@ -638,8 +635,7 @@ function PublishPanel({
             : t("announcements.publish.confirmBody")
         }
         confirmLabel={t(later ? "announcements.publish.schedule" : "announcements.publish.now")}
-        loading={publish.isPending}
-        onConfirm={() => publish.mutate()}
+        send={() => publish.mutateAsync()}
       >
         {notify && !alreadyNotified && (
           <p className="rounded-xl bg-sun px-3 py-2 text-sm font-bold text-[#17122b]">
@@ -656,8 +652,7 @@ function PublishPanel({
         )}
         confirmLabel={t("announcements.unpublish.confirm")}
         danger
-        loading={unpublish.isPending}
-        onConfirm={() => unpublish.mutate()}
+        send={() => unpublish.mutateAsync()}
       />
       <ConfirmDialog
         open={confirming === "delete"}
@@ -666,8 +661,7 @@ function PublishPanel({
         description={t("announcements.delete.body")}
         confirmLabel={t("announcements.delete.confirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </Section>
   );

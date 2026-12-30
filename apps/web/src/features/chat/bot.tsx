@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { chat, common } from "@tokuly/api";
+import { refusedBy } from "@tokuly/core/actions";
 import {
   BOT_TOOL_SWITCHES,
   type BotToolSwitch,
@@ -57,6 +58,8 @@ export function useOpenBot(): () => Promise<chat.Conversation | undefined> {
   };
 }
 
+const sayWhy = (error: unknown) => toast.error(errorMessage(error));
+
 /** Who would receive what is asked, and what the yes sends. */
 interface Asked {
   recipient: chat.AssistRecipient;
@@ -95,7 +98,7 @@ export function useEnableBot(said?: () => void): {
           ask: (recipient, send) =>
             new Promise((resolve) => {
               waiting.current = resolve;
-              setAsked({ recipient, send });
+              setAsked({ recipient, send: () => send().catch(refusedBy(sayWhy)) });
             }),
         },
         (request) => assistClient().setBotEnabled(request),
@@ -103,7 +106,7 @@ export function useEnableBot(said?: () => void): {
     said,
   );
   return {
-    // A failure was said already (`useAssistSettingsChange`).
+    // A failure was said already, in the question or by `useAssistSettingsChange`.
     enable: () =>
       change.mutateAsync(undefined).then(
         (answered) => answered !== undefined,

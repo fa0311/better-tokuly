@@ -1,6 +1,7 @@
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { feed } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import {
   activityPreferencesQuery,
   CLEAR_RANGES,
@@ -61,9 +62,7 @@ export function ClearLogDialog({ onClose }: { onClose(): void }) {
   const kinds = filterKinds(useActivityPreferences().data);
   const [range, setRange] = useState<ClearRange>("today");
   const [kind, setKind] = useState("");
-  const [busy, setBusy] = useState(false);
   const clear = async () => {
-    setBusy(true);
     try {
       const from = rangeStart(range);
       const answer = await asAccount(() =>
@@ -79,11 +78,9 @@ export function ClearLogDialog({ onClose }: { onClose(): void }) {
         queryClient.invalidateQueries({ queryKey: feedKeys.preferences }),
       ]);
       say(NOTES_ANSWERS, "activity.clear.done", { count: answer.deletedCount });
-      onClose();
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "notes" }));
-    } finally {
-      setBusy(false);
+      return REFUSED;
     }
   };
   return (
@@ -95,8 +92,7 @@ export function ClearLogDialog({ onClose }: { onClose(): void }) {
       description={t("activity.clear.body")}
       confirmLabel={t("activity.clear.confirm")}
       danger
-      loading={busy}
-      onConfirm={() => void clear()}
+      send={clear}
     >
       <View className="gap-3">
         <ChoiceChips

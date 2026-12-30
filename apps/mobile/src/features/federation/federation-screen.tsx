@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type Api, federation, toDate } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import {
   federationKeys,
   federationQueries,
@@ -60,6 +61,7 @@ export function FederationScreen() {
       say(FEDERATION_ANSWERS, enabled ? "toast.on" : "toast.off");
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
+      return REFUSED;
     } finally {
       if (isActive(account)) setSaving(false);
     }
@@ -252,6 +254,7 @@ function Followers() {
       say(FEDERATION_ANSWERS, block ? "followers.blocked" : "followers.removed");
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
+      return REFUSED;
     }
   };
   const ask = (follower: federation.RemoteFollower, block: boolean) => {
@@ -336,6 +339,7 @@ function SigningKey({ settings }: { settings: federation.FederationSettings }) {
       say(FEDERATION_ANSWERS, "key.rotated");
     } catch (error) {
       if (isActive(account)) toast.error(errorMessage(error, { namespace: "federation" }));
+      return REFUSED;
     }
   };
   return (

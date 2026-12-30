@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, identity, social } from "@tokuly/api";
-import { messageTo } from "@tokuly/core/actions";
+import { messageTo, REFUSED } from "@tokuly/core/actions";
 import {
   followKeys,
   friendKeys,
@@ -33,17 +33,17 @@ import { useNewFriend } from "./new-friend";
 
 /**
  * One write as the account that tapped (`asAccount`): `undefined` when another
- * account took over meanwhile, and a refusal said in a toast, unless `answered` takes it.
+ * account took over meanwhile, `false` after a refusal, said in a toast unless `answered` takes it.
  */
 async function write<T>(
   send: (account: Account) => Promise<T>,
   answered?: (error: unknown) => boolean,
-): Promise<T | undefined> {
+): Promise<T | undefined | false> {
   try {
     return await asAccount(send);
   } catch (error) {
     if (!answered?.(error)) toast.error(errorMessage(error, { namespace: "friends" }));
-    return undefined;
+    return false;
   }
 }
 
@@ -141,7 +141,10 @@ export function FriendButton({
         setBusy(false);
         // Nothing was withdrawn: the refusal was said, and the profile is read again for what
         // the two are to each other now.
-        if (!done) return void reread();
+        if (!done) {
+          void reread();
+          return REFUSED;
+        }
         say(FRIENDS_ANSWERS, "friends:toast.cancelled");
         await settle(identity.Relationship.NONE);
       },
@@ -195,7 +198,7 @@ export function useFriendMenu(
       confirmLabel: t("confirm.remove.action"),
       danger: true,
       send: async () => {
-        if (!(await write(() => friendClient().removeFriend({ userId: user.id })))) return;
+        if (!(await write(() => friendClient().removeFriend({ userId: user.id })))) return REFUSED;
         // What every feature loaded of theirs leaves the screen.
         forgetUser(queryClient, user.id);
         say(FRIENDS_ANSWERS, "friends:toast.removed");
@@ -211,7 +214,7 @@ export function useFriendMenu(
       confirmLabel: t("confirm.block.action"),
       danger: true,
       send: async () => {
-        if (!(await write(() => friendClient().blockUser({ userId: user.id })))) return;
+        if (!(await write(() => friendClient().blockUser({ userId: user.id })))) return REFUSED;
         forgetBlockedUser(queryClient, user.id);
         say(FRIENDS_ANSWERS, "friends:toast.blocked");
         onChange?.(identity.Relationship.BLOCKED);
@@ -294,7 +297,7 @@ export function FollowButton({
     setBusy(true);
     const done = await write(() => followClient().unfollow({ userId: user.id }));
     setBusy(false);
-    if (!done) return;
+    if (!done) return REFUSED;
     setOverride({ from: shown, to: social.FollowState.NONE });
     relationChanged(queryClient);
     say(FRIENDS_ANSWERS, withdrawn ? "toast.withdrawn" : "toast.unfollowed");

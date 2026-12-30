@@ -128,8 +128,8 @@ export function SettingsSection({ community: c }: { community: community.Communi
             description={t("manage.settings.closeConfirm", { handle: c.handle })}
             confirmLabel={t("manage.settings.close")}
             danger
-            loading={close.isPending}
-            onConfirm={() => confirmHandle.trim() === c.handle && close.mutate()}
+            confirmDisabled={confirmHandle.trim() !== c.handle}
+            send={() => close.mutateAsync()}
           >
             <TextField
               kind="handle"

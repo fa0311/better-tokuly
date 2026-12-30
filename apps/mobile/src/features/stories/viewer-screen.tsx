@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type common, media, type moments, type notes } from "@tokuly/api";
-import { messageTo } from "@tokuly/core/actions";
+import { messageTo, REFUSED } from "@tokuly/core/actions";
 import { draftKey } from "@tokuly/core/drafts";
 import { compactAge } from "@tokuly/core/format";
 import { latenessText } from "@tokuly/core/moments";
@@ -526,6 +526,7 @@ function Player({
       danger: true,
       send: async () => {
         taken = await take();
+        return taken || REFUSED;
       },
     });
     setAsking(false);

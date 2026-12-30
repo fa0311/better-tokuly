@@ -47,7 +47,6 @@ export function RemoveArticle() {
       setArticle(undefined);
     },
     onError: (error) => toast.error(staffErrorMessage(error)),
-    onSettled: () => setConfirming(false),
   });
 
   return (
@@ -114,8 +113,7 @@ export function RemoveArticle() {
         description={t("staff.removeArticleBody")}
         confirmLabel={t("staff.removeArticle")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => article && remove.mutate(article.id)}
+        send={async () => article && remove.mutateAsync(article.id)}
       />
     </Pane>
   );

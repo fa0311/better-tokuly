@@ -1,7 +1,7 @@
 import { RTCView } from "@livekit/react-native-webrtc";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, errorReason, live, toMillis } from "@tokuly/api";
-import { AFTER } from "@tokuly/core/actions";
+import { AFTER, REFUSED } from "@tokuly/core/actions";
 import { audienceOf, PUBLISHED_FOR } from "@tokuly/core/audience";
 import { DEFAULT_TIME_ZONE } from "@tokuly/core/format";
 import {
@@ -64,6 +64,7 @@ import { useUnsavedGuard } from "#/components/leave-guard";
 import { PermissionNote, usePermission } from "#/components/permission";
 import { SCRIM_FADE, Scrim } from "#/components/scrim";
 import { DarkStage } from "#/components/stage";
+import { toast } from "#/components/toast";
 import { useNextStep } from "#/features/engagement/next-step";
 import { useShareSheet } from "#/features/engagement/share-sheet";
 import { currentAccount } from "#/features/session/account";
@@ -181,20 +182,19 @@ export function Stage({
     if (account) void openBroadcast(account);
   }, [wanted]);
 
-  const sayWhy = (error: unknown) =>
-    setProblem(
-      error instanceof MediaSessionError
-        ? t(error.status === 0 ? "publish.unreachable" : "publish.refused")
-        : errorMessage(error, { namespace: "live" }),
-    );
-  /** One thing at a time, its refusal in the line above the button. */
-  const act = async (work: () => Promise<void>) => {
+  const whyOf = (error: unknown) =>
+    error instanceof MediaSessionError
+      ? t(error.status === 0 ? "publish.unreachable" : "publish.refused")
+      : errorMessage(error, { namespace: "live" });
+  /** One thing at a time, its refusal in the line above the button, or as `tell` says it. */
+  const act = async (work: () => Promise<void>, tell: (why: string) => void = setProblem) => {
     setBusy(true);
     setProblem("");
     try {
       await work();
     } catch (error) {
-      sayWhy(error);
+      tell(whyOf(error));
+      return REFUSED;
     } finally {
       setBusy(false);
     }
@@ -302,7 +302,7 @@ export function Stage({
             api.service(live.LiveStreamService).endStream({ streamId }),
           );
           if (answer) storeStream(queryClient, answer.stream);
-        }),
+        }, toast.error),
     });
   const askDelete = () =>
     void confirm({
@@ -320,7 +320,7 @@ export function Stage({
           void queryClient.invalidateQueries({ queryKey: liveKeys.lists });
           say(LIVE_ANSWERS, "control.deleted");
           router.replace("/live");
-        }),
+        }, toast.error),
     });
 
   // ── The one button ──
@@ -469,7 +469,8 @@ export function Stage({
               // Emptied, or as it was: the name it has stays.
               if (title === "" || title === before.title)
                 setEdits(({ title: _title, ...rest }) => rest);
-              else if (stream) save({ title: edits.title }).catch(sayWhy);
+              else if (stream)
+                save({ title: edits.title }).catch((error) => setProblem(whyOf(error)));
             }}
           />
           <Pencil size={16} color="#ffffff" />

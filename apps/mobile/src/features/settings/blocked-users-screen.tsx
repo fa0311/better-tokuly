@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { common } from "@tokuly/api";
+import { refusedBy } from "@tokuly/core/actions";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -68,7 +69,7 @@ function BlockedUserRow({ user }: { user: common.UserSummary }) {
               done &&
               say(SETTINGS_ANSWERS, "privacy.blocked.unblocked", { name: nameOf({ user }) }),
           )
-          .catch((error) => toast.error(errorMessage(error, { namespace: "settings" })))
+          .catch(refusedBy((error) => toast.error(errorMessage(error, { namespace: "settings" }))))
           .finally(() => setBusy(false));
       },
     });

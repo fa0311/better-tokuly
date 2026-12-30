@@ -52,7 +52,6 @@ export function Indexes() {
       return queryClient.invalidateQueries({ queryKey: searchKeys.admin.stats });
     },
     onError: (error) => toast.error(staffErrorMessage(error)),
-    onSettled: () => setRebuilding(undefined),
   });
 
   if (notRead(stats))
@@ -183,8 +182,7 @@ export function Indexes() {
         title={t("staff.indexes.reindexTitle", { kind: rebuilding ? kindName(rebuilding) : "" })}
         description={t("staff.indexes.reindexBody")}
         confirmLabel={t("staff.indexes.reindex")}
-        loading={reindex.isPending}
-        onConfirm={() => rebuilding && reindex.mutate(rebuilding.kind)}
+        send={async () => rebuilding && reindex.mutateAsync(rebuilding.kind)}
       />
     </div>
   );

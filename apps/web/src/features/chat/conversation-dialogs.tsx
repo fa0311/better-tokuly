@@ -1,4 +1,5 @@
 import type { chat } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { isGroup, MUTE_CHOICES } from "@tokuly/core/chat";
 import { useState } from "react";
 import { ConfirmDialog } from "#/components/ui/confirm";
@@ -45,7 +46,7 @@ export function ConversationDialogs({
   const name = titleOf(conversation, myId);
 
   const finish = async (work: Promise<boolean>) => {
-    if (!(await work)) return;
+    if (!(await work)) return REFUSED;
     onClose();
     setClearHistory(false);
     onGone?.(conversation);

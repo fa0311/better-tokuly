@@ -35,7 +35,6 @@ export function Synonyms() {
       return queryClient.invalidateQueries({ queryKey: searchKeys.admin.synonyms });
     },
     onError: (error) => toast.error(staffErrorMessage(error)),
-    onSettled: () => setDeleting(undefined),
   });
   const list = groups.data?.groups ?? [];
 
@@ -127,8 +126,7 @@ export function Synonyms() {
         description={deleting && listed(i18n.language, deleting.words)}
         confirmLabel={t("staff.synonyms.deleteConfirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting.id)}
+        send={async () => deleting && remove.mutateAsync(deleting.id)}
       />
     </Pane>
   );

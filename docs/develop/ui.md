@@ -786,10 +786,12 @@ nobody can see is not worth work.
 - **Every overlay closes by each of**: a tap outside it, the back button or back gesture, Escape, its close
   control, and on a phone dragging the sheet down. Closing by back never leaves the page under it.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
-  call. **A question whose yes is sent to the server** is one, in both apps: it stays, its button busy, and closes
-  with the answer, a refusal too, which a toast says over the page. That is `send` of `ConfirmDialog` and of the app's
-  `confirm()` (`sendYes` of `@tokuly/core/actions`); `onConfirm` is for a yes that opens or asks something next,
-  and for a question with something to fill in or a price to agree to anew, which a refusal keeps open with what it says.
+  call. **A question whose yes is sent to the server** is one, in both apps: it stays, its button busy and nothing in
+  it moving, closes once it is done, and is still there after a refusal, which is said over it (a toast) or in it, to be
+  tried again or left. That is `send` of `ConfirmDialog` and of the app's `confirm()` (`sendYes` of
+  `@tokuly/core/actions`), which rejects or resolves with `REFUSED` when refused; `onConfirm` is for a yes that opens or
+  asks something next and for a form, which is busy by itself. `tools/ci/sent-questions.mjs` fails on a question that is
+  not told what became of its yes; one that has to be otherwise says why above it (`Sends by itself: …`).
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
 - **Photos and films fill the screen in one viewer per client**: `MediaViewer` of `features/media`, in the app and on the
   web, whatever they are part of (a message, a note, a comment, a post, a moment, a drop). A place that shows them

@@ -407,7 +407,6 @@ function MyComments() {
     mutationFn: (comment: engagement.Comment) =>
       commentClient().deleteComment({ commentId: comment.id }),
     onSuccess: (_response, comment) => {
-      setDeleting(null);
       dropDraftsOf("comment", comment.id);
       queryClient.setQueryData<InfiniteData<engagement.ListMyCommentsResponse>>(
         commentKeys.mine,
@@ -426,10 +425,7 @@ function MyComments() {
       void queryClient.invalidateQueries({ queryKey: [...commentKeys.all, "replies"] });
       say(COMMENTS_ANSWERS, "toast.deleted");
     },
-    onError: (error) => {
-      setDeleting(null);
-      toast.error(errorMessage(error, { namespace: "comments" }));
-    },
+    onError: (error) => toast.error(errorMessage(error, { namespace: "comments" })),
   });
   const entries = list.data?.pages.flatMap((page) => page.comments) ?? [];
 

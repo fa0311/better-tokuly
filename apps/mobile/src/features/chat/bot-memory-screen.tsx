@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { chatKeys } from "@tokuly/core/chat";
 import { CHAT_ANSWERS } from "@tokuly/core/chat/answers";
 import { BOT_MEMORY_FIELD_OF_REASON, botMemoryRule } from "@tokuly/core/chat/rules";
@@ -89,6 +90,7 @@ export function BotMemoryScreen() {
       say(CHAT_ANSWERS, "bot.memory.deleted");
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
+      return REFUSED;
     }
   };
 

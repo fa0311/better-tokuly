@@ -86,7 +86,6 @@ export function PackageManager() {
       toast.success(
         t(pkg.active ? "staff.packages.toast.restored" : "staff.packages.toast.retired"),
       );
-      setToggling((current) => current && { ...current, open: false });
     },
     onError: (failure) => toast.error(errorMessage(failure, { namespace: "wallet" })),
   });
@@ -212,8 +211,7 @@ export function PackageManager() {
           )}
           confirmLabel={t(toggling.pkg.active ? "staff.packages.retire" : "staff.packages.restore")}
           danger={toggling.pkg.active}
-          loading={save.isPending}
-          onConfirm={() => save.mutate({ ...toggling.pkg, active: !toggling.pkg.active })}
+          send={() => save.mutateAsync({ ...toggling.pkg, active: !toggling.pkg.active })}
         />
       )}
     </Pane>

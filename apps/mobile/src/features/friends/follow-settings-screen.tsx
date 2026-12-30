@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { social } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import {
   followKeys,
   followRequestCount,
@@ -72,6 +73,7 @@ export function FollowSettingsScreen() {
       await refreshFollows(queryClient);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "follows" }));
+      return REFUSED;
     } finally {
       setSaving(false);
     }

@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, fromDate } from "@tokuly/api";
-import { AFTER } from "@tokuly/core/actions";
+import { AFTER, REFUSED } from "@tokuly/core/actions";
 import {
   canAdd,
   groupInviteQueries,
@@ -408,6 +408,7 @@ function Members() {
       said();
     } catch (error) {
       toast.error(errorMessage(error));
+      return REFUSED;
     }
   };
   const setRole = (member: chat.Member, role: chat.MemberRole, said: () => void) =>

@@ -400,8 +400,7 @@ function BotDetail({ bot }: { bot: dev.Bot }) {
         description={t("bots.deleteBody")}
         confirmLabel={t("bots.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       {guard.question}
     </>
@@ -465,11 +464,7 @@ function BotTokens({ botId }: { botId: string }) {
         <ul className="flex flex-col gap-3">
           {tokens.data.map((token) => (
             <li key={token.id}>
-              <TokenCard
-                token={token}
-                revoking={revoke.isPending && revoke.variables === token.id}
-                onRevoke={() => revoke.mutate(token.id)}
-              />
+              <TokenCard token={token} onRevoke={() => revoke.mutateAsync(token.id)} />
             </li>
           ))}
         </ul>

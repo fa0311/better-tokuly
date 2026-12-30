@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { common, spaces } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { formatNumber } from "@tokuly/core/format";
 import { shortAddress } from "@tokuly/core/hosts";
 import { answerSpace, isModerator, onStage, patchSpace, STAGE_TOAST } from "@tokuly/core/spaces";
@@ -119,11 +120,13 @@ export function LiveRoom({ space }: { space: spaces.Space }) {
       await answerSpace(queryClient, spaceId, spaceClient().endSpace({ spaceId }));
       await voice.leave();
       say(SPACES_ANSWERS, "toast.ended");
+      setSheet(null);
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));
+      return REFUSED;
+    } finally {
+      setLeaving(false);
     }
-    setLeaving(false);
-    setSheet(null);
   };
   const setHand = (raised: boolean) =>
     act.mutate({

@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import type { ask } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import {
   CONFIRMED_ACTIONS,
   type ConfirmedAction,
@@ -64,6 +65,7 @@ export function useQuestionActions(
       if (to === "delete") options.onDeleted?.();
     } catch (error) {
       if (active()) showAskError(error);
+      return REFUSED;
     }
   };
   const askFirst = (to: ConfirmedAction) =>

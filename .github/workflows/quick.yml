@@ -79,6 +79,9 @@ jobs:
       # No screen says "nothing here" of what it could not read.
       - run: node --test tools/ci/failed-reads-test.mjs
       - run: tools/ci/failed-reads.mjs
+      # A question whose yes is sent stays until the answer, and at a refusal.
+      - run: node --test tools/ci/sent-questions-test.mjs
+      - run: tools/ci/sent-questions.mjs
       # Nobody is shown the key of a text that is in no catalogue.
       - run: node --test tools/ci/translation-keys-test.mjs
       - run: tools/ci/translation-keys.mjs

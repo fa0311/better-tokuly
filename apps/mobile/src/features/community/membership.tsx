@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community, toMillis } from "@tokuly/api";
-import { BELONGED } from "@tokuly/core/actions";
+import { BELONGED, REFUSED } from "@tokuly/core/actions";
 import {
   goneOnceLeft,
   isStaff,
@@ -55,6 +55,7 @@ function useWrite(c: community.Community) {
       if (answer !== undefined) then?.(answer);
     } catch (error) {
       complain(error);
+      return REFUSED;
     } finally {
       setBusy(false);
       refreshMembership(queryClient, c.id);
@@ -267,7 +268,7 @@ function JoinRequestSheet({
   community: community.Community;
   visible: boolean;
   /** Says a refusal itself: none is about one of the answers. */
-  onSend(answers: string[]): Promise<void>;
+  onSend(answers: string[]): Promise<unknown>;
   onClose(): void;
 }) {
   const { t } = useTranslation(NS);

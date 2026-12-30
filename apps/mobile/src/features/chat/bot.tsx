@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { chat, common } from "@tokuly/api";
+import { refusedBy } from "@tokuly/core/actions";
 import {
   botAgreementPoints,
   botHint,
@@ -59,7 +60,10 @@ export function useEnableBot(said?: () => void) {
             description: t("bot.consent.lead", { recipient: shownName(recipient.name) }),
             points: botAgreementPoints(recipient).map((key) => t(key)),
             confirmLabel: t("bot.consent.agree"),
-            send,
+            send: () =>
+              send().catch(
+                refusedBy((error) => toast.error(errorMessage(error, { namespace: "chat" }))),
+              ),
           });
         },
       },

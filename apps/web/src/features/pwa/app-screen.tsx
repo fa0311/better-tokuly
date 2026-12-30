@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { REFUSED } from "@tokuly/core/actions";
 import { byteSize } from "@tokuly/core/format/bytes";
 import {
   BellRing,
@@ -374,18 +375,15 @@ function StorageGroup() {
   // Unread is quiet: this browser's own store is asked; the count is left out.
   const offline = useQuery({ queryKey: pwaKeys.offline, queryFn: offlineData, staleTime: 0 });
   const [confirming, setConfirming] = useState(false);
-  const [clearing, setClearing] = useState(false);
 
   const clear = async () => {
-    setClearing(true);
     try {
       await clearOfflineData();
       toast.success(t("storage.cleared"));
     } catch {
       toast.error(t("storage.clearFailed"));
+      return REFUSED;
     }
-    setClearing(false);
-    setConfirming(false);
     void queryClient.invalidateQueries({ queryKey: pwaKeys.all });
   };
 
@@ -436,8 +434,7 @@ function StorageGroup() {
         description={t("storage.clearBody")}
         confirmLabel={t("storage.clearConfirm")}
         danger
-        loading={clearing}
-        onConfirm={clear}
+        send={clear}
       />
     </Group>
   );

@@ -1,10 +1,10 @@
-import { refuseLater } from "./answers";
+import { atRest, refuseLater } from "./answers";
 import { createAccount, expect, rpc, test } from "./support";
 
 const NOTES = "tokuly.notes.v1.NoteService";
 
 /** What takes something away asks first, and the question stays until the server has answered. */
-test("a note's deletion: the question waits for the answer, a refusal keeps the page, a yes leaves it", async ({
+test("a note's deletion: the question waits for the answer, a refusal leaves it to be said again, a yes leaves the page", async ({
   page,
   request,
   me,
@@ -19,7 +19,6 @@ test("a note's deletion: the question waits for the answer, a refusal keeps the 
     me,
   );
   await page.goto(`/notes/${note.id}`);
-  const shown = page.getByRole("main").getByText(text);
   const ask = async () => {
     await page.getByRole("button", { name: "メニュー" }).first().click();
     await page.getByRole("menuitem", { name: "削除する" }).click();
@@ -35,19 +34,23 @@ test("a note's deletion: the question waits for the answer, a refusal keeps the 
   await page.keyboard.press("Escape");
   await expect(question.getByRole("button", { name: "キャンセル" })).toBeDisabled();
   await expect(yes).toBeVisible();
+  await atRest(page);
+  const stood = await yes.boundingBox();
   refuse();
-  await expect(question).toHaveCount(0);
+  // Said over the question, which is there to be said again, its button where it was.
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
-  await expect(shown).toBeVisible();
+  await expect(yes).not.toHaveAttribute("aria-busy", "true");
+  await expect(yes).toBeEnabled();
+  expect(await yes.boundingBox()).toEqual(stood);
+  await page.screenshot({ path: test.info().outputPath("refused.png") });
 
   await page.unroute(`**/api/${NOTES}/DeleteNote`);
-  await ask();
   await yes.click();
   await expect(page).not.toHaveURL(new RegExp(note.id));
   await expect(question).toHaveCount(0);
 });
 
-test("an unblocking: the question waits for the answer, and a refusal closes it with the row left there", async ({
+test("an unblocking: the question waits for the answer, and stays after a refusal", async ({
   page,
   request,
   me,
@@ -64,8 +67,11 @@ test("an unblocking: the question waits for the answer, and a refusal closes it 
   await yes.click();
   await expect(yes).toHaveAttribute("aria-busy", "true");
   refuse();
-  await expect(question).toHaveCount(0);
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+  await expect(yes).toBeEnabled();
+  // Left instead of tried again: nothing has changed.
+  await question.getByRole("button", { name: "キャンセル" }).click();
+  await expect(question).toHaveCount(0);
   await expect(row).toHaveCount(1);
 
   await page.unroute("**/api/tokuly.social.v1.FriendService/UnblockUser");
