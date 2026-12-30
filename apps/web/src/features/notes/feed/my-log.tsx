@@ -20,6 +20,7 @@ import { cn } from "#/lib/cn";
 import { errorMessage } from "#/lib/errors";
 import { say } from "#/lib/say";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { activityClient, feedKeys, useActivityPreferences, useMyActivity } from "./api";
 import { dayLabel } from "./days";
 import { LogRows } from "./log-rows";
@@ -37,7 +38,7 @@ export function RowsSkeleton() {
 /** Everything the viewer did, by day and narrowed by kind; an entry is taken out of it here. */
 export function MyLog() {
   const { t, i18n } = useTranslation("notes");
-  const [kind, setKind] = useState("");
+  const [kind, setKind] = useVisitState("my log", "");
   const query = useMyActivity(kind);
   // Unread is quiet: only the filter over the log; the log says it when nothing can be read.
   const preferences = useActivityPreferences();

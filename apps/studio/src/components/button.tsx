@@ -46,8 +46,9 @@ export function Button({
       )}
       {...rest}
     >
-      {loading ? <Loader2 className="animate-spin" /> : icon}
-      {busy && !loading ? (
+      {/* It keeps its width: the spinner is where the icon was, or over the words. */}
+      {icon && (busy ? <Loader2 className="animate-spin" /> : icon)}
+      {busy && !icon ? (
         <>
           <Loader2 className="absolute animate-spin" />
           <span className="opacity-0">{children}</span>

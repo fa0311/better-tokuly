@@ -35,15 +35,25 @@ it("closes a poll after a question that stays until the answer, and says a refus
         thread={create(community.ThreadSchema, { id: "t1", viewer: { mine: true } })}
         poll={create(community.PollSchema, {
           options: [{ text: "カレー" }, { text: "ラーメン" }],
+          multipleChoice: true,
         })}
         canVote
       />
     </QueryClientProvider>,
   );
-  await fireEvent.press(await screen.findByTestId("poll-end"));
+  const chosen = () => screen.getByTestId("poll-choice-0").props.accessibilityState.checked;
+  await fireEvent.press(await screen.findByTestId("poll-choice-0"));
+  await fireEvent.press(screen.getByTestId("poll-end"));
   await waitFor(() => expect(pendingConfirms()[0]?.send).toBeDefined());
   expect(closed).toEqual([]);
+  // Only asked so far: nothing on the card is on its way, and what was picked and not sent is as it was.
+  expect(screen.getByTestId("poll-end").props.accessibilityState).toMatchObject({
+    busy: false,
+    disabled: false,
+  });
+  expect(chosen()).toBe(true);
   await answerNextConfirm(true);
   await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
   expect(closed).toEqual(["t1"]);
+  expect(chosen()).toBe(true);
 });

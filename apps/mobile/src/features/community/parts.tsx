@@ -1,5 +1,12 @@
-import type { common, community } from "@tokuly/api";
-import { categoryOf, durationParts, pseudonymName, safeColor } from "@tokuly/core/community";
+import { type common, community } from "@tokuly/api";
+import {
+  categoryOf,
+  durationParts,
+  pseudonymName,
+  ROLE_KEYS,
+  safeColor,
+  VISIBILITY_KEYS,
+} from "@tokuly/core/community";
 import {
   authorMarks,
   type ThreadFlag,
@@ -12,6 +19,8 @@ import { Image } from "expo-image";
 import { router } from "expo-router";
 import {
   BarChart3,
+  EyeOff,
+  Globe,
   Heart,
   Lock,
   type LucideIcon,
@@ -24,12 +33,15 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { OwnPicture } from "#/components/being-checked";
 import { Chip, type ChipTone } from "#/components/card";
-import { UserFace, UserName } from "#/components/identity";
+import { CornerDot } from "#/components/corner-count";
+import { RoleChip, UserFace, UserName } from "#/components/identity";
 import { NotRead, type notRead, Row } from "#/components/page";
 import { useAccountTimeZone } from "#/features/history/data";
 import { pictureUrl } from "#/lib/picture";
-import { INK_ON_BRIGHT, useTheme } from "#/lib/theme";
+import { INK_ON_BRIGHT, sticker, useTheme } from "#/lib/theme";
 import { NS } from "./data";
+
+const V = community.CommunityVisibility;
 
 const ICON_PIXELS = { sm: 40, md: 52, lg: 76, xl: 96 } as const;
 
@@ -45,11 +57,16 @@ export function CommunityIcon({
   mine?: boolean;
 }) {
   const pixels = ICON_PIXELS[size];
+  const { colors } = useTheme();
   const url = pictureUrl(c.icon, pixels);
   return (
     <View
-      className="items-center justify-center overflow-hidden bg-surface-3"
-      style={{ width: pixels, height: pixels, borderRadius: Math.round(pixels * 0.3) }}
+      className="items-center justify-center overflow-hidden bg-surface-2"
+      style={[
+        { width: pixels, height: pixels, borderRadius: Math.round(pixels * 0.3) },
+        sticker(colors, "sm"),
+        c.icon?.dominantColor ? { backgroundColor: c.icon.dominantColor } : null,
+      ]}
     >
       {url ? (
         <OwnPicture
@@ -66,6 +83,32 @@ export function CommunityIcon({
   );
 }
 
+/** What a community is about: "🎽 部活・サークル". */
+export function CategoryChip({ category }: { category: community.CommunityCategory }) {
+  const { t } = useTranslation(NS);
+  const { emoji, key } = categoryOf(category);
+  return <Chip>{`${emoji} ${t(`category.${key}`)}`}</Chip>;
+}
+
+const VISIBILITY_ICONS = {
+  [V.UNSPECIFIED]: Globe,
+  [V.PUBLIC]: Globe,
+  [V.RESTRICTED]: Lock,
+  [V.HIDDEN]: EyeOff,
+};
+
+/** Who may join: "だれでもOK", "承認制", "招待のみ". */
+export function VisibilityChip({ visibility }: { visibility: community.CommunityVisibility }) {
+  const { t } = useTranslation(NS);
+  const { colors } = useTheme();
+  const Icon = VISIBILITY_ICONS[visibility];
+  return (
+    <Chip icon={<Icon size={12} color={colors["ink-soft"]} />}>
+      {t(`visibility.${VISIBILITY_KEYS[visibility]}`)}
+    </Chip>
+  );
+}
+
 /** "123人" in the app's language. */
 export function useMemberCount(): (count: number) => string {
   const { t, i18n } = useTranslation(NS);
@@ -76,12 +119,17 @@ export function useMemberCount(): (count: number) => string {
     });
 }
 
-/** A community in a list: its icon, name, category and members; a dot when something is unread. */
+/**
+ * A community in a list: its icon with a dot when something is unread, name, category and members.
+ */
 export function CommunityRow({
   community: c,
+  own = false,
   testID,
 }: {
   community: community.Community;
+  /** In the list of the viewer's own: what they are in it stands at the end. */
+  own?: boolean;
   testID?: string;
 }) {
   const { t } = useTranslation(NS);
@@ -91,14 +139,15 @@ export function CommunityRow({
     <Row
       testID={testID}
       link={`/g/${c.handle}`}
-      leading={<CommunityIcon community={c} />}
+      leading={
+        <View accessibilityLabel={c.viewer?.hasUnread ? t("unread") : undefined}>
+          <CommunityIcon community={c} />
+          {c.viewer?.hasUnread && <CornerDot />}
+        </View>
+      }
       title={c.name}
       note={`${category.emoji} ${t(`category.${category.key}`)} · ${members(c.memberCount)}`}
-      trailing={
-        c.viewer?.hasUnread && (
-          <View accessibilityLabel={t("unread")} className="size-2.5 rounded-full bg-pink" />
-        )
-      }
+      trailing={own && c.viewer && <RoleChip personRole={ROLE_KEYS[c.viewer.role]} />}
     />
   );
 }

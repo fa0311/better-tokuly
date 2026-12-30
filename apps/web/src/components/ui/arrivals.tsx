@@ -1,30 +1,43 @@
 import {
+  type Left,
   letIn,
   NONE_WAITING,
   shownOf,
   showsAtOnce,
   type Waiting,
+  waitingSince,
   withWaiting,
 } from "@tokuly/core/arrivals";
 import { ArrowUp } from "lucide-react";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { cn } from "#/lib/cn";
+import { useVisitMemory } from "#/lib/visit";
 
 /**
  * A list whose newest is on top, read while more arrives (`@tokuly/core/arrivals`). Whoever hears of an
  * arrival calls `arrives` before it is listed; `shown` is what to draw. `of`: which list it is; another
- * order or filter begins with nothing waiting.
+ * order or filter begins with nothing waiting. `name`: which list of the product, for one that is kept current
+ * away from its screen: come back to, what arrived meanwhile waits too.
  */
-export function useArrivals<T extends { id: string }>(listed: readonly T[], of = "") {
+export function useArrivals<T extends { id: string }>(
+  listed: readonly T[],
+  of = "",
+  name?: string,
+) {
   const start = useRef<HTMLDivElement>(null);
-  const [held, setHeld] = useState({ of, waiting: NONE_WAITING as Waiting<T> });
+  const { left, keep } = useVisitMemory<Left<T>>(name && `${name} ${of}`);
+  const [held, setHeld] = useState(() => ({
+    of,
+    waiting: left ? waitingSince(left, listed) : (NONE_WAITING as Waiting<T>),
+  }));
   const waiting = held.of === of ? held.waiting : NONE_WAITING;
   const change = (next: (waiting: Waiting<T>) => Waiting<T>) =>
     setHeld((before) => ({ of, waiting: next(before.of === of ? before.waiting : NONE_WAITING) }));
   const { shown, arrived } = shownOf(listed, waiting);
   // Everything that was there went: what waits moves nothing any more.
   if (arrived > 0 && shown.length === 0) change((before) => letIn(before));
+  useEffect(() => keep(shown.length > 0 ? { shown, waiting } : undefined));
   return {
     /** Where the list starts: an element without height right before it. */
     start,

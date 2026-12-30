@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { Button } from "#/components/button";
 import { EmptyState, NotRead, notRead, Spinner } from "#/components/page";
-import { InviteLanding } from "#/features/invites/landing";
+import { InviteFact, InviteLanding } from "#/features/invites/landing";
 import { useSessionStore } from "#/features/session/store";
 import { useJoinAsked } from "#/lib/join-asked";
 import { useLayout } from "#/lib/layout";
@@ -126,10 +126,12 @@ export function PartyScreen({ code }: { code: string }) {
             face: <MemberFace member={host} size="xs" />,
             says: t("party.preview.host", { name: host.name }),
           },
-          facts: [
-            `🎉 ${t("party.title")}`,
-            t("party.watching", { count: party?.memberCount ?? 0 }),
-          ],
+          facts: (
+            <>
+              <InviteFact>{`🎉 ${t("party.title")}`}</InviteFact>
+              <InviteFact>{t("party.watching", { count: party?.memberCount ?? 0 })}</InviteFact>
+            </>
+          ),
           standing: { is: "welcome", join: () => void join(), joining },
         }}
       />

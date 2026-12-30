@@ -18,7 +18,7 @@ import { say } from "#/lib/say";
 import { useScreenInFront } from "#/lib/screen-in-front";
 import { sticker, useTheme } from "#/lib/theme";
 import { roomInviteClient } from "./client";
-import { InviteLanding } from "./landing";
+import { InviteFact, InviteLanding } from "./landing";
 
 const EMOJI: Record<RoomKindKey, string> = { space: "🎙️", studyRoom: "📚" };
 
@@ -79,9 +79,12 @@ export function RoomInviteScreen({ code }: { code: string }) {
           ),
           inviter: { user: room.inviter },
           name: room.title || t(`room.${kind}`),
-          facts: room.title
-            ? [t(`room.${kind}`), t("room.inside", { count: room.peopleCount })]
-            : [],
+          facts: room.title && (
+            <>
+              <InviteFact>{t(`room.${kind}`)}</InviteFact>
+              <InviteFact>{t("room.inside", { count: room.peopleCount })}</InviteFact>
+            </>
+          ),
           about: !room.title && (
             <Text className="text-center text-sm text-ink-soft">{t("room.friendsOnly")}</Text>
           ),

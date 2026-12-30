@@ -2,7 +2,6 @@ import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, toMillis } from "@tokuly/api";
 import { missedBy } from "@tokuly/core/chat";
 import { Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Video } from "lucide-react";
-import { useState } from "react";
 import { useNameOf } from "#/components/identity";
 import { Avatar } from "#/components/ui/avatar";
 import { Button } from "#/components/ui/button";
@@ -15,6 +14,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { callClient, chatKeys } from "../api";
 import { readConversation } from "../conversations";
@@ -29,7 +29,7 @@ type Filter = "all" | "missed";
 export function CallHistoryScreen() {
   const { t } = useTranslation("chat");
   const myId = useMe()?.user?.id ?? "";
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useVisitState<Filter>("calls", "all");
   const missedOnly = filter === "missed";
   const calls = useInfiniteQuery({
     queryKey: chatKeys.calls(missedOnly),

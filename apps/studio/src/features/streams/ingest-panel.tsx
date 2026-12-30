@@ -27,7 +27,6 @@ export function IngestPanel({ streamId }: { streamId: string }) {
     mutationFn: () => streamClient().rotateStreamKey({ streamId }),
     onSuccess: ({ ingest }) => {
       storeIngest(queryClient, streamId, ingest);
-      setRotating(false);
       toast.success(t("ingest.rotated"));
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -95,8 +94,7 @@ export function IngestPanel({ streamId }: { streamId: string }) {
         title={t("ingest.rotateTitle")}
         description={t("ingest.rotateBody")}
         confirmLabel={t("ingest.rotate")}
-        loading={rotate.isPending}
-        onConfirm={() => rotate.mutate()}
+        send={() => rotate.mutateAsync()}
       />
     </div>
   );

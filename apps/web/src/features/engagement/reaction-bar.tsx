@@ -10,7 +10,6 @@ import {
   toPicture,
 } from "@tokuly/core/engagement";
 import { SmilePlus, UsersRound } from "lucide-react";
-import { useState } from "react";
 import { UserRow } from "#/components/identity";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { Dialog } from "#/components/ui/dialog";
@@ -20,6 +19,7 @@ import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
+import { type SheetPlace, useVisitSheet, useVisitState } from "#/lib/visit";
 import { useEngagement, useReact, useReactors, useUnreact } from "./api";
 import { useBurst } from "./burst";
 import { ActionButton, LikeAction } from "./content-actions";
@@ -78,7 +78,7 @@ export function ReactionChips({ subject, className }: { subject: Subject; classN
   const { data } = useEngagement(subject);
   const react = useReact(subject);
   const unreact = useUnreact(subject);
-  const [listOpen, setListOpen] = useState(false);
+  const who = useVisitSheet<true>(`reactors ${subject.type} ${subject.id}`);
   if (!data || data.emojiCounts.length === 0) return null;
 
   const mine = (emoji: string) =>
@@ -106,7 +106,7 @@ export function ReactionChips({ subject, className }: { subject: Subject; classN
       <button
         type="button"
         aria-label={t("reactions.who")}
-        onClick={() => setListOpen(true)}
+        onClick={() => who.show(true)}
         className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-xs font-black text-ink-faint hover:bg-surface-2 hover:text-ink"
       >
         <UsersRound className="size-4" />
@@ -114,7 +114,9 @@ export function ReactionChips({ subject, className }: { subject: Subject; classN
           <span className="tabular-nums">{data.emojiTotal}</span>
         )}
       </button>
-      {listOpen && <ReactorsDialog subject={subject} onClose={() => setListOpen(false)} />}
+      {who.shown && (
+        <ReactorsDialog subject={subject} place={who.place} onClose={() => who.show(undefined)} />
+      )}
     </div>
   );
 }
@@ -215,17 +217,30 @@ export function AddReactionButton({
 }
 
 /** Who reacted, most recent first, with a filter per emoji. Who liked is only listed for the subject's owner. */
-export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose(): void }) {
+export function ReactorsDialog({
+  subject,
+  place,
+  onClose,
+}: {
+  subject: Subject;
+  place?: SheetPlace;
+  onClose(): void;
+}) {
   const { t, i18n } = useTranslation("engagement");
   // Unread is quiet: the list under the filters says it.
   const { data } = useEngagement(subject);
-  const [emoji, setEmoji] = useState("");
+  const [emoji, setEmoji] = useVisitState(`reactors ${subject.type} ${subject.id} emoji`, "");
   const query = useReactors(subject, emoji, true);
   const reactors = query.data?.pages.flatMap((page) => page.reactors) ?? [];
   const isPrivate = errorReason(query.error) === "REACTION_LIST_PRIVATE";
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} title={t("reactions.whoTitle")}>
+    <Dialog
+      open
+      place={place}
+      onOpenChange={(open) => !open && onClose()}
+      title={t("reactions.whoTitle")}
+    >
       {data && data.emojiCounts.length > 1 && (
         <div className="scrollbar-none -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
           <FilterChip active={emoji === ""} onClick={() => setEmoji("")}>
@@ -268,7 +283,6 @@ export function ReactorsDialog({ subject, onClose }: { subject: Subject; onClose
                   <UserRow
                     user={reactor.user}
                     detail={compactAge(i18n, toMillis(reactor.reactedAt))}
-                    onOpen={onClose}
                     className="px-2 py-2"
                   >
                     <span

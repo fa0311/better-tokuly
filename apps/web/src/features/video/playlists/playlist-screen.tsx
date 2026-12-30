@@ -15,7 +15,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { UserName } from "#/components/identity";
 import { Heading } from "#/components/ui/block";
-import { Button } from "#/components/ui/button";
+import { Button, buttonLook } from "#/components/ui/button";
 import { ConfirmDialog } from "#/components/ui/confirm";
 import { Held } from "#/components/ui/held";
 import { LoadMore } from "#/components/ui/load-more";
@@ -223,7 +223,7 @@ export function PlaylistScreen({ playlistId }: { playlistId: string }) {
                 params={{ videoId: first.shortId || first.id }}
                 search={{ list: playlist.shortId || playlistId }}
                 onClick={() => announceTrafficSource(TrafficSource.PLAYLIST)}
-                className="pressable sticker inline-flex h-11 items-center gap-2 rounded-full bg-brand px-5 font-bold text-on-brand"
+                className={buttonLook()}
               >
                 <Play className="size-4 fill-current" />
                 {t("playlist.playAll")}

@@ -21,6 +21,7 @@ import { initReactI18next } from "react-i18next";
 
 import { lateWords } from "./late-words";
 import { loadNow } from "./load-module";
+import { wordsOfAddress } from "./page-words";
 
 export { type Language, normalizeLanguage, SUPPORTED_LANGUAGES } from "@tokuly/i18n/language";
 
@@ -197,64 +198,10 @@ function whenIdle(task: () => void): void {
   } else setTimeout(task, 1_500);
 }
 
-/** The namespaces named like a part of `path` (`/quest/ranking`: `quest`), and those `AREAS` adds. */
+/** The namespaces of the address: `wordsOfAddress`, without the parts that name none. */
 function namespacesOfPath(path: string): string[] {
-  const parts = path.split("/").filter(Boolean);
-  return [...parts, ...parts.flatMap((part) => AREAS[part] ?? [])].filter((name) =>
-    namespaces.includes(name),
-  );
+  return wordsOfAddress(path).filter((name) => namespaces.includes(name));
 }
-
-/** A profile shows a part of many areas. */
-const PROFILE = [
-  "profile",
-  "follows",
-  "notes",
-  "polls",
-  "engagement",
-  "stories",
-  "ask",
-  "plans",
-  "quest",
-  "school",
-  "spaces",
-  "stamps",
-  "shorts",
-  "community",
-  "footprints",
-];
-
-/** The words of an area whose address is not the name of its namespace. */
-const AREAS: Record<string, readonly string[]> = {
-  lookback: ["history", "stories", "moments", "notes", "plans"],
-  // A note with a poll, and a post of another server.
-  notes: ["polls", "federation"],
-  notifications: ["permissions"],
-  friends: ["follows", "circles"],
-  "share-in": ["pwa", "chat"],
-  // Pages a link from outside opens, which offer the phone app (`OpenInApp`).
-  invite: ["pwa"],
-  join: ["pwa", "invites"],
-  q: ["pwa"],
-  // The operator's documents, and the pages that link to them (`LegalLinks`).
-  terms: ["legal"],
-  privacy: ["legal"],
-  rules: ["legal"],
-  login: ["legal"],
-  signup: ["legal"],
-  "reset-password": ["legal"],
-  settings: ["legal", "map", "permissions"],
-  watch: ["video"],
-  c: ["video", "live", "shorts"],
-  studio: ["video", "media", "permissions"],
-  live: ["media", "permissions"],
-  u: PROFILE,
-  g: ["community", "plans"],
-  communities: ["community", "plans"],
-  // What a group does together: its rooms, a watch party, a study room, its plans and polls.
-  chat: ["spaces", "video", "school", "plans", "polls"],
-  me: PROFILE,
-};
 
 let every: Promise<unknown> | undefined;
 

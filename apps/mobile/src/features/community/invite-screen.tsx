@@ -1,17 +1,21 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { community } from "@tokuly/api";
-import { categoryOf, refreshMembership, storeCommunity } from "@tokuly/core/community";
+import { refreshMembership, storeCommunity } from "@tokuly/core/community";
 import { INVITES_ANSWERS } from "@tokuly/core/invites";
+import { Image } from "expo-image";
 import { router } from "expo-router";
+import { Users } from "lucide-react-native";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { toast } from "#/components/toast";
-import { InviteLanding, type InviteStanding } from "#/features/invites/landing";
+import { InviteFact, InviteLanding, type InviteStanding } from "#/features/invites/landing";
 import { errorMessage } from "#/lib/errors";
+import { pictureUrl } from "#/lib/picture";
 import { say } from "#/lib/say";
+import { useTheme } from "#/lib/theme";
 import { asAccount, communityClient, NS, useInvitePreview } from "./data";
-import { CommunityIcon, useMemberCount } from "./parts";
+import { CategoryChip, CommunityIcon, useMemberCount, VisibilityChip } from "./parts";
 
 const S = community.MembershipStatus;
 
@@ -23,6 +27,7 @@ export function InviteScreen({ code }: { code: string }) {
   const { t } = useTranslation(NS);
   const queryClient = useQueryClient();
   const members = useMemberCount();
+  const { colors } = useTheme();
   const preview = useInvitePreview(code);
   const [joining, setJoining] = useState(false);
   const open = (handle: string) => router.replace(`/g/${handle}`);
@@ -51,18 +56,32 @@ export function InviteScreen({ code }: { code: string }) {
   };
   const c = preview.data?.community;
   const inviter = preview.data?.inviter;
-  const category = c && categoryOf(c.category);
   return (
     <InviteLanding
       query={preview}
       namespace={NS}
       invitation={
-        c &&
-        category && {
+        c && {
+          cover: (
+            <Image
+              testID="invitation-banner"
+              source={pictureUrl(c.banner, 400)}
+              style={{ height: 112, backgroundColor: colors["brand-soft"] }}
+              contentFit="cover"
+            />
+          ),
           picture: <CommunityIcon community={c} size="lg" />,
           name: c.name,
           inviter: inviter && { user: inviter },
-          facts: [`${category.emoji} ${t(`category.${category.key}`)}`, members(c.memberCount)],
+          facts: (
+            <>
+              <CategoryChip category={c.category} />
+              {c.visibility !== community.CommunityVisibility.PUBLIC && (
+                <VisibilityChip visibility={c.visibility} />
+              )}
+              <InviteFact icon={Users}>{members(c.memberCount)}</InviteFact>
+            </>
+          ),
           about: (c.description !== "" || c.rules.length > 0) && (
             <View className="gap-3">
               {c.description !== "" && (

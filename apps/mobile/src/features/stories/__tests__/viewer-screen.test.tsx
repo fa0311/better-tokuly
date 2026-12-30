@@ -583,6 +583,30 @@ describe("what a friend posted today", () => {
     });
   });
 
+  it("says which of their moment's pictures did not come: it waits, and the other one may be looked at", async () => {
+    jest.useFakeTimers();
+    const event = () => ({ nativeEvent: { source: {} } });
+    await show(aMoment(false));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(5_200)));
+    await fireEvent(screen.getByTestId("moment-inset-picture"), "error", event());
+    expect(screen.getByTestId("moment-inset-failed")).toBeOnTheScreen();
+    expect(screen.queryByTestId("viewer-failed")).toBeNull();
+    await fireEvent(screen.getByTestId("story-picture"), "error", event());
+    expect(screen.getByText("写真を読み込めなかったよ")).toBeOnTheScreen();
+    await act(async () => void (await jest.advanceTimersByTimeAsync(20_000)));
+    expect(router.back).not.toHaveBeenCalled();
+    expect(marks.markMomentViewed).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId("moment-inset"));
+    expect(screen.queryByTestId("viewer-failed")).toBeNull();
+    expect(screen.queryByTestId("moment-inset-failed")).toBeNull();
+    await fireEvent(screen.getByTestId("story-picture"), "error", event());
+    await fireEvent.press(screen.getByTestId("viewer-retry"));
+    await fireEvent(screen.getByTestId("story-picture"), "load", event());
+    expect(screen.queryByTestId("viewer-failed")).toBeNull();
+    expect(marks.markMomentViewed).toHaveBeenCalledWith({ momentId: "m1" });
+  });
+
   it("says how to unlock one that is locked, and does not count it as watched", async () => {
     jest.useFakeTimers();
     await show(aMoment(true));

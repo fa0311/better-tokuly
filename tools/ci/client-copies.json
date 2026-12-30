@@ -47,7 +47,7 @@
         "WhoComesIn"
       ],
       "comments": ["AddWords"],
-      "community": ["InvitesSection", "ThreadPoll"],
+      "community": ["InvitesSection", "ThreadPoll", "VISIBILITY_ICONS", "VisibilityChip"],
       "components": [
         "AdultsOnlySwitch",
         "ConfirmDialog",

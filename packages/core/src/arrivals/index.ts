@@ -44,6 +44,28 @@ export function withWaiting<T extends { id: string }>(
   return new Map(waiting).set(id, { under, stood });
 }
 
+/** A list as its reader left it for another page. */
+export interface Left<T> {
+  shown: readonly T[];
+  waiting: Waiting<T>;
+}
+
+/**
+ * What waits in a list its reader comes back to, where it was not drawn meanwhile: what came on top
+ * since then too, as if it had stayed on screen.
+ */
+export function waitingSince<T extends { id: string }>(
+  { shown, waiting }: Left<T>,
+  listed: readonly T[],
+): Waiting<T> {
+  const ids = new Set(listed.map(({ id }) => id));
+  const first = shown.find(({ id }) => ids.has(id));
+  const above = first ? listed.findIndex(({ id }) => id === first.id) : 0;
+  return listed
+    .slice(0, above)
+    .reduceRight((all, { id }) => withWaiting(all, id, "", shown), waiting);
+}
+
 /** Without what waits under `under`: that is shown now. */
 export function letIn<T>(waiting: Waiting<T>, under = ""): Waiting<T> {
   const rest = new Map([...waiting].filter(([, arrived]) => arrived.under !== under));

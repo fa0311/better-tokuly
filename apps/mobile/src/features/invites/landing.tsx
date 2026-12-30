@@ -1,6 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import { type common, errorReason } from "@tokuly/api";
 import { Link } from "expo-router";
+import type { LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
@@ -42,10 +43,21 @@ export interface Invitation {
   name: string;
   /** Who invites: the maker of the link, or `says` where it is said another way (a party's host). */
   inviter?: { user?: common.UserSummary; face?: ReactNode; says?: string };
-  /** What kind of room, how many are in it. */
-  facts: readonly string[];
+  /** What kind of room, how many are in it: `InviteFact`s, or chips. */
+  facts?: ReactNode;
   about?: ReactNode;
   standing: InviteStanding;
+}
+
+/** One of the `facts`, in words. */
+export function InviteFact({ icon: Icon, children }: { icon?: LucideIcon; children: string }) {
+  const { colors } = useTheme();
+  return (
+    <View className="flex-row items-center gap-1">
+      {Icon && <Icon size={14} color={colors["ink-soft"]} />}
+      <Text className="text-center text-sm font-bold text-ink-soft">{children}</Text>
+    </View>
+  );
 }
 
 /**
@@ -126,7 +138,7 @@ function InviteCard({
     >
       {cover && <View className="overflow-hidden rounded-t-card">{cover}</View>}
       <View className="items-center gap-3 px-5 pt-6 pb-7">
-        {picture}
+        {picture && <View className={cover ? "-mt-16" : undefined}>{picture}</View>}
         {inviter && (
           <View testID="invitation-from" className="max-w-full flex-row items-center gap-2">
             {inviter.face ?? <UserFace user={inviter.user} size="xs" />}
@@ -138,9 +150,14 @@ function InviteCard({
         <Heading level={1} centered testID="invitation-name">
           {emoji(name, 26)}
         </Heading>
-        <Text testID="invitation-facts" className="text-center text-sm font-bold text-ink-soft">
-          {facts.join(" · ")}
-        </Text>
+        {facts && (
+          <View
+            testID="invitation-facts"
+            className="max-w-full flex-row flex-wrap items-center justify-center gap-x-2 gap-y-1.5"
+          >
+            {facts}
+          </View>
+        )}
         {about && <View className="w-full">{about}</View>}
         <View className="mt-3 w-full gap-3">
           <WayIn standing={standing} />

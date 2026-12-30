@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { live, video } from "@tokuly/api";
 import { rereadOnWelcome } from "@tokuly/core/query";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Heading } from "#/components/ui/block";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
@@ -13,6 +13,7 @@ import { Nothing } from "#/features/create/nothing";
 import { WatchPage } from "#/features/watch/watch-page";
 import { realtime } from "#/lib/realtime";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { liveKeys, nextCursor, streamClient, useFriendStreams } from "./api";
 import { CATEGORIES } from "./labels";
 import { StreamCard, StreamCardSkeleton, StreamGrid } from "./parts";
@@ -111,9 +112,12 @@ function StreamResults({
 
 function LiveNow() {
   const { t } = useTranslation("live");
-  const [category, setCategory] = useState<video.VideoCategory>(VideoCategory.UNSPECIFIED);
-  const [gameText, setGameText] = useState("");
-  const [game, setGame] = useState("");
+  const [category, setCategory] = useVisitState<video.VideoCategory>(
+    "live now category",
+    VideoCategory.UNSPECIFIED,
+  );
+  const [gameText, setGameText] = useVisitState("live now game words", "");
+  const [game, setGame] = useVisitState("live now game", "");
   const friends = useFriendStreams();
   const subscribed = useQuery({
     queryKey: liveKeys.subscribed,
@@ -167,7 +171,10 @@ function LiveNow() {
 
 function Upcoming() {
   const { t } = useTranslation("live");
-  const [category, setCategory] = useState<video.VideoCategory>(VideoCategory.UNSPECIFIED);
+  const [category, setCategory] = useVisitState<video.VideoCategory>(
+    "live upcoming category",
+    VideoCategory.UNSPECIFIED,
+  );
   const friends = useFriendStreams();
   const query = useInfiniteQuery({
     queryKey: liveKeys.upcoming(category),

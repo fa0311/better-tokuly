@@ -1,12 +1,12 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { video } from "@tokuly/api";
 import { channelVideosQuery } from "@tokuly/core/video";
-import { useState } from "react";
 import { FilterChip } from "#/components/ui/choice-chips";
 import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { channelClient } from "../api";
 import { VideoCard, VideoCardSkeleton, VideoGrid } from "../video-card";
 
@@ -27,8 +27,14 @@ const ORIGINS = [
 export function ChannelVideos({ channel }: { channel: video.Channel }) {
   const { t } = useTranslation("video");
   const handle = channel.summary?.handle ?? "";
-  const [sort, setSort] = useState<video.ChannelVideoSort>(ChannelVideoSort.NEWEST);
-  const [origin, setOrigin] = useState<video.VideoOrigin>(VideoOrigin.UNSPECIFIED);
+  const [sort, setSort] = useVisitState<video.ChannelVideoSort>(
+    `channel videos ${handle} sort`,
+    ChannelVideoSort.NEWEST,
+  );
+  const [origin, setOrigin] = useVisitState<video.VideoOrigin>(
+    `channel videos ${handle} origin`,
+    VideoOrigin.UNSPECIFIED,
+  );
   const query = useInfiniteQuery(channelVideosQuery(channelClient, handle, handle, sort, origin));
 
   const videos = query.data?.pages.flatMap((page) => page.videos) ?? [];

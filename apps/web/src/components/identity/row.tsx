@@ -32,8 +32,6 @@ export interface UserRowProps extends IdentityProps {
   online?: boolean;
   /** Face and name link to the page (default). `false` when something around the row is the target. */
   link?: boolean;
-  /** Runs before the page opens from the face or the name: the dialog the row is in closes first. */
-  onOpen?(): void;
   /** Makes the whole row one button (a choice in a picker): face and name are then no links. */
   onClick?(): void;
   disabled?: boolean;
@@ -66,7 +64,6 @@ export function UserRow({
   outlined,
   online,
   link: linkWanted = true,
-  onOpen,
   onClick,
   disabled,
   checked,
@@ -86,7 +83,6 @@ export function UserRow({
       {...who}
       nickname={nickname}
       link={link}
-      onOpen={onOpen}
       className={cn("font-black", nameClassName)}
     />
   );
@@ -103,15 +99,7 @@ export function UserRow({
   const body = (
     <>
       {leading}
-      <UserFace
-        {...who}
-        link={link}
-        onOpen={onOpen}
-        besideName
-        size={size}
-        outlined={outlined}
-        online={online}
-      />
+      <UserFace {...who} link={link} besideName size={size} outlined={outlined} online={online} />
       <span className="flex min-w-0 flex-1 flex-col">
         {badges || you || personRole ? (
           // One's own mark goes under a name it has no room beside, so that the name is not cut for it.

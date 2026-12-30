@@ -53,6 +53,7 @@ import { useLookedAt } from "#/lib/looked-at";
 import { closeOver } from "#/lib/unsent";
 import { useNowUntil } from "#/lib/use-now-until";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitSheet, useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { useHideTabBar } from "#/stores/shell";
 import { AiLeftOutBanner } from "./ai-consent-switch";
@@ -183,6 +184,12 @@ function ScreenFrame({
   );
 }
 
+/** The message that is answered or edited in the box. */
+interface Answering {
+  how: "reply" | "edit";
+  message: chat.Message;
+}
+
 function OpenConversation({
   conversation,
   account,
@@ -214,8 +221,13 @@ function OpenConversation({
   const outgoing = useOutgoing(conversationId);
   const list = useRef<MessageListHandle>(null);
 
-  const [replyTo, setReplyTo] = useState<chat.Message>();
-  const [editing, setEditing] = useState<chat.Message>();
+  /** What the box is for, when not for something new. */
+  const [answering, setAnswering] = useVisitState<Answering | undefined>(
+    `answering ${conversationId}`,
+    undefined,
+  );
+  const replyTo = answering?.how === "reply" ? answering.message : undefined;
+  const editing = answering?.how === "edit" ? answering.message : undefined;
   const [panel, setPanel] = useState<PanelKind | null>(null);
   const panelBody = useRef<HTMLDivElement>(null);
   /** Another panel in the place of the one that is open. */
@@ -257,8 +269,8 @@ function OpenConversation({
   );
   const reportedLink = useNamedLink(reporting?.text, conversation);
   const [removing, setRemoving] = useState<chat.Message | null>(null);
-  const [reactionsOf, setReactionsOf] = useState<chat.Message | null>(null);
-  const [receiptsOf, setReceiptsOf] = useState<chat.Message | null>(null);
+  const reactionsOf = useVisitSheet<chat.Message>(`reactions in talk ${conversationId}`);
+  const receiptsOf = useVisitSheet<chat.Message>(`receipts in talk ${conversationId}`);
   const [askingPov, setAskingPov] = useState(false);
   const [answeringPov, setAnsweringPov] = useState<string>();
   const [dropped, setDropped] = useState<File[]>([]);
@@ -532,14 +544,8 @@ function OpenConversation({
     writable,
     closed,
     accepted,
-    reply: (message) => {
-      setEditing(undefined);
-      setReplyTo(message);
-    },
-    edit: (message) => {
-      setReplyTo(undefined);
-      setEditing(message);
-    },
+    reply: (message) => setAnswering({ how: "reply", message }),
+    edit: (message) => setAnswering({ how: "edit", message }),
     forward: setForwarding,
     report: setReporting,
     remove: setRemoving,
@@ -548,8 +554,8 @@ function OpenConversation({
     openOnce: onceViewer.open,
     openingOnce: onceViewer.opening,
     openStamp: setStampId,
-    showReactions: setReactionsOf,
-    showReceipts: setReceiptsOf,
+    showReactions: reactionsOf.show,
+    showReceipts: receiptsOf.show,
     quickReactions,
     pickReaction: setReacting,
     answerPov: setAnsweringPov,
@@ -682,9 +688,9 @@ function OpenConversation({
                 <Composer
                   // One that disappeared meanwhile is not answered any more.
                   replyTo={replyTo && isGone(replyTo) ? undefined : replyTo}
-                  onCancelReply={() => setReplyTo(undefined)}
+                  onCancelReply={() => setAnswering(undefined)}
                   editing={editing}
-                  onCancelEdit={() => setEditing(undefined)}
+                  onCancelEdit={() => setAnswering(undefined)}
                   onSent={afterSend}
                   onRequestPov={requestPov}
                   dropped={dropped}
@@ -756,8 +762,16 @@ function OpenConversation({
             files={reportFiles}
           />
         )}
-        <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />
-        <ReceiptsSheet message={receiptsOf} onClose={() => setReceiptsOf(null)} />
+        <ReactionsSheet
+          message={reactionsOf.shown}
+          place={reactionsOf.place}
+          onClose={() => reactionsOf.show(undefined)}
+        />
+        <ReceiptsSheet
+          message={receiptsOf.shown}
+          place={receiptsOf.place}
+          onClose={() => receiptsOf.show(undefined)}
+        />
         <ConfirmDialog
           open={removing !== null}
           onOpenChange={(open) => !open && setRemoving(null)}

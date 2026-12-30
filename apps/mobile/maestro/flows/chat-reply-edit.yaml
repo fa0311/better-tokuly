@@ -1,0 +1,59 @@
+appId: app.tokuly.mobile
+name: Reply to a message and edit one's own - what is typed next lands in the field
+env:
+  PASSWORD: tokuly-e2e-pass
+---
+- runScript: ../scripts/chat-friends.js
+- runFlow: ../subflows/launch.yaml
+- tapOn: { id: "welcome-sign-in" }
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      ACCOUNT: ${output.me}
+      PASSWORD: ${PASSWORD}
+- tapOn: { id: "tab-chats" }
+- tapOn: { id: "${'conversation-' + output.friendName}" }
+- extendedWaitUntil:
+    visible: "やっほー！あそぼ"
+    timeout: 15000
+
+# "Reply" in the message's sheet: nothing is tapped before the typing.
+- longPressOn: "やっほー！あそぼ"
+- tapOn: { id: "sheet-reply" }
+- extendedWaitUntil:
+    visible: { id: "reply-bar" }
+    timeout: 10000
+- extendedWaitUntil:
+    visible: { id: "composer-input", focused: true }
+    timeout: 10000
+- inputText: "see you at five"
+- assertVisible: { id: "composer-input", text: "see you at five" }
+- takeScreenshot: 72-chat-reply
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    notVisible: { id: "reply-bar" }
+    timeout: 15000
+- extendedWaitUntil:
+    notVisible: { id: "composer-input", text: "see you at five" }
+    timeout: 15000
+
+# "Edit" of one's own: its words are in the field, and the typing goes on after them.
+- runFlow: ../subflows/done-writing.yaml
+- longPressOn: "see you at five"
+- tapOn: { id: "sheet-edit" }
+- extendedWaitUntil:
+    visible: { id: "editing-bar" }
+    timeout: 10000
+- extendedWaitUntil:
+    visible: { id: "composer-input", focused: true }
+    timeout: 10000
+- inputText: " sharp"
+- assertVisible: { id: "composer-input", text: "see you at five sharp" }
+- takeScreenshot: 73-chat-edit
+- tapOn: { id: "composer-send" }
+- extendedWaitUntil:
+    notVisible: { id: "editing-bar" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "see you at five sharp"
+    timeout: 15000

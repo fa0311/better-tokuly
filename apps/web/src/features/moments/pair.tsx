@@ -19,32 +19,42 @@ export function MomentPair({
   locked: lockedContent,
   onShown,
   onOpen,
+  draw,
   className,
 }: {
   moment: Pick<moments.Moment, "back" | "front" | "locked">;
   /** About how wide the pair is drawn, in CSS pixels (to pick a rendition). */
   width?: number;
   locked?: ReactNode;
-  /** The big picture is up, or cannot be: a player starts its time then. */
+  /** What stands in for the big picture is up: a player starts its time then. */
   onShown?(): void;
   /** The big picture was pressed: which of the two. */
   onOpen?(side: "back" | "front"): void;
+  /** Draws the pictures of one that is not locked, where they are more than an image: in a player. */
+  draw?(picture: { image: common.Image; label: string; big: boolean }): ReactNode;
   className?: string;
 }) {
   const { t } = useTranslation("moments");
   const [swapped, setSwapped] = useState(false);
   const big = swapped ? moment.front : moment.back;
   const small = swapped ? moment.back : moment.front;
-  const picture = (
-    <Picture
-      image={big}
-      locked={moment.locked}
-      width={width}
-      label={swapped ? t("card.front") : t("card.back")}
-      onShown={onShown}
-      className="absolute inset-0 size-full"
-    />
-  );
+  const label = {
+    big: t(swapped ? "card.front" : "card.back"),
+    small: t(swapped ? "card.back" : "card.front"),
+  };
+  const picture =
+    draw && big?.url && !moment.locked ? (
+      draw({ image: big, label: label.big, big: true })
+    ) : (
+      <Picture
+        image={big}
+        locked={moment.locked}
+        width={width}
+        label={label.big}
+        onShown={onShown}
+        className="absolute inset-0 size-full"
+      />
+    );
   return (
     <div
       className={cn(
@@ -83,13 +93,19 @@ export function MomentPair({
           className="pressable absolute top-3 left-3 w-[30%] overflow-hidden rounded-2xl border-[3px] border-ink shadow-pop-sm"
           data-testid="moment-inset"
         >
-          <Picture
-            image={small}
-            locked={false}
-            width={width * 0.3}
-            label={swapped ? t("card.back") : t("card.front")}
-            className="aspect-[3/4] w-full"
-          />
+          {draw && small?.url ? (
+            <div className="relative aspect-[3/4] w-full">
+              {draw({ image: small, label: label.small, big: false })}
+            </div>
+          ) : (
+            <Picture
+              image={small}
+              locked={false}
+              width={width * 0.3}
+              label={label.small}
+              className="aspect-[3/4] w-full"
+            />
+          )}
         </button>
       )}
     </div>
@@ -142,8 +158,6 @@ function Picture({
       src={pictureUrl(shown.image, width)}
       alt={label}
       loading="lazy"
-      onLoad={onShown}
-      onError={onShown}
       className={cn("object-cover", className)}
       style={{ background: shown.image.dominantColor || undefined }}
     />

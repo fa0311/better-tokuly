@@ -29,14 +29,12 @@ function Visuals({
   attachments,
   mine,
   caption,
-  passing,
   onLongPress,
   sealed,
 }: {
   attachments: media.Attachment[];
   mine: boolean;
   caption: string;
-  passing: boolean;
   onLongPress?(): void;
   sealed: SealedIn | undefined;
 }) {
@@ -45,7 +43,7 @@ function Visuals({
   const [shown, setShown] = useState<number>();
   const visuals = attachments.filter(isVisual);
   if (visuals.length === 0) return null;
-  const said: MediaSaid = { from: "message", mine, passing };
+  const said: MediaSaid = { from: "message", mine };
   const single = visuals.length === 1;
   const viewer = {
     attachments: visuals,
@@ -89,7 +87,6 @@ export function Attachments({
   attachments,
   mine,
   caption,
-  passing,
   onLongPress,
   secretIn,
 }: {
@@ -97,8 +94,6 @@ export function Attachments({
   mine: boolean;
   /** Who sent them and with which words: said under one that fills the screen. */
   caption: string;
-  /** They go away again by themselves (a POV answer nobody saved): nobody keeps them. */
-  passing: boolean;
   /** Opens the message's menu. */
   onLongPress?(): void;
   /** The message of a secret talk they are in: this phone opens them itself. */
@@ -114,7 +109,6 @@ export function Attachments({
         attachments={attachments}
         mine={mine}
         caption={caption}
-        passing={passing}
         onLongPress={onLongPress}
         sealed={sealed}
       />

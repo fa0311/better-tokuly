@@ -70,7 +70,8 @@ impl Community {
                 }
             }
         }
-        if away.len() > MAX_EXCEPT { Away::TooMany } else { Away::Known(away.into_iter().collect()) }
+        // One place is left for the author, who may hear of their own post apart.
+        if away.len() >= MAX_EXCEPT { Away::TooMany } else { Away::Known(away.into_iter().collect()) }
     }
 
     /// [`Self::push_topic`], but not to `except`.

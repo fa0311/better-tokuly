@@ -2,7 +2,7 @@
 // Fails on a question that is not told what its yes sends (docs/develop/ui.md, "Sheets, dialogs and
 // menus": a question whose yes is sent stays, busy, until the answer).
 //
-//   tools/ci/sent-questions.mjs            the web and the app
+//   tools/ci/sent-questions.mjs            the web, the app and the Studio
 //   tools/ci/sent-questions.mjs <file…>    these files only
 //
 // A question is a `ConfirmDialog` or a `confirm({ … })` without `send`. It is reported when its yes goes
@@ -43,7 +43,7 @@ import {
 import { API } from "typescript/sync";
 
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const APPS = ["apps/web/src", "apps/mobile/src"];
+const APPS = ["apps/web/src", "apps/mobile/src", "apps/studio/src"];
 const SENDS = new Set(["mutate", "mutateAsync", "write", "send", "run"]);
 const SENDERS = /^(asAccount|\w+Client)$/;
 const SAID = /\bSends by itself: \S/;
@@ -227,7 +227,7 @@ function unsent({ file, name }) {
           (each) => isJsxAttribute(each) && each.name.getText() === key,
         );
       const sent = told("send");
-      const closes = told("onOpenChange")?.initializer?.expression;
+      const closes = (told("onOpenChange") ?? told("onClose"))?.initializer?.expression;
       if (
         sent?.initializer &&
         (hides(sent.initializer, functionNamed) ||

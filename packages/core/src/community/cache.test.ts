@@ -102,24 +102,33 @@ describe("what is unread of a thread", () => {
       pageParams: [""],
     });
     const read: (() => void)[] = [];
-    const boards = (mine: boolean) => () =>
+    const boards = () =>
       ({
-        getReply: async () => ({ reply: { ...reply("r1"), viewer: { mine } } }),
+        getReply: async () => ({ reply: reply("r1") }),
         markRead: () => new Promise((done) => read.push(() => done({}))),
       }) as never;
     const shown = () =>
       queryClient.getQueryData<community.Thread>(communityKeys.thread("t1-short"));
-    const comes = async (mine = false) => {
-      const value = { communityId: "c1", threadId: "t1", replyId: "r1", replyCount: 2 };
+    const comes = async (
+      mine = false,
+      from: Parameters<typeof applyCommunityEvent>[2] = boards,
+    ) => {
+      const value = {
+        communityId: "c1",
+        threadId: "t1",
+        replyId: "r1",
+        replyCount: 2,
+        unread: !mine,
+      };
       applyCommunityEvent(
         queryClient,
         { case: "replyCreated", value: create(community.ReplyCreatedSchema, value) },
-        boards(mine),
+        from,
       );
       await new Promise((done) => setTimeout(done));
       return [shown()?.viewer?.unread, shown()?.viewer?.unreadReplyCount];
     };
-    return { queryClient, boards: boards(false), read, shown, comes };
+    return { queryClient, boards, read, shown, comes };
   }
   const { MEMBER, NONE } = community.MembershipStatus;
 
@@ -144,7 +153,8 @@ describe("what is unread of a thread", () => {
         pages: [{ items: pinned ? [] : held, pinned: pinned ? held : [], nextCursor: "" }],
         pageParams: [""],
       });
-      await comes(mine);
+      // Nothing is asked for: the push says it.
+      await comes(mine, noBoards);
       const [page] =
         queryClient.getQueryData<{
           pages: { items: community.Thread[]; pinned: community.Thread[] }[];
@@ -158,14 +168,28 @@ describe("what is unread of a thread", () => {
     expect(await card(NONE, false)).toEqual([2, false, 0]);
   });
 
-  it("a reply to a thread shown nowhere is not read", () => {
-    const { queryClient } = open(MEMBER);
-    const value = { communityId: "c1", threadId: "t2", replyId: "r1", replyCount: 2 };
-    const event = {
-      case: "replyCreated" as const,
-      value: create(community.ReplyCreatedSchema, value),
+  it("is read with the numbers where a push could not say it, but not by what is not to be heard of", async () => {
+    const marks = async (unread: boolean, unreadReplyCount: number) => {
+      const { queryClient, shown } = open(MEMBER);
+      const viewer = create(community.ThreadViewerSchema, { unread, unreadReplyCount });
+      const value = { communityId: "c1", threadId: "t1" };
+      applyCommunityEvent(
+        queryClient,
+        {
+          case: "threadCountsOutdated",
+          value: create(community.ThreadCountsOutdatedSchema, value),
+        },
+        () => ({ getThread: async () => ({ thread: { ...thread, viewer } }) }) as never,
+      );
+      await new Promise((done) => setTimeout(done));
+      return shown()?.viewer;
     };
-    expect(() => applyCommunityEvent(queryClient, event, noBoards)).not.toThrow();
+    expect(await marks(true, 2)).toMatchObject({
+      unread: true,
+      unreadReplyCount: 2,
+      canReply: true,
+    });
+    expect(await marks(true, 0)).toMatchObject({ unread: false, unreadReplyCount: 0 });
   });
 
   it("nothing is once it was read, but a reply that came meanwhile", async () => {

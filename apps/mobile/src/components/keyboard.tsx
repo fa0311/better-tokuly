@@ -53,7 +53,8 @@ type AvoidingProps = Omit<
 
 /**
  * A part of a screen that keeps its bottom above the keyboard: a composer at the foot of a list,
- * a form's last field. It pads by as much of it as the keyboard covers, wherever it sits.
+ * a form's last field. It pads by as much of it as the keyboard covers, wherever it sits. The library asks where
+ * that is once, as the part is laid out; on Android its patch answers only when the screen itself stands under its header.
  */
 export function KeyboardAvoidingView(props: AvoidingProps) {
   return <AvoidingView behavior="padding" automaticOffset {...props} />;

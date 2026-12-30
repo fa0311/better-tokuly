@@ -23,6 +23,7 @@ import { useAccountToday } from "#/lib/account-time";
 import { cn } from "#/lib/cn";
 import { useNow } from "#/lib/use-now";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { timetableClient, useTerms } from "./api";
 import { DayView } from "./day-view";
 import { TimetableGrid } from "./grid";
@@ -137,7 +138,7 @@ function FreePeriods() {
   // Unread is quiet: who to compare with is a choice over the periods, which are read for everybody without
   // it.
   const sharing = useFriendTimetables();
-  const [only, setOnly] = useState<string[]>([]);
+  const [only, setOnly] = useVisitState<string[]>("free periods", []);
   const start = useAccountToday();
   const free = useQuery({
     queryKey: schoolKeys.free(start, only),

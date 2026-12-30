@@ -740,6 +740,13 @@ nobody can see is not worth work.
 
 - A page opens at its top. Going back returns to where the person was. Another thing shown (another profile,
   another channel) or another filter starts at the top.
+- A list in a sheet or a dialog (the comments, who reacted) is open again after back from a page it led to, as far
+  read as it was: in the app the sheet is put away with its screen and nothing closes it for a link
+  (`components/sheet.tsx`), on the web it is opened with `useVisitSheet`, whose `place` its `Dialog` takes.
+  A story left for a page is on the stage again too, at the piece it was at (`leaveStoryViewer` of the web).
+- What a page was put to (its tab, a filter, an order, the words a list is narrowed by) is as it was left after back:
+  the address says it (`?tab=`), or `useVisitState` of the web keeps it for that entry of the history. In the app the
+  page stays drawn under what covers it. Opened anew it is at the first one again.
 - A sheet over the map that is come back to, from a page or from another sheet opened out of it, is as far up and
   as far read as it was left.
 - A tab changes only what is under it: what is above the tabs, and the tabs under the finger, stay where they
@@ -748,14 +755,15 @@ nobody can see is not worth work.
 - A conversation opens at the first unread message, or at the newest one, and stays there while older
   messages load above it. After back it is at the message it was left at, whatever arrived meanwhile: in the app it
   stays drawn under what covers it, on the web `features/chat/left-at.ts` keeps that message for each entry of the
-  history. In the app its list is `inverted`, the newest message first: the end it opens at is
-  where a list starts, so no scroll has to find it among rows whose heights are not known yet. A first unread
+  history, and the message being answered or edited is still in its box. In the app its list is `inverted`, the newest
+  message first: the end it opens at is where a list starts, so no scroll has to find it among rows whose heights are not known yet. A first unread
   message further up than the first screen is walked to behind a cover, over rows that hold still: older and
   newer pages, and what arrives, join once the list stands (`features/chat/opening.ts`).
 - What arrives at the start of a list that is being read waits behind one word over that start
   (「新しい返信 2件」: `ArrivedPill`) and is shown on the press; it is shown at once where that moves nothing (an empty
   list, one that starts below the screen), and one's own always is. What was listed already and comes again on top
-  changes where it stands, and goes on top on the press. Badges and counts say it as it arrives. One rule for every
+  changes where it stands, and goes on top on the press. A page come back to is no different: what arrived while
+  another page lay over it waits too. Badges and counts say it as it arrives. One rule for every
   list (`@tokuly/core/arrivals`, `useArrivals` in each client): comments and replies, a community thread read newest
   first, the notices. The map's row of today's stories follows it too: a first story that comes while the map is open
   waits behind a word at the end of the status line under it (`map/day-row`). A timeline of notes and a talk have ways
@@ -786,7 +794,7 @@ nobody can see is not worth work.
 - **Every overlay closes by each of**: a tap outside it, the back button or back gesture, Escape, its close
   control, and on a phone dragging the sheet down. Closing by back never leaves the page under it.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
-  call. **A question whose yes is sent to the server** is one, in both apps: it stays, its button busy and nothing in
+  call. **A question whose yes is sent to the server** is one, in both apps and in the Studio: it stays, its button busy and nothing in
   it moving, closes once it is done, and is still there after a refusal, which is said over it (a toast) or in it, to be
   tried again or left. That is `send` of `ConfirmDialog` and of the app's `confirm()` (`sendYes` of
   `@tokuly/core/actions`), which rejects or resolves with `REFUSED` when refused; `onConfirm` is for a yes that opens or
@@ -820,7 +828,7 @@ nobody can see is not worth work.
 - **In the app a full-screen photo or video can be kept**: デバイスに保存 and ほかのアプリに送る stand under the close
   button at the right edge, the same in every viewer (`ViewerControls`, `ViewerActions` of `features/media`; the
   subject `media` of `@tokuly/core/actions`). What came in a message, a disappearing
-  one too, or a note may be kept; of stories and moments only one's own; never a POV answer nobody saved (`isPassing`),
+  one and a POV answer nobody saved too, or a note may be kept; of stories and moments only one's own; never
   what is seen once, or what has no file (a long video only streams).
   On the web the viewer saves where the app's does and leaves
   sending out to the browser. Shorts, videos and clips are passed on by their link, and offer neither: their
@@ -869,7 +877,8 @@ fails on a `fixed inset-0` layer (unless it only decorates, `pointer-events-none
 fills the screen, and so is the screen of the call they are in. In the app the banner is an `UrgentCard`
 (`components/urgent.tsx`), drawn in the window in front as the toasts are, where a page's or a modal's bar ends: the way out
 of what is open stays free, nothing under it moves, and the keyboard and the field typed in stay as they were. The call's
-screen is a `FullScreenOverAll`. No screen has anything of its own for either.
+screen is a `FullScreenOverAll`. No screen has anything of its own for either. On the web the
+banner is in a live region that is always there (`CallHost`), which no open dialog or sheet hides from a screen reader.
 
 **An overlay of the app stands above the keyboard**: the field typed in and the button that sends are both in
 view while it is up, and nothing of the overlay lies behind it. One mechanism does it for all of them. Android tells

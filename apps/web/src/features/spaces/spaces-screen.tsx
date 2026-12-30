@@ -4,7 +4,7 @@ import { spaces } from "@tokuly/api";
 import type { SpacePage } from "@tokuly/core/spaces";
 import { startOf } from "@tokuly/core/spaces/kinds";
 import { CalendarPlus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { FilterChip } from "#/components/ui/choice-chips";
@@ -17,6 +17,7 @@ import { Tabs } from "#/components/ui/tabs";
 import { Nothing } from "#/features/create/nothing";
 import { startTogether } from "#/features/create/start";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { useBadge } from "#/stores/badges";
 import { useLiveSpaces, useMySpaces, usePopularTags, useUpcomingSpaces } from "./api";
 import { HangoutsTab } from "./hangout/hangouts-tab";
@@ -108,8 +109,8 @@ function Discover({
   onCreate(): void;
 }) {
   const { t } = useTranslation("spaces");
-  const [language, setLanguage] = useState<Language>("");
-  const [remindersOnly, setRemindersOnly] = useState(false);
+  const [language, setLanguage] = useVisitState<Language>("rooms language", "");
+  const [remindersOnly, setRemindersOnly] = useVisitState("rooms reminders", false);
   const trending = useLiveSpaces(spaces.LiveScope.PUBLIC, tag, language);
   const upcoming = useUpcomingSpaces(tag, language, remindersOnly);
   // Unread is quiet: a filter; the rooms are listed without it.

@@ -28,10 +28,14 @@ export function CallHost() {
     .filter((call) => ringsFor(call, myId) && call.id !== active?.id)
     .sort((a, b) => toMillis(a.startedAt) - toMillis(b.startedAt))[0];
 
+  // Read out as it comes. It is there before anything rings: an open sheet or dialog hides from the reader of the
+  // screen what is beside it, but for the live regions it finds as it opens.
   const incoming = (
-    <Suspense fallback={null}>
-      {ringing && <IncomingCall key={ringing.id} call={ringing} myId={myId} />}
-    </Suspense>
+    <div aria-live="assertive">
+      <Suspense fallback={null}>
+        {ringing && <IncomingCall key={ringing.id} call={ringing} myId={myId} />}
+      </Suspense>
+    </div>
   );
   // The call's screen keeps everything outside it from being pressed: what rings then rings in it.
   const covered = active !== null && !active.minimized;

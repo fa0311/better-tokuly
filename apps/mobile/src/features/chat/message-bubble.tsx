@@ -5,7 +5,6 @@ import {
   isAnswer,
   isBeingWritten,
   isBubble,
-  isPassing,
   type PendingState,
   personId,
   type Reader,
@@ -704,7 +703,6 @@ export function MessageBubble({
                 attachments={message.attachments}
                 mine={mine}
                 caption={[nameOf({ user: sender }), message.text].filter(Boolean).join(" · ")}
-                passing={isPassing(message)}
                 onLongPress={press}
                 secretIn={message.encrypted && message}
               />

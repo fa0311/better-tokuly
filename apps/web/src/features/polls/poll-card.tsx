@@ -48,7 +48,7 @@ export function PollCard({
   poll: PollView;
   /** Sends the vote (no choice: takes it back) and stores what came back; left out for who may not vote. */
   vote?(choices: number[]): Promise<void>;
-  /** Ends the poll, or asks first; left out for who may not. */
+  /** Ends the poll: busy until what comes back is in. One that asks first gives nothing back: its question is busy. Left out for who may not. */
   end?(): unknown;
   /** Where the place words its refusals. */
   namespace: string;
@@ -87,7 +87,6 @@ export function PollCard({
     setBusy(what);
     try {
       await work();
-      setPicks(undefined);
     } catch (error) {
       toast.error(errorMessage(error, { namespace }));
     } finally {
@@ -97,6 +96,7 @@ export function PollCard({
   const send = (what: "vote" | "retract", choices: number[]) =>
     run(what, async () => {
       await vote?.(choices);
+      setPicks(undefined);
       say(POLLS_ANSWERS, what === "vote" ? "card.voted" : "card.retracted");
     });
   const press = (index: number) => {

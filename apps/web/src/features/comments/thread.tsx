@@ -13,7 +13,7 @@ import type { Subject } from "@tokuly/core/engagement";
 import { formatNumber } from "@tokuly/core/format";
 import { journal } from "@tokuly/core/query";
 import { MessageSquareOff, Settings2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { KeepsPlace, PagePlace, usePlace } from "#/components/keep-place";
 import { UnsavedForms } from "#/components/leave-guard";
 import { LineMenus } from "#/components/message";
@@ -26,6 +26,7 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { cn } from "#/lib/cn";
 import { useTranslation } from "#/lib/use-translation";
+import { useVisitState } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { commentClient, commentKeys } from "./api";
 import { CommentItem } from "./comment-item";
@@ -86,7 +87,7 @@ export function CommentThread({
   const { t, i18n } = useTranslation("comments");
   const queryClient = useQueryClient();
   const me = useMe();
-  const [sort, setSort] = useState<SortTab>("top");
+  const [sort, setSort] = useVisitState<SortTab>(`comments ${subject.type} ${subject.id}`, "top");
   const key: Subject = { type: subject.type, id: subject.id };
 
   const query = useInfiniteQuery({

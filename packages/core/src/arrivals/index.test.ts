@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { arrivals, letIn, NONE_WAITING, shownOf, showsAtOnce, withWaiting } from "./index";
+import {
+  arrivals,
+  letIn,
+  NONE_WAITING,
+  shownOf,
+  showsAtOnce,
+  waitingSince,
+  withWaiting,
+} from "./index";
 
 const list = (...ids: string[]) => ids.map((id) => ({ id }));
 const ids = (items: { id: string }[]) => items.map(({ id }) => id).join(" ");
@@ -58,6 +66,28 @@ describe("one that is listed and comes again, on top", () => {
 
   it("has nothing to wait for when it is on top already", () => {
     expect(withWaiting(NONE_WAITING, "a", "", list("a", "b"))).toBe(NONE_WAITING);
+  });
+});
+
+describe("waitingSince", () => {
+  const drawn = (listed: { id: string }[], left: Parameters<typeof waitingSince>[0]) =>
+    ids(shownOf(listed, waitingSince(left, listed)).shown);
+
+  it("holds what came on top while the list was not drawn, with what waited before", () => {
+    const left = { shown: list("b", "c"), waiting: withWaiting(NONE_WAITING, "a") };
+    expect(drawn(list("y", "x", "a", "b", "c"), left)).toBe("b c");
+  });
+
+  it("leaves one that came again where it stood", () => {
+    const left = { shown: list("a", "b", "c"), waiting: NONE_WAITING };
+    expect(drawn(list("x", "c", "a", "b"), left)).toBe("a b c");
+  });
+
+  it("goes by the first that is still there, and shows a list with none of them", () => {
+    const left = { shown: list("a", "b"), waiting: NONE_WAITING };
+    expect(drawn(list("x", "b"), left)).toBe("b");
+    expect(drawn(list("x", "y"), left)).toBe("x y");
+    expect(waitingSince(left, list("a", "b"))).toBe(NONE_WAITING);
   });
 });
 

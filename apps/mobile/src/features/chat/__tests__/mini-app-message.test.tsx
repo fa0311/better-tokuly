@@ -21,10 +21,11 @@ const LINK = `${WEB_URL}/miniapps/${APP_ID}`;
 const LONG_NAME = "みんなでつかえるとっても便利な日程調整アプリ";
 const WAIT = { timeout: 5000 };
 
-/** The server, at the edge: the mini app as it opens, or not at all. */
-function serve(openable: boolean) {
+/** The server, at the edge: the mini app as it opens, or not at all, once `asked` lets it answer. */
+function serve(openable: boolean, asked?: Promise<void>) {
   const service = {
     getMiniApp: async () => {
+      await asked;
       if (!openable) throw new ConnectError("gone", Code.NotFound);
       return {
         miniApp: create(dev.MiniAppSchema, {
@@ -99,9 +100,12 @@ describe("a message that sends a mini app", () => {
   });
 
   it("is the card of its address, in the same room, when it cannot be opened", async () => {
-    serve(false);
+    // Rendering waits for what is ready: an answer that is there at once may be on screen before the room is measured.
+    const asked = Promise.withResolvers<void>();
+    serve(false, asked.promise);
     await show(LINK);
     const room = StyleSheet.flatten(screen.getByTestId("link-card-pending").props.style).height;
+    asked.resolve();
     const card = await screen.findByTestId("own-page-card", {}, WAIT);
     expect(StyleSheet.flatten(card.props.style).height).toBe(room);
     expect(screen.getByText(`/miniapps/${APP_ID}`)).toBeTruthy();
