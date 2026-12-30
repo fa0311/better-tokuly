@@ -1,21 +1,29 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type notify, toMillis } from "@tokuly/api";
+import { showsAtOnce } from "@tokuly/core/arrivals";
 import { ageOrDay } from "@tokuly/core/format";
-import { type DayBucket, dayBucket, entriesOf, type InboxFilter } from "@tokuly/core/notifications";
+import {
+  type DayBucket,
+  daysOf,
+  entriesOf,
+  entryArrivals,
+  type InboxFilter,
+} from "@tokuly/core/notifications";
 import { NOTIFICATIONS_ANSWERS } from "@tokuly/core/notifications/answers";
 import { Ellipsis, Inbox, MailCheck, MailOpen, Trash2 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 import { ActionSheet, type SheetAction } from "#/components/action-sheet";
+import { ArrivedPill, useArrivals } from "#/components/arrivals";
 import { Button } from "#/components/button";
 import { confirm } from "#/components/confirm";
 import { IconButton } from "#/components/icon-button";
-import { FlashList } from "#/components/list";
+import { FlashList, useListScroller } from "#/components/list";
 import { loadMore } from "#/components/load-more";
 import { EmptyState, NotRead, notRead } from "#/components/page";
 import { SwipeableRow } from "#/components/swipeable-row";
-import { TabPages, Tabs } from "#/components/tabs";
+import { TabPages, Tabs, useIsCurrentPage } from "#/components/tabs";
 import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
 import { errorMessage } from "#/lib/errors";
@@ -40,21 +48,6 @@ const filterOf = (tab: Tab): InboxFilter => ({
 });
 
 type Item = { type: "section"; bucket: DayBucket } | { type: "entry"; entry: notify.Notification };
-
-/** The entries under their day headings (today, yesterday, this week, earlier). */
-function itemsOf(entries: notify.Notification[], now: number): Item[] {
-  const items: Item[] = [];
-  let bucket: DayBucket | null = null;
-  for (const entry of entries) {
-    const next = dayBucket(toMillis(entry.occurredAt), now);
-    if (next !== bucket) {
-      bucket = next;
-      items.push({ type: "section", bucket: next });
-    }
-    items.push({ type: "entry", entry });
-  }
-  return items;
-}
 
 /**
  * The inbox: what happened, grouped by day, newest first, all of it or a category's; the push
@@ -181,9 +174,26 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
   const { t } = useTranslation("notifications");
   const queryClient = useQueryClient();
   const inbox = useInbox(filterOf(tab));
-  const refresh = usePullRefresh(() => inbox.refetch());
   const entries = entriesOf(inbox.data);
+  // A tab beside the one that is seen shows everything: nothing of it is on screen.
+  const seen = useIsCurrentPage();
+  const live = useArrivals(entries, String(seen));
+  const hears = useEffectEvent(({ id }: notify.Notification) => {
+    if (!showsAtOnce({ own: false, empty: entries.length === 0, below: !seen })) live.waits(id);
+  });
+  useEffect(() => entryArrivals.hear((entry) => hears(entry)), []);
+  const { list } = useListScroller<Item>();
+  // Where the list begins, what is let in shows above the rest; further down, nothing moves.
+  const [atStart, setAtStart] = useState(true);
+  const refresh = usePullRefresh(() => {
+    live.letIn();
+    return inbox.refetch();
+  });
   const now = Date.now();
+  const items = daysOf(live.shown, live.waiting, now).flatMap((day): Item[] => [
+    { type: "section", bucket: day.bucket },
+    ...day.entries.map((entry) => ({ type: "entry" as const, entry })),
+  ]);
   const failed = (error: unknown) =>
     toast.error(errorMessage(error, { namespace: "notifications" }));
   const read = (entry: notify.Notification) =>
@@ -217,7 +227,10 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
         onClose={() => setMenuFor(null)}
       />
       <FlashList
-        data={itemsOf(entries, now)}
+        ref={list}
+        maintainVisibleContentPosition={{ disabled: atStart }}
+        onScroll={({ nativeEvent }) => setAtStart(nativeEvent.contentOffset.y <= 0)}
+        data={items}
         keyExtractor={(item) => (item.type === "section" ? `s:${item.bucket}` : item.entry.id)}
         getItemType={(item) => item.type}
         ListHeaderComponent={
@@ -257,6 +270,17 @@ function InboxList({ tab, category }: { tab: Tab; category: string }) {
           )
         }
       />
+      {live.arrived > 0 && (
+        <ArrivedPill
+          testID="inbox-arrived"
+          label={t("arrived", { count: live.arrived })}
+          onShow={() => {
+            setAtStart(true);
+            live.letIn();
+            list.current?.scrollToOffset({ offset: 0, animated: false });
+          }}
+        />
+      )}
     </>
   );
 }

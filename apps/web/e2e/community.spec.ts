@@ -454,6 +454,55 @@ test("a reply that comes into a thread I look at is read, and one that comes und
   await expect.poll(unread).toBe(false);
 });
 
+test("newest first, somebody's reply waits behind a word and moves nothing; one's own shows at once", async ({
+  page,
+  me,
+  request,
+}) => {
+  const member = await createAccount(request, "member");
+  const community = await createCommunity(request, me);
+  await join(request, community, me, member);
+  const channelId = await firstChannelId(request, community, me);
+  const thread = await createThread(request, channelId, me, `新しい順のスレッド ${unique()}`);
+  const reply = (body: string, as = member) =>
+    rpc(request, `${BOARD}/CreateReply`, { threadId: thread.id, body }, as);
+  await reply("いちばんめ");
+  await reply("にばんめ");
+  const connected = await pushes(page);
+  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  const replies = page.getByTestId("community-reply");
+  await expect(replies).toHaveCount(2);
+  await page.getByRole("button", { name: "古い順" }).click();
+  await expect(replies.first()).toContainText("にばんめ");
+  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+  await replies.first().evaluate((part) => part.scrollIntoView({ block: "center" }));
+  const places = async () => [
+    await replies.filter({ hasText: "にばんめ" }).boundingBox(),
+    await replies.filter({ hasText: "いちばんめ" }).boundingBox(),
+  ];
+  const before = await places();
+  await reply("さんばんめ");
+  const arrived = page.getByTestId("replies-arrived");
+  await expect(arrived).toHaveText("新しい返信 1件");
+  await expect(page.getByRole("heading", { name: "返信 3", exact: true })).toBeVisible();
+  await expect(replies).toHaveCount(2);
+  expect(await places()).toEqual(before);
+
+  await reply("わたしの", me);
+  await expect(replies.first()).toContainText("わたしの");
+  await expect(replies).toHaveCount(3);
+  await arrived.click();
+  await expect(replies).toHaveCount(4);
+  await expect(arrived).toHaveCount(0);
+
+  // Oldest first it goes to the end, where it moves nothing.
+  await page.getByRole("button", { name: "新しい順", exact: true }).click();
+  await expect(replies.first()).toContainText("いちばんめ");
+  await reply("さいごの");
+  await expect(replies.last()).toContainText("さいごの");
+  await expect(arrived).toHaveCount(0);
+});
+
 test("someone I block leaves a thread I had open, without a reload", async ({
   page,
   me,

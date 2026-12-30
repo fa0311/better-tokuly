@@ -11,6 +11,7 @@
     "./actions/empty": "./src/actions/empty.ts",
     "./actions/samples": "./src/actions/samples.ts",
     "./answers": "./src/answers/index.ts",
+    "./arrivals": "./src/arrivals/index.ts",
     "./attention": "./src/attention/index.ts",
     "./format": "./src/format/index.ts",
     "./text/fold": "./src/text/fold.ts",

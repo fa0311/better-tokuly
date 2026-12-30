@@ -2,7 +2,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type AnyRouter, useRouter, useRouterState } from "@tanstack/react-router";
 import type { notify } from "@tokuly/api";
 import { personId } from "@tokuly/core/chat";
-import { entryReceived, withRead, withReceived, withRemoved } from "@tokuly/core/notifications";
+import { entryReceived, receiveEntry, withRead, withRemoved } from "@tokuly/core/notifications";
 import {
   announcedForMs,
   announcementId,
@@ -106,7 +106,7 @@ export default function NotificationsBackground() {
         case "received": {
           const entry = entryReceived(event.value, i18n.language);
           if (!entry) break;
-          applyInboxChange(queryClient, (pages, filter) => withReceived(pages, entry, filter));
+          receiveEntry(queryClient, entry);
           if (entry.kind === "friend.added") pushMomentArrived("friend");
           const looking = document.visibilityState === "visible";
           if (looking) noteHeard(entry.id);

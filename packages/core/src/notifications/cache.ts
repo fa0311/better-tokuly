@@ -1,7 +1,8 @@
 import type { QueryClient } from "@tanstack/query-core";
 import type { notify } from "@tokuly/api";
+import { arrivals } from "../arrivals";
 import { pushTo, reread } from "../query";
-import type { InboxFilter, InboxPages } from "./inbox-cache";
+import { type InboxFilter, type InboxPages, withReceived } from "./inbox-cache";
 import { notifyKeys } from "./keys";
 import { type Unread, unreadOf } from "./unread";
 
@@ -63,4 +64,13 @@ export function applyInboxChange(
   update: (pages: InboxPages, filter: InboxFilter) => InboxPages,
 ): void {
   if (updateInboxLists(queryClient, update)) rereadInbox(queryClient);
+}
+
+/** An entry is about to go on top of the inbox: a screen that lists it hears of it before. */
+export const entryArrivals = arrivals<notify.Notification>();
+
+/** A notification the realtime connection brought goes into every view of the inbox that shows it. */
+export function receiveEntry(queryClient: QueryClient, entry: notify.Notification): void {
+  entryArrivals.tell(entry);
+  applyInboxChange(queryClient, (pages, filter) => withReceived(pages, entry, filter));
 }

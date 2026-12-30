@@ -4,10 +4,10 @@ import {
   entryReceived,
   NOTIFY_CATEGORIES,
   notifyKeys,
+  receiveEntry,
   rereadInbox,
   storeUnread,
   withRead,
-  withReceived,
   withRemoved,
 } from "@tokuly/core/notifications";
 import { shouldAnnounce } from "@tokuly/core/notifications/announce";
@@ -109,7 +109,7 @@ export function useNotificationsSync(): void {
         case "received": {
           const entry = entryReceived(event.value, i18n.language);
           if (!entry) break;
-          applyInboxChange(queryClient, (pages, f) => withReceived(pages, entry, f));
+          receiveEntry(queryClient, entry);
           const looking = AppState.currentState === "active";
           if (looking) noteHeard(entry.id);
           if (shouldAnnounce(event.value, { path: here.current, looking }))

@@ -1,14 +1,9 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { common, create, engagement, toMillis } from "@tokuly/api";
+import { shownOf } from "@tokuly/core/arrivals";
 import { commentParts } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
-import {
-  dropComment,
-  movePin,
-  patchComment,
-  putComment,
-  shownOf,
-} from "@tokuly/core/comments/thread";
+import { dropComment, movePin, patchComment, putComment } from "@tokuly/core/comments/thread";
 import { draftKey } from "@tokuly/core/drafts";
 import { compactCount } from "@tokuly/core/engagement";
 import {

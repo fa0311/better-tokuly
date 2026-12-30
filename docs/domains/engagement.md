@@ -39,7 +39,7 @@ owner can approve. Hidden and held comments never appear on a realtime topic.
 it answers, a change is made in place, what is removed goes. One's own comment shows at once. Somebody
 else's waits, already read, behind 「新しいコメント N件」 over the start of the list (a reply: behind a 「+N」 beside the
 number of replies) whenever showing it would push what is on screen, and is shown at once where nothing is (nobody
-wrote yet, or the list starts below the screen): `showsAtOnce`. A pin somebody else gives or takes
+wrote yet, or the list starts below the screen): `@tokuly/core/arrivals`, the rule of every such list. A pin somebody else gives or takes
 back changes the mark where the comment stands, and the comment goes to its place with the next read; one's own pin
 moves it at once (`movePin`). What goes, or gets other words, above what is on screen leaves the reader where they
 are: `KeepsPlace` in both clients (`@tokuly/core/keep-place`; browsers hold only some of it by themselves) and, for
