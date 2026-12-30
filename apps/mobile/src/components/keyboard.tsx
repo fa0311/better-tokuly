@@ -12,7 +12,6 @@ import {
   codegenNativeCommands,
   findNodeHandle,
   type HostInstance,
-  Keyboard,
   TextInput,
   View,
 } from "react-native";
@@ -21,6 +20,7 @@ import {
   KeyboardAwareScrollView as AwareScrollView,
   KeyboardController,
   KeyboardControllerNative,
+  useKeyboardContext,
   useKeyboardHandler,
   useKeyboardState,
   useReanimatedKeyboardAnimation,
@@ -71,12 +71,14 @@ export const focusAgain = (input: HostInstance) => typed.focus(input);
 
 /**
  * For what opens in a window over the page: the page's window gives the focus back to the field that had it, and the
- * keyboard would come up with it, also one that was put away before. Typed in until now, it comes back for more.
+ * keyboard would come up with it, also one that was put away before. Typed in until now, it comes back for more: the
+ * page has its room for the keyboard then, also between two windows, when the keyboard itself is on its way back.
  */
 export function useKeyboardStaysAway(covered: boolean) {
+  const room = useKeyboardContext().reanimated.height;
   useLayoutEffect(() => {
-    if (covered && !Keyboard.isVisible()) TextInput.State.currentlyFocusedInput()?.blur();
-  }, [covered]);
+    if (covered && room.get() === 0) TextInput.State.currentlyFocusedInput()?.blur();
+  }, [covered, room]);
 }
 
 /** While somebody types: what brings them back to it later, the field and its keyboard. */
@@ -188,9 +190,27 @@ export function useKeyboardVisible(): boolean {
   return useKeyboardState((state) => state.isVisible);
 }
 
-/** How much of the window the soft keyboard covers (0 while it is closed). */
-export function useKeyboardHeight(): number {
-  return useKeyboardState((state) => (state.isVisible ? state.height : 0));
+/** How much of the window this is in the soft keyboard covers (0 while it is closed). */
+function useKeyboardHeight(): number {
+  const [height, setHeight] = useState(0);
+  useKeyboardHandler(
+    {
+      onSync: (event) => {
+        "worklet";
+        scheduleOnRN(setHeight, event.height);
+      },
+      onStart: (event) => {
+        "worklet";
+        if (event.height > 0) scheduleOnRN(setHeight, event.height);
+      },
+      onEnd: (event) => {
+        "worklet";
+        scheduleOnRN(setHeight, event.height);
+      },
+    },
+    [],
+  );
+  return height;
 }
 
 /** The same frame by frame while it moves, for the UI thread: how far up it is, as a negative number. */

@@ -20,6 +20,7 @@ import { NativeSheet } from "#/components/native-sheet";
 import { SheetSearches, SheetTexts, type TypedTexts } from "#/components/sheet-text";
 import { OnNoScreen } from "#/components/stands-on-top";
 import { WindowToaster } from "#/components/toast";
+import { OwnKeyboard } from "#/components/window-keyboard";
 import { useClosedByLink } from "#/lib/followed-link";
 import { sheetHeight, useLayout } from "#/lib/layout";
 import { useScreenInFront } from "#/lib/screen-in-front";
@@ -139,7 +140,9 @@ const OpenSheet = forwardRef<SheetRef, SheetProps & { onClosed(): void }>(
     return (
       <Portal name={`sheet${name}`} hostName={host}>
         <StageTheme.Provider key={name} value={stage}>
-          <SheetBody {...props} ref={ref} inFront={inFront} leave={leave} />
+          <OwnKeyboard>
+            <SheetBody {...props} ref={ref} inFront={inFront} leave={leave} />
+          </OwnKeyboard>
         </StageTheme.Provider>
       </Portal>
     );
