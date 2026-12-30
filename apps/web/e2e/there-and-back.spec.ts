@@ -159,6 +159,8 @@ test("a sheet over the map is as far up as it was left, after a page opened from
 
   await sheet.getByRole("link", { name: /Hina/ }).first().click();
   await expect(page).toHaveURL(/\/u\//);
+  // The profile is there: back pressed before that is for the sheet, and closes it.
+  await expect(sheet).toBeHidden();
   await page.goBack();
   await expect(sheet).toBeVisible();
   await expect.poll(top).toBe(low);
