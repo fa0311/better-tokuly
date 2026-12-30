@@ -195,7 +195,10 @@ enlarged. `src/ladder.rs` makes them, `src/hls.rs` plays them.
   at longer and longer intervals up to half a minute. When the playlist or the pictures of the one its size asks for
   fail, the next larger one plays, and the smaller is asked for again after half a minute (`loadable-cap.ts`). A
   WebRTC viewer whose picture keeps standing still, or whose connection is not up within ten seconds, is moved to HLS; one who saves data or is on mobile data starts
-  there. A viewer who came before the lower qualities were made has the gear all the same: the entry says they are
+  there. Nobody waits those ten seconds for a picture: HLS starts beside WebRTC after half a second
+  (`packages/webrtc/src/ways.ts`, the one rule of the web and the app), the first picture of either is shown, and
+  WebRTC's takes its place when it comes. The gear has the qualities of HLS only once WebRTC is over: it would lose them
+  again. A viewer who came before the lower qualities were made has the gear all the same: the entry says they are
   not ready, reads the playlist again while the menu is open and offers them once they are there. A picture that runs is
   not stopped for them; one that stands still opens again by itself. The apps hand the playlist to the
   player of the system, which reads it once and chooses by the connection. Their gear is the web's: it says that the

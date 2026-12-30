@@ -1,6 +1,7 @@
 import type { live } from "@tokuly/api";
 import { durationClock } from "@tokuly/core/format";
 import { asPlayer, recordingUrl } from "@tokuly/core/live";
+import { nextWays, openWays, shownWay, WEBRTC_HEAD_START_MS } from "@tokuly/webrtc/ways";
 import { useEventListener } from "expo";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
@@ -15,7 +16,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 import { useDebouncedCallback } from "use-debounce";
@@ -63,8 +64,8 @@ interface LivePlayerProps {
 
 /**
  * The picture of a stream that is on air, as the web's: over WebRTC where the
- * streamer asked for next to no delay (`RealtimePicture`), else, or where that
- * finds no way, as Low-Latency HLS: the media server's `hls_url`, which AVPlayer
+ * streamer asked for next to no delay (`RealtimePicture`), else, or for as long
+ * as that has no picture (`nextWays`), as Low-Latency HLS: the media server's `hls_url`, which AVPlayer
  * (iOS) and ExoPlayer (Android) play natively, partial segments included.
  * Rewinding plays the recording (`dvr_url`) from that moment on.
  *
@@ -106,8 +107,15 @@ function Player({
   const latest = useRef({ playback, onSessionLost });
   latest.current = { playback, onSessionLost };
   const [attempt, setAttempt] = useState(0);
+  /** Changing it opens HLS again, and leaves WebRTC alone. */
+  const [hlsAttempt, setHlsAttempt] = useState(0);
+  const session = attempt + hlsAttempt;
   const canBeRealtime = Boolean(playback.whepUrl);
-  const [realtime, setRealtime] = useState(lowLatency && canBeRealtime);
+  const [ways, tell] = useReducer(nextWays, null, () => openWays(lowLatency && canBeRealtime));
+  const realtime = ways.webrtc !== "off";
+  const shown = shownWay(ways);
+  /** Only a texture lies over the picture of WebRTC on Android; it stays what it was made as. */
+  const [surface] = useState(canBeRealtime ? ("textureView" as const) : ("surfaceView" as const));
   /** Rewinding: the moment the recording is played from (epoch milliseconds); `null` at the live edge. */
   const [rewindFromMs, setRewindFromMs] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
@@ -126,12 +134,13 @@ function Player({
   const failures = useRef(0);
   const retry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [muted, setMuted] = useState(startMuted);
-  const [waiting, setWaiting] = useState(true);
+  /** The picture stands still for want of data. */
+  const [stalled, setStalled] = useState(true);
   /** Seconds behind the live edge; `null` until the session that opened last plays. */
   const [offset, setOffset] = useState<number | null>(null);
   const opening = useRef(true);
   /** The qualities of the session that opened last; `null` until its playlist was read. */
-  const [read, setRead] = useState<{ attempt: number; qualities: Quality[] } | null>(null);
+  const [read, setRead] = useState<{ session: number; qualities: Quality[] } | null>(null);
   /** The qualities the server has made since: the next session has them. */
   const [made, setMade] = useState<Quality[] | null>(null);
   /** The most the viewer wants; `null`: automatic. */
@@ -144,12 +153,12 @@ function Player({
 
   const atLive = rewindFromMs === null;
   const overWebrtc = realtime && atLive;
+  const overHls = atLive && ways.hls !== "off";
+  const waiting = stalled || (atLive && shown === null);
 
-  // `attempt`, rewinding and the way it is sent are what open a new session.
+  // The attempts, rewinding and the ways that are open decide when the device's player opens a new session.
   useEffect(() => {
-    if (overWebrtc) {
-      setWaiting(true);
-      setOffset(null);
+    if (atLive && !overHls) {
       opening.current = true;
       void player.replaceAsync(null);
       return;
@@ -167,7 +176,7 @@ function Player({
     if (!uri) return;
     // It is what a retry that still waits would open.
     clearTimeout(retry.current);
-    setWaiting(true);
+    setStalled(true);
     opening.current = true;
     setOffset(null);
     void player.replaceAsync({ uri, contentType: "hls" }).then(() => {
@@ -175,7 +184,22 @@ function Player({
         player.targetOffsetFromLive = LOW_LATENCY_OFFSET_SECONDS;
       if (!pausedNow.current) player.play();
     });
-  }, [player, attempt, lowLatency, secret, overWebrtc, rewindFromMs]);
+  }, [player, session, lowLatency, secret, atLive, overHls, rewindFromMs]);
+
+  const alone = overWebrtc && shown === null && !overHls && !paused;
+  useEffect(() => {
+    if (!alone) return;
+    const timer = setTimeout(() => {
+      if (latest.current.playback.hlsUrl) tell("head-start-over");
+    }, WEBRTC_HEAD_START_MS);
+    return () => clearTimeout(timer);
+  }, [alone, attempt]);
+
+  // Beside WebRTC the phone's voice has the sound of the system for both: asking for it as well would
+  // take it away, or lose it and pause.
+  useEffect(() => {
+    player.audioMixingMode = overWebrtc ? "mixWithOthers" : "auto";
+  }, [player, overWebrtc]);
 
   useEffect(() => {
     player.muted = muted;
@@ -186,8 +210,8 @@ function Player({
   }, [player, chosen]);
 
   useEventListener(player, "sourceLoad", ({ availableVideoTracks }) => {
-    if (!atLive || overWebrtc) return;
-    setRead({ attempt, qualities: qualitiesOf(availableVideoTracks.map(({ size }) => size)) });
+    if (!overHls) return;
+    setRead({ session, qualities: qualitiesOf(availableVideoTracks.map(({ size }) => size)) });
     setMade(null);
   });
 
@@ -195,12 +219,12 @@ function Player({
   const single =
     hasQualities && playback.hasLowerQualities && read !== null && read.qualities.length < 2;
   // A picture that stands still for want of a smaller one asks again. One that runs is not stopped.
-  const alone = waiting && !paused && single && read.attempt === attempt;
+  const standsStill = waiting && !paused && single && read.session === session;
   useEffect(() => {
-    if (!alone) return;
+    if (!standsStill) return;
     const timer = setTimeout(() => setAttempt((value) => value + 1), STILL_ALONE_MS);
     return () => clearTimeout(timer);
-  }, [alone]);
+  }, [standsStill]);
 
   const notReady = single && !made;
   const looksFor = notReady && sheet === "settings";
@@ -238,37 +262,43 @@ function Player({
   useEffect(() => {
     const timer = setInterval(() => {
       setNow(Date.now());
-      if (opening.current) return;
+      if (shown === "webrtc" || opening.current) return;
       if (rewindFromMs !== null) {
         const shown = player.currentLiveTimestamp ?? rewindFromMs + player.currentTime * 1000;
         setOffset(Math.max(0, (Date.now() - shown) / 1000));
-      } else if (overWebrtc) setOffset(0);
-      else setOffset(player.currentOffsetFromLive ?? null);
+      } else setOffset(player.currentOffsetFromLive ?? null);
     }, 1000);
     return () => clearInterval(timer);
-  }, [player, rewindFromMs, overWebrtc]);
+  }, [player, rewindFromMs, shown]);
 
+  /** The stream, or its recording from a moment on, opened anew. */
+  const goTo = (fromMs: number | null) => {
+    tell("open");
+    setRewindFromMs(fromMs);
+  };
+  const openAgain = () => {
+    tell("open");
+    setOffset(null);
+    setAttempt((value) => value + 1);
+  };
   /** The live picture broke: the stream is read again, and opened later and later while it fails. */
-  const again = () => {
-    setWaiting(true);
+  const again = (open: () => void) => {
+    setStalled(true);
     latest.current.onSessionLost();
     clearTimeout(retry.current);
-    retry.current = setTimeout(
-      () => setAttempt((value) => value + 1),
-      retryDelay(failures.current),
-    );
+    retry.current = setTimeout(open, retryDelay(failures.current));
     failures.current += 1;
   };
   const toLive = () => {
     setPaused(false);
-    if (atLive) setAttempt((value) => value + 1);
-    else setRewindFromMs(null);
+    if (atLive) openAgain();
+    else goTo(null);
   };
   const rewindTo = (secondsBehind: number) => {
     setPaused(false);
     if (secondsBehind >= LIVE_EDGE_SECONDS)
-      setRewindFromMs(Math.max(startedAtMs, Date.now() - secondsBehind * 1000));
-    else if (!atLive) setRewindFromMs(null);
+      goTo(Math.max(startedAtMs, Date.now() - secondsBehind * 1000));
+    else if (!atLive) goTo(null);
   };
   const settle = useDebouncedCallback((secondsBehind: number) => {
     setDragging(null);
@@ -295,27 +325,33 @@ function Player({
   }, [full, overWebrtc, onFullScreen]);
   const fullScreenLeft = () => {
     onFullScreen(false);
-    if (wasRealtime.current) setRealtime(true);
+    if (wasRealtime.current) tell("webrtc-wanted");
     // Its own pause button, or the app was left from it.
     else if (!player.playing) setPaused(true);
     wasRealtime.current = false;
   };
 
   useEventListener(player, "statusChange", ({ status }) => {
+    if (atLive && !overHls) return;
     if (status === "readyToPlay") {
       failures.current = 0;
       opening.current = false;
-      setWaiting(false);
+      setStalled(false);
+      if (atLive) tell("hls-picture");
     } else if (status === "loading") {
-      setWaiting(true);
+      setStalled(true);
     } else if (status === "error") {
-      if (atLive) again();
-      else setRewindFromMs(null);
+      if (!atLive) goTo(null);
+      else
+        again(() => {
+          tell("hls-lost");
+          setHlsAttempt((value) => value + 1);
+        });
     }
   });
   // The recording was asked for up to the moment the viewer went back: its end is live again.
   useEventListener(player, "playToEnd", () => {
-    if (!atLive) setRewindFromMs(null);
+    if (!atLive) goTo(null);
   });
 
   const behind = !atLive || (offset !== null && offset >= LIVE_EDGE_SECONDS);
@@ -331,26 +367,30 @@ function Player({
 
   return (
     <VideoStage testID="live-player">
-      {overWebrtc ? (
-        !paused && (
-          <RealtimePicture
-            key={attempt}
-            playback={playback}
-            secret={secret}
-            muted={muted}
-            onPlaying={() => {
-              failures.current = 0;
-              opening.current = false;
-              setWaiting(false);
-            }}
-            onUnfit={() => setRealtime(false)}
-            onLost={again}
-          />
-        )
-      ) : (
+      {/* Beneath the picture of HLS, which covers it until it has one of its own. */}
+      {overWebrtc && !paused && (
+        <RealtimePicture
+          key={attempt}
+          playback={playback}
+          secret={secret}
+          muted={muted}
+          covered={shown === "hls"}
+          onPicture={() => {
+            failures.current = 0;
+            clearTimeout(retry.current);
+            setStalled(false);
+            setOffset(0);
+            tell("webrtc-picture");
+          }}
+          onUnfit={() => tell("webrtc-over")}
+          onLost={() => again(openAgain)}
+        />
+      )}
+      {(!atLive || overHls) && (
         <VideoView
           ref={view}
           player={player}
+          surfaceType={surface}
           style={{ flex: 1 }}
           contentFit="contain"
           nativeControls={false}
@@ -358,7 +398,7 @@ function Player({
           onFullscreenExit={fullScreenLeft}
         />
       )}
-      {(waiting || (paused && overWebrtc)) && (
+      {(waiting || (paused && shown === "webrtc")) && (
         <View className="absolute inset-0 items-center justify-center">
           {poster && (
             <Image
@@ -367,7 +407,7 @@ function Player({
               contentFit="cover"
             />
           )}
-          {!paused && <ActivityIndicator color="#ffffff" />}
+          {!paused && <ActivityIndicator testID="live-waiting" color="#ffffff" />}
         </View>
       )}
       <View className="absolute top-2 right-2 flex-row items-center gap-1.5">
@@ -465,7 +505,7 @@ function Player({
             onPress={() => {
               // Full screen is the device's own player, which has no WebRTC: the stream goes on in it over HLS.
               wasRealtime.current = overWebrtc;
-              if (overWebrtc) setRealtime(false);
+              if (overWebrtc) tell("webrtc-over");
               setFull(true);
             }}
           />
@@ -499,7 +539,7 @@ function Player({
                   checked: realtime,
                   onPress: () => {
                     setPaused(false);
-                    setRealtime(!realtime);
+                    tell(realtime ? "webrtc-over" : "webrtc-wanted");
                   },
                 },
               ]

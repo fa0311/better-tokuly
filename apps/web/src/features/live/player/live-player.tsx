@@ -4,9 +4,13 @@ import { asPlayer, recordingUrl } from "@tokuly/core/live";
 import {
   keepsUp,
   type MediaSession,
+  nextWays,
+  openWays,
   type Received,
   receivedOf,
+  shownWay,
   WATCHED_SECONDS,
+  WEBRTC_HEAD_START_MS,
   watchOverWhep,
 } from "@tokuly/webrtc";
 import type Hls from "hls.js";
@@ -22,7 +26,16 @@ import {
   VolumeX,
   Zap,
 } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { SettingsMenu } from "#/components/ui/menu";
 import { Spinner } from "#/components/ui/spinner";
 import { type QualityLevel, qualityLevels } from "#/features/video/player/levels";
@@ -64,8 +77,6 @@ export interface LivePlayerProps {
   ref?: Ref<LivePlayerHandle>;
   className?: string;
 }
-
-type Transport = "webrtc" | "hls";
 
 /** On wide screens what stands over the picture shows while the pointer or the focus is on it, or a menu of it is open. */
 const WITH_POINTER =
@@ -131,8 +142,10 @@ export function retryDelay(failures: number): number {
 
 /**
  * Plays a stream that is on air: WebRTC (WHEP) for sub-second latency where
- * the streamer asked for it, Low-Latency HLS otherwise or when WebRTC does
- * not connect, and the recording (DVR) for rewinding. HLS has lower qualities
+ * the streamer asked for it, Low-Latency HLS otherwise and for as long as WebRTC
+ * has no picture (`nextWays`), and the recording (DVR) for rewinding. Each of the
+ * two has a video element: WebRTC's lies over the other and is empty until its
+ * first picture is there. HLS has lower qualities
  * where the server makes them, and follows the connection; WebRTC has not, so a
  * connection that is too slow for it is moved to HLS. Shows how far behind
  * the picture is and brings the viewer back to the live edge.
@@ -152,18 +165,22 @@ export function LivePlayer({
   const { t } = useTranslation("live");
   const { t: videoText } = useTranslation("video");
   const frame = useRef<HTMLDivElement>(null);
+  /** What plays HLS and the recording. */
   const video = useRef<HTMLVideoElement>(null);
-  const latest = useRef({ playback, onSessionLost });
+  /** What plays WebRTC. */
+  const realtimeVideo = useRef<HTMLVideoElement>(null);
+  const [paused, setPaused] = useState(false);
+  const latest = useRef({ playback, onSessionLost, paused });
   useEffect(() => {
-    latest.current = { playback, onSessionLost };
+    latest.current = { playback, onSessionLost, paused };
   });
 
   const canWebrtc = Boolean(playback.whepUrl) && typeof RTCPeerConnection !== "undefined";
-  const [transport, setTransport] = useState<Transport>(() =>
-    lowLatency && canWebrtc && !(playback.hasLowerQualities && onWeakConnection())
-      ? "webrtc"
-      : "hls",
+  const [ways, tell] = useReducer(nextWays, null, () =>
+    openWays(lowLatency && canWebrtc && !(playback.hasLowerQualities && onWeakConnection())),
   );
+  const realtime = ways.webrtc !== "off";
+  const shown = shownWay(ways);
   /**
    * The qualities this session has, `null` until its playlist was read (and where the browser plays HLS
    * itself). None is listed whose size is not known yet: a stream has that with its first pictures.
@@ -182,14 +199,18 @@ export function LivePlayer({
   const recording = useRef<Hls | null>(null);
   /** Rewinding: the wall-clock moment the recording is played from; `null` at the live edge. */
   const [rewindFromMs, setRewindFromMs] = useState<number | null>(null);
-  /** Changing it opens a new media session (a retry after the last one broke). */
+  const atLive = rewindFromMs === null;
+  /** Changing it opens new media sessions (a retry after the last one broke). */
   const [attempt, setAttempt] = useState(0);
+  /** Changing it opens HLS again, and leaves WebRTC alone. */
+  const [hlsAttempt, setHlsAttempt] = useState(0);
   /** Sent with every session this player opens: each takes the place of the one before in the viewer count. */
   const [secret] = useState(randomId);
   /** Media sessions that failed in a row; playing resets it. Spaces the retries out. */
   const failures = useRef(0);
-  const [waiting, setWaiting] = useState(true);
-  const [paused, setPaused] = useState(false);
+  /** The picture stands still for want of data. */
+  const [stalled, setStalled] = useState(true);
+  const waiting = stalled || (atLive && shown === null);
   const [muted, setMuted] = useState(startMuted);
   /** The browser refused to start with sound: it plays muted until the viewer taps. */
   const [soundBlocked, setSoundBlocked] = useState(false);
@@ -210,202 +231,269 @@ export function LivePlayer({
     return () => clearInterval(timer);
   }, []);
 
-  // The media session. `attempt`, the transport and rewinding decide when a new one opens;
+  /** The stream, or its recording from a moment on, opened anew. */
+  const goTo = useCallback((fromMs: number | null) => {
+    tell("open");
+    setRewindFromMs(fromMs);
+  }, []);
+  const openAgain = useCallback(() => {
+    tell("open");
+    setAttempt((value) => value + 1);
+  }, []);
+
+  const start = useCallback((element: HTMLVideoElement, over: AbortSignal) => {
+    if (latest.current.paused) return;
+    element.play().catch(() => {
+      if (over.aborted || element.muted) return;
+      // Autoplay with sound was refused: start silent and offer the sound.
+      element.muted = true;
+      setMuted(true);
+      setSoundBlocked(true);
+      element.play().catch(() => {
+        if (!over.aborted) setPaused(true);
+      });
+    });
+  }, []);
+
+  // The media sessions. `attempt`, rewinding and the ways that are open decide when a new one opens;
   // fresh playback URLs alone do not (the one that plays keeps working).
+
+  // The recording.
   useEffect(() => {
     const element = video.current;
-    if (!element) return;
+    if (!element || rewindFromMs === null) return;
+    const abort = new AbortController();
+    const urls = latest.current.playback;
+    setStalled(true);
+    const seconds = Math.max(1, Math.ceil((Date.now() - rewindFromMs) / 1000));
+    const url = recordingUrl(urls.dvrUrl, rewindFromMs, seconds);
+    const toLive = () => {
+      if (!abort.signal.aborted) goTo(null);
+    };
+    element.addEventListener("ended", toLive);
+    element.addEventListener("error", toLive);
+    loadHls().then(({ default: HlsPlayer }) => {
+      if (abort.signal.aborted) return;
+      if (!HlsPlayer.isSupported()) {
+        element.src = url;
+        start(element, abort.signal);
+        return;
+      }
+      const player = createHls(HlsPlayer);
+      recording.current = player;
+      player.on(HlsPlayer.Events.MANIFEST_PARSED, () => start(element, abort.signal));
+      player.on(HlsPlayer.Events.ERROR, (_event, { fatal }) => fatal && toLive());
+      player.loadSource(url);
+      player.attachMedia(element);
+    }, toLive);
+    return () => {
+      abort.abort();
+      recording.current?.destroy();
+      recording.current = null;
+      element.removeEventListener("ended", toLive);
+      element.removeEventListener("error", toLive);
+      element.removeAttribute("src");
+      element.load();
+    };
+  }, [rewindFromMs, goTo, start]);
+
+  // WebRTC. `attempt` opens it again.
+  const overWebrtc = atLive && realtime;
+  useEffect(() => {
+    const element = realtimeVideo.current;
+    if (!element || !overWebrtc) return;
     const abort = new AbortController();
     let session: MediaSession | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let watchTimer: ReturnType<typeof setInterval> | undefined;
+    const urls = latest.current.playback;
+    /** Its picture is on the stage; until then it has no sound. */
+    let onStage = false;
+    const sound = () => {
+      for (const track of (element.srcObject as MediaStream | null)?.getAudioTracks() ?? [])
+        track.enabled = onStage;
+    };
+    const lost = () => {
+      if (abort.signal.aborted || retry) return;
+      // HLS goes on, or takes over: it always gets through.
+      if (!onStage && urls.hlsUrl) return tell("webrtc-over");
+      latest.current.onSessionLost?.();
+      retry = setTimeout(openAgain, retryDelay(failures.current));
+      failures.current += 1;
+    };
+    const pictured = () => {
+      if (abort.signal.aborted || latest.current.paused) return;
+      onStage = true;
+      sound();
+      failures.current = 0;
+      setStalled(false);
+      tell("webrtc-picture");
+    };
+    // Once it is painted; a page in the background paints nothing, and is only listened to.
+    const arrived = () =>
+      document.hidden ? pictured() : element.requestVideoFrameCallback(pictured);
+    element.addEventListener("loadeddata", arrived, { once: true, signal: abort.signal });
+    watchOverWhep(
+      asPlayer(urls.whepUrl, secret),
+      urls.token,
+      (media) => {
+        if (element.srcObject !== media) element.srcObject = media;
+        sound();
+        start(element, abort.signal);
+      },
+      abort.signal,
+    )
+      .then((opened) => {
+        if (abort.signal.aborted) return opened.close();
+        session = opened;
+        let looks: Received[] = [];
+        watchTimer = setInterval(async () => {
+          const { hasLowerQualities, hlsUrl } = latest.current.playback;
+          // A hidden page or a paused player decodes nothing, however fast the connection.
+          if (!hasLowerQualities || !hlsUrl || document.hidden || element.paused) {
+            looks = [];
+            return;
+          }
+          const look = receivedOf(await opened.connection.getStats());
+          if (look) looks = [...looks, look].slice(-WATCHED_SECONDS);
+          if (!abort.signal.aborted && !keepsUp(looks)) tell("webrtc-over");
+        }, 1000);
+        opened.connection.addEventListener("connectionstatechange", () => {
+          const state = opened.connection.connectionState;
+          if (state === "failed" || state === "closed" || state === "disconnected") lost();
+        });
+      })
+      .catch(lost);
+    return () => {
+      abort.abort();
+      clearTimeout(retry);
+      clearInterval(watchTimer);
+      session?.close();
+      element.srcObject = null;
+    };
+  }, [overWebrtc, attempt, secret, openAgain, start]);
+
+  const alone = overWebrtc && shown === null && ways.hls === "off" && !paused;
+  useEffect(() => {
+    if (!alone) return;
+    const timer = setTimeout(() => {
+      if (latest.current.playback.hlsUrl) tell("head-start-over");
+    }, WEBRTC_HEAD_START_MS);
+    return () => clearTimeout(timer);
+  }, [alone, attempt]);
+
+  // HLS. The attempts open it again.
+  const overHls = atLive && ways.hls !== "off";
+  useEffect(() => {
+    const element = video.current;
+    if (!element || !overHls) return;
+    const abort = new AbortController();
     let hls: Hls | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let latencyTimer: ReturnType<typeof setInterval> | undefined;
-    let watchTimer: ReturnType<typeof setInterval> | undefined;
     let chosenTimer: ReturnType<typeof setTimeout> | undefined;
     /** How often in a row the quality the viewer chose was not there. */
     let missed = 0;
     const urls = latest.current.playback;
-    setWaiting(true);
+    setStalled(true);
     setLatency(null);
-
-    const start = () => {
-      element.play().catch(() => {
-        if (abort.signal.aborted || element.muted) return;
-        // Autoplay with sound was refused: start silent and offer the sound.
-        element.muted = true;
-        setMuted(true);
-        setSoundBlocked(true);
-        void element.play().catch(() => {});
-      });
-    };
     const again = (lost: boolean) => {
       if (abort.signal.aborted) return;
       if (lost) latest.current.onSessionLost?.();
-      retry = setTimeout(() => setAttempt((value) => value + 1), retryDelay(failures.current));
+      retry = setTimeout(() => {
+        tell("hls-lost");
+        setHlsAttempt((value) => value + 1);
+      }, retryDelay(failures.current));
       failures.current += 1;
     };
-
-    if (rewindFromMs !== null) {
-      const seconds = Math.max(1, Math.ceil((Date.now() - rewindFromMs) / 1000));
-      const url = recordingUrl(urls.dvrUrl, rewindFromMs, seconds);
-      const toLive = () => {
-        if (!abort.signal.aborted) setRewindFromMs(null);
-      };
-      element.addEventListener("ended", toLive);
-      element.addEventListener("error", toLive);
-      loadHls().then(({ default: HlsPlayer }) => {
+    loadHls().then(
+      ({ default: HlsPlayer }) => {
         if (abort.signal.aborted) return;
         if (!HlsPlayer.isSupported()) {
-          element.src = url;
-          start();
+          // Browsers that play HLS themselves (iPhones).
+          element.src = asPlayer(urls.hlsUrl, secret);
+          element.addEventListener("error", () => again(true), {
+            once: true,
+            signal: abort.signal,
+          });
+          start(element, abort.signal);
           return;
         }
-        const player = createHls(HlsPlayer);
-        recording.current = player;
-        player.on(HlsPlayer.Events.MANIFEST_PARSED, start);
-        player.on(HlsPlayer.Events.ERROR, (_event, { fatal }) => fatal && toLive());
-        player.loadSource(url);
-        player.attachMedia(element);
-      }, toLive);
-      return () => {
-        abort.abort();
-        recording.current?.destroy();
-        recording.current = null;
-        element.removeEventListener("ended", toLive);
-        element.removeEventListener("error", toLive);
-        element.removeAttribute("src");
-        element.load();
-      };
-    }
-
-    if (transport === "webrtc") {
-      watchOverWhep(
-        asPlayer(urls.whepUrl, secret),
-        urls.token,
-        (media) => {
-          if (element.srcObject !== media) element.srcObject = media;
-          start();
-        },
-        abort.signal,
-      )
-        .then((opened) => {
-          if (abort.signal.aborted) return opened.close();
-          session = opened;
-          setLatency(0);
-          let looks: Received[] = [];
-          watchTimer = setInterval(async () => {
-            const { hasLowerQualities, hlsUrl } = latest.current.playback;
-            // A hidden page or a paused player decodes nothing, however fast the connection.
-            if (!hasLowerQualities || !hlsUrl || document.hidden || element.paused) {
-              looks = [];
-              return;
-            }
-            const look = receivedOf(await opened.connection.getStats());
-            if (look) looks = [...looks, look].slice(-WATCHED_SECONDS);
-            if (!abort.signal.aborted && !keepsUp(looks)) setTransport("hls");
-          }, 1000);
-          opened.connection.addEventListener("connectionstatechange", () => {
-            const state = opened.connection.connectionState;
-            if (state === "failed" || state === "closed" || state === "disconnected") again(true);
-          });
-        })
-        .catch(() => {
-          if (abort.signal.aborted) return;
-          // No WebRTC path to the server (a strict network): HLS always gets through.
-          if (urls.hlsUrl) setTransport("hls");
-          else again(true);
+        const player = createHls(HlsPlayer, {
+          lowLatencyMode: true,
+          backBufferLength: 30,
+          abrController: patientAbr(HlsPlayer),
+          capLevelController: loadableCap(HlsPlayer),
+          errorPenaltyExpireMs: PENALTY_MS,
+          // About a second is loaded ahead: a connection that slows down has to show before that.
+          abrEwmaFastLive: 0.5,
+          abrEwmaSlowLive: 2,
         });
-    } else {
-      loadHls().then(
-        ({ default: HlsPlayer }) => {
-          if (abort.signal.aborted) return;
-          if (!HlsPlayer.isSupported()) {
-            // Browsers that play HLS themselves (iPhones).
-            element.src = asPlayer(urls.hlsUrl, secret);
-            element.addEventListener("error", () => again(true), { once: true });
-            start();
+        hls = player;
+        hlsPlayer.current = player;
+        const playChosen = () => {
+          const level = levelsOf(player).find(({ height }) => height === chosenNow.current);
+          if (level && player.autoLevelEnabled) player.loadLevel = level.index;
+        };
+        player.on(HlsPlayer.Events.MANIFEST_PARSED, () => {
+          setRead(levelsOf(player));
+          setMade(null);
+          playChosen();
+          start(element, abort.signal);
+        });
+        player.on(HlsPlayer.Events.LEVEL_SWITCHED, (_event, { level }) => {
+          setPlayingLevel(level);
+          const plays = levelsOf(player).find(({ index }) => index === level);
+          if (plays?.height === chosenNow.current) missed = 0;
+        });
+        player.on(HlsPlayer.Events.ERROR, (_event, data) => {
+          // Refused by the media server: the viewer may have lost access (unfriended, blocked,
+          // the stream made private). The page reads the stream again to find out.
+          const status = data.response?.code ?? 0;
+          const refused = status === 401 || status === 403;
+          if (!refused && !data.fatal) {
+            // hls.js goes on in another quality and chooses by itself from then on (its
+            // `preserveManualLevelOnError` would let the picture stand still instead). The one the
+            // viewer chose is asked for again, at longer and longer intervals while it is away.
+            if (chosenNow.current === null || !player.autoLevelEnabled || chosenTimer) return;
+            missed += 1;
+            chosenTimer = setTimeout(() => {
+              chosenTimer = undefined;
+              playChosen();
+            }, retryDelay(missed));
             return;
           }
-          const player = createHls(HlsPlayer, {
-            lowLatencyMode: true,
-            backBufferLength: 30,
-            abrController: patientAbr(HlsPlayer),
-            capLevelController: loadableCap(HlsPlayer),
-            errorPenaltyExpireMs: PENALTY_MS,
-            // About a second is loaded ahead: a connection that slows down has to show before that.
-            abrEwmaFastLive: 0.5,
-            abrEwmaSlowLive: 2,
-          });
-          hls = player;
-          hlsPlayer.current = player;
-          const playChosen = () => {
-            const level = levelsOf(player).find(({ height }) => height === chosenNow.current);
-            if (level && player.autoLevelEnabled) player.loadLevel = level.index;
-          };
-          player.on(HlsPlayer.Events.MANIFEST_PARSED, () => {
-            setRead(levelsOf(player));
-            setMade(null);
-            playChosen();
-            start();
-          });
-          player.on(HlsPlayer.Events.LEVEL_SWITCHED, (_event, { level }) => {
-            setPlayingLevel(level);
-            const plays = levelsOf(player).find(({ index }) => index === level);
-            if (plays?.height === chosenNow.current) missed = 0;
-          });
-          player.on(HlsPlayer.Events.ERROR, (_event, data) => {
-            // Refused by the media server: the viewer may have lost access (unfriended, blocked,
-            // the stream made private). The page reads the stream again to find out.
-            const status = data.response?.code ?? 0;
-            const refused = status === 401 || status === 403;
-            if (!refused && !data.fatal) {
-              // hls.js goes on in another quality and chooses by itself from then on (its
-              // `preserveManualLevelOnError` would let the picture stand still instead). The one the
-              // viewer chose is asked for again, at longer and longer intervals while it is away.
-              if (chosenNow.current === null || !player.autoLevelEnabled || chosenTimer) return;
-              missed += 1;
-              chosenTimer = setTimeout(() => {
-                chosenTimer = undefined;
-                playChosen();
-              }, retryDelay(missed));
-              return;
-            }
-            player.destroy();
-            hls = null;
-            // The playlist of a stream that just went on air takes a moment to exist: a plain
-            // network error is retried, anything else asks the page.
-            again(refused || data.type !== HlsPlayer.ErrorTypes.NETWORK_ERROR);
-          });
-          player.loadSource(asPlayer(urls.hlsUrl, secret));
-          player.attachMedia(element);
-          latencyTimer = setInterval(() => {
-            if (Number.isFinite(player.latency) && player.latency > 0) setLatency(player.latency);
-          }, 1000);
-          // The player's code did not arrive: tried again a moment later, like a lost stream.
-        },
-        () => again(false),
-      );
-    }
-
+          player.destroy();
+          hls = null;
+          // The playlist of a stream that just went on air takes a moment to exist: a plain
+          // network error is retried, anything else asks the page.
+          again(refused || data.type !== HlsPlayer.ErrorTypes.NETWORK_ERROR);
+        });
+        player.loadSource(asPlayer(urls.hlsUrl, secret));
+        player.attachMedia(element);
+        latencyTimer = setInterval(() => {
+          if (Number.isFinite(player.latency) && player.latency > 0) setLatency(player.latency);
+        }, 1000);
+        // The player's code did not arrive: tried again a moment later, like a lost stream.
+      },
+      () => again(false),
+    );
     return () => {
       abort.abort();
       clearTimeout(retry);
       clearInterval(latencyTimer);
-      clearInterval(watchTimer);
       clearTimeout(chosenTimer);
       hlsPlayer.current = null;
       setPlayingLevel(-1);
-      session?.close();
       hls?.destroy();
-      element.srcObject = null;
       element.removeAttribute("src");
       element.load();
     };
-  }, [transport, rewindFromMs, attempt, secret]);
+  }, [overHls, attempt, hlsAttempt, secret, start]);
 
   // The qualities, and an open menu of them, stay through a session that opens again: the control keeps
   // its place and names what the viewer chose. They go with what has none.
-  const hasQualities = transport === "hls" && rewindFromMs === null;
+  const hasQualities = atLive && !realtime;
   useEffect(() => {
     if (hasQualities) return;
     setRead(null);
@@ -414,41 +502,21 @@ export function LivePlayer({
   }, [hasQualities]);
 
   useEffect(() => {
-    const element = video.current;
-    if (!element) return;
-    const onPlaying = () => {
-      failures.current = 0;
-      setWaiting(false);
-      setPaused(false);
-    };
-    const onWaiting = () => setWaiting(true);
-    const onPause = () => setPaused(true);
-    const onVolume = () => setMuted(element.muted);
-    element.addEventListener("playing", onPlaying);
-    element.addEventListener("waiting", onWaiting);
-    element.addEventListener("pause", onPause);
-    element.addEventListener("volumechange", onVolume);
     const onFullscreen = () => setFullscreen(document.fullscreenElement === frame.current);
     document.addEventListener("fullscreenchange", onFullscreen);
-    return () => {
-      element.removeEventListener("playing", onPlaying);
-      element.removeEventListener("waiting", onWaiting);
-      element.removeEventListener("pause", onPause);
-      element.removeEventListener("volumechange", onVolume);
-      document.removeEventListener("fullscreenchange", onFullscreen);
-    };
+    return () => document.removeEventListener("fullscreenchange", onFullscreen);
   }, []);
 
   // The playlist is read once, and the server may not have had the lower qualities yet. A picture that
   // stands still for want of one asks again.
   const single = hasQualities && playback.hasLowerQualities && read !== null && read.length < 2;
-  const alone = waiting && !paused && single;
+  const standsStill = waiting && !paused && single;
   // Counted again for every session.
   useEffect(() => {
-    if (!alone) return;
-    const timer = setTimeout(() => setAttempt((value) => value + 1), STILL_ALONE_MS);
+    if (!standsStill) return;
+    const timer = setTimeout(openAgain, STILL_ALONE_MS);
     return () => clearTimeout(timer);
-  }, [alone, attempt]);
+  }, [standsStill, attempt, openAgain]);
 
   // A stream has its own quality alone until the server has made the others. A picture that runs is not
   // stopped for them; whoever looks for them in the menu is told, and gets them once they are there.
@@ -480,7 +548,7 @@ export function LivePlayer({
         0,
         (Date.now() - (recordedAt(element, recording.current) ?? rewindFromMs)) / 1000,
       );
-    return latency ?? 0;
+    return shown === "webrtc" ? 0 : (latency ?? 0);
   };
   useImperativeHandle(ref, () => ({
     offsetSeconds: () => Math.max(0, (Date.now() - startedAtMs) / 1000 - behind()),
@@ -488,21 +556,31 @@ export function LivePlayer({
 
   const rewindTo = (secondsBehind: number) => {
     setPaused(false);
-    if (secondsBehind < LIVE_EDGE_SECONDS) setRewindFromMs(null);
-    else setRewindFromMs(Math.max(startedAtMs, Date.now() - secondsBehind * 1000));
+    if (secondsBehind < LIVE_EDGE_SECONDS) goTo(null);
+    else goTo(Math.max(startedAtMs, Date.now() - secondsBehind * 1000));
   };
   const toggle = () => {
-    const element = video.current;
+    const element = shown === "webrtc" ? realtimeVideo.current : video.current;
     if (!element) return;
-    if (!element.paused) return element.pause();
+    if (!paused) {
+      setPaused(true);
+      video.current?.pause();
+      realtimeVideo.current?.pause();
+      return;
+    }
+    setPaused(false);
     // A live picture that was paused is stale: come back at the live edge.
-    if (rewindFromMs === null) setAttempt((value) => value + 1);
-    else void element.play().catch(() => {});
+    if (atLive) openAgain();
+    else void element.play().catch(() => setPaused(true));
+  };
+  const toggleRealtime = () => {
+    tell(realtime ? "webrtc-over" : "webrtc-wanted");
+    if (!paused) return;
+    setPaused(false);
+    openAgain();
   };
   const toggleSound = () => {
-    const element = video.current;
-    if (!element) return;
-    element.muted = !element.muted;
+    setMuted(!muted);
     setSoundBlocked(false);
   };
   const toggleFullscreen = () => {
@@ -515,7 +593,7 @@ export function LivePlayer({
     const height = offered.find((level) => level.index === index)?.height ?? null;
     chosenNow.current = height;
     setChosen(height);
-    if (made) setAttempt((value) => value + 1);
+    if (made) openAgain();
     // From the next segment on: what is loaded plays out, so the picture does not stop.
     else if (hlsPlayer.current) hlsPlayer.current.nextLevel = index;
   };
@@ -528,11 +606,10 @@ export function LivePlayer({
     onLevel: chooseLevel,
   });
 
-  const atLive = rewindFromMs === null;
   const shownBehind = dragging ?? Math.round(behind());
   const latencyText = !atLive
     ? t("player.behind", { clock: clock(shownBehind) })
-    : transport === "webrtc"
+    : shown === "webrtc"
       ? t("player.latencyRealtime")
       : latency === null
         ? t("player.latencyUnknown")
@@ -547,7 +624,7 @@ export function LivePlayer({
         className,
       )}
       data-testid="live-player"
-      data-transport={atLive ? transport : "dvr"}
+      data-transport={atLive ? (shown ?? (realtime ? "webrtc" : "hls")) : "dvr"}
       data-playing={!waiting && !paused}
       data-quality={playingHeight}
     >
@@ -555,12 +632,45 @@ export function LivePlayer({
         ref={video}
         className="size-full object-contain"
         playsInline
-        autoPlay
+        autoPlay={!paused}
         muted={muted}
-        poster={poster}
+        poster={shown === "webrtc" ? undefined : poster}
         aria-label={title}
+        aria-hidden={shown === "webrtc"}
         onClick={toggle}
+        onPlaying={() => {
+          failures.current = 0;
+          setStalled(false);
+          setPaused(false);
+          tell("hls-picture");
+        }}
+        onWaiting={() => setStalled(true)}
+        onPause={() => setPaused(true)}
+        onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
       />
+      {overWebrtc && (
+        <video
+          ref={realtimeVideo}
+          className={cn(
+            "absolute inset-0 size-full object-contain",
+            shown !== "webrtc" && "pointer-events-none",
+          )}
+          playsInline
+          muted={muted}
+          aria-label={title}
+          aria-hidden={shown !== "webrtc"}
+          data-testid="live-realtime"
+          onClick={toggle}
+          onPlaying={() => {
+            if (shown !== "webrtc") return;
+            setStalled(false);
+            setPaused(false);
+          }}
+          onWaiting={() => shown === "webrtc" && setStalled(true)}
+          onPause={() => shown === "webrtc" && setPaused(true)}
+          onVolumeChange={(event) => setMuted(event.currentTarget.muted)}
+        />
+      )}
       {waiting && !paused && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <Spinner className="size-10 text-white" />
@@ -684,13 +794,13 @@ export function LivePlayer({
           {atLive && canWebrtc && Boolean(playback.hlsUrl) && (
             <button
               type="button"
-              aria-pressed={transport === "webrtc"}
+              aria-pressed={realtime}
               aria-label={t("player.lowLatencyToggle")}
               title={t("player.lowLatencyToggle")}
-              onClick={() => setTransport(transport === "webrtc" ? "hls" : "webrtc")}
+              onClick={toggleRealtime}
               className={cn(
                 "flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-black whitespace-nowrap @max-[20.5rem]:hidden",
-                transport === "webrtc" ? "bg-lime text-[#17122b]" : "bg-black/55 hover:bg-black/75",
+                realtime ? "bg-lime text-[#17122b]" : "bg-black/55 hover:bg-black/75",
               )}
             >
               <Zap className="size-3.5" />

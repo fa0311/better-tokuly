@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, live } from "@tokuly/api";
 import { watchOverWhep } from "@tokuly/webrtc/session";
+import { WEBRTC_HEAD_START_MS } from "@tokuly/webrtc/ways";
 import { Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { giveBackVoice, takeVoice } from "#/lib/livekit";
@@ -204,17 +205,26 @@ test("a live picture that was paused goes on at the live edge", async () => {
 
 describe("next to no delay", () => {
   const whep = { whepUrl: "https://a.test/whep?token=1" };
-  const session = () => {
+  const sound = { enabled: true };
+  /** A session that connects when `connected` settles, with a picture. */
+  const session = (connected = Promise.resolve()) => {
     const close = jest.fn();
+    const received = { type: "inbound-rtp", kind: "video", framesDecoded: 1 };
     jest.mocked(watchOverWhep).mockImplementation(async (_url, _token, onTrack) => {
-      onTrack({ toURL: () => "stream", getAudioTracks: () => [] } as never);
+      onTrack({ toURL: () => "stream", getAudioTracks: () => [sound] } as never);
+      await connected;
       return {
-        connection: { addEventListener: jest.fn(), getStats: async () => new Map() },
+        connection: {
+          addEventListener: jest.fn(),
+          getStats: async () => new Map([["v", received]]),
+        },
         close,
       } as never;
     });
     return close;
   };
+  const pass = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
+  const stageSpins = () => screen.queryByTestId("live-waiting") !== null;
 
   test("plays over WebRTC where the streamer asked for it, and over HLS where it finds no way", async () => {
     const close = session();
@@ -228,6 +238,56 @@ describe("next to no delay", () => {
     jest.mocked(watchOverWhep).mockRejectedValue(new Error("no way"));
     await watch(false, whep, true);
     await waitFor(() => expect(new URL(lastUri()).pathname).toBe("/index.m3u8"));
+  });
+
+  test("the picture comes over HLS while WebRTC has none, and changes to it with nothing over it", async () => {
+    let connect = () => {};
+    session(
+      new Promise((resolve) => {
+        connect = resolve;
+      }),
+    );
+    mockPlayer.replaceAsync.mockClear();
+    await watch(false, whep, true);
+    await pass(WEBRTC_HEAD_START_MS - 100);
+    expect(lastUri()).toBe("");
+    expect(stageSpins()).toBe(true);
+    await pass(200);
+    expect(new URL(lastUri()).pathname).toBe("/index.m3u8");
+    await tell("statusChange", { status: "readyToPlay" });
+    expect(stageSpins()).toBe(false);
+    // Its sound is that of HLS until its picture is there.
+    expect(sound.enabled).toBe(false);
+
+    connect();
+    await pass(100);
+    expect(stageSpins()).toBe(false);
+    await pass(400);
+    expect(stageSpins()).toBe(false);
+    expect(sound.enabled).toBe(true);
+    expect(mockPlayer.replaceAsync).toHaveBeenLastCalledWith(null);
+    expect(screen.getByTestId("live-latency")).toHaveTextContent(
+      /^(遅延ほぼなし|Almost no delay)$/,
+    );
+  });
+
+  test("the picture of HLS goes on when WebRTC is given up", async () => {
+    let giveUp = () => {};
+    jest.mocked(watchOverWhep).mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          giveUp = () => reject(new Error("no way"));
+        }),
+    );
+    mockPlayer.replaceAsync.mockClear();
+    await watch(false, whep, true);
+    await pass(WEBRTC_HEAD_START_MS + 100);
+    await tell("statusChange", { status: "readyToPlay" });
+    const opened = mockPlayer.replaceAsync.mock.calls.length;
+    giveUp();
+    await pass(1_000);
+    expect(stageSpins()).toBe(false);
+    expect(mockPlayer.replaceAsync).toHaveBeenCalledTimes(opened);
   });
 
   test("never ends a call for it", async () => {

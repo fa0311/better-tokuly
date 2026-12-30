@@ -460,6 +460,66 @@ test("a small player whose quality is away plays the next larger one, and goes b
   await viewer.context().close();
 });
 
+test("the picture comes over HLS while WebRTC still looks for a way, and changes to it without a gap", async ({
+  page,
+  request,
+  me,
+}) => {
+  await createChannel(request, me);
+  const stream = await createStream(request, me, { lowLatency: true });
+  const stop = await goLiveFromEncoder(request, me, stream);
+  try {
+    let letThrough = () => {};
+    const held = new Promise<void>((resolve) => {
+      letThrough = resolve;
+    });
+    await page.route(/\/whep/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(`/live/${stream.shortId}`);
+    const player = page.getByTestId("live-player");
+    await expect(player).toHaveAttribute("data-transport", "hls");
+    await expect(player).toHaveAttribute("data-playing", "true");
+    await expect(page.getByRole("button", { name: "低遅延モード" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Every frame of the change: the picture, what stands over it, and the place of everything.
+    await player.evaluate((stage) => {
+      const seen = new Set<string>();
+      const look = () => {
+        const over = stage.getAttribute("data-transport") === "webrtc";
+        const video = stage.querySelectorAll("video")[over ? 1 : 0];
+        const boxes = [stage, ...stage.querySelectorAll("button, input")].map((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return [x, y, width, height].map(Math.round).join();
+        });
+        seen.add(
+          JSON.stringify({
+            picture: (video?.readyState ?? 0) >= 2 && (video?.videoWidth ?? 0) > 0,
+            playing: stage.getAttribute("data-playing"),
+            boxes,
+          }),
+        );
+        requestAnimationFrame(look);
+      };
+      look();
+      Object.assign(window, { seen });
+    });
+    letThrough();
+    await expect(player).toHaveAttribute("data-transport", "webrtc");
+    await page.waitForTimeout(1000);
+    const seen = await page.evaluate(() =>
+      [...(window as unknown as { seen: Set<string> }).seen].map((it) => JSON.parse(it)),
+    );
+    expect(seen).toEqual([{ picture: true, playing: "true", boxes: expect.any(Array) }]);
+  } finally {
+    stop();
+  }
+});
+
 test("a new stream opens on the camera's picture and is made when it goes on air", async ({
   page,
   request,
