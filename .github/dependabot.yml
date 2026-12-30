@@ -69,6 +69,7 @@ updates:
       - dependency-name: hls.js
       - dependency-name: "@playwright/test"
       - dependency-name: playwright-core
+      - dependency-name: sonner
       - dependency-name: sonner-native
     cooldown: { default-days: 7 }
 
