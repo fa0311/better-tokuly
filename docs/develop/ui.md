@@ -805,8 +805,10 @@ of the keyboard only in the window that has it, and a sheet is a window of its o
 (`modules/tokuly-window-keyboard`) has `react-native-keyboard-controller` listen in a sheet's window as it does in the
 app's and a full-screen modal's, so `components/keyboard.tsx` holds everywhere. The `Sheet` gets lower frame by frame
 as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields scroll, and what sends it is its
-`footer`, which does not. A question with a field (`ConfirmDialog`) is one too. No sheet measures the keyboard itself.
-`sheet-keyboard.test.tsx` checks it, and the flows `timetable` and `plan-extras` save with the keyboard up.
+`footer`, which does not. The field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
+adds its rows of suggestions too (Android follows only the caret). A question with a field (`ConfirmDialog`) is one too.
+No sheet measures the keyboard itself.
+`sheet-keyboard.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 
 **On the web the same holds in a phone's browser**: the page ends where the keyboard begins
 (`interactive-widget=resizes-content` in the viewport of `routes/__root.tsx`: Chrome 108, Firefox 133, Safari

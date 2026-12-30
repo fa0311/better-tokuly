@@ -1,0 +1,61 @@
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { ScrollView, Text, TextInput, View } from "react-native";
+import { FormScrollView } from "../reveal";
+
+/** From the window's top: what is seen of the form, all of the form, and the field typed in. */
+const SEEN = { top: 100, bottom: 400, height: 300 };
+const FORM = { top: 40, bottom: 620, height: 580 };
+let field = { top: 0, bottom: 0, height: 0 };
+
+const scrollTo = jest.fn();
+const form = { getBoundingClientRect: () => FORM, contains: () => true };
+const input = { getBoundingClientRect: () => field };
+
+/** The sheet got lower: its form is laid out again while `typedIn` has the keyboard. */
+async function lower(typedIn: unknown = input) {
+  jest
+    .spyOn(TextInput.State, "currentlyFocusedInput")
+    .mockReturnValue(typedIn as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
+  await render(
+    <FormScrollView testID="fields" footer={<Text>save</Text>}>
+      <View />
+    </FormScrollView>,
+  );
+  await act(async () => {
+    fireEvent(screen.getByTestId("fields"), "layout", { nativeEvent: { layout: SEEN } });
+    await new Promise((frame) => requestAnimationFrame(frame));
+  });
+}
+
+beforeEach(() => {
+  scrollTo.mockClear();
+  Object.assign(ScrollView.prototype, {
+    scrollTo,
+    getInnerViewRef: () => form,
+    getNativeScrollRef: () => ({ getBoundingClientRect: () => SEEN }),
+  });
+});
+
+it("brings the whole field typed in above what stands under the form", async () => {
+  field = { top: 370, bottom: 412, height: 42 };
+  await lower();
+  // 60 were scrolled; its last 12 come into view, with room for what is said about it.
+  expect(scrollTo).toHaveBeenCalledWith({ y: 60 + 12 + 48, animated: false });
+});
+
+it("leaves a field that is all in view where it is", async () => {
+  field = { top: 300, bottom: 342, height: 42 };
+  await lower();
+  expect(scrollTo).not.toHaveBeenCalled();
+});
+
+it("leaves a field taller than the room to the caret", async () => {
+  field = { top: 90, bottom: 450, height: 360 };
+  await lower();
+  expect(scrollTo).not.toHaveBeenCalled();
+});
+
+it("does nothing while nothing is typed in", async () => {
+  await lower(null);
+  expect(scrollTo).not.toHaveBeenCalled();
+});
