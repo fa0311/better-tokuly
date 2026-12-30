@@ -770,7 +770,10 @@ function Player({
                       key={story.id}
                       name={nameOf({ user: reel.user })}
                       words={words}
-                      onWords={(text) => setReply({ storyId: story.id, text })}
+                      onWords={(text) => {
+                        draft.save(text);
+                        setReply({ storyId: story.id, text });
+                      }}
                       onWriting={setTyping}
                       onSend={() => void sendReply()}
                     />
