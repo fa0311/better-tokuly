@@ -10,20 +10,20 @@
 # API; and the machine's copies of our scripts: the wrapper of adb and maestro (machine/emulator-lock) and the gates of
 # builds and tests. Nothing is served from there, so a running flow notices none of it.
 #
-# When nobody uses it: the two servers, each from a tree of its own (machine/served.sh). What they serve is looked at,
-# not what this very pull brought, so what was left out, or moved without this script, is made up for.
-#   - Metro starts again when apps/mobile, packages, the lockfile, the proto files or a package.json changed: a flow
-#     that starts the app loads it from there. It waits for the locks of all emulators, except of flows that run
-#     against another Metro (`dev.sh metro-here`), and holds them until the new one answers.
-#   - The web takes new files over by itself, which loads an open page again: that waits for the test browsers that have
-#     one open. A new lockfile takes a new start, during which nothing answers: that waits for all flows as well, since
-#     the app reaches the API through the web.
-#   - Neither is waited for when nothing it serves changed.
+# The two servers, each from trees of its own (machine/served.sh). What they serve is looked at, not what this very pull
+# brought, so what was left out, or moved without this script, is made up for. Nothing is done for one when nothing it
+# serves changed.
+#   - Metro whatever the emulators do, when apps/mobile, packages, the lockfile, the proto files or a package.json
+#     changed: a new one is started beside the one that runs, and takes over once it has the app's bundle
+#     (machine/metro-door.mjs). An app that runs keeps the bundle it has loaded; started again it loads the new one. This
+#     asks for it and goes on; the next one is asked for when that is over.
+#   - The web when nobody uses it: it takes new files over by itself, which loads an open page again, so that waits for
+#     the test browsers that have one open. A new lockfile takes a new start, during which nothing answers: that waits
+#     for the locks of all emulators as well, since the app reaches the API through the web, and holds them until it does.
 # --wait says for how many seconds this call waits for them (default 0). What it could not do is one line,
 # "not pulled: the shared …", which merge-pr.sh passes on, and is done within five seconds of the moment they are
 # free: run/serve-later is there as long as something is left, and keepalive.sh calls this for it, as it
-# does when it sees one of the two at another commit than the checkout. A flow that starts
-# before that has what was served before to its end. After ten minutes without such a moment it keeps each emulator that
+# does when it sees one of the two at another commit than the checkout. After ten minutes without such a moment it keeps each emulator that
 # is free for up to two minutes, so that on a machine with several, which are never all free at once, it still comes.
 #
 # None of this may leave the checkout dirty: when a tracked file changed, the script says which and exits with status 1
@@ -48,14 +48,8 @@ home=$MACHINE_HOME
 pending=$home/run/serve-later # "<since> <not before>", in seconds
 mkdir -p "$home/run"
 
-# Whether the flow that holds the emulator lock $1 may be using the shared Metro: an app is connected to it,
-# or loaded from it after the lock was taken (each load is a line in its log), or the flow has only begun.
-may_use_metro() {
-  [ "$(connections_to 58085)" -gt 0 ] || [ "$home/logs/metro.log" -nt "$1" ] || [ -z "$(find "$1" -mmin +3)" ]
-}
 # Every emulator's lock, on the descriptors 21, 22, …; 1, with $busy, when one is still held after $wait seconds.
 # Each is kept once it is free, so that flows on several emulators end one by one and none starts meanwhile.
-# With $1 = metro an emulator whose flow has another one is passed over.
 held=' '
 hold_emulators() {
   local n lock until=$((SECONDS + wait))
@@ -65,7 +59,6 @@ hold_emulators() {
     lock=$(emulator_lock "$n")
     eval "exec $((20 + n))<>\"\$lock\""
     until flock -n $((20 + n)); do
-      [ "$1" = metro ] && ! may_use_metro "$lock" && continue 2
       [ "$SECONDS" -lt "$until" ] || { busy="a flow holds an emulator ($(cat "$lock" 2>/dev/null))"; return 1; }
       sleep 1
     done
@@ -88,15 +81,31 @@ web_serves=(apps/web packages proto pnpm-lock.yaml pnpm-workspace.yaml ':(glob)*
 metro_serves=(apps/mobile packages proto pnpm-lock.yaml pnpm-workspace.yaml ':(glob)**/package.json') metro_starts=("${metro_serves[@]}")
 # Whether something of the paths changed between two commits; one that is not known counts as a change.
 differ() { local from=$1 to=$2; shift 2; ! git diff --quiet "$from" "$to" -- "$@" 2>/dev/null; }
-# Whether the running <web|metro> has its files from its own tree. One that an older dev.sh started does not.
+# Whether the running <web|metro> has its files from its own tree, Metro behind its door. One that an older dev.sh
+# started does not.
 in_its_tree() {
   local pid cwd
-  pid=$(recorded_pid "$1") && cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null || lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
+  pid=$(recorded_pid "$1") || return
+  [ "$1" = web ] || { [[ $(ps -o args= -p "$pid") == *metro-door* ]]; return; }
+  cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null || lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')
   case "${cwd:-}/" in "$(readlink -f "$(served_tree "$1")")"/*) return 0 ;; *) return 1 ;; esac
+}
+# Asks for the next turn of Metro's. 1 when the last one failed, 2 while one is going on.
+next_metro() {
+  local tree; tree=$(spare_tree)
+  [ ! -e "$home/run/metro.turn" ] || { busy="another Metro is on its way"; return 2; }
+  # Once: whoever asks again later tries again.
+  [ "$(cat "$home/run/metro.failed" 2>/dev/null)" != "$target" ] || { rm "$home/run/metro.failed"; echo "pull-main: FAIL the Metro of ${target:0:8} did not start: $home/logs/metro.log" >&2; return 1; }
+  serve_commit metro "$repo" "$target" "$tree" || return 1
+  echo "$target $tree" >"$home/run/metro.next"; echo "$target" >"$home/run/metro.turn"
+  kill -HUP "$(recorded_pid metro)" || return 1
+  echo "pull-main: the Metro of ${target:0:8} starts, and takes over once it has the app's bundle" >&2
+  for ((; SECONDS < asked + wait; )); do [ "$(cat "$home/run/metro.of")" != "$target" ] || return 0; sleep 1; done
+  busy="the new one makes the app's bundle first"; return 2
 }
 # Moves the shared <web|metro> on to the main checkout's commit. 1 when that failed, 2 when it waits, with $busy.
 move_on() {
-  local server=$1 tree at started serves starts
+  local server=$1 tree at started serves starts asked=$SECONDS
   tree=$(served_tree "$server"); at=$(git -C "$tree" rev-parse -q --verify HEAD 2>/dev/null)
   started=$(cat "$home/run/$server.of" 2>/dev/null)
   if [ "$server" = web ]; then serves=("${web_serves[@]}") starts=("${web_starts[@]}")
@@ -104,9 +113,11 @@ move_on() {
   if recorded_pid "$server" >/dev/null; then
     # The first time: made beside the one that runs.
     [ -n "$at" ] || { serve_commit "$server" "$repo" "$target" || return 1; }
-    if ! in_its_tree "$server" || differ "${started:-none}" "$target" "${starts[@]}" || ! made_ready "$tree"; then
+    if [ "$server" = metro ] && in_its_tree metro; then
+      if differ "${started:-none}" "$target" "${starts[@]}"; then next_metro; return; fi
+    elif ! in_its_tree "$server" || differ "${started:-none}" "$target" "${starts[@]}" || ! made_ready "$tree"; then
       [ "$server" = metro ] || no_browser || return 2
-      hold_emulators "$server" || return 2
+      hold_emulators || return 2
       echo "pull-main: the shared $server starts again" >&2
       without_locks "$repo/tools/agent/machine/dev.sh" "$server" >&2 || { echo "pull-main: FAIL the shared $server did not start" >&2; return 1; }
       return 0

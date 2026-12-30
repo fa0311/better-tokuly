@@ -102,16 +102,18 @@ Copy this section into each delegate's brief.
 - The map's WebGL renders on the NVIDIA card when a run gets the one GPU lease and the card has room for its browsers (170 MB
   each and 100 more: 610 MB for three workers; the production server, the development API and the emulator keep the rest); otherwise in software, as in CI. The run's first
   line says which (`gpu: …`). Do not add Chrome flags of your own: `TOKULY_E2E_CHROME_FLAGS` adds some for a try.
-- The shared web and the shared Metro each serve a work tree of their own at one commit of main (`wt/shared-web`,
-  `wt/shared-metro`: [`served.sh`](../../../tools/agent/machine/served.sh)), not the main checkout. Metro keeps a bundle it has made, but what it has
-  not made yet it reads from the files as they are then: a part of the app loaded on demand, an image, the first bundle after a
-  start. A pull under a running flow would give it two versions in one app.
+- The shared web and the shared Metro serve work trees of their own at one commit of main (`wt/shared-web`, and
+  `wt/shared-metro` and `wt/shared-metro-2` by turns: [`served.sh`](../../../tools/agent/machine/served.sh)), not the main checkout. Metro keeps
+  a bundle it has made, but what it has not made yet it reads from the files as they are then: an image, the first bundle after a
+  start. A pull under it would give it two versions in one app.
 - `tools/agent/pull-main.sh` brings the machine to main, from any worktree (`merge-pr.sh`, `dev-api-build.sh` and the
   watchdog call it):
   - **At once**, whoever is at work: the main checkout with its packages and generated API, the gates, the wrapper of adb and maestro.
-  - **Metro** starts again when `apps/mobile`, `packages`, the lockfile or `proto` changed, as soon as no flow holds an emulator; flows that
-    run against a Metro of their own are not waited for. What a running flow would notice of it: the app loses its connection
-    to Metro, and its next start loads the new version.
+  - **Metro**, when `apps/mobile`, `packages`, the lockfile or `proto` changed, whatever the emulators do: behind one door on
+    :58085 ([`metro-door.mjs`](../../../tools/agent/machine/metro-door.mjs)) a new one starts beside the one that runs, makes the app's bundle, and
+    takes over; the old one answers what it was asked and ends. An app can be started at any moment. One that runs keeps the bundle it
+    has loaded, which is whole (`EXPO_NO_METRO_LAZY`), and its next start loads the new version, in the middle of a flow too. An image it
+    has not shown yet comes from the new version.
   - **The web** takes new files over without a new start, which loads its open pages again: as soon as no test browser
     has one open. A new lockfile takes a new start, some seconds in which nothing answers; the app reaches the API through the web, so
     that waits for the flows as well.
@@ -119,8 +121,7 @@ Copy this section into each delegate's brief.
     `proto/VERSION` leaves it behind the app and the web: `merge-pr.sh` says so, with the command.
 - What has to wait is a line `not pulled: the shared …`, with the commit still served. Nobody has to remember it: `keepalive.sh` has it
   done within five seconds of the moment it can be (`logs/serve-later.log`). The same when the main checkout moved without them
-  (by an older branch's script). A flow that starts before that has the old
-  version to its end. When no such moment comes for ten minutes, each emulator that is free is kept for up to two minutes until all are.
+  (by an older branch's script). When no such moment comes for ten minutes, each emulator that is free is kept for up to two minutes until all are.
 - Packages and the generated API leave a note of what they were made from, which every pull compares with the tree, so one that
   failed or was skipped is made up for (and the script exits 1, naming them, if that left a tracked file changed). A client that is
   not of `proto/VERSION` is a line `pull-main: FAIL …`. `merge-pr.sh` and the watchdog pass such lines on.
@@ -340,24 +341,12 @@ that vanished is in `logs/deaths/`, and `keepalive.log` says whether the kernel'
   tools/agent/android.sh use pnpm --filter @tokuly/mobile screens --run <name> --only chat,notes
   ```
 
-  A current client is rebuilt in the worktree `$TOKULY_DEV_HOME/wt/debug-apk` (x86_64 only, which is all the emulator
-  needs; its `apps/mobile/android/` keeps Gradle's output, which a rebuild reuses: run
-  `expo prebuild` without `--clean`; a build from nothing took 8 minutes). The first time:
-  `git worktree add --detach $TOKULY_DEV_HOME/wt/debug-apk origin/main && mkdir -p $TOKULY_DEV_HOME/android/builds`. When a native module, `app.config.ts` or the Expo SDK changed since the
-  APK on disk (a change of JavaScript alone needs none: Metro serves it):
-
-  ```sh
-  cd $TOKULY_DEV_HOME/wt/debug-apk && git fetch -q origin && git checkout -q --detach origin/main
-  pnpm install --frozen-lockfile && pnpm --filter @tokuly/api run generate
-  cd apps/mobile && eval "$(../../tools/agent/android.sh env)"
-  EXPO_PUBLIC_TOKULY_URL=http://localhost:53000 pnpm exec expo prebuild --platform android
-  (cd android && ./gradlew assembleDebug -PreactNativeArchitectures=x86_64)
-  cp android/app/build/outputs/apk/debug/app-debug.apk $TOKULY_DEV_HOME/android/builds/new.apk
-  mv $TOKULY_DEV_HOME/android/builds/{new,tokuly-debug-$(git rev-parse --short=8 HEAD)}.apk   # whole at once: `use` installs it
-  ```
-
-  Gradle takes the machine-wide lock (`one-android-build.gradle`) and is the one Android build at a time;
-  an emulator is not needed to build, only to install, which the next `android.sh use` on each emulator does by itself. Delete the older `tokuly-debug-*.apk` after.
+  When a native module, a patch of one, `app.config.ts` or the Expo SDK changed since the APK on disk (a change of JavaScript
+  alone needs no build: Metro serves it), once that is on `main`: `tools/agent/machine/debug-build.sh`. It builds `origin/main` in a
+  worktree of its own (`$TOKULY_DEV_HOME/wt/debug-apk`), for this machine's processor only, and puts the APK in the place of the one before; the next
+  `android.sh use` on each emulator installs it by itself. One at a time, checkout and build together: a second one waits. Nobody
+  checks out or builds in that worktree by hand. From nothing a build takes 8 minutes, and with what the last one left less.
+  Gradle takes a machine-wide lock besides (`one-android-build.gradle`), for the builds of every checkout; no emulator is needed to build.
 - **Docker**: a Debian VM with Docker Engine: `vm/create-vm.sh` once (a minute), then `$TOKULY_DEV_HOME/vm/start-vm.sh`
   and `ssh-vm.sh '<command>'` (over a free port that each start picks, in `ssh-port`). Off again: `ssh-vm.sh 'sudo poweroff'`.
 - **The walk with a real Mastodon and Misskey** ([testing.md](../../develop/testing.md#against-a-real-mastodon-and-misskey))
