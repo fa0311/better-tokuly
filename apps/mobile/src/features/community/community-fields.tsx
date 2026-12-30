@@ -183,12 +183,12 @@ export const CommunityFields = withForm({
         <form.AppField name="tags" validators={{ onChange: communityTagsRule }}>
           {(field) => (
             <field.TextField
+              kind="verbatim"
               namespace={NS}
               testID="community-tags"
               label={t("form.tags")}
               hint={t("form.tagsHint")}
               placeholder={t("examples.mobileTags")}
-              autoCapitalize="none"
             />
           )}
         </form.AppField>

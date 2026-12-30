@@ -329,10 +329,9 @@ function ChannelForm({
                         >
                           {(field) => (
                             <field.TextField
+                              kind="url"
                               namespace="video"
                               aria-label={t("studio.channel.linkUrl")}
-                              type="url"
-                              inputMode="url"
                               placeholder="https://"
                             />
                           )}
@@ -581,12 +580,11 @@ function DeleteChannelDialog({
       }
     >
       <TextField
+        kind="handle"
         label={t("studio.channel.typeHandle", { handle })}
         value={typed}
-        autoCapitalize="none"
-        spellCheck={false}
         placeholder={handle}
-        onChange={(event) => setTyped(event.target.value)}
+        onText={setTyped}
       />
     </Dialog>
   );

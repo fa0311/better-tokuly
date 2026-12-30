@@ -1,20 +1,19 @@
 import { queryOptions, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { common, create, engagement } from "@tokuly/api";
+import { common, engagement } from "@tokuly/api";
 import {
+  type Arriving,
   addOwnComment,
   dropComment,
   followThread,
-  letIn,
+  heartComment,
+  likeComment,
   movePin,
-  NONE_WAITING,
-  patchComment,
   putComment,
   threadKeys,
-  withWaiting,
 } from "@tokuly/core/comments/thread";
 import { engagementKeys, type Subject } from "@tokuly/core/engagement";
 import { journal, nextCursor } from "@tokuly/core/query";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { toast } from "#/components/toast";
 import { type Account, AccountChanged } from "#/features/session/account";
 import { asAccount } from "#/features/session/as-account";
@@ -92,22 +91,17 @@ export function useReplies(subject: Subject, commentId: string, enabled: boolean
 }
 
 /**
- * Follows a subject's comments while its thread is on screen: they arrive, change and go. What arrives
- * is listed at once, and `waiting` says which of it the screen leaves out until `letIn`: a comment of
- * somebody else that would push what is read. `atOnce`: its place is not in view, or it is one's own.
+ * Follows a subject's comments while its thread is on screen: they arrive, change and go. `arriving`
+ * hears of what arrives before it is listed.
  */
 export function useLiveThread(
   subject: Subject,
   uuid: string | undefined,
   canModerate: boolean,
-  atOnce: (comment: engagement.Comment, parentId: string) => boolean,
-) {
+  arriving: Arriving,
+): void {
   const queryClient = useQueryClient();
-  const [waiting, setWaiting] = useState(NONE_WAITING);
-  const arriving = useEffectEvent((comment: engagement.Comment, parentId: string) => {
-    if (!atOnce(comment, parentId))
-      setWaiting((before) => withWaiting(before, comment.id, parentId));
-  });
+  const hears = useEffectEvent(arriving);
   const { type, id } = subject;
   useEffect(() => {
     if (!uuid) return;
@@ -118,14 +112,9 @@ export function useLiveThread(
       { type, id },
       uuid,
       canModerate,
-      (comment, parentId) => arriving(comment, parentId),
+      (comment, parentId) => hears(comment, parentId),
     );
   }, [queryClient, type, id, uuid, canModerate]);
-  return {
-    waiting,
-    /** Shows what waits under `parentId`, or on top of the thread without one. */
-    letIn: (parentId: string) => setWaiting((before) => letIn(before, parentId)),
-  };
 }
 
 /** Shows a refusal, unless the account changed meanwhile (whoever took over sees nothing of it). */
@@ -190,35 +179,26 @@ export function useCommentActions(subject: Subject, onChanged?: () => void) {
             : comments(account).unpinComment({ commentId: comment.id }),
         () => movePin(queryClient, subject, comment.id, pinned),
       ),
+    /** The creator's heart, shown at the tap. */
     heart: (comment: engagement.Comment, hearted: boolean) =>
-      run(
-        (account) => comments(account).setCommentHeart({ commentId: comment.id, hearted }),
-        () => patchComment(queryClient, subject, comment, (now) => ({ ...now, hearted })),
-      ),
+      heartComment(queryClient, subject, comment, hearted, () =>
+        asAccount((account) =>
+          comments(account).setCommentHeart({ commentId: comment.id, hearted }),
+        ),
+      ).catch(showCommentError),
     /** Another thing changed the thread (`useDecision`): the subject's counts are read again. */
     recount,
-    /** Likes or dislikes a comment, or takes that back. */
+    /** Likes or dislikes a comment, or takes that back, shown at the tap. */
     react: (comment: engagement.Comment, kind: engagement.ReactionKind | undefined) => {
       const target = { type: common.SubjectType.COMMENT, id: comment.id };
-      return run<{ reactions?: engagement.ReactionSummary }>(
-        (account) => {
+      return likeComment(queryClient, subject, comment, kind, () =>
+        asAccount<{ reactions?: engagement.ReactionSummary }>((account) => {
           const service = account.api.service(engagement.ReactionService);
           return kind === undefined
             ? service.removeReaction({ subject: target })
             : service.setReaction({ subject: target, reaction: { kind, emoji: "" } });
-        },
-        ({ reactions }) =>
-          patchComment(queryClient, subject, comment, (now) => ({
-            ...now,
-            likeCount: reactions?.likeCount ?? now.likeCount,
-            dislikeCount: reactions?.dislikeCount ?? now.dislikeCount,
-            viewer: now.viewer && {
-              ...now.viewer,
-              reaction:
-                kind === undefined ? undefined : create(engagement.ReactionSchema, { kind }),
-            },
-          })),
-      );
+        }),
+      ).catch(showCommentError);
     },
   };
 }

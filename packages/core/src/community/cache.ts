@@ -1,5 +1,6 @@
 import type { InfiniteData, QueryClient, QueryKey } from "@tanstack/query-core";
 import type { community } from "@tokuly/api";
+import { arrivals } from "../arrivals";
 import { applyCommunityPlanChanged, plansOfCommunity } from "../plans/cache";
 import { planKeys } from "../plans/keys";
 import {
@@ -78,6 +79,16 @@ export function upsertReply(queryClient: QueryClient, reply: community.Reply): v
   for (const { key, newestFirst } of replyLists(queryClient, reply.threadId))
     pushTo<ReplyPages>(queryClient, key, (data) => withReply(data, reply, newestFirst));
 }
+
+/** Somebody's new reply is about to be put into the loaded lists: a screen that lists it hears of it before. */
+export const replyArrivals = arrivals<community.Reply>();
+
+const holdsReply = (queryClient: QueryClient, { id, threadId }: community.Reply): boolean =>
+  replyLists(queryClient, threadId).some(({ key }) =>
+    queryClient
+      .getQueryData<ReplyPages>(key)
+      ?.pages.some((page) => page.items.some((reply) => reply.id === id)),
+  );
 
 /**
  * `upsertReply` for a reply `read` fetches: it lands after what was pushed
@@ -382,11 +393,12 @@ export function applyCommunityEvent(
       }
       // Only someone looking at the thread needs the reply itself.
       if (replyLists(queryClient, threadId).length === 0) break;
-      upsertFetchedReply(
-        queryClient,
-        threadId,
-        async () => (await boards().getReply({ replyId })).reply,
-      )
+      upsertFetchedReply(queryClient, threadId, async () => {
+        const { reply } = await boards().getReply({ replyId });
+        if (event.case === "replyCreated" && reply && !holdsReply(queryClient, reply))
+          replyArrivals.tell(reply);
+        return reply;
+      })
         .then((reply) => {
           if (event.case !== "replyCreated" || !reply || reply.viewer?.mine) return;
           const { communityId } = event.value;

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import zlib from "node:zlib";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import type { APIRequestContext, Browser, Locator, Page, TestInfo } from "@playwright/test";
@@ -1575,6 +1576,40 @@ test("the photos shared in a conversation are collected in its gallery", async (
   await expect(viewer.getByText("1 / 2")).toBeVisible();
 });
 
+test("the photo and the film of one message are gone through together, and counted so", async ({
+  page,
+  request,
+  me,
+}) => {
+  test.setTimeout(150_000);
+  const { conversationId } = await withFriend(request, me);
+  await openConversation(page, conversationId);
+  await page.getByTestId("photo-input").setInputFiles([
+    picture("one.png", undefined, 900),
+    {
+      name: "clip.mp4",
+      mimeType: "video/mp4",
+      buffer: readFileSync(new URL("./fixtures/remote-clip.mp4", import.meta.url)),
+    },
+  ]);
+  await keepAsIs(page, { several: true });
+  await expect(page.getByTestId("attachment-chip")).toHaveCount(2);
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  const photo = page.getByRole("button", { name: "写真をひらく" });
+  await expect(page.getByTestId("message").filter({ has: photo })).not.toHaveAttribute(
+    "data-pending",
+    /.+/,
+    { timeout: 60_000 },
+  );
+
+  const viewer = page.getByRole("dialog", { name: "写真・動画ビューア" });
+  await photo.click();
+  await expect(viewer.getByText("1 / 2")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByText("2 / 2")).toBeVisible();
+  await expect(viewer.locator("video")).toBeVisible();
+});
+
 test("the voice messages and files of a conversation play and download in its list, and are shown where they were sent", async ({
   page,
   request,
@@ -2428,7 +2463,6 @@ for (const blocked of [false, true])
     await expect(bubble(page, "これは届かない").getByTestId("message-waiting")).toBeVisible();
     await composer(page).fill("ひみつの下書き");
     await page.waitForTimeout(700);
-    await page.unroute("**/api/tokuly.chat.v1.MessageService/SendMessage");
 
     await page.goto("/settings");
     // What this page holds in memory: it goes with the page when the cleanup of it cannot load.
@@ -2453,6 +2487,10 @@ for (const blocked of [false, true])
       await expect.poll(() => page.evaluate(() => "heldInMemory" in window)).toBe(false);
       await nobody;
     }
+
+    // It gets through again only now: a message that waits is sent by itself as soon as it can be, and one
+    // that had been kept over the sign-out would go out as the next person's.
+    await page.unroute("**/api/tokuly.chat.v1.MessageService/SendMessage");
 
     // The other member of the group signs in on this browser.
     await signInAs(page, ren);

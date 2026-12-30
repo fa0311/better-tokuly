@@ -215,13 +215,13 @@ function NumberSetting({
   useEffect(() => () => latest.current(), []);
   return (
     <TextField
+      kind="whole"
       testID={testID}
       label={label}
       hint={hint}
       value={text}
       onChangeText={setText}
       onEndEditing={commit}
-      keyboardType="number-pad"
       maxLength={String(max).length}
       selectTextOnFocus
     />

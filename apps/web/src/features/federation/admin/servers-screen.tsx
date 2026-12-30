@@ -303,11 +303,10 @@ function DecideDialog({
           <form.AppField name="host" validators={{ onChange: serverHostRule }}>
             {(field) => (
               <field.TextField
+                kind="host"
                 namespace="federation"
                 label={t("staff.host")}
                 placeholder="mastodon.example"
-                autoCapitalize="none"
-                spellCheck={false}
               />
             )}
           </form.AppField>

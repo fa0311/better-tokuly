@@ -136,11 +136,11 @@ function FollowList({
   const search = (
     <View className="px-4 pb-2">
       <TextField
+        kind="verbatim"
         testID={`follow-filter-${tab}`}
         label={t("list.filter")}
         value={filter}
         onChangeText={setFilter}
-        autoCapitalize="none"
       />
     </View>
   );

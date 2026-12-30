@@ -181,13 +181,11 @@ function Following() {
               <form.AppField name="account" validators={{ onChange: remoteAccountRule }}>
                 {(field) => (
                   <field.TextField
+                    kind="account"
                     className="min-w-0 flex-1"
                     namespace="federation"
                     aria-label={t("following.search")}
                     placeholder={t("following.placeholder")}
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
                   />
                 )}
               </form.AppField>

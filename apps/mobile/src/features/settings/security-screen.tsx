@@ -130,14 +130,10 @@ function DisableTotp({ onClose }: { onClose(): void }) {
       <Text className="text-sm text-ink-soft">{t("settings:security.totp.disableLead")}</Text>
       <form.AppField name="code" validators={{ onChange: totpOrRecoveryCodeRule }}>
         {(field) => (
-          <field.TextField
+          <field.TwoStepCode
             namespace="settings"
             testID="totp-disable-code"
             label={t("settings:security.totp.disableCode")}
-            autoCapitalize="none"
-            autoComplete="one-time-code"
-            autoCorrect={false}
-            autoFocus
             hint={t("settings:security.totp.disableCodeHint")}
           />
         )}

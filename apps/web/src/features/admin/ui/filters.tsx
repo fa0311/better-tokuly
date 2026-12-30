@@ -1,5 +1,7 @@
+import { readAs } from "@tokuly/core/form/kinds";
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { keyboardOf } from "#/components/ui/field";
 import { cn } from "#/lib/cn";
 import { isInputMethodKey } from "#/lib/input-method";
 
@@ -121,7 +123,8 @@ export function FilterTextInput({
   // A filter cleared or set from elsewhere (reset, a link) shows in the field.
   useEffect(() => setText(value), [value]);
   const commit = () => {
-    if (text.trim() !== value) onCommit(text.trim());
+    const said = readAs("key", text).trim();
+    if (said !== value) onCommit(said);
   };
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
@@ -130,15 +133,13 @@ export function FilterTextInput({
       </label>
       <input
         id={id}
-        type="text"
+        {...keyboardOf("key")}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onBlur={commit}
         onKeyDown={(event) => event.key === "Enter" && !isInputMethodKey(event) && commit()}
         placeholder={placeholder}
         className={cn(control, "px-3 font-normal placeholder:text-ink-faint")}
-        autoCapitalize="none"
-        spellCheck={false}
       />
     </div>
   );

@@ -323,13 +323,11 @@ function SubtitleForm({
             <form.AppField name="content" validators={{ onChange: subtitleFileRule }}>
               {(field) => (
                 <field.TextField
+                  kind="verbatim"
                   namespace="video"
                   testID="subtitle-content"
                   label={t("studio.subtitles.content")}
                   multiline
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  spellCheck={false}
                   placeholder={SUBTITLE_SAMPLE + t("studio.subtitles.sampleLine")}
                   hint={t("studio.subtitles.contentHint")}
                 />

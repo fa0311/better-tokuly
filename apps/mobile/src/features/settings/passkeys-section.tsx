@@ -216,11 +216,10 @@ function AddPasskey({ onClose, onAdded }: { onClose(): void; onAdded(): void }) 
             <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
               {(field) => (
                 <field.TextField
+                  kind="password"
                   namespace="settings"
                   testID="passkey-password"
                   label={t("settings:account.password.current")}
-                  secureTextEntry
-                  autoComplete="current-password"
                 />
               )}
             </form.AppField>

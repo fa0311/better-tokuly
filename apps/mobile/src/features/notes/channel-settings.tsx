@@ -124,12 +124,11 @@ function Moderators({ channel }: { channel: notes.NoteChannel }) {
           <form.AppField name="handle" validators={{ onChange: requiredRule("USER_NOT_FOUND") }}>
             {(field) => (
               <field.TextField
+                kind="account"
                 namespace={NS}
                 testID="channel-moderator-handle"
                 label={t("manage.addLabel")}
                 placeholder={t("manage.addPlaceholder")}
-                autoCapitalize="none"
-                autoCorrect={false}
               />
             )}
           </form.AppField>

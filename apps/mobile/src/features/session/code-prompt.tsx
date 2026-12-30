@@ -51,14 +51,11 @@ export function CodePrompt({
         <Heading lead={t("codeLead")}>{t("codeTitle", { handle: handle ?? "" })}</Heading>
         <form.AppField name="code" validators={{ onChange: totpOrRecoveryCodeRule }}>
           {(field) => (
-            <field.TextField
+            <field.TwoStepCode
               passing
               namespace="accounts"
               testID="switch-code"
               label={t("code")}
-              keyboardType="number-pad"
-              textContentType="oneTimeCode"
-              autoFocus
             />
           )}
         </form.AppField>

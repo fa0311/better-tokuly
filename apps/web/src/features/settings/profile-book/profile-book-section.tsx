@@ -257,11 +257,11 @@ function AboutGroup({ extras }: { extras: identity.ProfileExtras }) {
               <form.AppField name="mbti" validators={{ onChange: mbtiRule }}>
                 {(field) => (
                   <field.TextField
+                    kind="capitals"
                     namespace={NS}
                     label={t("about.mbti")}
                     hint={t("about.mbtiHint")}
                     maxLength={6}
-                    autoCapitalize="characters"
                   />
                 )}
               </form.AppField>,
@@ -680,10 +680,10 @@ function OshiGroup({ extras }: { extras: identity.ProfileExtras }) {
                         >
                           {(field) => (
                             <field.TextField
+                              kind="url"
                               namespace={NS}
                               className="min-w-48 flex-1"
                               label={t("oshi.url")}
-                              type="url"
                               placeholder="https://"
                             />
                           )}
@@ -971,10 +971,10 @@ function LinksGroup({ extras }: { extras: identity.ProfileExtras }) {
                         >
                           {(field) => (
                             <field.TextField
+                              kind="url"
                               namespace={NS}
                               className="min-w-48 flex-1"
                               label={t("links.url")}
-                              type="url"
                               placeholder="https://"
                             />
                           )}

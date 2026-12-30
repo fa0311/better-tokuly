@@ -224,6 +224,8 @@ Consumed (durable consumer `notify`; the topic list is `TOPICS` in `crates/notif
 `NotifyEvent`, to every connection of the user:
 
 - `received` — a new inbox entry, or a collapsed one replaced by a newer event (same `id`), with the unread counts.
+  In an inbox that is read while its newest are in view it waits behind 「新しいお知らせ N件」 and is shown on the press,
+  the rule of every such list ([UI rules](../develop/ui.md), `@tokuly/core/arrivals`); the unread counts change at once.
   Both apps say it in a toast while somebody looks at them, by one rule (`packages/core/src/notifications/announce.ts`):
   not on the inbox itself, not for a kind that what is open says (`saysItself`), and not
   when `silent` is set, which it is when the producer asked for no push (`NotificationRequest::inbox_only`).

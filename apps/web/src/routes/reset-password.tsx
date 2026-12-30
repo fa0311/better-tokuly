@@ -73,10 +73,9 @@ function NewPasswordForm({ token, onDone }: { token: string; onDone(): void }) {
         <form.AppField name="newPassword" validators={{ onChange: resetPasswordRule }}>
           {(field) => (
             <field.TextField
+              kind="newPassword"
               label={t("signUp.password")}
               hint={<NewPasswordHint />}
-              type="password"
-              autoComplete="new-password"
               autoFocus
             />
           )}
@@ -116,14 +115,11 @@ function RequestForm({ onDone }: { onDone(): void }) {
         <form.AppField name="email">
           {(field) => (
             <field.TextField
+              kind="email"
               label={t("signUp.email")}
               // Text with the e-mail keyboard: the browser's own check of `type="email"` refuses
               // addresses the server takes (quoted local parts).
               type="text"
-              inputMode="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              autoComplete="email"
               autoFocus
             />
           )}

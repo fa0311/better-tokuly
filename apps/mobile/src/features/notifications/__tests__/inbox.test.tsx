@@ -1,6 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { create, notify } from "@tokuly/api";
+import { receiveEntry } from "@tokuly/core/notifications";
 import { currentAccount } from "#/features/session/account";
 import { api } from "#/lib/api";
 import { answerNextConfirm, said } from "#/testing/overlays";
@@ -72,16 +73,43 @@ function account() {
   return writes;
 }
 
-async function open() {
+async function open(queryClient = testQueryClient()) {
   const writes = account();
   await render(
-    <QueryClientProvider client={testQueryClient()}>
+    <QueryClientProvider client={queryClient}>
       <InboxScreen />
     </QueryClientProvider>,
   );
   await screen.findAllByTestId("inbox-entry-n2");
   return writes;
 }
+
+describe("a notice that arrives while the inbox is read", () => {
+  const entry = (id: string, title: string) =>
+    create(notify.NotificationSchema, { id, title, read: true, groupCount: 1 });
+
+  it("waits behind a word until it is asked for", async () => {
+    const queryClient = testQueryClient();
+    await open(queryClient);
+    await act(async () => receiveEntry(queryClient, entry("n3", "あたらしい")));
+    const pill = await screen.findByTestId("inbox-arrived");
+    expect(pill).toHaveTextContent("新しいお知らせ 1件");
+    expect(screen.queryByText("あたらしい")).toBeNull();
+    await fireEvent.press(pill);
+    expect(await screen.findByText("あたらしい")).toBeOnTheScreen();
+    expect(screen.queryByTestId("inbox-arrived")).toBeNull();
+  });
+
+  it("changes where it stands when it was there already, and can be asked on top", async () => {
+    const queryClient = testQueryClient();
+    await open(queryClient);
+    await act(async () => receiveEntry(queryClient, entry("n2", "ふたりにフォローされました")));
+    expect(await screen.findByText("ふたりにフォローされました")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId("inbox-arrived"));
+    expect(screen.getByText("ふたりにフォローされました")).toBeOnTheScreen();
+    expect(screen.queryByTestId("inbox-arrived")).toBeNull();
+  });
+});
 
 describe("InboxScreen rows", () => {
   it("deletes an entry swiped away, from every tab", async () => {

@@ -218,9 +218,8 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
           <form.AppField name="key" validators={{ onChange: apiKeyRule }}>
             {(field) => (
               <field.TextField
+                kind="secret"
                 className="min-w-40 flex-1 [&_input]:font-mono"
-                type="password"
-                autoComplete="off"
                 maxLength={API_KEY_MAX}
                 aria-label={`${name}: ${t("aiSettings.keyPlaceholder")}`}
                 placeholder={t("aiSettings.keyPlaceholder")}

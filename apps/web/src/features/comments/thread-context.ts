@@ -1,5 +1,5 @@
 import type { common } from "@tokuly/api";
-import type { Waiting } from "@tokuly/core/comments/thread";
+import type { Waiting } from "@tokuly/core/arrivals";
 import type { Subject } from "@tokuly/core/engagement";
 import type { Place } from "@tokuly/core/keep-place";
 import { createContext, useContext } from "react";

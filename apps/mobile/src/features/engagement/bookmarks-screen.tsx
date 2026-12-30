@@ -19,16 +19,14 @@ import { LoadMore, loadMore } from "#/components/load-more";
 import { NewButton } from "#/components/new-button";
 import { Gone, ListSkeleton, NotRead, notRead, Section } from "#/components/page";
 import { TabPages, Tabs } from "#/components/tabs";
-import { toast } from "#/components/toast";
 import { Nothing } from "#/features/create/nothing";
-import { asAccount } from "#/features/session/as-account";
 import { mediaUrl } from "#/lib/config";
-import { errorMessage } from "#/lib/errors";
 import { useTheme } from "#/lib/theme";
 import { useCollections, useMyReactions } from "./bookmarks";
 import { useCollectionName } from "./collection-chooser";
 import { CollectionDialog } from "./collection-form";
 import { CollectionHeader } from "./collection-header";
+import { useReactionChange } from "./data";
 import { SavedList, shortDate, subjectOf } from "./saved-list";
 import { SubjectCard } from "./subject-card";
 
@@ -197,23 +195,11 @@ function ReactedSubject({
   const { colors } = useTheme();
   const queryClient = useQueryClient();
   const reaction = readReaction(given);
+  const change = useReactionChange(subject);
   const takeBack = async () => {
-    if (!reaction) return;
-    try {
-      const done = await asAccount((account) =>
-        account.api.service(engagement.ReactionService).removeReaction({
-          subject,
-          reaction: { kind: reaction.kind, emoji: reaction.emoji },
-        }),
-      );
-      if (!done) return;
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: engagementKeys.myReactions }),
-        queryClient.invalidateQueries({ queryKey: engagementKeys.subject(subject) }),
-      ]);
-    } catch (error) {
-      toast.error(errorMessage(error, { namespace: "engagement" }));
-    }
+    // Just this one: on a subject that takes several, the others stay.
+    if (reaction) await change({ remove: reaction });
+    await queryClient.invalidateQueries({ queryKey: engagementKeys.myReactions });
   };
   const custom = reaction?.custom ? mediaUrl(reaction.custom.staticUrl || reaction.custom.url) : "";
   return (

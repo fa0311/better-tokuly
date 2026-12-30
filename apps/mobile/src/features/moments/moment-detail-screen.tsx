@@ -14,7 +14,7 @@ import { UserFace, UserName, useNameOf } from "#/components/identity";
 import { EmptyState, Gone, NotRead, notRead, Page, Spinner } from "#/components/page";
 import { ActionTiles } from "#/features/engagement/action-tiles";
 import { usePostActions } from "#/features/engagement/post-actions";
-import { PhotoViewer } from "#/features/notes/media";
+import { MediaViewer } from "#/features/media/viewer";
 import { useLayout } from "#/lib/layout";
 import { pictureUrl } from "#/lib/picture";
 import { useTheme } from "#/lib/theme";
@@ -111,7 +111,7 @@ export function MomentDetailScreen() {
           <MomentPhoto key={photo.alt} {...photo} onOpen={() => setViewing(seen.indexOf(photo))} />
         ))}
       </View>
-      <PhotoViewer
+      <MediaViewer
         attachments={seen.map(({ image }) =>
           create(media.AttachmentSchema, {
             assetId: image?.assetId,

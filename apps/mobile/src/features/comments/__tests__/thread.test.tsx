@@ -5,6 +5,7 @@ import { attentionHeld } from "@tokuly/core/attention";
 import { router, useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { toast } from "#/components/toast";
 import { clearDrafts, useDrafts } from "#/features/session/drafts";
 import { useSessionStore } from "#/features/session/store";
 import { api } from "#/lib/api";
@@ -44,10 +45,10 @@ const SUBJECT = { type: common.SubjectType.SHORT, id: "5f0c1a52-6a0e-4d8e-9f57-0
  * What the subject's topic says while the thread is open. The screen follows in its own time (the
  * query cache tells it later): each test waits for what is seen of it.
  */
-const push = (event: engagement.EngagementEvent["event"]) =>
+const push = (event: engagement.EngagementEvent["event"], subject = SUBJECT) =>
   act(async () => {
     for (const listener of mockListeners)
-      listener({ body: { case: "engagement", value: { subject: SUBJECT, event } } });
+      listener({ body: { case: "engagement", value: { subject, event } } });
   });
 const arrives = (added: engagement.Comment) =>
   push({
@@ -196,6 +197,38 @@ describe("CommentThread", () => {
     });
   });
 
+  it.each([
+    ["like", "comment-like-c1", "setReaction"],
+    ["heart", "comment-heart-c1", "setCommentHeart"],
+  ])(
+    "shows one's own %s at the tap, and takes it back when it is refused",
+    async (_, button, method) => {
+      const viewer = { canModerate: true };
+      server({ listed: [comment("c1", YUI, "かわいい！", { likeCount: 2n, viewer })] });
+      let refuse: (error: Error) => void = () => {};
+      const refused = new Promise((_resolve, reject) => {
+        refuse = reject;
+      });
+      const service = api().service({} as never) as unknown as Record<string, unknown>;
+      service[method] = () => refused;
+      const said = jest.spyOn(toast, "error").mockReturnValue(0);
+      await show(<CommentThread subject={SUBJECT} />);
+      const tapped = () => screen.getByTestId(button);
+      await screen.findByTestId(button);
+      expect(tapped()).not.toBeSelected();
+      await act(() => fireEvent.press(tapped()));
+      await waitFor(() => expect(tapped()).toBeSelected());
+      if (method === "setReaction") expect(tapped()).toHaveTextContent("3");
+      expect(said).not.toHaveBeenCalled();
+
+      await act(async () => refuse(new Error("no")));
+      await waitFor(() => expect(tapped()).not.toBeSelected());
+      if (method === "setReaction") expect(tapped()).toHaveTextContent("2");
+      expect(said).toHaveBeenCalledTimes(1);
+      said.mockRestore();
+    },
+  );
+
   it("answers a reply by its author's handle, and keeps what was being written", async () => {
     const { sent } = server({
       replies: [comment("r2", YUI, "またね", { parentId: "c1", timestampSeconds: 75 })],
@@ -272,9 +305,9 @@ describe("CommentThread", () => {
     expect(within(screen.getByTestId("comment-c2")).getByLabelText("やったー")).toBeOnTheScreen();
     expect(within(screen.getByTestId("comment-c2")).queryByTestId("comment-picture")).toBeNull();
 
-    expect(screen.queryByTestId("photo-viewer")).toBeNull();
+    expect(screen.queryByTestId("media-viewer")).toBeNull();
     await act(() => fireEvent.press(row.getByLabelText("画像を大きく見る")));
-    expect(screen.getByTestId("photo-viewer")).toBeOnTheScreen();
+    expect(screen.getByTestId("media-viewer")).toBeOnTheScreen();
 
     await act(() => fireEvent.press(screen.getByTestId("comment-replies-c1")));
     const reply = within(await screen.findByTestId("comment-r1"));
@@ -528,6 +561,25 @@ describe("while the thread is open", () => {
     expect(rows()).toEqual(["c1", "c2"]);
     await goes("c1");
     await waitFor(() => expect(rows()).toEqual(["c2"]));
+  });
+
+  it("changes the number of likes where the comment stands, as its own topic tells", async () => {
+    const status = engagement.CommentStatus.PUBLISHED;
+    const listed = ["c1", "c2"].map((id) => comment(id, YUI, `言葉 ${id}`, { status }));
+    server({ listed });
+    await show(<CommentThread subject={SUBJECT} />);
+    await screen.findByText("言葉 c2");
+    const { COMMENT } = common.SubjectType;
+    await waitFor(() => expect([...mockFollowed.keys()]).toContain(`subject:${COMMENT}:c2`));
+    await push(
+      {
+        case: "countersChanged",
+        value: create(engagement.CountersChangedSchema, { reactions: { likeCount: 7n } }),
+      },
+      { type: COMMENT, id: "c2" },
+    );
+    expect(await within(screen.getByTestId("comment-like-c2")).findByText("7")).toBeOnTheScreen();
+    expect(rows()).toEqual(["c1", "c2"]);
   });
 
   it("marks a pin somebody else gives where the comment stands, and moves one's own on top", async () => {

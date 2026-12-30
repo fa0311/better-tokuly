@@ -153,14 +153,7 @@ function Login() {
         <form.Form className="flex flex-col gap-4">
           {needsTotp ? (
             <form.AppField name="totpCode" validators={{ onChange: totpOrRecoveryCodeRule }}>
-              {(field) => (
-                <field.TextField
-                  label={t("signIn.totpCode")}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  autoFocus
-                />
-              )}
+              {(field) => <field.TwoStepCode label={t("signIn.totpCode")} />}
             </form.AppField>
           ) : (
             <>
@@ -172,10 +165,9 @@ function Login() {
               >
                 {(field) => (
                   <field.TextField
+                    kind="login"
                     label={t("signIn.identifier")}
                     autoComplete="username webauthn"
-                    autoCapitalize="none"
-                    spellCheck={false}
                   />
                 )}
               </form.AppField>
@@ -186,13 +178,7 @@ function Login() {
                   onChange: ({ value }) => (value ? undefined : t("signIn.passwordRequired")),
                 }}
               >
-                {(field) => (
-                  <field.TextField
-                    label={t("signIn.password")}
-                    type="password"
-                    autoComplete="current-password"
-                  />
-                )}
+                {(field) => <field.TextField kind="password" label={t("signIn.password")} />}
               </form.AppField>
             </>
           )}

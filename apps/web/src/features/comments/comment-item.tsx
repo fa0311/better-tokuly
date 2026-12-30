@@ -1,16 +1,17 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { common, create, engagement, toMillis } from "@tokuly/api";
+import { common, engagement, toMillis } from "@tokuly/api";
+import { shownOf } from "@tokuly/core/arrivals";
 import { commentParts } from "@tokuly/core/comments";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
 import {
   dropComment,
+  heartComment,
+  likeComment,
   movePin,
-  patchComment,
   putComment,
-  shownOf,
 } from "@tokuly/core/comments/thread";
 import { draftKey } from "@tokuly/core/drafts";
-import { compactCount } from "@tokuly/core/engagement";
+import { compactCount, subjectTopic } from "@tokuly/core/engagement";
 import {
   COMMENT_INPUT_MAX,
   COMMENT_MAX,
@@ -38,7 +39,7 @@ import { ConfirmDialog } from "#/components/ui/confirm";
 import { Dialog } from "#/components/ui/dialog";
 import { Spinner } from "#/components/ui/spinner";
 import { EmojiText } from "#/features/emoji";
-import { ReportDialog, TextLinkCard } from "#/features/engagement";
+import { ReportDialog, TextLinkCard, useCardTopic } from "#/features/engagement";
 import { SentStamp, StampSheet } from "#/features/stamps";
 import { cn } from "#/lib/cn";
 import { dropDraftsOf } from "#/lib/drop-drafts";
@@ -110,49 +111,31 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
   const liked = viewer?.reaction?.kind === ReactionKind.LIKE;
   const disliked = viewer?.reaction?.kind === ReactionKind.DISLIKE;
 
+  // Its likes, as others give them.
+  useCardTopic(
+    published ? subjectTopic(common.SubjectType.COMMENT, comment.id) : undefined,
+    undefined,
+    true,
+  );
   const react = useMutation({
-    mutationFn: async (kind: engagement.ReactionKind | null) => {
-      const subject = { type: common.SubjectType.COMMENT, id: comment.id };
-      const response =
-        kind === null
-          ? await reactionClient().removeReaction({ subject })
-          : await reactionClient().setReaction({ subject, reaction: { kind } });
-      return response.reactions;
+    mutationFn: ({ before, kind }: { before: Comment; kind?: engagement.ReactionKind }) => {
+      const subject = { type: common.SubjectType.COMMENT, id: before.id };
+      return likeComment(queryClient, thread.subject, before, kind, () =>
+        kind === undefined
+          ? reactionClient().removeReaction({ subject })
+          : reactionClient().setReaction({ subject, reaction: { kind } }),
+      );
     },
-    // The thumb answers the tap at once; the server's counts follow.
-    onMutate: (kind) => {
-      patchComment(queryClient, thread.subject, comment, (current) => ({
-        ...current,
-        likeCount: current.likeCount + (kind === ReactionKind.LIKE ? 1n : 0n) - (liked ? 1n : 0n),
-        dislikeCount:
-          current.dislikeCount + (kind === ReactionKind.DISLIKE ? 1n : 0n) - (disliked ? 1n : 0n),
-        viewer: current.viewer && {
-          ...current.viewer,
-          reaction: kind === null ? undefined : create(engagement.ReactionSchema, { kind }),
-        },
-      }));
-      return { previous: comment };
+    onError,
+  });
+  const heart = useMutation({
+    mutationFn: (before: Comment) => {
+      const hearted = !before.hearted;
+      return heartComment(queryClient, thread.subject, before, hearted, () =>
+        commentClient().setCommentHeart({ commentId: before.id, hearted }),
+      );
     },
-    onSuccess: (reactions) => {
-      if (reactions)
-        patchComment(queryClient, thread.subject, comment, (current) => ({
-          ...current,
-          likeCount: reactions.likeCount,
-          dislikeCount: reactions.dislikeCount,
-        }));
-    },
-    onError: (error, _kind, context) => {
-      // Back to the thumb and the counts from before the tap; whatever else changed meanwhile stays.
-      const previous = context?.previous;
-      if (previous)
-        patchComment(queryClient, thread.subject, comment, (current) => ({
-          ...current,
-          likeCount: previous.likeCount,
-          dislikeCount: previous.dislikeCount,
-          viewer: current.viewer && { ...current.viewer, reaction: previous.viewer?.reaction },
-        }));
-      onError(error);
-    },
+    onError,
   });
 
   const remove = useMutation({
@@ -180,19 +163,6 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
       say(COMMENTS_ANSWERS, pinned ? "toast.pinned" : "toast.unpinned");
     },
     onError,
-  });
-  const heart = useMutation({
-    mutationFn: (hearted: boolean) =>
-      commentClient().setCommentHeart({ commentId: comment.id, hearted }),
-    onMutate: (hearted) =>
-      patchComment(queryClient, thread.subject, comment, (current) => ({ ...current, hearted })),
-    onError: (error, hearted) => {
-      patchComment(queryClient, thread.subject, comment, (current) => ({
-        ...current,
-        hearted: !hearted,
-      }));
-      onError(error);
-    },
   });
   const hide = useMutation({
     mutationFn: () => moderationClient().hideComment({ commentId: comment.id }),
@@ -302,7 +272,9 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                   "inline-flex h-8 w-14 items-center gap-1 rounded-full ps-2 text-xs font-black hover:bg-surface-2 disabled:opacity-50",
                   liked ? "text-brand" : "text-ink-soft",
                 )}
-                onClick={() => react.mutate(liked ? null : ReactionKind.LIKE)}
+                onClick={() =>
+                  react.mutate({ before: comment, kind: liked ? undefined : ReactionKind.LIKE })
+                }
               >
                 <ThumbsUp className={cn("size-4", liked && "fill-current")} />
                 {comment.likeCount > 0n && (
@@ -320,7 +292,12 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                   "grid size-8 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-50",
                   disliked ? "text-ink" : "text-ink-soft",
                 )}
-                onClick={() => react.mutate(disliked ? null : ReactionKind.DISLIKE)}
+                onClick={() =>
+                  react.mutate({
+                    before: comment,
+                    kind: disliked ? undefined : ReactionKind.DISLIKE,
+                  })
+                }
               >
                 <ThumbsDown className={cn("size-4", disliked && "fill-current")} />
               </button>
@@ -333,7 +310,7 @@ export function CommentItem({ comment, focused, focusReply, onReply }: CommentIt
                     "grid size-8 place-items-center rounded-full hover:bg-surface-2",
                     comment.hearted ? "text-pink" : "text-ink-soft",
                   )}
-                  onClick={() => heart.mutate(!comment.hearted)}
+                  onClick={() => heart.mutate(comment)}
                 >
                   <Heart className={cn("size-4", comment.hearted && "fill-current")} />
                 </button>

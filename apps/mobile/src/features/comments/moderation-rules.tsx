@@ -134,11 +134,10 @@ function AddWords({
           <form.AppField name="words" validators={{ onChange: blockedWordsRule(held) }}>
             {(field) => (
               <field.TextField
+                kind="verbatim"
                 namespace="comments"
                 testID="comment-rules-word"
                 label={t("rules.wordPlaceholder")}
-                autoCapitalize="none"
-                autoCorrect={false}
                 sends
                 returnKeyType="done"
               />

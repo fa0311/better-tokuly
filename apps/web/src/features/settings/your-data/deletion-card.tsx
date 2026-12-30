@@ -157,11 +157,9 @@ export function DeletionDialog({ me, onClose }: { me: identity.Me; onClose(): vo
           <form.AppField name="typedHandle">
             {(field) => (
               <field.TextField
+                kind="handle"
                 label={t("settings:data.deletion.typeHandle", { handle })}
                 placeholder={handle}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
               />
             )}
           </form.AppField>

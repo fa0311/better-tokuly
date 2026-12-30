@@ -59,6 +59,7 @@
         "RankingPicker",
         "SpanPicker",
         "TryAgain",
+        "TwoStepCodeField",
         "UnsavedForms",
         "UnsentFields"
       ],
@@ -288,6 +289,12 @@
       "search": ["useHistoryActions"],
       "stories": ["useDeleteHighlight", "useUserStories"],
       "video": ["useVideo"]
+    }
+  },
+  {
+    "reason": "React state around what packages/core decides: core has no React.",
+    "copies": {
+      "components": ["useArrivals"]
     }
   },
   {

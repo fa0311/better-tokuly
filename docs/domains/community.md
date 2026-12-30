@@ -231,6 +231,10 @@ shown differs. Where more people are apart than a push can leave out, everybody 
 it is not for. A client adds `Thread.reply_count_apart` to a number of the topic. To single users: `membership_changed` (their
 own standing), `staff_queue_changed` and `author_revealed` (staff).
 
+In an open thread read newest first, somebody's new reply waits behind 「新しい返信 N件」 while the start of the list is
+in view, the rule of every such list ([UI rules](../develop/ui.md), `@tokuly/core/arrivals`); the number of replies
+counts it at once. Read oldest first it goes in at the end, where it moves nothing.
+
 ## Notifications
 
 Inbox + push, Japanese and English; nobody is notified about their own action or across a block, except in anonymous

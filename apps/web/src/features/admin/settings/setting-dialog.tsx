@@ -122,11 +122,10 @@ export function SettingDialog({
               <field.TextArea namespace="admin" label={label} hint={t("settings.listHint")} />
             ) : (
               <field.TextField
+                kind={setting.secret ? "secret" : numeric ? "decimal" : "verbatim"}
                 namespace="admin"
                 label={label}
-                type={setting.secret ? "password" : "text"}
                 autoComplete="off"
-                inputMode={numeric ? "decimal" : undefined}
                 hint={
                   setting.secret
                     ? t("settings.secretHint")

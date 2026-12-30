@@ -54,14 +54,12 @@ function CodeForm({ onSubmit }: { onSubmit(code: string): void }) {
         <Heading lead={t("security.device.enterLead")}>{t("security.device.enterTitle")}</Heading>
       </View>
       <TextField
+        kind="capitals"
         testID="device-login-code"
         label={t("security.device.code")}
         value={value}
         onChangeText={(text) => setValue(text.toUpperCase())}
         placeholder="ABCD-2345"
-        autoCapitalize="characters"
-        autoComplete="off"
-        autoCorrect={false}
         maxLength={12}
         returnKeyType="done"
         autoFocus

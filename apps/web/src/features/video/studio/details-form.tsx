@@ -133,9 +133,9 @@ export const DetailsForm = withForm({
                         >
                           {(field) => (
                             <field.TextField
+                              kind="time"
                               className="w-20 shrink-0"
                               aria-label={t("studio.chapters.time", { index: index + 1 })}
-                              inputMode="numeric"
                               placeholder="0:00"
                             />
                           )}

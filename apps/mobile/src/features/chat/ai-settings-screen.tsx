@@ -296,6 +296,7 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
         <form.AppField name="key" validators={{ onChange: apiKeyRule }}>
           {(field) => (
             <field.TextField
+              kind="secret"
               namespace="chat"
               testID={`own-key-${id}`}
               label={name}
@@ -304,10 +305,6 @@ function OwnKey({ provider, stored }: { provider: chat.AiProvider; stored?: chat
               }
               placeholder={t("aiSettings.keyPlaceholder")}
               maxLength={API_KEY_MAX}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="off"
               sends
               returnKeyType="done"
             />

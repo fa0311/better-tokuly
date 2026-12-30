@@ -1321,6 +1321,22 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
 
   // A friend opens the link, sees what is on, and joins.
   const friendPage = await secondBrowser(browser, page, baseURL, friend);
+  // No test can press what is in the browser's own window: it does what the page said to it, else it stops the video.
+  await friendPage.addInitScript(() => {
+    const said = new Map<string, MediaSessionActionHandler | null>();
+    const set = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession);
+    navigator.mediaSession.setActionHandler = (action, handler) => {
+      said.set(action, handler);
+      set(action, handler);
+    };
+    Object.assign(window, {
+      pressInSmallWindow(action: MediaSessionAction) {
+        const handler = said.get(action);
+        if (handler) handler({ action });
+        else document.querySelector("video")?.pause();
+      },
+    });
+  });
   await friendPage.goto(`/join/party/${code}`);
   await expect(friendPage).toHaveURL(new RegExp(`/party/${code}$`));
   await expect(friendPage.getByTestId("invitation")).toContainText(video.title);
@@ -1340,6 +1356,19 @@ test("a watch party: playback follows the host, people chat, a guest joins by li
       timeout: 20_000,
     })
     .toBeLessThan(2.5);
+
+  // The small window over other pages drives no more than the player does: not for a moment.
+  const stopped = await friendPage.evaluate(async () => {
+    const film = document.querySelector("video") as HTMLVideoElement;
+    let paused = film.paused;
+    film.addEventListener("pause", () => {
+      paused = true;
+    });
+    (window as unknown as { pressInSmallWindow(action: string): void }).pressInSmallWindow("pause");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return paused;
+  });
+  expect(stopped).toBe(false);
 
   // The host jumps ahead: the friend follows.
   await page.keyboard.press("5");

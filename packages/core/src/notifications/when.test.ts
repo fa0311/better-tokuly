@@ -1,5 +1,8 @@
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { create, notify } from "@tokuly/api";
 import { describe, expect, it } from "vitest";
-import { dayBucket, minutesToTime, timeToMinutes } from "./when";
+import { NONE_WAITING, withWaiting } from "../arrivals";
+import { dayBucket, daysOf, minutesToTime, timeToMinutes } from "./when";
 
 describe("notification times", () => {
   // Built from local-time parts, so the buckets hold in any time zone.
@@ -13,6 +16,28 @@ describe("notification times", () => {
     expect(dayBucket(at(20, 23), now)).toBe("week");
     expect(dayBucket(at(16, 0), now)).toBe("week");
     expect(dayBucket(at(15, 23), now)).toBe("earlier");
+  });
+
+  it("keeps one that came again under the day it stood in until it goes on top", () => {
+    const entry = (id: string, atMs: number) =>
+      create(notify.NotificationSchema, { id, occurredAt: timestampFromMs(atMs) });
+    const [today, old, older] = [
+      entry("a", at(22, 9)),
+      entry("b", at(21, 9)),
+      entry("c", at(21, 8)),
+    ];
+    const again = entry("c", at(22, 14));
+    const days = (...from: Parameters<typeof daysOf>) =>
+      daysOf(...from).map(({ bucket, entries }) => [bucket, ...entries.map(({ id }) => id)]);
+    const waiting = withWaiting(NONE_WAITING, "c", "", [today, old, older]);
+    expect(days([today, old, again], waiting, now)).toEqual([
+      ["today", "a"],
+      ["yesterday", "b", "c"],
+    ]);
+    expect(days([again, today, old], NONE_WAITING, now)).toEqual([
+      ["today", "c", "a"],
+      ["yesterday", "b"],
+    ]);
   });
 
   it("converts between minutes after midnight and a time input's value", () => {

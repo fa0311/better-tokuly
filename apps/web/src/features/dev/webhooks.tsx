@@ -75,13 +75,11 @@ const WebhookFields = withForm({
         <form.AppField name="url" validators={{ onChange: webhookUrlRule }}>
           {(field) => (
             <field.TextField
+              kind="url"
               namespace="dev"
               label={t("webhooks.url")}
               hint={t("webhooks.urlHint")}
               placeholder="https://example.com/tokuly/webhook"
-              inputMode="url"
-              autoCapitalize="none"
-              spellCheck={false}
               maxLength={WEBHOOK_URL_MAX}
             />
           )}

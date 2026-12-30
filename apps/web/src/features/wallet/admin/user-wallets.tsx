@@ -481,8 +481,8 @@ function AdjustDialog({
               >
                 {(field) => (
                   <field.TextField
+                    kind="whole"
                     label={t("staff.adjust.amount")}
-                    inputMode="numeric"
                     autoComplete="off"
                   />
                 )}

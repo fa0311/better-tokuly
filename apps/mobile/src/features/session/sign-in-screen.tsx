@@ -131,14 +131,10 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
       {needsTotp ? (
         <form.AppField name="totpCode" validators={{ onChange: totpOrRecoveryCodeRule }}>
           {(field) => (
-            <field.TextField
+            <field.TwoStepCode
               namespace="accounts"
               testID="sign-in-totp"
               label={t("signIn.totpCode")}
-              keyboardType="number-pad"
-              textContentType="oneTimeCode"
-              autoComplete="one-time-code"
-              autoFocus
             />
           )}
         </form.AppField>
@@ -152,13 +148,9 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
           >
             {(field) => (
               <field.TextField
+                kind="login"
                 testID="sign-in-identifier"
                 label={t("signIn.identifier")}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="username"
-                textContentType="username"
-                importantForAutofill="yes"
               />
             )}
           </form.AppField>
@@ -171,12 +163,9 @@ export function SignInScreen({ add = false, next }: { add?: boolean; next?: stri
           >
             {(field) => (
               <field.TextField
+                kind="password"
                 testID="sign-in-password"
                 label={t("signIn.password")}
-                secureTextEntry
-                autoComplete="current-password"
-                textContentType="password"
-                importantForAutofill="yes"
                 onSubmitEditing={() => void submitForm(form)}
               />
             )}

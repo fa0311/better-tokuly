@@ -673,6 +673,17 @@ nobody can see is not worth work.
   controls that have no label (a chapter's time and name) gives its `FieldRow` the `error` in the app, and its `TextField`s
   on the web. A `SelectField` whose choice can be gone says so in the choice's place in the app, and under it, by its
   `error`, on the web.
+- **What a field takes is its `kind`, and the kind brings the keyboard**: Latin letters for a handle, an address or a
+  server's account, digits for a code, and what the phone may fill in. The kinds are one list for both clients
+  (`@tokuly/core/form/kinds`), and no screen gives a field an attribute of these by itself: the types refuse it.
+  An input that is no `TextField` takes `keyboardOf(kind)`. A field of somebody's own words has no kind. No kind stops
+  anything from being typed: a server's name is written in Japanese too, and the keyboard can be changed. An address
+  asks for `email`, not `url`: for `url` Gboard in Japanese opens on kana.
+- **What is typed in full width where half width is meant is read as its half-width form** (`readAs` of the same file),
+  not refused: a handle, an address, a code, a number. It stands as typed until the field is left, since a Japanese
+  keyboard may still be converting it. A password is left alone (the server compares what was set), and so is the
+  path of an address that was pasted, and words. The code of the second step is `field.TwoStepCode`: digits, with
+  a button for the recovery code, which has letters.
 - **An error that belongs to no field has its room over the button from the start**: a refusal of the server that is
   about no field, a rule between fields (an end before its start). In the app it is a `FormError`
   (`#/components/text-field`), which is always rendered, with nothing in it while nothing is wrong, and never put
@@ -723,6 +734,12 @@ nobody can see is not worth work.
   where a list starts, so no scroll has to find it among rows whose heights are not known yet. A first unread
   message further up than the first screen is walked to behind a cover, over rows that hold still: older and
   newer pages, and what arrives, join once the list stands (`features/chat/opening.ts`).
+- What arrives at the start of a list that is being read waits behind one word over that start
+  (「新しい返信 2件」: `ArrivedPill`) and is shown on the press; it is shown at once where that moves nothing (an empty
+  list, one that starts below the screen), and one's own always is. What was listed already and comes again on top
+  changes where it stands, and goes on top on the press. Badges and counts say it as it arrives. One rule for every
+  list (`@tokuly/core/arrivals`, `useArrivals` in each client): comments and replies, a community thread read newest
+  first, the notices. A timeline of notes and a talk have ways of their own.
 - A page has one scrolling element, the one its page component provides, and the router knows it; a screen
   does not make its own. On the web that element is `Scroller` (`components/ui/scroller.tsx`, inside `Page`):
   the router restores it on back and forward and puts it at the top on every new navigation, other route
@@ -751,8 +768,10 @@ nobody can see is not worth work.
 - The exceptions are an overlay whose answer is on its way (it closes when the answer arrives) and a ringing
   call.
 - A full-screen viewer (pictures, stories) closes by back and by dragging down.
-- **A photo of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its bottom;
-  in the list of what was shared, who and when. Its place among others ("2 / 3") is shown where there are others.
+- **A photo or film of a talk that fills the screen says who sent it and the words with it**, three lines at most, at its
+  bottom, a film's clear of the player's controls; in the list of what was shared, who and when. Its place among others
+  ("2 / 3") is shown where there are others, and counts the photos and films of one message together: one viewer goes
+  through both (`MediaViewer` in the app, `Lightbox` on the web).
 - **White words over a photo or a video are read over a white one too**, at 4.5 to 1 or more: the picture is darkened
   behind them from its edge, as much behind the last word as behind the first, and fades after them (`Scrim` in the
   app, `scrim-top` and `scrim-bottom` on the web). What stands alone, such as a badge, a count or a round button, has
@@ -812,7 +831,8 @@ as the platform lifts it. A form in a sheet is a `FormScrollView`: its fields sc
 `footer`, which does not. The field typed in is kept whole in view as the sheet gets lower, when a Japanese keyboard
 adds its rows of suggestions too (Android follows only the caret). A `FullScreenModal` ends where the keyboard begins, so what stands at its foot stands
 above it; a form in one is a `FormScrollView` too. A question with a field (`ConfirmDialog`) is one too.
-No sheet measures the keyboard itself.
+No sheet measures the keyboard itself. Once an overlay goes, the page under it stands on what its own window says of
+the keyboard (the library's patch), not on what the overlay's saw last.
 `sheet-keyboard.test.tsx` and `typed-field.test.tsx` check it, and the flows `timetable` and `plan-extras` save with the keyboard up.
 A field that takes the focus as its sheet opens (`autoFocus`) brings the keyboard with it: Android shows none for a
 window that has no focus yet, so `NativeSheet` asks again once the sheet is up. A small form of a page whose foot has a bar (the place
@@ -823,7 +843,7 @@ of a note) is a sheet of its own, on the web a dialog: under the bar its buttons
 27.3), so a sheet stands on it, a dialog is centred in what is left and `dvh` counts from it. An older Safari
 lays the keyboard over the page; there `Sheet` stands on it through Base UI's `Drawer.VirtualKeyboardProvider`,
 and Safari itself brings a field of the page into view. No screen measures the keyboard. What floats at the foot
-of the page (the primary items, an offer, the small player) makes way for as long as it is up (`typing:`), and a
+of the page (the primary items, an offer, the small player, the notice of a new version) makes way for as long as it is up (`typing:`), and a
 dialog with too little height for its title and its buttons scrolls as a whole (`cramped:`; both in `look.css`).
 The buttons of a dialog are its `footer`, or `DialogActions` at the end of a form that is all of it, so they are
 in view over a keyboard while the fields scroll. `e2e/overlays.spec.ts` checks it, with a page as short as a
@@ -1379,7 +1399,7 @@ bar with the three buttons, which Android draws on a ground of its own). `app/_l
 its bars back as it goes or as another screen comes in front of it. `DarkStage` does it by itself; `bars` says which
 lie on it where a header is above it (`bottom`) or the tabs are below as well (`none`). A sheet, which the system draws,
 has the bars of its own colour. **No control lies under them**, a player's own included: a film full screen stands
-clear of the navigation bar, and so does what waits in its place (`useFilmRoom`). Android 11 to 14 heeds only one of two ways to say it once that way was used, so
+clear of the navigation bar, and so does what waits in its place (`MediaViewer`). Android 11 to 14 heeds only one of two ways to say it once that way was used, so
 the two libraries that used the other are patched to use the same as React Native
 (`patches/react-native-keyboard-controller@*.patch`, `patches/expo-navigation-bar@*.patch`): without it a bar stays in
 the theme the app started in.

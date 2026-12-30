@@ -1,21 +1,16 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { common, engagement, toMillis } from "@tokuly/api";
+import { NONE_WAITING, shownOf, showsAtOnce, type Waiting } from "@tokuly/core/arrivals";
 import { COMMENTS_ANSWERS } from "@tokuly/core/comments/answers";
-import {
-  holdsReply,
-  NONE_WAITING,
-  shownOf,
-  showsAtOnce,
-  threadUuid,
-  type Waiting,
-} from "@tokuly/core/comments/thread";
-import { compactCount, type Subject } from "@tokuly/core/engagement";
+import { holdsReply, isOwnArriving, threadUuid } from "@tokuly/core/comments/thread";
+import { compactCount, type Subject, subjectTopic } from "@tokuly/core/engagement";
 import { durationClock, formatNumber } from "@tokuly/core/format";
 import { sameAuthor } from "@tokuly/core/identity";
 import { Clock, Heart, type LucideIcon, Pin, ThumbsDown, ThumbsUp } from "lucide-react-native";
 import { useContext, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { ArrivedPill, useArrivals } from "#/components/arrivals";
 import { Heading } from "#/components/block";
 import { Chip } from "#/components/card";
 import { ChoiceChips } from "#/components/choice-chips";
@@ -40,6 +35,7 @@ import { TextLinkCard } from "#/features/engagement/link-card";
 import { ReportSheet } from "#/features/engagement/report-sheet";
 import { useMe } from "#/features/session/store";
 import { SentStamp } from "#/features/stamps/sent-stamp";
+import { useCardTopic } from "#/lib/card-topic";
 import { say } from "#/lib/say";
 import { useTheme } from "#/lib/theme";
 import { CommentText } from "./comment-text";
@@ -118,23 +114,20 @@ export function Thread({
   const start = useRef<Part>(null);
   /** One's own is on its way: its push may come before its answer. */
   const writing = useRef(false);
-  const live = useLiveThread(
+  const live = useArrivals(listed);
+  const { shown: read, arrived } = live;
+  useLiveThread(
     subject,
     threadUuid(subject, listed),
     first?.viewerCanModerate ?? false,
     (comment, parentId) => {
       const top = layout === "page" ? start.current?.getBoundingClientRect().top : undefined;
-      return showsAtOnce(comment, parentId, {
-        writing: writing.current,
-        myId: me?.user?.id,
-        empty: listed.length === 0,
-        below: top !== undefined && top >= height,
-      });
+      const own = isOwnArriving(comment, { writing: writing.current, myId: me?.user?.id });
+      const empty = !parentId && listed.length === 0;
+      const below = !parentId && top !== undefined && top >= height;
+      if (!showsAtOnce({ own, empty, below })) live.waits(comment.id, parentId);
     },
   );
-  const { shown: read, arrived } = shownOf(listed, live.waiting);
-  // Everything that was there went: what waits moves nothing any more.
-  if (arrived > 0 && read.length === 0) live.letIn("");
   const comments =
     linked && thread.data
       ? [
@@ -154,7 +147,7 @@ export function Thread({
   const page = useRef<KeepsPlace>(null);
   const choose = (next: CommentOrder) => {
     page.current?.letGo();
-    live.letIn("");
+    live.letIn();
     setAtStart(true);
     setOrder(next);
   };
@@ -272,17 +265,13 @@ export function Thread({
     <EmptyState emoji="💬" title={t("empty.title")} body={t("empty.body")} />
   ) : null;
 
-  // Over the start of the list, where it takes no room.
   const pill = (show: () => void) =>
     arrived > 0 && (
-      <Pressable
+      <ArrivedPill
         testID="comments-arrived"
-        accessibilityRole="button"
-        onPress={show}
-        className="absolute top-2 min-h-11 justify-center self-center rounded-full bg-brand px-4"
-      >
-        <Text className="font-black text-on-brand">{t("arrived", { count: arrived })}</Text>
-      </Pressable>
+        label={t("arrived", { count: arrived })}
+        onShow={show}
+      />
     );
 
   const header = (
@@ -352,7 +341,7 @@ export function Thread({
               </PagePlace>
               {pill(() => {
                 setAtStart(true);
-                live.letIn("");
+                live.letIn();
                 list.current?.scrollToOffset({ offset: 0, animated: false });
               })}
             </View>
@@ -379,7 +368,7 @@ export function Thread({
                   <LoadMore query={thread} button />
                   {pill(() => {
                     page.current?.letGo();
-                    live.letIn("");
+                    live.letIn();
                   })}
                 </View>
               </KeepsPlace>
@@ -455,6 +444,14 @@ function CommentRow({
   const reveal = useContext(Reveal);
   const revealed = useRef(false);
   const held = comment.status === engagement.CommentStatus.HELD;
+  // Its likes, as others give them.
+  useCardTopic(
+    comment.status === engagement.CommentStatus.PUBLISHED
+      ? subjectTopic(common.SubjectType.COMMENT, comment.id)
+      : undefined,
+    undefined,
+    true,
+  );
   const { stamp } = comment;
   return (
     <MessageLine

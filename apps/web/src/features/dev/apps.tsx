@@ -202,34 +202,31 @@ const AppFields = withForm({
         >
           {(field) => (
             <field.TextArea
+              kind="url"
               namespace="dev"
               label={t("apps.redirectUris")}
               hint={t("apps.redirectUrisHint")}
               placeholder="https://example.com/callback"
-              spellCheck={false}
-              autoCapitalize="none"
             />
           )}
         </form.AppField>
         <form.AppField name="homepageUrl" validators={{ onChange: pageUrlRule }}>
           {(field) => (
             <field.TextField
+              kind="url"
               namespace="dev"
               label={t("apps.homepageUrl")}
               placeholder="https://"
-              inputMode="url"
-              autoCapitalize="none"
             />
           )}
         </form.AppField>
         <form.AppField name="privacyPolicyUrl" validators={{ onChange: pageUrlRule }}>
           {(field) => (
             <field.TextField
+              kind="url"
               namespace="dev"
               label={t("apps.privacyPolicyUrl")}
               placeholder="https://"
-              inputMode="url"
-              autoCapitalize="none"
             />
           )}
         </form.AppField>

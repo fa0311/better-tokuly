@@ -120,13 +120,12 @@ function PinFields({ space, onDone }: { space: spaces.Space; onDone(): void }) {
         <form.AppField name="url" validators={{ onChange: pinUrlRule }}>
           {(field) => (
             <field.TextField
+              kind="url"
               namespace="spaces"
               testID="space-pin-url"
               label={t("pin.url")}
               placeholder="https://"
               maxLength={PIN_URL_MAX}
-              keyboardType="url"
-              autoCapitalize="none"
             />
           )}
         </form.AppField>

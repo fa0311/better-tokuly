@@ -12,6 +12,7 @@ import { durationClock, minuteClock } from "../format/clock";
 import { formatDate, formatMinute } from "../format/dates";
 import { dayWithTime } from "../format/day-time";
 import { zonedMoment, zonedTime } from "../format/zoned";
+import { halfWidth } from "../text/half-width";
 
 /**
  * Calendar dates of the school API are `YYYY-MM-DD` strings and times of day
@@ -55,7 +56,7 @@ export function mondayOf(value: string): string {
 
 /** "08:50" (a time input's value) → minutes after midnight; `undefined` when it is not a time. */
 export function parseClock(value: string): number | undefined {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  const match = /^(\d{1,2}):(\d{2})$/.exec(halfWidth(value).trim());
   if (!match) return undefined;
   const minutes = Number(match[1]) * 60 + Number(match[2]);
   return minutes < 24 * 60 && Number(match[2]) < 60 ? minutes : undefined;

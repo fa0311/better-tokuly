@@ -3,8 +3,8 @@ import type { SealedIn } from "@tokuly/secret-talk/drawn";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
+import { MediaViewer } from "#/features/media/viewer";
 import type { MediaSaid } from "#/features/media/viewer-actions";
-import { PhotoViewer, VideoModal } from "#/features/notes/media";
 import { FileRow, isVideo, type TileProps, VisualTile, VoicePlayer } from "./attachment-parts";
 import { SecretFile, SecretTile, SecretViewer, SecretVoice } from "./secret/files";
 
@@ -24,7 +24,7 @@ export function isVisual(attachment: media.Attachment): boolean {
 const VISUALS_WIDTH = 220;
 const VISUALS_GAP = 4;
 
-/** Pictures and videos side by side: a picture opens the viewer, a video plays full screen. */
+/** Pictures and videos side by side: each opens the viewer at itself, among the others of the message. */
 function Visuals({
   attachments,
   mine,
@@ -42,24 +42,18 @@ function Visuals({
 }) {
   const { t } = useTranslation("chat");
   const { t: tn } = useTranslation("notes");
-  const [photo, setPhoto] = useState<number>();
-  const [video, setVideo] = useState<media.Attachment>();
+  const [shown, setShown] = useState<number>();
   const visuals = attachments.filter(isVisual);
   if (visuals.length === 0) return null;
   const said: MediaSaid = { from: "message", mine, passing };
-  const photos = visuals.filter((attachment) => !isVideo(attachment));
   const single = visuals.length === 1;
   const viewer = {
-    photos,
-    photo,
-    video,
-    said,
+    attachments: visuals,
+    index: shown,
+    said: () => said,
     mine,
-    caption,
-    onClose: () => {
-      setPhoto(undefined);
-      setVideo(undefined);
-    },
+    caption: () => caption,
+    onClose: () => setShown(undefined),
   };
   return (
     <View
@@ -74,9 +68,8 @@ function Visuals({
           width: single ? VISUALS_WIDTH : (VISUALS_WIDTH - VISUALS_GAP) / 2,
           label: isVideo(attachment)
             ? t("media.openVideo")
-            : tn("media.open", { index: photos.indexOf(attachment) + 1, count: photos.length }),
-          onPress: () =>
-            isVideo(attachment) ? setVideo(attachment) : setPhoto(photos.indexOf(attachment)),
+            : tn("media.open", { index: index + 1, count: visuals.length }),
+          onPress: () => setShown(index),
           onLongPress,
         };
         const key = attachment.assetId || `${index}`;
@@ -86,21 +79,7 @@ function Visuals({
           <VisualTile key={key} {...tile} />
         );
       })}
-      {sealed ? (
-        <SecretViewer sealed={sealed} {...viewer} />
-      ) : (
-        <>
-          <PhotoViewer
-            attachments={photos}
-            index={photo}
-            said={() => said}
-            mine={mine}
-            caption={() => caption}
-            onClose={viewer.onClose}
-          />
-          {video && <VideoModal attachment={video} said={said} onClose={viewer.onClose} />}
-        </>
-      )}
+      {sealed ? <SecretViewer sealed={sealed} {...viewer} /> : <MediaViewer {...viewer} />}
     </View>
   );
 }
@@ -116,7 +95,7 @@ export function Attachments({
 }: {
   attachments: media.Attachment[];
   mine: boolean;
-  /** Who sent them and with which words: said under a photo that fills the screen. */
+  /** Who sent them and with which words: said under one that fills the screen. */
   caption: string;
   /** They go away again by themselves (a POV answer nobody saved): nobody keeps them. */
   passing: boolean;

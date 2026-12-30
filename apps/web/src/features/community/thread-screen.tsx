@@ -13,6 +13,7 @@ import {
   type ReplyAction,
   readThread,
   replyActions,
+  replyArrivals,
   storeThread,
   THREAD_BODY_LENGTH,
   THREAD_TITLE_LENGTH,
@@ -34,7 +35,7 @@ import {
 } from "@tokuly/core/community/rules";
 import { draftKey } from "@tokuly/core/drafts";
 import { ArrowDownUp, Bell, BellOff, CornerDownRight, Lock } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useNameOf } from "#/components/identity";
 import {
@@ -47,6 +48,7 @@ import {
   useComposerField,
   usePeopleSuggestions,
 } from "#/components/message";
+import { ArrivedPill, useArrivals } from "#/components/ui/arrivals";
 import { Heading } from "#/components/ui/block";
 import { Button } from "#/components/ui/button";
 import { Chip } from "#/components/ui/card";
@@ -166,6 +168,13 @@ function ThreadBody({
     if (searching && !isFetchingNextPage) void fetchNextPage();
     // `readCount`: a page that came between two renders leaves everything else as it was.
   }, [searching, isFetchingNextPage, fetchNextPage, readCount]);
+  // Oldest first, a new one goes to the end and moves nothing.
+  const live = useArrivals(replies.items ?? [], `${thread.id}:${newestFirst}`);
+  const hears = useEffectEvent((reply: community.Reply) => {
+    if (newestFirst && reply.threadId === thread.id)
+      live.arrives(reply.id, reply.viewer?.mine ?? false);
+  });
+  useEffect(() => replyArrivals.hear((reply) => hears(reply)), []);
   const viewer = thread.viewer;
   const timedOut = timeoutUntilMs(c.viewer, Date.now()) > 0;
   const subject = { type: common.SubjectType.COMMUNITY_THREAD, id: thread.id };
@@ -260,21 +269,32 @@ function ThreadBody({
       ) : (replies.items?.length ?? 0) === 0 ? (
         <p className="px-1 py-6 text-center text-sm text-ink-faint">{t("reply.empty")}</p>
       ) : (
-        <ol className="flex flex-col gap-2">
-          {replies.items?.map((reply) => (
-            <li key={reply.id}>
-              <ReplyItem
-                community={c}
-                thread={thread}
-                reply={reply}
-                focused={reply.id === focusReplyId}
-                onReplyTo={viewer?.canReply ? () => setReplyTo(reply) : undefined}
-                onOpenStamp={setStampId}
-              />
-            </li>
-          ))}
-          <LoadMore query={replies} />
-        </ol>
+        <>
+          <div ref={live.start} />
+          {live.arrived > 0 && (
+            <ArrivedPill
+              testId="replies-arrived"
+              label={t("comments:replies.arrived", { count: live.arrived })}
+              start={live.start}
+              onShow={live.letIn}
+            />
+          )}
+          <ol className="flex flex-col gap-2">
+            {live.shown.map((reply) => (
+              <li key={reply.id}>
+                <ReplyItem
+                  community={c}
+                  thread={thread}
+                  reply={reply}
+                  focused={reply.id === focusReplyId}
+                  onReplyTo={viewer?.canReply ? () => setReplyTo(reply) : undefined}
+                  onOpenStamp={setStampId}
+                />
+              </li>
+            ))}
+            <LoadMore query={replies} />
+          </ol>
+        </>
       )}
 
       {viewer?.canReply ? (

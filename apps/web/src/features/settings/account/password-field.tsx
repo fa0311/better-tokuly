@@ -21,13 +21,14 @@ function VisibilityToggle({ visible, onToggle }: { visible: boolean; onToggle():
 
 /** A password field of a form (`components/ui/form`), with a show / hide toggle. */
 export function FormPasswordField(
-  props: Omit<ComponentProps<typeof FormTextField>, "type" | "trailing">,
+  props: Omit<ComponentProps<typeof FormTextField>, "type" | "trailing" | "revealed">,
 ) {
   const [visible, setVisible] = useState(false);
   return (
     <FormTextField
+      kind="password"
       {...props}
-      type={visible ? "text" : "password"}
+      revealed={visible}
       trailing={<VisibilityToggle visible={visible} onToggle={() => setVisible(!visible)} />}
     />
   );

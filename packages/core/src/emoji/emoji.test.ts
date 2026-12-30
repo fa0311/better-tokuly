@@ -88,6 +88,14 @@ describe("shortcodePrefixAt", () => {
     expect(shortcodePrefixAt(":ねこ", 3)).toEqual({ prefix: "ねこ", start: 0 });
   });
 
+  it("reads the full-width signs of a Japanese keyboard, but not its colon in a sentence", () => {
+    expect(shortcodePrefixAt("やっほー ：ｎｅ", 8)).toEqual({ prefix: "ne", start: 5 });
+    expect(shortcodePrefixAt("：ねこ", 3)).toEqual({ prefix: "ねこ", start: 0 });
+    expect(shortcodePrefixAt("やった！：ねこ", 7)).toEqual({ prefix: "ねこ", start: 4 });
+    expect(shortcodePrefixAt("場所：えき", 5)).toBeUndefined();
+    expect(shortcodePrefixAt("１２：３０", 5)).toBeUndefined();
+  });
+
   it("ignores finished codes, times and plain text", () => {
     expect(shortcodePrefixAt(":neko: ", 7)).toBeUndefined();
     expect(shortcodePrefixAt("12:30", 5)).toBeUndefined();

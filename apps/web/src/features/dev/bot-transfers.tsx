@@ -222,13 +222,11 @@ export function HandOverSection({ bot }: { bot: dev.Bot }) {
               >
                 {(field) => (
                   <field.TextField
+                    kind="handle"
                     namespace="dev"
                     label={t("bots.transfer.to")}
                     hint={t("bots.transfer.toHint")}
                     maxLength={25}
-                    autoCapitalize="none"
-                    autoComplete="off"
-                    spellCheck={false}
                   />
                 )}
               </form.AppField>

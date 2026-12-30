@@ -4,6 +4,7 @@ import { errorReason, shorts } from "@tokuly/api";
 import { hashtagCounts } from "@tokuly/core/shorts";
 import { Flame, Hash } from "lucide-react";
 import { useState } from "react";
+import { Heading } from "#/components/ui/block";
 import { ChoiceChips } from "#/components/ui/choice-chips";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Page, Skeleton } from "#/components/ui/page";
@@ -17,7 +18,7 @@ const { HashtagSort } = shorts;
 
 /** `/shorts/tags/<tag>`: the public shorts carrying a hashtag, the best first or the newest. */
 export function HashtagScreen({ tag }: { tag: string }) {
-  const { t, i18n } = useTranslation("shorts");
+  const { t, i18n } = useTranslation(["shorts", "notes"]);
   const [sort, setSort] = useState<shorts.HashtagSort>(HashtagSort.TOP);
   const name = tag.replace(/^[#＃]/, "").toLowerCase();
   const hashtag = useQuery({
@@ -30,7 +31,7 @@ export function HashtagScreen({ tag }: { tag: string }) {
   const missing = errorReason(hashtag.error) === "HASHTAG_NOT_FOUND";
 
   return (
-    <Page title={`#${name}`} back="/shorts/tags" wide>
+    <Page title={t("notes:tag.title")} back="/shorts/tags" wide>
       {hashtag.isLoadingError && !missing ? (
         <NotRead query={hashtag} loading={null} namespace="shorts" />
       ) : (
@@ -40,6 +41,10 @@ export function HashtagScreen({ tag }: { tag: string }) {
               <Hash className="size-7" />
             </span>
             <div className="min-w-0 flex-1">
+              {/* The page's subject: its header says only what kind of page it is. */}
+              <Heading level={1} className="break-all">
+                #{name}
+              </Heading>
               <p className="text-sm font-bold text-ink-soft" data-testid="hashtag-counts">
                 {info
                   ? hashtagCounts(t, i18n.language, info)

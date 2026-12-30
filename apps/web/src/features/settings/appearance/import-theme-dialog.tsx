@@ -67,8 +67,8 @@ export function ImportThemeDialog({
         >
           {(field) => (
             <field.TextArea
+              kind="verbatim"
               label={t("import.label")}
-              spellCheck={false}
               className="font-mono"
               placeholder='{ "format": "tokuly-theme", … }'
             />

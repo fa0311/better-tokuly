@@ -46,42 +46,84 @@ const CARD_TOPICS = 44;
 /** A card must stay this long before it follows its topic: flicking through a list follows nothing. */
 const SETTLE_MS = 350;
 
+interface Card {
+  topic: string;
+  readAgain(): void;
+  spare: boolean;
+  /** Ends its hold on the topic; unset while it has none. */
+  release?(): void;
+}
+
 /**
  * The topics the cards on screen follow, one of these for each client. Several cards may follow the same topic;
  * a card beyond the budget shows what it loaded.
  */
 export class CardTopics {
-  private readonly followed = new Map<string, number>();
+  private readonly followed = new Map<string, Set<Card>>();
+  /** Those that take the room the others leave, the one that came last at the end. */
+  private readonly spares = new Set<Card>();
+  private refill: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly connection: () => TopicConnection) {}
 
   /**
    * Follows `topic` until the returned function is called. `readAgain` runs whenever it takes effect (again
    * after a reconnect) and when it is refused (the viewer may no longer see the thing): what the card shows may
-   * have changed in between (`docs/domains/realtime.md#client-contract`, rule 1).
+   * have changed in between (`docs/domains/realtime.md#client-contract`, rule 1). `spare`: one of many rows (a
+   * comment). It gives its room to any other card, and to rows that come after it, and has it back when they go.
    */
-  follow(topic: string, readAgain: () => void): () => void {
-    let release: (() => void) | undefined;
+  follow(topic: string, readAgain: () => void, { spare = false } = {}): () => void {
+    const card: Card = { topic, readAgain, spare };
     const timer = setTimeout(() => {
-      const count = this.followed.get(topic) ?? 0;
-      if (count === 0 && this.followed.size >= CARD_TOPICS) return;
-      this.followed.set(topic, count + 1);
-      const connection = this.connection();
-      const subscription = connection.subscribe(topic, {
-        onSubscribed: readAgain,
-        onRevoked: readAgain,
-      });
-      connection.start();
-      release = () => {
-        subscription.release();
-        const left = (this.followed.get(topic) ?? 1) - 1;
-        if (left > 0) this.followed.set(topic, left);
-        else this.followed.delete(topic);
-      };
+      if (spare) this.spares.add(card);
+      if (this.hasRoom(topic) || this.makeRoom()) this.take(card);
     }, SETTLE_MS);
     return () => {
       clearTimeout(timer);
-      release?.();
+      this.spares.delete(card);
+      if (!card.release) return;
+      card.release();
+      // A whole list leaves row by row: what is left has the room once it is gone.
+      if (this.spares.size > 0) this.refill ??= setTimeout(() => this.fill(), SETTLE_MS);
+    };
+  }
+
+  private hasRoom(topic: string): boolean {
+    return this.followed.has(topic) || this.followed.size < CARD_TOPICS;
+  }
+
+  /** Takes the topic of the row that came first, if only rows follow it. */
+  private makeRoom(): boolean {
+    for (const { topic } of this.spares) {
+      const cards = this.followed.get(topic);
+      if (!cards || [...cards].some((card) => !card.spare)) continue;
+      for (const card of cards) card.release?.();
+      return true;
+    }
+    return false;
+  }
+
+  private fill(): void {
+    this.refill = undefined;
+    for (const card of [...this.spares].reverse())
+      if (!card.release && this.hasRoom(card.topic)) this.take(card);
+  }
+
+  private take(card: Card): void {
+    const { topic, readAgain } = card;
+    const cards = this.followed.get(topic) ?? new Set();
+    this.followed.set(topic, cards.add(card));
+    const connection = this.connection();
+    const subscription = connection.subscribe(topic, {
+      onSubscribed: readAgain,
+      onRevoked: readAgain,
+    });
+    connection.start();
+    card.release = () => {
+      card.release = undefined;
+      subscription.release();
+      cards.delete(card);
+      if (cards.size === 0) this.followed.delete(topic);
     };
   }
 }

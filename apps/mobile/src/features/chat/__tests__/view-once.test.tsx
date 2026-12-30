@@ -109,7 +109,7 @@ test("a photo opens once, in memory only, with nothing to keep it by", async () 
   const { update } = await show(message());
   expect(card()).toHaveAccessibleName("1回だけの写真 タップで見る");
   await fireEvent.press(card());
-  await waitFor(() => expect(screen.getByTestId("photo-viewer")).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId("media-viewer")).toBeTruthy());
   expect(prefetch).toHaveBeenCalledWith(photo.url, "memory");
   expect(screen.getByTestId("viewer-note")).toHaveTextContent("とじると、もう見られないよ");
   expect(screen.queryByTestId("media-save")).toBeNull();
@@ -130,7 +130,7 @@ test("a photo that did not load can be opened again, as the same view", async ()
   await update(message(["me"]));
   expect(card()).toHaveAccessibleName("1回だけの写真 タップで見る");
   await fireEvent.press(card());
-  await waitFor(() => expect(screen.getByTestId("photo-viewer")).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId("media-viewer")).toBeTruthy());
   const [first, second] = mockOpen.mock.calls.map(([request]) => request.viewId);
   expect(first).toBeTruthy();
   expect(second).toBe(first);
@@ -143,7 +143,7 @@ test("a screenshot is reported while the photo is on the screen, and not before 
   await show(message());
   expect(mockShots.size).toBe(0);
   await fireEvent.press(card());
-  await waitFor(() => expect(screen.getByTestId("photo-viewer")).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId("media-viewer")).toBeTruthy());
   await act(async () => {
     for (const taken of mockShots) taken();
   });

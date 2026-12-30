@@ -25,7 +25,7 @@ import { useOnline } from "#/components/offline-note";
 import { EmptyState, NotRead, Skeleton } from "#/components/page";
 import { toast } from "#/components/toast";
 import { ReportSheet } from "#/features/engagement/report-sheet";
-import { PhotoViewer } from "#/features/notes/media";
+import { MediaViewer } from "#/features/media/viewer";
 import { asAccount } from "#/features/session/as-account";
 import { StampImage } from "#/features/stamps/stamp-image";
 import { useNow } from "#/lib/clock";
@@ -240,7 +240,7 @@ function Opened({
           </Button>
         )}
       </View>
-      <PhotoViewer
+      <MediaViewer
         attachments={pictures.map(asAttachment)}
         index={shown}
         mine={drop.mine}

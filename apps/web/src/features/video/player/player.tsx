@@ -108,8 +108,9 @@ export interface VideoPlayerProps {
   onTheatreChange?(theatre: boolean): void;
   /**
    * Someone else drives playback (a watch party's host): play, pause, seek
-   * and speed are disabled and this text says why. Volume, quality, captions
-   * and fullscreen stay with the viewer.
+   * and speed are disabled and this text says why, also in the browser's own
+   * window (picture-in-picture) and for a keyboard's media keys. Volume,
+   * quality, captions, fullscreen and picture-in-picture stay with the viewer.
    */
   lockedReason?: string;
   ref?: Ref<PlayerHandle>;
@@ -143,6 +144,16 @@ function storedCaptions(): string | null {
     return null;
   }
 }
+
+/** What a browser offers in its window over other pages, on a lock screen and by a keyboard's media keys. */
+const BROWSER_CONTROLS = [
+  "play",
+  "pause",
+  "stop",
+  "seekto",
+  "seekbackward",
+  "seekforward",
+] as const satisfies MediaSessionAction[];
 
 /**
  * The video player: adaptive HLS with its own controls — play and pause, a
@@ -228,6 +239,16 @@ export function VideoPlayer({
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
+
+  // The browser's own controls ask the page before they touch the video.
+  useEffect(() => {
+    if (!lockedReason || !("mediaSession" in navigator)) return;
+    for (const action of BROWSER_CONTROLS)
+      navigator.mediaSession.setActionHandler(action, () => announce(lockedReason));
+    return () => {
+      for (const action of BROWSER_CONTROLS) navigator.mediaSession.setActionHandler(action, null);
+    };
+  }, [lockedReason]);
 
   // Chapters as the video's chapters track: media-chrome marks them on the seek bar and names
   // the one under the pointer. A track cannot be removed, so an old one is switched off.

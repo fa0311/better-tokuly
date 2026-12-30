@@ -1,5 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { chat, create, media } from "@tokuly/api";
 import type { MediaItem } from "@tokuly/secret-talk/client";
 import type { FileState } from "@tokuly/secret-talk/state";
@@ -22,7 +22,10 @@ jest.mock("#/features/session/account", () => ({
 }));
 const mockSource = jest.fn();
 jest.mock("expo-video", () => ({
-  VideoView: () => null,
+  VideoView: ({ testID }: { testID?: string }) => {
+    const { View } = require("react-native");
+    return <View testID={testID} />;
+  },
   useVideoPlayer: (source: string) => {
     mockSource(source);
     return {
@@ -165,14 +168,18 @@ test("a photo has its room from the start and keeps it, shown or not", async () 
   expect(hideFile).toHaveBeenCalledWith(ref("small"));
 });
 
-test("a video stands clear of the navigation bar, where its preview waited", async () => {
+test("a video says who sent it, and plays where it waited for this phone to open it", async () => {
   await show(VIDEO);
   await fireEvent.press(screen.getByTestId("message-video"));
-  const clear = { paddingBottom: 48 };
-  expect(screen.getByTestId("film-waits")).toHaveStyle(clear);
+  const film = within(screen.getByTestId("film"));
+  expect(film.getByTestId("media-waiting")).toBeTruthy();
+  expect(film.queryByTestId("film-player")).toBeNull();
+  expect(showFile).toHaveBeenCalledWith(ref("film"), "me");
   await now("film", { state: "shown", address: "file:///cache/film.mp4" });
-  expect(screen.queryByTestId("film-waits")).toBeNull();
-  expect(screen.getByTestId("film")).toHaveStyle(clear);
+  expect(film.queryByTestId("media-waiting")).toBeNull();
+  expect(film.getByTestId("film-player")).toBeTruthy();
+  // Under it, clear of the player's controls and of the navigation bar.
+  expect(film.getByText("はる")).toBeTruthy();
 });
 
 test("a voice message is opened by the tap that plays it", async () => {

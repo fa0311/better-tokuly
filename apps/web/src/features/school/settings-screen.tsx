@@ -175,10 +175,10 @@ function NumberSetting({
   };
   return (
     <TextField
+      kind="whole"
       label={label}
       hint={hint}
       type="number"
-      inputMode="numeric"
       min={min}
       max={max}
       value={text}

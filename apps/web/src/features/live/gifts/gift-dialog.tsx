@@ -275,11 +275,11 @@ export function GiftDialog({
               >
                 {(field) => (
                   <TextField
+                    kind="whole"
                     name={field.name}
                     label={t("gift.amount")}
-                    inputMode="numeric"
                     value={field.state.value}
-                    onChange={(event) => field.handleChange(event.target.value)}
+                    onText={field.handleChange}
                     onBlur={field.handleBlur}
                     error={
                       amountText && !inRange ? amountRange : short ? t("gift.short") : undefined

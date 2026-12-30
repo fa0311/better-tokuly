@@ -44,12 +44,10 @@ export function DeviceScreen() {
             <form.AppField name="code">
               {(field) => (
                 <field.TextField
+                  kind="capitals"
                   input={(text) => text.toUpperCase()}
                   label={t("oauth.device.code")}
                   placeholder="ABCD-EFGH"
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  spellCheck={false}
                   maxLength={16}
                 />
               )}

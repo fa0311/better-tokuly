@@ -190,11 +190,11 @@ export function StageSettings({
             {!ended && (
               <>
                 <TextField
+                  kind="verbatim"
                   testID="form-tags"
                   label={t("form.tags")}
                   hint={t("form.tagsHint")}
                   value={draft.tags}
-                  autoCapitalize="none"
                   onChangeText={(tags) => set({ tags })}
                 />
                 <TextField

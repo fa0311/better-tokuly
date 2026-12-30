@@ -153,13 +153,10 @@ function ChangeEmailSheet({
         <form.AppField name="email" validators={{ onChange: emailRule }}>
           {(field) => (
             <field.TextField
+              kind="email"
               namespace="settings"
               testID="account-new-email"
               label={t("settings:account.email.newEmail")}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
             />
           )}
         </form.AppField>
@@ -167,12 +164,10 @@ function ChangeEmailSheet({
           <form.AppField name="password" validators={{ onChange: currentPasswordRule }}>
             {(field) => (
               <field.TextField
+                kind="password"
                 namespace="settings"
                 testID="account-email-password"
                 label={t("settings:account.password.current")}
-                secureTextEntry
-                autoCapitalize="none"
-                autoComplete="current-password"
               />
             )}
           </form.AppField>

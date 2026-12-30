@@ -60,14 +60,12 @@ export function SongPart({ extras }: PartProps) {
           <Text className="text-sm text-ink-soft">{t("song.none")}</Text>
         )}
         <TextField
+          kind="url"
           testID="book-song-track"
           label={t("song.track")}
           value={track}
           onChangeText={setTrack}
           placeholder="https://open.spotify.com/track/…"
-          keyboardType="url"
-          autoCapitalize="none"
-          autoCorrect={false}
         />
         <Button
           testID="book-song-pin"

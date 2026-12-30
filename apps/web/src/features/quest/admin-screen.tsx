@@ -121,12 +121,11 @@ function AdminTools() {
               >
                 {(field) => (
                   <field.TextField
+                    kind="login"
                     className="min-w-0 flex-1"
                     namespace="quest"
                     label={t("admin.player")}
                     placeholder="@handle"
-                    autoCapitalize="none"
-                    autoCorrect="off"
                   />
                 )}
               </find.AppField>
