@@ -10,6 +10,7 @@ export const ENGAGEMENT_ANSWERS = answers("engagement", {
   "bookmarks.saved": { tone: "done", step: "bookmarks.choose" },
   "map:happenings.takenOff": "done",
   "report.filesFailed": "failed",
+  "report.messageFailed": "failed",
   "report.sent": { tone: "done", step: "report.viewMine" },
   "bookmarks.removedFromCollection": "told",
   "share.notEmbeddable": "failed",

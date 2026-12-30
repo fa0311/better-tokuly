@@ -758,6 +758,8 @@ export default {
   COMMIT_INVALID: "シークレットトークの暗号を更新できなかったよ",
   WELCOME_INVALID: "シークレットトークの暗号を更新できなかったよ",
   EPOCH_INVALID: "シークレットトークの暗号を更新できなかったよ",
+  COMMITMENT_REQUIRED: "送信できなかったよ。アプリを更新してからもう一度ためしてね",
+  OPENED_INVALID: "メッセージを通報にそえられなかったよ",
   CIPHERTEXT_INVALID: "送信できなかったよ。もう一度ためしてね",
   DEVICE_NOT_FOUND: "このデバイスはもう登録されていないよ",
   ENDPOINT_INVALID: "このブラウザのプッシュ通知サービスには対応していないよ",

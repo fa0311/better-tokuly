@@ -116,6 +116,13 @@ pub async fn hand_in(conn: &mut PgConnection, asset_id: Uuid, holder: &str) -> A
     withdraw(conn, &[holder.to_owned()]).await
 }
 
+/// An asset that was made for a report, and that nothing ever showed, is
+/// withdrawn like one that was handed in ([`hand_in`]), now that it is there.
+pub(crate) async fn withdraw_kept(conn: &mut PgConnection, asset_id: Uuid) -> AppResult<()> {
+    sqlx::query("SELECT 1 FROM media_assets WHERE id = $1 FOR UPDATE").bind(asset_id).execute(&mut *conn).await?;
+    withdraw_unshown(conn, &[asset_id]).await
+}
+
 /// The content behind each of `holders` was deleted and its domain keeps it for
 /// a while, for reports: from now on they only keep the files, until
 /// [`detach_holder`]. An asset that no other holder shows is withdrawn with it

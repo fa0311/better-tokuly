@@ -325,6 +325,11 @@ impl Admin {
             return Ok(false);
         }
         evidence.release(&mut tx, &case_holder(case_id)).await?;
+        // What was said in a secret talk is here for the case only, like its files.
+        sqlx::query("UPDATE moderation_reports SET opened = NULL WHERE case_id = $1 AND opened IS NOT NULL")
+            .bind(case_id)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         Ok(true)
     }

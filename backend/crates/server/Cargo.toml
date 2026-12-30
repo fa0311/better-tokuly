@@ -79,6 +79,7 @@ tokuly-testkit.workspace = true
 buffa.workspace = true
 sha2.workspace = true
 hex.workspace = true
+base64.workspace = true
 tokuly-proto = { workspace = true, features = ["admin", "common", "community", "dev", "geo", "media", "notes", "plans", "quest", "school", "social"] }
 image.workspace = true
 reqwest.workspace = true

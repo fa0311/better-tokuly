@@ -4,13 +4,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
-import {
-  REPORT_TEXT_MAX,
-  reportRoom,
-  reportText,
-  reportTextRule,
-} from "@tokuly/core/engagement/rules";
-import type { Evidence } from "@tokuly/secret-talk/evidence";
+import { REPORT_TEXT_MAX, reportTextRule } from "@tokuly/core/engagement/rules";
+import type { Evidence, HandedIn } from "@tokuly/secret-talk/evidence";
 import { Flag } from "lucide-react";
 import { useState } from "react";
 import { Button } from "#/components/ui/button";
@@ -59,16 +54,12 @@ export interface ReportDialogProps {
    */
   remote?: boolean;
   /**
-   * Content the server cannot see (a secret talk's message, decrypted on this
-   * device), sent along with the report so the moderators can read it. The
-   * dialog says so.
+   * For content the server cannot see (a secret talk's message): what this
+   * device sends along so the moderators can read it. The dialog says so. Its
+   * files go along when the person leaves the choice on, which says who will
+   * see them.
    */
-  attached?: string;
-  /**
-   * The files of such a message, decrypted on this device: they go along when
-   * the person leaves the choice on, which says who will see them.
-   */
-  files?: Evidence;
+  evidence?: Evidence;
 }
 
 /**
@@ -81,13 +72,11 @@ export function ReportDialog({
   onOpenChange,
   label,
   remote,
-  attached,
-  files,
+  evidence,
 }: ReportDialogProps) {
   const { t } = useTranslation("engagement");
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const textMax = reportRoom(attached);
   const form = useAppForm({
     defaultValues: {
       category: undefined as engagement.ReportCategory | undefined,
@@ -96,23 +85,21 @@ export function ReportDialog({
       withFiles: true,
     },
     onSubmit: async ({ value, formApi }) => {
-      let evidenceAssetIds: string[] = [];
-      if (files && value.withFiles) {
-        try {
-          evidenceAssetIds = await files.upload();
-        } catch (error) {
-          console.error("report: could not include the files", error);
-          say(ENGAGEMENT_ANSWERS, "report.filesFailed");
-          return;
-        }
+      let handedIn: HandedIn | undefined;
+      try {
+        handedIn = await evidence?.handIn(value.withFiles);
+      } catch (error) {
+        console.error("report: could not include the message", error);
+        say(ENGAGEMENT_ANSWERS, evidence?.count ? "report.filesFailed" : "report.messageFailed");
+        return;
       }
       try {
         await reportClient().createReport({
           subject,
           category: value.category,
-          text: reportText(value.text, attached),
+          text: value.text.trim(),
           forwardToRemote: Boolean(remote) && value.forward,
-          evidenceAssetIds,
+          ...handedIn,
         });
         void queryClient.invalidateQueries({ queryKey: engagementKeys.reports });
         say(
@@ -143,20 +130,18 @@ export function ReportDialog({
         formClassName=""
       >
         {/* Over the reasons: on a phone the rest is out of sight when one is picked and sent. */}
-        {(attached || files) && (
+        {evidence && (
           <div className="mb-4">
-            {attached && (
-              <p className="rounded-2xl bg-surface-2 px-3 py-2.5 text-xs text-ink-soft">
-                {t("report.attached")}
-              </p>
-            )}
-            {files && (
+            <p className="rounded-2xl bg-surface-2 px-3 py-2.5 text-xs text-ink-soft">
+              {t("report.attached")}
+            </p>
+            {evidence.count > 0 && (
               <form.AppField name="withFiles">
                 {(field) => (
                   <field.Control>
                     {(on: boolean, change) => (
                       <Agreed
-                        label={t("report.files", { count: files.count })}
+                        label={t("report.files", { count: evidence.count })}
                         hint={t("report.filesHint")}
                         checked={on}
                         onChange={change}
@@ -193,18 +178,15 @@ export function ReportDialog({
             );
           })}
         </ChoiceGroup>
-        <form.AppField
-          name="text"
-          validators={{ onChange: reportTextRule(REPORT_TEXT_MAX - textMax) }}
-        >
+        <form.AppField name="text" validators={{ onChange: reportTextRule() }}>
           {(field) => (
             <field.TextArea
               className="mt-4"
               namespace="engagement"
               label={t("report.details")}
               placeholder={t("report.detailsPlaceholder")}
-              maxLength={textMax}
-              hint={t("report.detailsHint", { count: textMax - text.length })}
+              maxLength={REPORT_TEXT_MAX}
+              hint={t("report.detailsHint", { count: REPORT_TEXT_MAX - text.length })}
             />
           )}
         </form.AppField>

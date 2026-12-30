@@ -35,6 +35,7 @@
  * the name it leads to, by which the server lets only the owner and admins change it, and no device
  * follows a commit whose digest is not that of the group it gets.
  */
+import { base64Decode } from "@bufbuild/protobuf/wire";
 import * as mls from "ts-mls";
 import {
   type FileDesk,
@@ -49,12 +50,16 @@ import { K } from "./keys";
 import { decodeName, encodeName, type KeptName, NAME_EXTENSION, nameKey } from "./name";
 import {
   assetsOf,
+  bytesIn,
   decodePayload,
   type ExternalPart,
   encodePayload,
+  equalBytes,
   isControl,
+  type Opening,
   type Payload,
   partOf,
+  saidOf,
 } from "./payload";
 import { readSafetyCode, type SafetyNumber, safetyNumber } from "./safety";
 import type { SecretStore } from "./store";
@@ -272,9 +277,37 @@ function rethrowUnanswered(error: unknown): void {
 
 // ───────────────────────────── what is kept ─────────────────────────────
 
+/** What this device said, until the server has numbered it. */
+interface Outgoing {
+  payload: Payload;
+  opening: Opening;
+}
+
+/** A message, or an edit of it, as a report hands it to the server. */
+export interface Opened {
+  messageId: string;
+  said: string;
+  /** Empty for a message of version 1: nothing shows that it was sent. */
+  salt: Uint8Array;
+  /** Of the files it shows (not their previews), those the server can decrypt with their key. */
+  files: Array<{ assetId: string; key: Uint8Array }>;
+}
+
+/** The most edits a report brings along: the newest, while they fit. */
+const REPORTED_EDITS = 20;
+/** The most `said` of one report in all, in bytes (`CreateReportRequest.opened`). */
+const REPORTED_BYTES = 256 * 1024;
+
 /** What a message said, as this device read it. */
 export type Plain =
-  | { kind: "message"; sender: string; seq: number; payload: Payload }
+  | {
+      kind: "message";
+      sender: string;
+      seq: number;
+      payload: Payload;
+      /** What shows in a report that it was sent; none on a message of version 1. */
+      opening?: Opening;
+    }
   /** `before`: sent before this device was in the group; `failed`: could not be read. */
   | { kind: "unreadable"; why: "before" | "failed" };
 
@@ -389,10 +422,6 @@ function identityOf(credential: mls.Credential): { userId: string; deviceId: str
   const [userId, deviceId, extra] = untext.decode(credential.identity).split(":");
   if (!userId || !deviceId || extra !== undefined || !UUID.test(deviceId)) return undefined;
   return { userId, deviceId };
-}
-
-function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, i) => byte === b[i]);
 }
 
 function equalSets(a: readonly string[], b: readonly string[]): boolean {
@@ -754,6 +783,43 @@ export class SecretEngine {
     const prefix = K.plain(conversationId);
     const entries = await this.store.list<Plain>(prefix);
     return new Map(entries.map(([key, plain]) => [key.slice(prefix.length), plain]));
+  }
+
+  /**
+   * What a message says and what its edits say, for a report of it: nobody but the talk's devices can
+   * read them. Empty when this device cannot either.
+   */
+  async opened(conversationId: string, messageId: string): Promise<Opened[]> {
+    const read = await this.read(conversationId);
+    const message = read.get(messageId);
+    if (message?.kind !== "message") return [];
+    const edits = [...read]
+      .flatMap(([id, plain]) =>
+        plain.kind === "message" && plain.sender === message.sender && editedBy(plain) === messageId
+          ? [[id, plain] as const]
+          : [],
+      )
+      .sort(([, a], [, b]) => a.seq - b.seq)
+      .slice(-REPORTED_EDITS);
+    const all = [[messageId, message] as const, ...edits].map(
+      ([id, { payload, opening }]): Opened => ({
+        messageId: id,
+        said: opening?.said ?? saidOf(payload),
+        salt: opening ? base64Decode(opening.salt) : new Uint8Array(),
+        files:
+          opening && payload.t === "media"
+            ? payload.items.map(({ file }) => ({ assetId: file.url, key: base64Decode(file.key) }))
+            : [],
+      }),
+    );
+    // The message itself, then the newest edits: what it says at the end.
+    const [first, ...changes] = all;
+    let room = REPORTED_BYTES - (first ? bytesIn(first.said) : 0);
+    const fitting = changes.reverse().filter(({ said }) => {
+      room -= bytesIn(said);
+      return room >= 0;
+    });
+    return first ? [first, ...fitting.reverse()] : [];
   }
 
   /** Which devices read a talk, as this device last saw it; `undefined` before it was in the group. */
@@ -1731,15 +1797,16 @@ export class SecretEngine {
     if (encrypted.deviceId === live.device.id) {
       // A device cannot read its own messages; it kept what it sent.
       const key = K.outgoing(live.conversationId, message.clientId);
-      const payload = await this.store.get<Payload>(key);
+      const said = await this.store.get<Outgoing | Payload>(key);
       live.deletes.push(key);
-      return this.note(
-        live,
-        message.id,
-        payload
-          ? { kind: "message", sender: this.options.userId, seq: message.seq, payload }
-          : { kind: "unreadable", why: "failed" },
-      );
+      if (!said) return this.note(live, message.id, { kind: "unreadable", why: "failed" });
+      return this.note(live, message.id, {
+        kind: "message",
+        sender: this.options.userId,
+        seq: message.seq,
+        // One that was on its way when this app was updated: version 1.
+        ...("t" in said ? { payload: said } : said),
+      });
     }
     while (live.record.epoch < encrypted.epoch) {
       if ((await this.nextCommit(live)) === "dropped") return;
@@ -1762,15 +1829,15 @@ export class SecretEngine {
       const sender =
         node?.nodeType === mls.nodeTypes.leaf ? identityOf(node.leaf.credential) : undefined;
       live.state = result.newState;
-      const payload = decodePayload(result.message);
+      const said = decodePayload(result.message, result.aad);
       // The server names the sender too; the two must agree.
-      if (!payload || sender?.userId !== message.senderId)
+      if (!said || sender?.userId !== message.senderId)
         throw new Error("payload or sender do not match");
       this.note(live, message.id, {
         kind: "message",
         sender: sender.userId,
         seq: message.seq,
-        payload,
+        ...said,
       });
     } catch {
       this.note(live, message.id, { kind: "unreadable", why: "failed" });
@@ -1846,15 +1913,17 @@ export class SecretEngine {
       }
       if (!record) throw new SecretApiError("SECRET_TALK_NOT_READY");
       const context = this.context(conversationId, people);
+      const { bytes, aad, opening } = encodePayload(payload);
       const created = await mls.createApplicationMessage({
         context,
         state: decodeState(record.state),
-        message: encodePayload(payload),
+        message: bytes,
+        authenticatedData: aad,
       });
       // The used-up key is written away before the message leaves.
       await this.store.write([
         [K.group(conversationId), { ...record, state: encodeState(created.newState) }],
-        [K.outgoing(conversationId, clientId), payload],
+        [K.outgoing(conversationId, clientId), { payload, opening } satisfies Outgoing],
       ]);
       let message: WireMessage;
       try {
@@ -1876,6 +1945,7 @@ export class SecretEngine {
         sender: this.options.userId,
         seq: message.seq,
         payload,
+        opening,
       };
       // An edit of a message unsent meanwhile says what that one said: it is not kept.
       const target = editedBy(plain);

@@ -717,7 +717,7 @@ test("photos, videos, voice messages and files are read by the two and by nobody
   await theirs.context().close();
 });
 
-test("a report brings the files of a message to the moderators, unless the reporter leaves them out", async ({
+test("a report is checked against what was sent, and brings its files unless the reporter leaves them out", async ({
   page,
   browser,
   request,
@@ -738,6 +738,8 @@ test("a report brings the files of a message to the moderators, unless the repor
   await page.getByRole("button", { name: "送信", exact: true }).click();
   await expect(messages).toHaveCount(2);
   await sent(messages.last());
+  await say(page, "三時に駅でね");
+  await expect(theirs.getByText("三時に駅でね")).toBeVisible();
 
   /** Opens the report of a message there, with a reason picked; the choice about its files. */
   const report = async (shown: Locator) => {
@@ -762,11 +764,35 @@ test("a report brings the files of a message to the moderators, unless the repor
   };
   const withFiles = await report(theirs.getByRole("button", { name: "写真をひらく" }));
   await file(withFiles);
-  expect(uploads).toHaveLength(2);
   const without = await report(theirs.getByTestId("secret-file"));
   await without.files.uncheck();
   await file(without);
-  expect(uploads).toHaveLength(2);
+  // The server has the files, encrypted: a report brings what opens them, not the files again.
+  expect(uploads).toHaveLength(0);
+  // What no client of ours does: other words than those that were sent.
+  const { messages: listed } = await rpc<{ messages: { id: string; encrypted?: object }[] }>(
+    request,
+    "tokuly.chat.v1.MessageService/ListMessages",
+    { conversationId },
+    friend,
+  );
+  const words = listed.findLast((message) => message.encrypted)?.id;
+  await rpc(
+    request,
+    "tokuly.engagement.v1.ReportService/CreateReport",
+    {
+      subject: { type: "SUBJECT_TYPE_CHAT_MESSAGE", id: words },
+      category: "REPORT_CATEGORY_HARASSMENT",
+      opened: [
+        {
+          messageId: words,
+          said: JSON.stringify({ t: "text", text: "ひどいことば" }),
+          salt: randomBytes(16).toString("base64"),
+        },
+      ],
+    },
+    friend,
+  );
 
   const admin = await adminAccount(request);
   /** The case about each message, once the report has arrived. */
@@ -779,20 +805,38 @@ test("a report brings the files of a message to the moderators, unless the repor
     );
     return cases.map(({ id }) => id);
   };
-  await expect.poll(async () => (await cases()).length, { timeout: 60_000 }).toBe(2);
+  await expect.poll(async () => (await cases()).length, { timeout: 60_000 }).toBe(3);
   const console = await browserOf(browser, admin);
-  const seen: number[] = [];
+  const seen: string[] = [];
   for (const id of await cases()) {
     await console.goto(`/admin/moderation/${id}`);
-    await expect(console.getByRole("region", { name: /^通報/ })).toBeVisible();
+    const said = console.getByTestId("opened-message");
+    await expect(said).toBeVisible();
     const items = console.getByTestId("case-upload");
-    seen.push(await items.count());
-    if ((await items.count()) === 0) continue;
-    for (const item of await items.all()) {
-      await expect(item).toContainText("通報した人が送ったファイル");
-      await expect(item).toContainText("サーバーは確かめられないよ");
-      await item.getByRole("button", { name: "表示する" }).click();
+    if ((await said.textContent())?.includes("ひどいことば")) {
+      seen.push("other words");
+      await expect(said).toContainText("一致しない");
+      await expect(console.getByText("アプリの不具合でも起こる", { exact: false })).toBeVisible();
+      await expect(items).toHaveCount(0);
+      continue;
     }
+    await expect(said).toContainText("確認済み");
+    if ((await said.textContent())?.includes("通報した人がそえなかったファイル")) {
+      seen.push("without files");
+      await expect(items).toHaveCount(0);
+      continue;
+    }
+    seen.push("with files");
+    await expect(items).toHaveCount(2);
+    // They are decrypted on the server, a moment after the report.
+    await expect(async () => {
+      await console.reload();
+      await expect(items).toHaveCount(2, { timeout: 5_000 });
+      for (const item of await items.all())
+        await expect(item).toContainText("確認済み", { timeout: 2_000 });
+    }).toPass({ timeout: 60_000 });
+    for (const item of await items.all())
+      await item.getByRole("button", { name: "表示する" }).click();
     await expect
       .poll(() =>
         items.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth > 0),
@@ -805,7 +849,7 @@ test("a report brings the files of a message to the moderators, unless the repor
       .toBe(true);
     await expect(items.getByRole("link", { name: "保存する" })).toHaveCount(2);
   }
-  expect(seen.sort()).toEqual([0, 2]);
+  expect(seen.sort()).toEqual(["other words", "with files", "without files"]);
   await console.context().close();
   await theirs.context().close();
 });

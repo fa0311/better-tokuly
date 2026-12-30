@@ -759,6 +759,8 @@ export default {
   COMMIT_INVALID: "Couldn't update the secret talk's encryption",
   WELCOME_INVALID: "Couldn't update the secret talk's encryption",
   EPOCH_INVALID: "Couldn't update the secret talk's encryption",
+  COMMITMENT_REQUIRED: "Couldn't send. Update the app and try again",
+  OPENED_INVALID: "The message couldn't be included in the report",
   CIPHERTEXT_INVALID: "Couldn't send. Please try again",
   DEVICE_NOT_FOUND: "That device isn't registered anymore",
   ENDPOINT_INVALID: "This browser's push service isn't supported",

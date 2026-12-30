@@ -103,6 +103,7 @@ const LEFT_ALONE: &[(&str, &[&str])] = &[
             "quest_badges.data",
         ],
     ),
+    ("compared with what was sent, to the letter; no address in it is ever opened", &["moderation_reports.opened"]),
     ("the record of what staff did", &["admin_audit_log.after", "admin_audit_log.before"]),
 ];
 

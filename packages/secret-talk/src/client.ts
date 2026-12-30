@@ -7,7 +7,7 @@ import type { chat } from "@tokuly/api";
 import { isGroup, type OutgoingMessage, personId } from "@tokuly/core/chat";
 import { AssetFailedError } from "@tokuly/core/errors";
 import type { HeldUpload } from "@tokuly/core/media";
-import type { People, When } from "./engine";
+import type { Opened, People, When } from "./engine";
 import type { DecryptedFile } from "./evidence";
 import type { PreparedFile, SealedFile, SealedUpload, StoredBytes } from "./files";
 import type { ExternalPart, MediaItem, Payload } from "./payload";
@@ -162,6 +162,11 @@ export class SecretClient<Stored extends StoredBytes = StoredBytes> {
   /** Tries again a file that failed for now. */
   async retryFile(ref: FileRef, myId: string): Promise<string | undefined> {
     return (await this.talks(myId)).retryFile(ref);
+  }
+
+  /** What a message and its edits say, for a report of it (`evidenceOf`). */
+  async opened(conversationId: string, messageId: string, myId: string): Promise<Opened[]> {
+    return (await this.talks(myId)).opened(conversationId, messageId);
   }
 
   /** A file of a message, decrypted (`evidenceOf`); none when it is gone or is not what the message says. */

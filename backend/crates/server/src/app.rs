@@ -874,6 +874,7 @@ mod tests {
             "media.remote_picture",
             "media.remote_video",
             "media.transcode",
+            "media.unseal",
             "moments.vlog.day",
             "shorts.cover",
         ];

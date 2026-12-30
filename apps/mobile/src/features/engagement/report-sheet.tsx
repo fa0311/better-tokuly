@@ -1,7 +1,6 @@
 import { engagement } from "@tokuly/api";
 import type { Subject } from "@tokuly/core/engagement";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
-import { reportText } from "@tokuly/core/engagement/rules";
 import type { Evidence } from "@tokuly/secret-talk/evidence";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -41,17 +40,17 @@ const REPORT_CATEGORIES = [
  */
 export function ReportSheet({
   subject,
-  attached,
-  files,
+  evidence,
   remote = false,
   onClose,
 }: {
   /** What is reported; `null` closes the sheet. */
   subject: Subject | null;
-  /** Content the server cannot see (a secret talk's message, as this phone reads it): it goes along, and the sheet says so. */
-  attached?: string;
-  /** The files of such a message, decrypted on this phone: they go along when the person leaves the switch on. */
-  files?: Evidence;
+  /**
+   * For content the server cannot see (a secret talk's message, as this phone reads it): it goes along, and the
+   * sheet says so. Its files go along when the person leaves the switch on.
+   */
+  evidence?: Evidence;
   /** It is from another server: whether that one is told is asked once a reason is picked. */
   remote?: boolean;
   onClose(): void;
@@ -60,34 +59,33 @@ export function ReportSheet({
   const { t: aboutServer } = useTranslation("federation");
   const [withFiles, setWithFiles] = useState(true);
   // Every report starts with them.
-  const [of, setOf] = useState(files);
-  if (files && of !== files) {
-    setOf(files);
+  const [of, setOf] = useState(evidence);
+  if (evidence && of !== evidence) {
+    setOf(evidence);
     setWithFiles(true);
   }
   const send = async (category: engagement.ReportCategory) => {
     if (!subject) return;
-    const evidence = withFiles ? files : undefined;
+    const sendsFiles = withFiles && Boolean(evidence?.count);
     // The sheet is closed by now, and a video takes its time.
-    const waiting = evidence && toast.loading(t("report.sendingFiles"));
-    let ready = !evidence;
+    const waiting = sendsFiles ? toast.loading(t("report.sendingFiles")) : undefined;
+    let ready = false;
     try {
       const sent = await asAccount(async (account) => {
         const forwardToRemote = remote && (await askToForward(aboutServer));
-        const evidenceAssetIds = await evidence?.upload();
+        const handedIn = await evidence?.handIn(withFiles);
         ready = true;
         return account.api.service(engagement.ReportService).createReport({
           subject,
           category,
-          text: reportText("", attached),
-          evidenceAssetIds,
           forwardToRemote,
+          ...handedIn,
         });
       });
       if (sent) say(ENGAGEMENT_ANSWERS, "report.sent", {}, { step: viewMyReports });
     } catch (error) {
       if (ready) toast.error(errorMessage(error, { namespace: "engagement" }));
-      else say(ENGAGEMENT_ANSWERS, "report.filesFailed");
+      else say(ENGAGEMENT_ANSWERS, sendsFiles ? "report.filesFailed" : "report.messageFailed");
     } finally {
       if (waiting !== undefined) toast.dismiss(waiting);
     }
@@ -96,7 +94,7 @@ export function ReportSheet({
     <ActionSheet
       visible={subject !== null}
       title={t("report.title")}
-      description={attached && t("report.attached")}
+      description={evidence && t("report.attached")}
       onClose={onClose}
       actions={[
         ...REPORT_CATEGORIES.map(([key, category]) => ({
@@ -112,10 +110,10 @@ export function ReportSheet({
         },
       ]}
     >
-      {files && (
+      {evidence !== undefined && evidence.count > 0 && (
         <SwitchRow
           testID="report-files"
-          label={t("report.files", { count: files.count })}
+          label={t("report.files", { count: evidence.count })}
           hint={t("report.filesHint")}
           value={withFiles}
           onChange={setWithFiles}

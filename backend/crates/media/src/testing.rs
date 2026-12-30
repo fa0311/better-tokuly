@@ -477,3 +477,14 @@ async fn status(address: &str) -> reqwest::StatusCode {
 async fn answers(address: &str) -> bool {
     status(address).await.is_success()
 }
+
+/// Does the `media.unseal` job of this upload. Not by its queue, which the tests of a program share.
+pub async fn unseal(media: &Media, asset_id: Uuid) -> AppResult<()> {
+    let job: serde_json::Value = sqlx::query_scalar(
+        "SELECT payload::jsonb FROM graphile_worker._private_jobs WHERE key = 'media.unseal:' || $1",
+    )
+    .bind(asset_id.to_string())
+    .fetch_one(&media.core.db)
+    .await?;
+    media.unseal(serde_json::from_value(job).map_err(AppError::internal)?).await
+}

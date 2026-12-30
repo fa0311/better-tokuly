@@ -276,10 +276,15 @@ has passed after resolution (a reopened case keeps them). Which uploads a subjec
 (`crates/media/src/shown.rs`), reached through the bridged `ReportEvidence`; what was deleted for good before the report
 cannot be held. Once the content is deleted the case is the only way to its files: they leave their public addresses
 ([withdrawn](media.md#withdrawn-assets)). A takedown withholds them, case or not, and deletes them once it is final.
-**Files of a secret talk** cannot be taken hold of, being ciphertext, which a case does not list. The reporter's device
-may bring them decrypted (`CreateReportRequest.evidence_asset_ids`, for such a message only): held by the same holders for the
-same time, and nobody's but the case's from the report on, the reporter's neither. In the console they are marked as sent
-by the reporter (`CaseUpload.from_reporter`), with a line that the server could not check them against what was sent. One that is on the
+**What a secret talk says** comes with the report, and the server compares it with what was sent
+([chat](chat.md#secret-talk)). It is kept with the report (`moderation_reports.opened`), leaves with the case's evidence or
+with the sender's account, and is shown under the report with one of three marks (`SealedCheck`), for the words and for each file:
+checked, not checked, or does not match. The last says beside it that a fault of either person's app can be the cause.
+No mark decides, sorts or closes anything: that is the moderator's. The files are decrypted by the
+server where the report brought their keys ([media](media.md#behaviour)), and appear in the case once that is done; files of
+messages from before there was anything to compare with are brought decrypted by the reporter's device
+(`CreateReportRequest.evidence_asset_ids`). Either is held by the same holders for the same time, and nobody's but the
+case's, the reporter's neither. One that is on the
 list of known hashes makes the report's own case urgent, so that any decision but a dismissal removes the message too
 (`REMOVAL_REQUIRED`); it opens none about the reporter, whose upload it is.
 A moderator opens every kind of upload of a case: pictures and videos are shown, recordings played, and a file can be saved.

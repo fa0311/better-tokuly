@@ -67,32 +67,9 @@ export const COLLECTION_FIELD_OF_REASON = {
 
 export const REPORT_TEXT_MAX = 1000;
 
-/** What someone adds to a report; `taken` characters of it go to what is attached. */
-export const reportTextRule = (taken = 0) =>
-  textRule({
-    max: REPORT_TEXT_MAX - taken,
-    reason: "REPORT_TEXT_TOO_LONG",
-    stored: cleanText,
-  });
-
-/** How what is attached is set apart from what the person wrote. */
-const ATTACHED_SEPARATOR = "\n\n---\n";
-
-/** What is attached takes its share of the text, up to half of it. */
-const attachedShare = (attached: string | undefined) =>
-  (attached ?? "").slice(0, REPORT_TEXT_MAX / 2);
-
-/** How much the person may write next to `attached`: content the server cannot see (a secret talk's message). */
-export function reportRoom(attached?: string): number {
-  const part = attachedShare(attached);
-  return part ? REPORT_TEXT_MAX - part.length - ATTACHED_SEPARATOR.length : REPORT_TEXT_MAX;
-}
-
-/** The text of a report: what the person wrote, then what is attached. */
-export function reportText(written: string, attached?: string): string {
-  const part = attachedShare(attached);
-  return part ? `${written.trim()}${ATTACHED_SEPARATOR}${part}` : written.trim();
-}
+/** What someone adds to a report. */
+export const reportTextRule = () =>
+  textRule({ max: REPORT_TEXT_MAX, reason: "REPORT_TEXT_TOO_LONG", stored: cleanText });
 
 const BLOCKED_WORDS_MAX = 200;
 const BLOCKED_WORD_MAX = 50;

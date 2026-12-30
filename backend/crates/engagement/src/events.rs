@@ -6,7 +6,10 @@
 //! number and `subject_id` the subject's UUID.
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use tokuly_core::{outbound::Localized, subject::ChatInstructions};
+use tokuly_core::{
+    outbound::Localized,
+    subject::{ChatInstructions, SealedCheck},
+};
 use uuid::Uuid;
 
 // ── emitted ──
@@ -76,10 +79,34 @@ pub struct ReportCreated {
     /// team only, like `reported_content`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_instructions: Option<ChatInstructions>,
+    /// For a message of a secret talk: what it says and what its edits say, as the reporter's device read
+    /// them. For the moderation team only, and kept no longer than the uploads of the case.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opened: Vec<ReportedMessage>,
     /// The reporter asked for an account or a post on another server to be
     /// reported to that server too (the federation domain sends it).
     #[serde(default)]
     pub forward_to_remote: bool,
+}
+
+/// A message of a secret talk that a report opened.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReportedMessage {
+    pub message_id: Uuid,
+    /// JSON, as its sender wrote it (docs/domains/chat.md#secret-talk). It has no keys.
+    pub said: String,
+    pub check: SealedCheck,
+    pub edit: bool,
+    pub files: Vec<ReportedFile>,
+}
+
+/// A file that the reporter handed the key of.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ReportedFile {
+    /// As `said` names it.
+    pub asset_id: Uuid,
+    /// What it is decrypted into; none when the key was not the one that was sent.
+    pub upload_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -265,6 +292,7 @@ mod tests {
             reported_content: "[2版] 今日のランチ → 昨日のランチ".into(),
             original_url: None,
             chat_instructions: None,
+            opened: Vec::new(),
             forward_to_remote: false,
         };
         assert_eq!(

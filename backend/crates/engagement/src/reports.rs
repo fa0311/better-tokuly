@@ -9,25 +9,33 @@
 //! What a report is about stays for the moderation team: from its transaction
 //! on the report holds the uploads its subject shows ([`report_holder`]), and
 //! hands them to the case. The server cannot read a message of a secret talk,
-//! so the reporter's device may bring the message's files, decrypted
+//! so the reporter's device says what it says ([`Filing::openings`]), which its
+//! domain compares with what the sender committed to, and hands in the keys of
+//! its files, which media then decrypts (`assets::open_for_report`). For a
+//! message without a commitment it brings the files, decrypted
 //! ([`Filing::evidence`]). They are held by the same holder and go with the
 //! rest; from the report on nobody but the case has them
 //! (`assets::hand_in`).
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use tokuly_core::{analytics::AnalyticsEvent, events, prelude::*, subject::SubjectInfo};
+use tokuly_core::{
+    analytics::AnalyticsEvent,
+    events,
+    prelude::*,
+    subject::{OpenedFile, Opening, SubjectInfo},
+};
 use tokuly_identity::existing;
 use tokuly_media::assets;
 use tokuly_proto::{
     common::{PageInfo, SubjectRef, SubjectType},
-    engagement::{Report, ReportCategory, ReportStatus},
+    engagement::{OpenedMessage, Report, ReportCategory, ReportStatus},
     media::AssetPurpose,
 };
 
 use crate::{
     Engagement,
-    events::{REPORT_CATEGORIES, REPORT_CREATED, ReportCreated},
+    events::{REPORT_CATEGORIES, REPORT_CREATED, ReportCreated, ReportedFile, ReportedMessage},
     subjects::{Subject, SubjectKey, not_found},
     text,
 };
@@ -124,6 +132,36 @@ pub(crate) struct Filing<'a> {
     pub forward_to_remote: bool,
     /// Uploads for `ASSET_PURPOSE_REPORT_EVIDENCE`: the files of a message that the server cannot read.
     pub evidence: &'a [Uuid],
+    /// What such a message, and its edits, say.
+    pub openings: Vec<Opening>,
+}
+
+/// The most that the openings of one report may say, in bytes: they travel in one event, which the bus
+/// drops when it is too large.
+const OPENINGS_MAX_BYTES: usize = 256 * 1024;
+
+/// The openings of a request, whatever they say.
+pub(crate) fn requested_openings(opened: &[OpenedMessage]) -> AppResult<Vec<Opening>> {
+    let said = || opened.iter().map(|message| message.said.as_str());
+    ensure!(
+        // JSON has none of these as they are, and in an event each takes six bytes.
+        said().map(str::len).sum::<usize>() <= OPENINGS_MAX_BYTES && !said().any(|it| it.bytes().any(|b| b < b' ')),
+        invalid,
+        "OPENED_INVALID",
+        "what the message says cannot be taken"
+    );
+    opened
+        .iter()
+        .map(|message| {
+            let files = message.files.iter().map(|file| Ok((parse_id(&file.asset_id)?, file.key.to_vec())));
+            Ok(Opening {
+                message_id: parse_id(&message.message_id)?,
+                said: message.said.clone(),
+                salt: message.salt.to_vec(),
+                files: files.collect::<AppResult<_>>()?,
+            })
+        })
+        .collect()
 }
 
 /// What a report may bring of what it is about.
@@ -140,7 +178,7 @@ impl Engagement {
         reporter_id: Uuid,
         subject: &Subject,
         shown_title: &str,
-        Filing { category, text, forward_to_remote, evidence }: Filing<'_>,
+        Filing { category, text, forward_to_remote, evidence, openings }: Filing<'_>,
     ) -> AppResult<ReportRow> {
         let text = text::report_text(text)?;
         ensure!(
@@ -201,16 +239,36 @@ impl Engagement {
         let holder = report_holder(report.id);
         self.core.subjects.lock_for_report(&mut tx, key.subject_type(), key.id).await?;
         assets::keep_shown_by(&mut tx, key.subject_type(), key.id, &holder).await?;
-        if !evidence.is_empty() {
+        if !evidence.is_empty() || !openings.is_empty() {
             ensure!(
                 self.core.subjects.is_sealed(&mut tx, key.subject_type(), key.id).await?,
                 precondition,
                 "EVIDENCE_NOT_TAKEN",
-                "the moderation team can look at this itself; a report about it brings no files"
+                "the moderation team can look at this itself; a report about it does not bring it"
             );
             for asset_id in evidence {
                 assets::hand_in(&mut tx, *asset_id, &holder).await?;
             }
+        }
+        let mut opened = Vec::with_capacity(openings.len());
+        for message in self.core.subjects.check_openings(&mut tx, key.subject_type(), key.id, openings).await? {
+            let mut files = Vec::with_capacity(message.files.len());
+            for OpenedFile { asset_id, sealed } in message.files {
+                let upload_id = match sealed {
+                    Some(file) => {
+                        Some(assets::open_for_report(&self.core, &mut tx, asset_id, file, reporter_id, &holder).await?)
+                    }
+                    None => None,
+                };
+                files.push(ReportedFile { asset_id, upload_id });
+            }
+            opened.push(ReportedMessage {
+                message_id: message.message_id,
+                said: message.said,
+                check: message.check,
+                edit: message.edit,
+                files,
+            });
         }
         let chat_instructions = self.core.subjects.chat_instructions(&mut tx, key.subject_type(), key.id).await?;
         let original_url = self.core.subjects.original_url(&mut tx, key.subject_type(), key.id).await?;
@@ -227,6 +285,7 @@ impl Engagement {
             reported_content: subject.info.title.clone(),
             original_url,
             chat_instructions,
+            opened,
             forward_to_remote,
         };
         events::emit(&mut *tx, REPORT_CREATED, Key::of("report", report.id), Some(reporter_id), &event).await?;

@@ -660,6 +660,20 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   it read long before goes, and no reply quotes it. Plain messages, server reactions, pins, forwards,
   search, link previews, polls, calls, POV requests, photos to open once, the AI assistant and Tokuly Bot are refused
   (`NOT_IN_SECRET_TALK`).
+- **A message commits to what it says** (`packages/secret-talk/src/payload.ts`, `tokuly_chat::commitment`), as in
+  Messenger's and MIMI's *franking*, so that a report can be checked and nobody can report words that were not sent.
+  - *What is sent.* Inside the encryption, version 2 of the payload: `said`, the message as JSON with the SHA-256 of each
+    file's key (`keyHash`) where the key would be, a random `salt` of 16 bytes, and the `keys`. Beside it, in the
+    `authenticated_data` of the MLS message, which the server can read and nobody can change: HMAC-SHA256 of `said` under
+    the salt. It is the one item of a *Safe AAD* (`draft-ietf-mls-extensions-10`, section 4.9), with the component number
+    0x8020, from the range for private use. MIMI's 0x0020 (`draft-ietf-mimi-protocol`) stands for a commitment to all of the
+    encrypted content, keys included, and whoever knows that one would find each of our messages forged.
+  - *What it tells the server*: nothing without the salt, which only the talk's devices have.
+  - *Who checks it.* The server refuses a message without one (`COMMITMENT_REQUIRED`), but cannot tell whether it is right.
+    Each receiving device can, and does not show a message whose commitment, or whose key of a file, is not what `said`
+    says, so what is shown can also be reported. For the same reason it takes `said` in one form only, the one
+    `JSON.stringify` gives, up to 64 KiB, with each upload named once: no two readers of it can differ.
+  - *Messages from before* (version 1, without a commitment) are read and reported as they were; none is written.
 - **Files** are photos, videos, voice messages and any other file, up to `max_secret_file_mb` each and five in a message.
   - *Format.* The device encrypts each file with a key of its own in the `aes128gcm` content coding of RFC 8188
     (`@apeleghq/rfc8188`), in records of 1 MiB, and uploads the ciphertext. A record's nonce is its number and the
@@ -700,14 +714,30 @@ MLS (RFC 9420). It is off unless the operator switches it on (`e2ee_enabled`), s
   read only once either is on the screen.
 - **What others see.** Notifications and list previews show a locked placeholder; read receipts, typing and
   co-presence work as in a direct conversation.
-- **Reports.** A report of a secret message carries, in its text, what the reporter's device decrypted of it (of files:
-  kind, name and size), and the report dialog says so. The files themselves go along unless the reporter says no: the dialog has
-  a choice for it, on from the start, that says that they leave the encrypted talk and that the moderation team will see
-  them. The device then decrypts one after the other to where it keeps files, uploads it
-  ([evidence](media.md#behaviour)) and removes that copy; a file that is gone or is not what
-  the message says stays out, and when none can be sent the dialog says so before anything is reported. Only the
-  moderation team sees them, through the case, for as long as it keeps its evidence ([admin](admin.md#behaviour)). The server
-  cannot check any of it against the ciphertext (there is no message franking), and the console says so beside each file.
+- **Reports.** A report of a secret message brings what opens its commitment: `said` and the salt, for the message and its
+  newest edits (`CreateReportRequest.opened`; at most 20 edits and 256 KiB together). The server compares each with
+  the ciphertext it has, in the transaction the report is stored in (`SubjectResolver::check_openings`), and the case says
+  which it is:
+  - *Checked*: these are the words, to the letter, that the sender's device sent.
+  - *Does not match*: they are not. The report is taken all the same, since a fault in either person's app can be the
+    cause; the console says so, and decides nothing by it.
+  - *Not checked*: there is nothing to compare with. The message is from before there were commitments, or was unsent in the
+    moment it was reported.
+
+  **An unsent message cannot be checked in a report**: unsending removes the ciphertext, the commitment with it, and
+  the devices forget what it said. It cannot be reported any more either (`SUBJECT_NOT_FOUND`).
+
+  *What the server learns*: of the reported message what it says, and nothing of the messages around it. That
+  includes, of each file, its kind, type, size, dimensions, length, waveform and name, also of files that are kept back; the dialog says so.
+  The files themselves go along unless the reporter says no: the dialog has a choice for it, on from the start, that says
+  that they leave the encrypted talk and that the moderation team will see them. Then the report brings their keys, and the server decrypts
+  its own copy ([evidence](media.md#behaviour)), after comparing the key with `keyHash` and the bytes with the hash in
+  `said`: a file is what was sent, or is marked as not opened. Without them the server gets no key and can open none.
+  Files of a message from before there were commitments, the device decrypts and uploads itself, one after the other, and
+  those are not checked; one that is gone or is not what the message says stays out, and when none can be sent the
+  dialog says so before anything is reported.
+  Only the moderation team sees any of it, through the case, for as long as it keeps its evidence
+  ([admin](admin.md#behaviour)). Previews are not sent: one could show something other than its file.
 - **Clients.** The engine is one package, `packages/secret-talk` (`@tokuly/secret-talk`): MLS with ts-mls (MIT),
   ciphersuite 1 (X25519, AES-128-GCM, Ed25519), loaded only when a secret talk is opened or changes. A client brings
   its storage (`SecretStore`) and its screens (`features/chat/secret/` of the web and of the app). In a browser an

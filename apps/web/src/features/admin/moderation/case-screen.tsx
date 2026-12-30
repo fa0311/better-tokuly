@@ -30,6 +30,7 @@ import { UserCell } from "../ui/user";
 import { UserPicker } from "../ui/user-picker";
 import { ActionList } from "./action-list";
 import { BirthdateRecord } from "./birthdate-record";
+import { Opened } from "./opened";
 import {
   CaseStateChip,
   CategoryChips,
@@ -638,6 +639,7 @@ function Reports({
               ) : (
                 <p className="text-ink-faint">{t("moderation.reports.noText")}</p>
               )}
+              <Opened messages={report.opened} />
             </li>
           ))}
         </ul>

@@ -34,9 +34,9 @@ use tokuly_media::{
 use tokuly_notes::remote_polls::RemoteVotes;
 use tokuly_plans::Plans;
 use tokuly_proto::{
-    admin::{CaseSubject, CaseUpload, ViewCaseUploadResponse},
+    admin::{CaseSubject, CaseUpload, SealedCheck, ViewCaseUploadResponse},
     common::{ChannelSummary, Image, StampRef, SubjectType},
-    media::{Asset, AssetKind, AssetPurpose},
+    media::{Asset, AssetKind, AssetPurpose, AssetStatus},
 };
 use tokuly_quest::DirectChats;
 use tokuly_shorts::{ClipDirectory, ClipMedia, ClipReach};
@@ -633,6 +633,22 @@ fn case_holders(subject_type: SubjectType, subject_id: Uuid, case_holder: &str, 
     holders
 }
 
+/// Whether a file of a secret talk is what was sent there.
+fn check_of(asset: &assets::AssetRow) -> SealedCheck {
+    if !asset.is_evidence() {
+        SealedCheck::SEALED_CHECK_UNSPECIFIED
+    } else if asset.is_not_what_was_sent() {
+        SealedCheck::SEALED_CHECK_DOES_NOT_MATCH
+    } else if !asset.is_server_made() || asset.has_status(AssetStatus::ASSET_STATUS_FAILED) {
+        // The reporter's device decrypted it, or it could not be opened for a reason of ours.
+        SealedCheck::SEALED_CHECK_NOT_CHECKED
+    } else if asset.is_ready() {
+        SealedCheck::SEALED_CHECK_CHECKED
+    } else {
+        SealedCheck::SEALED_CHECK_PENDING
+    }
+}
+
 /// A file has no renditions: it is shown or played from itself where a browser
 /// can, and can be saved in any case.
 fn kept_as_uploaded(asset: Asset) -> ViewCaseUploadResponse {
@@ -731,8 +747,10 @@ impl ReportEvidence for EvidenceOfReports {
             let screening = found.screening;
             uploads.push(CaseUpload {
                 asset_id: asset.id.to_string(),
-                viewable: asset.image.is_some() || asset.video().is_some() || asset.is_private_file(),
-                from_reporter: asset.is_evidence(),
+                viewable: asset.image.is_some()
+                    || asset.video().is_some()
+                    || (asset.is_private_file() && (asset.is_ready() || !asset.is_server_made())),
+                check: check_of(asset).into(),
                 content_type: asset.content_type.clone(),
                 size_bytes: asset.size_bytes,
                 file_name: if asset.is_private_file() { asset.file_name.clone() } else { String::new() },

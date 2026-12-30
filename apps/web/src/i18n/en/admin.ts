@@ -282,6 +282,23 @@ export default {
       gone: "The account is gone",
       changedAt: "Last changed",
     },
+    sealed: {
+      message: "What the encrypted message says",
+      edit: "Edited to",
+      checked: "Checked: what was sent",
+      notChecked: "Not checked",
+      mismatch: "Does not match",
+      pending: "Being opened",
+      notCheckedHint:
+        "The reporter's device read this. The server has nothing to compare it with. That is so for messages from before they could be checked, and for one that was unsent just as it was reported.",
+      mismatchHint:
+        "This is not what the server has a record of. The reporter may have changed it, but a fault in either person's app can do that too: it says nothing about anybody by itself.",
+      stamp: "Stamp: {{name}}",
+      raw: "This can't be shown as a message. As it came:",
+      keptBack: "Not included by the reporter",
+      wrongKey: "Could not be opened with what the report brought",
+      below: "Among the files of the case",
+    },
     uploads: {
       untitled: "Picture or video to review",
       title: "Pictures, videos and files ({{count}})",
@@ -295,9 +312,11 @@ export default {
       show: "Show",
       pictureAlt: "The picture under review",
       save: "Save",
-      fromReporter: "Sent by the reporter",
       unverified:
         "This is a file of an encrypted talk, decrypted and sent by the reporter's device. The server could not check it against what was really sent in the talk.",
+      mismatch:
+        "The file the talk stored is not the one the message names, so it was not opened. An app's fault can do that too: it says nothing about anybody by itself.",
+      opening: "The file is being decrypted. Open the case again in a moment.",
       gone: "The file is gone",
       shownIn: "Where it is used",
       elsewhere: "From another server (opening it tells that server who looks):",

@@ -56,6 +56,7 @@ mod asked;
 mod assist;
 mod calls;
 mod cleanup;
+mod commitment;
 mod conversation_svc;
 mod conversations;
 mod disappearing;

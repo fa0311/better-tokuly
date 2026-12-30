@@ -110,10 +110,10 @@ import { PinnedBar } from "./pinned-bar";
 import { PovAnswerSheet, PovBanner, PovProvider, PovRequestSheet } from "./pov";
 import { RequestAnswers } from "./request-answers";
 import { SecretBanner } from "./secret/banner";
-import { reportedFiles } from "./secret/evidence";
+import { reportEvidence } from "./secret/evidence";
 import { useShown } from "./secret/shown";
 import { SummaryButton, useSummary } from "./summary";
-import { closedText, dayLabel, reportedText, useTitleOf } from "./text";
+import { closedText, dayLabel, useTitleOf } from "./text";
 import { useOnceViewer } from "./view-once";
 
 /** "Has the conversation open" is repeated this often while it is on screen. */
@@ -564,9 +564,9 @@ function Open({
   // What the message sheet opens: each is a sheet of its own, about one message.
   const [forwarding, setForwarding] = useState<chat.Message | null>(null);
   const [reporting, setReporting] = useState<chat.Message | null>(null);
-  const reportFiles = useMemo(() => {
+  const evidence = useMemo(() => {
     const account = currentAccount();
-    return reporting && account ? reportedFiles(reporting, account) : undefined;
+    return reporting && account ? reportEvidence(reporting, account) : undefined;
   }, [reporting]);
   const [receiptsOf, setReceiptsOf] = useState<chat.Message | null>(null);
   const [reactionsOf, setReactionsOf] = useState<chat.Message | null>(null);
@@ -1072,12 +1072,7 @@ function Open({
         <ReactionsSheet message={reactionsOf} onClose={() => setReactionsOf(null)} />
         <ReportSheet
           subject={reporting && { type: common.SubjectType.CHAT_MESSAGE, id: reporting.id }}
-          attached={
-            reporting?.encrypted
-              ? `${nameOf({ user: who(reporting.sender) })}: ${reportedText(reporting)}`
-              : undefined
-          }
-          files={reportFiles}
+          evidence={evidence}
           onClose={() => setReporting(null)}
         />
       </Screen>

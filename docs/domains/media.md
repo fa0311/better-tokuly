@@ -27,8 +27,11 @@ pictures and videos as media assets.
 - **Files of secret talks** (`ASSET_PURPOSE_CHAT_SECRET`) arrive encrypted
   ([chat](chat.md#secret-talk)): kept as they are, never looked at, processed or
   made public, and served as `application/octet-stream` by a presigned address.
-- **Evidence** (`ASSET_PURPOSE_REPORT_EVIDENCE`): the files of a reported message that the server cannot read, decrypted
-  by the reporter's device. A file of any type, kept as it is, up to `max_secret_file_mb`. It has no address for anybody, its
+- **Evidence** (`ASSET_PURPOSE_REPORT_EVIDENCE`): the files of a reported message that the server cannot read. The server
+  decrypts its own copy with the key a report brought, from disk to disk (job `media.unseal`, which has the key encrypted
+  under the server's own; `aes128gcm` of RFC 8188), checks it against the hash that was sent, and screens it as any upload; one that does not
+  open is `FAILED` with `SEALED_MISMATCH`. Files of older messages the reporter's device decrypts and uploads
+  ([chat](chat.md#secret-talk)). A file of any type, kept as it is, up to `max_secret_file_mb`. It has no address for anybody, its
   uploader included. The report takes it with `assets::hand_in`: from then on it is
   [withdrawn](#withdrawn-assets), only the case opens it, and it goes with the case's evidence. The moderation logs do not
   name its owner (`authorship_of`): that would say who reported. One that no report took goes like every unused upload.
@@ -702,11 +705,12 @@ None. The domains that own the content notify about it.
 
 ## Background work
 
-- `media.process` and `media.transcode` are done by the media role (`tokuly media`), `media.screen`,
+- `media.process`, `media.transcode` and `media.unseal` are done by the media role (`tokuly media`), `media.screen`,
   `media.screen_remote` and `media.screen_backfill` by the models role (`tokuly models`); the worker does the rest.
 - `media.process` — images, animations, voice messages and deferred file
   checks, with a concurrency setting.
 - `media.transcode` — video, on the fair queue above; a short video takes two.
+- `media.unseal` — decrypts a file of a secret talk that a report brought the key of, then checks and withdraws it.
 - `media.remote_picture` (four at once) and `media.remote_video` (one at a time) — fetch a
   [file of another server](#pictures-and-videos-of-other-servers) and make what screening looks at; media role, apart
   from the uploads so that neither holds up the other. One that cannot be fetched now comes back a minute later.

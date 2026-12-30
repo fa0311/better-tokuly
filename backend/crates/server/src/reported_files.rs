@@ -1,13 +1,16 @@
-//! A report of a file in a secret talk, with the whole server behind it: the
-//! reporter's device brings the decrypted file, and from the report on nobody
-//! but the moderation team has it, through the case, for as long as the case
-//! keeps its evidence.
+//! A report of a message in a secret talk, with the whole server behind it. The
+//! reporter's device says what the message says and hands in the keys of its
+//! files, and the server compares both with what the sender committed to; for a
+//! message without a commitment the device brings the decrypted files. From the
+//! report on nobody but the moderation team has them, through the case, for as
+//! long as the case keeps its evidence.
+use base64::Engine as _;
 use serde_json::{Value, json};
 use sha2::Digest as _;
 use tokuly_core::events::Event;
 use tokuly_media::{assets, testing::move_objects};
 use tokuly_proto::media::AssetPurpose;
-use tokuly_testkit::{TestApp, TestUser};
+use tokuly_testkit::{TestApp, TestUser, secret_talk};
 use uuid::Uuid;
 
 use crate::{app::Domains, testing::every_domain_with};
@@ -66,6 +69,8 @@ struct Scene {
     message: String,
     /// What the talk stored: the server cannot read it.
     ciphertext: String,
+    /// The sender's.
+    device: String,
 }
 
 async fn scene() -> Scene {
@@ -107,16 +112,101 @@ async fn scene_with(roles_of_sender: &[&str]) -> Scene {
         .as_str()
         .unwrap()
         .to_owned();
-    let send = json!({
-        "conversationId": talk, "clientId": Uuid::new_v4(), "deviceId": device, "epoch": 1,
-        "ciphertext": "b3BhcXVl", "attachmentAssetIds": [ciphertext],
-    });
-    let sent = done(&app, &sender, "chat.v1.SecretTalkService/SendEncrypted", send).await;
-    let message = sent["message"]["id"].as_str().unwrap().to_owned();
-    Scene { app, domains, sender, receiver, moderator, talk, message, ciphertext }
+    let device = device.as_str().unwrap().to_owned();
+    let mut scene =
+        Scene { app, domains, sender, receiver, moderator, talk, message: String::new(), ciphertext, device };
+    let files = [scene.ciphertext.clone()];
+    scene.message = scene.sent("{}", &files).await;
+    scene
+}
+
+const SALT: [u8; 16] = [5; 16];
+
+fn b64(bytes: &[u8]) -> String {
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+fn from_b64(text: &str) -> Vec<u8> {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(text).unwrap()
+}
+
+/// A file as a device encrypted it (RFC 8188), with its key and what is in it.
+struct Encrypted {
+    sealed: Vec<u8>,
+    key: Vec<u8>,
+    plain: &'static [u8],
+}
+
+/// One as `packages/secret-talk` writes it, and the RFC's own example with padding and small records.
+fn encrypted_files() -> [Encrypted; 2] {
+    [
+        Encrypted {
+            sealed: from_b64("v4TGX95x3NqHbAxmf9uBWwAQAAAA56Y4XqO41H3dNorW5cjmSvmkNMhburYA7ETsh_ho"),
+            key: from_b64("bunz7Hp8MNc4YeSlX9sYpQ"),
+            plain: b"what was sent",
+        },
+        Encrypted {
+            sealed: from_b64(
+                "uNCkWiNYzKTnBN9ji3-qWAAAABkCYTHOG8chz_gnvgOqdGYovxyjuqRyJFjEDyoF1Fvkj6hQPdPHI51OEUKEpgz3SsLWIqS_uA",
+            ),
+            key: from_b64("BO3ZVPxUlnLORbVGMpbT1Q"),
+            plain: b"I am the walrus",
+        },
+    ]
+}
+
+/// What a message with this file says; `of` is what its sender claims to have encrypted.
+fn saying_file(asset: &str, of: &Encrypted) -> String {
+    let hash = |bytes: &[u8]| b64(&sha2::Sha256::digest(bytes));
+    json!({ "t": "media", "text": "見て", "items": [{ "kind": "file", "file": {
+        "contentType": "text/plain", "url": asset, "expires": 0, "size": of.plain.len(), "hashAlg": 1,
+        "contentHash": hash(&of.sealed), "keyHash": hash(&of.key), "description": "", "filename": "手紙.txt",
+        "contentEncoding": "aes128gcm" } }] })
+    .to_string()
+}
+
+fn opening(message: &str, said: &str, files: &[(&str, &[u8])]) -> Value {
+    let files: Vec<Value> = files.iter().map(|(id, key)| json!({ "assetId": id, "key": b64(key) })).collect();
+    json!({ "messageId": message, "said": said, "salt": b64(&SALT), "files": files })
 }
 
 impl Scene {
+    /// A message of the sender's that says `said`, to the server's knowledge with these uploads.
+    async fn sent(&self, said: &str, files: &[String]) -> String {
+        let send = json!({
+            "conversationId": self.talk, "clientId": Uuid::new_v4(), "deviceId": self.device, "epoch": 1,
+            "ciphertext": b64(&secret_talk::saying(said, &SALT)), "attachmentAssetIds": files,
+        });
+        let sent = done(&self.app, &self.sender, "chat.v1.SecretTalkService/SendEncrypted", send).await;
+        sent["message"]["id"].as_str().unwrap().to_owned()
+    }
+
+    /// An encrypted upload of the sender's.
+    async fn sealed(&self, bytes: &[u8]) -> String {
+        let kind = ("secret", "application/octet-stream");
+        let asset = upload(&self.app, &self.sender, "ASSET_PURPOSE_CHAT_SECRET", kind, bytes).await;
+        asset["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn report_opened(&self, opened: &[Value]) -> Result<Value, String> {
+        let request = json!({
+            "subject": { "type": "SUBJECT_TYPE_CHAT_MESSAGE", "id": self.message },
+            "category": "REPORT_CATEGORY_HARASSMENT", "text": "見て", "opened": opened,
+        });
+        ask(&self.app, &self.receiver, REPORT, request).await
+    }
+
+    /// Has the file of a report decrypted.
+    async fn unsealed(&self, upload: &str) {
+        tokuly_media::testing::unseal(&self.domains.media, upload.parse().unwrap()).await.unwrap();
+    }
+
+    /// What the case shows of its one report.
+    async fn opened_in(&self, case: Uuid) -> (Value, Value) {
+        let opened = self.opened(&self.moderator, case).await.unwrap();
+        (opened["reports"][0]["opened"].clone(), opened["uploads"].clone())
+    }
+
     /// The file as the receiver's device decrypted it.
     async fn decrypted(&self) -> String {
         let asset = upload(&self.app, &self.receiver, EVIDENCE, ("写真.png", "image/png"), &picture()).await;
@@ -181,8 +271,8 @@ async fn a_file_that_came_with_a_report_is_opened_through_the_case_and_by_nobody
     assert_eq!(uploads.len(), 1, "{opened}");
     let shown = &uploads[0];
     assert_eq!(
-        (&shown["assetId"], &shown["fromReporter"], &shown["viewable"]),
-        (&json!(file), &json!(true), &json!(true))
+        (&shown["assetId"], &shown["check"], &shown["viewable"]),
+        (&json!(file), &json!("SEALED_CHECK_NOT_CHECKED"), &json!(true))
     );
     assert_eq!((&shown["fileName"], &shown["contentType"]), (&json!("写真.png"), &json!("image/png")));
     let viewed = scene.viewed(&scene.moderator, case, &file).await.unwrap();
@@ -328,7 +418,7 @@ async fn a_file_of_an_ordinary_message_opens_through_its_case_only() {
     let opened = scene.opened(&scene.moderator, case).await.unwrap();
     let shown = &opened["uploads"][0];
     assert_eq!((&shown["assetId"], &shown["viewable"]), (&json!(file), &json!(true)), "{opened}");
-    assert!(shown["fromReporter"].is_null(), "the server held it itself: {shown}");
+    assert!(shown["check"].is_null(), "the server held it itself: {shown}");
     let viewed = scene.viewed(&scene.moderator, case, file).await.unwrap();
     assert_eq!(fetched(&viewed["fileUrl"]).await.as_deref(), Some(&bytes[..]));
     for user in [&scene.sender, &scene.receiver] {
@@ -424,5 +514,282 @@ async fn a_known_file_makes_its_report_urgent_and_nobody_a_suspect() {
             .await
             .unwrap();
         assert_eq!(about, 0);
+    }
+}
+
+#[tokio::test]
+async fn what_was_sent_is_shown_as_checked_with_its_edits_and_its_files() {
+    for (file, unsent) in encrypted_files().into_iter().zip([false, true]) {
+        let mut scene = scene().await;
+        let sealed = scene.sealed(&file.sealed).await;
+        let said = saying_file(&sealed, &file);
+        scene.message = scene.sent(&said, std::slice::from_ref(&sealed)).await;
+        let edit = json!({ "t": "edit", "target": scene.message, "text": "見ないで" }).to_string();
+        let edited = scene.sent(&edit, &[]).await;
+        scene
+            .report_opened(&[opening(&scene.message, &said, &[(&sealed, &file.key)]), opening(&edited, &edit, &[])])
+            .await
+            .unwrap();
+        let case = scene.case().await;
+
+        let (opened, uploads) = scene.opened_in(case).await;
+        let checked = json!("SEALED_CHECK_CHECKED");
+        assert_eq!((&opened[0]["said"], &opened[0]["check"]), (&json!(said), &checked), "{opened}");
+        assert_eq!((&opened[1]["said"], &opened[1]["check"]), (&json!(edit), &checked), "{opened}");
+        assert_eq!((&opened[0]["edit"], &opened[1]["edit"]), (&Value::Null, &json!(true)));
+        assert_eq!(opened[0]["files"][0]["assetId"], json!(sealed));
+        let upload = opened[0]["files"][0]["uploadAssetId"].as_str().unwrap().to_owned();
+        assert_eq!((&uploads[0]["assetId"], &uploads[0]["check"]), (&json!(upload), &json!("SEALED_CHECK_PENDING")));
+        assert!(uploads[0]["viewable"].is_null(), "{uploads}");
+
+        // Unsending it now takes nothing from the report.
+        if unsent {
+            let unsend = json!({ "messageId": scene.message });
+            done(&scene.app, &scene.sender, "chat.v1.MessageService/DeleteMessage", unsend).await;
+            scene.domains.media.sweep().await.unwrap();
+        }
+        scene.unsealed(&upload).await;
+        let (_, uploads) = scene.opened_in(case).await;
+        assert_eq!(uploads.as_array().unwrap().len(), 1);
+        assert_eq!((&uploads[0]["check"], &uploads[0]["viewable"]), (&checked, &json!(true)), "{uploads}");
+        assert_eq!(uploads[0]["fileName"], json!("手紙.txt"));
+        move_objects(&scene.app.core, upload.parse().unwrap()).await.unwrap();
+        let viewed = scene.viewed(&scene.moderator, case, &upload).await.unwrap();
+        assert_eq!(fetched(&viewed["fileUrl"]).await.as_deref(), Some(file.plain));
+        for user in [&scene.sender, &scene.receiver] {
+            let get = ask(&scene.app, user, &format!("{MEDIA}/GetAsset"), json!({ "assetId": upload })).await;
+            assert_eq!(get.unwrap_err(), "ASSET_NOT_FOUND");
+            assert_eq!(scene.viewed(user, case, &upload).await.unwrap_err(), "FORBIDDEN");
+        }
+
+        // All of it goes with the evidence of the case.
+        sqlx::query(
+            "UPDATE moderation_cases SET status = 'resolved', resolved_at = now() - interval '91 days' WHERE id = $1",
+        )
+        .bind(case)
+        .execute(&scene.app.core.db)
+        .await
+        .unwrap();
+        scene.domains.admin.release_due_evidence().await.unwrap();
+        scene.domains.media.sweep().await.unwrap();
+        assert!(!scene.stored(&upload).await);
+        assert_eq!(scene.stored(&sealed).await, !unsent, "the talk keeps what was sent there");
+        assert_eq!(scene.opened_in(case).await, (Value::Null, Value::Null));
+    }
+}
+
+#[tokio::test]
+async fn what_was_not_sent_is_taken_and_marked_and_opens_nothing() {
+    let mut scene = scene().await;
+    let [file, _] = encrypted_files();
+    let sealed = scene.sealed(&file.sealed).await;
+    let said = saying_file(&sealed, &file);
+    scene.message = scene.sent(&said, std::slice::from_ref(&sealed)).await;
+    let elsewhere = json!({ "t": "edit", "target": Uuid::new_v4(), "text": "a" }).to_string();
+    let elsewhere_id = scene.sent(&elsewhere, &[]).await;
+    let keys: &[(&str, &[u8])] = &[(&sealed, &file.key)];
+    let mut short = opening(&scene.message, &said, keys);
+    short["salt"] = json!(b64(&SALT[..8]));
+    let openings = [
+        ("other words", opening(&scene.message, &said.replace("見て", "見な"), keys)),
+        ("a short salt", short),
+        ("an edit of another message", opening(&elsewhere_id, &elsewhere, &[])),
+        ("no edit", opening(&scene.sent(&said, &[]).await, &said, keys)),
+        ("no message", opening(&Uuid::new_v4().to_string(), &said, keys)),
+        ("no JSON", opening(&scene.message, "見て", keys)),
+    ];
+    let all: Vec<Value> = openings.iter().map(|(_, opening)| opening.clone()).collect();
+    scene.report_opened(&all).await.unwrap();
+    let (opened, uploads) = scene.opened_in(scene.case().await).await;
+    for ((what, _), shown) in openings.iter().zip(opened.as_array().unwrap()) {
+        assert_eq!(shown["check"], "SEALED_CHECK_DOES_NOT_MATCH", "{what}");
+        assert!(!shown.to_string().contains("uploadAssetId"), "{what}: {shown}");
+    }
+    assert!(uploads.is_null(), "{uploads}");
+}
+
+/// The key of a file says which file it is: with another key the same bytes may well open as something else.
+#[tokio::test]
+async fn a_file_opens_only_with_the_key_that_was_sent_and_only_as_what_was_sent() {
+    let [file, other] = encrypted_files();
+    // Another key than the one committed to; an upload the message does not have.
+    let mut scene = scene().await;
+    let sealed = scene.sealed(&file.sealed).await;
+    let said = saying_file(&sealed, &file);
+    scene.message = scene.sent(&said, std::slice::from_ref(&sealed)).await;
+    let keys: &[(&str, &[u8])] = &[(&sealed, &other.key), (&scene.ciphertext, &file.key)];
+    scene.report_opened(&[opening(&scene.message, &said, keys)]).await.unwrap();
+    let (opened, uploads) = scene.opened_in(scene.case().await).await;
+    assert_eq!(opened[0]["check"], "SEALED_CHECK_CHECKED", "what it says is what was sent");
+    let files: Vec<&Value> = opened[0]["files"].as_array().unwrap().iter().map(|file| &file["uploadAssetId"]).collect();
+    assert_eq!(files, [&Value::Null, &Value::Null]);
+    assert!(uploads.is_null(), "{uploads}");
+
+    // The bytes that are stored are not those the message is about.
+    let mut scene = self::scene().await;
+    let sealed = scene.sealed(&other.sealed).await;
+    let said = saying_file(&sealed, &file);
+    scene.message = scene.sent(&said, std::slice::from_ref(&sealed)).await;
+    scene.report_opened(&[opening(&scene.message, &said, &[(&sealed, &file.key)])]).await.unwrap();
+    let case = scene.case().await;
+    let (_, uploads) = scene.opened_in(case).await;
+    scene.unsealed(uploads[0]["assetId"].as_str().unwrap()).await;
+    let (opened, uploads) = scene.opened_in(case).await;
+    assert_eq!(opened[0]["check"], "SEALED_CHECK_CHECKED");
+    assert_eq!(uploads[0]["check"], "SEALED_CHECK_DOES_NOT_MATCH", "{uploads}");
+    assert!(uploads[0]["viewable"].is_null());
+}
+
+/// AES-GCM does not say which key a file is of: this one opens with two, as something else each time
+/// (Dodis et al., "Fast Message Franking", section 3). Two messages that share it are two files.
+#[tokio::test]
+async fn an_upload_that_opens_two_ways_is_opened_as_each_message_sent_it() {
+    let sealed = from_b64(
+        "7voywLx5s02_sOUjrGo98wAAEAAAhVEkOYG4Mm14zD8T5cilkB3o0jzuLB_rL4xRj47n44ZSlOY3v6059IjKsW8rfhZKZwRKmcmO5ue-YhNDYOfS6k9XSO9_5x0xSfQ9kJwyrHY",
+    );
+    let ways: [(&str, &str, &[u8]); 2] = [
+        (
+            "Inul8sbJEJ_lxEoGlvOTNw",
+            "aGFybWxlc3Mgd29yZHMuIDVs5u0Hn2k1HVJi4GEKv9NxCud3tJgBGiFxtkbNCIzeAAAAAAAAAAAAAAAAAAAA",
+            b"harmless words.",
+        ),
+        (
+            "CPIl_gjpSlsdotpAefzRpw",
+            "iIucM1Y6J4zXO_ujw-69cGFidXNpdmUgd29yZHMuLiDZ7vquppo3GhukAYBEuH2j7_jWJRgpr-2xJqtYxl4q",
+            b"abusive words.",
+        ),
+    ];
+    let mut scene = scene().await;
+    let asset = scene.sealed(&sealed).await;
+    let mut sent = Vec::new();
+    for (key, plain, words) in ways {
+        let plain: &'static [u8] = from_b64(plain).leak();
+        assert!(plain.windows(words.len()).any(|part| part == words));
+        let file = Encrypted { sealed: sealed.clone(), key: from_b64(key), plain };
+        let said = saying_file(&asset, &file);
+        sent.push((scene.sent(&said, std::slice::from_ref(&asset)).await, said, file));
+    }
+    for (message, said, file) in &sent {
+        scene.message.clone_from(message);
+        scene.report_opened(&[opening(message, said, &[(&asset, &file.key)])]).await.unwrap();
+        let case = scene.case().await;
+        let (opened, _) = scene.opened_in(case).await;
+        let upload = opened[0]["files"][0]["uploadAssetId"].as_str().unwrap().to_owned();
+        scene.unsealed(&upload).await;
+        let (_, uploads) = scene.opened_in(case).await;
+        assert_eq!((uploads.as_array().unwrap().len(), &uploads[0]["check"]), (1, &json!("SEALED_CHECK_CHECKED")));
+        move_objects(&scene.app.core, upload.parse().unwrap()).await.unwrap();
+        let viewed = scene.viewed(&scene.moderator, case, &upload).await.unwrap();
+        assert_eq!(fetched(&viewed["fileUrl"]).await.as_deref(), Some(file.plain));
+    }
+    // The key of the other message is not the key of this one, though the file opens with it.
+    let mut scene = self::scene().await;
+    let asset = scene.sealed(&sealed).await;
+    let (_, _, file) = &sent[1];
+    let said = saying_file(&asset, file);
+    scene.message = scene.sent(&said, std::slice::from_ref(&asset)).await;
+    scene.report_opened(&[opening(&scene.message, &said, &[(&asset, &sent[0].2.key)])]).await.unwrap();
+    let (opened, uploads) = scene.opened_in(scene.case().await).await;
+    assert_eq!(opened[0]["check"], "SEALED_CHECK_CHECKED", "its words are what was sent");
+    assert!(!opened.to_string().contains("uploadAssetId") && uploads.is_null(), "{opened} {uploads}");
+}
+
+#[tokio::test]
+async fn a_report_without_the_files_gives_the_server_no_key_and_one_with_them_shows_it_to_nobody() {
+    let [file, _] = encrypted_files();
+    for with_files in [false, true] {
+        let mut scene = scene().await;
+        let sealed = scene.sealed(&file.sealed).await;
+        let said = saying_file(&sealed, &file);
+        scene.message = scene.sent(&said, std::slice::from_ref(&sealed)).await;
+        let keys: &[(&str, &[u8])] = if with_files { &[(&sealed, &file.key)] } else { &[] };
+        scene.report_opened(&[opening(&scene.message, &said, keys)]).await.unwrap();
+        let (opened, _) = scene.opened_in(scene.case().await).await;
+        assert_eq!(opened[0]["check"], "SEALED_CHECK_CHECKED");
+        assert_eq!(opened[0]["files"].is_null(), !with_files);
+        let (unseals, jobs, events): (i64, Vec<String>, Vec<String>) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM graphile_worker._private_jobs
+                     WHERE key LIKE 'media.unseal:%' AND payload ->> 'from' = $1),
+                    ARRAY(SELECT payload::text FROM graphile_worker._private_jobs), ARRAY(SELECT data::text FROM outbox)",
+        )
+        .bind(&sealed)
+        .fetch_one(&scene.app.core.db)
+        .await
+        .unwrap();
+        assert_eq!(unseals, i64::from(with_files));
+        let key = serde_json::to_string(&file.key).unwrap();
+        for text in jobs.iter().chain(&events).map(|text| text.replace(' ', "")) {
+            assert!(!text.contains(&key) && !text.contains(&b64(&file.key)) && !text.contains(&hex::encode(&file.key)));
+        }
+    }
+}
+
+/// The server has nothing to compare what is from before there were commitments with.
+#[tokio::test]
+async fn what_cannot_be_checked_is_taken_and_says_so() {
+    let scene = scene().await;
+    sqlx::query("UPDATE chat_messages SET mls_ciphertext = $2 WHERE id = $1::uuid")
+        .bind(&scene.message)
+        .bind(secret_talk::private_message(&[]))
+        .execute(&scene.app.core.db)
+        .await
+        .unwrap();
+    let opening = opening(&scene.message, "{}", &[(&scene.ciphertext, &[1; 16])]);
+    scene.report_opened(std::slice::from_ref(&opening)).await.unwrap();
+    let (opened, _) = scene.opened_in(scene.case().await).await;
+    assert_eq!(opened[0]["check"], "SEALED_CHECK_NOT_CHECKED");
+    assert!(opened[0]["files"][0]["uploadAssetId"].is_null());
+
+    let unsend = json!({ "messageId": scene.message });
+    done(&scene.app, &scene.sender, "chat.v1.MessageService/DeleteMessage", unsend).await;
+    assert_eq!(scene.report_opened(&[opening]).await.unwrap_err(), "SUBJECT_NOT_FOUND", "unsent, it is gone");
+}
+
+#[tokio::test]
+async fn a_report_opens_only_what_the_server_cannot_read_and_no_more_than_an_event_takes() {
+    let scene = scene().await;
+    let long = opening(&scene.message, &"x".repeat(65_536), &[]);
+    let five = vec![long.clone(); 5];
+    assert_eq!(scene.report_opened(&five).await.unwrap_err(), "OPENED_INVALID");
+    assert_eq!(scene.report_opened(&[opening(&scene.message, "a\nb", &[])]).await.unwrap_err(), "OPENED_INVALID");
+    assert_eq!(scene.report_opened(&[opening(&scene.message, "", &[])]).await.unwrap_err(), "OPENED_INVALID");
+
+    let direct = json!({ "userId": scene.receiver.id });
+    let direct = done(&scene.app, &scene.sender, "chat.v1.ConversationService/OpenDirect", direct).await;
+    let words = json!({ "conversationId": direct["conversation"]["id"], "clientId": Uuid::new_v4(), "text": "やあ" });
+    let sent = done(&scene.app, &scene.sender, "chat.v1.MessageService/SendMessage", words).await;
+    let message = sent["message"]["id"].as_str().unwrap().to_owned();
+    let scene = Scene { message, ..scene };
+    let refused = scene.report_opened(&[opening(&scene.message, "{}", &[])]).await;
+    assert_eq!(refused.unwrap_err(), "EVIDENCE_NOT_TAKEN");
+}
+
+/// What was said is the sender's: it goes when their account does, and stays when the reporter's does.
+#[tokio::test]
+async fn what_was_opened_goes_with_its_senders_account() {
+    // As the case is there already, and a report that is filed only after the erasure.
+    for (sender_goes, filed_after) in [(true, false), (false, false), (true, true)] {
+        let scene = scene().await;
+        scene.report_opened(&[opening(&scene.message, "{}", &[])]).await.unwrap();
+        let gone = if sender_goes { scene.sender.id } else { scene.receiver.id };
+        let case = if filed_after { None } else { Some(scene.case().await) };
+        sqlx::query("UPDATE users SET deleted_at = now() WHERE id = $1")
+            .bind(gone)
+            .execute(&scene.app.core.db)
+            .await
+            .unwrap();
+        let event = Event {
+            id: Uuid::now_v7(),
+            topic: "identity.user.deleted".into(),
+            actor_id: None,
+            occurred_at: chrono::Utc::now(),
+            data: json!({ "user_id": gone }),
+        };
+        scene.domains.admin.handle_event(event).await.unwrap();
+        let case = match case {
+            Some(case) => case,
+            None => scene.case().await,
+        };
+        assert_eq!(scene.opened_in(case).await.0.is_null(), sender_goes, "filed after: {filed_after}");
     }
 }

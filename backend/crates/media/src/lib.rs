@@ -67,6 +67,7 @@ pub mod takedown;
 pub mod testing;
 pub mod text_links;
 mod timed;
+mod unseal;
 mod upload;
 mod weights;
 mod withdrawing;
@@ -299,6 +300,17 @@ impl Media {
             let media = media.clone();
             async move { media.run_job(job).await }
         });
+
+        let media = self.clone();
+        // Again after success, or twice at once: one run stores the file (`lifecycle::mark_uploaded`).
+        self.core.jobs.serve(
+            unseal::Unseal,
+            serve_options(self.cfg.image_concurrency),
+            move |job: unseal::UnsealJob| {
+                let media = media.clone();
+                async move { media.unseal(job).await }
+            },
+        );
 
         let media = self.clone();
         // The same; a turn too many finds no video to transcode.
