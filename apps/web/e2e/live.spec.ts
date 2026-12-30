@@ -21,6 +21,7 @@ import {
   expect as baseExpect,
   befriend,
   createAccount,
+  needsOwnOrigin,
   RpcError,
   refusedForGuest,
   rpc,
@@ -158,13 +159,8 @@ test("going live from the browser: a viewer watches and is counted, and sees the
   const watcher = await createAccount(request, "watcher");
 
   await goLiveFromBrowser(page, request, me, stream);
-  // Its link has a card in other products while it is on air.
-  expectOwnCard(await tagsOf(request, `/live/${stream.shortId}`), {
-    path: `/live/${stream.shortId}`,
-    title: stream.title ?? "",
-    description: "ライブ",
-    type: "video.other",
-  });
+  // What its link says in other products while it is on air.
+  const onAir = await tagsOf(request, `/live/${stream.shortId}`);
 
   const viewer = await browserOf(browser, testInfo, watcher);
   await viewer.goto(`/live/${stream.shortId}`);
@@ -181,6 +177,15 @@ test("going live from the browser: a viewer watches and is counted, and sees the
   await expect(viewer.getByTestId("live-room")).toHaveAttribute("data-status", "3");
   await expect(viewer.getByText("この配信は終了したよ")).toBeVisible();
   await viewer.context().close();
+
+  // Last: only an API started for this web makes the card, and all of the above is checked on any.
+  await needsOwnOrigin(request);
+  expectOwnCard(onAir, {
+    path: `/live/${stream.shortId}`,
+    title: stream.title ?? "",
+    description: "ライブ",
+    type: "video.other",
+  });
 });
 
 /** Waits until the video shows another picture than it began with, and says where it is. */
