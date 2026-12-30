@@ -118,10 +118,11 @@ completion does not wake them.
   ([`rules.md`](rules.md#talking-to-the-owner)). Data of a requirement that was removed is dropped with it.
 - **Everything else the author merges** as soon as the checks they chose pass:
   `tools/agent/merge-pr.sh <pr> --sha <head>`, after `gh pr diff <pr> --name-only` shows only their change (the
-  tool refuses a pull request that puts files back to an older content of `main`, has a check that failed or
-  was cancelled, or has a title under 15 characters or of one word, since the squash commit on `main` is named
-  after it; and it waits for the quick checks still running: a merge would cancel them, and what they would
-  have found lands on `main` for everybody). No review, no label and no other CI run is waited for. The quick
+  tool refuses a pull request that puts files back to an older content of `main`, naming them before it waits
+  for anything, has a check that failed or was cancelled, or has a title under 15 characters or of one word,
+  since the squash commit on `main` is named after it; and it waits for the quick checks still running: a
+  merge would cancel them, and what they would have found lands on `main` for everybody). No review, no label
+  and no other CI run is waited for. The quick
   checks ran against `main` as it was when they started: two pull requests that each pass can still break
   `main` together, which the nightly run and the next author find.
 - **A dependency pull request's lockfile diff is read before it merges.** Dependabot resolves the whole pnpm

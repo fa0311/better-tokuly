@@ -9,7 +9,8 @@
 #     --allow-revert  the PR means to put files back to an older content of main
 # The squash commit is named after the pull request. GitHub names it after the commit when there is
 # only one, and "x" came to main that way.
-# Fails without touching anything when the PR conflicts, moved since it was read, has a check that
+# Fails without touching anything when the PR puts files back to an older content of main (looked at
+# first, before anything is waited for; tools/agent/merge-pr-test.sh), conflicts, moved since it was read, has a check that
 # failed, has a title that says nothing (under 15 characters, or one word), or leaves a section of the
 # description's template empty (what was checked, which libraries and standards were looked at, how the
 # rules were kept: docs/agents/rules.md#rules-are-kept). The quick checks of the head are waited for
@@ -41,6 +42,28 @@ if [ -n "$reviewed" ] && [ "${head#"$reviewed"}" = "$head" ]; then
   echo "#$pr moved to ${head:0:8} since the review of ${reviewed:0:8}: look at the new commits first; nothing was changed" >&2
   exit 1
 fi
+here=$(dirname "$(readlink -f "$0")")
+top=$(git -C "$here" rev-parse --show-toplevel)
+# Before anything is waited for: a branch rebased badly carries other people's files at an older content,
+# and the squash undoes their work on main (a backend change once took the app's navigation back this way).
+# Files this PR changes to exactly what main had before are counted; three or more refuse the merge.
+if [ -z "$allow_revert" ]; then
+  git -C "$top" fetch -q origin main "refs/pull/$pr/head" 2>/dev/null || { echo "#$pr: cannot fetch it to see whether it undoes merged work; nothing was changed" >&2; exit 1; }
+  base=$(git -C "$top" merge-base origin/main "$head") || { echo "#$pr: no common commit of main and ${head:0:8}; nothing was changed" >&2; exit 1; }
+  back=()
+  while IFS= read -r f; do
+    new=$(git -C "$top" rev-parse -q --verify "$head:$f" 2>/dev/null) || continue
+    for c in $(git -C "$top" log -n 12 --format=%H "$base" -- "$f" | tail -n +2); do
+      if [ "$(git -C "$top" rev-parse -q --verify "$c:$f" 2>/dev/null)" = "$new" ]; then back+=("$f (as in ${c:0:8})"); break; fi
+    done
+  done < <(git -C "$top" diff --name-only --diff-filter=AM "$base" "$head" | head -400)
+  if [ "${#back[@]}" -ge 3 ]; then
+    echo "#$pr puts ${#back[@]} files back to an older content of main: a bad rebase undoes merged work. Nothing was changed." >&2
+    printf '  %s\n' "${back[@]}" >&2
+    echo "Rebase so that only your change remains, or pass --allow-revert when the PR is a revert on purpose." >&2
+    exit 1
+  fi
+fi
 title=$(gh pr view "$pr" --repo "$repo" --json title --jq .title)
 if [ "${#title}" -lt 15 ] || [[ $title != *" "* ]]; then
   echo "#$pr is titled \"$title\", and main keeps that as the commit's title: give it one that says what changed (gh pr edit $pr --title …); nothing was changed" >&2
@@ -48,7 +71,6 @@ if [ "${#title}" -lt 15 ] || [[ $title != *" "* ]]; then
 fi
 # The description says how the rules were kept; one that does not is not merged. Outside people's and
 # bots' pull requests are read by a maintainer instead (CONTRIBUTING.md).
-here=$(dirname "$(readlink -f "$0")")
 if [ "$fork" != true ] && [ "$(gh pr view "$pr" --repo "$repo" --json author --jq .author.is_bot)" != true ]; then
   gh pr view "$pr" --repo "$repo" --json body --jq .body | "$here/../ci/pr-body.sh" >&2 || {
     echo "#$pr: fill them in (gh pr edit $pr --body-file …) with what is true, then merge; nothing was changed" >&2; exit 1; }
@@ -103,26 +125,6 @@ cancelled=$(awk -F'\t' '$3 == "cancelled" { print "  " $1 ": " $4 }' <<<"$runs")
 # The head may have moved while this waited.
 now=$(gh pr view "$pr" --repo "$repo" --json headRefOid,state --jq '"\(.state) \(.headRefOid)"')
 [ "$now" = "OPEN $head" ] || { echo "#$pr changed while its checks ran ($now); nothing was changed" >&2; exit 1; }
-# A branch rebased badly carries other people's files at an older content, and the squash undoes
-# their work on main (a backend change once took the app's navigation back this way). Files this PR
-# changes to exactly what main had before are counted; three or more refuse the merge.
-top=$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)
-if [ -z "$allow_revert" ] && git -C "$top" fetch -q origin main "refs/pull/$pr/head" 2>/dev/null; then
-  base=$(git -C "$top" merge-base origin/main "$head")
-  back=()
-  while IFS= read -r f; do
-    new=$(git -C "$top" rev-parse -q --verify "$head:$f" 2>/dev/null) || continue
-    for c in $(git -C "$top" log -n 12 --format=%H "$base" -- "$f" | tail -n +2); do
-      if [ "$(git -C "$top" rev-parse -q --verify "$c:$f" 2>/dev/null)" = "$new" ]; then back+=("$f (as in ${c:0:8})"); break; fi
-    done
-  done < <(git -C "$top" diff --name-only --diff-filter=AM "$base" "$head" | head -400)
-  if [ "${#back[@]}" -ge 3 ]; then
-    echo "#$pr puts ${#back[@]} files back to an older content of main: a bad rebase undoes merged work. Nothing was changed." >&2
-    printf '  %s\n' "${back[@]:0:15}" >&2
-    echo "Rebase so that only your change remains, or pass --allow-revert when the PR is a revert on purpose." >&2
-    exit 1
-  fi
-fi
 # Two pull requests that each took the next free migration number collide only on main.
 if git -C "$top" fetch -q origin main "refs/pull/$pr/head" 2>/dev/null; then
   "$top/tools/ci/migration-numbers.sh" origin/main "$head" >/dev/null || { echo "nothing was changed" >&2; exit 1; }
