@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { api } from "#/lib/api";
 import { copyAndSay } from "#/lib/clipboard";
-import { said } from "#/testing/overlays";
+import { answerNextConfirm, said } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { leavesAfterSending } from "#/testing/session";
 import { PeopleSheet, StatsSheet, VisibilitySheet } from "../menu-sheets";
@@ -74,6 +74,18 @@ afterEach(() => {
 });
 
 describe("a note's menu", () => {
+  it("tells the note's page that it was deleted, once the server said so", async () => {
+    const sent = serverOf();
+    const onDeleted = jest.fn();
+    await show(<NoteCard note={note()} focused onDeleted={onDeleted} />);
+    await fireEvent.press(screen.getByTestId("note-more"));
+    await fireEvent.press(await screen.findByTestId("sheet-delete"));
+    expect(onDeleted).not.toHaveBeenCalled();
+    await answerNextConfirm(true);
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    expect(sent.map(([name]) => name)).toContain("deleteNote");
+  });
+
   it("opens from the head of the note: its row of actions has six buttons, what 320 px have room for", async () => {
     serverOf();
     await show(<NoteCard note={note()} />);

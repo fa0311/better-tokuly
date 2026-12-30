@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { loadDraft } from "#/features/session/drafts";
 import { api } from "#/lib/api";
 import { realtime } from "#/lib/realtime";
+import { answerNextConfirm } from "#/testing/overlays";
 import { testQueryClient } from "#/testing/query";
 import { CommunityScreen } from "../community-screen";
 
@@ -19,15 +20,20 @@ jest.mock("#/features/session/account", () => ({
 jest.mock("#/lib/realtime", () => ({ realtime: jest.fn() }));
 jest.mock("expo-router", () => ({
   useFocusEffect: () => undefined,
-  router: { push: jest.fn() },
+  router: { push: jest.fn(), dismissTo: jest.fn() },
   Stack: { Screen: () => null },
 }));
 
 const S = community.MembershipStatus;
 
 /** The community domain as the server answers it, with who joined and which topics were followed. */
-function server(visibility: community.CommunityVisibility, joinQuestions: string[] = []) {
-  let status = S.NONE;
+function server(
+  visibility: community.CommunityVisibility,
+  joinQuestions: string[] = [],
+  role?: community.MemberRole,
+) {
+  let status = role === undefined ? S.NONE : S.MEMBER;
+  const left: string[] = [];
   const joined: string[] = [];
   const topics: string[] = [];
   const neko = () =>
@@ -38,7 +44,7 @@ function server(visibility: community.CommunityVisibility, joinQuestions: string
       visibility,
       joinQuestions,
       memberCount: 3,
-      viewer: { status, permissions: status === S.MEMBER ? [community.Permission.POST] : [] },
+      viewer: { status, role, permissions: status === S.MEMBER ? [community.Permission.POST] : [] },
     });
   jest.mocked(realtime).mockReturnValue({
     subscribe: (topic: string) => {
@@ -54,6 +60,11 @@ function server(visibility: community.CommunityVisibility, joinQuestions: string
         joined.push(communityId);
         status = visibility === community.CommunityVisibility.PUBLIC ? S.MEMBER : S.REQUESTED;
         return { status, community: neko() };
+      },
+      leaveCommunity: async ({ communityId }: { communityId: string }) => {
+        left.push(communityId);
+        status = S.NONE;
+        return {};
       },
       listMyCommunities: async () => ({ communities: [], requested: [] }),
       listChannels: async () => ({
@@ -80,7 +91,7 @@ function server(visibility: community.CommunityVisibility, joinQuestions: string
       listAnnouncements: async () => ({ threads: [] }),
     }),
   } as never);
-  return { joined, topics };
+  return { joined, left, topics };
 }
 
 async function show() {
@@ -99,6 +110,24 @@ async function show() {
 }
 
 describe("CommunityScreen", () => {
+  it("goes to the communities after leaving one that only its members see", async () => {
+    const { left } = server(community.CommunityVisibility.HIDDEN, [], community.MemberRole.MEMBER);
+    await show();
+    await fireEvent.press(await screen.findByTestId("community-joined"));
+    await fireEvent.press(await screen.findByTestId("sheet-leave"));
+    await answerNextConfirm(true);
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/communities"));
+    expect(left).toEqual(["c1"]);
+  });
+
+  it("offers its owner no leaving, which the server refuses", async () => {
+    server(community.CommunityVisibility.PUBLIC, [], community.MemberRole.OWNER);
+    await show();
+    await fireEvent.press(await screen.findByTestId("community-joined"));
+    expect(await screen.findByTestId("sheet-read-all")).toBeOnTheScreen();
+    expect(screen.queryByTestId("sheet-leave")).toBeNull();
+  });
+
   it("shows a public community's board, follows its topic, and joins it", async () => {
     const { joined, topics } = server(community.CommunityVisibility.PUBLIC);
     await show();
