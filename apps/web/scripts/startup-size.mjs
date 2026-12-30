@@ -179,6 +179,9 @@
  * Main had grown to 299.0 kB for the root, its whole budget; that a toast's button is heard as a link, and that a page's
  * question stands for what lies over it (#3050), is 0.1 kB in what every page shares. The budget is 303.5 kB, about
  * 1.5 % above.
+ * A signed-in page had grown to 236.4 kB, its whole budget, by what was meant (30 December, #3050): words not sent yet
+ * are kept wherever something is answered (#3434, #3444), work not saved is asked about (#3391), and a piece of news is
+ * said once (#3429). The budget is 240 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
