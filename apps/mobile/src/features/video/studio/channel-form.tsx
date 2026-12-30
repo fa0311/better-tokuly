@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { common, media, video } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { channelHandleCheck, videoKeys } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import {
@@ -464,15 +465,12 @@ function DeleteChannel({
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
-  const [deleting, setDeleting] = useState(false);
   const remove = async () => {
-    setDeleting(true);
     try {
       const answer = await asAccount(({ api }) =>
         api.service(video.ChannelService).deleteChannel({ channelId: summary.id }),
       );
       if (!answer) return;
-      setOpen(false);
       queryClient.setQueryData<video.ListMyChannelsResponse>(
         videoKeys.myChannels,
         (cached) =>
@@ -491,8 +489,7 @@ function DeleteChannel({
       onDeleted();
     } catch (error) {
       alertError(error);
-    } finally {
-      setDeleting(false);
+      return REFUSED;
     }
   };
   return (
@@ -519,9 +516,8 @@ function DeleteChannel({
         description={t("studio.channel.confirmDeleteBody")}
         confirmLabel={t("studio.channel.delete")}
         danger
-        loading={deleting}
         confirmDisabled={typed.trim().replace(/^@/, "").toLowerCase() !== summary.handle}
-        onConfirm={() => void remove()}
+        send={remove}
       >
         <TextField
           kind="handle"

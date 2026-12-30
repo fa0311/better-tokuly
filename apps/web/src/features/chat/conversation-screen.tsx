@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { chat, common, errorReason, toMillis } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import {
   buildRows,
   goneRowsAfter,
@@ -502,6 +503,7 @@ function OpenConversation({
       await actions.remove(removing);
     } catch (error) {
       toast.error(errorMessage(error));
+      return REFUSED;
     }
   };
 

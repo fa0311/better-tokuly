@@ -16,7 +16,7 @@ export function StackedAnswers({ children }: { children: ReactNode }) {
 /** What a yes does: `send` for what goes to the server, `onConfirm` for the rest. */
 type Yes =
   | {
-      /** Rejects or resolves with the answer, and says a refusal itself. */ send(): Promise<unknown>;
+      /** Says a refusal itself, then rejects or resolves with `REFUSED` (`sendYes`). */ send(): Promise<unknown>;
       onConfirm?: never;
     }
   | { onConfirm(): void; send?: never };
@@ -24,7 +24,7 @@ type Yes =
 /**
  * Asks before doing something that cannot be undone (or costs coins).
  * The caller owns `open`. What the yes sends to the server is `send`: the question stays, busy, until
- * the answer is in, and closes itself (`sendYes` of `@tokuly/core/actions`). For any other yes,
+ * the answer is in, closes itself once it is done and stays at a refusal (`sendYes` of `@tokuly/core/actions`). For any other yes,
  * `onConfirm` closes it, and while `loading` nothing else does.
  */
 export function ConfirmDialog({
@@ -58,18 +58,32 @@ export function ConfirmDialog({
   /** Its layer (`z-…`), as `Dialog` has it. */
   layer?: string;
   /** A third answer, between the one that is confirmed and the way out: the three stand one under the other. */
-  instead?: { label: string; onClick(): void };
+  instead?: { label: string } & (
+    | { send(): Promise<unknown>; onClick?: never }
+    | { onClick(): void; send?: never }
+  );
   /** Extra content between the description and the buttons (a summary, a reason field). */
   children?: ReactNode;
 } & Yes) {
   const { t } = useTranslation("common");
-  const [sending, setSending] = useState(false);
+  /** Which answer is on its way. */
+  const [sending, setSending] = useState<"yes" | "instead">();
   const said = useRef(false);
-  const loading = held || sending;
-  const yes = () =>
-    send
-      ? void sendYes({ said, busy: setSending, close: () => onOpenChange(false) }, send)
-      : onConfirm();
+  const loading = held || sending !== undefined;
+  const sends = (answer: "yes" | "instead", what: () => Promise<unknown>) =>
+    void sendYes(
+      {
+        said,
+        busy: (on) => setSending(on ? answer : undefined),
+        close: () => onOpenChange(false),
+      },
+      what,
+    );
+  const yes = () => (send ? sends("yes", send) : onConfirm());
+  const other = () => {
+    if (instead?.send) sends("instead", instead.send);
+    else instead?.onClick();
+  };
   const leave = (
     <Button
       variant="ghost"
@@ -85,8 +99,8 @@ export function ConfirmDialog({
       variant={danger ? "danger" : "primary"}
       block={Boolean(instead)}
       onClick={yes}
-      loading={loading}
-      disabled={confirmDisabled}
+      loading={held || sending === "yes"}
+      disabled={confirmDisabled || loading}
     >
       {confirmLabel}
     </Button>
@@ -103,7 +117,13 @@ export function ConfirmDialog({
         instead ? (
           <StackedAnswers>
             {go}
-            <Button variant="secondary" block onClick={instead.onClick} disabled={loading}>
+            <Button
+              variant="secondary"
+              block
+              onClick={other}
+              loading={sending === "instead"}
+              disabled={loading}
+            >
               {instead.label}
             </Button>
             {leave}

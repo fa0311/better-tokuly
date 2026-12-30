@@ -400,7 +400,6 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
     () => webhookClient().rotateWebhookSecret({ webhookId: webhook.id }),
     (response) => {
       store(response.webhook);
-      setRotating(false);
       setRevealed({
         title: t("webhooks.secretTitle"),
         lead: t("webhooks.secretLead"),
@@ -546,8 +545,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
         title={t("webhooks.rotateTitle")}
         description={t("webhooks.rotateBody")}
         confirmLabel={t("webhooks.rotate")}
-        loading={rotate.busy}
-        onConfirm={() => void rotate.run(undefined)}
+        send={() => rotate.run(undefined)}
       />
       <ConfirmDialog
         open={deleting}
@@ -556,8 +554,7 @@ function WebhookDetail({ webhook }: { webhook: dev.Webhook }) {
         description={t("webhooks.deleteBody")}
         confirmLabel={t("webhooks.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       <SecretDialog revealed={revealed} onClose={() => setRevealed(null)} />
       {guard.question}

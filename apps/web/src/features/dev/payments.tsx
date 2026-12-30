@@ -57,7 +57,6 @@ export function AppPayments({ appId }: { appId: string }) {
             },
         );
       toast.success(t("payments.refunded"));
-      setAsking(false);
     },
   });
 
@@ -128,8 +127,7 @@ export function AppPayments({ appId }: { appId: string }) {
         description={t(chosen?.trial ? "payments.trialRefundBody" : "payments.refundBody")}
         confirmLabel={t("payments.refund")}
         danger
-        loading={refund.isPending}
-        onConfirm={() => chosen && !refund.isPending && refund.mutate(chosen.id)}
+        send={async () => chosen && refund.mutateAsync(chosen.id)}
       >
         {chosen && (
           <div className="flex flex-col gap-3">

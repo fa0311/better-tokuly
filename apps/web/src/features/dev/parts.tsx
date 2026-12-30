@@ -1,4 +1,5 @@
 import { type Timestamp, toMillis } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { formatDate } from "@tokuly/core/format";
 import { Check, Copy } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -103,7 +104,7 @@ export function SecretDialog({
 export function useSecretAction<Args, Result>(
   run: (args: Args) => Promise<Result>,
   onDone: (result: Result) => void,
-): { run(args: Args): Promise<void>; busy: boolean } {
+): { run(args: Args): Promise<unknown>; busy: boolean } {
   const [busy, setBusy] = useState(false);
   return {
     busy,
@@ -113,6 +114,7 @@ export function useSecretAction<Args, Result>(
         onDone(await run(args));
       } catch (error) {
         toast.error(errorMessage(error, { namespace: "dev" }));
+        return REFUSED;
       } finally {
         setBusy(false);
       }

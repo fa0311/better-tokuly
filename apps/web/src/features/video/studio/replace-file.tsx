@@ -194,6 +194,7 @@ export function ReplaceFile({
         </>
       )}
 
+      {/* Sends by itself: the upload has its own place under it, with how far it is, a way to stop it and why it failed. */}
       <ConfirmDialog
         open={step.kind === "confirm"}
         onOpenChange={(open) => !open && setStep({ kind: "idle" })}

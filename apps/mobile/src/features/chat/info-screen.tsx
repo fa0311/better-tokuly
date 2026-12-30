@@ -1,7 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chat, type common, fromDate, media } from "@tokuly/api";
-import { AFTER } from "@tokuly/core/actions";
+import { AFTER, REFUSED } from "@tokuly/core/actions";
 import {
   canAdd,
   canInvite,
@@ -627,13 +627,12 @@ function Members({ conversation, me }: { conversation: chat.Conversation; me: Sh
         await work();
         return true;
       });
-      if (!answer) return false;
+      if (!answer) return;
       await refresh();
       said();
-      return true;
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "chat" }));
-      return false;
+      return REFUSED;
     }
   };
   const setRole = (userId: string, role: chat.MemberRole, said: () => void) =>

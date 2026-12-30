@@ -1,3 +1,4 @@
+import { REFUSED } from "@tokuly/core/actions";
 import { ownAddress } from "@tokuly/core/hosts";
 import { SETTINGS_GROUPS, type SettingsGroup } from "@tokuly/core/navigation";
 import { SIGN_OUT } from "@tokuly/core/settings";
@@ -50,19 +51,15 @@ export function SettingsScreen() {
   const { colors } = useTheme();
   // Offline, the other devices are signed out later: the person is told, not left to assume.
   const leave = async (everywhere: boolean) => {
-    setLeaving(true);
     try {
       const { everywherePending } = await signOut(everywhere);
       if (everywherePending) say(SETTINGS_ANSWERS, "data.signOut.everywherePending");
     } catch (error) {
       // The phone refused to write its storage: still signed in, and told so.
       toast.error(errorMessage(error));
-      setAskingSignOut(false);
-    } finally {
-      setLeaving(false);
+      return REFUSED;
     }
   };
-  const [leaving, setLeaving] = useState(false);
   const [askingSignOut, setAskingSignOut] = useState(false);
   const confirmSignOut = () => setAskingSignOut(true);
   return (
@@ -90,11 +87,10 @@ export function SettingsScreen() {
         confirmLabel={ts(SIGN_OUT.choices.here.label)}
         instead={{
           label: ts(SIGN_OUT.choices.everywhere.label),
-          onPress: () => void leave(true),
+          send: () => leave(true),
         }}
         danger
-        loading={leaving}
-        onConfirm={() => void leave(false)}
+        send={() => leave(false)}
       />
       <View className="items-center gap-1 pt-4">
         <Text className="text-xs text-ink-faint">

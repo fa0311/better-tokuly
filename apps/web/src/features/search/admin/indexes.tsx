@@ -183,8 +183,7 @@ export function Indexes() {
         title={t("staff.indexes.reindexTitle", { kind: rebuilding ? kindName(rebuilding) : "" })}
         description={t("staff.indexes.reindexBody")}
         confirmLabel={t("staff.indexes.reindex")}
-        loading={reindex.isPending}
-        onConfirm={() => rebuilding && reindex.mutate(rebuilding.kind)}
+        send={async () => rebuilding && reindex.mutateAsync(rebuilding.kind)}
       />
     </div>
   );

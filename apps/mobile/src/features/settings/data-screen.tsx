@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { REFUSED } from "@tokuly/core/actions";
 import { SIGN_OUT } from "@tokuly/core/settings";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { LogOut } from "lucide-react-native";
@@ -69,6 +70,7 @@ function SignOutSection() {
       // The phone refused to write its storage: still signed in, and told so.
       toast.error(errorMessage(error));
       setLeaving(undefined);
+      return REFUSED;
     }
   };
 

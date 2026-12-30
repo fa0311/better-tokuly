@@ -91,8 +91,7 @@ function SignOutCard() {
         description={asking === "browser" ? t("data.signOut.browserAsk") : t(SIGN_OUT.ask)}
         confirmLabel={t("home.signOut")}
         danger
-        loading={busy !== null}
-        onConfirm={() => void (asking === "browser" ? signOutBrowser() : signOut(false))}
+        send={() => (asking === "browser" ? signOutBrowser() : signOut(false))}
       />
       <ConfirmDialog
         open={asking === "everywhere"}
@@ -101,8 +100,7 @@ function SignOutCard() {
         description={t("data.signOut.everywhereBody")}
         confirmLabel={t("data.signOut.everywhereConfirm")}
         danger
-        loading={busy === "everywhere"}
-        onConfirm={() => void signOut(true)}
+        send={() => signOut(true)}
       />
     </Group>
   );

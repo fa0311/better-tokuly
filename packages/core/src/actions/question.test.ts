@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sendYes } from "./question";
+import { REFUSED, refusedBy, sendYes } from "./question";
 
 const asked = () => {
   const happened: string[] = [];
@@ -34,9 +34,20 @@ describe("sendYes", () => {
     expect(happened).toEqual(["busy", "idle", "closed"]);
   });
 
-  it("closes it at a refusal too, which is not told twice", async () => {
-    const { happened, question } = asked();
-    await sendYes(question, () => Promise.reject(new Error("refused")));
-    expect(happened).toEqual(["busy", "idle", "closed"]);
+  it("keeps it at a refusal, which is not told twice, and sends again at the next yes", async () => {
+    const said: unknown[] = [];
+    const refused = new Error("refused");
+    for (const send of [
+      () => Promise.reject(refused),
+      async () => REFUSED,
+      () => Promise.reject(refused).catch(refusedBy((error) => said.push(error))),
+    ]) {
+      const { happened, question } = asked();
+      await sendYes(question, send);
+      expect(happened).toEqual(["busy", "idle"]);
+      await sendYes(question, async () => {});
+      expect(happened).toEqual(["busy", "idle", "busy", "idle", "closed"]);
+    }
+    expect(said).toEqual([refused]);
   });
 });

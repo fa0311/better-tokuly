@@ -52,6 +52,7 @@ export function SuspendedAddressesDialog({
       />
     );
   return (
+    // Sends by itself: what it asks for takes its place in the same dialog; busy till then, and a refusal leaves it.
     <ConfirmDialog
       open={open}
       onOpenChange={onOpenChange}

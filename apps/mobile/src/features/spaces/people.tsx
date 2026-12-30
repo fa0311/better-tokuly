@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { spaces } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { answerSpace, isModerator, onStage, spacesKeys, stageRole } from "@tokuly/core/spaces";
 import { SPACES_ANSWERS } from "@tokuly/core/spaces/answers";
 import { talkerOf, type Voices } from "@tokuly/core/voice";
@@ -32,12 +33,13 @@ export function useRoomAction(spaceId: string) {
         await call();
         return true;
       });
-      if (!answered) return;
-      said?.();
+      if (answered) said?.();
     } catch (error) {
       toast.error(errorMessage(error, { namespace: "spaces" }));
+      return REFUSED;
+    } finally {
+      void queryClient.invalidateQueries({ queryKey: spacesKeys.everyParticipants(spaceId) });
     }
-    void queryClient.invalidateQueries({ queryKey: spacesKeys.everyParticipants(spaceId) });
   };
 }
 

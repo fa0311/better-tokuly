@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { shorts } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { removeShortEverywhere } from "@tokuly/core/shorts";
 import { SHORTS_ANSWERS } from "@tokuly/core/shorts/answers";
 import { useTranslation } from "react-i18next";
@@ -30,6 +31,7 @@ export function useDeleteShort() {
           say(SHORTS_ANSWERS, "studio.deleted");
         } catch (error) {
           toast.error(errorMessage(error, { namespace: "shorts" }));
+          return REFUSED;
         }
       },
     });

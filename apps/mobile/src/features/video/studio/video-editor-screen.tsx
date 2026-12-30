@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { common, fromDate, type media, toMillis, video } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import { shownProblem } from "@tokuly/core/form";
 import { formatDate } from "@tokuly/core/format";
@@ -384,6 +385,7 @@ function StatusCard({
           });
         } catch (error) {
           sayWhy(error);
+          return REFUSED;
         }
       },
     });

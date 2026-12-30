@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type notify, toMillis } from "@tokuly/api";
+import { refusedBy } from "@tokuly/core/actions";
 import { showsAtOnce } from "@tokuly/core/arrivals";
 import { ageOrDay } from "@tokuly/core/format";
 import {
@@ -100,7 +101,7 @@ export function InboxScreen() {
               count,
             }),
           )
-          .catch(failed),
+          .catch(refusedBy(failed)),
     });
 
   return (

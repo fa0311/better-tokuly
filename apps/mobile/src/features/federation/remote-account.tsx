@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type Api, common, errorReason, federation } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { federationKeys, hostOfAddress } from "@tokuly/core/federation";
 import { FEDERATION_ANSWERS } from "@tokuly/core/federation/answers";
 import { ownAccount, shownAccount, shownName } from "@tokuly/core/hosts";
@@ -226,6 +227,7 @@ export function RemoteAccountView({
           if (reason === "REMOTE_ACCOUNT_SUSPENDED") void query.resetQueries({ queryKey });
           else void query.invalidateQueries({ queryKey });
         }
+      return REFUSED;
     } finally {
       if (isActive(signedIn)) setBusy(false);
     }

@@ -311,8 +311,7 @@ function Sources({
         description={t("staff.sources.deleteBody", { count: deleting?.articleCount ?? 0 })}
         confirmLabel={t("staff.sources.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting)}
+        send={async () => deleting && remove.mutateAsync(deleting)}
       />
       {/* A source the settings list is created again on every start: say why it stays, offer what works. */}
       <ConfirmDialog
@@ -324,10 +323,7 @@ function Sources({
           deleting?.enabled === false ? "staff.sources.alreadyOff" : "staff.sources.switchOff",
         )}
         confirmDisabled={deleting?.enabled === false}
-        loading={toggle.isPending}
-        onConfirm={() =>
-          deleting && toggle.mutate(deleting, { onSettled: () => setDeleting(undefined) })
-        }
+        send={async () => deleting && toggle.mutateAsync(deleting)}
       />
     </Pane>
   );

@@ -1,6 +1,7 @@
 import { useStore } from "@tanstack/react-form";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ask } from "@tokuly/api";
+import { refusedBy } from "@tokuly/core/actions";
 import {
   askKeys,
   charCount,
@@ -119,7 +120,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
             refreshPrompt(queryClient, prompt.id);
             say(ASK_ANSWERS, "prompts.page.closedToast");
           })
-          .catch(showAskError),
+          .catch(refusedBy(showAskError)),
     });
   const remove = () =>
     void confirm({
@@ -136,7 +137,7 @@ function OwnerView({ prompt }: { prompt: ask.Prompt }) {
             say(ASK_ANSWERS, "prompts.page.deletedToast");
             router.back();
           })
-          .catch(showAskError),
+          .catch(refusedBy(showAskError)),
     });
   const emptyKey =
     tab === "received" ? "emptyReceived" : tab === "published" ? "emptyPublished" : "emptyHeld";
@@ -251,7 +252,7 @@ function OwnerResponse({ response }: { response: ask.PromptResponse }) {
             refresh();
             said();
           })
-          .catch(showAskError),
+          .catch(refusedBy(showAskError)),
     });
   const block = () =>
     askFirst(

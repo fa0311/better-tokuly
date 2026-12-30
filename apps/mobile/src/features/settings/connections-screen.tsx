@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { errorReason, identity, toDate } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { formatDate } from "@tokuly/core/format";
 import { SETTINGS_ANSWERS } from "@tokuly/core/settings/answers";
 import { router } from "expo-router";
@@ -112,6 +113,7 @@ function ProviderCard({
           await queryClient.invalidateQueries({ queryKey: connectionsKey });
         } catch (error) {
           refused(error);
+          return REFUSED;
         }
       },
     });

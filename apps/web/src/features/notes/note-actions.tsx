@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import type { common, notes } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { formatNumber } from "@tokuly/core/format";
 import { noteSubject, notesKeys, shareTargetKey } from "@tokuly/core/notes";
 import {
@@ -263,7 +264,8 @@ export function NoteMenu({
         confirmLabel={t("delete.confirm")}
         danger
         send={async () => {
-          if (await remove(note)) onDeleted?.();
+          if (!(await remove(note))) return REFUSED;
+          onDeleted?.();
         }}
       />
       {sheet === "visibility" && <VisibilityDialog note={note} onClose={close} />}

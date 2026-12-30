@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { notes } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { storyKeys } from "@tokuly/core/stories";
 import { router } from "expo-router";
 import { Pencil, Trash2 } from "lucide-react-native";
@@ -111,7 +112,7 @@ export function HighlightsScreen() {
                       confirmLabel: t("highlights.delete"),
                       cancelLabel: t("highlights.cancel"),
                       danger: true,
-                      send: () => deleteHighlight(highlight),
+                      send: async () => (await deleteHighlight(highlight)) || REFUSED,
                     })
                   }
                 />

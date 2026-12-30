@@ -12,7 +12,7 @@ import { currentSheetHost, Sheet, SheetHostScope } from "./sheet";
 /** What a yes does: `send` for what goes to the server, `onConfirm` for the rest. */
 type Yes =
   | {
-      /** Rejects or resolves with the answer, and says a refusal itself. */ send(): Promise<unknown>;
+      /** Says a refusal itself, then rejects or resolves with `REFUSED` (`sendYes`). */ send(): Promise<unknown>;
       onConfirm?: never;
     }
   | { onConfirm(): void; send?: never };
@@ -21,7 +21,7 @@ type Yes =
  * Asks before doing something that cannot be undone (or costs coins), as the web's
  * `ConfirmDialog`: a sheet with what is asked, a line on what follows, and two buttons. The
  * caller owns `open`. What the yes sends to the server is `send`: the question stays, busy, until the
- * answer is in, and closes itself (`sendYes` of `@tokuly/core/actions`). For any other yes, `onConfirm`
+ * answer is in, closes itself once it is done and stays at a refusal (`sendYes` of `@tokuly/core/actions`). For any other yes, `onConfirm`
  * closes it, and while `loading` nothing else does. For a question asked from a handler, `confirm()` below is shorter.
  */
 export function ConfirmDialog({
@@ -54,7 +54,10 @@ export function ConfirmDialog({
   /** Keeps the confirm button from being pressed (say why in `children`). */
   confirmDisabled?: boolean;
   /** A third answer, between the one that is confirmed and the way out: the three stand one under the other. */
-  instead?: { label: string; onPress(): void };
+  instead?: { label: string } & (
+    | { send(): Promise<unknown>; onPress?: never }
+    | { onPress(): void; send?: never }
+  );
   /** After the sheet has finished closing (what opens next waits for it). */
   onDismiss?(): void;
   /** Extra content between the description and the buttons (a summary, a reason field). */
@@ -62,13 +65,24 @@ export function ConfirmDialog({
   testID?: string;
 } & Yes) {
   const { t } = useTranslation("common");
-  const [sending, setSending] = useState(false);
+  /** Which answer is on its way. */
+  const [sending, setSending] = useState<"yes" | "instead">();
   const said = useRef(false);
-  const loading = held || sending;
-  const yes = () =>
-    send
-      ? void sendYes({ said, busy: setSending, close: () => onOpenChange(false) }, send)
-      : onConfirm();
+  const loading = held || sending !== undefined;
+  const sends = (answer: "yes" | "instead", what: () => Promise<unknown>) =>
+    void sendYes(
+      {
+        said,
+        busy: (on) => setSending(on ? answer : undefined),
+        close: () => onOpenChange(false),
+      },
+      what,
+    );
+  const yes = () => (send ? sends("yes", send) : onConfirm());
+  const other = () => {
+    if (instead?.send) sends("instead", instead.send);
+    else instead?.onPress();
+  };
   const leave = (
     <Button
       variant="secondary"
@@ -86,8 +100,8 @@ export function ConfirmDialog({
       variant={danger ? "danger" : "primary"}
       block
       wrap
-      loading={loading}
-      disabled={confirmDisabled}
+      loading={held || sending === "yes"}
+      disabled={confirmDisabled || loading}
       onPress={yes}
       testID={`${testID}-ok`}
     >
@@ -112,8 +126,9 @@ export function ConfirmDialog({
                 variant="secondary"
                 block
                 wrap
+                loading={sending === "instead"}
                 disabled={loading}
-                onPress={instead.onPress}
+                onPress={other}
                 testID={`${testID}-instead`}
               >
                 {instead.label}
@@ -147,8 +162,8 @@ export interface ConfirmOptions {
   cancelLabel?: string;
   danger?: boolean;
   /**
-   * What the yes sends to the server: the sheet stays, busy, until the answer is in (`sendYes`), and says a
-   * refusal itself. Not with `onConfirm`, which is for a yes that opens or asks something next.
+   * What the yes sends to the server: the sheet stays, busy, until the answer is in, and at a refusal, which
+   * this says itself (`sendYes`). Not with `onConfirm`, which is for a yes that opens or asks something next.
    */
   send?(): Promise<unknown>;
   /** Runs once the person said yes and the sheet has gone. */
@@ -256,15 +271,14 @@ export function pendingConfirms(): readonly ConfirmOptions[] {
   return pending;
 }
 
-/** Answers an open `confirm()` question without its sheet, the newest unless told (for tests). */
-export function answerConfirm(yes: boolean, which = pending.length - 1) {
-  const question = pending[which];
+/** Answers an open `confirm()` question without its sheet, the newest unless told (for tests): one not on its way. */
+export function answerConfirm(yes: boolean, which?: number) {
+  const question = pending.filter((item) => !item.said.current).at(which ?? -1);
   if (!question) throw new Error("no confirm() is waiting for an answer");
   if (!yes || !question.send) return settle(question.id, yes);
-  pending = pending.filter((item) => item !== question);
-  changed();
-  const told = () => question.resolve(true);
-  void question.send().then(told, told);
+  const { id, said, send } = question;
+  const close = () => settle(id, true);
+  void sendYes({ said, busy: (busy) => change(id, { busy }), close }, send);
 }
 
 /** Forgets every open question unanswered (between tests). */
@@ -335,9 +349,9 @@ function Question({ question }: { question: Pending }) {
         loading={question.busy}
         onConfirm={() => {
           if (closed) return;
-          change(id, { yes: true });
-          if (send) void sendYes({ said, busy: (busy) => change(id, { busy }), close }, send);
-          else close();
+          const yes = () => change(id, { yes: true, closed: true });
+          if (send) void sendYes({ said, busy: (busy) => change(id, { busy }), close: yes }, send);
+          else yes();
         }}
         // The answer is told once the sheet has gone, so a sheet it opens has the screen.
         onDismiss={() => settle(id)}

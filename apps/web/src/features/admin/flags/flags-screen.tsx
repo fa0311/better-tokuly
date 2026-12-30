@@ -106,7 +106,6 @@ export function FlagsScreen({ search }: { search: FlagsSearch }) {
     mutationFn: (name: string) => flagClient().deleteFlag({ name }),
     onSuccess: () => {
       toast.success(t("flags.toast.deleted"));
-      setDeleting(null);
       return queryClient.invalidateQueries({ queryKey: ["admin"] });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
@@ -298,8 +297,7 @@ export function FlagsScreen({ search }: { search: FlagsSearch }) {
         description={t("flags.delete.description")}
         confirmLabel={t("flags.delete.confirm")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => deleting && remove.mutate(deleting.name)}
+        send={async () => deleting && remove.mutateAsync(deleting.name)}
       />
     </ConsolePage>
   );

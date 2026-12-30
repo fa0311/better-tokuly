@@ -178,7 +178,6 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
     mutationFn: () => miniAppClient().deleteMiniApp({ appId: app.id }),
     onSuccess: () => {
       store(null);
-      setDeleting(false);
       toast.success(t("miniApp.deleted"));
     },
     onError,
@@ -402,8 +401,7 @@ function MiniAppEditor({ app, review }: { app: dev.App; review: dev.MiniAppRevie
         description={t("miniApp.deleteLead")}
         confirmLabel={t("miniApp.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
     </>
   );

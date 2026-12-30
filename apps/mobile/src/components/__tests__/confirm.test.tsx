@@ -94,18 +94,29 @@ describe("confirm()", () => {
     expect(pendingConfirms()).toEqual([]);
   });
 
-  it("goes at a refusal too: the page says it", async () => {
+  it("stays at a refusal, to be said again or left, which is a no", async () => {
     await render(<ConfirmHost />);
-    await act(async () => {
-      void confirm({
+    const answers: boolean[] = [];
+    let refusal: Promise<unknown> | undefined = Promise.reject(new Error("refused"));
+    const ask = () =>
+      confirm({
         title: "削除する？",
         confirmLabel: "削除",
-        send: () => Promise.reject(new Error("refused")),
-      });
-    });
+        send: () => refusal ?? Promise.resolve(),
+      }).then((yes) => answers.push(yes));
+    await act(async () => void ask());
+    await fireEvent.press(screen.getByTestId("confirm-ok"));
+    expect(screen.getByText("削除する？")).toBeOnTheScreen();
+    expect(screen.getByTestId("confirm-ok")).toBeEnabled();
+    await fireEvent.press(screen.getByTestId("confirm-cancel"));
+    expect(answers).toEqual([false]);
+
+    await act(async () => void ask());
+    await fireEvent.press(screen.getByTestId("confirm-ok"));
+    refusal = undefined;
     await fireEvent.press(screen.getByTestId("confirm-ok"));
     expect(screen.queryByText("削除する？")).toBeNull();
-    expect(pendingConfirms()).toEqual([]);
+    expect(answers).toEqual([false, true]);
   });
 
   it("answers no to cancel and to a tap outside, and asks one question at a time", async () => {

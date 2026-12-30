@@ -49,7 +49,6 @@ export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
       if (counts.left > 0) toast.warning(t("deadLetters.redrive.unfinished", counts));
       else if (counts.failed > 0) toast.warning(t("deadLetters.redrive.partly", counts));
       else toast.success(t("deadLetters.redrive.done", counts));
-      setConfirming(false);
       return queryClient.invalidateQueries({ queryKey: ["admin"] });
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "admin" })),
@@ -172,8 +171,7 @@ export function DeadLettersScreen({ search }: { search: DeadLettersSearch }) {
           prefix ? t("deadLetters.redrive.filtered", { prefix }) : t("deadLetters.redrive.all")
         }
         confirmLabel={t("deadLetters.redrive.confirm")}
-        loading={redrive.isPending}
-        onConfirm={() => redrive.mutate()}
+        send={() => redrive.mutateAsync()}
       />
     </ConsolePage>
   );

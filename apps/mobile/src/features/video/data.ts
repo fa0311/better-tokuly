@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { beingPrepared, common, video } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { liveKeys } from "@tokuly/core/live";
 import { nextCursor } from "@tokuly/core/query";
 import {
@@ -344,6 +345,7 @@ export function useHistorySettings() {
         refresh();
       } catch (error) {
         alertError(error);
+        return REFUSED;
       }
     },
   };

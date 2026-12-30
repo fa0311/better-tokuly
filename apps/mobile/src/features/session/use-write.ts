@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { refusedBy } from "@tokuly/core/actions";
 import { useRef } from "react";
 import { type ConfirmOptions, confirm } from "#/components/confirm";
 import { toast } from "#/components/toast";
@@ -74,7 +75,7 @@ export function useWrite<Asked, Answer>({
       asking.current = true;
       void confirm({
         ...question,
-        send: () => send(asked).catch((refused: unknown) => failed(refused, asked)),
+        send: () => send(asked).catch(refusedBy((refused) => failed(refused, asked))),
       }).then(() => {
         asking.current = false;
       });

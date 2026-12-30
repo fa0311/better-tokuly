@@ -1,4 +1,5 @@
 import { video } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { partyMemberPowers, partyPerson, partyRole } from "@tokuly/core/video";
 import { VIDEO_ANSWERS } from "@tokuly/core/video/answers";
 import { Crown, ShieldMinus, ShieldPlus, UserX } from "lucide-react-native";
@@ -34,6 +35,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
       void room.seat.reload();
     } catch (error) {
       alertError(error);
+      return REFUSED;
     } finally {
       setBusy(false);
     }
@@ -46,6 +48,7 @@ export function PartyMembers({ room }: { room: PartyRoom }) {
       void room.seat.reload();
     } catch (error) {
       alertError(error);
+      return REFUSED;
     } finally {
       setBusy(false);
     }

@@ -1,4 +1,5 @@
 import type { common, notes } from "@tokuly/api";
+import { REFUSED } from "@tokuly/core/actions";
 import { noteSubject } from "@tokuly/core/notes";
 import { NOTES_ANSWERS } from "@tokuly/core/notes/answers";
 import { router } from "expo-router";
@@ -332,7 +333,8 @@ export function MoreSheet({
             cancelLabel: t("visibility.cancel"),
             danger: true,
             send: async () => {
-              if (await remove(note)) onDeleted?.();
+              if (!(await remove(note))) return REFUSED;
+              onDeleted?.();
             },
           }),
       },

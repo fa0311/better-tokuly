@@ -184,9 +184,8 @@ export function StreaksScreen() {
         })}
         description={t("streaks.restoreConfirm.body")}
         confirmLabel={t("streaks.restoreConfirm.action")}
-        loading={restore.isPending}
         confirmDisabled={confirm !== "ready"}
-        onConfirm={() => restoring && restore.mutate(restoring)}
+        send={async () => restoring && restore.mutateAsync(restoring)}
       >
         <Facts className="rounded-2xl bg-surface-2 px-4 py-2">
           <Fact label={t("streaks.restoreConfirm.cost")} data-testid="restore-cost">

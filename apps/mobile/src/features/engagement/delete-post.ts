@@ -1,6 +1,6 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { moments, notes, shorts, video } from "@tokuly/api";
-import { DELETING, type DeletablePost } from "@tokuly/core/actions";
+import { DELETING, type DeletablePost, REFUSED } from "@tokuly/core/actions";
 import { ENGAGEMENT_ANSWERS } from "@tokuly/core/engagement/answers";
 import { dropSubject } from "@tokuly/core/happenings";
 import { removeMoment, vlogsChanged } from "@tokuly/core/moments";
@@ -39,6 +39,7 @@ export function useDeletePost(): (kind: DeletablePost, id: string, title: string
           say(ENGAGEMENT_ANSWERS, words.done);
         } catch (error) {
           toast.error(errorMessage(error, { namespace: "notes" }));
+          return REFUSED;
         }
       },
     });

@@ -120,7 +120,6 @@ export function ClearLogDialog({ onClose }: { onClose(): void }) {
     onSuccess: async (response) => {
       await queryClient.invalidateQueries({ queryKey: feedKeys.all });
       say(NOTES_ANSWERS, "activity.clear.done", { count: response.deletedCount });
-      onClose();
     },
     onError: (error) => toast.error(errorMessage(error, { namespace: "notes" })),
   });
@@ -133,8 +132,7 @@ export function ClearLogDialog({ onClose }: { onClose(): void }) {
       description={t("activity.clear.body")}
       confirmLabel={t("activity.clear.confirm")}
       danger
-      loading={clear.isPending}
-      onConfirm={() => clear.mutate()}
+      send={() => clear.mutateAsync()}
     >
       <ChoiceGroup
         label={t("activity.clear.range")}

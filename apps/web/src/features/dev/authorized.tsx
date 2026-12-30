@@ -38,7 +38,6 @@ export function AuthorizedAppsScreen() {
   const revoke = useMutation({
     mutationFn: (appId: string) => authorizationClient().revokeAuthorizedApp({ appId }),
     onSuccess: async () => {
-      setRevoking(undefined);
       say(SETTINGS_ANSWERS, "connectedApps:revoked");
       await queryClient.invalidateQueries({ queryKey: keys.authorized });
     },
@@ -113,8 +112,7 @@ export function AuthorizedAppsScreen() {
         description={t("revokeBody")}
         confirmLabel={t("revoke")}
         danger
-        loading={revoke.isPending}
-        onConfirm={() => revoking?.app && revoke.mutate(revoking.app.id)}
+        send={async () => revoking?.app && revoke.mutateAsync(revoking.app.id)}
       />
     </Page>
   );

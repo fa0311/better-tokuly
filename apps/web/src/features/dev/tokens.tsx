@@ -53,7 +53,7 @@ export function TokenFormDialog({
   title: string;
   lead?: string;
   /** Creates the token; the form stays busy until it settles. */
-  onSubmit(draft: TokenDraft): Promise<void>;
+  onSubmit(draft: TokenDraft): Promise<unknown>;
   /** Leaves scopes out of the choice. */
   offered?(scope: dev.ScopeInfo): boolean;
 }) {
@@ -132,12 +132,11 @@ export function TokenFormDialog({
 export function TokenCard({
   token,
   onRevoke,
-  revoking,
   usage,
 }: {
   token: dev.AccessToken;
-  onRevoke(): void;
-  revoking: boolean;
+  /** Rejects when it is refused, having said so. */
+  onRevoke(): Promise<unknown>;
   /** Offer the usage statistics of the token (personal tokens only). */
   usage?: boolean;
 }) {
@@ -218,8 +217,7 @@ export function TokenCard({
         description={t("tokens.revokeBody")}
         confirmLabel={t("tokens.revoke")}
         danger
-        loading={revoking}
-        onConfirm={onRevoke}
+        send={onRevoke}
       />
     </Card>
   );
@@ -292,12 +290,7 @@ export function TokensScreen() {
         <ul className="flex flex-col gap-3">
           {rows.map((token) => (
             <li key={token.id}>
-              <TokenCard
-                token={token}
-                usage
-                revoking={revoke.isPending && revoke.variables === token.id}
-                onRevoke={() => revoke.mutate(token.id)}
-              />
+              <TokenCard token={token} usage onRevoke={() => revoke.mutateAsync(token.id)} />
             </li>
           ))}
           <LoadMore query={tokens} />

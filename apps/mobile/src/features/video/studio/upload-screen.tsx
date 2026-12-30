@@ -1,4 +1,5 @@
 import { media } from "@tokuly/api";
+import { refusedBy } from "@tokuly/core/actions";
 import { PUBLISHED_FOR } from "@tokuly/core/audience";
 import { durationLimit } from "@tokuly/core/errors";
 import { byteSize } from "@tokuly/core/format/bytes";
@@ -269,9 +270,9 @@ function Upload({ post, children }: { post: Post; children: React.ReactNode }) {
       confirmLabel: t("studio.upload.cancel"),
       danger: true,
       send: () =>
-        discardPost(id).catch((error: unknown) => {
-          toast.error(errorMessage(error, { namespace: "video" }));
-        }),
+        discardPost(id).catch(
+          refusedBy((error) => toast.error(errorMessage(error, { namespace: "video" }))),
+        ),
     });
 
   return (

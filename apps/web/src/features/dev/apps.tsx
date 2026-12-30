@@ -447,7 +447,6 @@ function AppDetail({ app }: { app: dev.App }) {
     () => appClient().rotateClientSecret({ appId: app.id, revokePrevious }),
     (response) => {
       store(response.app);
-      setRotating(false);
       setRevealed({
         title: t("apps.secretTitle"),
         lead: t("apps.secretLead"),
@@ -611,8 +610,7 @@ function AppDetail({ app }: { app: dev.App }) {
         title={t("apps.rotateTitle")}
         description={t("apps.rotateBody")}
         confirmLabel={t("apps.rotate")}
-        loading={rotate.busy}
-        onConfirm={() => void rotate.run(undefined)}
+        send={() => rotate.run(undefined)}
       >
         <SwitchRow
           label={t("apps.revokePrevious")}
@@ -628,8 +626,7 @@ function AppDetail({ app }: { app: dev.App }) {
         description={t("apps.deleteBody")}
         confirmLabel={t("apps.delete")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => remove.mutate()}
+        send={() => remove.mutateAsync()}
       />
       <SecretDialog revealed={revealed} onClose={() => setRevealed(null)} />
     </>

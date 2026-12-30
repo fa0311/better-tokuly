@@ -133,8 +133,7 @@ export function Documents() {
         description={t("staff.documents.confirmBody")}
         confirmLabel={t("staff.documents.remove")}
         danger
-        loading={remove.isPending}
-        onConfirm={() => target && remove.mutate(target)}
+        send={async () => target && remove.mutateAsync(target)}
       >
         {target && (
           <p className="rounded-2xl bg-surface-2 px-3 py-2.5 text-sm">
