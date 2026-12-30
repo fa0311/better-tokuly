@@ -78,13 +78,13 @@ export class UnsavedSettings {
   private known: identity.Settings | undefined;
   private layers: Layer[] = [];
 
-  /** Lays `change` over the settings on screen, `shown`. */
+  /** Lays `change` over the settings on screen, `shown`: none while they have not been read. */
   add<G extends SettingsGroup>(
-    shown: identity.Settings,
+    shown: identity.Settings | undefined,
     group: G,
     change: SettingsChange<G>,
   ): Layer {
-    if (this.layers.length === 0) this.known = shown;
+    if (this.layers.length === 0 || !this.known) this.known = shown;
     const layer: Layer = (settings) => withSettingsChange(settings, group, change);
     this.layers.push(layer);
     return layer;

@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { create, identity } from "@tokuly/api";
 import { describe, expect, it, vi } from "vitest";
 
@@ -79,6 +79,53 @@ describe("a settings change", () => {
     expect(queryClient.getQueryData(keys.settings)).toMatchObject({
       privacy: { discoverableTo: NOBODY, shareBattery: false },
     });
+  });
+
+  it("is sent when it is made before the settings were read, and its answer is what the page shows", async () => {
+    const queryClient = new QueryClient();
+    saves.length = 0;
+    sent.length = 0;
+    // The page has just opened: the first read is on its way.
+    const read = queryClient
+      .fetchQuery({ queryKey: keys.settings, queryFn: () => new Promise<never>(() => {}) })
+      .catch(() => undefined);
+
+    const first = changeSettings(queryClient, "appearance", { theme: "dark" });
+    const second = changeSettings(queryClient, "appearance", { dopamineLevel: 1 });
+    await read;
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    saves[0]?.(settings("dark"));
+    expect(await first).toBe(true);
+    // The one behind it is on the screen already.
+    expect(queryClient.getQueryData(keys.settings)).toMatchObject({
+      appearance: { theme: "dark", dopamineLevel: 1 },
+    });
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    saves[1]?.(
+      create(identity.SettingsSchema, { appearance: { theme: "dark", dopamineLevel: 1 } }),
+    );
+    expect(await second).toBe(true);
+    expect(sent).toEqual([
+      { appearanceChange: { theme: "dark" } },
+      { appearanceChange: { dopamineLevel: 1 } },
+    ]);
+  });
+
+  it("has the settings read when it is refused before they were", async () => {
+    const queryClient = new QueryClient();
+    failures.length = 0;
+    let reads = 0;
+    const observer = new QueryObserver(queryClient, {
+      queryKey: keys.settings,
+      queryFn: () => (++reads === 1 ? new Promise<never>(() => {}) : settings("light")),
+    });
+    const leave = observer.subscribe(() => {});
+    const saved = changeSettings(queryClient, "appearance", { theme: "dark" });
+    await vi.waitFor(() => expect(failures).toHaveLength(1));
+    failures[0]?.(new Error("no connection"));
+    expect(await saved).toBe(false);
+    expect(theme(queryClient)).toBe("light");
+    leave();
   });
 
   it("is off the screen at once when it fails, the one behind it staying", async () => {
