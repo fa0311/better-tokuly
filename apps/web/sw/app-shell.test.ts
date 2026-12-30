@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type KeepApp, keepApp, keptApp, opensKept } from "./app-shell";
+import { dropOldest, type KeepApp, keepApp, keptApp, opensKept } from "./app-shell";
 
 const ORIGIN = "https://tokuly.test";
 const page = (build: string, extra: Partial<KeepApp> = {}): KeepApp => ({
@@ -48,6 +48,24 @@ function server(build: string, missing: string[] = []) {
 
 const A = "AAAAAAAA";
 const B = "BBBBBBBB";
+
+describe("the built files of earlier builds", () => {
+  it("go once there are too many, the ones stored first, but none the page runs on", async () => {
+    const held = ["old-1", "shared", "old-2", "new-1", "new-2"].map(
+      (name) => new Request(`${ORIGIN}/assets/${name}-${A}.js`),
+    );
+    const gone: string[] = [];
+    const assets = {
+      keys: async () => held,
+      delete: async (request: RequestInfo | URL) =>
+        gone.push(new URL((request as Request).url).pathname) > 0,
+    };
+    await dropOldest(assets, 5, []);
+    expect(gone).toEqual([]);
+    await dropOldest(assets, 3, [`/assets/shared-${A}.js`]);
+    expect(gone).toEqual([`/assets/old-1-${A}.js`, `/assets/old-2-${A}.js`]);
+  });
+});
 
 describe("keeping the app for a start without a connection", () => {
   it("keeps the document with its headers, its files, and those the page had loaded", async () => {

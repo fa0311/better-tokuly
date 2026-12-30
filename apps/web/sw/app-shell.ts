@@ -90,6 +90,23 @@ export async function keepApp(
   await store(page.assets);
 }
 
+/** Leaves the newest `most` of the built files: the ones stored first go, but never what the page at hand runs on. */
+export async function dropOldest(
+  assets: Pick<Cache, "keys" | "delete">,
+  most: number,
+  inUse: string[],
+): Promise<void> {
+  // In the order they were stored.
+  const held = await assets.keys();
+  const used = new Set(inUse);
+  const old = held.filter(({ url }) => !used.has(new URL(url).pathname));
+  await Promise.all(
+    old
+      .slice(0, Math.max(0, held.length - most))
+      .map((request) => assets.delete(request, { ignoreVary: true })),
+  );
+}
+
 /** The app for a page load the network does not answer, if an account is kept. */
 export async function keptApp(documents: Files, origin: string): Promise<Response | undefined> {
   const document = await documents.match(new URL(KEPT_DOCUMENT, origin).href);
