@@ -6,11 +6,22 @@ import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState, Skeleton } from "#/components/ui/page";
 import { compactAge } from "#/lib/format";
 import { useTranslation } from "#/lib/use-translation";
+import type { SheetPlace } from "#/lib/visit";
 import { useStoryViewers } from "./api";
-import { closeStoryViewer } from "./viewer-store";
 
 /** Who watched one of the viewer's own stories and how they reacted, most recent first. */
-export function ViewersDialog({ storyId, onClose }: { storyId: string; onClose(): void }) {
+export function ViewersDialog({
+  storyId,
+  onClose,
+  onLeave,
+  place,
+}: {
+  storyId: string;
+  onClose(): void;
+  /** For the page of one of them. */
+  onLeave(): void;
+  place?: SheetPlace;
+}) {
   const { t, i18n } = useTranslation("stories");
   const query = useStoryViewers(storyId);
   const viewers = query.data?.pages.flatMap((page) => page.viewers) ?? [];
@@ -21,6 +32,7 @@ export function ViewersDialog({ storyId, onClose }: { storyId: string; onClose()
       open
       onOpenChange={(open) => !open && onClose()}
       title={t("viewers.title")}
+      place={place}
       description={
         totals
           ? t("viewers.summary", { views: totals.viewCount, reactions: totals.reactionCount })
@@ -47,10 +59,7 @@ export function ViewersDialog({ storyId, onClose }: { storyId: string; onClose()
                 <li key={viewer.user.id}>
                   <UserLink
                     user={viewer.user}
-                    onClick={() => {
-                      onClose();
-                      closeStoryViewer();
-                    }}
+                    onClick={onLeave}
                     className="flex items-center gap-3 rounded-2xl px-2 py-2 hover:bg-surface-2"
                   >
                     <UserRow

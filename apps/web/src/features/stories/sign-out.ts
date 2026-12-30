@@ -5,5 +5,6 @@ import { closeStoryViewer, useStoryViewer } from "./viewer-store";
 export default {
   forget() {
     if (useStoryViewer.getState().reels) closeStoryViewer();
+    useStoryViewer.setState({ removedUserIds: new Set() });
   },
 } satisfies SignOutCleanup;

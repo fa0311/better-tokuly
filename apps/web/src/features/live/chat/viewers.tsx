@@ -9,6 +9,7 @@ import { LoadMore } from "#/components/ui/load-more";
 import { NotRead, notRead } from "#/components/ui/not-read";
 import { EmptyState } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
+import type { SheetPlace } from "#/lib/visit";
 import { useMe } from "#/stores/session";
 import { streamClient } from "../api";
 import { ROLE_KEYS } from "../labels";
@@ -87,14 +88,16 @@ export function ViewersDialog({
   stream,
   open,
   onOpenChange,
+  place,
 }: {
   stream: live.Stream;
   open: boolean;
   onOpenChange(open: boolean): void;
+  place?: SheetPlace;
 }) {
   const { t } = useTranslation("live");
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t("viewersList.title")}>
+    <Dialog open={open} onOpenChange={onOpenChange} title={t("viewersList.title")} place={place}>
       {open && <ViewerList stream={stream} />}
     </Dialog>
   );

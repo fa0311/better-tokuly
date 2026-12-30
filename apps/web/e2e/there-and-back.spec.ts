@@ -1,4 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
+import { atRest as stillPage } from "./answers";
+import { discPicture, uploadPicture } from "./pictures";
+import { createChannel, createStream, goLiveFromEncoder } from "./streams";
 import {
   type Account,
   atRest,
@@ -10,6 +13,7 @@ import {
   mapAtRest,
   rpc,
   shareHere,
+  signInAs,
   test,
 } from "./support";
 import { makeShort, makeTestVideo, makeVideoChannel } from "./videos";
@@ -19,6 +23,19 @@ import { makeShort, makeTestVideo, makeVideoChannel } from "./videos";
 
 const CHAT = "tokuly.chat.v1";
 const NOTES = "tokuly.notes.v1.NoteService";
+const STORIES = "tokuly.notes.v1.StoryService";
+
+/** Makes the two friends; the talk between them. */
+async function talkOf(request: APIRequestContext, me: Account, friend: Account): Promise<string> {
+  await befriend(request, me, friend);
+  const { conversation } = await rpc<{ conversation: { id: string } }>(
+    request,
+    `${CHAT}.ConversationService/OpenDirect`,
+    { userId: friend.userId },
+    me,
+  );
+  return conversation.id;
+}
 
 async function agreeToNotes(request: APIRequestContext, account: Account): Promise<void> {
   const { version } = await rpc<{ version: number }>(request, `${NOTES}/GetNoteRules`, {}, account);
@@ -346,4 +363,256 @@ test("the comments over a short are open again at the same one after a profile, 
   await expect(page).toHaveURL(new RegExp(`/shorts/${short.shortId}`));
   await page.getByRole("button", { name: "コメント" }).first().click();
   await expect(sheet.getByText("コメント 24番")).toBeVisible();
+});
+
+test("a list in a dialog is open again where it was read on a phone on its side", async ({
+  page,
+  me,
+  request,
+}) => {
+  test.setTimeout(90_000);
+  // With the bars of its browser so little is left that the whole dialog scrolls: a sheet, and a card where it is wide.
+  const sides = [
+    { width: 568, height: 230 },
+    { width: 844, height: 240 },
+    { width: 844, height: 390 },
+  ];
+  const hina = await createAccount(request, "Hina");
+  await befriend(request, me, hina);
+  await makeVideoChannel(request, hina, "side");
+  const file = makeTestVideo("side", { width: 180, height: 320, seconds: 8 });
+  const short = await makeShort(request, hina, file, "ショート");
+  for (let index = 0; index < 15; index++)
+    await rpc(
+      request,
+      "tokuly.engagement.v1.CommentService/CreateComment",
+      { subject: { type: "SUBJECT_TYPE_SHORT", id: short.id }, text: `コメント ${index}番` },
+      hina,
+    );
+  const sheet = page.getByTestId("comments-sheet");
+  const line = sheet.getByText("コメント 8番");
+  const top = async () => Math.round((await line.boundingBox())?.y ?? -9999);
+  const thereAndBack = async () => {
+    const name = sheet.getByTestId("user-name");
+    const near = await name.evaluateAll((all) =>
+      all.findIndex((one) => one.getBoundingClientRect().top > innerHeight * 0.5),
+    );
+    // The pointer brings it in view; from there it is read.
+    await name.nth(near).hover();
+    const before = await top();
+    await name.nth(near).click();
+    await expect(page).toHaveURL(new RegExp(`/u/${hina.handle}`));
+    await expect(sheet).toHaveCount(0);
+    await page.goBack();
+    await expect(line).toBeAttached();
+    await stillPage(page);
+    return before;
+  };
+  for (const side of sides) {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto(`/shorts/${short.shortId}`);
+    await page.getByRole("button", { name: "コメント" }).first().click();
+    await expect(line).toBeAttached();
+    await page.setViewportSize(side);
+    // Open again on its side, it has the form that belongs there.
+    await thereAndBack();
+    await line.evaluate((row) => row.scrollIntoView({ block: "center" }));
+    await stillPage(page);
+    const before = await thereAndBack();
+    expect(before).toBeGreaterThan(0);
+    await expect.poll(async () => Math.abs((await top()) - before)).toBeLessThan(3);
+  }
+});
+
+test("a talk come back to has the message that was being answered or edited in its box", async ({
+  page,
+  me,
+  request,
+}) => {
+  const hina = await createAccount(request, "Hina");
+  const conversationId = await talkOf(request, me, hina);
+  const say = (text: string, who: Account) =>
+    rpc(
+      request,
+      `${CHAT}.MessageService/SendMessage`,
+      { conversationId, clientId: crypto.randomUUID(), text },
+      who,
+    );
+  await say("なんじにする？", hina);
+  await say("10時で", me);
+  await page.goto(`/chat/${conversationId}`);
+  const box = page.getByRole("textbox", { name: "メッセージを入力" });
+  const message = (text: string) => page.getByTestId("message").filter({ hasText: text });
+  const choose = async (text: string, what: string) => {
+    await message(text).getByText(text).first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: what }).click();
+  };
+  const thereAndBack = async () => {
+    await message("なんじにする？").locator('a[href^="/u/"]').first().click();
+    await expect(page).toHaveURL(/\/u\//);
+    await page.goBack();
+  };
+
+  const reply = page.getByTestId("reply-bar");
+  await choose("なんじにする？", "返信");
+  await box.fill("11時かな");
+  await thereAndBack();
+  await expect(reply).toContainText("なんじにする？");
+  await expect(box).toHaveValue("11時かな");
+  await page.getByRole("button", { name: "送信", exact: true }).click();
+  await expect(message("11時かな")).toContainText("なんじにする？");
+  await expect(reply).toHaveCount(0);
+
+  const editing = page.getByTestId("editing-bar");
+  await choose("10時で", "編集");
+  await box.fill("10時半で");
+  await thereAndBack();
+  await expect(editing).toBeVisible();
+  await expect(box).toHaveValue("10時半で");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(message("10時半で")).toContainText("編集済み");
+
+  // Done with, it is not there again.
+  await thereAndBack();
+  await expect(message("10時半で")).toBeVisible();
+  await expect(reply.or(editing)).toHaveCount(0);
+});
+
+test("a story left for a page is on the stage again after back, with the list of who saw it", async ({
+  page,
+  me,
+  request,
+}) => {
+  // No story goes on by itself.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const hina = await createAccount(request, "Hina");
+  await befriend(request, me, hina);
+  const post = async (who: Account, title: string, captions: string[]) => {
+    const items = [];
+    for (const caption of captions)
+      items.push({
+        assetId: await uploadPicture(request, who, discPicture(title), "ASSET_PURPOSE_STORY"),
+        caption,
+      });
+    const { story } = await rpc<{ story: { id: string } }>(
+      request,
+      `${STORIES}/CreateStory`,
+      { title, items },
+      who,
+    );
+    return story;
+  };
+  const mine = await post(me, "わたしの日", ["あさ", "よる"]);
+  await post(hina, "ひなの日", ["うみ", "やま"]);
+  await rpc(request, `${STORIES}/MarkStoryViewed`, { storyId: mine.id }, hina);
+
+  const viewer = page.getByTestId("story-viewer");
+  const viewers = page.getByTestId("story-viewers");
+  const seenBy = async () => {
+    await page.getByTestId("story-views").click();
+    await viewers.getByRole("link", { name: new RegExp(hina.handle) }).click();
+    await expect(page).toHaveURL(new RegExp(`/u/${hina.handle}$`));
+    await expect(viewer).toHaveCount(0);
+    await page.goBack();
+    await expect(viewers).toContainText(hina.displayName);
+  };
+
+  await page.goto("/notes?tab=home");
+  await expect(page.getByTestId("day-reel")).toBeVisible();
+  await page.getByTestId("day-reel-own").click();
+  await expect(viewer.getByText("あさ")).toBeVisible();
+  await expect(viewer).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByText("よる")).toBeVisible();
+  await seenBy();
+  await expect(viewer.getByText("よる")).toBeAttached();
+  // Back closes the list, then the story, and stays on the page.
+  await page.goBack();
+  await expect(viewers).toHaveCount(0);
+  await expect(viewer).toBeVisible();
+  await page.goBack();
+  await expect(viewer).toHaveCount(0);
+  await expect(page).toHaveURL(/\/notes/);
+
+  // A friend's, left for their profile.
+  await page.getByTestId("day-reel").click();
+  await expect(viewer.getByText("うみ")).toBeVisible();
+  await expect(viewer).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByText("やま")).toBeVisible();
+  await viewer.locator(`a[href="/u/${hina.handle}"]`).first().click();
+  await expect(page).toHaveURL(new RegExp(`/u/${hina.handle}$`));
+  await page.goBack();
+  await expect(viewer.getByText("やま")).toBeVisible();
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect(viewer).toHaveCount(0);
+
+  // From its own address too, and that one is where back leads.
+  await page.goto(`/stories/${mine.id}`);
+  await expect(viewer).toBeVisible();
+  await seenBy();
+  await expect(page).toHaveURL(new RegExp(`/stories/${mine.id}$`));
+});
+
+test("who watches a stream is open again after the page of one of them", async ({
+  page,
+  me,
+  request,
+  browser,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await createChannel(request, me);
+  const stream = await createStream(request, me);
+  await goLiveFromEncoder(request, me, stream);
+  const hina = await createAccount(request, "Hina");
+  const { baseURL, viewport } = testInfo.project.use;
+  const theirs = await (await browser.newContext({ baseURL, viewport, locale: "ja-JP" })).newPage();
+  await signInAs(theirs, hina);
+  await theirs.goto(`/live/${stream.shortId}`);
+  await expect(theirs.getByTestId("live-chat")).toBeVisible();
+
+  await page.goto(`/live/${stream.shortId}`);
+  const list = page.getByRole("dialog", { name: "いま見ている人" });
+  const one = list.getByRole("link", { name: hina.displayName, exact: true });
+  await page.getByRole("button", { name: "視聴者" }).click();
+  await expect(one).toBeVisible({ timeout: 45_000 });
+  await one.click();
+  await expect(page).toHaveURL(new RegExp(`/u/${hina.handle}`));
+  await expect(list).toHaveCount(0);
+  await page.goBack();
+  await expect(one).toBeVisible();
+  await page.goBack();
+  await expect(list).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/live/${stream.shortId}`));
+  await theirs.context().close();
+});
+
+test("back over an open picture in a talk closes the picture and stays in the talk", async ({
+  page,
+  me,
+  request,
+}) => {
+  const hina = await createAccount(request, "Hina");
+  const conversationId = await talkOf(request, me, hina);
+  const assetId = await uploadPicture(
+    request,
+    hina,
+    discPicture("umi"),
+    "ASSET_PURPOSE_CHAT_IMAGE",
+  );
+  await rpc(
+    request,
+    `${CHAT}.MessageService/SendMessage`,
+    { conversationId, clientId: crypto.randomUUID(), attachmentAssetIds: [assetId] },
+    hina,
+  );
+  await page.goto("/chat");
+  await page.getByTestId("conversation-row").filter({ hasText: hina.displayName }).click();
+  await page.getByTestId("message").getByRole("button", { name: "写真をひらく" }).click();
+  const viewer = page.getByRole("dialog", { name: "写真・動画ビューア" });
+  await expect(viewer).toBeVisible();
+  await page.goBack();
+  await expect(viewer).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/chat/${conversationId}`));
+  await expect(page.getByTestId("message-list")).toBeVisible();
 });

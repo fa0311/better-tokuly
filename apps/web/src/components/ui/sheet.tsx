@@ -6,6 +6,7 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
+  type UIEventHandler,
   useCallback,
   useRef,
 } from "react";
@@ -68,6 +69,7 @@ export interface SheetProps {
   /** Kept pointing at the sheet's element (an object or a callback ref). */
   popupRef?: Ref<HTMLDivElement>;
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
+  onScroll?: UIEventHandler<HTMLDivElement>;
   "aria-label"?: string;
   /** Data attributes go onto the sheet's element. */
   [data: `data-${string}`]: string | undefined;

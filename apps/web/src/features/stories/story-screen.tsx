@@ -5,6 +5,7 @@ import { AdultsRating } from "#/components/adults-rating";
 import { NotRead } from "#/components/ui/not-read";
 import { Page, Skeleton } from "#/components/ui/page";
 import { useTranslation } from "#/lib/use-translation";
+import { usePageArrived } from "#/lib/visit";
 import { useStory } from "./api";
 import { closeStoryViewer, openStoryViewer, useStoryViewer } from "./viewer-store";
 
@@ -19,17 +20,20 @@ export function StoryScreen({ storyId }: { storyId: string }) {
   const navigate = useNavigate();
   const story = useStory(storyId);
   const opened = useRef(false);
+  const arrived = usePageArrived();
   const loaded = story.data;
 
   useEffect(() => {
-    if (!loaded || opened.current) return;
+    // Left for a page: come back to, it plays again.
+    if (!arrived) opened.current = false;
+    if (!arrived || !loaded || opened.current) return;
     opened.current = true;
     openStoryViewer([{ user: loaded.owner, posts: storyPosts([loaded]) }], {
       postId: loaded.id,
       onClose: () =>
         router.history.canGoBack() ? router.history.back() : void navigate({ to: "/notes" }),
     });
-  }, [loaded, router, navigate]);
+  }, [arrived, loaded, router, navigate]);
 
   // Leaving the page by other means (a link inside the viewer) closes the viewer without navigating again.
   useEffect(

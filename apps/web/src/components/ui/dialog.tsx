@@ -34,17 +34,36 @@ export interface DialogProps {
   place?: SheetPlace;
 }
 
-/** The body of a dialog that is read on from `place`. */
+/**
+ * What scrolls in a dialog that is read on from `place`: its body or, where the window is low, the whole of it
+ * (`whole`). Both are kept there, and the one that does not scroll takes and tells nothing.
+ */
 function useReadFrom(place: SheetPlace | undefined) {
+  const popup = useRef<HTMLDivElement>(null);
   const from = useRef(place);
   from.current = place;
-  return {
-    ref: useCallback((element: HTMLDivElement | null) => {
-      if (element && from.current) element.scrollTop = from.current.top;
-    }, []),
-    onScroll: ({ currentTarget }: UIEvent<HTMLElement>) => {
-      if (place) place.top = currentTarget.scrollTop;
+  const readOn = useCallback((element: HTMLDivElement | null) => {
+    if (element && from.current) element.scrollTop = from.current.top;
+  }, []);
+  const onScroll = ({ currentTarget }: UIEvent<HTMLElement>) => {
+    if (place) place.top = currentTarget.scrollTop;
+  };
+  const popupRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      popup.current = element;
+      readOn(element);
     },
+    [readOn],
+  );
+  return {
+    popup,
+    body: { ref: readOn, onScroll },
+    whole: {
+      onScroll,
+      // Read on, it has the focus itself: the first control in it would bring its top back.
+      initialFocus: place?.top ? popup : undefined,
+    },
+    popupRef,
   };
 }
 
@@ -116,6 +135,8 @@ function DialogSheet({
       named={named}
       finalFocus={finalFocus}
       layer={layer}
+      popupRef={read.popupRef}
+      {...read.whole}
       className={cn(whole, className)}
     >
       <header className={header}>
@@ -129,7 +150,7 @@ function DialogSheet({
           <X className="size-5" />
         </SheetClose>
       </header>
-      <SheetContent className={body} {...read}>
+      <SheetContent className={body} {...read.body}>
         {children}
       </SheetContent>
       {footer && <footer className={footerClass}>{footer}</footer>}
@@ -155,11 +176,10 @@ function CentredDialog({
 }: DialogProps) {
   const { t } = useTranslation("common");
   const read = useReadFrom(place);
-  const card = useRef<HTMLDivElement>(null);
   const stays = useBackToClose(open, () => onOpenChange(false), {
     dismissible,
     named,
-    element: card,
+    element: read.popup,
   });
   return (
     <BaseDialog.Root
@@ -183,7 +203,8 @@ function CentredDialog({
           )}
         />
         <BaseDialog.Popup
-          ref={card}
+          ref={read.popupRef}
+          {...read.whole}
           finalFocus={finalFocus}
           className={cn(
             "sticker-lg fixed top-1/2 left-1/2 z-50 flex max-h-[92dvh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[2rem] bg-surface outline-none",
@@ -213,7 +234,7 @@ function CentredDialog({
               <X className="size-5" />
             </BaseDialog.Close>
           </header>
-          <div className={body} {...read}>
+          <div className={body} {...read.body}>
             <InOverlay value>{children}</InOverlay>
           </div>
           {footer && <footer className={footerClass}>{footer}</footer>}

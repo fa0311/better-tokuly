@@ -185,6 +185,9 @@
  * Main had grown to 302.5 kB for the root. The notice of a new version is a card of its own, and pages have room at
  * their end for it (#3050): 1.2 kB, in what every page shares since the notice must show when the server no longer
  * has this build's files. It is at 303.7 kB, and the budget is 304.7 kB: the 1 kB of room to catch accidents is kept.
+ * A signed-in page was at 239.0 kB of its 240 kB. That a story is on the stage again on the page it was left from (#3050)
+ * has to be known as any page comes back, before the viewer itself is loaded: 1.4 kB. It is at 240.4 kB, and the budget
+ * is 244 kB, about 1.5 % above.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
