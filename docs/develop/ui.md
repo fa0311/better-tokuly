@@ -675,16 +675,18 @@ nobody can see is not worth work.
   `error`, on the web.
 - **What a field takes is its `kind`, and the kind brings the keyboard**: Latin letters for a handle, an address or a
   server's account, digits for a code, and what the phone may fill in. The kinds are one list for both clients
-  (`@tokuly/core/form/kinds`), and no screen gives a field an attribute of these by itself: the types refuse it.
-  An input that is no `TextField` takes `keyboardOf(kind)`. A field of somebody's own words has no kind. No kind stops
+  (`@tokuly/core/form/kinds`), and no screen gives a field an attribute of these by itself: the types refuse it. An
+  input that is no `TextField`, in a row of its own, is a `KindInput` (of the same file). No number is `type="number"`
+  on the web: the browser drops digits typed in full width. A field of somebody's own words has no kind. No kind stops
   anything from being typed: a server's name is written in Japanese too, and the keyboard can be changed. An address
   asks for `email`, not `url`: for `url` Gboard in Japanese opens on kana.
-- **What is typed in full width where half width is meant is read as its half-width form** (`readAs` of the same file),
-  not refused: a handle, an address, a code, a number. It stands as typed until the field is left, since a Japanese
-  keyboard may still be converting it. A password is left alone (the server compares what was set), and so is the
-  path of an address that was pasted, and words. The code of the second step is `field.TwoStepCode`: digits, with
-  a button for the recovery code, which has letters. That button stands under the form's own, so that field and
-  main button are whole over the keyboard.
+- **What is typed in full width where half width is meant is read as its half-width form** (`readAs` of the same
+  file), not refused: a handle, an address, a code, a number. It stands as typed until the field is left, since a
+  Japanese keyboard may still be converting it: a screen changes what is typed only by the field's `input` (capitals),
+  never in its own `onChangeText` or `onText`, where the keyboard would write its text again behind the changed one. A
+  password is left alone (the server compares what was set), and so is the path of an address that was pasted, and
+  words. The code of the second step is `field.TwoStepCode`: digits, with a button for the recovery code, which has
+  letters. That button stands under the form's own, so that field and main button are whole over the keyboard.
 - **The keyboard's own key goes on to the next field, and from the last one that is typed it sends the form.** A
   browser does it by itself; in the app a field says `next` (the name of the one after it) or `sends`, which also keep
   the keyboard up for what comes in the form's place.

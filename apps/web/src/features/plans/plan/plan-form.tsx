@@ -471,8 +471,6 @@ export const PlanFields = withForm({
                   kind="whole"
                   live
                   namespace="plans"
-                  type="number"
-                  min={1}
                   label={t("plan.form.capacity")}
                   hint={t("plan.form.capacityHint")}
                   placeholder={t("plan.form.capacityPlaceholder")}

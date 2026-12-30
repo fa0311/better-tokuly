@@ -509,7 +509,7 @@ test.describe("feature flags", () => {
       const edit = page.getByRole("dialog");
       await edit.getByRole("combobox", { name: "ユーザーを追加" }).fill(subject.handle);
       await edit.getByRole("option", { name: new RegExp(`@${subject.handle}`) }).click();
-      await edit.getByRole("spinbutton", { name: "公開率（%）" }).fill("30");
+      await edit.getByRole("textbox", { name: "公開率（%）" }).fill("30");
       await edit.getByRole("button", { name: "保存する" }).click();
       await expect(page.getByText("フラグを更新したよ")).toBeVisible();
       await expect(page.getByText("30%")).toBeVisible();
