@@ -17,17 +17,25 @@ function renewals(context: BrowserContext): Request[] {
   return asked;
 }
 
-/** Holds the renewals of `page` back from the server until the function it returns is called. */
-async function holdRenewals(page: Page): Promise<() => Promise<void>> {
+/**
+ * Lets the renewals of `page` through until `hold`, and those it held once `letGo` is called. Made before the page
+ * opens: a request that is on its way as Playwright begins to look at them can hang for good.
+ */
+async function gate(page: Page) {
   const held: Route[] = [];
-  let open = false;
+  let open = true;
   await page.route(RENEWAL, async (route) => {
     if (open) await route.continue();
     else held.push(route);
   });
-  return async () => {
-    open = true;
-    await Promise.all(held.map((route) => route.continue()));
+  return {
+    hold: () => {
+      open = false;
+    },
+    letGo: async () => {
+      open = true;
+      await Promise.all(held.map((route) => route.continue()));
+    },
   };
 }
 
@@ -69,14 +77,15 @@ test("tabs that come to the front together ask once for the next token", async (
   me: _,
 }) => {
   const tabs = [page, await context.newPage(), await context.newPage()];
+  const gates = await Promise.all(tabs.map(gate));
   for (const tab of tabs) await openTab(tab, "/settings");
-  const letGo = await Promise.all(tabs.map(holdRenewals));
+  for (const { hold } of gates) hold();
   const asked = renewals(context);
   for (const tab of tabs) await comeToFront(tab);
   await expect.poll(() => asked.length).toBe(1);
 
   const answered = context.waitForEvent("response", (response) => RENEWAL.test(response.url()));
-  await Promise.all(letGo.map((open) => open()));
+  await Promise.all(gates.map(({ letGo }) => letGo()));
   expect((await answered).status()).toBe(200);
   await expect.poll(() => turns(page)).toEqual({ has: [], wait: [] });
   expect(asked).toHaveLength(1);
@@ -89,8 +98,10 @@ test("a tab that is closed in the middle of its renewal lets the next one ask", 
   me: _,
 }) => {
   await openTab(page, "/settings");
-  const closed = await openTab(await context.newPage(), "/settings");
-  await holdRenewals(closed);
+  const closed = await context.newPage();
+  const { hold } = await gate(closed);
+  await openTab(closed, "/settings");
+  hold();
   const asked = renewals(context);
   await comeToFront(closed);
   await expect.poll(() => asked.length).toBe(1);
@@ -113,8 +124,10 @@ test("a write left to the worker goes with the token another tab was given", asy
   const leaving = await openTab(page, path);
   await leaving.waitForFunction(() => navigator.serviceWorker.controller);
   // Opened last: no other tab's answer is on its way to it.
-  const other = await openTab(await context.newPage(), "/settings");
-  const letGo = await holdRenewals(other);
+  const other = await context.newPage();
+  const { hold, letGo } = await gate(other);
+  await openTab(other, "/settings");
+  hold();
   const asked = renewals(context);
   await comeToFront(other);
   await expect.poll(() => asked.length).toBe(1);
