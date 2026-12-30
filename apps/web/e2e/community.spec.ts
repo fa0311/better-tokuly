@@ -9,7 +9,16 @@ import {
   unique,
 } from "./communities";
 import { pushes } from "./races";
-import { type Account, createAccount, expect, RpcError, rpc, signInAs, test } from "./support";
+import {
+  type Account,
+  createAccount,
+  expect,
+  FIRST_LOAD,
+  RpcError,
+  rpc,
+  signInAs,
+  test,
+} from "./support";
 
 /**
  * Presses Ctrl+Enter in `field` as a Japanese input method passes it on mid-conversion
@@ -32,6 +41,16 @@ const COMMUNITY = "tokuly.community.v1.CommunityService";
 const BOARD = "tokuly.community.v1.CommunityBoardService";
 const PLANS = "tokuly.plans.v1.PlanService";
 const SEARCH = "tokuly.search.v1.SearchService";
+
+/** Opens a thread by its address: what a test looks at next is asked of a page that is there. */
+async function openThread(
+  page: Page,
+  { handle }: { handle: string },
+  { shortId, title }: { shortId: string; title: string },
+): Promise<void> {
+  await page.goto(`/g/${handle}/t/${shortId}`);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible(FIRST_LOAD);
+}
 
 /** A second person's browser, signed in, at the size of the running project. */
 async function browserOf(browser: Browser, testInfo: TestInfo, account: Account): Promise<Page> {
@@ -296,7 +315,7 @@ test("an anonymous channel never names the author; an uninvolved moderator can l
   const thread = await createThread(request, channel.id, author, "だれにも言えない話", "実は…");
 
   // A member reads it under a pseudonym and has no way to the author.
-  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(page, community, thread);
   await expect(page.getByRole("heading", { name: "だれにも言えない話" })).toBeVisible();
   const post = page.getByRole("article").filter({ hasText: "だれにも言えない話" });
   await expect(post.getByText("匿名", { exact: true })).toBeVisible();
@@ -311,7 +330,7 @@ test("an anonymous channel never names the author; an uninvolved moderator can l
 
   // The author alone is told the post is theirs.
   const theirs = await browserOf(browser, testInfo, author);
-  await theirs.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(theirs, community, thread);
   await expect(
     theirs
       .getByRole("article")
@@ -322,7 +341,7 @@ test("an anonymous channel never names the author; an uninvolved moderator can l
 
   // A moderator sees the same pseudonym; the name appears only after a logged lookup.
   const staff = await browserOf(browser, testInfo, owner);
-  await staff.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(staff, community, thread);
   await expect(staff.getByRole("heading", { name: "だれにも言えない話" })).toBeVisible();
   await expect(staff.getByText(author.displayName)).toBeHidden();
   await staff.getByRole("button", { name: "スレッドのメニュー" }).click();
@@ -349,7 +368,7 @@ test("an anonymous channel never names the author; an uninvolved moderator can l
 
   // Once the moderator wrote in the thread themselves, they are a party and are refused.
   await rpc(request, `${BOARD}/CreateReply`, { threadId: thread.id, body: "わたしも" }, owner);
-  await staff.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(staff, community, thread);
   await staff.getByRole("button", { name: "スレッドのメニュー" }).click();
   await staff.getByRole("menuitem", { name: "投稿者を確認する" }).click();
   await staff.getByRole("dialog").getByLabel("確認する理由（必須）").fill("もう一度");
@@ -388,7 +407,7 @@ test("a reply deleted while the replies are read stays out of the thread", async
   const doomed = await write("きえるへんじ");
   await write("のこるへんじ その2");
 
-  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(page, community, thread);
   const replies = page.getByTestId("community-reply");
   await expect(replies).toHaveCount(3);
   await expect(page.getByRole("heading", { name: "返信 3" })).toBeVisible();
@@ -432,8 +451,7 @@ test("a reply that comes into a thread I look at is read, and one that comes und
     return answer.thread.viewer.unread ?? false;
   };
 
-  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
-  await expect(page.getByRole("heading", { name: thread.title })).toBeVisible();
+  await openThread(page, community, thread);
   await expect.poll(unread).toBe(false);
   for (const body of ["いま来たよ", "もうひとつ"]) {
     await reply(body);
@@ -454,6 +472,46 @@ test("a reply that comes into a thread I look at is read, and one that comes und
   await expect.poll(unread).toBe(false);
 });
 
+test("a reply to a thread on the open board marks its card unread at once, and moves nothing", async ({
+  page,
+  me,
+  request,
+}) => {
+  const owner = await createAccount(request, "owner");
+  const community = await createCommunity(request, owner);
+  await join(request, community, owner, me);
+  const channelId = await firstChannelId(request, community, owner);
+  const thread = await createThread(request, channelId, owner, `とどくスレッド ${unique()}`);
+  await rpc(request, `${BOARD}/MarkRead`, { communityId: community.id }, me);
+  const reply = (as: Account) =>
+    rpc(request, `${BOARD}/CreateReply`, { threadId: thread.id, body: "とどいた" }, as);
+
+  const connected = await pushes(page);
+  await page.goto(`/g/${community.handle}`);
+  const card = page.getByRole("article").filter({ hasText: thread.title });
+  await expect(card).toBeVisible(FIRST_LOAD);
+  await expect.poll(connected, { timeout: 20_000 }).toBeGreaterThan(0);
+  // One's own reply, from another device: counted, and nothing new to read.
+  await reply(me);
+  await expect(card).toContainText("返信 1");
+  await expect(card).not.toContainText("新着");
+
+  // The card whole, and where its title and its line of numbers start (a digit has its own width).
+  const starts = async (part: Locator) => {
+    const box = await part.boundingBox();
+    return [box?.x, box?.y, box?.height];
+  };
+  const places = async () => [
+    await card.boundingBox(),
+    await starts(card.getByRole("link", { name: thread.title })),
+    await starts(card.getByText(/^返信/)),
+  ];
+  const before = await places();
+  await reply(owner);
+  await expect(card).toContainText("新着 1");
+  expect(await places()).toEqual(before);
+});
+
 test("newest first, somebody's reply waits behind a word and moves nothing; one's own shows at once", async ({
   page,
   me,
@@ -469,7 +527,7 @@ test("newest first, somebody's reply waits behind a word and moves nothing; one'
   await reply("いちばんめ");
   await reply("にばんめ");
   const connected = await pushes(page);
-  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(page, community, thread);
   const replies = page.getByTestId("community-reply");
   await expect(replies).toHaveCount(2);
   await page.getByRole("button", { name: "古い順" }).click();
@@ -522,7 +580,7 @@ test("someone I block leaves a thread I had open, without a reload", async ({
   await reply("ブロックされるへんじ", member);
   await reply("のこるへんじ", me);
 
-  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(page, community, thread);
   const replies = page.getByTestId("community-reply");
   const theirs = replies.filter({ hasText: "ブロックされるへんじ" });
   await expect(replies).toHaveCount(2);
@@ -567,7 +625,7 @@ test("someone I block on another device leaves the thread open here, without a r
   await reply("のこるへんじ", me);
 
   const connected = await pushes(page);
-  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(page, community, thread);
   const replies = page.getByTestId("community-reply");
   const theirs = replies.filter({ hasText: "よそでブロックされるへんじ" });
   await expect(replies).toHaveCount(2);
@@ -603,7 +661,7 @@ test("people in a block each see the number of the replies they are shown, also 
   await rpc(request, "tokuly.social.v1.FriendService/BlockUser", { userId: blocked.userId }, me);
 
   const connected = await pushes(page);
-  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(page, community, thread);
   const replies = page.getByTestId("community-reply");
   const count = (n: number) => page.getByRole("heading", { name: `返信 ${n}`, exact: true });
   await expect(replies).toHaveCount(1);
@@ -630,7 +688,7 @@ test("a moderator pins and locks a thread; a locked thread takes no replies", as
   const older = await createThread(request, channelId, member, "ふつうのスレッド");
   await createThread(request, channelId, member, "あたらしいスレッド");
 
-  await page.goto(`/g/${community.handle}/t/${older.shortId}`);
+  await openThread(page, community, older);
   await expect(page.getByLabel("返信", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "スレッドのメニュー" }).click();
   await page.getByRole("menuitem", { name: "ピン留めする" }).click();
@@ -678,7 +736,7 @@ test("a thread's and a reply's open menu say what somebody else did meanwhile", 
     { threadId: thread.id, body: "きえるへんじ" },
     member,
   );
-  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(page, community, thread);
   const entries = page.getByRole("menuitem");
 
   await page.getByRole("button", { name: "スレッドのメニュー" }).click();
@@ -714,7 +772,7 @@ test("a thread deleted under its open menu says it is gone, and leads to its com
     me,
     "きえるスレッド",
   );
-  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(page, community, thread);
   await page.getByRole("button", { name: "スレッドのメニュー" }).click();
   await expect(page.getByRole("menuitem").first()).toBeVisible();
   await rpc(request, `${BOARD}/DeleteThread`, { threadId: thread.id }, me);
@@ -874,7 +932,7 @@ test("the staff adds an anonymous channel, sets slow mode and a muted word; a he
   await expect(item.getByText("NGワード")).toBeVisible();
   await item.getByRole("button", { name: "もどす" }).click();
   await expect(page.getByText("確認待ちの投稿はないよ")).toBeVisible();
-  await page.goto(`/g/${community.handle}/t/${held.shortId}`);
+  await openThread(page, community, held);
   await expect(page.getByRole("heading", { name: "ひどいことば" })).toBeVisible();
   await expect(page.getByText("確認待ち")).toBeHidden();
 });
@@ -890,7 +948,7 @@ test("search results for a community and its thread land on the community's page
   const thread = await createThread(request, channelId, me, `${word} のスレッド`);
 
   // The address search builds for a thread hit: the short ID under `/g/<handle>/t/`.
-  await page.goto(`/g/${community.handle}/t/${thread.shortId}`);
+  await openThread(page, community, thread);
   await expect(page.getByRole("heading", { name: `${word} のスレッド` })).toBeVisible();
   // The UUID works as well.
   await page.goto(`/g/${community.handle}/t/${thread.id}`);
